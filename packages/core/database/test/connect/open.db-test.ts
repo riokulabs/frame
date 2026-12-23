@@ -203,4 +203,12 @@ if (engines.includes("mariadb")) {
     const { pipelining, permitRedirect } = settingsOf(options, new Socket());
     assert.deepEqual({ pipelining, permitRedirect }, { pipelining: false, permitRedirect: false });
   });
+
+  test("the MariaDB driver gets a socket that sends at once", (t) => {
+    const socket = new Socket();
+    t.mock.method(socket, "connect", () => socket);
+    const noDelay = t.mock.method(socket, "setNoDelay");
+    settingsOf({ engine: "mariadb", host: "127.0.0.1", name: "helpdesk", user: "app" }, socket).stream(() => {});
+    assert.deepEqual(noDelay.mock.calls[0]?.arguments, [true]);
+  });
 }
