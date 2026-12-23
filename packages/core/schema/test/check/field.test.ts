@@ -182,6 +182,10 @@ test("RFC 13 rule 16: of a field without a known type, only id, name and type ar
     [missing, ""],
     [invalid, "name"],
   ]);
+  assert.deepEqual(await checkText(fileWith({ name: undefined, type: "json" })), [
+    [missing, ""],
+    [invalid, "type"],
+  ]);
   const twice = fileWith({ ...wrong, type: "string" }).replace(
     '"type":"string"}]',
     '"type":"string","type":"string"}]',
