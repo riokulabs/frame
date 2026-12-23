@@ -1,10 +1,9 @@
-import { lockApp } from "@unpublished/kernel";
-import { printProblems } from "./print-problems.ts";
+import { inWords, lockApp } from "@unpublished/kernel";
 
 const outcome = await lockApp(import.meta.dirname);
 if (outcome.ok) {
   console.log("The app is locked.");
 } else {
-  printProblems(outcome.problems);
+  process.stderr.write(outcome.problems.map(inWords).join(""));
   process.exit(1);
 }

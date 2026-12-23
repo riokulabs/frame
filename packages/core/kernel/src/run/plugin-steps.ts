@@ -102,23 +102,19 @@ export function notAsked({ name }: Plugin, slow: readonly string[]): RunProblem 
   };
 }
 
-/** Something other than `runApp` ended the process (rule 38). Without a step, nobody knows what it was. */
+/**
+ * Something other than `runApp` ended the process (rule 38). Nobody knows what: also while one plugin starts, it can be a
+ * timer of another one. So `step` is only named, and not as the cause.
+ */
 export function endedProcess(step?: Step): RunProblem {
-  if (step === undefined) {
-    return {
-      code: "app.uncaught_error",
-      message: "Something in the app ended the process.",
-      where: [],
-      fix: "take process.exit() out of the code of the app and its plugins.",
-    };
-  }
-  const { plugin, doing } = step;
+  const ended = "Something ended the process. Any code in it can have done that.";
+  const during =
+    step && `At that moment, ${safeText(step.plugin)} was ${step.doing === "start" ? "starting" : "being stopped"}.`;
   return {
-    code: doing === "start" ? "plugin.start_failed" : "plugin.stop_failed",
-    plugin,
-    message: `${doing === "start" ? couldNotStart(plugin) : couldNotStop(plugin)}\nIt ended the process.`,
-    where: [safeText(plugin)],
-    fix: `the plugin's author has to take process.exit() out of its ${doing}.`,
+    code: "app.uncaught_error",
+    message: during === undefined ? ended : `${ended}\n${during}`,
+    where: [],
+    fix: "look for process.exit() in the app and in every plugin, and take it out.",
   };
 }
 
@@ -143,12 +139,12 @@ function problemOf(
     const fix = `find out what ${shown} waits for${otherwise}`;
     return { code, plugin, message: `${failed}\n${reason}`, where: [shown], fix };
   }
-  const { text, places } = show(plugin, finished.error);
+  const { text, places, fix = `correct what ${shown} says${otherwise}` } = show(plugin, finished.error);
   return {
     code,
     plugin,
     message: `${failed}\n${text}`,
     where: places.length === 0 ? [shown] : places.map((place) => `${shown}: ${place}`),
-    fix: `correct what ${shown} says${otherwise}`,
+    fix,
   };
 }

@@ -116,10 +116,9 @@ Acceptance criteria:
 
 ## Limits
 
-- **If several errors apply,** who asks comes before what they may do. So every error that starts with `auth.` comes first, and of these
-  `auth.principal_inactive` before `auth.missing_scope`. Only `auth.step_up_required` comes after `access.denied`: nobody is asked to prove who they are for something that they may not do. Then the first of these is given: `access.person_only`, `access.denied`,
+- **If several errors apply,** who asks comes before what they may do. So every error that starts with `auth.` comes first, but for two. `auth.missing_scope` comes after `access.person_only`: otherwise an assistant would ask its person for more rights, and they would not help. `auth.step_up_required` comes after `access.denied`: nobody is asked to prove who they are for something that they may not do. Then the first of these is given: `access.person_only`, `auth.missing_scope`, `access.denied`, `auth.step_up_required`,
   `access.own_roles`, `access.not_held`, `access.last_owner`, `access.too_many_rules`. An agent of a suspended person that gives a role
-  gets `auth.principal_inactive`, and a token for reading only gets `auth.missing_scope`.
+  gets `auth.principal_inactive`, and a token for reading only gets `access.person_only`.
 - **When sign-ins cannot be looked up,** because the place where they are stored cannot be reached, a server lets a person go on whose sign-in it checked less than 15 minutes
   ago. A sign-in that was closed meanwhile can still work there for that time, and so can that of a user whom the operator blocked. Everything else in this spec counts at once even then. Whoever changes roles, makes a
   token or needs a second proof gets `system.busy`, and so does everybody where the app asks for the highest security, and everybody whose sign-in this server last checked longer ago, or never. The operator can take the 15 minutes away. Tokens and agents never have them (S-061.4).

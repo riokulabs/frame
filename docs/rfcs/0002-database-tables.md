@@ -16,7 +16,7 @@ flowchart TD
   ticket --> customer
   ticket --> team
   ticket --> member["sys_member"]
-  subgraph F["Written with every change, by the framework. No foreign keys, so old history can be dropped by month"]
+  subgraph F["Written with every change, by the framework. No foreign keys, so old history can be removed alone"]
     H["sys_commit, sys_change, sys_change_payload, sys_outbox, sys_idempotency"]
   end
 ```
@@ -195,7 +195,7 @@ CREATE TABLE sys_idempotency (
 - `workspace_id` is the first column of every key and every foreign key. A row cannot point into another workspace, even if the code has a fault.
 - Foreign keys always use `RESTRICT`. The framework performs unlink and cascade itself, so each removed record is recorded.
 - `edit_version` is set before `version` in the same `UPDATE`. The result then does not depend on whether an engine uses old or new values in later assignments.
-- History tables have no foreign keys. They are split by month and old months are dropped.
+- History tables have no foreign keys. So old history can be removed without touching a record.
 
 ## Rejected
 
@@ -205,7 +205,6 @@ CREATE TABLE sys_idempotency (
 ## Open
 
 - Does the plugin column on `ticket` survive upgrades and removal without trouble? The prototype must answer this.
-- Splitting history by month on the record ID worked on both databases. It has not been tested with real volume.
 
 ## Changes
 

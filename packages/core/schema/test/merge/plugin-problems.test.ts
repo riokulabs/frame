@@ -144,28 +144,34 @@ test("S-021.3 the problems of the app come first, then those of the plugins by t
 });
 
 test("each problem with a plugin says what is wrong, and what to do", () => {
-  const rebuild = "build the manifest of the plugin again, or tell its author.";
+  const ifYours = (what: string) => `if the plugin is yours, ${what}. Otherwise tell its author.`;
+  const writeList = ifYours('write "schema" in plugin.manifest.json as a list, such as ["csat.survey"]');
   const one = { [file]: named("csat.survey") };
   const cases: [files: Files, plugin: PluginSchema, message: string, fix: string][] = [
     [
       {},
       pluginWith("csat", one, { schema: [] }),
       'The manifest of the plugin does not name the collection "csat.survey".',
-      rebuild,
+      ifYours('add "csat.survey" to "schema" in plugin.manifest.json'),
     ],
     [
       {},
       pluginWith("csat", {}, { schema: ["csat.survey"] }),
       'The manifest names the collection "csat.survey", but no file of the plugin describes it.',
-      rebuild,
+      ifYours('take "csat.survey" out of "schema" in plugin.manifest.json, or write its file in schema/'),
     ],
     [
       {},
       pluginWith("csat", {}, { schema: null }),
       '"schema" has to be a list of the names of the plugin\'s collections. This is null.',
-      rebuild,
+      writeList,
     ],
-    [{}, pluginWith("csat", {}, { schema: ["csat.a", "csat.a"] }), '"schema" names "csat.a" more than once.', rebuild],
+    [
+      {},
+      pluginWith("csat", {}, { schema: ["csat.a", "csat.a"] }),
+      '"schema" names "csat.a" more than once.',
+      ifYours('name "csat.a" only once in "schema" in plugin.manifest.json'),
+    ],
     [
       {},
       pluginWith("csat", { [file]: named("survey") }),

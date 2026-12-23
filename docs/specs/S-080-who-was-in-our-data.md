@@ -36,7 +36,7 @@ As an owner, I can rely on the access record, so that nobody can clean up behind
 
 Acceptance criteria:
 
-- Given anybody in Acme, a plugin, a token or an administrator, when they try to change or remove an entry in any way, then it fails with `data.append_only`, and there is an entry about it
+- Given anybody in Acme, a plugin, a token or an administrator, when they try to change or remove an entry in any way, then there is no action for it: it fails with `action.unknown`, and is counted as S-080.1 says for a name that does not exist
 - Given an export, the content of a file, a change of a right, or reading a collection whose reading is to be noted cannot be noted, when it is asked for, then it does not happen, and fails with `system.busy`. A refusal stays a refusal, and the record says how many entries are missing, and for which time
 - Given the same refusal comes 10,000 times within an hour, when Olga looks, then it is one entry with the number, the first and the last time. No other entry is left out because of it
 - Given a server is killed, when Olga looks, then an export that was sent is there. How many records somebody read may be too low by the last minute, and never by more

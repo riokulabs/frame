@@ -3,7 +3,7 @@
 # Describe your data
 
 You describe the data of a small help desk: customers and their tickets. A ticket points to a customer and has a status that only moves in the ways you allow. Then you ask the framework whether
-all of it fits together, without starting anything. From your description, it also makes the actions with which people will create, change and close a ticket.
+all of it fits together, without starting anything. From your description, it also makes the actions with which people will create, change and close a ticket. At the end you add an action of your own.
 
 Everything on this page works today. A test follows it from top to bottom, so it stays true.
 
@@ -11,7 +11,8 @@ Everything on this page works today. A test follows it from top to bottom, so it
 
 - **Nothing is saved.** Your description is read and checked, but no page here needs a database, and no record can be created. [The build plan](../roadmap.md#build-plan) says when that comes.
 - **Starting an app does not look at your data yet.** Only the check on this page does. An app with a mistake in `schema/` still starts.
-- **An action of your own and roles have no effect.** The folders `actions/` and `access/` are not read, and nothing tells you so. They come to this page when they work.
+- **No action can run,** neither yours nor those that the framework makes. You can define them, and check what they accept.
+- **There are no roles yet.** Anything in the folder `access/` is refused, so that nobody believes that it holds. Roles come to this page when they work.
 - **A field cannot point to several records,** and a plugin cannot add a field to a collection of yours.
 - **The framework cannot be installed, and has no license.** [A first app with plugins](./first-app.md) says what that means.
 
@@ -31,7 +32,7 @@ mkdir help-desk
 cd help-desk
 ```
 
-If you have a clone from the first guide, only the last two lines are needed. All files below go in `help-desk`, and all commands run there. You also find them in
+If you have a clone from the first guide, run `git pull` in `frame` and go on from the third line: the clone may be older than this page. All files below go in `help-desk`, and all commands run there. You also find them in
 [`tests/fixtures/guide-data/`](../../tests/fixtures/guide-data).
 
 ## 1. Make an app without plugins
@@ -55,63 +56,40 @@ If you have a clone from the first guide, only the last two lines are needed. Al
 }
 ```
 
-There is no command line yet, so three small files take its place. The first one prints what is wrong:
+There is no command line yet, so two small files take its place. `inWords` gives a problem as a text: its code, what is wrong, its place and a way to fix it.
 
-`print-problems.ts`:
-
-```ts
-type Place = string | { plugin?: string; file?: string; place?: string };
-
-interface Problem {
-  code: string;
-  message: string;
-  where: readonly Place[];
-  fix: string;
-}
-
-export function printProblems(problems: readonly Problem[]) {
-  for (const { code, message, where, fix } of problems) {
-    const places = where.map((at) =>
-      typeof at === "string" ? at : [at.plugin, at.file, at.place].filter(Boolean).join(": "),
-    );
-    console.error(`${code}\n${message}\nWhere: ${places.join(", ")}\nFix: ${fix}`);
-  }
-}
-```
-
-The second one writes the lock file, which records the plugins of an app. This app has none, but it needs the file all the same:
+The first file writes the lock file, which records the plugins of an app. This app has none, but it needs the file all the same:
 
 `lock.ts`:
 
 ```ts
-import { lockApp } from "@unpublished/kernel";
-import { printProblems } from "./print-problems.ts";
+import { inWords, lockApp } from "@unpublished/kernel";
 
 const outcome = await lockApp(import.meta.dirname);
 if (outcome.ok) {
   console.log("The app is locked.");
 } else {
-  printProblems(outcome.problems);
+  process.stderr.write(outcome.problems.map(inWords).join(""));
   process.exit(1);
 }
 ```
 
-The third one is the check. `prepareApp` reads the whole app and starts nothing. If all is well, this file prints each collection with its actions:
+The second one is the check. `prepareApp` reads the whole app and starts nothing. If all is well, this file prints each collection with its actions:
 
 `check.ts`:
 
 ```ts
+import { inWords, warningInWords } from "@unpublished/kernel";
 import { prepareApp } from "@unpublished/runtime";
-import { printProblems } from "./print-problems.ts";
 
 const prepared = await prepareApp(import.meta.dirname);
 if (!prepared.ok) {
-  printProblems(prepared.problems);
+  process.stderr.write(prepared.problems.map(inWords).join(""));
   process.exit(1);
 }
 
 const { model, actions, warnings } = prepared.value;
-printProblems(warnings);
+process.stderr.write(warnings.map(warningInWords).join(""));
 for (const { name } of model.collections) {
   const own = actions.catalog.filter((action) => action.name.startsWith(`${name}.`));
   console.log(`${name}: ${own.map((action) => action.name.slice(name.length + 1)).join(", ")}`);
@@ -155,7 +133,7 @@ A **collection** is a kind of record. Each has its own JSON file in the folder `
 | `name`, `plural` | What code and addresses use                                                                                 |
 | `scope`          | `workspace`: each company or group that uses your app has its own records. `global`: all share them         |
 | `title`          | The field that is shown where another record points to this one                                             |
-| `personal`       | Whether the field holds data about a person                                                                 |
+| `personal`       | Whether the field holds data about a person. For free text, say `true`: people write names there            |
 
 Check it:
 
@@ -167,7 +145,7 @@ node check.ts
 customer: create, delete, restore, update
 ```
 
-You wrote no action, and there are four. Every way to change data is an action, and these four come with each collection.
+You wrote no action, and there are four. Every way to change data is an action, and these four come with each collection. If nothing is printed, no file was found: the folder has to be called `schema/`.
 
 ## 3. Describe the tickets
 
@@ -182,7 +160,7 @@ You wrote no action, and there are four. Every way to change data is an action, 
   "scope": "workspace",
   "title": "subject",
   "fields": [
-    { "id": "fld_tk_subject", "name": "subject", "type": "string", "max": 200, "required": true, "personal": false },
+    { "id": "fld_tk_subject", "name": "subject", "type": "string", "max": 200, "required": true, "personal": true },
     {
       "id": "fld_tk_priority",
       "name": "priority",
@@ -200,7 +178,7 @@ You wrote no action, and there are four. Every way to change data is an action, 
       "onDelete": "restrict",
       "personal": true
     },
-    { "id": "fld_tk_resolution", "name": "resolution", "type": "text", "personal": false },
+    { "id": "fld_tk_resolution", "name": "resolution", "type": "text", "personal": true },
     {
       "id": "fld_tk_status",
       "name": "status",
@@ -226,8 +204,21 @@ Three kinds of field are new:
 
 - **`enum`** is one of a few values.
 - **`relation`** points to a record of another collection. `restrict` means that a customer with tickets cannot be deleted.
-- **`state`** is a status. It has the states, and the **transitions**: the only ways from one to another. A closed ticket is `locked`, so nobody edits it by accident. To close one, there has to be a
-  `resolution`.
+- **`state`** is a status. It has the states, and the **transitions**: the only ways from one to another. A closed ticket is `locked`, so nobody edits it by accident. To close one, there has to be a `resolution`.
+  The `category` tells what a state means, whatever its name is: `new`, `active`, `waiting`, `done` or `canceled`.
+
+These are the types that you need most often:
+
+| Type                 | For                                                                              |
+| -------------------- | -------------------------------------------------------------------------------- |
+| `string`, `text`     | A short text with a `max`, and a long one                                        |
+| `integer`, `decimal` | A number that somebody enters. `decimal` needs a `precision` and a `scale`       |
+| `number`             | A number that counts up by itself, such as that of a ticket. Nobody can enter it |
+| `money`              | An amount with its currency                                                      |
+| `boolean`            | Yes or no                                                                        |
+| `date`, `datetime`   | A day, and a moment                                                              |
+
+Now check both files:
 
 ```sh
 node check.ts
@@ -255,7 +246,7 @@ Let the ticket point to `customers`, which is a mistake that everybody makes onc
   "scope": "workspace",
   "title": "subject",
   "fields": [
-    { "id": "fld_tk_subject", "name": "subject", "type": "string", "max": 200, "required": true, "personal": false },
+    { "id": "fld_tk_subject", "name": "subject", "type": "string", "max": 200, "required": true, "personal": true },
     {
       "id": "fld_tk_priority",
       "name": "priority",
@@ -273,7 +264,7 @@ Let the ticket point to `customers`, which is a mistake that everybody makes onc
       "onDelete": "restrict",
       "personal": true
     },
-    { "id": "fld_tk_resolution", "name": "resolution", "type": "text", "personal": false },
+    { "id": "fld_tk_resolution", "name": "resolution", "type": "text", "personal": true },
     {
       "id": "fld_tk_status",
       "name": "status",
@@ -300,13 +291,13 @@ node check.ts
 ```
 
 ```text
-schema.unknown_collection
-"customers" is no collection. These are the collections: "core.member", "customer", "ticket".
-Where: schema/ticket.json: fields[2].target
-Fix: write one of these, or enable the plugin that brings it.
+error schema.unknown_collection
+  "customers" is no collection. These are the collections: "core.member", "customer", "ticket".
+  Where: schema/ticket.json: fields[2].target
+  Fix: write one of these, or enable the plugin that brings it.
 ```
 
-The message has a code, the place, and what you can write there. One run names all that it can find, so you do not repair one only to meet the next. Put the right name back:
+The message has a code, the place, and what you can write there. One run names every mistake inside the files. When these are gone, the next one names what does not fit between them, such as this wrong target. Put the right name back:
 
 `schema/ticket.json`:
 
@@ -319,7 +310,7 @@ The message has a code, the place, and what you can write there. One run names a
   "scope": "workspace",
   "title": "subject",
   "fields": [
-    { "id": "fld_tk_subject", "name": "subject", "type": "string", "max": 200, "required": true, "personal": false },
+    { "id": "fld_tk_subject", "name": "subject", "type": "string", "max": 200, "required": true, "personal": true },
     {
       "id": "fld_tk_priority",
       "name": "priority",
@@ -337,7 +328,7 @@ The message has a code, the place, and what you can write there. One run names a
       "onDelete": "restrict",
       "personal": true
     },
-    { "id": "fld_tk_resolution", "name": "resolution", "type": "text", "personal": false },
+    { "id": "fld_tk_resolution", "name": "resolution", "type": "text", "personal": true },
     {
       "id": "fld_tk_status",
       "name": "status",
@@ -383,10 +374,10 @@ node check.ts
 ```
 
 ```text
-schema.personal_not_set
-"email" does not say whether it holds data about a person. Until it does, it is treated as if it did.
-Where: schema/customer.json: fields[1]
-Fix: write "personal": true or "personal": false.
+warning schema.personal_not_set
+  "email" does not say whether it holds data about a person. Until it does, it is treated as if it did.
+  Where: schema/customer.json: fields[1]
+  Fix: write "personal": true or "personal": false.
 customer: create, delete, restore, update
 ticket: close, create, delete, reopen, restore, update, wait
 ```
@@ -409,6 +400,146 @@ The actions are there, so this was a warning. Until you decide, the framework is
   ]
 }
 ```
+
+## 5. Write an action of your own
+
+The actions so far come from your description. For anything else you write one yourself: here, giving a ticket a high priority together with a reason. Each file below `actions/` exports one or more:
+
+`actions/escalate.ts`:
+
+```ts
+import { defineAction, target, text } from "@unpublished/contracts";
+
+export const escalate = defineAction("ticket.escalate", {
+  summary: "Give a ticket a high priority, and say why",
+  input: { ticket: target("ticket"), reason: text({ required: true }) },
+  output: {},
+  writes: ["ticket.priority"],
+  risk: "low",
+  run() {
+    throw new Error("Actions cannot run yet.");
+  },
+});
+```
+
+| Key       | Meaning                                                                                                                      |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| The name  | The collection, a dot, and a word of your own                                                                                |
+| `summary` | What it does, in one sentence for people                                                                                     |
+| `input`   | What it accepts. `target` is the ID of the ticket that it is about                                                           |
+| `output`  | What it answers. Nothing, here                                                                                               |
+| `writes`  | Everything that it may change, as a collection or one of its fields                                                          |
+| `risk`    | How bad a mistake would be: `low`, `risky` or `forbidden`                                                                    |
+| `run`     | The work itself. What it needs for that, such as reading and changing a record, does not exist yet, so this one only says so |
+
+```sh
+node check.ts
+```
+
+```text
+customer: create, delete, restore, update
+ticket: close, create, delete, escalate, reopen, restore, update, wait
+```
+
+`escalate` stands beside the others. The check loads the file for this, but never calls `run`. Whatever you write outside of the action does run, so keep it free of work.
+
+Now let it claim that it changes the status:
+
+`actions/escalate.ts`:
+
+```ts
+import { defineAction, target, text } from "@unpublished/contracts";
+
+export const escalate = defineAction("ticket.escalate", {
+  summary: "Give a ticket a high priority, and say why",
+  input: { ticket: target("ticket"), reason: text({ required: true }) },
+  output: {},
+  writes: ["ticket.status"],
+  risk: "low",
+  run() {
+    throw new Error("Actions cannot run yet.");
+  },
+});
+```
+
+```sh
+node check.ts
+```
+
+```text
+error action.forbidden_write
+  ticket.escalate says that it writes ticket.status, a state, which only a transition changes.
+  Where: actions/escalate.ts: ticket.escalate: writes[0]
+  Fix: call its transition.
+```
+
+The status moves only by its transitions, also for your own code. Put the priority back:
+
+`actions/escalate.ts`:
+
+```ts
+import { defineAction, target, text } from "@unpublished/contracts";
+
+export const escalate = defineAction("ticket.escalate", {
+  summary: "Give a ticket a high priority, and say why",
+  input: { ticket: target("ticket"), reason: text({ required: true }) },
+  output: {},
+  writes: ["ticket.priority"],
+  risk: "low",
+  run() {
+    throw new Error("Actions cannot run yet.");
+  },
+});
+```
+
+## 6. See what an action accepts
+
+An action cannot run yet, but it can already tell whether an input fits. This file asks twice, once with a good input and once with two mistakes in it:
+
+`try-input.ts`:
+
+```ts
+import { inWords } from "@unpublished/kernel";
+import { prepareApp } from "@unpublished/runtime";
+
+const prepared = await prepareApp(import.meta.dirname);
+if (!prepared.ok) {
+  process.stderr.write(prepared.problems.map(inWords).join(""));
+  process.exit(1);
+}
+
+const { actions } = prepared.value;
+const ticket = "0198c5a0-7c1e-7a35-9d55-3f0c2b6a1e44";
+for (const input of [
+  { ticket, reason: "The shop is closed." },
+  { ticket: "42", reson: "The shop is closed." },
+]) {
+  const checked = actions.checkInput("ticket.escalate", input);
+  if (checked.ok) {
+    console.log("The input fits.");
+  } else if (checked.code === "input.invalid") {
+    console.log(checked.code);
+    for (const { field, message } of checked.faults) {
+      console.log(`${field}: ${message}`);
+    }
+  }
+}
+process.exit(0);
+```
+
+```sh
+node try-input.ts
+```
+
+```text
+The input fits.
+input.invalid
+ticket: Expected: an ID of version 7: 8, 4, 4, 4 and 12 digits from 0 to f in small letters, with hyphens between.
+reason: It is missing.
+reson: There is no such field.
+```
+
+Again one answer names everything that is wrong, and it does not repeat what was sent. `checkInput` looks at the form alone. It does not know whether there is such a ticket, or who asks.
 
 ## Give things new names
 

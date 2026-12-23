@@ -38,9 +38,8 @@ test("RFC 20 rule 15: each export of a file, in the order of Object.keys, file b
   const app = appWith({
     "actions/b.js": "export const [z, a] = [1, 2]; export default 3;",
     "actions/a.ts": "export const only: number = 4; export type Hidden = string;",
-    "actions/none.mjs": "",
   });
-  assert.deepEqual(await loadFiles(app, ["actions/b.js", "actions/none.mjs", "actions/a.ts"]), {
+  assert.deepEqual(await loadFiles(app, ["actions/b.js", "actions/a.ts"]), {
     ok: true,
     exports: [
       { file: "actions/b.js", value: 2 },
@@ -95,8 +94,9 @@ test(
       "d.js": 'setImmediate(() => { throw new Error("later"); }); export const x = 1;',
       "e.js": "await new Promise(() => {});",
       "f.js": "export const x = 1;",
+      "g.js": "export const x = 1;}",
     });
-    const { stdout } = await inProcess(app, ["a.js", "b.js", "c.js", "d.js", "e.js", "f.js"], 300);
+    const { stdout } = await inProcess(app, ["a.js", "b.js", "c.js", "d.js", "e.js", "f.js", "g.js"], 300);
     const problems = (JSON.parse(stdout) as LoadProblem[]).map((problem) => ({
       ...problem,
       where: problem.where.slice(0, 1), // Without the places of the error.
@@ -104,13 +104,18 @@ test(
     }));
     assert.deepEqual(problems, [
       own("a.js", "thrown"),
-      own("b.js", "Cannot find package 'not-installed'\nThis error holds more, which is left out here."),
+      own("b.js", "Cannot find package 'not-installed'"),
       own("c.js", "rejected"),
       own("d.js", "later"),
       failed(
         "e.js",
         "The code was not loaded within 300 milliseconds.",
         "move work and waiting out of the code that runs on loading.",
+      ),
+      failed(
+        "g.js",
+        "the error says: Unexpected token '}'\nNode.js does not say here in which file and line this is.",
+        `run this file with node, which names the file and the line: ${app}/g.js.`,
       ),
     ]);
   },

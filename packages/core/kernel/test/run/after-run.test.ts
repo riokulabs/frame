@@ -90,7 +90,6 @@ test("S-057.4 a code of the framework stays, and no other", async () => {
 });
 
 test("S-057.4 an app that never ran shows the message, and no other field", async () => {
-  const more = "This error holds more, which is left out here.";
   const thrown = errorOf("no template", { detail: word });
   const start = () => {
     throw thrown;
@@ -100,10 +99,10 @@ test("S-057.4 an app that never ran shows the message, and no other field", asyn
   stopped.stop();
   const texts = (problems: RunProblem[]) => problems.map(({ message }) => message);
   assert.deepEqual(texts(await failed.ended), [
-    `survey could not start.\nsurvey says: no template\n${more}`,
-    `mail could not stop.\nmail says: no template\n${more}`,
+    `survey could not start.\nsurvey says: no template`,
+    `mail could not stop.\nmail says: no template`,
   ]);
-  assert.deepEqual(texts(await stopped.ended), [`survey could not stop.\nsurvey says: no template\n${more}`]);
+  assert.deepEqual(texts(await stopped.ended), [`survey could not stop.\nsurvey says: no template`]);
 });
 
 /** An app with a plugin in it, one behind a link, and a file that belongs to neither. Each file has two lines. */

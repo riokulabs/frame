@@ -4,9 +4,10 @@ import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
-import { readHistory } from "../../src/plan/history.ts";
-import { app, collection, modelOf } from "../fixtures/helpdesk-model.ts";
+import { finishMigration, planMigration, readHistory } from "../../src/plan/plan.ts";
+import { app } from "../fixtures/helpdesk-model.ts";
 import { first, rival, second, third } from "../fixtures/migrations.ts";
+import { realCollection as collection, realModel as modelOf } from "../fixtures/real-model.ts";
 
 type Files = Record<string, unknown>;
 
@@ -43,6 +44,39 @@ test("rule 4: the order comes from `after`, and not from the names of the files"
       ],
     },
   });
+});
+
+test("rule 31: a plan of our own is finished and read again, in whatever order the settings stand", async (t) => {
+  const text = { ...app("fld_note"), name: "note", type: "string", max: 50, required: false, unique: false } as const;
+  const old = collection(app("col_ticket"), "ticket", [text]);
+  const next = { ...old, name: "case", plural: "cases", fields: [{ ...text, name: "remark", max: 100, unique: true }] };
+  const backwards = <T extends object>(one: T) => Object.fromEntries(Object.entries(one).reverse()) as T;
+  const turned = backwards({ ...next, fields: next.fields.map(backwards) });
+  for (const [from, to] of [
+    [old, next],
+    [old, turned],
+    [backwards(old), next],
+  ] as const) {
+    const folder = await appWith(t, {});
+    for (const model of [modelOf(from), modelOf(to)]) {
+      const planned = await planMigration(folder, model, {});
+      assert.ok(planned.ok, JSON.stringify(planned));
+      const finished = await finishMigration(folder, { slug: "step" });
+      assert.ok(finished.ok, JSON.stringify(finished));
+    }
+    const read = await readHistory(folder);
+    const changes = read.ok ? read.history.finished[1]?.migration.changes : [];
+    assert.deepEqual(
+      changes?.map(({ change, field, part }) => [change, field?.id, part]),
+      [
+        ["rename", undefined, undefined],
+        ["rule", undefined, "plural"],
+        ["limit", "fld_note", "max"],
+        ["rename", "fld_note", undefined],
+        ["limit", "fld_note", "unique"],
+      ],
+    );
+  }
 });
 
 test("rule 2: the unfinished one is read too", async (t) => {
@@ -127,6 +161,11 @@ const contents: [string, unknown, string][] = [
   ["`after` is a number", { ...first, after: 1 }, '"after" has to be a hash or null.'],
   ["`changes` is an object", { ...first, changes: {} }, '"changes" has to be a list.'],
   ["`packages` holds a number", { ...first, packages: { csat: 1 } }, '"packages" has to be an object of texts.'],
+  [
+    "a number that JSON.parse makes infinite",
+    '{ "format": 1, "after": [{ "a": 1e999 }] }',
+    "A number in it is too large.",
+  ],
   ["`model` is a list", { ...first, model: [] }, '"model" has to be an object.'],
 ];
 for (const [what, content, message] of contents) {
@@ -167,9 +206,17 @@ test("rule 1: names that no migration has, all of them at once", async (t) => {
     "20260101000000-One.json": first,
     [long]: first,
     "20260101000000-.json": first,
+    "20260101000000-one.JSON": first,
   };
   const folder = await appWith(t, { ...files, "\u202e.json": first, [`20260101000000-${"a".repeat(40)}.json`]: first });
-  const names = ["2026-one.json", "20260101000000-.json", "20260101000000-One.json", long, '"\\u202e.json"'];
+  const names = [
+    "2026-one.json",
+    "20260101000000-.json",
+    "20260101000000-One.json",
+    long,
+    "20260101000000-one.JSON",
+    '"\\u202e.json"',
+  ];
   assert.deepEqual(
     await readHistory(folder),
     refused(...names.map((name) => wrong(name, "No migration has a name like this.", rename))),
@@ -189,11 +236,9 @@ test("what cannot be read is never taken for no migrations", async (t) => {
   assert.deepEqual(await readHistory(folder), refused(noFile("20260101000000-one.json"), noFile("next.json")));
 
   await rm(join(folder, "migrations"), { recursive: true });
-  await symlink("nowhere", join(folder, "migrations"));
-  assert.deepEqual(await readHistory(folder), refused(cannot("migrations", "ENOENT")));
-  await rm(join(folder, "migrations"));
-  await writeFile(join(folder, "migrations"), "");
-  assert.deepEqual(await readHistory(folder), refused(cannot("migrations", "ENOTDIR")));
+  await symlink(tmpdir(), join(folder, "migrations")); // Names from elsewhere would be shown.
+  const { where: _, ...noFolder } = wrong("", "This is no ordinary folder.", "Put a folder in its place.");
+  assert.deepEqual(await readHistory(folder), refused({ ...noFolder, where: [{ file: "migrations" }] }));
   assert.deepEqual(await readHistory(join(folder, "elsewhere")), refused(cannot(".", "ENOENT")));
 });
 

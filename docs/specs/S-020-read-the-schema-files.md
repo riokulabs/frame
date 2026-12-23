@@ -132,6 +132,9 @@ is unknown.
 **A field** needs `id`, `name` and `type`. It may have `personal` and, except `number` and `state`, `required` and `default`. A
 default must be a valid value of the field. A relation, a file, a component, blocks, formatted text and a `json` field have none.
 
+**`number`** counts up by itself, such as the number of a ticket: in each workspace, a new record gets the next one, and nobody can send
+or change it (S-022). A number that people type, such as a year, is an `integer` or a `decimal`.
+
 **`personal`** is true or false, and says whether the field holds data about a person (TRU-07). It has no default: a field without it is
 valid here, is treated as personal everywhere, and gives a warning when the files are merged (S-021.7).
 

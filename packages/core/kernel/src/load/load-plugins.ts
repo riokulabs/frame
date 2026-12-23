@@ -4,12 +4,13 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import { findPackageJSON } from "node:module";
 import { resolve as absolutePath, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { isNativeError } from "node:util/types";
 import { type LoadProblem, type PluginCode, type PluginManifest, safeText } from "@unpublished/contracts";
 import { inWords } from "../in-words.ts";
 import { showError } from "../show-error.ts";
 import { shownPath } from "../shown.ts";
 import { comparePlugin, isPlainObject } from "./compare-plugin.ts";
-import { type HoldsSecret, holdsKnownSecret } from "./holds-secret.ts";
+import { type HoldsSecret, knownSecrets, secretsUnknown } from "./holds-secret.ts";
 
 interface Plugin {
   name: string;
@@ -24,6 +25,8 @@ interface Fixes {
   typed: string;
   noModule: string;
   ownError: string;
+  /** For a mistake in the code whose place nobody knows. `file` is the one that was loaded. */
+  noPlace: (file: string) => string;
   ended: string;
   tooLong: string;
 }
@@ -40,8 +43,8 @@ interface Source {
   /** Who says what an error of the file says, if it is a plugin. */
   plugin?: string;
   fixes: Fixes;
-  /** An error with such a text is not shown. */
-  holdsSecret: HoldsSecret;
+  /** An error with such a text is not shown. Without it, no text is. */
+  holdsSecret: HoldsSecret | undefined;
   problemOf(reason: Reason): LoadProblem;
 }
 
@@ -61,7 +64,10 @@ const ofPlugin: Fixes = {
   outside: "the plugin's author has to put the file itself in the plugin's folder.",
   typed: "the plugin's author has to publish JavaScript.",
   noModule: 'the plugin\'s author has to write "type": "module" in its package.json, or end the file in .mjs.',
-  ownError: "if a package is missing, install it. Otherwise tell the plugin's author.",
+  ownError:
+    "if a package is missing, install it. Otherwise correct the code if the plugin is yours, or tell its author.",
+  noPlace: (file) =>
+    `if the plugin is yours, run this file with node, which names the file and the line: ${file}. Otherwise tell its author.`,
   ended: "the plugin's author has to take process.exit() out of the code that runs on loading.",
   tooLong: "the plugin's author has to move work and waiting out of the code that runs on loading.",
 };
@@ -71,6 +77,7 @@ const ofApp: Fixes = {
   typed: "write it in JavaScript.",
   noModule: 'write "type": "module" in the package.json of the app, or end the file in .mjs.',
   ownError: "if a package is missing, install it. Otherwise correct the file.",
+  noPlace: (file) => `run this file with node, which names the file and the line: ${file}.`,
   ended: "take process.exit() out of the code that runs on loading.",
   tooLong: "move work and waiting out of the code that runs on loading.",
 };
@@ -85,7 +92,7 @@ const pluginSource = ({ name, folder, manifest }: Plugin, holdsSecret: HoldsSecr
 });
 const appSource = (folder: string, file: string): Source => ({
   ...{ folder, file, subject: "The file", whose: "the app's", fixes: ofApp },
-  holdsSecret: holdsKnownSecret, // The app was loaded before its own files.
+  holdsSecret: knownSecrets(), // The app was loaded before its own files.
   problemOf: ({ message, fix, places = [] }) => ({
     ...{ code: "app.load_failed", plugins: [], message, fix },
     where: [shownPath(file), ...places],
@@ -105,8 +112,18 @@ const noList: Reason = {
   fix: "the plugin's author has to write it as a list of definitions, or leave it out.",
 };
 
-function ownError({ plugin, fixes, holdsSecret }: Source, error: unknown): Reason {
+function ownError({ plugin, folder, file, fixes, holdsSecret }: Source, error: unknown): Reason {
+  if (holdsSecret === undefined) {
+    return secretsUnknown(fixes.ownError);
+  }
   const { text, places } = showError(plugin, error, holdsSecret);
+  if (isNativeError(error) && error instanceof SyntaxError && places.length === 0) {
+    return {
+      message: `${text}
+Node.js does not say here in which file and line this is.`,
+      fix: fixes.noPlace(shownPath(join(folder, file))),
+    };
+  }
   return { message: text, places, fix: fixes.ownError };
 }
 
@@ -246,6 +263,15 @@ export async function loadPlugins(
   return problems.length === 0 ? { ok: true, code } : { ok: false, problems };
 }
 
+const noExport: Reason = {
+  message: "The file exports nothing.",
+  fix: "export an action, or move the file out of actions.",
+};
+function exportsOf(file: string, module: Module): Outcome<{ file: string; value: unknown }[]> {
+  const names = Object.keys(module);
+  return names.length === 0 ? { reason: noExport } : { value: names.map((name) => ({ file, value: module[name] })) };
+}
+
 /**
  * Loads files of the app itself, in the given order, and gives each of their exports. One run gives every problem.
  * `files` are paths from the folder of the app.
@@ -261,9 +287,7 @@ export async function loadFiles(
   const exports: { file: string; value: unknown }[] = [];
   const problems: LoadProblem[] = [];
   for (const file of files) {
-    const loaded = await load(appSource(folder, file), milliseconds, (module) => ({
-      value: Object.keys(module).map((name) => ({ file, value: module[name] })),
-    }));
+    const loaded = await load(appSource(folder, file), milliseconds, (module) => exportsOf(file, module));
     if ("problem" in loaded) {
       problems.push(loaded.problem);
     } else {

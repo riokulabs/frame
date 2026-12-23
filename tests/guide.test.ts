@@ -51,7 +51,7 @@ test("each command of the page gives what the page shows", async (t) => {
     } else if (language === "sh" && index > 0) {
       const next = blocks[index + 1];
       const shown = next?.language === "text" ? next.content : undefined;
-      const exitCode = /^[a-z]+\.[a-z_]+\n/u.test(shown ?? "") ? 1 : 0; // The output of a refusal begins with its code.
+      const exitCode = /^error /u.test(shown ?? "") ? 1 : 0;
       const result = await runIn(app, content);
       assert.deepEqual({ ...result, output: shown && result.output }, { output: shown, exitCode }, result.output);
       outputs.push(shown ?? "");
@@ -70,10 +70,10 @@ test("each command of the page gives what the page shows", async (t) => {
       "The app is locked.",
       "Hi Ana!",
       "Hi Ben!",
-      "app.lock_mismatch",
+      "error app.lock_mismatch",
       "The app is locked.",
       "Good morning, Ana. It is nice to see you.",
-      "settings.missing",
+      "error settings.missing",
     ],
   );
 });

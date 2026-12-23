@@ -22,6 +22,7 @@ export interface AppConfig extends AppPlugins {
 export type LoadCode =
   | "app.config_not_loaded"
   | "app.invalid_config"
+  | "app.similar_folder"
   | "plugin.duplicate_key"
   | "plugin.invalid_manifest"
   | "plugin.load_failed"
@@ -35,7 +36,7 @@ export type SettingsCode =
   | "settings.secret_missing";
 
 /** Of the files with the app's own code (RFC 20). */
-export type AppCode = "app.load_failed" | "app.unexpected_file";
+export type AppCode = "app.load_failed" | "app.unexpected_file" | "app.unsupported_folder";
 
 export interface LoadProblem {
   code: LoadCode | SettingsCode | AppCode;

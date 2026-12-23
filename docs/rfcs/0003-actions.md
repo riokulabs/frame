@@ -12,7 +12,7 @@ Every change is an action. An action checks, runs and saves completely, or chang
 | A state transition | ticket.close                                      | The transition in the schema file |
 | Your own code      | ticket.reply                                      | A file in `actions/`              |
 
-This is `actions/reply.ts`. **It does not run yet:** the files in `actions/` are not read, and `ctx.data`, `ctx.run` and `ctx.emit` come when actions run ([RFC 23](./0023-running-an-action.md)).
+This is `actions/reply.ts`. **It does not run yet:** the check of an app reads this file, but nothing calls `run`, and `ctx.data`, `ctx.run` and `ctx.emit` come when actions run ([RFC 23](./0023-running-an-action.md)).
 
 ```
 import { defineAction, flag, id, target, text } from "@scope/sdk";

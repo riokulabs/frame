@@ -17,17 +17,25 @@ const compare = (inCode: unknown, inManifest?: unknown) =>
     manifest: { format: 1, key: "mail", module: "./index.js", actions: inManifest },
   });
 const named = (...names: unknown[]) => names.map((name) => ({ name }));
-const mismatch = (name: string, message: string): LoadProblem => ({
+const mismatch = (name: string, message: string, what: string): LoadProblem => ({
   code: "plugin.manifest_mismatch",
   plugins: ["mail"],
   message,
   where: [`mail: actions["${name}"]`],
-  fix: "tell the author of mail: the manifest has to be built again from the code.",
+  fix: `if the plugin is yours, ${what}. Otherwise tell its author.`,
 });
 const onlyInCode = (name: string) =>
-  mismatch(name, `The code of mail has the action ${name}, and its manifest does not name it.`);
+  mismatch(
+    name,
+    `The code of mail has the action ${name}, and its manifest does not name it.`,
+    `add "${name}" to "actions" in plugin.manifest.json, or take it out of its code`,
+  );
 const onlyInManifest = (name: string) =>
-  mismatch(name, `The manifest of mail names the action ${name}, and its code does not have it.`);
+  mismatch(
+    name,
+    `The manifest of mail names the action ${name}, and its code does not have it.`,
+    `take "${name}" out of "actions" in plugin.manifest.json, or add the action to its code`,
+  );
 
 test("RFC 20 rule 21: the manifest and the code name the same actions, in any order", () => {
   const cases: [inCode: unknown, inManifest: unknown, expected: LoadProblem[]][] = [

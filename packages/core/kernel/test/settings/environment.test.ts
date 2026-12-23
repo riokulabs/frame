@@ -49,6 +49,25 @@ test("S-012.2 a variable that no setting has is unknown, and names the plugin wi
   });
 });
 
+test("S-012.2 a variable for __proto__ is unknown like any other, and changes no other object", async () => {
+  const before = Reflect.ownKeys(Object.prototype);
+  const { outcome } = await read({ environment: { APP__MAIL_A____PROTO__: '{ "port": 1 }' } });
+  assert.deepEqual(outcome, {
+    ok: false,
+    problems: [
+      {
+        code: "settings.unknown",
+        plugins: ["@kite/mail"],
+        message: 'No setting of this app has the variable "APP__MAIL_A____PROTO__".',
+        where: ["environment: APP__MAIL_A____PROTO__"],
+        fix: "take it out.",
+      },
+    ],
+  });
+  assert.deepEqual(Reflect.ownKeys(Object.prototype), before);
+  assert.equal(Reflect.get({}, "port"), undefined);
+});
+
 test("RFC 10 rules 24 and 25: how the text of a variable is read", async () => {
   const cases: [setting: string, name: string, right: [string, unknown][], wrong: string[]][] = [
     [

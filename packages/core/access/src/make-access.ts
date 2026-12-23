@@ -2,6 +2,7 @@
 import type { Plain } from "@unpublished/conditions";
 import { type CatalogAction, type Ref, safeText, safeValue } from "@unpublished/contracts";
 import type { Model } from "@unpublished/schema";
+import { type Everywhere, everywhereIn } from "./everywhere.ts";
 import type { ReadAttribute } from "./expand.ts";
 import type { Report } from "./read-function.ts";
 import { type ReadRestriction, readAttribute, readRestriction } from "./read-restriction.ts";
@@ -33,6 +34,7 @@ export interface AccessOptions {
 export interface Access {
   /** Always gives a rule. One that fits nothing says `never`. */
   readonly ruleOf: RuleOf;
+  readonly everywhere: Everywhere;
 }
 export type AccessRead =
   | { readonly ok: true; readonly access: Access; readonly warnings: readonly AccessProblem[] }
@@ -111,9 +113,11 @@ export function makeAccess({ model, catalog, own, plugins, shown }: AccessOption
     const report = reporting(problems, `${safeText(plugin.package)}: plugin.manifest.json`);
     report("runsAs", message, "take the plugin out until it can.");
   }
-  return problems.length > 0
-    ? { ok: false, problems }
-    : { ok: true, access: { ruleOf: rulesOf({ roles, restrictions, shown }) }, warnings: [] };
+  if (problems.length > 0) {
+    return { ok: false, problems };
+  }
+  const ruleOf = rulesOf({ roles, restrictions, shown });
+  return { ok: true, access: { ruleOf, everywhere: everywhereIn(model, ruleOf) }, warnings: [] };
 }
 
 const reporting =

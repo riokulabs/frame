@@ -89,6 +89,7 @@ With `allow("message.read")` instead, checking the app warns: `agent` can read a
 17. The manifest may have `runsAs`, with `role`, which is `<key>.system`, and `grants`. The hooks, jobs and subscriptions of the plugin run with it (FND-20), and so does an action whose `runsAs` names it.
 18. A grant there is the name of a right, or an object with `right`, and `where`, `check` and `fields` in the written form of RFC 21. `except` is `{ "except": [...] }`. `{ "attribute": "teams" }` is no value there: a system role is no member.
 19. A right that belongs to a collection or an action of somebody else needs a yes of the app: `mayUse` in `app.config.json`, in the form of `mayWrite` (RFC 14 rules 55 and 56), such as `"mayUse": { "@example/csat": ["ticket.read"] }`. Without it, checking gives `access.needs_yes`.
+    A condition on a right of its own needs no yes, also when it looks into a collection of somebody else, such as `ticket` for reading `csat.survey`. The manifest shows it.
     A yes covers the right as a whole: every record, every field, and later versions of the plugin. `where` and `fields` in the manifest say what the plugin asks for today, and a later version may ask for more without a new question.
 
 20. A plugin without `runsAs` may do nothing in a hook, not even with its own collections.
@@ -98,7 +99,7 @@ With `allow("message.read")` instead, checking the app warns: `agent` can read a
 ### Checking
 
 23. `makeAccess` gives all mistakes in one run as `access.invalid_rule`, each with the file, the role or restriction, the grant and the place in it.
-24. The warning `access.wide_child` comes for a role, a collection and a required relation of it when a grant of the role reads the collection, and
+24. The warning `access.wide_child` comes for a role, a collection and a required relation of it to another collection than `core.member` when a grant of the role reads the collection, and
     - this grant does not say `isReadable()` of that relation by itself or as a part of an `and`, and
     - the role reads the parent not at all or only under a condition, or a restriction for reading the parent exists.
 25. The warning `access.cannot_create` comes for a role and a collection when it may create there, and a required field without a default is in the `fields` of none of its grants for that.
@@ -107,7 +108,7 @@ With `allow("message.read")` instead, checking the app warns: `agent` can read a
 ### One decision
 
 27. A principal says what it is: a member, an agent, a service or a system role. It has roles. An agent also has the person for whom it acts, and `principal.member` is then this person. If another agent called it, it also has that one, and so on back to the first: a chain of at most 3. An agent without a person, an empty chain and a longer one get a rule that fits nothing. So an agent that could not be found never has the rights of its person. A service and a system role have no member.
-28. `ruleOf` always gives a rule. It takes a list of principals, and the rule has the sides of all of them: a record fits, and a field is covered, only if every side says so. Restrictions, `isReadable()` and `principal.member` are worked out for each principal by itself as well, and each has to fit. So nobody passes a restriction with the ID or the roles of another one in the list. When the roles of one side have no grant for the right, such as those of an agent whose person has one, or the list is empty, it fits nothing, and `never` is true. The answer is then `access.denied`, before any record is read. A role that does not exist adds nothing.
+28. `ruleOf` always gives a rule. It takes a list of principals, and the rule has the sides of all of them: a record fits, and a field is covered, only if every side says so. Restrictions, `isReadable()` and `principal.member` are worked out for each principal by itself as well, and each has to fit. So nobody passes a restriction with the ID or the roles of another one in the list. When the roles of one side have no grant for the right, such as those of an agent whose person has one, or the list is empty, it fits nothing, and `never` is true. The answer is then `access.denied`, before any record is read. A role that does not exist adds nothing. Neither does the role of a plugin, `<key>.system`, for a principal that is not a system role: whoever writes that name among the roles of a member gives them nothing.
 29. The rule has `parts`, one for each grant, with its condition before, its condition after and its fields, and `must`, one for each restriction and each side. A record fits when at least one part and every `must` fit. Parts are joined only if both conditions are the same.
 30. A field may be read or changed on a record when a part that fits this record covers it. For a change, this has to be one and the same part before and after, for each field that changes. So a condition of one grant never goes with the fields of another, nor the state before by one grant with the state after by another.
 31. For an agent, everything is decided once for the person and once for each agent of the chain, each side with its own roles: the grants, the restrictions and each `isReadable()`. A record fits, and a field is covered, only if all sides say so. Their grants are never joined. So the person's side always gives what the person would get alone, also where `isReadable()` stands under `not`, and no agent has more than any before it.
@@ -174,6 +175,8 @@ export interface Rule {
 export interface Access {
   ruleOf(principals: readonly Principal[], right: string): Rule; // rule 28
   everywhere(principals: readonly Principal[], collection: Ref, field: Ref): boolean;
+  uses(field: FieldRef): boolean; // RFC 25: whether a condition of any grant or restriction uses it
+  wholly(principals: readonly Principal[], right: string, field?: Ref): boolean; // RFC 25: a grant without a condition, and no restriction
 }
 export type Decision =
   | { readonly ok: true }
@@ -275,7 +278,7 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 - Roles that a workspace makes, handing them out, comparing two grants, agents and tokens as they sign in, asking why (S-042). Such a rule can name a field that was removed later. Then its grant allows nothing, and its restriction refuses everything (S-025.4).
 - The rights to settings and secrets (S-046, S-048). They get names of their own, and no grant of a record covers them.
 - That a person may read each record that they name to an action with a system role, unless the action says openly that this is not needed (S-025.3). It comes with running actions.
-- What a deleted record takes along, and the test after the last hook (S-025.3). Both come with saving.
+- What a deleted record takes along (RFC 25), and the test after the last hook (RFC 24).
 - Naming the roles that a new field reaches in the plan of a migration (S-023.1).
 - What counts when one plugin calls another. Decided so far: both have to be allowed. It comes with running actions.
 - What happens to a link when the person may not see the record behind it (S-025). It comes with finding and saving records.
@@ -284,3 +287,4 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 ## Changes
 
 - 2026-12-23, rules 21 and 24: what `runsAs` of a plugin's action may name, and the warning also for a role that may not read the parent at all.
+- 2026-12-23, rules 19, 24 and 28: the role of a plugin counts only for a system role. The warning leaves out relations to a member, because they would hide the ones that count.

@@ -5,8 +5,17 @@ import { checkStatement, coreWith, type Statement } from "../settings/settings.t
 export type HoldsSecret = (text: string) => boolean;
 
 /** Of the app that this process loaded last. For an error that comes before anybody has the app. */
-let latest: HoldsSecret = () => false;
-export const holdsKnownSecret: HoldsSecret = (text) => latest(text);
+let latest: HoldsSecret | undefined = () => false;
+/** Nothing while an app is loaded whose settings were not read, or have a mistake: then nobody knows its secrets. */
+export const knownSecrets = (): HoldsSecret | undefined => latest;
+/** Instead of the text of an error while they are not known. */
+export const secretsUnknown = (fix: string) => ({
+  message: "The text of the error is left out, because the secrets of the app are not known.",
+  fix: `correct the settings to see it. Then: ${fix}`,
+});
+export const forgetSecrets = (): void => {
+  latest = undefined;
+};
 
 /** `settings` has every plugin in `plugins`, by its name. `core` has those of the framework itself. */
 export function secretsOf(
@@ -20,8 +29,9 @@ export function secretsOf(
       return outcome.ok ? secretsIn(outcome.statement.properties, settings.get(name)) : [];
     }),
   ];
-  latest = (text) => secrets.some((secret) => text.includes(secret));
-  return latest;
+  const holdsSecret: HoldsSecret = (text) => secrets.some((secret) => text.includes(secret));
+  latest = holdsSecret;
+  return holdsSecret;
 }
 
 const secretsIn = (properties: Statement["properties"], settings: Settings | undefined): string[] =>

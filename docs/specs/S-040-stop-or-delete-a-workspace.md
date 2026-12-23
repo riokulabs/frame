@@ -25,13 +25,13 @@ As a member of the system workspace, I can make a workspace read-only or suspend
 
 Acceptance criteria:
 
-- Given people, jobs, agents and other programs work in Acme, when Mara has the answer that it is read-only or suspended, then nothing is changed there after that, whichever way a change comes and whichever server it reaches. A page that was open is no way around it. Three things go on, because they are no work of anybody in Acme: what a migration or a change of the key does to every workspace (S-027, S-078), the entries about what happened, and taking a right away as below
+- Given people, jobs, agents and other programs work in Acme, when Mara has the answer that it is read-only or suspended, then nothing is changed there after that, whichever way a change comes and whichever server it reaches. A page that was open is no way around it. Four things go on, because they are no work of anybody in Acme: what a migration or a change of the key does to every workspace (S-027, S-078), the entries about what happened, taking a right away as below, and removing what has reached its end, such as the trash after 30 days. While the reason `legal` holds, nothing is removed that way
 - Given a change had begun before, when she stops Acme, then it is saved or it fails, and its sender hears which. One that takes longer than 60 seconds is broken off, and nothing of it is saved
 - Given Acme is read-only, when Ana changes anything, then it fails with `workspace.read_only`. She can read, look for records, export and sign in. Olga can still end sign-ins and stop tokens, agents and members: taking a right away never waits
 - Given it is suspended or leaving, when Ana, her agent or a token asks for anything, then it fails with `workspace.suspended`. The only exception is an owner of a workspace that is leaving (S-040.3). An address for a file that somebody has already works for the 5 minutes of S-058.3 at most
 - Given Mara gives one of the reasons `billing`, `operator` or `legal`, when Ana is refused, then she sees the reason, and whether waiting helps. Mara's own note on it is seen only by members of the system workspace
 - Given Acme was stopped for `billing` and for `legal`, when Mara takes `billing` back, then `legal` still holds. If one reason makes it read-only and another suspends it, it is suspended
-- Given Acme is suspended or leaving, when somebody who is no member of it asks for anything, also for a picture that was open to everybody, then the answer equals the one for a workspace that does not exist
+- Given Acme is suspended or leaving, when somebody who is no member of it, or a member who is suspended there and has only a sign-in, asks for anything, also for a picture that was open to everybody, then the answer equals the one for a workspace that does not exist
 
 ### S-040.2: Bring it back as it was
 
@@ -76,7 +76,7 @@ Acceptance criteria:
 ## Limits
 
 - **Rights:** only a member of the system workspace with a right to it. Stopping, deleting and the reason `legal` are three rights. All others get `access.denied`, an agent or token `access.person_only`. Nobody gets any right inside Acme by this.
-- **Order of errors:** `access.person_only`, `access.denied`, `workspace.not_found`, `workspace.reserved`, `workspace.being_deleted`, and then those of proving who one is. For a member of Acme, `workspace.suspended` comes before everything else, and `workspace.read_only` after `access.denied`.
+- **Order of errors:** `access.person_only`, `access.denied`, `workspace.not_found`, `workspace.reserved`, `workspace.being_deleted`, and then those of proving who one is. For a member of Acme, `workspace.suspended` comes right after the errors that say who asks (S-042) and before everything else: whose token has ended hears that. `workspace.read_only` comes after `access.denied`.
 - **Doing the same again** succeeds and changes nothing.
 - **The history** of Acme, and that of the system workspace, say who did what, when and why.
 - **While a database cannot be reached,** its workspace cannot be stopped: the answer is `workspace.unavailable`, and nothing is promised.

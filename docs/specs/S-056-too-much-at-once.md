@@ -107,7 +107,7 @@ Acceptance criteria:
 - **An app without other workspaces** has only the limit for each caller, and `system.busy`.
 - **A plugin** can name limits of its own, with a normal value and a ceiling. They answer in the same way, and the operator sees them too. One that is
   used and not named fails with `limit.unknown` when the app is loaded.
-- **If several errors apply,** these come right after it is known who asks and for which workspace, and before all others of S-051, so after `workspace.not_found`.
+- **If several errors apply,** these come right after it is known who asks and for which workspace, and before all others of S-051, so after `workspace.not_found` and `workspace.suspended`.
   The limit of the caller comes first, then that of the workspace, then `system.busy`: whoever causes the load
   hears so. A limit for records comes last of all.
 - **What a caller can learn:** whoever is refused for the workspace knows that colleagues are busy, and nothing more.
