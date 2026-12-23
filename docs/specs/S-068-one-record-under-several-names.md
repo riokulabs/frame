@@ -1,0 +1,143 @@
+# S-068: Point to any record, merge two, and know them by other IDs
+
+Status: accepted
+
+Decisions used: DAT-06, AUT-02 (Agreed); DAT-17, DAT-18 (Recommended)
+
+## Purpose
+
+Mia wrote from two addresses, so Acme has her twice. The shop of Acme knows her by the number `1001`. Ana puts the two customers together, and nothing is lost: not her tickets, not the
+comments, and not the number.
+
+- A **link to any record** is a relation whose target can be one of several collections, such as `about` of a comment.
+- **Merging** puts one record into another of the same collection. The one that is left is the **survivor**. The other is **merged**: its ID leads to the survivor.
+- An **outside ID** is what another system calls a record: a source, such as `shop`, and a value, such as `1001`.
+
+What S-025, S-049 and S-050 say about records and relations holds here too.
+
+## Stories
+
+### S-068.1: Point to more than one kind of record
+
+As an app developer, I can say that a comment belongs to a ticket or a customer, so that I need not make each thing twice.
+
+Acceptance criteria:
+
+- Given `about` is a relation with the targets `ticket` and `customer`, when a comment points to a task, then it fails with `input.invalid`. When it points to a ticket that is hidden from
+  Ana, deleted, or was never there, then it fails with `data.not_found`, the same for all three
+- Given such a relation has `many`, or names a collection that does not exist, one target twice or none, when the files are read or merged, then it fails with
+  `schema.invalid_value` or `schema.unknown_collection`, which name the place
+- Given a plugin for comments leaves the targets to the app, when the app names `ticket`, then comments can belong to tickets, and `ticket` stays as it was. If the app names none,
+  then merging the files fails with `schema.missing_target`
+- Given a comment is about a hidden record, when Ana reads it, then `about` says "not available", and not which kind of record it is. If she may read it, she gets its collection,
+  ID and title
+- Given Ana asks for all comments about one ticket, about any ticket, or about tickets that are open, when it runs, then she gets the right ones, and hidden records count as in S-050.1
+- Given somebody deletes a ticket, when comments are about it, then what `onDelete` says happens, as for every relation, also when a comment is added at that moment
+- Given a release adds the target `task`, when it is ready, then comments can be about every task, also an old one. Given it takes `customer` away, when I plan it, then the plan says that
+  comments about customers would lose their link, and finishing needs a yes (S-023.3)
+
+### S-068.2: Put two records together
+
+As a member, I can merge two customers, so that everything about Mia is in one place.
+
+Acceptance criteria:
+
+- Given the schema says that customers can be merged, when Ana merges B into A, then A has its own values, but for the fields where she chose those of B. Tickets, comments and every other
+  link that led to B lead to A. In relations to many, A has the links of both, each once
+- Given B is merged, when anybody reads, changes or links to it by its old ID, then this happens to A, with the rights that they have for A, and the answer has the ID of A.
+  Whoever may not read A gets the answer for an ID that nobody has
+- Given a list, a count or a condition, when it names B, then it gives the same as with A. B itself is in no list
+- Given Ana sends the versions of both, when one has changed since, then it fails with `data.version_conflict`. Without both versions, it fails with `data.version_required`
+- Given A and B are the same, or one is in the trash, when she merges them, then it fails with `input.invalid` or `data.not_found`. If B is merged already, its ID counts as the
+  survivor's
+- Given another collection allows only one record for each customer, and both have one, when she merges them, then it fails with `data.conflict`, which names that collection, and nothing is
+  changed
+- Given a ticket of B is locked, or a message is append-only, when B is merged, then it is found at A all the same, and counts as unchanged
+- Given C is merged into B, and B then into A, when somebody asks for C, then they get A
+- Given Tom reads the history of A, when B was merged into it, then an entry says who did it, when, and which values A got. The older history of B is there too, marked as that
+  of B, with what he may read
+- Given a dry run, when Ana asks for it, then she sees which values would be lost, and for each collection how many records that she may read would move
+
+### S-068.3: Merge only what I may
+
+As an owner, I can say who may merge, so that nobody gets to records that were closed to them.
+
+Acceptance criteria:
+
+- Given merging is a right of its own, when Ben may only change customers, then it fails with `access.denied`. Beside this right, one needs to read and change every
+  field of both records, and to delete B. Otherwise it fails with `access.denied`, which names no field and no value
+- Given a condition of some grant or restriction looks at the customer of a ticket, when somebody merges customers, then they need the right to read every ticket and to change its
+  customer, as when a target is deleted (S-025.3). Otherwise the tickets of B could open to others
+- Given an agent, when it merges, then that is `risky`
+- Given Sync reads the feed (S-060), when B is merged, then it hears that B is gone, and, if it may read A, that it is A now. Each record whose link moved counts as changed only for those who
+  may read that link
+
+### S-068.4: Finish a large merge
+
+As a member, I can merge a customer with 40,000 tickets, so that size is no reason for a mess.
+
+Acceptance criteria:
+
+- Given more than 500 links would move, when Ana starts, then the answer has an ID with which she can ask how far it is. Until it is done, both customers can be read as before, with their
+  own tickets, and changing them or linking to them fails with `data.merging`
+- Given a server is killed in the middle, when another takes over, then the merge goes on, and ends with the same result as without a fault
+- Given Ana stops it before the end, or it fails for good, when that is over, then both are there as before, with all their links, and can be changed again
+- Given her right ends while it runs, when the last step comes, then it fails in the same way
+
+### S-068.5: Know a record by the ID of another system
+
+As an app developer, I can save what the shop calls Mia, so that the next list does not make her again.
+
+Acceptance criteria:
+
+- Given `customer` can have IDs from `shop`, when the shop's program sends `1001` with values, then the customer who has it is changed, or a new one is made if nobody has it. Two such calls at the
+  same moment make one customer
+- Given a source that the schema does not name, or a value that is empty or longer than 255 characters, when it is sent, then it fails with `input.invalid`. `A1` and `a1` are two values, on both
+  databases
+- Given another customer has `1001`, when somebody gives it to A as well, then it fails with `data.conflict`, which names the source, and that customer only to those who may
+  read it
+- Given the customer with `1001` was deleted, when the shop sends `1001` again, then it fails with `data.outside_id_retired`, and nobody is made. That holds also when the trash is empty.
+  Somebody with the right to delete customers can free the value
+- Given B is merged into A, when the shop sends the value of B, then A is changed. A record can have several values of one source
+- Given Ana may not read the outside IDs of customers, when she reads one, or looks for `1001`, then the same happens as for any field that she may not read
+- Given Acme and Bolt both use the shop, when each has a customer `1001`, then neither knows of the other
+
+### S-068.6: Remove for good what was merged
+
+As an app developer, I can have old values removed from merged records too, so that nothing is forgotten in a corner.
+
+Acceptance criteria:
+
+- Given B was merged into A, when `name` of A is removed for good (S-049.5), then no old name of B is left either, also if C had been merged into B
+- Given an outside ID is personal, when it is removed for good, then nobody can read it any more. If the shop sends it again, a new customer can be made, and the one who asks for the
+  removal is told this before
+
+## Limits
+
+- **Off by default:** a collection says that it can be merged, and which sources it has. A plugin cannot say so for a collection of the app. Append-only and `global` collections and those of the core
+  cannot be merged. Neither can one with drafts, before a spec for it.
+- **State and number:** A keeps its own. B's locks do not stop a merge; A's do (`data.locked`).
+- **A merge is not taken back** by itself. The values of B can be read in the history for 90 days, and its ID leads to A for as long as A is kept. If A is
+  deleted, so is what B's ID led to; if it is restored, both work again.
+- **Links between A and B** go away: no record becomes its own neighbour by a merge.
+- **Conditions about a record with several kinds of target** can name fields only when they name one kind. Nobody sorts or groups by such a link.
+- **At most** 20 targets, 20 sources for each collection, 100 outside IDs for each record, and 100,000 links for one merge (`data.too_many_links`). These are starting values. A merge that would
+  bring A above 1,000 links in one relation to many fails in the same way.
+- **An outside ID is `personal`** unless the schema says otherwise. It is not a secret.
+- **If several errors apply,** the order of S-049 holds. `data.merging` stands beside `data.locked`, and `data.outside_id_retired` comes with `data.conflict`.
+
+## Both databases
+
+No difference.
+
+## Not included
+
+- Finding records that may be the same, and merging many pairs in one go.
+- Links to several records of several kinds. A collection of its own does that.
+- Reading a list from a file (DAT-37), and exchanging changes in both directions (CON-14).
+- Merging members or users.
+- What removing a whole person means for outside IDs. That comes with TRU-08.
+
+## Open questions
+
+None.

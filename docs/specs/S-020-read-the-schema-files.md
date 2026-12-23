@@ -142,7 +142,7 @@ valid here, is treated as personal everywhere, and gives a warning when the file
 | integer                                            | `min` and `max`: whole numbers in the safe range of JavaScript, `min` not above `max`. `unique`                                |
 | decimal                                            | Needs `precision`, all digits: 1 to 38, and `scale`, those after the point: 0 to `precision`. `unique`                         |
 | enum                                               | Needs `options`: at least one, each 1 to 64 characters. `unique`                                                               |
-| relation                                           | Needs `target`. `onDelete`: `restrict`, the default, `unlink` or `cascade`; not `unlink` if required. `many` (S-054). `unique` |
+| relation                                           | Needs `target`: one collection, or a list of them (S-068). `onDelete`: `restrict`, the default, `unlink` or `cascade`; not `unlink` if required. `many` (S-054). `unique` |
 | state                                              | Needs `initial`, `states` (at least one) and `transitions`                                                                     |
 | file                                               | Needs `kinds`. `many`, `maxSize`, `sizes`, `public` (S-058)                                                                    |
 | number, bigint, date, time, datetime               | `unique`                                                                                                                       |
@@ -169,7 +169,7 @@ No difference: the same files are accepted and refused for both, and nothing her
 - Whether files fit together: targets, IDs and names used twice, and the fields that `title`, `indexes` and `require` name.
 - Rewriting files to a newer format. There is no older one yet.
 - The other field types of DAT-16: `json`, `richText`, `component`, `blocks` and `secret`. The same goes for relations
-  to any record or with data of their own, and for trees. No decision says yet how a file describes them.
+  with data of their own, and for trees. No decision says yet how a file describes them.
 - The schema files of plugins, which are read by the same rules when all files are combined.
 - The class `special` of TRU-07, for data such as health, and the way from a collection to the person it is about. Until a file can say so,
   such a field is `personal`.
