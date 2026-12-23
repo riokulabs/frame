@@ -9,8 +9,9 @@ Status: accepted
 Acme wants its mail to go out through its own account. Today the password travels by mail to the operator.
 
 A **secret** is a setting that nobody can read again. The **address** is every setting that says where a plugin connects to, so a host
-and also its port. A plugin says which these are (S-046), and all of them count as one. Address and secrets together are its
-**account**: the operator's, or the workspace's own, never a mix.
+and also its port. A plugin says which these are (S-046), and all of them count as one. Address and secrets together are its **account**
+(S-046): the operator's, or the workspace's own, never a mix. A workspace has its own as soon as it saves an address or a secret, and
+until it gives it up, which deletes all of them. A stopped secret is not enough for that.
 
 In the examples, `mail-a` opens `sender`, `host` and `port` (its address) and `password` (a secret) to workspaces. Olga owns Acme, and
 Ben is an administrator there. Birch is another workspace.
@@ -29,10 +30,11 @@ Acceptance criteria:
   part of it, not even its last characters
 - Given he may change settings, but not secrets, when he saves a secret or changes an address, then it fails with `access.denied`: the
   next password would go to that address
-- Given Olga types in a password, when she saves it, then she first sees to which address it will go, and who set that. If that address
-  was changed in the meantime, saving fails with `data.version_conflict`
+- Given Olga types in a password, when she saves it, then she first sees to which address it will go, and who set that. If she enters a
+  new address with it, that is the one. If a saved address was changed in the meantime, saving fails with `data.version_conflict`
 - Given an agent, when it changes a secret or an address, then it fails with `access.person_only`. A token may do so if its rights name
-  it. Otherwise it gets `auth.missing_scope`
+  it. Otherwise it gets `auth.missing_scope`. Both come before the errors of S-046, and `settings.address_not_allowed` comes after
+  `settings.invalid_value`
 - Given a marked text as the password, when it is saved, used and refused, then it is in no answer, error, log, history, event, job,
   held request, dry run or export
 - Given somebody copies the stored password to Birch in the database, when it is used there, then it fails with
@@ -40,7 +42,7 @@ Acceptance criteria:
 - Given Ben saves a new password, when the next mail goes out, then only the new one is used. To check what comes in, the old one counts
   for 24 more hours
 - Given he stops a secret, when anything uses it next, also a running job, then it fails with `settings.not_set_up`, on every server.
-  The old one ends too
+  The old one ends too. The operator's account does not step in, also if this secret was all that Acme had
 
 ### S-048.2: Send a secret only where it belongs
 
@@ -52,16 +54,22 @@ Acceptance criteria:
   saves, then it fails with `settings.address_not_allowed`
 - Given a name that leads inside only later, or a value that its plugin wrongly calls no address, when `mail-a` connects for Acme, then
   it fails with the same code, and nothing is sent. If the other side points to another address, nothing goes there
-- Given Acme has a password, when `host` or `port` is changed, then the password is deleted and has to be typed in again
+- Given Acme has a password, when `host` or `port` is changed, then the password is deleted and has to be typed in again, unless the
+  same save has a new one
 - Given the operator shared `host`, `port` and `password`, when Acme sets only `port`, then none of the operator's three counts for Acme
   any more, and `host` and `password` are not set up. A default that the plugin gives for `host` does count, so with some services a
   workspace types in only its key
-- Given Acme has its own account, when Ben sets `sender`, then it is saved. If Acme gives up that account, only the values count that
-  the operator allowed on the shared one
+- Given Acme uses the operator's account, when Olga saves `host`, `port`, `password` and `sender` together, then all four are saved:
+  with them, Acme has its own account, and there `sender` needs no leave of the operator. If Acme gives up that account, its values that
+  the operator did not allow on the shared one are deleted
+- Given Acme has its own account and the app closes `host`, when `mail-a` sends for Acme, then it fails with `settings.not_set_up`: the
+  password of Acme goes to no other address, and its mail through no other account
 - Given Ben tries out the connection, when it ends, after at most 10 seconds, then he hears that it worked, or: address not allowed, no
-  connection, sign-in refused. No text of the other side is shown. After 10 tries in an hour, Acme gets `limit.quota_reached`
+  connection, sign-in refused. No text of the other side is shown. After 10 tries in an hour, Acme gets `limit.exceeded` until the hour
+  is over
 - Given Acme has its own account, when a mail goes out with which one can sign in, such as for a new password, then it uses the
-  operator's: a user can belong to other workspaces too
+  operator's, whether or not that is shared: a user can belong to other workspaces too. If the operator gave none, it fails with
+  `settings.not_set_up`, and never goes through Acme's
 
 ### S-048.3: Keep apart, and leave nothing behind
 
