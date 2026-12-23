@@ -143,6 +143,21 @@ Acceptance criteria:
 - Given `ticket` is within the limit alone and not with the fields that `csat` adds, when it is merged, then it fails in the same way, and
   the error also names `csat`
 
+### S-021.7: Hear about a field that nobody classified
+
+As an app developer, I hear which fields do not say whether they are personal, so that a forgotten mark never lets data about a person
+survive its erasure.
+
+Acceptance criteria:
+
+- Given `resolution` of `ticket` has no `personal`, when it is merged, then it succeeds with the warning `schema.personal_not_set`. The
+  warning names the file and the field, and says that the field is treated as personal until it has `"personal": true` or `false`
+- Given three fields of one file have no `personal`, when it is merged, then there is one warning for that file, and it names all three
+- Given the field `score` that `csat` adds has no `personal`, when it is merged, then the warning also names `csat`
+- Given a field has no `personal`, when it is merged, then the model says that nobody decided, and not `false`. Its hash is another one than
+  with `true` or `false`
+- Given every field has `personal`, when it is merged, then there is no such warning
+
 ## Limits
 
 - **The weight of a collection** is that of its fields together, added ones too: at most 65,000. **The weight of an index** is at most
