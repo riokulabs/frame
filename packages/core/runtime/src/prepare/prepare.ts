@@ -2,12 +2,12 @@
 import { resolve } from "node:path";
 import type { Access, AccessProblem } from "@unpublished/access";
 import type { LoadedApp } from "@unpublished/contracts";
-import { type Environment, loadApp, readApp } from "@unpublished/kernel";
+import { type Environment, loadApp } from "@unpublished/kernel";
 import { accessOf } from "./access.ts";
 import { type Catalog, catalogOf } from "./catalog.ts";
 import { readOwnCode } from "./own-code.ts";
 import type { AppProblem, Prepared } from "./prepared.ts";
-import { type AppModel, modelOf } from "./read-model.ts";
+import { type AppModel, configOf, modelOf } from "./read-model.ts";
 
 export type { AppProblem, Prepared, Step } from "./prepared.ts";
 export { type AppModel, readModel } from "./read-model.ts";
@@ -34,11 +34,11 @@ export async function prepareApp(
   { testRole }: PrepareOptions = {},
 ): Promise<Prepared<PreparedApp>> {
   const folder = resolve(appFolder); // Once: the current folder may change between the steps.
-  const read = await readApp(folder);
+  const read = await configOf(folder);
   if (!read.ok) {
     return { ok: false, problems: read.problems, notRun: ["schema", "plugins", "code", "actions", "access"] };
   }
-  const model = await modelOf(folder, read.app);
+  const model = await modelOf(folder, read.app, read.warnings);
   const loaded = await loadApp(folder, environment, { read: read.app });
   const own = await readOwnCode(folder);
   if (!model.ok || !loaded.ok || !own.ok) {
