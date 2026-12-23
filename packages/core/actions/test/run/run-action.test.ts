@@ -215,8 +215,8 @@ test("RFC 23 rule 17: no runner is made for an app with a wrong hook, with one t
     problems: [
       {
         code: "action.invalid_hook",
-        message: "csat has a hook, and the framework cannot run one yet.",
-        where: ["csat: hooks"],
+        message: "csat.ask would have to run, and the framework cannot run a hook yet.",
+        where: ["csat: csat.ask"],
         fix: "take the hook out until it can.",
       },
     ],

@@ -57,3 +57,23 @@ test("RFC 20 rule 9: a warning of merging is not printed, and the app is started
   assert.deepEqual([status, stdout], [1, "started\n"]);
   assert.match(stderr, /^error plugin\.start_failed\n(?: {2}[^\n]+\n)+$/u);
 });
+
+test("RFC 23 rule 17: a hook that would have to run stops the start, and one that rests is named", async () => {
+  const hook = (on: string) =>
+    `export default { id: "app.guard", on: "${on}", at: "before", run() { console.log("ran"); } };`;
+  const refused = run(await appOf({ "hooks/guard.ts": hook("ticket.close") }));
+  assert.deepEqual(refused, {
+    ...{ status: 1, stdout: "" },
+    stderr: `error action.invalid_hook
+  app.guard would have to run, and the framework cannot run a hook yet.
+  Where: hooks/guard.ts: app.guard
+  Fix: take the hook out until it can.
+`,
+  });
+  const { stdout, stderr } = run(await appOf({ "hooks/guard.ts": hook("crm.deal.close") }));
+  assert.equal(stdout, "started\n");
+  assert.match(
+    stderr,
+    /^The hook app\.guard on crm\.deal\.close rests, because the app has no plugin crm\.\nerror plugin\.start_failed\n/u,
+  );
+});
