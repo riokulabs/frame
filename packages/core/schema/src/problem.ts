@@ -15,6 +15,7 @@ export type SchemaCode =
   | "schema.many_states"
   | "schema.missing_key"
   | "schema.name_too_long"
+  | "schema.needs_yes"
   | "schema.personal_not_set"
   | "schema.reserved_name"
   | "schema.unexpected_file"
