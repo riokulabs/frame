@@ -13,8 +13,9 @@ import { columnsOf, memberColumns, type StoredNames } from "./columns.ts";
 import { indexCount, keysOf, memberKeys, type Table } from "./keys.ts";
 
 export type { Column, StoredNames } from "./columns.ts";
-export { createStatements } from "./create.ts";
+export { addForeignKey, columnText, createIndex, createStatements, listed, literal, quoted } from "./create.ts";
 export { type Key, keyOf, type Table } from "./keys.ts";
+export { keyName } from "./names.ts";
 
 export interface DatabaseProblem {
   readonly code: "database.unsupported_collection" | "database.too_many_indexes" | "database.row_too_large";
