@@ -133,7 +133,7 @@ On PostgreSQL, this is what runs:
 46. After any other step of contracting, the beginning stays. No older release can start then, and the next run goes on where this one stopped.
 47. Steps that make a rule stricter run before those that remove something.
 48. If a record breaks a rule between the check and its step, that step is undone, and the run gives `migration.records_left`.
-49. `work.forget` removes the values of a field or collection from the history, before the column or table goes.
+49. `work.forget` removes the values of a field or collection from the history and the trash, before the column or table goes. The run calls it for each workspace that has a row in `sys_record`.
 50. The outcome lists the migrations that were contracted, and why the next one was not. It is an error only when there was none.
 51. The journal keeps, for each thing removed, what it was, when, and the yes.
 
@@ -189,7 +189,10 @@ CREATE TABLE "sys_process" (
 ```ts
 export interface RecordWork {
   fill(task: FillTask): Promise<void>;
-  forget(what: { readonly collection: Ref; readonly field?: Ref }, signal: AbortSignal): Promise<void>;
+  forget(
+    what: { readonly workspaceId: string; readonly collection: Ref; readonly field?: Ref },
+    signal: AbortSignal,
+  ): Promise<void>; // RFC 25
 }
 export interface FillTask {
   readonly workspaceId: string;
@@ -297,3 +300,4 @@ A lost connection gives the error of RFC 16. After it, the run can be started ag
 
 - 2026-12-23, before it is built: rule 24 waits 1 second instead of 3, because everybody else who uses the table waits as long. That was measured on both databases. Rule 15 gives its table a name that nobody has.
 - 2026-12-23, rule 63: `public` is refused. In a trial on PostgreSQL 17, `GRANT ... TO "public"` gave an account without any right all tickets.
+- 2026-12-23, by RFC 25: rule 49 also takes the trash, one workspace at a time.
