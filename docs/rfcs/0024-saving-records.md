@@ -118,7 +118,7 @@ async run(ctx, input) {
 
 43. An action that has a row in `sys_commit` gets one row in `sys_outbox`, with the events that code and transitions named. Each is `{ event, record, version, part }`: its name, the ID of a record of its collection, the version that this one has at the end, and the place in `parts` of whoever emitted it. It holds no values: whoever hears of it reads the record, with their own rights (S-060.2). `created`, `updated`, `deleted` and `restored` are not in it: whoever fills the feed makes them from `sys_change`.
 44. At most 500 records are changed in one action, each counted once, with all that hooks and called actions change. The next one gives `data.too_many_records`.
-45. `fill` of RFC 19 takes the same path without rules 5 to 14, 18, 19 and 44, and without hooks. It writes the cause `migration`, and raises `version` alone.
+45. `fill` and `unlink` of RFC 19 take the same path without rules 5 to 14, 18, 19 and 44, and without hooks. They write the cause `migration`, and raise `version` alone.
 46. For a dry run, rule 16 holds in the same way. `data` gives what rules 33 to 43 would have written, with the events that the feed would make from `sys_change` (S-051.5), and writes everything before the transaction is undone.
 
 ### Errors of the database
@@ -262,7 +262,7 @@ export interface ReadCollection {
   // Gives the fields that each bearer may read, or those of `select`. `data.not_found` if the record is not there for them.
   // To name another field throws `access.field_denied`, in `select` and when the code reads it.
   get(id: string, options?: { readonly select?: readonly string[] }): Promise<Got>;
-  // `findOne` and lists: the RFC on finding records
+  // `find`, `findOne`, `exists` and `totals`: RFC 27
 }
 export interface Collection extends ReadCollection {
   get(id: string, options?: { readonly select?: readonly string[]; readonly lock?: boolean }): Promise<Got>;

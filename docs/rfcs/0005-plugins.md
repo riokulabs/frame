@@ -55,7 +55,7 @@ export default definePlugin({
       const ticket = await ctx.data.ticket.get(target.id, { select: ["csat_skip"] });
       if (ticket.csat_skip) return;
       // A ticket can be reopened and closed again, so check first.
-      const known = await ctx.data["csat.survey"].findOne({ ticket: target.id });
+      const known = await ctx.data["csat.survey"].exists({ ticket: target.id });
       if (!known) await ctx.data["csat.survey"].create({ ticket: target.id });
     },
   }],
