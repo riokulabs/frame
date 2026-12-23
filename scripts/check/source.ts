@@ -4,7 +4,9 @@ import {
   isAwaitExpression,
   isCallExpression,
   isExportDeclaration,
+  isExternalModuleReference,
   isImportDeclaration,
+  isImportEqualsDeclaration,
   isMetaProperty,
   isNamedExports,
   isNamedImports,
@@ -24,11 +26,28 @@ export interface Import {
   from: string | undefined;
   /** The names of the values that it takes: "default" for the default, "*" for everything. Types are left out. */
   takes: string[];
+  /** Whether nothing of it is left once the types are removed. `import { type A }` still loads the module. */
+  typeOnly: boolean;
 }
 
 const valueNames = (
   items: readonly { isTypeOnly: boolean; propertyName?: ModuleExportName; name: ModuleExportName }[],
 ) => items.filter((item) => !item.isTypeOnly).map((item) => (item.propertyName ?? item.name).text);
+
+function isTypeOnly(specifier: Node): boolean {
+  const { parent } = specifier;
+  if (isImportDeclaration(parent)) {
+    return parent.importClause?.phaseModifier === SyntaxKind.TypeKeyword;
+  }
+  if (isExportDeclaration(parent)) {
+    return parent.isTypeOnly;
+  }
+  if (isExternalModuleReference(parent)) {
+    return isImportEqualsDeclaration(parent.parent) && parent.parent.isTypeOnly;
+  }
+  // What is left beside import("...") are import("...") as a type, `declare module` and comments with a type.
+  return !isCallExpression(parent);
+}
 
 function takenBy(specifier: Node): string[] {
   const { parent } = specifier;
@@ -97,10 +116,29 @@ function importsOf(file: string, source: SourceFile): Import[] {
       line: at(node.end),
       from: node.text,
       takes: takenBy(node),
+      typeOnly: isTypeOnly(node),
     })),
-    ...otherImportCalls(source).map(({ end }) => ({ file, line: at(end), from: undefined, takes: ["*"] })),
-    ...source.referencedFiles.map(({ pos, fileName }) => ({ file, line: at(pos), from: `./${fileName}`, takes: [] })),
-    ...source.typeReferenceDirectives.map(({ pos, fileName }) => ({ file, line: at(pos), from: fileName, takes: [] })),
+    ...otherImportCalls(source).map(({ end }) => ({
+      file,
+      line: at(end),
+      from: undefined,
+      takes: ["*"],
+      typeOnly: false,
+    })),
+    ...source.referencedFiles.map(({ pos, fileName }) => ({
+      file,
+      line: at(pos),
+      from: `./${fileName}`,
+      takes: [],
+      typeOnly: true,
+    })),
+    ...source.typeReferenceDirectives.map(({ pos, fileName }) => ({
+      file,
+      line: at(pos),
+      from: fileName,
+      takes: [],
+      typeOnly: true,
+    })),
   ];
 }
 

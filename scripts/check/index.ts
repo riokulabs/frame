@@ -1,7 +1,7 @@
 // Everything a pull request must pass, cheapest first. CI runs the same command.
 // All steps run, also after one has failed, so that one run shows every problem.
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { checkCommits, checkPullRequestText } from "./attribution.ts";
@@ -10,6 +10,7 @@ import { checkDuplicates } from "./duplicates.ts";
 import { checkIgnoredFiles, checkLinks, readFiles, repositoryFiles } from "./files.ts";
 import { checkIdentity } from "./identity.ts";
 import { checkImports } from "./imports.ts";
+import { checkOutsidePackages } from "./outside-packages.ts";
 import { checkPackageAge } from "./package-age.ts";
 import { explain, type Result } from "./result.ts";
 import { isCode } from "./source.ts";
@@ -53,6 +54,15 @@ function imports(): Result {
   return checkImports(readFiles(root, files), readJson("identity.json").scope);
 }
 
+function outsidePackages(): Result {
+  const files = repositoryFiles(root).filter(
+    (file) => isCode(file) || /^(?:packages\/[^/]+\/)?package\.json$/u.test(file),
+  );
+  // The built types are not in git.
+  const types = globSync("packages/*/dist/**/*.d.{ts,mts,cts}", { cwd: root });
+  return checkOutsidePackages(readFiles(root, [...files, ...types]), readJson("identity.json").scope);
+}
+
 const bin = (name: string) => join(root, "node_modules/.bin", name);
 
 const steps: [name: string, step: () => Result | Promise<Result>][] = [
@@ -76,6 +86,8 @@ const steps: [name: string, step: () => Result | Promise<Result>][] = [
     "build",
     () => run(process.execPath, ["scripts/build.ts"], "Fix the errors above in packages/, then: node --run build"),
   ],
+  // After the build, because it reads the types that each package publishes.
+  ["outside packages", outsidePackages],
   [
     "types",
     () => run(bin("tsc"), ["--project", "tsconfig.json"], "Fix the type errors above in the scripts and tests."),
