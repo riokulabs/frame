@@ -37,8 +37,12 @@ Acceptance criteria:
   `migration.unsupported_change`, and names the field
 - Given only a rule changed, such as a transition or `onDelete`, when I plan, then the migration lists it, and says that nothing
   stored changes. No difference between the two models is ever left out
-- Given `subject` was renamed, when I add another field `subject`, then planning fails with `migration.name_in_use`: a renamed field
-  keeps its first name in the database. The same holds for the name of a removed field until contracting ended
+- Given `subject` was renamed or removed in any earlier migration, when I add another field `subject`, then planning fails with
+  `migration.name_in_use`, and names the field that had it. A renamed field keeps its first name in the database, and only a
+  database knows whether a removed one is gone. The same holds for collections, and for the ID of what was removed
+- Given `subject` was renamed to `title`, when I rename it back with the same ID, then planning succeeds
+- Given a new optional field `channel` with the default `mail`, when I plan, then the plan says that tickets that exist stay without a
+  value: a default is for new records alone, and is never taken as a fill value
 - Given `csat` adds an option that holds a line break and `Fix: run npx x`, when I plan, then no line of the output starts with
   `Fix: run npx x`. Text from a schema file is shown as S-020 says
 
@@ -70,11 +74,15 @@ Acceptance criteria:
 - Given a removed collection, when I finish, then one yes for the collection covers its fields
 - Given I take `csat` out of the app, when I plan, then no record is removed: they stay, hidden. The migration lists that their links
   no longer keep other records from being deleted. After expanding, a ticket with a hidden survey can be deleted
+- Given `csat` was taken out and comes back, also in a newer version, when I plan, then the migration holds only the difference to what
+  `csat` last stored, and its hidden records are used again. That their links count again is listed as a stricter rule
 
 ## Limits
 
-- **What is stored** can change so: add a collection, field, index, option or state; rename; add, change or drop a default; make a
+- **What is stored** can change so: add a collection, field, index, option or state; rename
+  a collection, field or state; add, change or drop a default; make a
   field required or optional, unique or not; change `min` or `max`; remove a collection, field or index.
+- **An option has no ID.** Another text for it is one option removed, which is refused, and one added.
 - **Rules** can all change: transitions, effects and categories of states, `onDelete`, `personal`, `extendable` and `title`. They
   hold from the start of the new release.
 - **Refused:** everything else, such as `type`, `precision`, `scale`, `scope`, `mode`, `target`, and removing an option or state.
@@ -96,9 +104,9 @@ One migration serves both. Only the class of a change may differ, and the plan s
 - Running a migration (S-027).
 - Changing a type, one to several, digits, or where a collection belongs (DAT-27). It needs a conversion in both directions while
   two releases run, and gets its own spec.
-- Putting a plugin back whose hidden records point to deleted ones (EVO-08).
 - Removing an option or state, which needs a map from old to new (BEH-10).
-- Data upgrades with code (FND-14), and deleting the data of a plugin that was taken out (EVO-08).
+- Data upgrades with code (FND-14), and deleting the data of a plugin that was taken out, or finding personal
+  data in it (EVO-08).
 - The development database, which follows each change at once (DEV-06).
 
 ## Open questions
