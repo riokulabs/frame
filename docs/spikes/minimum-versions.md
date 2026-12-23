@@ -22,7 +22,7 @@ How the mark is read:
 - **Semantics:** 3,000 records with difficult values (accents, case, spaces at the end, emoji, `%`, `_` and `\`, empty text, whole numbers up to 2^53 - 1, times around the change to summer time, decimals, null). 4,000 generated conditions, nested up to four deep, compared with an evaluator in memory. Ten sorted lists, read in pages by cursor. The write rules, with ten connections at once.
 - **Speed:** 200,000 documents in 243,828 rows and three layers, and 100,000 records for the access rule. Eight kinds of first page with 25 records, 1,000 queries of each kind after 50 to warm up, one query at a time and one server at a time. Five runs on each server, each run with other values. That makes 160,000 measured queries.
 - **Two clocks:** the client measured each query. Each server logged the time of every query, and the two were joined by their order. The counts agree in all 20 runs.
-- **Not quiet all the time:** other test runs on the same computer overlapped runs 1 and 2 of each server, and perhaps the start of run 3. Runs 4 and 5 had the computer to themselves. The load fell from 28 at the first run to 8 at the last. The slow queries at the client did not depend on it: 7, 10, 10, 10 and 10 in the five runs.
+- **Not quiet:** other test runs and databases on the same computer overlapped the runs. Runs 1 to 4 overlapped for certain, and run 5 cannot be shown to have been free of them. The load fell from 28 at the first run to 8 at the last. The slow queries at the client were 7, 10, 10, 10 and 10 in the five runs. Without a quiet run to compare with, this does not show how much the other work added.
 
 ## Results
 
