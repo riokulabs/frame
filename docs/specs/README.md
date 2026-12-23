@@ -91,6 +91,7 @@ The parts of a spec that come in another stage stand [at the end](#parts-that-co
 | [S-063](./S-063-change-many-records-in-one-go.md)      | Changing many records in one go                        |                                                                                              |
 | [S-064](./S-064-put-a-page-together.md)                | A page made of parts                                   |                                                                                              |
 | [S-065](./S-065-a-fork-takes-over-from-a-plugin.md)    | A changed copy of a plugin takes over its data         |                                                                                              |
+| [S-095](./S-095-sign-in-with-google-or-github.md)      | Signing in with an account at Google or GitHub         | Opens together with the other ways to sign in (S-033)                                        |
 
 ## Not here yet
 
