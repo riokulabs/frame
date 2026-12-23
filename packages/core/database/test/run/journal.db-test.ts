@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { openPool } from "../../src/connect/connect.ts";
+import { type Connection, openPool } from "../../src/connect/connect.ts";
 import { makeJournal, onServer } from "../../src/run/journal.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 
@@ -12,6 +12,32 @@ const expected = [
   ...["sys_migration_lease.id", "sys_migration_lease.holder", "sys_migration_lease.expires_at"],
   ...["sys_process.id", "sys_process.migration", "sys_process.seen_at"],
 ];
+
+/** What an account can have set. */
+const others = {
+  postgres: [
+    ...["SET search_path = pg_temp, public", "SET TimeZone = 'Asia/Tokyo'", "SET DateStyle = 'German'"],
+    ...["SET extra_float_digits = -5", "SET client_encoding = 'LATIN1'"],
+  ],
+  mariadb: [
+    "SET NAMES latin1",
+    "SET SESSION time_zone = '+09:00', foreign_key_checks = 0, unique_checks = 0, sql_select_limit = 5, sql_mode = ''",
+  ],
+};
+const asked = {
+  postgres: `SELECT current_setting('search_path') AS path, current_setting('TimeZone') AS zone,
+    current_setting('DateStyle') AS dates, current_setting('extra_float_digits') AS digits,
+    current_setting('client_encoding') AS encoding`,
+  mariadb: `SELECT @@SESSION.time_zone AS zone, CONCAT_WS(' ', @@SESSION.foreign_key_checks, @@SESSION.unique_checks) AS checks,
+    CAST(@@SESSION.sql_select_limit AS CHAR) AS most, @@SESSION.sql_mode AS mode, @@SESSION.character_set_client AS encoding`,
+};
+const own = {
+  postgres: { path: "public, pg_temp", zone: "UTC", dates: "ISO, DMY", digits: "1", encoding: "UTF8" },
+  mariadb: {
+    ...{ zone: "+00:00", checks: "ON ON", most: "18446744073709551615", encoding: "utf8mb4" },
+    mode: "STRICT_ALL_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,NO_ENGINE_SUBSTITUTION",
+  },
+};
 
 for (const engine of engines) {
   test(`${engine}: RFC 19 rule 15: several first runs at once make the three tables, and a later one keeps them`, async (t) => {
@@ -84,11 +110,22 @@ for (const engine of engines) {
       await assert.rejects(write("a".repeat(191)), { code: "database.failed" });
       const { rows } = await pool.use(({ query }) => query("SELECT step FROM sys_migration", []));
       assert.deepEqual(rows, [{ step: "ü".repeat(190) }]);
-      if (engine === "mariadb") {
-        // The server of the tests is strict by itself, so the setting is looked at.
-        const mode = await onServer(pool, engine, (query) => query("SELECT @@SESSION.sql_mode AS mode", []));
-        assert.match(String(mode.rows[0]?.mode), /^STRICT_ALL_TABLES,/);
-      }
+    } finally {
+      await pool.close();
+    }
+  });
+  test(`${engine}: RFC 16 rule 42: a run has its own settings, whatever the account has`, async (t) => {
+    const options = await emptyDatabase(t, engine);
+    const pool = await openPool({ ...options, max: 1 });
+    try {
+      const { rows } = await pool.use(async (connection) => {
+        for (const other of others[engine]) {
+          await connection.query(other, []);
+        }
+        const same = { ...pool, use: <T>(work: (one: Connection) => Promise<T>) => work(connection) };
+        return onServer(same, engine, (query) => query(asked[engine], []));
+      });
+      assert.deepEqual(rows, [own[engine]]);
     } finally {
       await pool.close();
     }

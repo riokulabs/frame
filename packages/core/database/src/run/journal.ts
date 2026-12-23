@@ -59,17 +59,24 @@ export function journalTables(engine: Engine): readonly Table[] {
 
 /**
  * What an account or a server has set otherwise must not change what a run does: a text that is too long is refused and
- * never cut, and the tables stand where the app looks for them. The server closes the connection once it was idle for
+ * never cut, and the tables stand where the app looks for them (RFC 16 rule 42). The server closes the connection once it was idle for
  * `idleMs` (rule 18).
  */
 const settings = {
   postgres: (idleMs: number) => [
-    "SET search_path = public",
+    // Without `pg_temp`, a temporary table would be found before ours.
+    "SET search_path = public, pg_temp",
+    "SET TimeZone = 'UTC'",
+    "SET DateStyle = 'ISO'",
+    "SET extra_float_digits = 1",
+    "SET client_encoding = 'UTF8'",
     `SET idle_session_timeout = ${idleMs}`,
     `SET idle_in_transaction_session_timeout = ${idleMs}`,
   ],
   mariadb: (idleMs: number) => [
-    `SET SESSION wait_timeout = ${Math.ceil(idleMs / 1000)}, foreign_key_checks = 1,
+    "SET NAMES utf8mb4",
+    `SET SESSION wait_timeout = ${Math.ceil(idleMs / 1000)}, time_zone = '+00:00', foreign_key_checks = 1,
+      unique_checks = 1, sql_select_limit = 18446744073709551615,
       sql_mode = 'STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION,NO_ZERO_DATE,NO_ZERO_IN_DATE'`,
     "SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED",
   ],
