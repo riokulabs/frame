@@ -30,22 +30,22 @@ Every write through the data package is audited. Raw SQL run by a database admin
 
 A production start fails when an item marked "stop" is not met. The others produce a warning in the log and in the state of the app. Turning a default off requires a named setting, which appears there too (TRU-12). [S-057.5](../../specs/S-057-see-how-a-running-app-is-doing.md) and [S-057.6](../../specs/S-057-see-how-a-running-app-is-doing.md) have the exact rules.
 
-| Default                                                                                              | If not met                            |
-| ---------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| No built-in password or key; first administrator is created by a one-time CLI link                   | Stop                                  |
-| Root key present and not a known example value                                                       | Stop                                  |
-| TLS at the proxy, `Secure`, `HttpOnly` and `SameSite` cookies                                        | Stop when the public URL is not HTTPS |
-| Database connection uses TLS unless local                                                            | Warn                                  |
-| Runtime database user cannot change schema; only `migrate` can (OPS-01)                              | Warn                                  |
-| CORS allows no other origin                                                                          | Setting required                      |
-| Public access to a collection is off (AUT-01)                                                        | Setting required                      |
-| Outbound client uses HTTPS, blocks private and metadata addresses, and follows no redirects (CON-11) | Setting required                      |
-| Error responses contain a code and trace ID, never a stack or SQL                                    | Cannot be changed in production       |
-| No upload is shown under the address of the app; type is detected from content | Cannot be changed ([S-058.3](../../specs/S-058-keep-files-with-a-record.md)) |
-| Files pass a search for viruses, if the app requires it | Each file says that nobody searched ([S-058.2](../../specs/S-058-keep-files-with-a-record.md)) |
-| Secrets and personal fields are removed from logs                                                    | Cannot be changed for secrets         |
-| API documentation and introspection need sign-in                                                     | Setting required                      |
-| Telemetry to the project is off                                                                      | Setting required                      |
+| Default                                                                                              | If not met                                                                                     |
+| ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| No built-in password or key; first administrator is created by a one-time CLI link                   | Stop                                                                                           |
+| Root key present and not a known example value                                                       | Stop                                                                                           |
+| TLS at the proxy, `Secure`, `HttpOnly` and `SameSite` cookies                                        | Stop when the public URL is not HTTPS                                                          |
+| Database connection uses TLS unless local                                                            | Warn                                                                                           |
+| Runtime database user cannot change schema; only `migrate` can (OPS-01)                              | Warn                                                                                           |
+| CORS allows no other origin                                                                          | Setting required                                                                               |
+| Public access to a collection is off (AUT-01)                                                        | Setting required                                                                               |
+| Outbound client uses HTTPS, blocks private and metadata addresses, and follows no redirects (CON-11) | Setting required                                                                               |
+| Error responses contain a code and trace ID, never a stack or SQL                                    | Cannot be changed in production                                                                |
+| No upload is shown under the address of the app; type is detected from content                       | Cannot be changed ([S-058.3](../../specs/S-058-keep-files-with-a-record.md))                   |
+| Files pass a search for viruses, if the app requires it                                              | Each file says that nobody searched ([S-058.2](../../specs/S-058-keep-files-with-a-record.md)) |
+| Secrets and personal fields are removed from logs                                                    | Cannot be changed for secrets                                                                  |
+| API documentation and introspection need sign-in                                                     | Setting required                                                                               |
+| Telemetry to the project is off                                                                      | Setting required                                                                               |
 
 ## Mapping to OWASP ASVS 5
 
