@@ -9,7 +9,17 @@ export interface TooLarge extends Omit<UnsupportedChange, "code"> {
 
 const refText = ({ owner, id }: Ref) => JSON.stringify([owner, id]);
 
-/** Whether a collection is too large by itself is seen when it is merged, and when its table is made. */
+/** What no table can have, on one of the two databases. Without this, a migration that can never run could be finished. */
+export function tooLargeAlone(next: Model, names: StoredNames): TooLarge[] {
+  const problems = (["postgres", "mariadb"] as const).flatMap((engine) => {
+    const outcome = tablesOf(engine, next, names);
+    return outcome.ok ? [] : outcome.problems.filter(({ code }) => code !== "database.unsupported_collection");
+  });
+  const once = new Map(problems.map((problem) => [problem.message, problem]));
+  return [...once.values()].map((problem) => ({ ...problem, code: "migration.too_large" }));
+}
+
+/** What a collection is by itself, `tooLargeAlone` says. */
 export function tooLargeTogether({ model, hidden }: Stored, next: Model, names: StoredNames): TooLarge[] {
   const stored = new Map([...model.collections, ...hidden].map((one) => [refText(one), one]));
   return next.collections.flatMap((after) => {

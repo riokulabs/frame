@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Collection, Field, IndexPart } from "@unpublished/schema";
-import { tooLargeTogether } from "../../src/plan/sizes.ts";
+import { tooLargeAlone, tooLargeTogether } from "../../src/plan/sizes.ts";
 import { app, collection, csat, modelOf } from "../fixtures/helpdesk-model.ts";
 
 const numbers = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => from + index);
@@ -102,4 +102,25 @@ test("rule 22: what is too large by itself is not a matter of what goes", () => 
   const indexes = numbers(1, 13).flatMap((n) => parts.map((system) => [...indexOf(n), { system }]));
   const fields = numbers(1, 13).map(string);
   assert.deepEqual(together(ticketOf(fields), ticketOf(fields, indexes)), []);
+});
+
+test("a collection that is too large by itself is said once, although it fits on neither database", () => {
+  const alone = (one: Collection) => tooLargeAlone(modelOf(one), () => undefined);
+  assert.deepEqual(alone(ticketOf(numbers(1, 192).map(text))), []); // 7,872
+  assert.deepEqual(alone(ticketOf(numbers(1, 193).map(text))), [
+    {
+      code: "migration.too_large",
+      message:
+        "The fields of ticket weigh 7913, and those of a table at most 7900. " +
+        "A field with text weighs 41, a zonedDatetime 56 and any other 24.",
+      where: [{ place: "ticket: fields" }],
+      fix: "Move fields to a collection of their own.",
+    },
+  ]);
+  const unique = numbers(1, 64).map((n): Field => ({ ...string(n), unique: true }) as Field);
+  assert.deepEqual(
+    alone(ticketOf(unique)).map(({ code, where }) => [code, where]),
+    [["migration.too_large", [{ place: "ticket: indexes" }]]],
+  );
+  assert.deepEqual(alone({ ...ticketOf([]), scope: "global" }), [], "That is no question of size.");
 });

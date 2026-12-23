@@ -12,6 +12,7 @@ export {
   type MigrationProblem,
   type Outcome,
   type Past,
+  planMigration,
   readHistory,
   storedNames,
 } from "./plan/plan.ts";
