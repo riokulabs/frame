@@ -92,7 +92,7 @@ The extra run repeats only this part, with more CPU for the providers and nothin
 - **Against it speaks** a person without a user although the providers answered in time, a refusal of a right sign-in with another cause than a timeout, or as many refusals as before in spite of more CPU.
 - **A person with two users** is a duplicate, in this run as in any other.
 
-**A second try, added at 14:10 UTC on 2026-12-23,** also before the extra run: after all numbers of that run are taken, each person without a user tries again, alone and once, from the start. If nobody is left without a user, five of those who had at least one refusal do it. This is a finding and changes no number.
+**A second try, added at 14:01 UTC on 2026-12-23,** also before the extra run: after all numbers of that run are taken, each person without a user tries again, alone and once, from the start. If nobody is left without a user, five of those who had at least one refusal do it. This is a finding and changes no number.
 
 ### A second count of the conflicts, added after MariaDB 12.3
 
