@@ -72,10 +72,12 @@ The differ compares two IRs by ID, so it never guesses a rename and needs no dat
 | Instant     | Add optional field, change length limit            | One release                                             |
 | Name only   | Rename a field                                     | Only the model changes; the column keeps its first name |
 | Backfill    | Required field, new index, new stored field        | Add, fill, verify, enforce                              |
-| Convert     | Text to number, single to multiple, make localized | New column, see below                                   |
-| Destructive | Remove field or option in use                      | Explicit confirmation, dropped a release later          |
+| Convert | Text to number, single to multiple, make localized | Refused for now. The plan is a new column, see below |
+| Destructive | Remove a field or collection | Explicit confirmation, dropped a release later |
 
-A type change keeps the field ID but gets a new column. The new release writes both columns, a job converts old rows, and reads switch when the check passes. Failed rows are listed with ID and reason. The author fixes them, sets a default or stops. Nothing silently becomes null. Altering the column in place would [rewrite the table under an exclusive lock](https://www.postgresql.org/docs/current/sql-altertable.html) on PostgreSQL in most cases, and [needs a copy](https://mariadb.com/docs/server/server-usage/storage-engines/innodb/innodb-online-ddl/innodb-online-ddl-operations-with-the-instant-alter-algorithm) on MariaDB.
+[S-023](../../specs/S-023-plan-a-migration.md) lists what a migration can do today. It refuses a change of type, and removing an option or a state.
+
+The plan for a change of type: it keeps the field ID but gets a new column. The new release writes both columns, a job converts old rows, and reads switch when the check passes. Failed rows are listed with ID and reason. The author fixes them, gives a fill value or stops. Nothing silently becomes null. Altering the column in place would [rewrite the table under an exclusive lock](https://www.postgresql.org/docs/current/sql-altertable.html) on PostgreSQL in most cases, and [needs a copy](https://mariadb.com/docs/server/server-usage/storage-engines/innodb/innodb-online-ddl/innodb-online-ddl-operations-with-the-instant-alter-algorithm) on MariaDB.
 
 JSON content carries the version of its component. Readers upgrade old versions with a pure function, and a job rewrites them later. Restored revisions use the same upgrade.
 

@@ -18,10 +18,10 @@ A release is a change set: an object with its own state, contents and result for
 
 ## Relations
 
-- Each relation declares what happens on delete and, separately, on unpublish.
+- Each relation declares what happens on delete. The same for unpublish comes with drafts.
 - A missing target and a forbidden target look the same to the reader.
-- Links can be ordered. A relation declared as a tree also stores each record’s ancestor path. Tree screens are a plugin.
-- Merged records keep their old ID, which leads to the surviving record for reads and writes.
+- A record can point to several others ([S-054](../../specs/S-054-point-to-several-records.md)). An order for these links is planned, and so are trees. A relation declared as a tree also stores each record’s ancestor path. Tree screens are a plugin.
+- Merging two records is planned. The merged one keeps its old ID, which leads to the surviving record for reads and writes.
 
 ## History
 

@@ -1,6 +1,6 @@
 # Fields and relations
 
-Every field type has one meaning, one wire format and one column mapping per engine, and a value that both engines cannot store exactly is rejected before it reaches SQL (DAT-16). This page refines Schema and Records and versions.
+Every field type has one meaning, one wire format and one column mapping per engine, and a value that both engines cannot store exactly is rejected before it reaches SQL (DAT-16). This page refines Schema and Records and versions. [S-020](../../specs/S-020-read-the-schema-files.md) says what a schema file can hold today. It has no `json`, `richText`, `component`, `blocks` or `secret` yet, no relation to any record or with data of its own, and no tree.
 
 The minimums are PostgreSQL 16 and MariaDB 11.8 (EVO-09). Our early tests used an older MariaDB, so they must be repeated on 11.8.
 
@@ -68,16 +68,16 @@ Text is normalized to Unicode NFC on input. JSON key order is never promised. Nu
 | Shape                 | Storage                                                                                                |
 | --------------------- | ------------------------------------------------------------------------------------------------------ |
 | To-one                | `<field>_id` column with a composite foreign key on `(workspace_id, id)`                               |
-| To-many               | One link table per relation, with an optional position                                                 |
+| To-many | One link table per relation |
 | Any-record            | Collection ID and record ID from a declared list of targets, with a foreign key to the record registry |
 | Link with data        | An ordinary collection named in `through`; queries cross it as one step                                |
 | Reference inside JSON | Copied to the reference index table, with a foreign key to the registry                                |
 
 The **record registry** is one small table: workspace, record ID, collection, state and alias (DAT-17). The compiler adds a collection to it when that collection can be an any-record or embedded target, can be merged, or has external IDs. Other collections skip it. In early tests it made inserts noticeably slower.
 
-Order uses a short text key between two neighbors, so moving one item writes one row. Equal keys are ordered by ID. Keys longer than 64 characters trigger a rebalance.
+Links have no order of their own yet, and come by the ID of their target ([S-054](../../specs/S-054-point-to-several-records.md)). The plan for an order uses a short text key between two neighbors, so moving one item writes one row. Equal keys are ordered by ID. Keys longer than 64 characters trigger a rebalance.
 
-References point to a document, never to a draft, locale or version. A workspace record may reference a global record, but the reverse is refused. If the global record is in another database, there is no foreign key: the action checks the target, and a later loss reads as unavailable.
+References point to a document, never to a draft, locale or version. A workspace record may reference a global record, but the reverse is refused. If the global record is in another database, there is no foreign key: the action checks the target, and a later loss reads as unavailable. Such a relation has no `onDelete`: a deleted global record is retired and stays readable ([S-021.4](../../specs/S-021-one-model-from-all-schema-files.md)).
 
 ## Delete and unpublish
 
@@ -87,7 +87,7 @@ References point to a document, never to a draft, locale or version. A workspace
 | Unpublish target                             | `hide`, `restrict`, `cascade`   | `hide`, with a warning |
 | Publish a source whose target is unpublished | `warn`, `restrict`              | warn                   |
 
-`unlink` is not allowed on a required relation. A cascade needs delete permission on each affected collection. Append-only children and collections owned by a plugin are the exception: the permission on the parent is enough, because nobody can hold a delete permission for the first, and the plugin’s schema decides for the second (DAT-47). Above 500 records it runs as a batch job (BEH-03). The core applies these rules in the action, so each removal gets a commit record. Database foreign keys use only `RESTRICT`, as a backstop.
+Only the first row exists today. The other two come with drafts. `unlink` is not allowed on a required relation, and `cascade` not on a relation to several records ([S-054.1](../../specs/S-054-point-to-several-records.md)). A cascade needs delete permission on each affected collection. Append-only children and collections owned by a plugin are the exception: the permission on the parent is enough, because nobody can hold a delete permission for the first, and the plugin’s schema decides for the second (DAT-47). Above 500 records it fails with `data.too_many_records` ([S-049](../../specs/S-049-save-a-record-and-know-its-history.md)). A batch job for more is planned (BEH-03). The core applies these rules in the action, so each removal gets a commit record. Database foreign keys use only `RESTRICT`, as a backstop.
 
 An embedded reference is never edited out of rich text. Its target simply reads as unavailable.
 

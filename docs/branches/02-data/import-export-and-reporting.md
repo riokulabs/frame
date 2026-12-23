@@ -28,11 +28,11 @@ The check stores a hash of the source, mapping and schema. Apply refuses to run 
 
 An import states how it finds existing records:
 
-- **Record ID:** for archives. IDs are preserved.
+- **Record ID:** for archives. IDs are preserved. An ID that is no UUID of version 7 is refused ([S-049.1](../../specs/S-049-save-a-record-and-know-its-history.md)).
 - **External ID:** a source name plus the ID in that system (DAT-17).
 - **Unique field:** such as an email address. Two matches is an error, never a guess.
 
-Modes are `create`, `update` and `upsert`. A missing row never means delete. A repeated create with the same ID and content counts as done. Append-only collections accept `create` only.
+Modes are `create`, `update` and `upsert`. A missing row never means delete. A repeated create with the same ID and content counts as done for whoever created the record and may still read it. Everybody else gets `data.conflict` ([S-049.1](../../specs/S-049-save-a-record-and-know-its-history.md)). Append-only collections accept `create` only.
 
 Records that refer to each other are written in two passes: first without optional links, then with them. A loop of required links is refused at the check stage.
 

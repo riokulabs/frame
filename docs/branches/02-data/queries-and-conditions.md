@@ -2,6 +2,8 @@
 
 All reads use one typed query document, checked for cost before it runs. Conditions give the same answer in PostgreSQL, MariaDB and memory. This page refines the shared condition language (DAT-11).
 
+[S-050](../../specs/S-050-find-records.md) decides the results, limits and errors, and [S-025](../../specs/S-025-one-rule-for-every-way-to-a-record.md) what a caller may see. This page adds the format and the reasons.
+
 ## Query format
 
 ```
@@ -25,7 +27,7 @@ People write field names. Stored conditions keep field IDs, so renames are safe 
 
 ## Paging and counts
 
-Paging uses cursors. The sort always ends with the record ID, so order is total. A cursor is signed and works only with its own query. It is not a snapshot: a record edited while someone pages can appear twice or not at all.
+Paging uses cursors. The sort always ends with the record ID, so order is total. A cursor is signed and works only for its own query, person and workspace. It is not a snapshot: a record edited while someone pages can appear twice or not at all.
 
 Offset paging is allowed up to 10,000 rows for page-number screens.
 
@@ -48,21 +50,21 @@ Each included relation is one more query for the whole page, never one per recor
   "aggregates": { "total": { "sum": "amount" }, "orders": { "count": "*" } } }
 ```
 
-`count`, `countDistinct`, `sum`, `avg`, `min` and `max` are available, with up to three group fields and 1,000 groups. The framework calculates bucket limits and sends them to SQL as UTC times (DAT-39). Money must be grouped by currency. A field the caller cannot always read is rejected in filters, sorts and groups, because results would reveal its value.
+`count`, `countDistinct`, `sum`, `avg`, `min` and `max` are available, with up to three group fields and 1,000 groups. The framework calculates bucket limits and sends them to SQL as UTC times (DAT-39). Money must be grouped by currency. A `float` has no sum or average, because the engines could differ. A field the caller cannot always read is rejected in filters, sorts and groups, because results would reveal its value.
 
 ## Cost limits
 
 | Limit                                           | Default                                |
 | ----------------------------------------------- | -------------------------------------- |
 | Page size                                       | 25, at most 200                        |
-| Conditions and depth                            | 100 and 8; access rules allow 50 and 5 |
-| Values in `in`                                  | 1,000                                  |
+| Conditions and depth | 100 and 8, also in access rules |
+| Values in `in` | 1,000; 500 in access rules |
 | Relation hops in a condition                    | 2                                      |
 | Include depth                                   | 3                                      |
 | Estimated records returned, including relations | 10,000                                 |
 | Database time                                   | 5 seconds, 60 for jobs                 |
 
-The estimate multiplies limits before any SQL runs, so the answer is predictable. A refusal names the limit, the value and the part of the query. Filtering or sorting an unindexed field is refused on collections marked `large`, and is a build warning elsewhere. The limits catalog owns these numbers (SHR-02), and workspace budgets apply on top (SHR-01).
+The estimate multiplies limits before any SQL runs, so the answer is predictable. A refusal names the limit, the value and the part of the query. Refusing an unindexed filter or sort on very large collections is planned. A schema file cannot mark one yet. The limits catalog owns these numbers (SHR-02), and workspace budgets apply on top (SHR-01).
 
 ## Condition rules
 
@@ -72,7 +74,7 @@ The estimate multiplies limits before any SQL runs, so the answer is predictable
 | eq null                                  | True when there is no value                  |
 | ne "x"                                   | Exact opposite of `eq`, so true for null     |
 | `lt`, `gt`, `contains` with null         | False                                        |
-| not                                      | Always the exact opposite                    |
+| not | Always the exact opposite, except about a related record that the caller may not see (S-050.1) |
 | in \[\]                                  | False                                        |
 | `none` and `every` on no related records | True                                         |
 | Null when sorting                        | Lowest: first ascending, last descending     |
@@ -88,13 +90,13 @@ There is one evaluator. Access rules add one compile step (AUT-06): a comparison
 - `eq`, `in` and `startsWith` compare exact characters after NFC normalization. MariaDB's `utf8mb4_bin` treats `'a'` and `'a '` as equal, so `utf8mb4_nopad_bin` is used.
 - `ieq`, `icontains` and default text sorting use a folded copy. The application lowercases the text, removes accents and stores the result with its rule version (DAT-41). Every engine compares the same bytes, so results match. Unique names use a second copy that keeps accents, so “resume” and “résumé” do not collide.
 - Memory comparison uses code points. JavaScript's own `<` compares UTF-16 units, so it can order an emoji differently.
-- A field can opt in to language sorting, such as Swedish. The database then sorts it. Results may differ slightly between engines, so it cannot be used in conditions.
+- Sorting by the rules of one language, such as Swedish, is planned as a choice for each field. The database would then sort it, so results may differ slightly between engines, and conditions could not use it.
 
 `contains` cannot use a normal index. It is allowed only with another selective condition or through search.
 
 ## Time
 
-`now` is fixed once per request or job run. Relative values such as "start of today" are turned into UTC times before SQL, using the zone named in the condition, then the record's zone field, then the workspace's. The database clock and session zone are never used. A `date` can be compared with a `datetime` only by naming a zone. Periods have `overlaps` and `contains`; periods that only touch do not overlap.
+`now` is fixed once per request or job run. Relative values such as "start of today" are turned into UTC times before SQL, using the zone named in the condition, or else the workspace's. A zone field of the record is planned to come between the two. The database clock and session zone are never used. A `date` can be compared with a `datetime` only by naming a zone. Periods have `overlaps` and `contains`; periods that only touch do not overlap.
 
 ## Memory or SQL
 

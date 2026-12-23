@@ -12,16 +12,19 @@ migrations/20261222T1415Z_add_assignee.ts  # generated, reviewed, committed
 
 ```json
 {
+  "format": 1,
   "id": "col_8f2k",
   "name": "ticket",
+  "plural": "tickets",
   "scope": "workspace",
   "fields": [
-    { "id": "fld_a1x9", "name": "subject", "type": "string", "required": true },
-    { "id": "fld_c7m2", "name": "assignee", "type": "relation", "target": "core.member", "cardinality": "many-to-one" }
-  ],
-  "extensions": true
+    { "id": "fld_a1x9", "name": "subject", "type": "string", "required": true, "personal": true },
+    { "id": "fld_c7m2", "name": "assignee", "type": "relation", "target": "core.member", "personal": true }
+  ]
 }
 ```
+
+[S-020](../../specs/S-020-read-the-schema-files.md) has every key and limit, and [S-021](../../specs/S-021-one-model-from-all-schema-files.md) says how the files become one model.
 
 ## Where the schema lives
 
@@ -61,10 +64,10 @@ The builder sends typed operations such as `addField` and `renameField` to a `Sc
 1. **Filesystem writer, for local development.** It writes the JSON, updates one pending migration and the types, applies them to the development database and reloads. The pending migration is sealed before merge and records the hash of the schema it starts from.
 2. **Git writer, for hosted use.** It comes after version 1. It commits to a branch and opens a pull request. CI tests it and a normal deploy applies it.
 
-Each save carries the hash of the file it was based on and is rejected if that file has changed. Destructive changes need explicit confirmation. CI replays every migration on an empty database and fails if the result differs from the schema files.
+Each save carries the hash of the file it was based on and is rejected if that file has changed. Each loss of data needs a yes of its own ([S-023.3](../../specs/S-023-plan-a-migration.md)). CI replays every migration on an empty database and fails if the result differs from the schema files.
 
 ## Runtime fields
 
 These come after version 1 (DAT-14). Version 1 lets customers add nothing to a running application.
 
-The design stays on record: a collection opts in with `"extensions": true`, field definitions are workspace data, and values are validated JSON. Typed index tables make them usable in filters, rules and permissions. The first form has no relations.
+The design stays on record: a collection opts in, field definitions are workspace data, and values are validated JSON. Typed index tables make them usable in filters, rules and permissions. The first form has no relations.
