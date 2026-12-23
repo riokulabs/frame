@@ -78,6 +78,8 @@ Acceptance criteria:
   waits (S-014)
 - Given the database is contracted, when a release from before starts, then it answers none, reports `migration.release_too_old`,
   and ends
+- Given one of these holds only for the database of an isolated workspace, when a release starts, then only that workspace is not served
+  (S-014)
 - Given any release, when its web or worker process starts, then it never changes the schema
 
 ### S-027.3: Contract when nobody needs the old
