@@ -84,7 +84,7 @@ The words `some`, `every` and `none` ask about related records:
 
 20. `plainOf` gives a form that has only `and`, `or`, comparisons, and `some` or `none` of related records. There is no "not", and each comparison has an opposite of its own: `ne`, `notIn`, `notContains`, `notStartsWith`, `isPresent`, and `gte` for `lt` and so on. `isMissing` stands beside them, for a `param`.
 
-    The values for the `param`s go through `paramsOf` once, and `holds` and `whereOf` take nothing else. A value without the form of rule 5 for its type counts as no value, and so does a list with one such entry, or with more entries than rule 8 allows. An empty list is a value. `paramsOf` names those that it refused, for the log.
+    The values for the `param`s go through `paramsOf` once, and `holds` and `whereOf` take nothing else. A value without the form of rule 5 for its type counts as no value, and so does a list with one such entry, or with more entries than rule 8 allows. An empty list is a value. `paramsOf` names those that it refused, for the log. A `param` has no limits of its own: for a `decimal` and a `string`, the largest that RFC 13 allows for a field count. The function is in `schema`, because the form of a value is checked there.
 21. In it, an empty field passes no comparison but `isEmpty`, also none of the opposites. A `param` without a value passes none but `isMissing`. In SQL, both become `true` or `false`. So "unknown" in SQL and "false" in memory lead to the same, everywhere, and both databases get the same operators.
 22. `not` goes inward until it stands before a comparison, and turns `and` into `or`. Then the opposite of the comparison takes its place. For `filter`, "or is empty" is added.
 23. "Each related record fits" becomes "none of which it is not certain that it fits". For `access`, "and there is one" is added.
@@ -139,6 +139,7 @@ export type Opposite = "isPresent" | "ne" | "notIn" | "notContains" | "notStarts
 
 declare const checkedParams: unique symbol;
 export type Params = { readonly [checkedParams]: Readonly<Record<string, Item | readonly Item[] | undefined>> };
+// in `schema`: rule 20
 export function paramsOf(
   known: ConditionOptions["params"],
   kind: Kind,
@@ -231,7 +232,7 @@ The test that decides is generated: random conditions of both kinds over random 
 - Comparing without regard to case and accents, which needs the folded copies of DAT-21, and times such as "today". Both come with finding records.
 - Comparing the amount of a `money`, and `period` and `zonedDatetime` by more than `isEmpty`.
 - Asking for the number of related records, and for the category of a state.
-- Relations to several records (S-054) and files (S-058). The model does not have them yet.
+- Relations to several records (S-054) and files (S-058). Until a design brings them, a condition that names such a field gives a fault, also with `isEmpty` and from the other side.
 - Comparisons that a plugin adds.
 
 ## Changes
