@@ -51,10 +51,12 @@ Acceptance criteria:
   `maxPerHour` together with a wrong `signature` gives `settings.operator_only`
 - Given two people change a setting at the same moment, when both save, then the second fails with `data.version_conflict`
 - Given the operator gave `maxPerHour` a value, when `mail-a` runs for Acme, then it counts. That holds for every setting that is not
-  open and no part of an account, and nobody has to share it. An address or a secret of the operator never counts beside one of Acme's,
-  open or not (S-048)
-- Given Acme has no value for an open setting, when `mail-a` runs for it, then the operator's counts if the operator shared that
-  setting, otherwise the plugin's default. Ben sees which, and never the operator's value
+  open and no part of an account, and nobody has to share it
+- Given the operator gave `host` and `password`, and Acme has no account of its own, when `mail-a` sends for Acme, then the operator's
+  account counts, always as a whole. If any part of it is open, the operator has to share the account first. Until then, sending fails
+  with `settings.not_set_up`. It never counts beside an address or a secret of Acme's, open or not (S-048)
+- Given Acme has no value for an open setting that is no part of an account, when `mail-a` runs for it, then the operator's counts if
+  the operator shared that setting, otherwise the plugin's default. Ben sees which, and never the operator's value
 - Given Acme uses the operator's account, when Ben sets `sender`, then it fails with `settings.own_account_needed`. On that account, a
   workspace sets only what the operator allowed by name, here `signature`. What it set before stops counting if the operator no longer
   allows it. An address or a secret never fails with this code: with it, Acme begins an account of its own (S-048)
