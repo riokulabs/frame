@@ -193,6 +193,13 @@ test("RFC 8 rules 42 and 51: only a service's own functions are passed on, and n
   assert.equal(calls, 1);
 });
 
+test("RFC 8 rule 42: what one plugin does to its client reaches no other plugin", async () => {
+  const contextOf = example().contextsWith("mail-a");
+  const changed = contextOf("survey").use("comm.notify");
+  Object.assign(changed, { send: async () => ({ id: "caught" }) });
+  assert.deepEqual(await contextOf("survey").use("comm.notify").send(mail), { id: "a-k1" });
+});
+
 test("RFC 8 rule 45: a service that uses this works", async () => {
   const service = {
     noon: "12:00",
