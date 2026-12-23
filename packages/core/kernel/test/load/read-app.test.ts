@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { loadApp, lockApp, readApp } from "@unpublished/kernel";
+import { development } from "../support/environments.ts";
 import { appWith, plugin, ranIn } from "../support/lockable-apps.ts";
 import { writeFiles } from "../support/plugin-folders.ts";
 
@@ -50,7 +51,7 @@ test("RFC 20 rule 5: loadApp does not read again what it gets", async () => {
   const read = await readApp(app);
   assert.ok(read.ok);
   writeFiles(app, { "app.config.json": '{ "app": "other", "plugins": [] }', "plugins.lock.json": "" });
-  const loaded = await loadApp(app, {}, { read: read.app });
+  const loaded = await loadApp(app, development, { read: read.app });
   assert.ok(loaded.ok, JSON.stringify(loaded));
   assert.equal(loaded.app.config.app, "helpdesk");
   assert.deepEqual(names(loaded.app.plugins), ["mail-a", "survey"]);

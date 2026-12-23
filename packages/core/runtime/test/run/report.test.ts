@@ -62,6 +62,7 @@ test("RFC 20 rules 29 and 30: an app that passes a check with nothing from outsi
   const app = await appOf({});
   assert.equal((await prepareApp(app, {}, { outside: false })).ok, true);
   const { status, stdout, stderr } = spawnSync(process.execPath, ["--input-type=module", "--eval", script, app], {
+    env: { ...process.env, APP__CORE__ENVIRONMENT: "development" },
     ...{ cwd: import.meta.dirname, encoding: "utf8", timeout: 10_000 },
   });
   assert.deepEqual([status, stdout], [1, ""]);

@@ -4,6 +4,7 @@ import { symlinkSync } from "node:fs";
 import { test } from "node:test";
 import type { RunProblem } from "@unpublished/contracts";
 import { loadApp, lockApp, startApp } from "@unpublished/kernel";
+import { development } from "../support/environments.ts";
 import { newFolder, writeFiles } from "../support/plugin-folders.ts";
 import { appOf } from "../support/running-apps.ts";
 
@@ -33,7 +34,7 @@ async function problemsOf(files: Record<string, string>, manifest: object = {}, 
     ...files,
   });
   await lockApp(app);
-  const loaded = await loadApp(app, { PASSWORD: secret });
+  const loaded = await loadApp(app, { ...development, PASSWORD: secret });
   assert.ok(loaded.ok, JSON.stringify(loaded));
   const run = startApp(loaded.app);
   await run.running;

@@ -292,6 +292,15 @@ node lock.ts
 The app is locked.
 ```
 
+One file is left, and it says that this is the computer of a developer. Without it, an app counts as one in production, and there it only starts with a key, an
+address and a host of its own. The file belongs to your computer, so keep it out of Git.
+
+`.env`:
+
+```ini
+APP__CORE__ENVIRONMENT=development
+```
+
 Now start it:
 
 ```sh

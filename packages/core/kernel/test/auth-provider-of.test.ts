@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { AccountStore, AppConfig, LoadedApp, PasswordCall } from "@unpublished/contracts";
 import { authProviderOf, loadApp, lockApp } from "@unpublished/kernel";
+import { development } from "./support/environments.ts";
 import { newFolder, writeFiles } from "./support/plugin-folders.ts";
 
 const provides = { "core.auth": "1.0.0" };
@@ -27,7 +28,7 @@ async function load(plugins: Record<string, { manifest?: object; code?: string }
     });
   }
   await lockApp(app);
-  return loadApp(app, {});
+  return loadApp(app, development);
 }
 const auth = (key: string) => ({
   manifest: { provides, settings: { type: "object", properties: { realm: { type: "string", default: key } } } },
