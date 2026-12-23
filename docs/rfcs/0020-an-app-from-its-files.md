@@ -122,7 +122,7 @@ Once it was applied, the app starts by itself.
     | `databaseName`              | `string`                                                |                                                                                                                  |
     | `databaseUser`              | `string`                                                |                                                                                                                  |
     | `databasePassword`          | `string`, a secret                                      |                                                                                                                  |
-    | `databaseTls`               | `boolean`, by default `true`                            | Whether the connection is encrypted                                                                              |
+    | `databaseTls`               | `boolean`, by default `true`                            | Whether the connection is encrypted (RFC 26 rule 27)                                                             |
     | `databaseCa`                | `string`, a secret                                      | A reference to the certificate of the authority. Read like a secret, so a file works                             |
     | `databaseConnections`       | `integer`, 1 to 1000, by default 10                     | `max` of RFC 16                                                                                                  |
     | `databaseMigrationUser`     | `string`                                                | For migrations under another account (RFC 26 rule 48). Absent: that of the app                                   |

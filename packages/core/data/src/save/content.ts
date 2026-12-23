@@ -1,0 +1,136 @@
+/// <reference lib="esnext.temporal" />
+// What a new record is made from: the values that were given, checked, and what stands in the fields that were left out
+// (RFC 24 rules 20, 22, 23 and 26).
+import { type RecordValues, safeText } from "@unpublished/contracts";
+import { type Collection, checkValue, entriesOf, type Field, nameIn } from "@unpublished/schema";
+import { DataError, notYet } from "./error.ts";
+
+type OfType<T extends Field["type"]> = Extract<Field, { type: T }>;
+type ValueField = Exclude<Field, OfType<"relation" | "file" | "number" | "state">>;
+
+/** One field of a new record. Its value has the form in which a reader gets it, and that of a state is its ID. */
+export interface Filled {
+  readonly name: string;
+  readonly field: Field;
+  readonly value: unknown;
+  /** Somebody chose this value. One that is the default of the field is what everybody gets who gives none. */
+  readonly isGiven: boolean;
+}
+export interface Content {
+  /** Absent: the record gets a new one. */
+  readonly id?: string;
+  readonly filled: readonly Filled[];
+}
+
+/** Names all faults at once, and shows no value. */
+export function contentOf(collection: Collection, given: RecordValues): Content {
+  const entries = entriesOf(given);
+  if (entries === undefined) {
+    throw new DataError("input.invalid", "Expected: an object with the fields of the record.");
+  }
+  const names = new Set(["id", ...collection.fields.map((field) => nameIn(collection, field))]);
+  const faults = new Map<string, string>();
+  for (const name of entries.keys()) {
+    if (!names.has(name)) {
+      faults.set(name, "no field with this name");
+    }
+  }
+  const id = entries.get("id");
+  const wrongId = id === undefined ? undefined : faultOf({ type: "id" }, id);
+  if (wrongId !== undefined) {
+    faults.set("id", wrongId);
+  }
+  const filled = collection.fields.map((field): Filled => {
+    const name = nameIn(collection, field);
+    const read = readField(field, entries.get(name));
+    if ("fault" in read) {
+      faults.set(name, read.fault);
+    }
+    return { name, field, value: null, isGiven: false, ...("value" in read ? read : {}) };
+  });
+  if (faults.size > 0) {
+    const text = [...faults].map(([name, expected]) => `${safeText(name)}: Expected: ${expected}.`).join(" ");
+    throw new DataError("input.invalid", text, [...faults.keys()]);
+  }
+  refuseLater(collection, filled, entries);
+  return { filled, ...(id === undefined ? {} : { id: String(id) }) };
+}
+
+type Read = { readonly value: unknown; readonly isGiven: boolean } | { readonly fault: string };
+
+function readField(field: Field, given: unknown): Read {
+  switch (field.type) {
+    case "state":
+      // Otherwise a new record could begin in a state that somebody has to approve.
+      return given === undefined
+        ? { value: field.initial.id, isGiven: false }
+        : { fault: "no value, only its actions" };
+    case "number":
+      return given === undefined ? { value: null, isGiven: false } : { fault: "no value, it is counted" };
+    case "relation":
+    case "file":
+      return (given ?? null) === null && "required" in field && field.required
+        ? { fault: "a value" }
+        : { value: null, isGiven: false };
+    default:
+      return readValue(field, given);
+  }
+}
+
+function readValue(field: ValueField, given: unknown): Read {
+  const value = given ?? (given === undefined ? field.default : null) ?? null;
+  if (value === null) {
+    const fault = given === undefined ? "a value" : "a value that is not null";
+    return field.required ? { fault } : { value, isGiven: given !== undefined };
+  }
+  const fault = faultOf(field, value);
+  if (fault !== undefined) {
+    return { fault };
+  }
+  if (value === "" && field.required) {
+    return { fault: "a text that is not empty" };
+  }
+  const own = asSaved(field, value);
+  const isDefault =
+    field.default !== undefined && JSON.stringify(own) === JSON.stringify(asSaved(field, field.default));
+  return { value: own, isGiven: given !== undefined && !isDefault };
+}
+
+function faultOf(shape: Parameters<typeof checkValue>[0], value: unknown): string | undefined {
+  const checked = checkValue(shape, value);
+  return checked.ok ? undefined : checked.faults.join("; ");
+}
+
+/** A text is brought into the form NFC, and a moment has its milliseconds. So what is tested is what will stand there. */
+function asSaved({ type }: ValueField, value: unknown): unknown {
+  switch (type) {
+    case "string":
+    case "text":
+      return String(value).normalize("NFC");
+    case "datetime":
+      return momentOf(value);
+    case "period": {
+      const { start, end } = value as { start: string; end: string | null };
+      return { start: momentOf(start), end: end === null ? null : momentOf(end) };
+    }
+    case "money":
+    case "zonedDatetime":
+      return { ...(value as object) };
+    default:
+      return value;
+  }
+}
+
+const momentOf = (value: unknown) => new Date(String(value)).toISOString();
+
+function refuseLater({ name, fields }: Collection, filled: readonly Filled[], given: ReadonlyMap<string, unknown>) {
+  if (fields.some(({ type }) => type === "number")) {
+    notYet(`a new record of ${name}, which has a number that is counted`);
+  }
+  const later = filled.find(
+    ({ name: own, field }) => ["relation", "file"].includes(field.type) && (given.get(own) ?? null) !== null,
+  );
+  if (later !== undefined) {
+    notYet(`a value in ${later.name}, because nothing tests yet what it points to`);
+  }
+}
