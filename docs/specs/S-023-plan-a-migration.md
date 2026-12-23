@@ -107,6 +107,7 @@ Acceptance criteria:
 - **A fill value** for a field made required is one fixed value that the field allows. Another gives `migration.invalid_fill`. So
   does one for a relation, because no record belongs to every workspace, for a `unique` field, and for a field of an append-only
   collection, whose records are never edited.
+- **The form of a `json` field** can change in every way that S-070.5 names.
 - Without a fill value, the plan says that every record needs a value before contracting. In an append-only collection, only a
   field that every record already has can become required.
 - The plan says that contracting cannot be undone, and that the way back is then a backup.

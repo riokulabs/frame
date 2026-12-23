@@ -34,9 +34,11 @@ Acceptance criteria:
 - Given `amount` is the text `"abc"`, a required part is missing, or a part has a name that the form does not know, when it is saved, then it fails with `input.invalid`, which names the
   place of each mistake, such as `payment.steps[2].at`, and no value
 - Given the form says that unknown parts are let through, when the service sends `fee`, which nobody described, then the value is saved with it, and the answer names `fee` as not
-  described. Without that word in the form, it is refused. Nothing is dropped in silence
-- Given `any`, when a value is saved there, then it comes back the same: texts, numbers, true, false, null, lists and objects. Only the order of the names in an object may differ
-- Given a value with the same name twice in one object, a zero character, or a number that JavaScript cannot hold exactly, when it is saved, then it fails with `input.invalid`
+  described, with at most 20 such names, shown as S-011 says for foreign text. Without that word in the form, it is refused. Nothing is dropped in silence
+- Given `any`, when a value is saved there, then it comes back the same: texts, numbers, true, false, null, lists and objects. Only the order of the names in an object may differ. A part named
+  `__proto__` is a part like any other, and changes nothing else
+- Given a value with the same name twice in one object, a zero character, or a number that would come back as another one, such as `9007199254740993` or
+  `0.12345678901234567890`, when it is saved, then it fails with `input.invalid`. `0.1` and `12.3` come back as they are, and are saved
 - Given a value above a limit, when it is sent, then it fails with `input.invalid`, which names the limit, before anything of it is saved
 - Given an action, an import, a plugin or an agent saves it, when it does not fit, then the same happens
 
@@ -71,7 +73,8 @@ As an app developer, I can change the form, so that the app can grow without los
 
 Acceptance criteria:
 
-- Given a release adds a part that is not required, or one with a default, when it runs, then every old order can be read and saved
+- Given a release adds a part that is not required, or one with a default, when it runs, then every old order can be read and saved. A required part that an old
+  value lacks is read with its default, and stored with the next save of the field. An optional one without a default is not there
 - Given a release makes a part required without a default, removes one, or changes its type, when I plan it, then the plan says how many values do not fit, as far as the
   database was asked, and it is not finished without a yes (S-023.3)
 - Given an old value does not fit the new form after that yes, when it is read, then it comes as it is stored, with a mark that it does not fit. Whoever changes the field has to send one
