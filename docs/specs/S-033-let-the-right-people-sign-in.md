@@ -100,7 +100,7 @@ As an app developer, I can trust that signing in opens nothing, so that a new ac
 Acceptance criteria:
 
 - Given a user of `staff` who is no member of Acme, when they ask for anything in Acme, then the answer is the one for a workspace that
-  they may not see (S-024)
+  they may not see (S-024), except for what is open to everybody (S-091.1)
 - Given a plugin that is not the provider which the app chose, when it wants to sign somebody in, or to read a password or the secret of a sign-in, then it finds no way to do so
 - Given a new member without a role, when they read or change a record, then it fails with `access.denied`
 - Given I did not turn on that people register themselves, when somebody tries, then it fails with `access.denied`, whatever address they give
