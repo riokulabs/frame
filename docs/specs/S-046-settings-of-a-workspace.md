@@ -95,7 +95,8 @@ Acceptance criteria:
 - Given `survey` is off in Acme, when Ben turns on `report`, which needs it, then it fails with `plugin.missing_capability`, which names `survey`, and nothing else is turned on. An app that says that
   `survey` starts as off and `report` as on does not load, with the same code
 - Given `report` is on in Acme and `survey` is off, when a new version of `report` needs `survey`, then `survey` is turned on in Acme with that release, and the history says why. So a plugin that is on
-  always has what it needs
+  always has what it needs. Before the release, the operator sees in which workspaces that happens. Afterwards, everybody in Acme who may turn plugins off is told, because jobs of `survey`
+  that waited run then
 - Given nobody said anything, when a workspace is created or a plugin is added to the app, then the plugin is on, unless the app says that it starts as off. The app can also say that no workspace
   may turn it off: then it fails with `settings.operator_only`
 - Given a plugin says that it protects something, such as the one that asks for a second person before a page is public (S-062.2), when Ben turns it off, then he needs the right to turn off that

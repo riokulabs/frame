@@ -75,6 +75,15 @@ Acceptance criteria:
   can do the same for every token of Acme, except that of somebody who holds more than he does: that fails with
   `access.not_held` (S-042.1)
 - Given a stopped token, when anybody wants to start it again, then there is no way to do so
+- Given a stolen token began an export, a bulk change or other work for later, when it is stopped, then what still waits never starts, and what runs ends before its next portion, with
+  `auth.token_ended`. Whoever stopped it sees what was ended, and what had been saved before, as far as they may read it. That stays. The same holds when an account is removed, when an agent is stopped, and when a
+  secret is replaced and the old one ends at once by choice: then for the work that the old one began
+- Given a token reaches its end by itself, or its old secret does after a replacement, when work that it began still runs, then that goes on, within the rights of today
+- Given a token has ended by itself, or an old secret of it no longer counts, for whatever reason, when somebody who may stop the token says that it was stolen, then the work that it or that old secret began
+  and that still waits or runs ends in the same way, and they see the same list. Stopping a token that has ended already is no error
+- Given the app cannot look up a token, or whether its person is still a user, because the place where that is stored cannot be reached, when the token is used, then the request fails with
+  `system.busy`, also on a server that checked it a moment ago. It is never treated as one without a token. Work for later waits until it can be looked up. An account for a service has no person behind it, so for it only
+  the token and the account count
 - Given a program sends its token in the address of a request, when it arrives, then it fails with `auth.required`, also with the right
   secret, and the log does not have it
 - Given a token of this framework lies in a text, when a program looks for lost secrets, then it can recognize it by its form alone,
@@ -99,14 +108,32 @@ Acceptance criteria:
 - Given Ben last proved who he is more than 10 minutes ago, when he makes or replaces a secret, then it fails with
   `auth.step_up_required`
 
+### S-061.6: Leave no side door open
+
+As an owner, I can rely on it that a token does not outlive the reason for it, so that nobody who left, and no thief, stays in for a year.
+
+Acceptance criteria:
+
+- Given Acme lets its staff in only through the service of the company (S-045), when Ana last signed in to Acme more than 30 days ago in a way that Acme accepts, then her tokens and agents for Acme
+  fail with `auth.sign_in_needed`. After she has signed in, the same ones work again. Until then, the accounts for services whose secret she may know are marked as if she
+  had left (S-042.4). She gets a mail 7 days and 1 day before. If the service reports that she left, they fail at once (S-045.3)
+- Given Acme begins to allow only this way, when Ana has tokens already, then the 30 days count from that day
+- Given an account for a service, when the same holds, then it works on: nobody signs in for it
+- Given an agent whose access is renewed with a secret that counts once, when that secret comes a second time, then both the old and the new one end, with everything that was made from them: two have it. The next request fails
+  with `auth.token_ended`, Ana gets a mail that names the agent, the history says so, and the agent comes back only with a new yes of hers. Work that it began ends as in S-061.4
+- Given the answer to a renewal was lost on the way, when the same secret comes again within one minute, and nothing that the first answer held was used yet, then this is no theft: there is a new answer, and what the
+  first one held no longer counts. If somebody uses that later, then both end as above
+
 ## Limits
 
-- **90 days, one year, 7 days** and the mark after 90 days are from the design plan. The mails 14 days and 1 day before the end are
-  starting values.
+- **90 days, one year, 7 days** and the mark after 90 days are from the design plan. The mails before an end, the 30 days and the minute of S-061.6 are starting values.
 - **The secret is shown once** (S-042), and the app keeps nothing from which it could be read.
-- **Order of errors:** a suspended person comes before an ended token: `auth.principal_inactive`, then `auth.token_ended`, then what
-  S-042 says.
-- `auth.token_ended` is given only to somebody who sent the right secret. It says nothing about when or why.
+- **Order of errors:** a suspended person comes before an ended token: `auth.principal_inactive`, then `auth.token_ended`, `auth.sign_in_needed`, then
+  what S-042 says. If something cannot be looked up, `system.busy` comes before all of them.
+- **Work that others do because of a saved change,** such as that of a plugin or a receiver, is not work of the token, and goes on. Signing out or closing a sign-in ends no work either.
+- **A stolen renewal secret** is noticed when its agent comes back. If the agent never does, nobody notices the thief until somebody stops the agent.
+- **A program that renews from two places at once** can look like a theft. It has to renew in one place.
+- `auth.token_ended` and `auth.sign_in_needed` are given only to somebody who sent the right secret. They say nothing about when or why.
 - Whoever has the secret can use it. The app cannot tell them from the program.
 
 ## Both databases
@@ -116,7 +143,7 @@ No difference.
 ## Not included
 
 - What a token may do (S-042), and how many requests it may send.
-- How assistants get theirs, and tokens that last for minutes.
+- How assistants get theirs, and how long one lasts until it is renewed.
 - Limiting a token to certain network addresses.
 - Asking a public code store to report lost tokens.
 - Screens.
