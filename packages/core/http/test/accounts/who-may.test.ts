@@ -174,7 +174,10 @@ test("(S) RFC 36 rule 22: two cookies of a sign-in count for nobody everywhere e
     const { headers, body: said } = failure(await send(path, { cookies, headers: ownPage, body }));
     assert.deepEqual([said.code, "set-cookie" in headers], ["auth.required", false], path);
   };
-  for (const secrets of [[secret, older], [secret, secret]]) {
+  for (const secrets of [
+    [secret, older],
+    [secret, secret],
+  ]) {
     await refusedWith(secrets, edge);
     await refusedWith(secrets, "/.auth/sign-up", bodies["sign-up"]);
     await refusedWith(secrets, "/.auth/link", bodies.link);
