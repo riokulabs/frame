@@ -89,7 +89,7 @@ Ana is signed in, and a member of nothing: `GET /api/v1/tickets` gives `workspac
 ### Signing in and out
 
 19. `/.auth/sign-in` gives the same `auth.failed` for a wrong password and an unknown address. The provider computes a hash in both cases, so that they take equally long.
-20. Each success makes a new sign-in with a new secret. If the request brought the cookie of an older one, that one is deleted with it, in one short transaction. That transaction first looks whether the password is still the one that was tested (RFC 51 rule 18). `/.auth/sign-out` deletes the row of the cookie that came with it and takes the cookie away. It succeeds also without one. If the cookie comes twice (RFC 36 rule 22), both do this for each of them, and nothing is refused: otherwise nobody could get out of that by signing in or out.
+20. Each success makes a new sign-in with a new secret. If the request brought the cookie of an older one, that one is deleted in the same transaction that makes the new one. That transaction first looks whether the password is still the one that was tested (RFC 51 rule 18). So if the database goes away, a link is not used up and no password is set without a sign-in. `/.auth/sign-out` deletes the row of the cookie that came with it and takes the cookie away. It succeeds also without one. If the cookie comes more than once (RFC 36 rule 22), both do this for all of them in one transaction, and nothing is refused. The server can only take away the cookie that it set itself. One with another `Path` or for a parent address stays in the browser, and other requests are refused until the person deletes it. That can happen in development alone: a browser takes a cookie that begins with `__Host-` only for this host and with `Path=/`, so there is never a second one.
 
 ### The addresses
 
@@ -206,9 +206,9 @@ export interface PasswordCheck {
 export interface Accounts {
   askToSignUp(address: string): Promise<Outcome<{ readonly mail: AccountMail }>>;
   lookAt(link: string): Promise<Outcome<{ readonly for: "sign-up"; readonly address: string }>>;
-  finish(link: string, password: string, older?: string): Promise<Outcome<SignedIn>>;
-  signIn(address: string, password: string, older?: string): Promise<Outcome<SignedIn>>;
-  signOut(secret: string): Promise<void>;
+  finish(link: string, password: string, older?: readonly string[]): Promise<Outcome<SignedIn>>;
+  signIn(address: string, password: string, older?: readonly string[]): Promise<Outcome<SignedIn>>;
+  signOut(secrets: readonly string[]): Promise<void>;
   whoAsks(secret: string): Promise<{ readonly user: string } | undefined>;
   userOf(address: string): Promise<string | undefined>; // rule 41
 }
@@ -292,6 +292,7 @@ On both databases, with a function in place of the mail:
 - **At the same moment, from two processes:** one link twice, and two links for one address. One works each time, and there is one user. The unique address and the use of the link each keep a second user out alone, so the test breaks both at once to show that it can fail.
 - **A stranger's sign-up:** Ben asks for Ana's address, and Ana asks later. Hers works, his does not, and there was no user before.
 - **Signing in:** a wrong password and an unknown address compared whole. `Ana@` for `ana@`. A new secret each time, and the old one refused.
+- **Two older sign-ins:** the database goes away while the second is ended. Both still count, the link too, and there is no new password.
 - **Closing:** signed out through one server, refused by the other with the next request. 30 days, by the time of the database.
 - **The database is away:** `system.busy` at each address and for each request with a cookie.
 - **Other websites:** each address with `Sec-Fetch-Site: cross-site`, with a foreign `Origin`, with neither.
@@ -314,5 +315,6 @@ On both databases, with a function in place of the mail:
 
 - 2026-12-23, after the reviews: the address in the example, rule 20 for a cookie that comes twice, and the cookie in development.
 - 2026-12-23, both `hash` columns are text, as every other hash.
+- 2026-12-23, rule 20: all older sign-ins end in the transaction of the new one, so `finish`, `signIn` and `signOut` take a list. A cookie that the server did not set stays in the browser.
 - 2026-12-23, by RFC 51: sending mail, and a new password. Rules 14, 20, 21, 32 and 34, and "Not yet".
 - 2026-12-23, by RFC 52: rules 1, 17 and 39, and "Not yet".

@@ -2,8 +2,8 @@
 import { type Access, type Decision, decide, type Principal, type Rule } from "@unpublished/access";
 import type { Loaded } from "@unpublished/conditions";
 import type { Collection } from "@unpublished/schema";
+import { DataError } from "../error.ts";
 import type { Filled } from "./content.ts";
-import { DataError } from "./error.ts";
 
 export interface NewRecord {
   readonly collection: Collection;
