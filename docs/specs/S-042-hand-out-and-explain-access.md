@@ -41,7 +41,7 @@ Acceptance criteria:
 - Given Olga, when she gives any role of her workspace, also to herself, then it succeeds
 - Given Olga is the only owner who is not suspended, when she leaves, gives up that role, or is suspended or removed by anyone, then it
   fails with `access.last_owner`. If two owners leave at the same moment, one of them fails
-- Given the rule for tickets depends on teams, and a role may change teams but not assign roles, when the app is checked or that role is
+- Given the rule for tickets depends on teams, and a role may change teams, whatever else it may do, when the app is checked or that role is
   saved, then there is the warning `access.open_attribute`, which names the role and `team`: its holder can join a team, and
   so reach its tickets
 - Given any of these changes was made, when I read the history, then it says who gave or took what, from whom, and when
@@ -69,7 +69,7 @@ Acceptance criteria:
 
 - Given Ben may explain access, when he asks why Ana cannot close a ticket that he can see, then he gets the grants, conditions and
   restrictions that decided, and which of them failed
-- Given any person and action, and a record that Ben may see, when Ben asks and the person tries, then both give the same yes or no
+- Given any person and action, and a record that Ben may see with all its fields, when Ben asks and the person tries, then both give the same yes or no
 - Given a ticket that Ben may not see and Ana may, when he asks about Ana and this ticket, then the answer equals the one for an ID
   that nobody has
 - Given a condition uses a field that Ben may not read on this ticket, when he asks, then he sees that such a condition exists, and not
@@ -90,9 +90,11 @@ Acceptance criteria:
 - Given Ana lost the role, and then a ticket was written, when she asks for it, then she never gets it
 - Given a bulk change of Ana runs in portions, when she loses the role, then the portions after it change nothing, and the result says
   which records were left out
-- Given Ben made an account for a service, when somebody suspends him or takes his roles, then they are shown this account and that Ben
-  may know its secret, and can replace the secret in the same step. The account itself belongs to the workspace and works on
-- Given they do not replace it, when an owner looks at the accounts, then this one is marked until somebody does
+- Given Ben made an account for a service, when somebody suspends or removes him or takes his roles, then they are shown this account
+  and that Ben may know its secret, and can replace the secret in the same step. The old secret then fails from the next request.
+  The account itself belongs to the workspace and works on
+- Given they do not replace it, or Ben left by himself, when an owner looks at the accounts, then this one is marked until somebody
+  replaces the secret
 - Given Ana's change was checked before she lost the role, when it is saved a moment later, then it counts as made before
 
 ## Limits
