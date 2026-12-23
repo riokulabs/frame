@@ -11,7 +11,7 @@ export interface PluginToCompare {
 type Report = (place: string, message: string, fix?: string) => LoadProblem;
 
 const codeFields = ["key", "provides", "requires", "services", "start", "stop"];
-const manifestFields = ["format", "key", "module", "provides", "requires", "settings"];
+const manifestFields = ["format", "key", "module", "provides", "requires", "schema", "settings"];
 
 /** Stands for an entry whose getter throws. */
 const unreadable = Symbol("unreadable");
