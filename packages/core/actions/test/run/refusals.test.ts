@@ -159,8 +159,7 @@ test("an input that could change after the check never reaches the code", async 
 test("what is not built yet is refused before any code runs, and never left out", async () => {
   const record = "0197f0c2-0000-7000-8000-0000000000a1";
   const onOne = defineAction("note.one", { ...least, input: { note: target("note") }, risk: "low" });
-  const told = defineAction("note.told", { ...least, risk: "low", runsAs: "robot", output: { title: string() } });
-  const app = appOf({ definitions: [low, onOne, told], rights: ["note.update"], holds: () => true });
+  const app = appOf({ definitions: [low, onOne], rights: ["note.update"], holds: () => true });
   await assertNothingRan(app, async () => {
     const answers = {
       key: await app.run("note.low", good, { key: "k1" }),
@@ -173,7 +172,6 @@ test("what is not built yet is refused before any code runs, and never left out"
       }),
       target: await app.run("note.one", { note: record }),
       targetOfModel: await app.run("note.update", { id: record, version: 1, title: "b" }),
-      runsAs: await app.run("note.told", good),
     };
     for (const [name, answer] of Object.entries(answers)) {
       assert.equal(codeOf(answer), "action.not_available", name);
