@@ -38,6 +38,9 @@
       "path": "core/schema"
     },
     {
+      "path": "public/sdk"
+    },
+    {
       "path": "public/testing"
     }
   ]
