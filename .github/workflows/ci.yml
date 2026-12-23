@@ -6,6 +6,9 @@ on:
     types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
+  # The merge queue: this pull request on top of main and of those ahead of it. "github.sha" below is that commit.
+  merge_group:
+    types: [checks_requested]
 
 permissions:
   contents: read

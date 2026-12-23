@@ -4,7 +4,7 @@ Status: accepted
 
 Decisions used: DEV-01, CON-16 (Agreed); DEV-03, SHR-02, TRU-01 (Recommended)
 
-**One story waits:** S-072.2 rests on signing in, whose specs wait for a test (Q-IDN-2). Nobody builds it before. The rest does not depend on it.
+**One story comes later:** S-072.2 rests on signing in (S-033). The rest does not depend on it.
 
 ## Purpose
 

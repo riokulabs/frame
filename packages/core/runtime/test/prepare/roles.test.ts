@@ -5,7 +5,7 @@ import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { type PreparedApp, type PrepareOptions, prepareApp } from "@unpublished/runtime";
-import { appWith, example } from "../support/example-app.ts";
+import { address, appWith, example, migrated } from "../support/example-app.ts";
 
 const contracts = join(import.meta.dirname, "../../../contracts");
 const imports = 'import { allow, defineRestriction, defineRole } from "@unpublished/contracts";\n';
@@ -19,7 +19,7 @@ async function app(files: Readonly<Record<string, unknown>> = {}): Promise<strin
   return folder;
 }
 async function prepared(folder: string, options?: PrepareOptions, environment = {}): Promise<PreparedApp> {
-  const outcome = await prepareApp(folder, environment, options);
+  const outcome = await prepareApp(await migrated(folder), { ...address, ...environment }, options);
   assert.ok(outcome.ok, JSON.stringify(outcome));
   return outcome.value;
 }
@@ -89,7 +89,7 @@ test("no file of an app can make test.all, ask for it or run an action as it, al
   for (const [file, content, code] of files) {
     const folder = await app({ [file]: content });
     for (const options of [undefined, { testRole: true } as const]) {
-      const outcome = await prepareApp(folder, {}, options);
+      const outcome = await prepareApp(folder, {}, { ...options, outside: false });
       assert.deepEqual(outcome.ok ? [] : outcome.problems.map((problem) => problem.code), [code], file);
     }
   }
@@ -104,16 +104,17 @@ test("runApp never makes test.all, whatever it is given and whatever the environ
     };
     const { prepareApp, runApp } = await import("@unpublished/runtime");
     const [, how, folder] = process.argv;
-    await (how === "kit" ? prepareApp(folder, {}, { testRole: true }) : runApp(folder, { testRole: true }, { testRole: true }));`;
-  const folder = await app({
+    await (how === "kit" ? prepareApp(folder, {}, { testRole: true, outside: false }) : runApp(folder, { testRole: true }, { testRole: true }));`;
+  const files = {
     "app.config.json": { app: "helpdesk", plugins: ["survey"] },
     "node_modules/survey/package.json": { type: "module" },
     "node_modules/survey/plugin.manifest.json": { format: 1, key: "survey", module: "./index.js" },
     // It fails, so that the process ends without a signal.
     "node_modules/survey/index.js":
       'export default { key: "survey", start() { console.log("started"); throw new Error("enough"); } };',
-  });
-  const env = { ...process.env, testRole: "true", TEST_ROLE: "true", NODE_ENV: "test" };
+  };
+  const folder = await migrated(await app(files));
+  const env = { ...process.env, ...address, testRole: "true", TEST_ROLE: "true", NODE_ENV: "test" };
   const outputOf = (how: string) =>
     spawnSync(process.execPath, ["--input-type=module", "--eval", script, how, folder, "--testRole"], {
       ...{ cwd: import.meta.dirname, encoding: "utf8", timeout: 10_000, env },
