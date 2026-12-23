@@ -1,6 +1,6 @@
 # RFC 16: Connections and tables
 
-Status: draft
+Status: accepted
 
 Stories: S-024.1 (a link into another workspace, and code without a workspace). It is the base of S-027 and S-028
 
@@ -17,7 +17,7 @@ How a table changes later is RFC 17. The tables for history, events and jobs com
 
 ## Example
 
-`data` closes a ticket. No app or plugin sees this code:
+`data` closes a ticket. No app or plugin sees this code. It is shortened: a real change also raises `version`.
 
 ```ts
 const db = await openDatabase({
@@ -68,11 +68,11 @@ CREATE INDEX "sys_ix_ticket_17926293fb" ON "ticket" ("workspace_id", "team_id" N
 
 ### Opening and closing
 
-1. `openDatabase` connects once before it answers. If that fails, it gives `database.unavailable`.
+1. `openDatabase` connects once before it answers. If that fails or takes longer than 5 seconds, it gives `database.unavailable`. When its `signal` is aborted before that, it throws the reason of the signal.
 2. A server other than PostgreSQL from 16 or MariaDB from 11.8 gives `database.unsupported_server`. So does a PostgreSQL database whose encoding is not UTF-8.
 3. The connection is encrypted and the certificate checked, unless `tls` is `false`.
 4. A pool holds at most `max` connections, 10 if it is absent.
-5. A call that gets no connection within 2 seconds gives `database.busy`.
+5. A call that gets no connection within 2 seconds gives `database.busy` if all are in use, and `database.unavailable` if the server cannot be reached.
 6. A connection that breaks before its transaction began is replaced by another one, within the 2 seconds of rule 5. The caller does not notice.
 7. After `close` was called, each new call gives `database.unavailable`.
 8. `close` waits for the calls that run. When its `signal` is aborted, it breaks their connections instead.
@@ -88,12 +88,12 @@ CREATE INDEX "sys_ix_ticket_17926293fb" ON "ticket" ("workspace_id", "team_id" N
 ### A transaction
 
 14. `transaction` runs its function in one transaction, at READ COMMITTED. If the function returns, it is saved. If it throws, all is undone, and the caller gets what was thrown.
-15. `read` runs its function in a transaction that cannot write. An attempt to write there gives `database.failed`.
+15. `read` runs its function in a transaction at READ COMMITTED that cannot write. So each statement sees what was saved before it began, on both databases. An attempt to write there gives `database.failed`.
 16. If a statement failed, the transaction is undone, even if the function caught the error. Otherwise PostgreSQL would answer the commit without an error and save nothing, and MariaDB would save the other half.
 17. After a failed statement, each further one in that transaction gives the same error, without reaching the server.
 18. The function runs again from its start after one of these errors, also when it comes while saving: `40001`, `40P01` and `55P03` on PostgreSQL; 1213, 1205 and 1020 on MariaDB.
 19. It is repeated 3 times at most, after a random pause of up to 50, 100 and 200 milliseconds. Then the call gives `database.conflict`.
-20. A connection that breaks before saving began gives `database.unavailable`. Nothing was saved.
+20. A connection that breaks before saving began gives `database.unavailable`. So does `transaction` on a server that allows only reading. Nothing was saved.
 21. While saving, a broken connection, or an error that is not in rule 18, gives `database.outcome_unknown`. It is not repeated.
 22. A `read` or `transaction` inside the function of another on the same database throws a `TypeError`. It would wait for a second connection while holding the first.
 23. The statements of a session run one after another, in the order of the calls.
@@ -132,12 +132,12 @@ CREATE INDEX "sys_ix_ticket_17926293fb" ON "ticket" ("workspace_id", "team_id" N
     | `time`          | `10:00:00`                                                 | `time(0)`          | `time(0)`               |
     | `datetime`      | `2026-12-22T10:00:00.000Z`, always with three digits       | `timestamptz(3)`   | `datetime(3)`           |
     | `localDatetime` | `2026-12-22T10:00:00`                                      | `timestamp(3)`     | `datetime(3)`           |
-    | `json`          | A JSON value                                               | `jsonb`            | `json`                  |
+    | `json`          | A JSON value. The order of the names in an object may change | `jsonb`            | `json`                  |
 
 39. An empty column is `null` in every form.
 40. A value of the form `datetime`, `localDatetime` or `json` is written through `stored(form, value)`. An object as a value that did not come from it throws a `TypeError`.
 41. `-0` is stored as 0.
-42. The result does not depend on the settings of the server, the account or the computer. Each connection sets its time zone to UTC, and on MariaDB also its character set and a strict `sql_mode`.
+42. The result does not depend on the settings of the server, the account or the computer. Every statement runs with the time zone UTC, and on MariaDB also with `utf8mb4` and a strict `sql_mode`, also when a program between app and server, such as PgBouncer, shares the connections.
 
 ### From the model to tables
 
@@ -171,18 +171,20 @@ CREATE INDEX "sys_ix_ticket_17926293fb" ON "ticket" ("workspace_id", "team_id" N
 54. An index starts with `workspace_id` and ends with `id`. An `id` that is there already is not added again.
 55. A `unique` field and a `number` get a unique index on `workspace_id` and their column, with nothing behind.
 56. Each relation gets an index on its column, unless another index of the table starts with `workspace_id` and that column. So no database makes one by itself.
-57. On PostgreSQL, each column of an index that may be empty is `NULLS FIRST`. Without it, PostgreSQL does not use the index for a list in which empty values are lowest (DAT-21).
-58. Each relation gets a foreign key on `(workspace_id, <column>)` to `(workspace_id, id)`, always with `RESTRICT`. So a row cannot point into another workspace, even when the code has a fault.
-59. The name of an index or key is `sys_<kind>_<table>_<hash>`. The kind is `pk`, `ix`, `uq` or `fk`. The table is cut to 40 characters.
-60. The hash is the first 10 hexadecimal digits of the SHA-256 of `JSON.stringify([kind, table, ...columns])`, with the whole name of the table.
-61. Every name in SQL is quoted (DAT-45).
-62. `createStatements` gives the tables first, then all foreign keys. So two collections can point to each other.
+57. A table has at most 63 indexes beside its primary key, because MariaDB takes no more. More gives `database.too_many_indexes`, on both databases.
+58. On PostgreSQL, each column of an index that may be empty is `NULLS FIRST`. Without it, PostgreSQL does not use the index for a list in which empty values are lowest (DAT-21).
+59. Each relation gets a foreign key on `(workspace_id, <column>)` to `(workspace_id, id)`, always with `RESTRICT`. So a row cannot point into another workspace, even when the code has a fault.
+60. The name of an index or key is `sys_<kind>_<table>_<hash>`. The kind is `pk`, `ix`, `uq` or `fk`. The table is cut to 40 characters.
+61. The hash is the first 10 hexadecimal digits of the SHA-256 of `JSON.stringify([kind, table, ...columns])`, with the whole name of the table.
+62. Every name in SQL is quoted (DAT-45).
+63. `createStatements` gives the tables first, then all foreign keys. So two collections can point to each other.
 
 ### Errors
 
-63. An error of `database` is a `DatabaseError`. Its `message` never holds text of the server, an address, an account or a value.
-64. Its `cause` holds the code of the server, the name of the constraint and the statement with placeholders. The text of the server is left out, because it repeats values of records.
-65. `database.unique` and `database.reference` name the collection and its fields by owner and ID. They are found through the name of the constraint.
+64. An error of `database` is a `DatabaseError`. Its `message` never holds text of the server, an address, an account or a value.
+65. Its `cause` holds the code of the server, the name of the constraint and the statement with placeholders. The text of the server is left out, because it repeats values of records. That is the exception in ADR 2 rule 24.
+66. `database.unique` and `database.reference` name the collection and its fields by owner and ID. They are found through the name of the constraint.
+67. An `id` that the workspace has already in this table gives `database.unique` with the collection and no field. On MariaDB the server calls every primary key `PRIMARY`, so there the table comes from the statement.
 
 ## Tables and types
 
@@ -289,7 +291,7 @@ export function createStatements(engine: Engine, tables: readonly Table[]): read
 ```
 
 `Ref` and `Model` are those of RFC 13, `Json` that of RFC 8, `Compilable` and `Expression` those of Kysely. `DatabaseProblem` has `code`, `message`, `where` and `fix`, as in RFC 13. `DatabaseError` has `code` and `cause`, and for
-rule 65 `collection` and `fields`.
+rules 66 and 67 `collection` and `fields`.
 
 ```
 packages/core/database/src/
@@ -303,22 +305,23 @@ packages/core/database/src/
 
 | Code                              | When                                                                                      | What the caller can do                                        |
 | --------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `database.unavailable`            | Rules 1, 7 and 20. Also inside `transaction`, a server that allows only reading           | Answer "try later". Nothing was saved                         |
+| `database.unavailable`            | Rules 1, 5, 7 and 20 | Answer "try later". Nothing was saved                         |
 | `database.busy`                   | Rule 5                                                                                    | The same                                                      |
 | `database.conflict`               | Rule 19                                                                                   | The same                                                      |
 | `database.too_slow`               | Rule 27                                                                                   | Ask for less. Nothing was saved                               |
 | `database.outcome_unknown`        | Rule 21                                                                                   | Look up the saved result of the request before doing it again |
-| `database.unique`                 | Another record of the workspace has this value                                            | Name the field to the person                                  |
+| `database.unique`                 | Another record of the workspace has this value or this ID | Name the field to the person                                  |
 | `database.reference`              | The target does not exist in this workspace, or something still points to what is deleted | The caller knows which of the two it did                      |
 | `database.failed`                 | Any other error of the server: a fault in our code                                        | Report it                                                     |
 | `database.unsupported_server`     | Rule 2                                                                                    | Install one of the versions that the message names            |
 | `database.unsupported_collection` | Rule 44. A problem in the outcome of `tablesOf`                                           | Give the collection the scope `workspace`                     |
+| `database.too_many_indexes` | Rule 57. A problem in the outcome of `tablesOf`, with the number of indexes | Remove relations or indexes, or split the collection |
 | `workspace.missing`               | Rule 10                                                                                   | Run the code for a request, a job or an event                 |
 
 ## Security and tenancy
 
 - **Who may do this:** code of the core. The import table gives `database` to no plugin. A plugin runs as trusted code (FND-05), so this stops mistakes, not attacks.
-- **What keeps workspaces apart here:** rules 9 to 12 and the foreign keys of rule 58. The condition on `workspace_id` in each statement comes from `data`. The leak test of S-024.2 shows whether it is ever missing.
+- **What keeps workspaces apart here:** rules 9 to 12 and the foreign keys of rule 59. The condition on `workspace_id` in each statement comes from `data`. The leak test of S-024.2 shows whether it is ever missing.
 - **Row-level security** (TEN-12) can be added later without changing a caller, because every statement already runs in a transaction that knows its workspace.
 - **The account of an app** needs no right to create or change tables. Migrations can use another one (RFC 17).
 - **A repeat:** a function that runs again must have no effect outside the database (DAT-07). Nothing here can check that.
@@ -338,11 +341,11 @@ packages/core/database/src/
 
 ## How to test it
 
-All but rules 43 to 62 need both databases. Expected tables are written by hand and compared whole.
+All but rules 43 to 63 need both databases. Expected tables are written by hand and compared whole.
 
 | Rules    | Test                                                                                                                                                                  |
 | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 5, 6     | A full pool, and a pool whose server was restarted                                                                                                                    |
+| 1, 5, 6  | An address that never answers. A full pool, a pool whose server was restarted, and one whose server is gone                                                                                                                    |
 | 10       | `undefined`, `null`, empty, a list, an object with `toString`, an ID of version 4, capitals                                                                           |
 | 16, 17   | A unique value twice; the function catches the error and returns. Nothing is saved, on both                                                                           |
 | 18, 19   | Two transactions that block each other: both are saved in the end. One that is blocked each time: `database.conflict` after 4 tries                                   |
@@ -351,13 +354,13 @@ All but rules 43 to 62 need both databases. Expected tables are written by hand 
 | 32       | An update that changes nothing: the same number on both                                                                                                               |
 | 37 to 42 | One table of values with the edges of each form, written and read on both, with the server and the computer in another time zone, and with an empty `sql_mode` before |
 | 43 to 53 | `ticket` and `csat__survey` of RFC 2, and one collection with every type                                                                                              |
-| 54 to 57 | A list sorted by an optional field reads its index, up and down                                                                                                       |
-| 58       | A message of one workspace that points to a ticket of another, written past the framework: refused                                                                    |
-| 59, 60   | Collections named `order` and like an index, and one of 63 characters. Generated: two different indexes never share a name                                            |
-| 62       | Two collections that point to each other, and one that points to itself                                                                                               |
-| 63, 64   | For each error: neither a password, a host nor a value of a record appears when the whole error is printed                                                            |
+| 54 to 58 | 63 indexes, created on MariaDB, and 64. A list sorted by an optional field reads its index, up and down                                                                                                       |
+| 59       | A message of one workspace that points to a ticket of another, written past the framework: refused                                                                    |
+| 60, 61   | Collections named `order` and like an index, and one of 63 characters. Generated: two different indexes never share a name                                            |
+| 63       | Two collections that point to each other, and one that points to itself                                                                                               |
+| 64 to 67 | A taken ID on both. For each error: neither a password, a host nor a value of a record appears when the whole error is printed                                                            |
 
-**Tried so far,** on small tables: the statements for tables, names, order of IDs, foreign keys and the settings of a session on PostgreSQL 16 and MariaDB 11.8; rules 16 and 57 on PostgreSQL; the builder of rule 30 and the types of
+**Tried so far,** on small tables: the statements for tables, names, order of IDs, foreign keys and the settings of a session on PostgreSQL 16 and MariaDB 11.8; rules 16 and 58 on PostgreSQL; rule 57 and the name `PRIMARY` on MariaDB 11.8; the builder of rule 30 and the types of
 rule 37 without a database. **Not tried:** a broken connection, `strong` on a cluster, and rules 16 and 32 on MariaDB.
 
 ## Left out
