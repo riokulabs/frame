@@ -89,7 +89,12 @@ Acceptance criteria:
   `schema.unknown_field`, and the error names the place and the field. An index may also name `id`, `version`, `createdAt`,
   `createdBy`, `updatedAt` and `updatedBy`
 - Given a `global` collection has a relation to a `workspace` collection, when it is merged, then it fails with
-  `schema.invalid_target`. The other way round succeeds
+  `schema.invalid_target`
+- Given `ticket` has a relation to a `global` collection `plan` without `onDelete`, when it is merged, then it succeeds. The
+  model marks the relation as one to a global record, and holds no rule for deleting: a global record that is deleted is retired
+  and stays readable
+- Given that relation has an `onDelete`, whichever it is, when it is merged, then it fails with `schema.invalid_value`: one
+  workspace must not block a deletion for all, and one deletion must not reach into every workspace
 
 ### S-021.5: Add, but never change
 
@@ -103,9 +108,17 @@ Acceptance criteria:
 - Given `ticket` has `"extendable": false`, or is append-only, when it is merged with `csat`, then it fails with
   `schema.closed_collection`, and the error names `csat` and `ticket`
 - Given `csat` brings a collection `survey` or `drafts.survey`, when it is merged, then it fails with `schema.wrong_owner`: its
-  names start with `csat.`. The same code is given when a file of the app describes `csat.survey`, or has `extends`
+  names start with `csat.`. The same code is given when a file of the app has `extends`, or describes a
+  collection with a dot in its name, such as `drafts.note`, whether or not a plugin `drafts` is enabled
 - Given `csat` adds a field with `"required": true`, when it is merged, then it fails with `schema.required_addition`: without the
   plugin, no ticket could be saved
+- Given `csat` adds a state field to `ticket`, when it is merged, then it fails with `schema.invalid_addition`: its states could
+  lock a ticket, and its transitions would be actions of a collection that `csat` does not own
+- Given `csat` adds a relation to `ticket` with `restrict` or `cascade`, or without `onDelete`, when it is merged, then it fails
+  with `schema.invalid_addition`: only `unlink` neither deletes a ticket nor keeps another record from being deleted. A relation
+  to a global collection has no `onDelete`, and succeeds
+- Given `csat` adds a field with both `unique` and a `default`, when it is merged, then it fails with `schema.invalid_addition`: the
+  second ticket could not be saved
 - Given a file of `csat` adds something that its manifest does not list, or the manifest lists something that no file adds, when it
   is merged, then it fails with `schema.manifest_mismatch`, and the error names the plugin and what is missing where
 - Given a file of `csat` has a mistake that S-020 names, when it is merged, then it fails with the code of S-020, and the error
