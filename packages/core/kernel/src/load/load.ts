@@ -198,6 +198,7 @@ export async function loadApp(
         .sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name)),
       contextOf: connect(resolution, loaded.code, settled.settings),
       core: settled.core,
+      mode: settled.mode,
       settingsMark: settled.mark,
       folder: await realpath(folder),
       holdsSecret,

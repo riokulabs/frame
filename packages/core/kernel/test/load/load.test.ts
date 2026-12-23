@@ -107,6 +107,7 @@ test("S-011.3 gives the whole app, and a call reaches the chosen provider", asyn
       { name: "mail-b", key: "mail-b", folder: mailB },
       { name: "survey", key: "csat", folder: survey },
     ],
+    mode: { mode: "development" },
     // Of [["core","bodyLimit",1048576],["core","databaseConnections",10],["core","databaseTls",true],["core","environment","development"],["core","host","127.0.0.1"],["core","port",3000],["core","signUp",false],["core","workspaceHeader",false]]
     settingsMark: "046e14c1ae6a",
     folder: app,

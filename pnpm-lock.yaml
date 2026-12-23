@@ -399,12 +399,18 @@ importers:
       '@unpublished/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@unpublished/control-plane':
+        specifier: workspace:*
+        version: link:../control-plane
       '@unpublished/data':
         specifier: workspace:*
         version: link:../data
       '@unpublished/database':
         specifier: workspace:*
         version: link:../database
+      '@unpublished/http':
+        specifier: workspace:*
+        version: link:../http
       '@unpublished/kernel':
         specifier: workspace:*
         version: link:../kernel

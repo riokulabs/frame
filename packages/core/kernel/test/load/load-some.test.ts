@@ -115,6 +115,7 @@ test("S-010.4 only the named plugins run and start, in an app that is resolved a
     },
     only: ["mail-b", "clock"],
     lock: "fits",
+    mode: { mode: "development" },
     folder: app,
   });
   assert.deepEqual(
@@ -188,6 +189,7 @@ test("S-010.4 `config` stands in place of the file, and then no lock file is rea
       } = await loaded(app, development, options);
       assert.deepEqual(rest, {
         config: other,
+        mode: { mode: "development" },
         folder: app,
         resolution: { capabilities: [{ name: "some.notify", provider: "mail-a", version: "1.0.0" }], needs: [] },
         ...(only === undefined ? {} : { only }),
@@ -245,6 +247,16 @@ test("S-010.4 with `only`, the lock file refuses nothing, and the app says how i
 test("S-010.4 an app that is loaded as a whole has neither `only` nor `lock`", async () => {
   const app = helpdeskWith();
   await lockApp(app);
-  const fields = ["config", "resolution", "plugins", "contextOf", "core", "settingsMark", "folder", "holdsSecret"];
+  const fields = [
+    "config",
+    "resolution",
+    "plugins",
+    "contextOf",
+    "core",
+    "mode",
+    "settingsMark",
+    "folder",
+    "holdsSecret",
+  ];
   assert.deepEqual(Object.keys(await loaded(app, development)).sort(), fields.sort());
 });
