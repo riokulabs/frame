@@ -4,6 +4,7 @@ export {
   type AppProblem,
   type Prepared,
   type PreparedApp,
+  type PrepareOptions,
   prepareApp,
   readModel,
   type Step,

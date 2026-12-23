@@ -18,12 +18,21 @@ export interface PreparedApp extends Omit<AppModel, "warnings">, Catalog, Access
   readonly warnings: readonly (AppModel["warnings"][number] | AccessProblem)[];
 }
 
+export interface PrepareOptions {
+  /** Adds the role `test.all`. Only `testing` gives this, for an app that a test runs (RFC 33 rule 14). */
+  readonly testRole?: true;
+}
+
 /**
  * Gives the app, or every problem of each step that could run. It writes nothing.
  *
  * With a problem, end the process: code that was loaded may still be running.
  */
-export async function prepareApp(appFolder: string, environment?: Environment): Promise<Prepared<PreparedApp>> {
+export async function prepareApp(
+  appFolder: string,
+  environment?: Environment,
+  { testRole }: PrepareOptions = {},
+): Promise<Prepared<PreparedApp>> {
   const folder = resolve(appFolder); // Once: the current folder may change between the steps.
   const read = await readApp(folder);
   if (!read.ok) {
@@ -42,7 +51,7 @@ export async function prepareApp(appFolder: string, environment?: Environment): 
   }
   const access = accessOf({
     ...{ model: model.value.model, catalog: catalog.value.actions.catalog, own: own.code.access },
-    made: own.code.made,
+    ...{ made: own.code.made, testRole },
     ...{ plugins: read.app.plugins, mayUse: read.app.config.mayUse, holdsSecret: loaded.app.holdsSecret },
   });
   if (!access.ok) {
