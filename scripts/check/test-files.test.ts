@@ -4,7 +4,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { checkTestFiles, checkTestRun } from "./test-files.ts";
+import { checkHiddenTests, checkTestFiles, checkTestRun } from "./test-files.ts";
 
 const script = 'node --test "tests/**/*.test.ts" "packages/*/test/**/*.test.ts" "scripts/**/*.test.ts"';
 
@@ -64,6 +64,40 @@ test("refuses code in a folder that the compiler does not read", () => {
 
 test("refuses a repository without test files", () => {
   assert.match(checkTestFiles(["scripts/build.ts"], script).problems.join("\n"), /no test files/);
+});
+
+for (const text of [
+  'import { test } from "node:test";',
+  'import { it as check } from "node:test";',
+  'import { describe, mock } from "node:test";',
+  'import { suite } from "node:test";',
+  'import test from "node:test";',
+  'import * as runner from "node:test";',
+  'export * from "node:test";',
+  'const { test } = await import("node:test");',
+  'const runner = await import("node:test");',
+  'import { expectFailure } from "node:test";',
+  'const { ["test"]: check } = await import("node:test");',
+]) {
+  test(`refuses a file that does not run and has: ${text}`, () => {
+    const problems = checkHiddenTests({ "packages/data/test/limits.ts": `\n${text}\n` }, script);
+    assert.equal(problems.length, 1);
+    assert.match(problems[0] ?? "", /^packages\/data\/test\/limits\.ts:2: .*End its name in "\.test\.ts"/);
+  });
+}
+
+test("accepts a helper that cannot define a test, and any import in a test file", () => {
+  const helpers = [
+    "export const rows = 3;",
+    'import type { TestContext } from "node:test";',
+    'import { type test, mock } from "node:test";',
+    'import { after, afterEach, before, beforeEach } from "node:test";',
+    'const { mock } = await import("node:test");',
+    'export type Test = typeof import("node:test");',
+  ];
+  const files = Object.fromEntries(helpers.map((text, index) => [`packages/data/test/helper${index}.ts`, text]));
+  const testFile = { "packages/data/test/limits.test.ts": 'import { test } from "node:test";' };
+  assert.deepEqual(checkHiddenTests({ ...files, ...testFile }, script), []);
 });
 
 test("reads how many tests ran", () => {

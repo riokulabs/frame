@@ -6,5 +6,19 @@
     "outDir": "dist",
     "tsBuildInfoFile": "dist/.tsbuildinfo"
   },
-  "include": ["src"]
+  "include": ["src"],
+  "references": [
+    {
+      "path": "../contracts"
+    },
+    {
+      "path": "../database"
+    },
+    {
+      "path": "../data"
+    },
+    {
+      "path": "../actions"
+    }
+  ]
 }

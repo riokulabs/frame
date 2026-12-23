@@ -15,6 +15,14 @@ failed. Each problem names the place and how to fix it. Only CI can see the text
 - A test states its expected result in full. It never calculates it with the code under test.
 - Tests of one package live in `packages/<name>/test/` and end in `.test.ts`. They use `node:test` and
   `node:assert`.
+- Enough tests, not more: one for each rule, each refusal and each fixed bug, at the lowest level that can show it.
+- Tests are fast: `check` takes less than 60 seconds and all unit tests less than 10, without waiting or the network.
+- A core package imports only what the table in `scripts/check/imports.ts` allows, by name, and lists it in its
+  `package.json`. A change to the table is a pull request of its own.
+- An outside package that a core package imports stands in that package's own `package.json`: under `dependencies` for
+  `src`, under `devDependencies` for its tests, and for an `import type` that no published type names.
+- No copied code: 8 lines and 70 tokens or more fail. A copy that must stay goes in `scripts/check/accepted-copies.json`
+  with a reason. Tests and files that end in `.generated.ts` do not count.
 - Do not weaken a check to make a change pass. Change a check in a pull request of its own.
 - An error says where the problem is and how to fix it.
 
@@ -31,6 +39,10 @@ and correct each place it lists. Then run the install command to update the lock
 
 ## Commits and pull requests
 
-- Subjects look like `feat(schema): merge two field lists`. Types: feat, fix, docs, test, build, ci, refactor.
+- Commit subjects and pull request titles look like `feat(schema): merge two field lists`, with 72 characters at most.
+  Types: feat, fix, docs, test, build, ci, refactor, revert. The scope may be left out. It is a folder in `packages/`,
+  or specs, rfcs, decisions, spikes, checks or deps.
+- A breaking change has `!` before the colon and a line `BREAKING CHANGE: <what breaks>` in the text. The title and text of
+  a pull request become the commit on `main`.
 - No AI attribution: no co-author line for a tool, no "Generated with" line, no link to a conversation.
 - This repository is public. Nothing private goes in a commit, a pull request or an issue.

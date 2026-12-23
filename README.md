@@ -5,6 +5,8 @@ An early-stage TypeScript framework. The packages are still empty.
 There is no license yet, so you may read this code but not use it. Issues are welcome. Code from outside cannot be
 accepted until there is a license.
 
+What is planned, and why: [the plan](./docs/README.md).
+
 ## Commands
 
 You need git and Node.js 26.15.1 or a later 26.x. `.node-version` names the exact version.
@@ -15,6 +17,7 @@ You need git and Node.js 26.15.1 or a later 26.x. `.node-version` names the exac
 | `node --run build`               | Compiles every package into its `dist` folder                                                                  |
 | `node --run test`                | Runs all tests. Build first                                                                                    |
 | `node --run check`               | Runs everything a pull request must pass, build and tests included. Needs the network and the full git history |
+| `node --run test:check`          | Proves on copies of the repository that a failure makes the check fail. CI runs it too                         |
 | `node --run fix`                 | Repairs formatting and simple lint errors                                                                      |
 
 ## Layout
