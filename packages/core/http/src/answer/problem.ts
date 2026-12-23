@@ -14,6 +14,12 @@ const shown: Readonly<Record<Exclude<keyof Failure, "code" | "message">, true>> 
 
 const retryAfterSeconds = "1";
 
+/** An answer of `http` itself. */
+export interface OwnAnswer extends EdgeAnswer {
+  readonly headers: Readonly<Record<string, string>>;
+  readonly body?: string;
+}
+
 interface About {
   /** The number of the request. */
   readonly request: string;
@@ -22,7 +28,7 @@ interface About {
 }
 
 /** Of a failure whose code a caller may not see, nothing is shown. */
-export function problemOf(failure: Failure, { request, everyActionHadKey = false }: About): EdgeAnswer {
+export function problemOf(failure: Failure, { request, everyActionHadKey = false }: About): OwnAnswer {
   const { code, status, title, retry: canWorkLater } = statusOf(failure.code);
   const { message = title, ...others }: Failure = code === failure.code ? failure : { code };
   const retry = canWorkLater || (code === "system.outcome_unknown" && everyActionHadKey);
