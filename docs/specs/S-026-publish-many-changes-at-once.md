@@ -3,7 +3,7 @@
 Status: accepted
 
 **Drafts of one record can be built now, change sets cannot.** [RFC 44](../rfcs/0044-drafts-and-languages.md) has the design of S-026.1 without sets, and of the
-first criterion of S-026.4 for a draft that is published by itself.
+first two criteria of S-026.4 for a draft that is published by itself.
 
 **Whatever speaks of a set waits for tests, and nobody builds it before:** S-026.2, S-026.3 and the rest of S-026.4. Viewing a shop with a
 set reads lists in another way, which is still to be measured, because the first one was too slow (DAT-22, Q-DAT-3). One switch for many
@@ -83,9 +83,12 @@ As a member, I am told when somebody else changed a page meanwhile, so that no c
 
 Acceptance criteria:
 
-- Given Olga corrected or deleted the public page after Eva began her draft, when she checks or publishes, then the page is named with both
+- Given Olga corrected the public page after Eva began her draft, when she checks or publishes, then the page is named with both
   versions, and nothing is published. She takes the correction over, or says that hers
   replaces exactly this version
+- Given Olga deleted the page after Eva began her draft, when Eva publishes the draft by itself, then it fails with `data.not_found`, as for a
+  page that does not exist, and nothing is public. If the page is restored in time (S-049), the draft is back with it. In a set, the check names the
+  page as deleted if Eva may read it in the trash, and nothing is published until she takes it out or it is restored
 - Given Olga saves a page while the set with it is being published, when both are done, then her change stands on the new version, or she
   got `data.version_conflict`. It is never lost in silence
 - Given a published set, when Eva takes it back, then all its pages have their earlier versions again, in one step. A page that it had made
