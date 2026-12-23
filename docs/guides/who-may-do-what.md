@@ -8,7 +8,7 @@ A test follows this page from top to bottom, so it stays true.
 
 ## What does not work yet
 
-**No action runs, nobody can sign in, and nothing is saved.** Your roles are read and checked, but nothing in a running app asks them yet, and you cannot give one to a real person. So this page tries them out with made-up people and tickets.
+**A running app offers no action, nobody can sign in, and nothing is saved.** Your roles are read and checked, but nothing in a running app asks them yet, and you cannot give one to a real person. So this page tries them out with made-up people and tickets.
 
 **An app with a mistake in its roles does not start.** `runApp` finds the same mistakes as the checks on this page.
 
@@ -147,10 +147,11 @@ Tom, delete. Tom's ticket: access.denied, Eva's ticket: data.not_found
 
 Ana may do everything that the file asks about. Tom sees his own ticket, but not its priority (`access.field_denied`), and he may not delete it (`access.denied`). Eva's ticket is not there for him.
 
-Three things to know when you write your own:
+Four things to know when you write your own:
 
 - **Whoever may change a ticket also needs `ticket.read`.** A role with only `ticket.update` gets `data.not_found` for every ticket.
 - **Grants add up,** those of one role and those of several. If one of them allows all fields, `except` in another takes nothing away.
+- **`except` also shows each field that you add later.** For people from outside, such as customers, a list of the names that they may see is safer.
 - **The name in quotation marks counts,** here `"agent"`, not the name of the export.
 
 ## 3. Add a limit for everybody
@@ -241,4 +242,4 @@ To combine conditions, write `.and(…)`, `.or(…)` and `.not()`. JavaScript's 
 
 ## Where to read on
 
-[RFC 22](../rfcs/0022-access-rules.md) has every comparison, teams, conditions over related records, and AI agents that act for a person.
+[RFC 22](../rfcs/0022-access-rules.md) has every comparison, teams, conditions over related records, and AI agents that act for a person. [Write and run an action](./write-an-action.md) is the next page.

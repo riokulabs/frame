@@ -1,0 +1,279 @@
+<!-- A test runs the commands on this page, so review a change here like code. -->
+
+# Write and run an action
+
+An action is the only way to change data. Your description already gives you some, such as `customer.create`. Here you write one yourself: somebody at the help desk takes a call and adds the customer, and the email address is always kept in small letters. Then you run it, and see what the framework does with two common mistakes.
+
+A test follows this page from top to bottom, so it stays true.
+
+## What does not work yet
+
+- **Nothing is saved.** A list in memory stands in for the database here. It takes any field, also one that a customer does not have.
+- **A running app offers no action.** There is no sign-in and no API. The file `run-action.ts` calls it instead.
+- **An action can only create records so far.** It cannot take one that is there already, such as a ticket to close. It cannot search, delete, call another action, or tell others that something happened.
+- **An action cannot refuse with a sentence of yours.** If it throws an error, nothing is saved, but the person hears only a number. If it returns something like `{ ok: false }`, the person even hears that all went well, and what the action wrote is saved. Only the report names `ok`.
+
+## Before you begin
+
+Follow [Say who may do what](./who-may-do-what.md) first, and go on in its folder `help-desk`. If your clone is older than this page, run `git pull` in `frame`, then its install and build commands again. The new files are also in [`tests/fixtures/guide-actions/`](../../tests/fixtures/guide-actions).
+
+## 1. Write the action
+
+`actions/register.ts`:
+
+```ts
+import { defineAction, string } from "@unpublished/contracts";
+
+export const register = defineAction("customer.register", {
+  summary: "Add a customer who called",
+  input: { name: string({ required: true, max: 120 }), email: string({ required: true, max: 200 }) },
+  output: {},
+  writes: ["customer"],
+  risk: "low",
+  async run(ctx, input) {
+    await ctx.data("customer").create({ name: input.name, email: input.email.toLowerCase() });
+    return {};
+  },
+});
+```
+
+[Describe your data](./describe-your-data.md#5-write-an-action-of-your-own) explains the keys. New here is `run`, the work itself:
+
+- `input` has been checked already. A name that is missing or too long never gets here.
+- `ctx.data("customer")` gives you a collection by its name, and `create` adds a record to it.
+- What `run` returns is the answer, with the fields of `output`. Here there are none.
+
+An action happens as a whole or not at all. If something in it fails, nothing of it is saved.
+
+## 2. Say who may use it
+
+Nobody may use a new action until a role allows it:
+
+`access/phone.ts`:
+
+```ts
+import { allow, defineRole } from "@unpublished/contracts";
+
+export const phone = defineRole("phone", {
+  grants: [allow("customer.register")],
+});
+```
+
+`customer.create` is not in the list, and need not be. Whoever has this role can add a customer only in the way that your action does it. What the action may change stands in `writes`.
+
+## 3. Run it
+
+This file lets three requests come in: from Ana, who has the role `phone`, from Ana without an email address, and from Tom, a customer.
+
+You need not understand the file. It does what the framework will do by itself later.
+
+`run-action.ts`:
+
+```ts
+import { makeRunner, type RunnerOptions } from "@unpublished/actions";
+import { inWords, warningInWords } from "@unpublished/kernel";
+import { prepareApp } from "@unpublished/runtime";
+
+const prepared = await prepareApp(import.meta.dirname);
+if (!prepared.ok) {
+  process.stderr.write(prepared.problems.map(inWords).join(""));
+  process.exit(1);
+}
+const { app, model, actions, run, hooks, ruleOf, everywhere, warnings } = prepared.value;
+process.stderr.write(warnings.map(warningInWords).join(""));
+
+const ana = { member: "0198c5a0-7c1e-7a35-9d55-3f0c2b6a1e01", roles: ["phone"] };
+const tom = { member: "0198c5a0-7c1e-7a35-9d55-3f0c2b6a1e02", roles: ["customer"] };
+
+/** Stands in for the database. An action that fails leaves nothing in it. */
+const saved: object[] = [];
+const memory = {
+  at: (workspaceId: string, work: (at: object) => unknown) => work({ workspaceId }),
+  attempt: async (workspaceId: string, work: (attempt: object) => Promise<unknown>) => {
+    const written: object[] = [];
+    const create = async (values: object) => {
+      written.push(values);
+    };
+    const part = () => ({ data: () => ({ create }), repeated: false });
+    const begin = () => ({ part, changed: () => [], end: async () => undefined });
+    const answer = await work({ at: { workspaceId }, begin });
+    saved.push(...written);
+    return answer;
+  },
+};
+const made = makeRunner({
+  actions,
+  model,
+  plugins: app.plugins.map(({ key }) => key),
+  run,
+  hooks,
+  access: { ruleOf, everywhere },
+  principalsOf: async (_at: object, { member }: { member: string }) =>
+    [ana, tom].filter((person) => person.member === member).map((person) => ({ kind: "member", ...person })),
+  contextOf: () => ({}),
+  report: ({ error }: { error: unknown }) => console.log(`  Report: ${error instanceof Error ? error.message : error}`),
+  data: memory,
+} as unknown as RunnerOptions);
+
+if (made.ok) {
+  const mia = { name: "Mia", email: "Mia@Example.com" };
+  for (const [who, { member }, input] of [
+    ["Ana", ana, mia],
+    ["Ana, without an address", ana, { name: "Mia" }],
+    ["Tom", tom, mia],
+  ] as const) {
+    console.log(`${who}:`);
+    const asker = { kind: "member", member } as const;
+    const request = { workspaceId: "acme", asker, cause: "request", action: "customer.register", input } as const;
+    const answer = await made.runner.runAction(request);
+    console.log(answer.ok ? "  Done." : `  ${answer.code}: ${answer.message} ${answer.fields ?? ""}`.trimEnd());
+  }
+  console.log("Saved:", saved);
+}
+process.exit(0);
+```
+
+```sh
+node run-action.ts
+```
+
+```text
+warning access.wide_child
+  "customer" can read a ticket whose requester it may not read: a record of customer.
+  Where: access/roles.ts: customer: grants[0]
+  Fix: add `record.requester.isReadable()` to the condition, with `and` if there is one already.
+Ana:
+  Done.
+Ana, without an address:
+  input.invalid: The input does not fit the action. email
+Tom:
+  access.denied: You may not do this.
+Saved: [ { name: 'Mia', email: 'mia@example.com' } ]
+```
+
+The warning is the one from the page before. One customer is there, with small letters in the address. The second request never reached your code, and neither did Tom's.
+
+## 4. Forget to wait
+
+`create` takes a moment, so the action has to wait for it with `await`. Leave that word out:
+
+`actions/register.ts`:
+
+```ts
+import { defineAction, string } from "@unpublished/contracts";
+
+export const register = defineAction("customer.register", {
+  summary: "Add a customer who called",
+  input: { name: string({ required: true, max: 120 }), email: string({ required: true, max: 200 }) },
+  output: {},
+  writes: ["customer"],
+  risk: "low",
+  async run(ctx, input) {
+    ctx.data("customer").create({ name: input.name, email: input.email.toLowerCase() });
+    return {};
+  },
+});
+```
+
+```sh
+node run-action.ts
+```
+
+```text
+warning access.wide_child
+  "customer" can read a ticket whose requester it may not read: a record of customer.
+  Where: access/roles.ts: customer: grants[0]
+  Fix: add `record.requester.isReadable()` to the condition, with `and` if there is one already.
+Ana:
+  Report: customer.register ended while a call of ctx still ran: ctx.data("customer").create. Write await before each call.
+  action.failed: The action failed, and nothing was saved. Tell the operator the number.
+Ana, without an address:
+  input.invalid: The input does not fit the action. email
+Tom:
+  access.denied: You may not do this.
+Saved: []
+```
+
+The action ended before the customer was there. The framework notices that and saves nothing. The person hears only that it failed. What was wrong stands in the report, which is for you.
+
+**It does not always notice this for a function of your own.** Suppose that you write `addCustomer();` or `checkAddress();`, with no `await` in front, and the function is `async`:
+
+- The action may answer that all went well, although the customer was never added, or although your check would have refused.
+- If the function fails later, nobody is there to catch the error, and **the whole app stops, for everybody**.
+
+So write `await` before each call of an `async` function. The rule [`no-floating-promises`](https://typescript-eslint.io/rules/no-floating-promises/) of typescript-eslint finds the places where it is missing.
+
+## 5. Change more than you said
+
+Put the `await` back, and leave out `writes`:
+
+`actions/register.ts`:
+
+```ts
+import { defineAction, string } from "@unpublished/contracts";
+
+export const register = defineAction("customer.register", {
+  summary: "Add a customer who called",
+  input: { name: string({ required: true, max: 120 }), email: string({ required: true, max: 200 }) },
+  output: {},
+  risk: "low",
+  async run(ctx, input) {
+    await ctx.data("customer").create({ name: input.name, email: input.email.toLowerCase() });
+    return {};
+  },
+});
+```
+
+```sh
+node run-action.ts
+```
+
+```text
+warning access.wide_child
+  "customer" can read a ticket whose requester it may not read: a record of customer.
+  Where: access/roles.ts: customer: grants[0]
+  Fix: add `record.requester.isReadable()` to the condition, with `and` if there is one already.
+Ana:
+  Report: customer.register does something that its definition does not name: customer under writes.
+  action.undeclared: The action did something that its definition does not name. Nothing was saved. Tell the operator the number.
+Ana, without an address:
+  input.invalid: The input does not fit the action. email
+Tom:
+  access.denied: You may not do this.
+Saved: []
+```
+
+Again nothing is saved. So whoever reads the head of an action can rely on it: it changes nothing else.
+
+Put it right again:
+
+`actions/register.ts`:
+
+```ts
+import { defineAction, string } from "@unpublished/contracts";
+
+export const register = defineAction("customer.register", {
+  summary: "Add a customer who called",
+  input: { name: string({ required: true, max: 120 }), email: string({ required: true, max: 200 }) },
+  output: {},
+  writes: ["customer"],
+  risk: "low",
+  async run(ctx, input) {
+    await ctx.data("customer").create({ name: input.name, email: input.email.toLowerCase() });
+    return {};
+  },
+});
+```
+
+## 6. What nobody tells you before it runs
+
+- **A wrong name in `input`.** `input.emial` is simply `undefined`. A check such as `if (input.emial === …)` then never refuses anything. TypeScript finds this, but Node.js runs the file without asking it. So let your editor or `tsc` look at your code.
+- **A wrong name of a collection.** With `ctx.data("custmer")` the action fails each time it runs and saves nothing, and the report names the collections there are. But nothing finds it earlier: neither TypeScript nor the check of the app. So run each action once after you write it.
+- **A wrong name in a function for `risk`.** `risk` can be a function, `({ input }) => …`. With a mistake in it, the answer can be `low` each time.
+- **An action without `export`,** in a file that exports another one, is not there.
+
+**An error of `ctx` ends the action also when you catch it.** So you cannot try whether a record is there and go on if it is not.
+
+## Where to read on
+
+[RFC 23](../rfcs/0023-running-an-action.md) has the order in which everything happens, and [RFC 14](../rfcs/0014-action-definitions-and-the-catalog.md) all that an action can say about itself.
