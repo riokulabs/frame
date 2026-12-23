@@ -45,7 +45,8 @@ Acceptance criteria:
 - Given her roles or teams cannot be read because of the failure, when she asks for something, then she gets the same error, and neither
   `access.denied` nor an empty list
 - Given a server knows that it was cut off from the others, as one of a Galera cluster does, when Ana reads from it, then she gets the
-  same error, and not what it knew before. A main server that only lost its copy goes on as before
+  same error, and not what it knew before. A main server that lost its copy and still saves has
+  not failed
 - Given Ana saved something and another server took over, when she asks for the newest state (DAT-09), then her change is in it. This
   too holds for each failure that the state of S-052.4 names as survived
 - Given a server is dead, or takes requests and never answers, when Ana sends one, then she has an answer within 10 seconds
