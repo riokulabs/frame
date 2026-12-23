@@ -8,7 +8,7 @@ import { unavailable } from "../../src/transaction/transaction.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 
 const inSeconds = {
-  postgres: (s: number) => `clock_timestamp() + interval '${s} seconds'`,
+  postgres: (s: number) => `date_trunc('milliseconds', clock_timestamp()) + interval '${s} seconds'`,
   mariadb: (s: number) => `UTC_TIMESTAMP(3) + INTERVAL ${s} SECOND`,
 };
 const left = {
@@ -107,6 +107,62 @@ for (const engine of engines) {
     assert.ok((await lease()).left > 50);
   });
 
+  withRuns(
+    "RFC 19 rule 16: a run that ended keeps nobody waiting, not even for a part of a millisecond",
+    async (prepared) => {
+      // The clock of the server stands still, a little before the next millisecond.
+      const still = (pool: Pool): Pool => ({
+        ...pool,
+        use: (work) =>
+          pool.use((connection) =>
+            work({
+              ...connection,
+              query: (text, values) =>
+                connection.query(
+                  text
+                    .replaceAll("clock_timestamp()", "timestamptz '2026-12-23 10:00:00.0006+00'")
+                    .replaceAll("UTC_TIMESTAMP(3)", "TIMESTAMP'2026-12-23 10:00:00.000'"),
+                  values,
+                ),
+            }),
+          ),
+      });
+      for (const holder of [1, 2]) {
+        const one = await prepared.run(undefined, still);
+        assert.equal((await prepared.lease()).holder, holder);
+        await one.giveBack();
+      }
+    },
+  );
+
+  withRuns("RFC 19 rule 16: a server that says nothing at all is left for another connection", async (prepared) => {
+    let silent = 0;
+    const falling = (pool: Pool): Pool => ({
+      ...pool,
+      use: (work) =>
+        pool.use((connection) => {
+          if (silent === 0) {
+            return work(connection);
+          }
+          silent -= 1;
+          const broken = Promise.withResolvers<never>();
+          const breakOff = () => {
+            connection.breakOff();
+            broken.reject(unavailable());
+          };
+          return work({ ...connection, query: () => broken.promise, breakOff });
+        }),
+    });
+    await prepared.run({ renewMs: 50, idleMs: 20_000, answerMs: 50 }, falling);
+    silent = 1;
+    await prepared.endsIn(31);
+    for (let tries = 0; tries < 100 && (await prepared.lease()).left < 50; tries += 1) {
+      await sleep(20);
+    }
+    assert.equal(silent, 0);
+    assert.ok((await prepared.lease()).left > 50);
+  });
+
   withRuns("RFC 19 rule 18: a run whose lease was taken changes nothing more", async ({ run, ask, endsIn, tables }) => {
     const one = await run();
     await make(one, "step_1");
@@ -152,7 +208,7 @@ for (const engine of engines) {
         return pool.use(work);
       },
     });
-    const one = await run({ renewMs: 50, idleMs: 20_000 }, breaking);
+    const one = await run({ renewMs: 50, idleMs: 20_000, answerMs: 10_000 }, breaking);
     const isRenewed = async () => {
       for (let tries = 0; tries < 100 && (await lease()).left < 50; tries += 1) {
         await sleep(20);
@@ -190,7 +246,7 @@ for (const engine of engines) {
           return work({ ...connection, query });
         }),
     });
-    const one = await run({ renewMs: 15_000, idleMs: 1000 }, sleeping);
+    const one = await run({ renewMs: 15_000, idleMs: 1000, answerMs: 10_000 }, sleeping);
     await assert.rejects(make(one, "step_1"), { name: "DatabaseError" });
     // PostgreSQL has a limit of its own for this.
     const inTransaction = one.hold(async (query) => {

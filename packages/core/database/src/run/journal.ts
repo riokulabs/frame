@@ -92,11 +92,15 @@ export function onServer<T>(
   idleMs = usualIdleMs,
 ): Promise<T> {
   return pool.use(async (connection) => {
-    for (const setting of settings[engine](idleMs)) {
-      await connection.query(setting, []);
-    }
+    await setUp(connection, engine, idleMs);
     return work(connection.query, connection);
   });
+}
+
+export async function setUp(connection: Connection, engine: Engine, idleMs = usualIdleMs): Promise<void> {
+  for (const setting of settings[engine](idleMs)) {
+    await connection.query(setting, []);
+  }
 }
 
 const here = { postgres: "current_schema()", mariadb: "DATABASE()" };
