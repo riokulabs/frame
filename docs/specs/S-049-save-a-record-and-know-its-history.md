@@ -2,7 +2,7 @@
 
 Status: accepted
 
-Decisions used: DAT-06, DAT-07, DAT-13, DAT-15, DAT-18, DAT-19, DAT-24, DAT-29, DAT-47, BEH-03, BEH-04, UCS-03
+Decisions used: DAT-06, DAT-07, DAT-08, DAT-13, DAT-15, DAT-18, DAT-19, DAT-24, DAT-29, DAT-47, BEH-03, BEH-04, UCS-03
 
 ## Purpose
 
@@ -37,6 +37,8 @@ Acceptance criteria:
   `data.locked`, which names only the collection. A transition out of that state succeeds
 - Given `message`, when anybody, also a plugin or an import, changes one, or deletes or restores it by itself, then it fails with
   `data.append_only`
+- Given a new record comes with an ID of its own, also in an import, when that is no UUID of version 7, then it fails with
+  `input.invalid`. The ID that a record had elsewhere goes into a field. So both databases sort alike
 
 ### S-049.2: Save all of it or nothing
 
@@ -77,8 +79,10 @@ Acceptance criteria:
 
 - Given Ana's agent changed the priority, when Tom reads the history, then the entry has the action, the time, Ana, the agent, the
   version, and the old and new priority
-- Given a plugin changes the same ticket in the same action, when Tom reads the history, then that is an entry of its own, which names
-  the plugin, and Ana's action as the cause
+- Given an action changes a ticket twice, when Tom reads the history, then it is one entry, from the values before the first change to
+  those after the last
+- Given an action calls another one, or a plugin joins in, and each changes the same ticket, when Tom reads the history, then each has
+  an entry and a version of its own. It names who made it, and Ana's action as the cause
 - Given Tom may not read a field, when he reads the history, then neither its name nor its values are there. An entry with nothing left
   does not appear. An old link to a record that he may not read shows as unavailable
 - Given a secret changed, when anybody reads the history, then it says so, without any value
