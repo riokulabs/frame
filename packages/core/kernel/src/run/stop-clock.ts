@@ -49,7 +49,7 @@ export class ServerStop {
   #open = 0;
   #hasFailed = false;
 
-  /** `failed` gets the first error only. */
+  /** `failed` gets the first error only, and none that comes after a second stop. */
   constructor(stopServer: StopServer | undefined, failed: (error: unknown) => void) {
     this.#stopServer = stopServer;
     this.#failed = failed;
@@ -60,9 +60,13 @@ export class ServerStop {
     return this.#stopServer === undefined ? Promise.resolve() : this.#clock.over;
   }
 
-  /** It should have finished and has not. Who breaks it off does not wait for it. */
+  /** It should have finished, has not, and `failed` does not know of it. Who breaks it off does not wait for it. */
   get isLate(): boolean {
-    return this.#open > 0 && this.#told < hows.indexOf("now");
+    return this.#open > 0 && !this.#hasFailed && !this.#isBrokenOff;
+  }
+
+  get #isBrokenOff(): boolean {
+    return this.#told === hows.indexOf("now");
   }
 
   /** Tells the server what it does not know yet: never the same twice, and nothing milder than before. */
@@ -74,24 +78,19 @@ export class ServerStop {
     }
   }
 
-  /** Nobody waits for the server any more. */
-  end(): void {
-    this.#clock.cutOff();
-  }
-
   async #call(stopServer: StopServer, how: (typeof hows)[number]): Promise<void> {
     this.#open += 1;
     try {
       await stopServer(how);
     } catch (error) {
-      if (!this.#hasFailed) {
+      if (!this.#hasFailed && !this.#isBrokenOff) {
         this.#hasFailed = true;
         this.#failed(error);
       }
     }
     this.#open -= 1;
     if (this.#open === 0) {
-      this.end();
+      this.#clock.cutOff();
     }
   }
 }

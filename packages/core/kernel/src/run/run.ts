@@ -122,7 +122,6 @@ export function startApp(app: LoadedApp, changes: Partial<RunLimits> = {}, stopS
     await stopAll(progress, ready);
     problems.push(...(server.isLate ? [serverFailed("It had not finished when the stop ended.")] : []));
     clock.cutOff();
-    server.end();
     uncaught.finish();
     return [...problems]; // What comes later is not in it.
   }

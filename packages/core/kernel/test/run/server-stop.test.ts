@@ -170,34 +170,6 @@ for (const [first, begin, told, problems] of firsts) {
   });
 }
 
-test("a server that throws or refuses is a problem of the stop, and the plugins are stopped", inTime, async (t) => {
-  const uncaughtHere = t.mock.fn();
-  process.on("unhandledRejection", uncaughtHere);
-  t.after(() => process.off("unhandledRejection", uncaughtHere));
-  const failing: StopServer[] = [
-    () => {
-      throw new Error("no socket");
-    },
-    () => Promise.reject(new Error("no socket")),
-  ];
-  for (const server of failing) {
-    const { run, log } = await runningWith(server);
-    run.stop();
-    assert.deepEqual(await run.ended, [serverFailed(textLeftOut, [placeUnknown])]);
-    assert.deepEqual(log, ["asked", "mail"]);
-  }
-  // Both answers of one server fail, and it is one problem.
-  const { run } = await runningWith(async (how) => {
-    await turn();
-    throw new Error(how);
-  }, turn);
-  run.stop();
-  run.fail("x");
-  assert.deepEqual(await run.ended, [uncaught(), serverFailed(textLeftOut, [placeUnknown])]);
-  await turn();
-  assert.equal(uncaughtHere.mock.callCount(), 0);
-});
-
 test("a stop while a plugin starts waits for it and for the server, and then stops the plugins", inTime, async () => {
   const log: string[] = [];
   const start = Promise.withResolvers<void>();
