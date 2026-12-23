@@ -42,7 +42,7 @@ A request comes from Ana at `198.51.100.7`, through the proxy at `127.0.0.1`. Th
 ### Starting
 
 1. `start` is the same command in development and in production, without an option for it. `core.environment` alone decides (RFC 31 rule 1). It never changes a table: `migrate expand` runs before it, as a step of its own.
-2. In production, the entry `server.listening` in the log has the host, the port and `core.publicUrl`. It comes once the app listens.
+2. In production, the log gets the entry `server.listening` with the port, once the app listens. It has no host and no address, because an entry holds no text (RFC 30 rule 14).
 
 ### Behind a proxy
 
@@ -111,6 +111,7 @@ packages/core/http/src/accounts/cookie.ts
 
 ## Changes to other RFCs
 
+- **RFC 30:** the events `server.listening` and `server.unknown_proxy`.
 - **RFC 31:** the setting `core.proxies`.
 - **RFC 36:** the network address of the sender is no longer open.
 - **RFC 45:** rule 25 no longer says "will be".
