@@ -1,6 +1,6 @@
 # Tests to run
 
-Research could not settle these 48 points, so each has an experiment and a pass mark. One has been passed, Q-FND-9. Four have failed: Q-IDN-2, where signing in with a password goes on and that through a company is decided later (ADR 7), Q-DAT-3, whose fallback is not measured yet, Q-DAT-25, so its fallback counts (DAT-46), and Q-FND-2, where the fallback was slower still, so a limit counts (ADR 4). Earlier small runs are described on the pages they belong to.
+Research could not settle these 48 points, so each has an experiment and a pass mark. One has been passed, Q-FND-9. Three have failed: Q-DAT-3, whose fallback is not measured yet, Q-DAT-25, so its fallback counts (DAT-46), and Q-FND-2, where the fallback was slower still, so a limit counts (ADR 4). Earlier small runs are described on the pages they belong to.
 
 They are ordered by the widest impact of the decisions they check. Numbers in the pass marks are targets we chose.
 

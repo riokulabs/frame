@@ -43,7 +43,7 @@ Content always references `member`, never `user`, so foreign keys stay inside th
 
 ## Default provider: Better Auth
 
-Better Auth is the default for the `core.auth` capability, for passwords and sign-ins ([ADR 7](../../decisions/adr/0007-better-auth-for-passwords-and-sign-ins.md)), with one instance per shared realm and one per workspace for workspace realms. Every call goes through a guard that we own. It is MIT licensed and supports [OIDC and SAML 2.0](https://better-auth.com/docs/plugins/sso.md). [Vercel acquired it in July 2026](https://vercel.com/blog/vercel-acquires-better-auth), so it must stay replaceable.
+Better Auth is the provisional default for the `core.auth` capability, with one instance per shared realm and one per workspace for workspace realms. Every call goes through a guard that we own. It is MIT licensed and supports [OIDC and SAML 2.0](https://better-auth.com/docs/plugins/sso.md). [Vercel acquired it in July 2026](https://vercel.com/blog/vercel-acquires-better-auth), so it must stay replaceable.
 
 | Better Auth handles                       | The framework keeps                                  |
 | ----------------------------------------- | ---------------------------------------------------- |
