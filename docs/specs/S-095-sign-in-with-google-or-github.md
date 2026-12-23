@@ -39,8 +39,12 @@ As a user, I can trust that only I get into my account, so that a second door do
 
 Acceptance criteria:
 
-- Given Ana has an account here with a password, when she first comes in through Google with the same checked address, then she signs in the
-  old way once. Then Google is connected, and next time it is enough. Until then she is not let in
+- Given an account here has Ana's address, whatever its ways in are, when somebody first comes in through Google with this address, then
+  they are not let in. First they sign in to that account in a way that it already has, in the same browser. Then Google is connected,
+  and next time it is enough. The word of a service alone never opens an account that is there already
+- Given Ana came in through GitHub and has no password, when Eve comes in through Google with an account that once had Ana's address
+  checked, then Eve reads only that she has to sign in as before. She does not learn that it was
+  GitHub, and gets no further
 - Given somebody at the service has an address that differs from Ana's in an accent, when they come in, then they never reach her account
 - Given somebody else got an account here with Ana's address through a service, when Ana chooses a new password through her mail, then every
   service is taken away from this account, and all sign-ins end. Only what she connects from then on counts
@@ -49,8 +53,8 @@ Acceptance criteria:
 - Given a request that names a page to go to afterwards, when it is not a page of this app, then it fails with `input.invalid` before
   anybody is sent to the service
 - Given Ana was suspended in Acme, when she comes in through a service, then she stays suspended there
-- Given a realm that requires a second proof, when Ana comes in through a service, then the app asks for her own second proof, whatever the
-  service says about one
+- Given a realm that requires a second proof, or Ana set one up where it is optional, when she comes in through a service, then the app asks
+  for her own second proof, whatever the service says about one
 
 ### S-095.3: Choose my ways in
 
@@ -90,6 +94,8 @@ Acceptance criteria:
 - **Whoever takes over Ana's account at a service** gets in here too. A second proof of her own stops that.
 - **10 minutes, 10 seconds and 200 characters** are starting values, set here.
 - **"Checked" is the word of the service,** and may be years old. That is as strong as an address that we checked ourselves years ago.
+- **It says nothing about today.** Whoever left a company may still have an account at a service with its address. So letting in everybody
+  with an address of one company can never rest on this.
 - **A name or an address from a service** is text from outside: at most 200 characters are kept of a name, in one line.
 - **Which services:** Google and GitHub come first. The test runs against a service of our own, in the tests. That it works with the real two is
   tried before the first release that has it.

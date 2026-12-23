@@ -77,8 +77,8 @@ Acceptance criteria:
   A second proof that I had set up is still asked for
 - Given two sign-ups with one address at the same moment, when both are done, then only one of the two links works, and there is one
   account at most
-- Given I sign in another way with the same address, when I have not proven both, then the two are never joined. What happens with an account
-  at Google or GitHub is in S-095
+- Given I sign in another way with the same address, when I have not signed in to both, then they are never joined. That both
+  addresses are proven is not enough. For an account at Google or GitHub, S-095.2 says more
 - Given a page of another website, when it sends one of these requests with my browser, then it fails with `auth.cross_site`, and I am not signed in
   as somebody else
 
