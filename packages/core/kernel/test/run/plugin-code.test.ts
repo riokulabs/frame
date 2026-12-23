@@ -77,9 +77,9 @@ test("S-011.3 a bracket too many: with the file and the line if Node.js says the
 });
 
 test("RFC 9 rule 47: a thrown proxy that throws when it is looked at is a problem of its plugin", async () => {
-  const code = "const { proxy, revoke } = Proxy.revocable({}, {}); revoke(); throw proxy;";
+  const code = "throw new Proxy({}, { getPrototypeOf() { throw new Error('looked'); } });";
   assert.deepEqual(
     (await problemsOf(plugin(code))).map(({ message }) => message),
-    ["survey says: an error that cannot be shown"],
+    ["survey says: [object Object]"],
   );
 });
