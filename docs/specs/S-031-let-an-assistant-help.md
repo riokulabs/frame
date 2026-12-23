@@ -80,9 +80,12 @@ Acceptance criteria:
 - Given an app that says nothing about replies, when an agent answers a customer, then that is held. Only the app developer can let agents
   reply without a yes, in the configuration, for a named action such as `ticket.reply`. That setting says what can happen: somebody who
   writes into a ticket can mislead the agent, and gets the answer, with anything that the agent may read
-- Given the app allows it, when the agent replies only to people who were part of the ticket before, then this counts as a small change and
-  is sent at once. It counts as risky with anybody else among them, also one whom an agent added, with more than 25
-  people, or if the same action also deletes, publishes, or changes more than 25 records
+- Given the app allows it, when the agent replies, and each address that it goes to was already used in this ticket, and everybody outside who can
+  read the reply could read the ticket before, then this counts as a small change and is sent at once. Otherwise it counts as risky, also
+  with more than 25 people, or if the same action also deletes, publishes, or changes more than 25 records
+- Given an agent added or changed an address or a person of the ticket, or who can read it, itself or through something that its change set
+  off, when any agent replies, then these count as new until a person said yes to a reply to them. So changing Carla's address and then
+  answering her is held
 - Given a member said yes to an agent before the app allowed it, when the agent replies, then that is held. The question when an
   assistant connects names replies apart from small changes, and only a yes to them covers replies
 - Given the app no longer allows it, when the agent replies next, then that is held
