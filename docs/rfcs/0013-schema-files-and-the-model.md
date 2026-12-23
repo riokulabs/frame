@@ -73,7 +73,7 @@ error schema.duplicate_id
 20. A number that is not finite, such as `1e999`, gives `schema.invalid_value`.
 21. Lengths count Unicode characters.
 22. An option holds no `\u0000` and no half of a surrogate pair, and equals its NFC form. Otherwise it gives `schema.invalid_value`.
-23. A `default` has the form of a value of its type, which `checkValue` checks (the RFC on action definitions), and lies within `max`, `min` or `options`.
+23. A `default` has the form of a value of its type, which `checkValue` checks (the RFC on action definitions), and lies within `max`, `min` or `options`. In a `required` field, it is no empty text.
 24. No entry stands twice in `options`, in an index, in the list of indexes, or in `from`, `require` or `effects`. The second gives `schema.invalid_value`.
 25. `initial`, `to` or an entry of `from` that names no state of its field gives `schema.unknown_state`. That is all that is checked of them. A state whose own name is wrong
     counts as there, and if `states` is absent or no list, nothing here is checked.
