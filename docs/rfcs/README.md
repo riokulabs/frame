@@ -27,6 +27,7 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 15](./0015-the-lock-file.md): The lock file                                | How does an app run only as it was agreed to?                                |
 | [RFC 16](./0016-connections-and-transactions.md): Connections and transactions  | How does code reach the database, and what happens when something fails?     |
 | [RFC 17](./0017-from-the-model-to-tables.md): From the model to tables          | Which tables, indexes and foreign keys does a model get?                     |
+| [RFC 18](./0018-planning-a-migration.md): Planning a migration                  | What will change in the database, and who agreed to each loss?               |
 
 ## The example app
 

@@ -156,6 +156,12 @@ error schema.duplicate_id
 72. Everything here is in `schema`. It needs no package from outside.
 73. Every text in a problem follows RFC 8 rules 38 and 39. A path follows them part by part.
 
+### A model from a file
+
+74. `checkModel` takes a model and further collections as plain data, such as from a migration (RFC 18). It gives both, frozen, or all problems. It trusts nothing in them.
+75. They have exactly the form of the types below. What is refused in a schema file or while merging is refused here too, and rules 64 to 70 hold. A further collection can point to one of the model, but not the other way round.
+76. A problem has only `place`, the path in the value.
+
 ## Tables and types
 
 No tables. In `schema`:
@@ -195,6 +201,10 @@ export type MergeOutcome = { readonly warnings: readonly SchemaProblem[] } & (
 
 export function readSchema(folder: string): Promise<ReadOutcome>;
 export function mergeSchema(app: SchemaVersion, plugins: readonly PluginSchema[]): MergeOutcome;
+export type CheckOutcome =
+  | { readonly ok: true; readonly model: Model; readonly further: readonly Collection[] }
+  | { readonly ok: false; readonly problems: readonly SchemaProblem[] };
+export function checkModel(model: unknown, further: unknown): CheckOutcome;
 export function tableName(collection: Collection): string;
 export function columnNames(field: Field): readonly string[];
 ```
@@ -359,4 +369,4 @@ Expected results are written by hand and compared whole. Only reading needs a te
 
 ## Changes
 
-None.
+- 2026-12-23: rules 74 to 76, `checkModel`. A migration keeps a model in a file, and whoever writes that file could put anything into it (RFC 18 rule 31).
