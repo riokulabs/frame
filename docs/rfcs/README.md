@@ -31,6 +31,7 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 19](./0019-running-a-migration.md): Running a migration                    | How do the tables change while people work?                                  |
 | [RFC 20](./0020-an-app-from-its-files.md): An app from its files                | How do schema, actions, plugins and the database become one running app?     |
 | [RFC 21](./0021-conditions.md): Conditions                                      | How does one say which records fit, and get the same answer everywhere?      |
+| [RFC 22](./0022-access-rules.md): Access rules                                  | Who may see and change what, and how does one rule answer it everywhere?     |
 
 ## The example app
 

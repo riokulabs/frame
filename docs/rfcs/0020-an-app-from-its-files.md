@@ -56,7 +56,7 @@ Once it was applied, the app starts by itself.
 
 ### The steps
 
-1. `prepareApp` has seven steps. Each runs when the steps that it needs had no problem:
+1. `prepareApp` has seven steps, and RFC 22 rule 37 adds `access`. Each runs when the steps that it needs had no problem:
 
    | Step         | What it does                                                                      | Needs                       |
    | ------------ | --------------------------------------------------------------------------------- | --------------------------- |
@@ -90,7 +90,7 @@ Once it was applied, the app starts by itself.
 15. Each export of a file is one definition of an action, in the order of `Object.keys` of the module. An export that is something else gives `action.invalid_definition` (RFC 14). Code that several actions share stands outside `actions/`.
 16. A file without an export gives `app.load_failed`.
 17. The app's code is loaded after that of the plugins.
-18. A folder `access/` or `collections/` with anything in it gives `app.unsupported_folder`, until a design says what it does. Otherwise somebody would write a restriction there and believe that it holds.
+18. A folder `collections/` with anything in it gives `app.unsupported_folder`, until a design says what it does. Otherwise somebody would write a restriction there and believe that it holds.
 
 ### Actions of plugins
 
@@ -178,7 +178,7 @@ Once it was applied, the app starts by itself.
 No tables. In `runtime`:
 
 ```ts
-export type Step = "app" | "schema" | "migrations" | "plugins" | "code" | "tables" | "actions";
+export type Step = "app" | "schema" | "migrations" | "plugins" | "code" | "tables" | "actions" | "access";
 export type AppProblem =
   LoadProblem | ResolveProblem | LockProblem | SchemaProblem | MigrationProblem | DatabaseProblem | ActionProblem;
 export interface AppModel {
@@ -298,7 +298,7 @@ All other codes come from the RFC of their step, unchanged.
 ## Left out
 
 - How an action runs. It gets `actions`, `run` and the open database.
-- What stands in `access/` and `collections/`. `loadFiles` is made for them too.
+- What stands in `access/` (RFC 22) and `collections/`. `loadFiles` is made for them too.
 - The commands that plan and run migrations, lock an app and check one, with the way to check without values from outside (S-032).
 - The development database, which follows each change without a finished migration (DEV-06). Until then a migration has to be finished before the app starts.
 - Several roles of a process (FND-02), health over HTTP, and logs in a fixed form.
@@ -314,7 +314,7 @@ Small apps in a temporary folder, as for RFC 9. A database only for rules 36 to 
 | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1 to 5   | A mistake in a schema file, one in a plugin's code and one in an action's file: all three, in the order of the steps, and `notRun`. A wrong configuration: no file was written. `readModel` for an app whose code would write a file, and whose secret is absent                                                                                                      |
 | 6 to 10  | A plugin that was not chosen brings a collection. Mistakes in the files of the app and of two plugins                                                                                                                                                                                                                                                                 |
-| 11 to 18 | Two files in subfolders, one with two exports. A link, a `README.md`, a `.d.ts`, a file with only a type, an export that is a number, `process.exit(0)`. An empty `access/`, and one with a file                                                                                                                                                                      |
+| 11 to 18 | Two files in subfolders, one with two exports. A link, a `README.md`, a `.d.ts`, a file with only a type, an export that is a number, `process.exit(0)`. An empty `collections/`, and one with a file                                                                                                                                                                 |
 | 19 to 26 | An action only in the code, only in the manifest, in both in another order. `mayWrite` for another package with the same key. A definition that changes its `run` afterwards                                                                                                                                                                                          |
 | 27 to 34 | Each place of a value. No host with and without a collection. A wrong password reference with `only: []`. A plugin that asks its settings for `databaseHost`. An empty `databaseName`, `databaseHost` and `databaseUser`, with `PGDATABASE`, `PGHOST` and `PGUSER` set: refused                                                                                       |
 | 35 to 42 | The app starts first, then the database, then the migration: it runs without a new start, and wrote each reason once. A signal at each of the three moments. A wrong password: the code, and no account. A certificate that is not accepted: its code. A connection that breaks while `announce` saves: it goes on waiting. A release that is too old: no row is left |

@@ -66,7 +66,7 @@ The words `some`, `every` and `none` ask about related records:
 7. In the kind `access`, `{ "param": "<name>" }` can stand for a value. Who reads the condition says which names there are, and the type of each. Its type has to be that of the field. A list of values is only for `in`. A `param` never stands for the value of a `state` or an `enum`.
 8. A condition has at most 100 comparisons, 200 objects of rule 1 in all, 8 levels, and 10 relations, at most 2 of them one inside the other. A list has at most 500 values for `access` and 1,000 for `filter`, and all lists together 10,000. Each object of rule 1 is a level, and `isEmpty` is a comparison.
 9. `readCondition` gives the condition with owners and IDs in place of names, also for states. So it can be stored, and a new name changes nothing. With `readStored` such a one is read again and checked in the same way.
-10. Otherwise it gives faults: the place, such as `and[1].value`, and what is expected there. A fault never holds the value. There are at most 20, and `more` says whether there would be others. The names that exist stand only in a fault about the collection of the question, never about a related one.
+10. Otherwise it gives faults: the place, such as `and[1].value`, and what is expected there. A fault never holds the value. There are at most 20, and `more` says whether there would be others. A fault about a limit of rule 8 also has `limit`, with the highest number allowed and the one found, so that a question can answer `data.query_too_large` (S-050.5). Levels are counted only up to the first one too many. The names that exist stand only in a fault about the collection of the question, never about a related one.
 11. The caller chooses the error: `access.invalid_rule` or `input.invalid`.
 
 ### What fits
@@ -84,7 +84,7 @@ The words `some`, `every` and `none` ask about related records:
 
 20. `plainOf` gives a form that has only `and`, `or`, comparisons, and `some` or `none` of related records. There is no "not", and each comparison has an opposite of its own: `ne`, `notIn`, `notContains`, `notStartsWith`, `isPresent`, and `gte` for `lt` and so on. `isMissing` stands beside them, for a `param`.
 
-    The values for the `param`s go through `paramsOf` once, and `holds` and `whereOf` take nothing else. A value without the form of rule 5 for its type counts as no value, and so does a list with one such entry, or with more entries than rule 8 allows. An empty list is a value. `paramsOf` names those that it refused, for the log.
+    The values for the `param`s go through `paramsOf` once, and `holds` and `whereOf` take nothing else. A value without the form of rule 5 for its type counts as no value, and so does a list with one such entry, or with more entries than rule 8 allows. An empty list is a value. `paramsOf` names those that it refused, for the log. A `param` has no limits of its own: for a `decimal` and a `string`, the largest that RFC 13 allows for a field count. The function is in `schema`, because the form of a value is checked there.
 21. In it, an empty field passes no comparison but `isEmpty`, also none of the opposites. A `param` without a value passes none but `isMissing`. In SQL, both become `true` or `false`. So "unknown" in SQL and "false" in memory lead to the same, everywhere, and both databases get the same operators.
 22. `not` goes inward until it stands before a comparison, and turns `and` into `or`. Then the opposite of the comparison takes its place. For `filter`, "or is empty" is added.
 23. "Each related record fits" becomes "none of which it is not certain that it fits". For `access`, "and there is one" is added.
@@ -99,7 +99,7 @@ The words `some`, `every` and `none` ask about related records:
 28. Related records are asked for with `exists` and `not exists`, and never with a join. So no record comes twice. Each related table gets a name of its own, which differs from every other one in the statement, also when a condition leads back to the same collection.
 29. On MariaDB, a `bigint` is sent as `cast(? as signed)`, and a `decimal` as `cast(? as decimal(38,s))`, where `s` is the number of its digits after the point. Otherwise MariaDB compares it with the column as a `double`, and `9007199254740993` equals `9007199254740992`. `stored` does that (RFC 16 rule 40), also for a value that is saved, and rule 56 of RFC 16 allows this one `cast`.
 30. `contains` and `startsWith` become `like`, with a `\` before each `%`, `_` and `\` of the value. That counts on the `sql_mode` of RFC 16 rule 42.
-31. An empty list sends no `in ()`, which is no SQL: it never fits, and its opposite is `is not null`.
+31. An empty list sends no `in ()`, which is no SQL: it never fits, and its opposite is `is not null`. An empty `and` becomes `true`, an empty `or` `false` (RFC 16 rule 66).
 
 ## Tables and types
 
@@ -139,6 +139,7 @@ export type Opposite = "isPresent" | "ne" | "notIn" | "notContains" | "notStarts
 
 declare const checkedParams: unique symbol;
 export type Params = { readonly [checkedParams]: Readonly<Record<string, Item | readonly Item[] | undefined>> };
+// in `schema`: rule 20
 export function paramsOf(
   known: ConditionOptions["params"],
   kind: Kind,
@@ -162,7 +163,10 @@ export interface ConditionOptions {
 }
 export type ConditionRead =
   | { readonly ok: true; readonly condition: Condition; readonly checked: Checked }
-  | { readonly ok: false; readonly faults: readonly Fault[]; readonly more: boolean };
+  | { readonly ok: false; readonly faults: readonly ConditionFault[]; readonly more: boolean };
+export interface ConditionFault extends Fault {
+  readonly limit?: { readonly most: number; readonly found: number }; // rule 10
+}
 export function readCondition(model: Model, collection: Ref, input: unknown, options: ConditionOptions): ConditionRead;
 export function readStored(model: Model, collection: Ref, input: unknown, options: ConditionOptions): ConditionRead;
 ```
@@ -228,7 +232,7 @@ The test that decides is generated: random conditions of both kinds over random 
 - Comparing without regard to case and accents, which needs the folded copies of DAT-21, and times such as "today". Both come with finding records.
 - Comparing the amount of a `money`, and `period` and `zonedDatetime` by more than `isEmpty`.
 - Asking for the number of related records, and for the category of a state.
-- Relations to several records (S-054) and files (S-058). The model does not have them yet.
+- Relations to several records (S-054) and files (S-058). Until a design brings them, a condition that names such a field gives a fault, also with `isEmpty` and from the other side.
 - Comparisons that a plugin adds.
 
 ## Changes
