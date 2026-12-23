@@ -5,6 +5,8 @@ An early-stage TypeScript framework. The packages are still empty.
 There is no license yet, so you may read this code but not use it. Issues are welcome. Code from outside cannot be
 accepted until there is a license.
 
+What is planned, and why: [the plan](./docs/README.md).
+
 ## Commands
 
 You need git and Node.js 26.15.1 or a later 26.x. `.node-version` names the exact version.
@@ -20,7 +22,9 @@ You need git and Node.js 26.15.1 or a later 26.x. `.node-version` names the exac
 
 ## Layout
 
-- `packages/`: the twelve packages of the core. They share one version and are not published.
+- `packages/core/`: the twelve packages of the core. They share one version and are not published.
+- `packages/public/`, `packages/capabilities/`, `packages/plugins/`: what others install, the services that a plugin can
+  provide, and our own plugins. Nothing is there yet.
 - `scripts/check/`: the checks behind `node --run check`.
 - `tests/`: tests that look at all packages together.
 - `identity.json`: the product name, the npm scope and the command. The check fails when a file shows another one.

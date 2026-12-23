@@ -1,7 +1,7 @@
 packages:
-  - packages/*
+  - packages/*/*
 
-# No version younger than 7 days (in minutes), and no install scripts. scripts/check/package-age.ts
+# No version younger than 7 days (in minutes), and no install scripts. scripts/check/package-age/package-age.ts
 # checks these lines and every version in the lock file.
 minimumReleaseAge: 10080
 minimumReleaseAgeStrict: true
