@@ -76,7 +76,7 @@ Until the second call, readers get the page as before.
 
 ### Drafts
 
-21. A record has at most one draft, with at most one part for each language. Who may read drafts may go on with it. Drafts of several people for one page come with change sets.
+21. A record has at most one draft, with at most one part for each language. Whoever may read it (rule 42) and has the right to `<collection>.draft` may go on with it. Drafts of several people for one page come with change sets.
 22. `<collection>.draft` makes or changes a draft. Without a target it begins a new record, whose ID is given out at once and which nobody else can see. With one, it begins with a copy of each public part that it changes. It keeps the `version` of the record from which this copy came, as `base`.
 23. A draft may lack what is required. Everything else about a value is checked when it is saved.
 24. `<collection>.publish` takes the target, the `version` of the draft and, with `languages`, a list of languages or none for the whole draft. In one transaction it checks the draft, writes its parts into the record, and deletes them from the draft.
@@ -87,7 +87,7 @@ Until the second call, readers get the page as before.
 29. `<collection>.discard` deletes a draft or the part of one language. A record that was never public is then gone.
 30. Before and inside hooks run on `draft`, `publish` and `discard` like on each action. Change hooks run for `publish` alone, because only then a value of the record changes.
 31. These actions and the right `<collection>.read_draft` exist only for a collection with `drafts`. A role that does not name them has none of them. So no role that is written today gets to see a draft.
-32. Whoever asks for a draft without `<collection>.read_draft` gets `access.denied`, for each ID alike. In a language that they may not read, the part is missing. Saving into that part gives `data.conflict` if there is one.
+32. Whoever asks for a draft without `<collection>.read_draft` gets `access.denied`, for each ID alike. With this right, but not for this draft (rule 42), it is `data.not_found`. In a language that they may not read, the part is missing. Saving into a draft or a part that is there and that they may not read gives `data.conflict`.
 33. Nothing else ever reads drafts: no list, relation, count, export or condition. A record that is only a draft is `data.not_found` everywhere else.
 34. `update` changes the public record at once, as in every collection. A draft stays as it is, and rule 27 finds the difference.
 35. When a record is deleted, its draft goes into the trash with it, and comes back with it. If it is removed for good, so is the draft.
@@ -101,11 +101,18 @@ Until the second call, readers get the page as before.
 ### History
 
 39. An entry of a public change has `language`, if it was in one. An entry of a part that the reader may not read is left out like a hidden field (RFC 25 rule 32).
-40. Changes of drafts stand in `sys_draft_change`, in the form of `sys_change`, with the version of the draft. Only somebody with `<collection>.read_draft` gets them, by a question of their own.
+40. Changes of drafts stand in `sys_draft_change`, in the form of `sys_change`, with the version of the draft. They have a question of their own. Rule 42 decides about it with the draft as it is now, and with the public record alone once the draft is gone. If neither is there, nobody gets them. A field that rule 43 leaves out today is left out of each entry, as in RFC 25 rule 32.
 
 ### Everybody else
 
 41. A collection with neither gets the same statements as before, for reading and for saving. A test compares them as text, with and without such a collection in the same app.
+
+### Who may read a draft
+
+42. A draft is read with two rights together: `<collection>.read`, as for the page, and `<collection>.read_draft`. For each of the two, a grant and every restriction have to fit, and they are tested twice: on the public record, and on the record as it would be if the draft were public now. If the record was never public, only the second is tested. A value that is not there yet counts as empty (RFC 21 rule 13), so a restriction that needs a team refuses a draft without one.
+43. A field of a draft is shown only if both rights cover it, in both of these tests. Otherwise it is left out, and the answer says so as for a page. This also holds in the answer to `draft`, and in `current` of an error.
+44. `draft`, `publish` and `discard` need a draft that the caller may read. After `draft`, the caller must still be able to read it, or nothing is saved: `access.denied`. So a draft cannot move a page out of its writer's own sight. `update` can, if their role allows it.
+45. When a draft begins, it copies fields that its writer may not read. The answer does not name their values. If a field differs from the public one when the draft is published, and the publisher may not read it, the answer is `access.denied`, also with `replaces`. So nobody puts an old price back without knowing it.
 
 ## Tables and types
 
@@ -146,14 +153,16 @@ A draft of a page locks the row of the page first, if there is one, and then its
 | ----------------------- | ---------------- | ----------------------------------------------------------------------------- |
 | `schema.invalid_layers` | Rules 1 to 5     | Correct the schema file                                                       |
 | `input.invalid`         | Rules 13, 15, 23 | See the field that it names                                                   |
-| `access.denied`         | Rules 16, 26, 32 | Ask somebody with the right                                                   |
+| `access.denied`         | Rules 16, 26, 32, 44, 45 | Ask somebody with the right                                                   |
 | `data.version_conflict` | Rules 9, 27      | Read again. For a draft: take the correction over, or publish with `replaces` |
 | `data.conflict`         | Rules 32, 37     | Take another value, or ask who works on this language                         |
-| `data.not_found`        | Rules 28, 33     | Publish the other page first                                                  |
+| `data.not_found`        | Rules 28, 32, 33 | Publish the other page first                                                  |
 
 ## Security and tenancy
 
 - **A draft is not to be noticed** without the right to read it: not by a version (12), a time, a list (33) or the history (40). One thing tells: an address that is taken (37). S-026 allows that.
+- **A draft shows nothing of a page that is hidden from its reader,** no record and no field (42, 43). Each restriction on `<collection>.read` holds for the draft too, without being written again.
+- **A page that moves in a draft,** from Red to Blue: only somebody who may read it in both teams sees the draft (42).
 - **A role that exists opens nothing new** (31).
 - **Publishing gives no right** that `update` would not give (26).
 - **Two at the same time:** both lock the page first. Two who publish one draft: the second finds none, and gets `data.version_conflict`.
@@ -177,6 +186,7 @@ On both databases.
 | 13 to 20 | Each criterion of S-044.1 for one record. The order changed in one process and read in another. A language taken out and added again                                                                                                                |
 | 21 to 35 | Each criterion of S-026.1 without sets. Killed in the middle of `publish`: all or nothing. A public correction after `base`. A price in the draft that the publisher may not set. A page deleted and restored with its draft                        |
 | 31 to 33 | Generated: with roles without `read_draft`, every answer of the app is the same with drafts and without them, but for rule 37                                                                                                                       |
+| 42 to 45 | The restriction "only your own team", and `read_draft` in every role: a draft of Red is `data.not_found` for Ana in Blue, also when it moves the page to Blue. A price that she may not read is missing in the draft, in its history and in each error. A new draft without a team. The public price rises after the draft began, and somebody who may not read it publishes with `replaces`: `access.denied`, and the new price stays. Generated: whoever has both rights learns no public value from a draft that they cannot read in public |
 | 36 to 38 | Two save one address at once, one public and one as a draft. An address that only the public page still has, and one that only the draft has                                                                                                        |
 | 41       | The text of all statements for `ticket`                                                                                                                                                                                                             |
 
