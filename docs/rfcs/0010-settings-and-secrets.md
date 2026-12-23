@@ -117,14 +117,15 @@ error settings.unknown
 27. The value of a secret is a reference: `env:` with a name that matches `^[A-Za-z_][A-Za-z0-9_]*$`, or `file:` with a full path.
 28. Only the reference that wins by rule 15 is followed. All are followed at the same time.
 29. A file has 10 seconds and at most 64 KiB. It is opened without waiting (`O_NONBLOCK`), because a read that never ends keeps the process from ending.
-    A pipe is read until its writer closes it.
-30. One line break at the end of a file, `\n` or `\r\n`, is taken off. The rest is the secret. A variable is taken as it is.
+    A pipe is read until its writer closes it. As long as nothing has come from it, an empty read means that nobody writes yet, so the 10 seconds go on.
+30. One byte order mark at the start of a file and one line break at its end, `\n` or `\r\n`, are taken off. The rest is the secret. A variable is taken as it is.
 31. A secret that is absent, empty, too large, not UTF-8, cannot be read, or is not read in time gives `settings.secret_missing` with that reason.
-32. The plugin gets a `Secret`. `reveal()` gives the text. As a text, as JSON and printed by Node.js it is `[secret]`.
+32. The plugin gets a `Secret`. `reveal()` gives the text. As a text, as JSON and printed by Node.js it is `[secret]`. The text can be reached in no other way: it
+    stands in no property, but in a `#private` field. So `console.dir`, a failed `assert`, a copy with `...` and `structuredClone` do not show it either.
 
 ### What a plugin gets
 
-33. A context holds `settings` beside `use` (RFC 8 rule 44). It holds the settings of its own plugin and no others.
+33. A context holds `settings` beside `use` (RFC 8 rule 44, changed). It holds the settings of its own plugin and no others.
 34. `settings.get(name)` gives the value, or `undefined` for a setting that has none.
 35. For a name that the plugin does not state, it throws `plugin.undeclared_setting`.
 36. `settings` as JSON, and printed by Node.js, shows each setting that has a value, and `[secret]` for a secret.
@@ -245,14 +246,14 @@ The place of a value is `app.config.json: settings["<key>"]["<name>"]`, `<path o
 
 Most tests call `readSettings` with plain objects. Files and pipes are in a temporary folder.
 
-| Criteria | Rules             | Test                                                                                                                                                                                                                                         |
-| -------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| S-012.1  | 1 to 10, 19 to 26 | Each line of rule 6 with a value at the edge and one beyond. `1e999`, `2.0`, 2 to the power of 53. All mistakes in one run. A default that breaks each rule                                                                                  |
-| S-012.2  | 11 to 18, 24, 25  | One setting in all four places, taken away one by one. A list in two. `APP__PLUGINS`, `APP__PROVIDERS__X` and `APP__MAIL_A__PROT`. A key `a-` beside `a`. `__proto__` in the configuration and in the file, as a key and as a setting's name |
-| S-012.3  | 23, 27 to 32, 42  | A file with no, one and two line breaks; empty; 65,537 bytes; a folder. A pipe without a writer, with the limit set to 50 ms: the test's own process ends. A `Secret` in a text, in JSON and in each format of `util.format`                 |
-| S-012.4  | 33 to 37          | `survey` asks for `password` and for `constructor`. Changing a list throws, and the next `get` gives the old one                                                                                                                             |
-| S-012.5  | 38, 39            | The same values from other places; one other value; another secret; an optional secret set and not set. One mark is written out by hand                                                                                                      |
-| Reports  | 40 to 43          | Each error with a marked value: it stands in no field of the result. A setting's name with a line break. The whole list for one app with a mistake of each kind, in order                                                                    |
+| Criteria | Rules             | Test                                                                                                                                                                                                                                                                                                                                                                                   |
+| -------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S-012.1  | 1 to 10, 19 to 26 | Each line of rule 6 with a value at the edge and one beyond. `1e999`, `2.0`, 2 to the power of 53. All mistakes in one run. A default that breaks each rule                                                                                                                                                                                                                            |
+| S-012.2  | 11 to 18, 24, 25  | One setting in all four places, taken away one by one. A list in two. `APP__PLUGINS`, `APP__PROVIDERS__X` and `APP__MAIL_A__PROT`. A key `a-` beside `a`. `__proto__` in the configuration and in the file, as a key and as a setting's name                                                                                                                                           |
+| S-012.3  | 23, 27 to 32, 42  | A file with no, one and two line breaks; empty; 65,537 bytes; a folder. A pipe without a writer, with the limit set to 50 ms: the test's own process ends. A `Secret` in a text, in JSON, in each format of `util.format`, in `console.dir`, in a failed `assert.deepStrictEqual`, copied with `...`, and through `structuredClone`. A pipe whose writer comes late. A byte order mark |
+| S-012.4  | 33 to 37          | `survey` asks for `password` and for `constructor`. Changing a list throws, and the next `get` gives the old one                                                                                                                                                                                                                                                                       |
+| S-012.5  | 38, 39            | The same values from other places; one other value; another secret; an optional secret set and not set. One mark is written out by hand                                                                                                                                                                                                                                                |
+| Reports  | 40 to 43          | Each error with a marked value: it stands in no field of the result. A setting's name with a line break. The whole list for one app with a mistake of each kind, in order                                                                                                                                                                                                              |
 
 ## Changes
 
