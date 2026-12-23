@@ -142,7 +142,7 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
 
 ### What the plan says
 
-50. `migrate plan` names each new field that has a default and no fill value, and says that the records that are there stay without one. With `--json`, this is in `result.warnings`. Somebody who reads `"default": "normal"` would otherwise expect it on every old ticket (S-023.1).
+50. `migrate plan` names each new field that has a default and no fill value, and says that the records that are there stay without one. With `--json`, this is in `result.warnings`. Somebody who reads `"default": "normal"` would otherwise expect it on every old ticket (S-023.1). It also names each role of the app or of a plugin whose grant covers a new field without naming it, and whether this role may read or change it (S-025.3).
 
 ## Tables and types
 
@@ -266,3 +266,4 @@ All problems of the RFCs that a command rests on: 1, except rule 8.
 - 2026-12-23, by RFC 37: the commands `api accept` and `api describe`.
 - 2026-12-23, by RFC 30: the command `state`, and `.run/` in the `.gitignore` of a new app.
 - 2026-12-23, after the reviews: the example has the port, rules 23, 27, 28, 34 and 36 say more, and RFC 10, 19 and 20 have what this one adds to them.
+- 2026-12-23, rule 50: a new field that a role gets without anybody deciding it.

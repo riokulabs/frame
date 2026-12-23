@@ -87,7 +87,7 @@ error conformance.different: the author's tests
 10. `openApp` in `runtime` puts the parts of an app together, for `runApp` and for this kit. The kit gives it a database, a clock, a source of IDs, and who the members are. There is no other difference to a running app: access rules, hooks, transactions and history are the real ones.
 11. The clock stands still until the test sets it. It begins at `2026-01-05T09:00:00.000Z`. `ctx.now` and every time that the framework stores come from it.
 12. An ID that the framework makes comes from the clock, the number of the workspace, the number of the request in this workspace, and a counter in this request. It is of version 7. So two runs give the same IDs, also when two requests run at once, and what happens in Birch does not change the IDs of Acme. The number of a request is given when it is called, not when it ends. A workspace has the next number, unless the kit gives it one. It has a place of its own in the ID, and the ID of the workspace comes from it too.
-13. `workspace()` makes a new workspace. Until the RFC on workspaces is built, that is a new ID and nothing else. After it, it is made in the same way as in the app. Each test takes its own, and none is emptied.
+13. `workspace()` makes a new workspace. Until RFC 35 is built, that is a new ID and nothing else. After it, it is made with `create` of `control-plane`, as in the app. Each test takes its own, and none is emptied.
 14. `member({ roles })` gives a client of a new member with these roles. `addMember` of `openApp` writes the row in `sys_member`, and the kit keeps the roles. A role that the app does not have gives `test.unknown_role`. `system` is a client with the role `test.all`, which only this kit has: it may do everything that a role can allow, and each restriction holds for it.
 15. `run(action, input)` of a client is one request (RFC 23). It gives the output. A refusal is thrown as `ActionError` with the code, the message and the fields. `tryRun` gives the answer of RFC 23 instead.
 16. A client also has `get`, `find` and `totals` once their RFC is built. Each is a way of rule 40.
@@ -344,3 +344,4 @@ Tried on Node.js 26.15.1: a guard on `Socket.prototype.connect` and on the datag
 
 - 2026-12-23, `prepareApp` makes `test.all` itself. The kit cannot list the rights before it has the catalog, and a role from a file cannot have a dot in its name.
 - 2026-12-23, rule 5: the form of `makeTestDatabase`.
+- 2026-12-23, rule 13: the design of workspaces is RFC 35.

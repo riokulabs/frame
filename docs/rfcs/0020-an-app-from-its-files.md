@@ -95,8 +95,8 @@ Once it was applied, the app starts by itself.
 ### Actions of plugins
 
 19. The code of a plugin may have `actions`, a list of definitions. In RFC 9, rule 38 gets this name. Another value there gives `plugin.load_failed`.
-20. The manifest may have `actions`, a list of their names, none twice. In RFC 9, rule 39 gets this name. Another form gives `plugin.invalid_manifest`.
-21. The names in both are the same, in any order. A list that is absent equals an empty one. A difference gives `plugin.manifest_mismatch`. So the lock file shows a new action in the review, and nobody has to run the code for that.
+20. The manifest may have `actions`, a list with one entry for each, no name twice. An entry is the name, or `{ "name": "csat.close", "writes": ["ticket.priority"], "calls": ["ticket.close"] }`. `writes` and `calls` name what does not belong to the plugin, in the form of the definition, and what is absent is empty. In RFC 9, rule 39 gets this name. Another form gives `plugin.invalid_manifest`.
+21. The names in both are the same, in any order, and so are `writes` and `calls` as far as they are not the plugin's own. A list that is absent equals an empty one. A difference gives `plugin.manifest_mismatch`. So the lock file shows a new action in the review, and nobody has to run the code for that.
 22. A definition without a readable name is left out of rule 21. It gets its problem in the step `actions`.
 
 ### The catalog
@@ -351,3 +351,4 @@ The times of rules 37, 41 and 43 are arguments of an inner function, so tests do
 - 2026-12-23, by RFC 26: `environment` in rule 28.
 - 2026-12-23, by RFC 27: `core.appKey` in rule 28.
 - 2026-12-23, rule 15: an action or a hook that is made and not exported is a mistake, as in RFC 22 rule 1.
+- 2026-12-23, rules 20 and 21: the manifest says what an action writes and calls outside its plugin. A new version could write one more field of the app, and the lock file showed only the new version number.
