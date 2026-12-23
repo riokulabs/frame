@@ -1,6 +1,6 @@
 # Shared rules
 
-These four rules apply to every branch, so none of them is a branch of its own.
+These six rules apply to every branch, so none of them is a branch of its own.
 
 | Rule                    | What every branch must answer                                    |
 | ----------------------- | ---------------------------------------------------------------- |
@@ -8,6 +8,8 @@ These four rules apply to every branch, so none of them is a branch of its own.
 | Consistency and failure | What is guaranteed when a process, job or outside service fails? |
 | Time and language       | How are time zones, locales and translation handled?             |
 | Performance             | What is the budget, and how is it measured?                      |
+| Text from outside       | What may an error, a report or a log repeat?                     |
+| Reserved names          | Which names can nobody choose?                                   |
 
 ## Direction so far
 
@@ -21,3 +23,4 @@ These four rules apply to every branch, so none of them is a branch of its own.
 - Limits and fairness: every limit, its default and what the caller sees
 - Failure guarantees: what survives each kind of failure, and how errors behave
 - Performance budgets: the targets and how CI measures them
+- [Text from outside, and reserved names](./outside-text-and-names.md)
