@@ -90,7 +90,7 @@ Until the second call, readers get the page as before.
 32. Whoever asks for a draft without `<collection>.read_draft` gets `access.denied`, for each ID alike. With this right, but not for this draft (rule 42), it is `data.not_found`. In a language that they may not read, the part is missing. Saving into a draft or a part that is there and that they may not read gives `data.conflict`.
 33. Nothing else ever reads drafts: no list, relation, count, export or condition. A record that is only a draft is `data.not_found` everywhere else.
 34. `update` changes the public record at once, as in every collection. A draft stays as it is, and rule 27 finds the difference.
-35. When a record is deleted, its draft goes into the trash with it, and comes back with it. If it is removed for good, so is the draft.
+35. When a record is deleted, its draft goes into the trash with it, and comes back with it. Until then, `draft`, `publish` and `discard` give `data.not_found`, as for a record that is not there, `publish` also with `replaces`. If it is removed for good, so is the draft.
 
 ### Unique values
 
@@ -156,7 +156,7 @@ A draft of a page locks the row of the page first, if there is one, and then its
 | `access.denied`         | Rules 16, 26, 32, 44, 45 | Ask somebody with the right                                                   |
 | `data.version_conflict` | Rules 9, 27              | Read again. For a draft: take the correction over, or publish with `replaces` |
 | `data.conflict`         | Rules 32, 37             | Take another value, or ask who works on this language                         |
-| `data.not_found`        | Rules 28, 32, 33         | Publish the other page first                                                  |
+| `data.not_found`        | Rules 28, 32, 33, 35     | Publish the other page first                                                  |
 
 ## Security and tenancy
 
@@ -213,4 +213,4 @@ Nothing of this has been tried.
 
 ## Changes
 
-None yet.
+- 2026-12-23, rule 35: what `publish` gives for a deleted record. It could be read as a conflict too, and there is no second version to compare.
