@@ -146,10 +146,13 @@ test("RFC 17 rule 21: every table stands before the first foreign key, also when
     "sys_change_large",
     "sys_made",
     "sys_request_key",
+    "sys_trash",
+    "sys_trash",
+    "sys_trash_link",
   ];
   const saving = [
     ...["sys_record", "sys_counter", "sys_commit", "sys_change", "sys_change_values", "sys_change_large"],
-    ...["sys_made", "sys_outbox", "sys_request_key"],
+    ...["sys_made", "sys_outbox", "sys_request_key", "sys_trash", "sys_trash_link"],
   ];
   for (const engine of engines) {
     const kinds = statements(engine, modelOf(post, thread)).map((text) =>
