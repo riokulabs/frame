@@ -70,10 +70,10 @@ export function rulesOf({ roles, restrictions, shown }: Written): RuleOf {
   return (principals, right) => {
     // Each has a name of its own for its member, so that nobody passes with the ID of another one (rule 28).
     // `Array.from` also visits a hole in the list, which is then somebody who may do nothing.
-    const asking = Array.from(principals, (principal, index) => ({
-      ...askerOf(principal),
-      param: index === 0 ? "member" : `member${index + 1}`,
-    }));
+    const asking = Array.from(principals, (principal, index) =>
+      // Each has a name of its own for its member, so that nobody passes with the ID of another one (rule 28).
+      askersOf(principal).map((asker) => ({ ...asker, param: index === 0 ? "member" : `member${index + 1}` })),
+    ).flat();
     const sides = asking.map(({ roles: names, param }): Side => {
       const grants = names.flatMap((role) => granted.get(role) ?? []).filter((grant) => grant.right === right);
       return { parts: joined(grants.map(({ part }) => part)).map(naming(param)) };
@@ -95,17 +95,43 @@ export function rulesOf({ roles, restrictions, shown }: Written): RuleOf {
   };
 }
 
-/** Whoever is no member, service or system role has no roles here. An agent has none until its chain is looked at. */
-function askerOf(principal: Principal): { readonly roles: readonly string[]; readonly member?: string } {
+interface Asker {
+  readonly roles: readonly string[];
+  readonly member?: string;
+}
+const nobody: Asker = { roles: [] };
+const longestChain = 3;
+
+/** One for each side. For an agent, its person and each agent of the chain, all with this person as the member (rule 31). */
+function askersOf(principal: Principal): readonly Asker[] {
   switch (principal?.kind) {
     case "member":
-      return { roles: principal.roles, member: principal.member };
+      return [{ roles: rolesOf(principal), member: principal.member }];
     case "service":
     case "system":
-      return { roles: principal.roles };
+      return [{ roles: rolesOf(principal) }];
+    case "agent": {
+      const { chain, actsFor } = principal;
+      if (!isPerson(actsFor) || !Array.isArray(chain) || chain.length === 0 || chain.length > longestChain) {
+        return [nobody];
+      }
+      return [actsFor, ...chain].map((one) => ({ roles: rolesOf(one), member: actsFor.member }));
+    }
     default:
-      return { roles: [] };
+      return [nobody];
   }
+}
+
+const rolesOf = (one: { readonly roles: readonly string[] } | undefined) =>
+  Array.isArray(one?.roles) ? one.roles : [];
+
+/** A service, a system role or another agent is none, whatever else it says. */
+function isPerson(given: unknown): given is Person {
+  if (typeof given !== "object" || given === null || ("kind" in given && given.kind !== "member")) {
+    return false;
+  }
+  const member = "member" in given ? given.member : undefined;
+  return member !== undefined && paramsOf(knownParams, "access", { member }).refused.length === 0;
 }
 
 /** Those with the same conditions as one (rule 29). Never others: the fields of one would go with the condition of another. */
