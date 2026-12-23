@@ -41,7 +41,8 @@ const [missing, noNull, noEmpty, unknown] = [
   "It cannot be empty.",
   "There is no such field.",
 ];
-const anId = "Expected: an ID: 8, 4, 4, 4 and 12 digits from 0 to f in small letters, with hyphens between.";
+const anId =
+  "Expected: an ID of version 7: 8, 4, 4, 4 and 12 digits from 0 to f in small letters, with hyphens between.";
 const aVersion = "Expected: a whole number from 1, in the safe range of JavaScript.";
 const anObject = "Expected: a plain object with the fields of this action.";
 
@@ -98,6 +99,12 @@ const cases: [what: string, action: string, input: unknown, expected: object][] 
     "ticket.create",
     { ...created, resolution: "" },
     passes({ ...created, priority: "normal", resolution: "" }),
+  ],
+  [
+    "an ID that is not of version 7",
+    "ticket.reply",
+    { ...full, ticket: "00000000-0000-0000-0000-000000000000" },
+    refused(["ticket", anId]),
   ],
   ["only the target", "ticket.update", { id: some }, passes({ id: some })],
   ["null in update", "ticket.update", { id: some, resolution: null }, passes({ id: some, resolution: null })],
