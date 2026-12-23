@@ -1,4 +1,4 @@
-// Reads a question from outside, and gives it with owners and IDs in place of names (RFC 27 rules 1, 2 and 5 to 10).
+// Reads a question from outside, and gives it with owners and IDs in place of names (RFC 27 rules 1 to 10).
 import type { Checked, Part, Way } from "@unpublished/conditions";
 import { type Ref, safeText } from "@unpublished/contracts";
 import {
@@ -9,10 +9,10 @@ import {
   itemsOf,
   type Model,
   placeIn,
-  readCondition,
   relationsOf,
 } from "@unpublished/schema";
 import { partsIn, refOf, type SortPart, sortPart } from "./names.ts";
+import { type Asked, askedNow, readFilter } from "./times.ts";
 
 export interface Included {
   readonly name: string;
@@ -58,8 +58,8 @@ const ofSeveral = [...ofOne, "where", "sort", "limit"];
 const ofQuestion = [...ofSeveral, "from", "after", "offset", "count", "strong"];
 
 /** All faults at once. They name what there is only in the collection that is asked, and never show a value. */
-export function readQuestion(model: Model, input: unknown): QuestionRead {
-  const reading = new Reading(model);
+export function readQuestion(model: Model, input: unknown, asked: Asked = askedNow()): QuestionRead {
+  const reading = new Reading(model, asked);
   const given = entriesOf(input);
   if (given === undefined) {
     reading.refuse("", 'Expected: an object with "from", and what to find there.');
@@ -89,12 +89,14 @@ type Given = NonNullable<ReturnType<typeof entriesOf>>;
 
 class Reading {
   readonly #model: Model;
+  readonly #asked: Asked;
   readonly faults: ConditionFault[] = [];
   /** Whether a condition has faults that it does not name. */
   #hasMore = false;
 
-  constructor(model: Model) {
+  constructor(model: Model, asked: Asked) {
     this.#model = model;
+    this.#asked = asked;
   }
 
   refuse(place: string, message: string): undefined {
@@ -145,7 +147,7 @@ class Reading {
     if (given === undefined || collection === undefined) {
       return undefined;
     }
-    const outcome = readCondition(this.#model, collection, given, { kind: "filter", isRelated: level > 0 });
+    const outcome = readFilter(this.#model, collection, given, { isRelated: level > 0, asked: this.#asked });
     if (outcome.ok) {
       return outcome.checked;
     }
