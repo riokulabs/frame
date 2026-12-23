@@ -1,8 +1,8 @@
 // The tables of the framework that saving a record needs (RFC 24), the one for repeat keys (RFC 23), and those of the
-// trash (RFC 25). And those that say who has which role (RFC 38).
+// trash (RFC 25). And those that say who has which role (RFC 38), and who can sign in (RFC 45).
 import type { Engine } from "../connect/connect.ts";
 import { type Column, id, moment, type Typed, text } from "./columns.ts";
-import { key, type Table } from "./keys.ts";
+import { type Key, key, type Table } from "./keys.ts";
 
 /** They are no collections (RFC 24 rule 42): no model has an ID like these, and no column belongs to a field. */
 export function savingTables(engine: Engine): Table[] {
@@ -80,7 +80,35 @@ export function accessTables(engine: Engine, members: string): Table[] {
   ];
 }
 
+const user = "sys_user";
+
+/**
+ * A person has one account for all workspaces, so these have no `workspace_id`: no session can read them (RFC 16 rule
+ * 52). They keep the hash of a secret, and never the secret.
+ */
+export function accountTables(engine: Engine): Table[] {
+  const realm = text(engine, "varchar(40)");
+  const address = text(engine, "varchar(254)");
+  const at = moment(engine);
+  // SHA-256. No form has bytes, and only the columns of a collection use theirs.
+  const digest: Typed = { form: "text", type: engine === "postgres" ? "bytea" : "binary(32)" };
+  const ofUser = (table: string) => key("fk", table, ["user_id"], user);
+  const [passwords, signIns, links] = ["sys_user_password", "sys_sign_in", "sys_link"] as const;
+  return [
+    shared(user, ["id"], [key("uq", user, ["realm", "address"])], { id, realm, address, made_at: at }),
+    shared(passwords, ["user_id"], [ofUser(passwords)], { user_id: id, hash: text(engine, "varchar(500)") }),
+    shared(signIns, ["hash"], [key("ix", signIns, ["user_id"]), ofUser(signIns)], {
+      ...{ hash: digest, user_id: id, made_at: at, ends_at: at },
+    }),
+    // One row for each address, so only the newest link counts (rule 8).
+    shared(links, ["realm", "kind", "address"], [key("uq", links, ["hash"])], {
+      ...{ realm, kind: text(engine, "varchar(20)"), address, hash: digest, ends_at: at },
+    }),
+  ];
+}
+
 type MaybeEmpty = Typed & { readonly required?: false };
+type Columns = Readonly<Record<string, MaybeEmpty>>;
 const optional = (typed: Typed): MaybeEmpty => ({ ...typed, required: false });
 
 /** The workspace is the first column, and the first of the primary key and of each index, so that nobody can leave it out. */
@@ -88,16 +116,18 @@ function table(
   name: string,
   primary: readonly string[],
   indexes: readonly (readonly string[])[],
-  columns: Readonly<Record<string, MaybeEmpty>>,
+  columns: Columns,
 ): Table {
-  const all = Object.entries({ workspace_id: id, ...columns });
+  const others = indexes.map((index) => key("ix", name, ["workspace_id", ...index]));
+  return shared(name, ["workspace_id", ...primary], others, { workspace_id: id, ...columns });
+}
+
+/** One that belongs to no workspace by itself. */
+function shared(name: string, primary: readonly string[], others: readonly Key[], columns: Columns): Table {
   return {
     name,
     collection: { owner: "core", id: name },
-    columns: all.map(([column, typed]): Column => ({ name: column, required: true, ...typed })),
-    keys: [
-      key("pk", name, ["workspace_id", ...primary]),
-      ...indexes.map((index) => key("ix", name, ["workspace_id", ...index])),
-    ],
+    columns: Object.entries(columns).map(([column, typed]): Column => ({ name: column, required: true, ...typed })),
+    keys: [key("pk", name, primary), ...others],
   };
 }
