@@ -69,24 +69,25 @@ The first takes `chairs` out of the `size` that the pool has. The second takes o
 
 14. At the end of the action, right after the restrictions were tested for the last time (RFC 24 rule 8), `data` does this for all records that the action changed, and only then writes the history. So what counts is how they stand at the end. An action can move two bookings into each other's place.
 15. A record is looked at if it is new, deleted or restored, if a field that an entry names has another value, or if it went into or out of a state of the category `canceled`. So another change of a booking never fails because of what it takes.
-16. A record **asks** for a thing if there is a moment at which it takes more than before the action of what is counted together (rule 11). Another seat of the same event was not taken before, so whoever changes `A12` to `A13` asks for it. So does a booking that takes one chair less and one table more of the same room.
+16. A record **asks** for a thing if there is a moment at which it takes more than before the action of what is counted together (rule 11). Another seat of the same event was not taken before, so whoever changes `A12` to `A13` asks for it. So does a booking that takes one chair less and one table more of the same room. A record that is restored asks only for moments that are not over yet, by `ctx.now`. Otherwise an old weekend would keep a customer from coming back.
 17. First, the old rows of all these records go. Then `data` raises `turn` by 1 in the row of `sys_record` of each thing that is asked for, one after another in the order of their IDs. The database lets only one action at a time do that for a thing, until it is saved or undone.
 18. Then, for each of these things, a new statement reads the rows that touch the periods asked for, and with `of` also the number at the thing. It needs no lock. What was read before rule 17 is never used.
 19. The action fails with `allocation.taken` if there is a moment at which a record takes more than before in the sense of rule 16, and at which all that is counted together, its own part included, is more than rule 11 allows. The parts of several records of one action add up. Otherwise the new rows are written.
 20. Moments count, not sums. With six chairs given out until Sunday 10:00 and four from then on, six of ten are given out at most. So four are left.
 21. A number in `of` that was made smaller takes nothing back. As long as too much is given out at a moment, nothing more is given out there.
-22. An action asks for at most 20 things, counted by records and entries. More gives `input.invalid`.
+22. An action asks for at most 20 things, counted by records and entries. More gives `input.invalid`. Restoring has no such limit, only that of 500 records (RFC 24 rule 44).
+    If the request itself did not name an action of the model, such as `booking.create`, but code saved the value or took the things, then what is `input.invalid` in this rule and in rule 12 is `action.failed` (RFC 23 rule 34): whoever asked sent nothing wrong.
 23. All ways of saving lead through here: actions of the model, code, plugins, imports, jobs, deleting and restoring. Restoring a record whose thing is taken gives `allocation.taken`. `data.conflict` (RFC 25 rule 26) stays for unique fields.
 
 ### What somebody hears
 
-24. `allocation.taken` names in `fields` those fields of the entry that the caller's own input had, and nothing else. It is the last error that can come from a change. So whoever may not book, or may not see the tent, has heard that before.
+24. `allocation.taken` names in `fields` those fields of the entry that the caller's own input had, and nothing else. A restore has no such field. There it names the collection of the record that is in the way and the fields of the entry, such as `booking`, `tent` and `period`, but not which record or thing. It is the last error that can come from a change. So whoever may not book, or may not see the tent, has heard that before.
 25. If the 5 seconds of RFC 23 rule 10 end while the action waits for rule 17, the answer is `system.busy`, and not `action.too_slow`. After 3 tries it is `system.busy` too.
 26. Code cannot catch `allocation.taken`, because its own part is over by then. A dry run does all of this and is undone. Until then, others wait for it as for every action.
 
 ### The folded form
 
-27. `fold` brings a text into the form NFC. Then it replaces each character by itself, with a fixed table made from Unicode 17. A character that has a small letter becomes that, and loses each sign from U+0300 to U+036F that is part of it. `ς` becomes `σ`. Such a sign that stands alone goes. Nothing else changes, so `ß`, `ø` and `ł` stay letters of their own.
+27. `fold` brings a text into the form NFC. Then it replaces each character by itself, with a fixed table made from Unicode 17. A letter that has a capital and a small form, which means that one of the two differs from it, becomes the small one and loses each sign from U+0300 to U+036F that is part of it. `ς` becomes `σ`. Such a sign that stands alone goes. Nothing else changes, so `ß`, `ø` and `ł` stay letters of their own, and `≠` does not become `=`. At the end, the text is brought into NFC once more: when a sign goes, the parts of a Korean syllable can come together. So folding twice gives the same as folding once.
 28. The table is a file in the package, with the number 1. A newer Node.js changes nothing in it.
 
 ### Records that are there already
@@ -94,10 +95,10 @@ The first takes `chairs` out of the `size` that the pool has. The second takes o
 29. A new entry is a change in the migration. So is one that goes. An entry whose `thing`, `during`, `of`, `amount` or `value` names another field than before gives `migration.unsupported_change`: it needs a new `id`. Another `after` counts for what is given out from then on.
 
     If a `state` field of a collection with `takes` gets a state from the category `canceled` into another one, or the other way round, that is a change in the migration too, and each entry of this collection is treated like a new one by rules 30 and 31. Otherwise the bookings in this state would take something and have no row, or have a row and take nothing.
-30. For a new entry, `expand` counts before its first step. If the records take more than there is, it gives `migration.given_out_twice` with the number of records that are part of it, and changes nothing. It names none. Then it writes the rows, in steps of at most 1,000 records. White space around a value that is there already is passed over.
+30. For a new entry, `expand` counts before its first step. If the records take more than there is at a moment that is not over yet, it gives `migration.given_out_twice` with the number of records that are part of it, and changes nothing. It names none. Then it writes the rows, in steps of at most 1,000 records. White space around a value that is there already is passed over.
 
     Each step is one transaction. It first locks its records, in the order of their IDs. Then it raises `turn` of each thing that they take, as in rule 17. Only then a new statement reads the records, and the rows are written, or removed where a record takes nothing. So nobody moves a booking in between, and an action that gives out the same thing at that moment is either saved already, or sees the row.
-31. As long as a process of the older release runs, its bookings make no rows, so the promise does not hold yet. A tent that such a process gives back can also count as taken for a while. `contract` runs only when there is none left (RFC 19 rule 43). It works out all rows of the entry anew, in the steps of rule 30, and counts after the last one. From then on, every action sees every row. If something was given out twice in between, it gives `migration.given_out_twice`, and the entry is not contracted. Whoever needs the promise from the first minute stops the older release before the new one starts.
+31. As long as a process of the older release runs, its bookings make no rows, so the promise does not hold yet. A tent that such a process gives back can also count as taken for a while. `contract` runs only when there is none left (RFC 19 rule 43). It works out all rows of the entry anew, in the steps of rule 30, and counts after the last one, again without what is over. From then on, every action sees every row. If something was given out twice in between, it gives `migration.given_out_twice`, and the entry is not contracted. Whoever needs the promise from the first minute stops the older release before the new one starts.
 32. The rows of an entry that is gone are removed while contracting.
 
 ## Tables and types
@@ -210,4 +211,5 @@ packages/core/data/src/give-out/       give-out.ts  taken-by.ts  most-at-once.ts
 
 ## Changes
 
-None yet.
+- 2026-12-23, rule 27: only letters with a capital and a small form lose their signs, and NFC comes at the end too. Found while building: `≠` would have become `=`, and one text could have had two folded forms.
+- 2026-12-23, rules 12, 16, 22, 24, 30 and 31: restoring is not limited to 20 things (S-015), does not ask for a time that is over, and says which collection is in the way. A wrong value that comes from code is `action.failed`.
