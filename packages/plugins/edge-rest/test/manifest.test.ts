@@ -18,3 +18,9 @@ test("RFC 9 rules 22 and 24: the manifest is in the package, and leads to the co
   assert.equal(manifest.module, exports["."].default);
   assert.deepEqual(files, ["dist", "plugin.manifest.json"]);
 });
+
+test("RFC 37 rule 1: the plugin answers at /api/v1, and has the function for it", async () => {
+  assert.deepEqual(manifest.answers, ["/api/v1"]);
+  const { default: rest } = await import("../src/index.ts");
+  assert.deepEqual([rest.key, typeof rest.answer], [manifest.key, "function"]);
+});
