@@ -83,7 +83,7 @@ Acceptance criteria:
 
 - **An ID** is unique only within its workspace.
 - **Workspaces are flat:** none contains another.
-- **Global collections** belong to no workspace. Every workspace can read them, and only the system workspace of S-028 writes them.
+- **Global collections** belong to no workspace. They can be read from every workspace, by whoever a role there allows it (S-025). Only the system workspace of S-028 writes them.
 - **What this does not stop:** a plugin with permission for its own SQL, and anyone with the account of the database.
 
 ## Both databases

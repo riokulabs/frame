@@ -12,7 +12,7 @@ A **role** is a named set of grants. A **grant** allows an action, perhaps under
 
 The example is the app of RFC 4 with roles of its own. Ana is in team Red. Her role `agent` lets her read and change tickets of her
 teams, except the field `billingNotes`. Where a criterion says so, she also has `billing`: it reads all tickets with all fields, and
-changes only `billingNotes`. Ticket B belongs to team Blue.
+changes only `billingNotes`. Ticket B belongs to team Blue. A ticket has messages, which are append-only (S-020), and tasks, which people may change and delete.
 
 Follows AUT-01, AUT-02, AUT-05, AUT-06, AUT-08, AUT-17, BEH-19, FND-20, CON-16 and RFC 4. S-042 says who may hand out roles.
 
@@ -80,13 +80,13 @@ Acceptance criteria:
 - Given Ana may run `ticket.merge`, when she sends a Red ticket and the ID of ticket B, then the answer is the one for an ID that nobody
   has, and nothing is saved. The code of an action reads with the rights of the person, and what it writes covers only new
   records and those that the person may read. An action that runs with a system role (S-022) uses the rights of that role
-- Given `message` goes along with a deleted ticket (`cascade`), when Ana deletes a Red ticket, then she needs the right to delete tickets
-  like this one, and a grant to delete messages, whatever its condition. With both, all its messages go, also those that she may not
-  read. Without the second, it fails with `access.denied` for every ticket, with or without messages, and names only the collection
-- Given the collection that goes along is append-only or belongs to a plugin, when she deletes the ticket, then the right to delete the
+- Given `task` goes along with a deleted ticket (`cascade`), when Ana deletes a Red ticket, then she needs the right to delete tickets like this
+  one, and a grant to delete tasks, whatever its condition. With both, all its tasks go, also those that she may not read. Without the
+  second, it fails with `access.denied` for every ticket, with or without tasks, and names only the collection
+- Given the collection that goes along is append-only, such as `message`, or belongs to a plugin, when she deletes the ticket, then the right to delete the
   ticket is enough (DAT-47)
-- Given a restriction on deleting messages that one of them does not meet, when Ana deletes the ticket, then it fails with
-  `access.restricted`, which names the collection and not the message, and nothing is deleted
+- Given a restriction on deleting tasks that one of them does not meet, when Ana deletes the ticket, then it fails with
+  `access.restricted`, which names the collection and not the task, and nothing is deleted
 - Given tickets lose their team when it is deleted (`unlink`), and the condition of a grant or restriction uses `ticket.team`, when
   somebody deletes a team, then they also need the right to read every ticket and to change its team. Without it, it fails with
   `access.denied` for every team, with or without tickets, and names the collection and the field. Otherwise the tickets of Blue would
@@ -111,7 +111,7 @@ Acceptance criteria:
 
 ## Limits
 
-- **A restriction on deleting** can tell that a hidden record exists: whoever deletes a ticket hears that one of its messages may not
+- **A restriction on deleting** can tell that a hidden record exists: whoever deletes a ticket hears that one of its tasks may not
   go. The other way would be to delete it.
 - **A condition** has at most 100 comparisons, 8 levels, 500 values in a list, and crosses at most 2 relations. More gives
   `access.invalid_rule`. The numbers are starting values of the design plan.

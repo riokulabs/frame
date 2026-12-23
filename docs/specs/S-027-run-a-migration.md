@@ -45,6 +45,9 @@ Acceptance criteria:
 - Given one run is going on, when I start another on the same database, then it fails with `migration.running` and changes nothing.
   60 seconds after a run died, another can start
 - Given the database account may not change tables, when I expand, then it fails with `migration.not_allowed` before the first step
+- Given fields that an earlier migration removed still stand in the table, because nobody contracted it, when they pass the limits of S-021
+  together with the new ones, then expanding fails with `migration.too_large` before the first step, and says to contract first. Planning
+  cannot see that, because it needs no database
 - Given a migration was edited after it was finished, before or after it ran, when I expand or contract, then it fails with
   `migration.changed`, names it, and changes nothing. It has to be finished again, with a yes for each loss
 - Given a migration adds `note`, and the database has a table of that name that no migration made, when I expand, then it fails with
