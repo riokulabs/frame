@@ -208,3 +208,4 @@ packages/core/database/src/
 ## Changes
 
 - 2026-12-23: rule 31 no longer compares `cost` and `runs`. Otherwise a later version of the framework could refuse every old file.
+- 2026-12-23, by RFC 20: without a finished migration, `checkHistory` compares with a model without collections (rule 27).

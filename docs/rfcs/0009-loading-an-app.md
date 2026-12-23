@@ -259,3 +259,4 @@ A test with 50 plugins has to show how long an app takes to load (Q-FND-6). It i
 - 2026-12-22, by RFC 13: rule 39 gets `schema`, the names of the collections that a plugin brings.
 - 2026-12-22, by RFC 14: rule 5 gets `mayWrite`, the collections of others that a plugin may write.
 - 2026-12-23, by RFC 15: after the keys are checked, the app is compared with its lock file. Without one, it is not loaded. A check (RFC 12) needs none. `loadApp` gets four more codes for that, three of which it gives.
+- 2026-12-23, by RFC 20: rules 38 and 39 get `actions`, and both sides are compared by name. `loadApp` also takes `read` and `required`. The part up to the lock file is `readApp`. The rules for loading a file also hold for the app's own code.
