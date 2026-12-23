@@ -1,6 +1,6 @@
 # Spike: do plugin operators give the same answer everywhere?
 
-Decision: FND-19     Result: not run yet     Date: 2026-12-22
+Decision: FND-19 Result: not run yet Date: 2026-12-22
 
 ## Question and pass mark
 
