@@ -7,6 +7,7 @@ export interface CoreValues {
   readonly databaseHost?: string;
   readonly databasePort?: number;
   readonly databaseName?: string;
+  readonly host?: string;
 }
 
 /** The variables, the file `.env`, the file of `APP_SETTINGS_FILE` and `app.config.json` (RFC 26 rule 28). */
