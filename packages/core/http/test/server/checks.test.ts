@@ -207,6 +207,11 @@ test("RFC 31 rules 13 to 17: in development, a stranger hears only whether the s
     assert.deepEqual(await ask(line, headers, host), ready, `${line} ${headers}`);
   }
   assert.ok(!calls.includes("edge"));
+  // Only its browser may ask first, and hears what it hears in production (RFC 36 rule 21).
+  for (const origin of ["https://bad.example", "null"]) {
+    const question = ["Access-Control-Request-Method: POST", `Origin: ${origin}`];
+    assert.deepEqual(await ask("OPTIONS /", question), { status: 204, headers: forAll, body: "" });
+  }
   // With a sign-in that the app knows, the cookie of the link is not needed.
   assert.equal((await ask("POST /w/acme/api/ping", signedIn)).status, 200);
   assert.equal(codeOf(await ask("GET /nothing", signedIn)), "request.unknown_address");
