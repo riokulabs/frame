@@ -1,4 +1,4 @@
-// Asks the provider about a password, and gives it what it needs of the tables for this one call (RFC 45 rules 32 and 33).
+// Asks the provider about a password, and gives it what it needs of the tables for this one call (RFC 45 rules 20, 32 and 33).
 import { type AccountStore, safeText } from "@unpublished/contracts";
 import type { AccountRows } from "@unpublished/database";
 
@@ -7,6 +7,16 @@ export interface SignedIn {
   readonly secret: string;
 }
 type Rows = Pick<AccountRows, "userByAddress" | "addUser" | "setPassword" | "addSignIn">;
+
+/** Saves a sign-in. `older` is the secret that this browser had until now, and it ends with that (rule 20). */
+export const endingOlder =
+  (rows: Pick<AccountRows, "addSignIn" | "removeSignIn">, older: string | undefined): Rows["addSignIn"] =>
+  async (user, secret) => {
+    await rows.addSignIn(user, secret);
+    if (older !== undefined) {
+      await rows.removeSignIn(older);
+    }
+  };
 
 /** `undefined`: the provider said no. */
 export async function askProvider(
