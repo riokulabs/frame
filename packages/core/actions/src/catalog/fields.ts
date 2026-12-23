@@ -1,6 +1,6 @@
 // Checks the fields in the input and the output of a definition (RFC 14 rules 6 to 8 and 59 to 61).
-import type { CatalogField } from "@unpublished/contracts";
-import { checkValue, type ValueShape } from "@unpublished/schema";
+import { type CatalogField, isUsedByJavaScript } from "@unpublished/contracts";
+import { checkValue, fieldTypes, isFieldOfFramework, option, type ValueShape } from "@unpublished/schema";
 import { isPlain } from "../plain-object.ts";
 import { inside, isWord, type Place } from "./place.ts";
 import { entriesOf, type Form, type Forms, hasForm, type Report, readList, readObject } from "./read-object.ts";
@@ -12,27 +12,23 @@ export interface ReadField {
 type Side = "input" | "output";
 type Settings = ReadonlyMap<string, unknown>;
 
-const inJavaScript = [
-  ...["constructor", "hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable", "prototype", "toLocaleString"],
-  ...["toString", "valueOf"],
-];
-const ofFramework = [
-  ...["id", "version", "createdAt", "createdBy", "updatedAt", "updatedBy"],
-  ...["workspace", "workspaceId", "editVersion", "expectedEditVersion"],
-];
-export const isReserved = (name: string): boolean => inJavaScript.includes(name) || ofFramework.includes(name);
+export const isReserved = (name: string): boolean => isUsedByJavaScript(name) || isFieldOfFramework(name);
 /** The rules of S-020 for the names of fields. */
 export const isFieldName = (name: string): boolean => isWord(name) && !isReserved(name);
 export const chooseAnother = "choose another name";
 export const fieldNameForm =
   "at most 40 letters and digits that begin with a small letter, and no name that the framework or JavaScript uses";
 
-const isWhole = (least: number, most: number) => (value: unknown) =>
-  Number.isSafeInteger(value) && (value as number) >= least && (value as number) <= most;
-const safeInteger = {
-  expected: "a whole number in the safe range of JavaScript",
-  fits: (value: unknown) => Number.isSafeInteger(value),
+/** What a schema file allows for this setting (S-020). Only the words are those of a definition. */
+const asInSchema = (type: string, name: string): Form["fits"] => {
+  const { needed, optional } = fieldTypes.get(type) ?? { needed: {}, optional: {} };
+  const setting = needed[name] ?? optional[name];
+  if (setting === undefined) {
+    throw new TypeError(`A field of the type ${type} has no setting ${name}.`);
+  }
+  return setting.isAllowed;
 };
+const safeInteger = "a whole number in the safe range of JavaScript";
 const trueOrFalse: Form = { expected: "true or false", fits: (value) => typeof value === "boolean" };
 const collection: Form = {
   expected: "the name of a collection",
@@ -42,17 +38,20 @@ const collection: Form = {
 
 /** What limits the values, by type. */
 const limits = {
-  string: { max: { expected: "a whole number from 1 to 512", fits: isWhole(1, 512) } },
-  integer: { min: safeInteger, max: safeInteger },
+  string: { max: { expected: "a whole number from 1 to 512", fits: asInSchema("string", "max") } },
+  integer: {
+    min: { expected: safeInteger, fits: asInSchema("integer", "min") },
+    max: { expected: safeInteger, fits: asInSchema("integer", "max") },
+  },
   decimal: {
-    precision: { expected: "a whole number from 1 to 38", isNeeded: true, fits: isWhole(1, 38) },
-    scale: { expected: "a whole number from 0 to precision", isNeeded: true, fits: isWhole(0, 38) },
+    precision: { expected: "a whole number from 1 to 38", isNeeded: true, fits: asInSchema("decimal", "precision") },
+    scale: { expected: "a whole number from 0 to precision", isNeeded: true, fits: asInSchema("decimal", "scale") },
   },
   enum: {
     options: {
       expected: "a list of at least one text",
       isNeeded: true,
-      fits: (value) => Array.isArray(value) && value.length > 0,
+      fits: asInSchema("enum", "options"),
     },
   },
   ...{ text: {}, float: {}, bigint: {}, boolean: {}, date: {}, time: {}, datetime: {} },
@@ -106,7 +105,7 @@ function hasGoodName(report: Report, side: Side, place: Place, name: string): bo
   if (isFieldName(name) || name === "id" || (name === "version" && side === "output")) {
     return true;
   }
-  if (side === "input" && ofFramework.includes(name)) {
+  if (side === "input" && isFieldOfFramework(name)) {
     report.refuse(place, "belongs to the framework", chooseAnother, "action.reserved_name");
   } else if (isReserved(name)) {
     report.refuse(place, "is a reserved name", chooseAnother);
@@ -211,18 +210,11 @@ function readOptions(report: Report, place: Place, given: readonly unknown[]): s
   const fits = (value: unknown): value is string => {
     const isNew = !seen.has(value);
     seen.add(value);
-    return isNew && typeof value === "string" && isOption(value);
+    return isNew && typeof value === "string" && option.isAllowed(value);
   };
   const expected = "a text of 1 to 64 characters in the form NFC that stands nowhere else in this list";
   return readList(report, place, given, { expected, fits }).filter((option) => option !== undefined);
 }
-
-const isOption = (text: string) =>
-  text !== "" &&
-  [...text].length <= 64 &&
-  !text.includes("\0") &&
-  text.isWellFormed() &&
-  text.normalize("NFC") === text;
 
 function readDefault(
   report: Report,

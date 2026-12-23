@@ -1,5 +1,5 @@
 // What a plugin says in its manifest about the settings that it takes (RFC 10 rules 1 to 10).
-import { type LoadProblem, safeText } from "@unpublished/contracts";
+import { isUsedByJavaScript, type LoadProblem, safeText } from "@unpublished/contracts";
 import { checkValue, isReference, type ValueSetting } from "./check-value.ts";
 
 export type Setting = { description?: string } & (
@@ -23,7 +23,7 @@ const isObject = (value: unknown): value is Fields =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Rule 4. */
-const isSettingName = (name: string) => /^[a-z][a-zA-Z0-9]{0,39}$/.test(name) && !(name in Object.prototype);
+const isSettingName = (name: string) => /^[a-z][a-zA-Z0-9]{0,39}$/.test(name) && !isUsedByJavaScript(name);
 
 const settingName =
   "a name of a setting starts with a small letter, goes on with letters and digits, has at most 40 characters, and is " +

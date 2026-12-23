@@ -1,0 +1,213 @@
+# RFC 40: Giving out once
+
+Status: accepted
+
+Stories: S-015.1, S-015.2, S-015.3 and S-015.5. Holds (S-015.4) get a design of their own.
+
+Decisions used: DAT-01, DAT-06, DAT-07, DAT-15, TEN-02 (Agreed); BEH-06, DAT-19, DAT-29 (Recommended); UCS-02 (Needs a test: the counting has passed on both databases and on a cluster, the speed is still open)
+
+## Summary
+
+A schema file says what a record takes: a tent for a period, some chairs out of a pool, or a seat. At the end of each action, `data` works out what the changed records take now. It raises a number at the tent, reads what is given out, and saves the booking or refuses it with `allocation.taken`. No code of an app or a plugin has to ask, and none can forget to.
+
+## Example
+
+`schema/booking.json`, with a customer, a tent and a period, gets one entry:
+
+```json
+"takes": [{ "id": "tak_bk_tent", "thing": "tent", "during": "period", "after": 120 }]
+```
+
+Ana books the tent `Lodge` until Sunday 10:00. It is cleaned for 120 minutes after that. Tom asks for it from 11:00:
+
+```json
+{ "ok": false, "code": "allocation.taken", "message": "It is taken.", "fields": ["tent", "period"] }
+```
+
+He hears nothing of Ana or of 12:00. From 12:00 on, he gets it. If a thousand people ask at once, one gets it.
+
+Two other forms:
+
+```json
+"takes": [{ "id": "tak_ln_chair", "thing": "pool", "of": "size", "amount": "chairs", "during": "period" }]
+"takes": [{ "id": "tak_tk_seat", "thing": "event", "value": "seat" }]
+```
+
+The first takes `chairs` out of the `size` that the pool has. The second takes one seat of an event. Without `during`, a thing is taken until the record is deleted or canceled.
+
+## Rules
+
+### The description
+
+1. A collection may have `takes`, a list of 1 to 5 entries. An entry has `id`, which is `tak_` and otherwise as the IDs in S-020, and `thing`, and may have `during`, `after`, `of`, `amount` and `value`. Two entries of one owner with the same `id` give `schema.duplicate_id`.
+2. `thing` names a relation of the collection, without `many`, whose target is one `workspace` collection. `core.member` cannot be a thing yet.
+3. In a collection of a plugin, the target belongs to the same plugin. Otherwise a plugin could take the app's tents. The app may take a thing of a plugin.
+4. `during` names a `required` field of the type `period`. `after` is a whole number of minutes from 1 to 525,600, and needs `during`.
+5. `of` names a `required` field of the type `integer` in the collection of the thing. `amount` names a `required` field of the type `integer` in this collection, with a `min` of 1 or more, and needs `of`. With `of` and without `amount`, a record takes one.
+6. `value` names a field of the type `string` or `enum`. It cannot stand beside `of`.
+7. What breaks one of the rules 1 to 6, also a field that is not there, gives `schema.invalid_value` at its key.
+8. The model has `takes` only where a file has it. So no other hash changes.
+
+### What a record takes
+
+9. A record takes nothing if it is deleted, if one of its `state` fields is in a state of the category `canceled`, or if a field that the entry names is empty.
+10. Otherwise it takes the thing from the start of `during` to its end, and for the minutes of `after` beyond that. The start is included and the end is not. Without an end, or without `during`, it takes the thing without an end. Without `during` it has no start either.
+11. These are counted together, and nothing else is:
+
+    | Entry        | Counted together                                            | At most             |
+    | ------------ | ----------------------------------------------------------- | ------------------- |
+    | With `value` | The same thing, the same entry and the same value (rule 12) | 1                   |
+    | With `of`    | The same thing and the same field in `of`                   | The number in there |
+    | Neither      | The same thing                                              | 1                   |
+
+    So a `booking` and a `repair` that both take the tent keep each other away.
+
+12. Values of a `string` are the same if their folded forms are the same (rule 27). A `string` in `value` that begins or ends with white space, or whose folded form is empty, gives `input.invalid`. Those of an `enum` are compared as they are.
+13. `sys_taken` has one row for each record and entry that takes something. Only `data` writes it. Nothing of it is in the history: it can be worked out from the records.
+
+### Giving out
+
+14. At the end of the action, right after the restrictions were tested for the last time (RFC 24 rule 8), `data` does this for all records that the action changed, and only then writes the history. So what counts is how they stand at the end. An action can move two bookings into each other's place.
+15. A record is looked at if it is new, deleted or restored, if a field that an entry names has another value, or if it went into or out of a state of the category `canceled`. So another change of a booking never fails because of what it takes.
+16. A record **asks** for a thing if there is a moment at which it takes more than before the action of what is counted together (rule 11). Another seat of the same event was not taken before, so whoever changes `A12` to `A13` asks for it. So does a booking that takes one chair less and one table more of the same room.
+17. First, the old rows of all these records go. Then `data` raises `turn` by 1 in the row of `sys_record` of each thing that is asked for, one after another in the order of their IDs. The database lets only one action at a time do that for a thing, until it is saved or undone.
+18. Then, for each of these things, a new statement reads the rows that touch the periods asked for, and with `of` also the number at the thing. It needs no lock. What was read before rule 17 is never used.
+19. The action fails with `allocation.taken` if there is a moment at which a record takes more than before in the sense of rule 16, and at which all that is counted together, its own part included, is more than rule 11 allows. The parts of several records of one action add up. Otherwise the new rows are written.
+20. Moments count, not sums. With six chairs given out until Sunday 10:00 and four from then on, six of ten are given out at most. So four are left.
+21. A number in `of` that was made smaller takes nothing back. As long as too much is given out at a moment, nothing more is given out there.
+22. An action asks for at most 20 things, counted by records and entries. More gives `input.invalid`.
+23. All ways of saving lead through here: actions of the model, code, plugins, imports, jobs, deleting and restoring. Restoring a record whose thing is taken gives `allocation.taken`. `data.conflict` (RFC 25 rule 26) stays for unique fields.
+
+### What somebody hears
+
+24. `allocation.taken` names in `fields` those fields of the entry that the caller's own input had, and nothing else. It is the last error that can come from a change. So whoever may not book, or may not see the tent, has heard that before.
+25. If the 5 seconds of RFC 23 rule 10 end while the action waits for rule 17, the answer is `system.busy`, and not `action.too_slow`. After 3 tries it is `system.busy` too.
+26. Code cannot catch `allocation.taken`, because its own part is over by then. A dry run does all of this and is undone. Until then, others wait for it as for every action.
+
+### The folded form
+
+27. `fold` brings a text into the form NFC. Then it replaces each character by itself, with a fixed table made from Unicode 17. A character that has a small letter becomes that, and loses each sign from U+0300 to U+036F that is part of it. `ς` becomes `σ`. Such a sign that stands alone goes. Nothing else changes, so `ß`, `ø` and `ł` stay letters of their own.
+28. The table is a file in the package, with the number 1. A newer Node.js changes nothing in it.
+
+### Records that are there already
+
+29. A new entry is a change in the migration. So is one that goes. An entry whose `thing`, `during`, `of`, `amount` or `value` names another field than before gives `migration.unsupported_change`: it needs a new `id`. Another `after` counts for what is given out from then on.
+
+    If a `state` field of a collection with `takes` gets a state from the category `canceled` into another one, or the other way round, that is a change in the migration too, and each entry of this collection is treated like a new one by rules 30 and 31. Otherwise the bookings in this state would take something and have no row, or have a row and take nothing.
+30. For a new entry, `expand` counts before its first step. If the records take more than there is, it gives `migration.given_out_twice` with the number of records that are part of it, and changes nothing. It names none. Then it writes the rows, in steps of at most 1,000 records. White space around a value that is there already is passed over.
+
+    Each step is one transaction. It first locks its records, in the order of their IDs. Then it raises `turn` of each thing that they take, as in rule 17. Only then a new statement reads the records, and the rows are written, or removed where a record takes nothing. So nobody moves a booking in between, and an action that gives out the same thing at that moment is either saved already, or sees the row.
+31. As long as a process of the older release runs, its bookings make no rows, so the promise does not hold yet. A tent that such a process gives back can also count as taken for a while. `contract` runs only when there is none left (RFC 19 rule 43). It works out all rows of the entry anew, in the steps of rule 30, and counts after the last one. From then on, every action sees every row. If something was given out twice in between, it gives `migration.given_out_twice`, and the entry is not contracted. Whoever needs the promise from the first minute stops the older release before the new one starts.
+32. The rows of an entry that is gone are removed while contracting.
+
+## Tables and types
+
+`sys_record` (RFC 24) gets one column, and there is one new table. On PostgreSQL:
+
+```sql
+"turn" bigint NOT NULL DEFAULT 0 -- in "sys_record": rule 17
+
+CREATE TABLE "sys_taken" (
+  "workspace_id" uuid                      NOT NULL,
+  "record"       uuid                      NOT NULL,
+  "entry"        varchar(190) COLLATE "C"  NOT NULL, -- owner and ID
+  "thing"        uuid                      NOT NULL,
+  "counts_with"  varchar(190) COLLATE "C"  NOT NULL, -- 'thing', or owner and ID of the field in "of", or of the entry with "value"
+  "value"        varchar(512) COLLATE "C",           -- the folded form, or the option
+  "amount"       bigint                    NOT NULL,
+  "starts_at"    timestamptz(3),                     -- empty: it has no start
+  "ends_at"      timestamptz(3),                     -- with "after". Empty: it has no end
+  PRIMARY KEY ("workspace_id", "record", "entry")
+);
+CREATE INDEX ON "sys_taken" ("workspace_id", "thing", "counts_with", "ends_at" NULLS FIRST);
+```
+
+It has no foreign key, like the other tables of RFC 24. An end that `after` moves beyond the last moment that a `datetime` can have is empty.
+
+```ts
+// schema: Collection gets  takes?: readonly Take[];
+export interface Take {
+  readonly id: string;
+  readonly thing: Ref;
+  readonly during?: Ref;
+  readonly after?: number;
+  readonly of?: Ref; // a field of the thing
+  readonly amount?: Ref;
+  readonly value?: Ref;
+}
+
+// conditions
+export const foldNumber = 1;
+export function fold(text: string): string;
+
+// database: RecordWork gets, both provided by `data`, as `fill` is (RFC 19 rule 31)
+take(task: { readonly workspaceId: string; readonly collection: Ref; readonly entry: string; readonly ids: readonly string[] }): Promise<void>;
+givenOutTwice(task: { readonly workspaceId: string; readonly collection: Ref; readonly entry: string }): Promise<number>;
+```
+
+```
+packages/core/schema/src/check/        takes.ts
+packages/core/conditions/src/fold/     fold.ts  fold-1.generated.ts  make-fold-table.ts
+packages/core/data/src/give-out/       give-out.ts  taken-by.ts  most-at-once.ts
+```
+
+`taken-by` works out what a record takes, and `most-at-once` the highest number in a period. Neither asks the database.
+
+## Errors
+
+| Code                                          | When            | What the caller can do                             |
+| --------------------------------------------- | --------------- | -------------------------------------------------- |
+| `allocation.taken`                            | Rules 19, 23    | Ask for another thing, period, number or value     |
+| `system.busy`                                 | Rule 25         | Send the same request again                        |
+| `input.invalid`                               | Rules 5, 12, 22 | Correct the field, or ask for fewer things at once |
+| `schema.invalid_value`, `schema.duplicate_id` | Rules 1 to 7    | Correct the entry                                  |
+| `migration.unsupported_change`                | Rule 29         | Give the entry a new `id`                          |
+| `migration.given_out_twice`                   | Rules 30, 31    | Move or cancel bookings, then run it again         |
+
+## Security and tenancy
+
+- **Another workspace:** every key begins with the workspace, and a thing is a record of the same one. A thing that all workspaces share is refused, because "taken" would tell one of another.
+- **What "taken" tells:** that it is taken at some moment of the period asked for. Whoever may book can find out by asking often how many are left and until when, but not who has them (S-015).
+- **A repeat** with the same key gets the first answer (RFC 23). Without a key, the second request finds the tent taken by the first.
+- **Killed right after "yes":** booking and row are saved in one transaction, so both are there or neither.
+- **On a cluster,** all changes go to one server (DAT-15). While another server takes over, both may take changes for a moment. `turn` is written and not only locked, because a cluster notices two changes of one row and undoes one, but knows nothing of locks on another server.
+
+## What we did not choose, and why
+
+| Way                                                  | Cost                                                                                                                                                                                            |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A constraint against overlaps in the database        | Only PostgreSQL has one, and none counts chairs                                                                                                                                                 |
+| Locking the tent itself                              | Whoever edits the tent waits for each booking, and a lock does not reach another server of a cluster                                                                                            |
+| A table of its own for `turn`                        | The first booking of a tent finds no row to wait for. Each record has one in `sys_record` from the start                                                                                        |
+| Reading the bookings themselves, without `sys_taken` | One table less. But a booking and a repair stand in two tables, no index knows `after` or the folded seat, and holds need a place too                                                           |
+| Giving out at once, when the code saves              | Code could catch it and take another tent. But two bookings could not change places, things would stay locked for as long as the code runs, and two actions could lock them in different orders |
+| Looking first without rule 17, and refusing at once  | Fewer wait for a tent that is taken already. It costs one more statement for everybody else. It can be added if the timed trial asks for it                                                     |
+
+## How to test it
+
+| Rules     | Cases                                                                                                                                                                                                                                                                                                                                                                       |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 to 8    | Each wrong form, all in one run. A plugin that names a thing of the app. A model without `takes` keeps its hash                                                                                                                                                                                                                                                             |
+| 9 to 13   | Until Sunday 10:00: free from 10:00 and not from 09:59; with `after` 120 not from 11:59 and free from 12:00. Without an end. `A12`, `a12` and `Á12` are one seat; ` A12` is refused                                                                                                                                                                                         |
+| 14 to 16  | Two bookings change places. The subject of a booking in a pool that is too full can be changed. Two tents of which one is taken: neither. Canceled, deleted, moved in vain: the old period is kept. `A12` becomes `A13`, which somebody has: refused. One chair less and one table more, and the tables are all taken: refused                                              |
+| 17 to 21  | On both databases: 200 at once for one tent, and for a pool with one to three each. Six and four of ten: five are refused, four are given. A pool made smaller: a shorter period is allowed                                                                                                                                                                                 |
+| 22, 23    | 20 and 21. Restoring, a transition out of `canceled`, a plugin and an import, each with a tent that is taken                                                                                                                                                                                                                                                                |
+| 24 to 26  | A hidden tent and one of another workspace: `data.not_found`, taken or free. No right to book: `access.denied`, taken or free. Nothing in the answer about others. Waiting for a tent for 5 seconds                                                                                                                                                                         |
+| 27, 28    | Each character of the table once, by hand for `ß`, `ς`, `É` and a sign that stands alone                                                                                                                                                                                                                                                                                    |
+| 29 to 32  | Two bookings that overlap: nothing is changed, and the number is 2. A booking of the older release between expanding and contracting, and an action that books the same tent and is not saved yet when `contract` comes to it: the number is 2. A booking that moves to another tent at that moment. `no_show` goes from `canceled` to `done`, and back. An entry that goes |
+| Exit test | 1,000 at once, a killed server, both databases, a cluster of three, shared and isolated workspaces. No booking twice, no "yes" lost                                                                                                                                                                                                                                         |
+
+**Tried so far.** An earlier trial read with a lock: 1,000 clients at once, killed servers, PostgreSQL 16, MariaDB 11.8 and a cluster of three. Nothing was given out twice, and no booking was lost that somebody had heard "yes" to. Rule 18 reads without a lock. That was tried for this design with 200 clients on 30 connections, for 45 seconds on each database: 3,367 and 6,960 bookings, never too much, none missing, and none of 2,360 and 6,613 refusals was wrong. Without rule 17, the same trial gave out too much on both.
+
+**Not tried yet:** rule 18 on a cluster, and the time that S-015 allows (95 of 100 within 250 ms, with 1,000 people on 1,000 things). With changes on two servers of a cluster at once, 9 to 58 of 100 requests needed more than 3 tries and would have heard `system.busy`. That way is experimental (DAT-15).
+
+## Changes to other RFCs
+
+- **RFC 13:** `takes`, rules 1 to 8. **RFC 18 and 19:** the change of rule 29 and its steps.
+- **RFC 23:** `allocation.taken` in step 11, and rule 25 beside its rule 10.
+- **RFC 24:** `turn`, `sys_taken`, and rule 14 after its rule 8. **RFC 25:** rule 26, by rule 23 here.
+- **RFC 36:** any code with `allocation.` has the status 409.
+
+## Changes
+
+None yet.

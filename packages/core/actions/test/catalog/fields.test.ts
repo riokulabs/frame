@@ -197,7 +197,7 @@ for (const [what, changes, ...places] of wrong) {
 }
 
 test("RFC 14 rule 6: an input field cannot have a name of the framework", () => {
-  const names = ["version", "expectedEditVersion", "createdAt"];
+  const names = ["version", "expectedEditVersion", "createdAt", "restricted"];
   assert.deepEqual(
     problemsOf({ ...least, input: Object.fromEntries(names.map((name) => [name, 5])) }),
     names.map((name) => ({

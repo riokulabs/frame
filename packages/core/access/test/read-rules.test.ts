@@ -13,6 +13,9 @@ const allMessages = (...grants: unknown[]) =>
 
 const nameFix = "start with a small letter. Then come small letters, digits and hyphens, 40 characters at most.";
 const rightFix = 'write "<collection>.read" or the name of one action. There is no sign for "all".';
+const ofTicket =
+  'write one of these: "ticket.read", "ticket.create", "ticket.update", "ticket.delete", "ticket.restore", ' +
+  '"ticket.close", "ticket.reply". There is no sign for "all".';
 const keyFix = "give it a value or take it out. Two files that import each other can cause this.";
 const isSet = ({ record }: { record: { id: { isSet(): never } } }) => record.id.isSet();
 
@@ -57,11 +60,12 @@ test("RFC 22 rules 1 to 3, 8, 9 and 23: every mistake of all files in one run, e
   const grant = (at: string) => `access/a.ts: agent: grants[${at}`;
   const unknown = (right: string) => `No collection and no action gives the right "${right}".`;
   const field = 'correct the name. One that a plugin added has the key of the plugin in front, such as "csat.skip".';
-  const only = "export only what `defineRole`, `defineRestriction` or `defineAttribute` gives.";
+  const only =
+    "export only what `defineRole`, `defineRestriction` or `defineAttribute` gives. What several files share stands outside access/.";
   const expected = [
     problem(grant("0].right"), unknown("order.read"), rightFix),
-    problem(grant("1].right"), unknown("ticket.reopen"), rightFix),
-    problem(grant("2].right"), unknown("ticket.*"), rightFix),
+    problem(grant("1].right"), unknown("ticket.reopen"), ofTicket),
+    problem(grant("2].right"), unknown("ticket.*"), ofTicket),
     problem(grant("3].right"), unknown("*"), rightFix),
     problem(grant("4].fields[0]"), 'ticket has no field "titel".', field),
     problem(grant("4].fields[2]"), 'ticket has no field "note".', field),
@@ -198,4 +202,15 @@ test("RFC 22 rule 8: which fields a grant covers, before and after the owner and
 test("RFC 22 rule 8: a collection that has the name of a right is found by its whole name", () => {
   const model = { ...modelWith(), collections: [collection("a.read", ticketFields.slice(0, 1))] };
   assert.deepEqual(covered("a.read.read", undefined, model), ["app.fld_title"]);
+});
+
+test("RFC 22 rule 3: one role that two files export is not taken for two", () => {
+  const agent = defineRole("agent", none);
+  assert.deepEqual(problemsOf(check({ "index.ts agent": agent, "roles.ts agent": agent })), [
+    problem(
+      ["access/index.ts: agent: name", "access/roles.ts: agent: name"],
+      'The role "agent" is exported 2 times.',
+      "export it once. A file in access/ needs no other one to pass it on.",
+    ),
+  ]);
 });

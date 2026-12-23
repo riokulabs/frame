@@ -146,10 +146,11 @@ export interface HookRounds {
 
 `RoundingName` is the names in `rounds` of this definition, so that the compiler refuses another one. Without `rounds`, there is none.
 
-The function that `data` and `ctx` share is not passed on by `sdk`:
+The functions that `data` and `ctx` share are not passed on by `sdk`:
 
 ```ts
-export function divideExactly(value: Decimal, by: Decimal, rounding: Rounding): Decimal;
+export function divideExactly<T extends Decimal | Money>(value: T, by: DecimalInput, rounding: Rounding): T;
+export function roundExactly<T extends Decimal | Money>(value: T, rounding: Rounding): T;
 ```
 
 ## Errors
@@ -205,4 +206,5 @@ Tried on Node.js 26.15.1: adding, multiplying, rounding and dividing as above ga
 ## Changes
 
 - 2026-12-23, the functions are called `Decimal.from` and `Money.from`. `contracts` has `decimal` and `money` already, for the fields of an action. Rules 6 and 8 say what a text with many zeros and a text in place of a list give.
+- 2026-12-23: `divideExactly` takes a `Money` too, and `roundExactly` stands beside it, as they were built.
 - 2026-12-23, rule 6: the length of a sum is known only after it.
