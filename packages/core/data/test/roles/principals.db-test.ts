@@ -5,8 +5,10 @@ import { type AddressInfo, connect, createServer, type Socket } from "node:net";
 import { type TestContext, test } from "node:test";
 import { inspect } from "node:util";
 import type { Asker } from "@unpublished/access";
-import { type At, makeRoleStore } from "@unpublished/data";
 import { type Database, openDatabase, type Session, stored, tryAgain } from "@unpublished/database";
+import { roleStore } from "../../src/roles/roles.ts";
+import { makeRecordStore, sessionOf } from "../../src/run/run.ts";
+import type { At, Attempt } from "../../src/save/save.ts";
 import { accessFor, acme, birch, idOf, model, reads } from "../find/support/desk.ts";
 import { databaseFor, engine } from "../support/database.ts";
 
@@ -15,15 +17,8 @@ const moment = stored("datetime", "2026-12-23T10:00:00Z");
 const asks = (member: string): Asker => ({ kind: "member", member });
 const has = (member: string, ...roles: string[]) => [{ kind: "member", member, roles }];
 
-const sessions = new Map<At, Session>();
-const store = makeRoleStore((at) => sessions.get(at) ?? assert.fail("Nobody gave this place."));
-/** The place of a session, which has nothing but the workspace. */
-function placeOf(session: Session): At {
-  const at = { workspaceId: session.workspaceId };
-  sessions.set(at, session);
-  return at;
-}
-const rolesIn = (session: Session, member: string) => store.principalsOf(placeOf(session), asks(member));
+const rolesIn = (at: At, member: string) => roleStore.principalsOf(at, asks(member));
+const never = new AbortController().signal;
 
 async function addMember(
   session: Session,
@@ -60,13 +55,20 @@ const take = ({ build, run, workspaceId }: Session, member: string, role: string
 
 /** Asks each time anew, as one request after the other does. */
 async function open(t: TestContext) {
-  const { database, options } = await databaseFor(t, model);
+  const { database, options, tables } = await databaseFor(t, model);
+  const placesOf = (of: Database) => makeRecordStore(of, { model, tables, access: accessFor({}) });
+  const places = placesOf(database);
+  /** A second one, because a call inside the function of another one needs its own. */
+  const another = async () => {
+    const other = await openDatabase(options);
+    t.after(() => other.close(AbortSignal.timeout(2000)));
+    return other;
+  };
   return {
-    ...{ database, options },
-    roles: (member: string, workspace = acme) => database.read(workspace, (session) => rolesIn(session, member)),
-    asked: (asker: Asker) => database.read(acme, (session) => store.principalsOf(placeOf(session), asker)),
-    member: (of: string, workspace = acme) =>
-      database.read(workspace, (session) => store.memberOf(placeOf(session), of)),
+    ...{ database, options, places, placesOf, another },
+    roles: (member: string, workspace = acme) => places.at(workspace, (at) => rolesIn(at, member)),
+    asked: (asker: Asker) => places.at(acme, (at) => roleStore.principalsOf(at, asker)),
+    member: (of: string, workspace = acme) => places.at(workspace, (at) => roleStore.memberOf(at, of)),
   };
 }
 
@@ -98,30 +100,35 @@ test(`${engine}: (S) RFC 38 rules 5 and 8: a role counts only in the workspace w
 });
 
 test(`${engine}: (S) RFC 38 rule 5: a role that was taken away is gone for the next request and the next try`, async (t) => {
-  const { database, roles } = await open(t);
+  const { database, roles, places, another } = await open(t);
   await database.transaction(acme, (session) => addMember(session, ana, {}, "agent", "lead"));
   assert.deepEqual(await roles(ana), has(ana, "agent", "lead"));
   await database.transaction(acme, (session) => take(session, ana, "lead"));
   assert.deepEqual(await roles(ana), has(ana, "agent"));
 
+  const other = await another();
   const seen: unknown[] = [];
-  await database.transaction(acme, async (session) => {
-    seen.push(await rolesIn(session, ana));
+  const work = async ({ at }: Attempt) => {
+    seen.push(await rolesIn(at, ana));
     if (seen.length === 1) {
-      await database.transaction(acme, (other) => take(other, ana, "agent"));
+      await other.transaction(acme, (session) => take(session, ana, "agent"));
       throw tryAgain();
     }
-  });
+  };
+  await places.attempt(acme, work, never);
   assert.deepEqual(seen, [has(ana, "agent"), has(ana)]);
 });
 
 test(`${engine}: RFC 38 rule 5: it reads in the transaction that it gets`, async (t) => {
-  const { database, roles } = await open(t);
+  const { database, roles, places, placesOf, another } = await open(t);
   await database.transaction(acme, (session) => addMember(session, ana));
-  await database.transaction(acme, async (session) => {
-    await give(session, ana, "agent");
-    assert.deepEqual([await rolesIn(session, ana), await roles(ana)], [has(ana, "agent"), has(ana)]);
-  });
+  const outside = placesOf(await another());
+  const work = async ({ at }: Attempt) => {
+    await give(sessionOf(at), ana, "agent");
+    const seen = [await rolesIn(at, ana), await outside.at(acme, (place) => rolesIn(place, ana))];
+    assert.deepEqual(seen, [has(ana, "agent"), has(ana)]);
+  };
+  await places.attempt(acme, work, never);
   assert.deepEqual(await roles(ana), has(ana, "agent"));
 });
 
@@ -136,12 +143,12 @@ test(`${engine}: (S) RFC 38 rules 6 and 8: only the state "active" gives somethi
 });
 
 test(`${engine}: RFC 38 rule 3: names of roles are compared exactly, and one that is gone gives no right`, async (t) => {
-  const { database, roles } = await open(t);
+  const { database, roles, places } = await open(t);
   await database.transaction(acme, (session) => addMember(session, ana, {}, "agent", "Agent"));
   assert.deepEqual(await roles(ana), has(ana, "Agent", "agent"));
   await database.transaction(acme, (session) => take(session, ana, "Agent"));
 
-  const found = await database.read(acme, (session) => rolesIn(session, ana));
+  const found = await places.at(acme, (at) => rolesIn(at, ana));
   const isDenied = (app: Parameters<typeof accessFor>[0]) => accessFor(app).ruleOf(found, "ticket.read").never;
   assert.deepEqual([isDenied({ lead: [reads(["title"])] }), isDenied({ agent: [reads(["title"])] })], [true, false]);
 });
@@ -160,25 +167,26 @@ test(`${engine}: RFC 38 rule 7: a system role is alone, and tokens, agents and s
 });
 
 test(`${engine}: (S) S-052.2: a server that is gone is an error, and never an empty answer`, async (t) => {
-  const { database, options } = await open(t);
+  const { database, options, placesOf } = await open(t);
   await database.transaction(acme, (session) => addMember(session, ana, { user }, "agent"));
-  const questions: readonly [ask: (session: Session) => Promise<unknown>, answer: unknown][] = [
-    [(session) => rolesIn(session, ana), has(ana, "agent")],
-    [(session) => store.memberOf(placeOf(session), user), ana],
+  const questions: readonly [ask: (at: At) => Promise<unknown>, answer: unknown][] = [
+    [(at) => rolesIn(at, ana), has(ana, "agent")],
+    [(at) => roleStore.memberOf(at, user), ana],
   ];
   for (const [ask, answer] of questions) {
     const line = await breakable(t, options);
-    assert.deepEqual(await line.database.read(acme, ask), answer);
+    const far = placesOf(line.database);
+    assert.deepEqual(await far.at(acme, ask), answer);
     await assert.rejects(
-      line.database.read(acme, async (session) => {
+      far.at(acme, async (at) => {
         line.cut();
         // The question itself fails, and not only the whole read around it.
-        await assert.rejects(ask(session), isSilent);
+        await assert.rejects(ask(at), isSilent);
       }),
       isSilent,
     );
     // Now nobody can connect at all.
-    await assert.rejects(line.database.read(acme, ask), isSilent);
+    await assert.rejects(far.at(acme, ask), isSilent);
   }
 });
 

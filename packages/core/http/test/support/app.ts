@@ -1,6 +1,7 @@
 // A server with one edge, for people and workspaces that a test knows.
 import assert from "node:assert/strict";
 import type { TestContext } from "node:test";
+import { fixOf } from "@unpublished/contracts";
 import { type Edge, type HttpReport, openServer, type ServerOptions } from "../../src/server/server.ts";
 import { freePort, send } from "./connection.ts";
 
@@ -60,7 +61,7 @@ export async function open(t: TestContext, options: Partial<ServerOptions<string
   });
   assert.ok(opened.ok, opened.ok ? "" : opened.problem.message);
   const { server } = opened;
-  t.after(() => server.stop());
+  t.after(() => server.stop("now"));
   /** A request as it stands here. If `headers` promises a body and there is none, nothing says so and nothing sends it. */
   const ask = async (
     line: string,
@@ -97,9 +98,10 @@ function heardIn(text: string): Heard {
   };
 }
 
-/** A failure with its number taken out, which is new for each request. */
+/** A failure with its number taken out, which is new for each request, and its `fix`, which is that of its code. */
 export function failure({ status, headers, body }: Heard) {
-  const { request, ...others } = JSON.parse(body);
+  const { request, fix, ...others } = JSON.parse(body);
+  assert.equal(fix, fixOf(others.code));
   assert.match(request, /^[0-9a-f]{32}$/);
   return { status, headers, body: others };
 }
