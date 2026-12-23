@@ -26,6 +26,7 @@ function appWith(t: TestContext, plugins: Readonly<Record<string, string | undef
 
 const run = (app: string) =>
   spawnSync(process.execPath, ["--input-type=module", "--eval", script, app], {
+    env: { ...process.env, APP__CORE__ENVIRONMENT: "development" },
     ...{ cwd: import.meta.dirname, encoding: "utf8", timeout: 10_000 }, // From here, the name of the package is found.
   });
 

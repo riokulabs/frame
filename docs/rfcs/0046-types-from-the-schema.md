@@ -73,7 +73,7 @@ await ctx.data("ticket").update(id, { subjekt: "Printer on fire" }, { version })
 18. With `select`, `get` gives only what was named, with `id` and `version`. Any name in `record` can stand there. Another one does not compile.
 19. In `create`, a field is needed if it is `required` and has no default. Every other one can be left out, and be `null` if it is not `required`. `id` can be given too (RFC 24 rule 26). In `update`, each can be left out. A `state`, a `number` and the rest of what every record has are in neither.
 20. `numbers` has the fields of the types `integer`, `bigint` and `decimal` (RFC 24 rule 24). If there are none, it is `never`, and then `add` takes no value at all. Its type has to say so: made from `never` alone, it would be an object that allows every name.
-21. For an append-only collection, `update` and `numbers` are `never`. For `core.member`, `create` is `never` as well, and `record` is `RecordValues`, because its fields are not in the model.
+21. For an append-only collection, `update` and `numbers` are `never`. For `core.member`, `create` is `never` as well, and `record` has its `name` (RFC 50).
 
 ## Types
 
@@ -168,4 +168,4 @@ Not tried: a collection from a real plugin, reading 500 schema files, and an edi
 
 ## Changes
 
-None yet.
+- 2026-12-23, by RFC 50, rule 21: `core.member` has a field.

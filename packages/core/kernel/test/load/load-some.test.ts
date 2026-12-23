@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { AppConfig, LoadedApp, LockProblem } from "@unpublished/contracts";
 import { loadApp, lockApp, serviceOf, startApp } from "@unpublished/kernel";
+import { development } from "../support/environments.ts";
 import { newFolder, writeFiles } from "../support/plugin-folders.ts";
 
 declare module "@unpublished/contracts" {
@@ -97,11 +98,9 @@ test("S-010.4 with an empty `only`, every problem of the whole app is found and 
 test("S-010.4 only the named plugins run and start, in an app that is resolved as a whole", async () => {
   const app = helpdeskWith();
   await lockApp(app);
-  const { contextOf, core, holdsSecret, plugins, settingsMark, ...rest } = await loaded(
-    app,
-    {},
-    { only: ["mail-b", "clock"] },
-  );
+  const { contextOf, core, holdsSecret, plugins, settingsMark, ...rest } = await loaded(app, development, {
+    only: ["mail-b", "clock"],
+  });
   assert.deepEqual(rest, {
     config,
     resolution: {
@@ -143,7 +142,7 @@ test("S-010.4 only the named plugins run and start, in an app that is resolved a
     fix: "finish such calls before the app is stopped.",
   });
   // The settings of all count, so the mark is that of the whole app.
-  assert.equal(settingsMark, (await loaded(app, {})).settingsMark);
+  assert.equal(settingsMark, (await loaded(app, development)).settingsMark);
 });
 
 test("S-010.4 a service is called from outside like from a plugin, and one that was not loaded refuses", async () => {
@@ -186,7 +185,7 @@ test("S-010.4 `config` stands in place of the file, and then no lock file is rea
         plugins,
         settingsMark: _,
         ...rest
-      } = await loaded(app, {}, options);
+      } = await loaded(app, development, options);
       assert.deepEqual(rest, {
         config: other,
         folder: app,
@@ -247,5 +246,5 @@ test("S-010.4 an app that is loaded as a whole has neither `only` nor `lock`", a
   const app = helpdeskWith();
   await lockApp(app);
   const fields = ["config", "resolution", "plugins", "contextOf", "core", "settingsMark", "folder", "holdsSecret"];
-  assert.deepEqual(Object.keys(await loaded(app, {})).sort(), fields.sort());
+  assert.deepEqual(Object.keys(await loaded(app, development)).sort(), fields.sort());
 });

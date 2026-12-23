@@ -21,6 +21,7 @@ export type {
   EdgeAnswer,
   EdgeContext,
   EdgeRequest,
+  Entry,
   Failure,
   FoundRecord,
   Got,
@@ -33,6 +34,7 @@ export type {
   Refusal,
   Registry,
   Seen,
+  Unavailable,
 } from "@unpublished/contracts";
 // Actions, hooks, fields, exact amounts, who may do what, and plugins.
 // An author adds to `Capabilities` with `declare module`.

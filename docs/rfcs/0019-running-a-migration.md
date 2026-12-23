@@ -60,7 +60,7 @@ On PostgreSQL, this is what runs:
    | Disable a plugin    | Foreign keys of its collections go                                                                                                     |                                                               |
    | Enable it again     | Nothing for the keys                                                                                                                   | Count broken links, then foreign keys. Also what rule 60 says |
 
-3. A default is set in a step of its own, after the column was added. In one step, both databases would write it into every record that exists.
+3. A default is set in a step of its own, after the column was added. In one step, both databases would write it into every record that exists. For a field whose column has none (RFC 17 rule 9), such as a `string`, there is no step. A record that an older release makes is then empty there, and rule 2 fills it while contracting if there is a fill value.
 4. A stricter rule reaches the database only while contracting. On PostgreSQL even a check that is `NOT VALID` refuses each change of an old record, and so would break the old release.
 5. A foreign key that the new release does not know goes while expanding. Otherwise a hidden or removed record would keep the new release from deleting what it points to.
 6. The old column of a removed required field would refuse every record of the new release, which does not know it. So it may be empty from then on, unless it has a default.
@@ -326,6 +326,7 @@ On PostgreSQL 16 and MariaDB 11.8, rule 18: a run that slept for 21 to 45 second
 - 2026-12-23, rules 15, 16, 18, 23 and 29: when the journal is made, how the lease is given back and opened again, and that a run which slept cannot do a step of another. Two first runs at once failed on PostgreSQL in a trial.
 - 2026-12-23, rules 9, 64 and 65: a unique field is a constraint on PostgreSQL, and `DROP INDEX` refuses to drop its index.
 - 2026-12-23, by RFC 26: `resetDatabase`. Rule 65 speaks of the end of `contract`.
+- 2026-12-23, rule 3: no step for the default of a `string` (RFC 17 rule 9).
 - 2026-12-23, rule 18 was tried on both servers.
 - 2026-12-23, by RFC 40: entries of `takes`, in rule 2.
 - 2026-12-23, by RFC 28, `fold` in `RecordWork`.

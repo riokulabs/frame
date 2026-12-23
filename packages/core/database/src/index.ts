@@ -35,7 +35,7 @@ export {
   readHistory,
   storedNames,
 } from "./plan/plan.ts";
-export { expand, type RunOptions, type RunResult } from "./run/run.ts";
+export { announce, expand, fits, type RunOptions, type RunResult, withdraw } from "./run/run.ts";
 export {
   type Column,
   createStatements,
@@ -58,4 +58,4 @@ export {
   stored,
   tryAgain,
 } from "./transaction/transaction.ts";
-export { type Directory, type DirectoryRow, openDirectory } from "./workspaces/workspaces.ts";
+export { type Directory, type DirectoryRow, openDirectory, writeMember } from "./workspaces/workspaces.ts";
