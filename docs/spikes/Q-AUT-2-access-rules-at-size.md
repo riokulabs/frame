@@ -1,6 +1,6 @@
 # Spike: do the limits for access rules hold at size?
 
-Decision: AUT-12     Result: not run yet     Date: 2026-12-22
+Decision: AUT-12 Result: not run yet Date: 2026-12-22
 
 ## Question and pass mark
 
