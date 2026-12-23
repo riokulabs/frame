@@ -18,6 +18,7 @@ export interface ListenOptions {
   readonly host: string;
   readonly port: number;
   readonly inDevelopment: boolean;
+  /** Also for a request that waits before it sends its body (`Expect: 100-continue`). Nobody has told it to go on then. */
   readonly answer: RequestListener;
   /** What happens later, such as a connection that the system cannot accept. Without this, it would end the app. */
   readonly onError: (error: Error) => void;
@@ -85,7 +86,7 @@ export async function listen({
 }: ListenOptions): Promise<Listening> {
   const servers: Server[] = [];
   for (const address of inDevelopment ? inDevelopmentBoth : [host]) {
-    const server = createServer({ ...defaults, ...limits }, answer);
+    const server = createServer({ ...defaults, ...limits }, answer).on("checkContinue", answer);
     const code = await begin(server, address, port);
     if (code === undefined) {
       servers.push(server.on("error", onError));

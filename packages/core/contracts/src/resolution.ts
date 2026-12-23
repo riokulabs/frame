@@ -10,6 +10,7 @@ export type ResolveCode =
   | "plugin.invalid_choice"
   | "plugin.missing_capability"
   | "plugin.several_providers"
+  | "plugin.not_chosen"
   | "plugin.incompatible_capability"
   | "plugin.circular_need";
 export interface ResolveProblem {

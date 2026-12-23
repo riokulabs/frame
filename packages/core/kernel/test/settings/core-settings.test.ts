@@ -70,7 +70,7 @@ test("RFC 20 rule 28: each setting has its value or its default, and the secrets
   assert.equal(core.get<Secret>("databaseCa").reveal(), "certificate");
   const empty = (await loaded(appWith({}))).core;
   assert.deepEqual(JSON.parse(JSON.stringify(empty)), {
-    ...{ databaseTls: true, databaseConnections: 10, bodyLimit: 1_048_576, workspaceHeader: false },
+    ...{ databaseTls: true, databaseConnections: 10, bodyLimit: 1_048_576, workspaceHeader: false, signUp: false },
   });
   assert.throws(() => empty.get("databaseColour"), { code: "plugin.undeclared_setting", message: /^core reads / });
 });
