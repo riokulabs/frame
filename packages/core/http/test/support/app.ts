@@ -1,6 +1,7 @@
 // A server with one edge, for people and workspaces that a test knows.
 import assert from "node:assert/strict";
 import type { TestContext } from "node:test";
+import { fixOf } from "@unpublished/contracts";
 import { type Edge, type HttpReport, openServer, type ServerOptions } from "../../src/server/server.ts";
 import { freePort, send } from "./connection.ts";
 
@@ -92,9 +93,10 @@ function heardIn(text: string): Heard {
   };
 }
 
-/** A failure with its number taken out, which is new for each request. */
+/** A failure with its number taken out, which is new for each request, and its `fix`, which is that of its code. */
 export function failure({ status, headers, body }: Heard) {
-  const { request, ...others } = JSON.parse(body);
+  const { request, fix, ...others } = JSON.parse(body);
+  assert.equal(fix, fixOf(others.code));
   assert.match(request, /^[0-9a-f]{32}$/);
   return { status, headers, body: others };
 }
