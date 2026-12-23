@@ -6,7 +6,7 @@ Decision: UCS-02 Result: not run yet Date: 2026-12-22
 
 > Does the guard row hold at scale and on the minimum versions?
 
-> On PostgreSQL 16, MariaDB 11.8 and Galera on 11.8 with one and two writers: 1,000 clients request one item and 1,000 items get mixed requests, while a node is killed. Pass: 0 overlaps, 0 confirmed but missing rows, p95 under 250 ms for the mixed load.
+> On PostgreSQL 16, MariaDB 11.8 and Galera on 11.8 with one and two writers: 1,000 clients request one item and 1,000 items get mixed requests, while a node is killed. Pass: 0 overlaps, 0 confirmed but missing rows, p95 under 250 ms for the mixed load. Then three more cases on each setup, also while a node is killed: 1,000 clients request one each from a pool with 100 left, 1,000 clients request the same seat, and 1,000 clients request one to three of ten chairs for overlapping periods of 1 to 5 hours within two days, with nothing given back. Pass: never more than 100 given out and the seat given out once, 0 confirmed but missing rows; each client that asks until it has an answer gets one, and then exactly 100 are given out. At no moment more than ten chairs are given out, and each refused request would still not fit at the end. No time limit for these three.
 
 How the mark is read, fixed before the first run:
 
@@ -22,3 +22,16 @@ How the mark is read, fixed before the first run:
 - **The 30 seconds are a limit too:** requests that are still waiting after them slow down the judged ones that follow.
 - **Always reported beside it,** also when the mark is met: p95 over all 90 seconds, and the longest time without any answer. Overlaps and missing rows count over the whole run, the 30 seconds included.
 - **The test itself:** on each setup once without the guard row, which must show overlaps. For missing rows: in each result one confirmed row is taken out, and the count must rise by one. On the two single servers also one run with a server that confirms before it saves, which must show missing rows: MariaDB with `innodb_flush_log_at_trx_commit=0` (with 2, a stop of the process loses nothing), PostgreSQL with `synchronous_commit=off` and `wal_writer_delay` at 2 seconds. If none is missing, that run is repeated, up to five times. If it still shows none, the test cannot see missing rows on that server, and that part is "not tested".
+
+How the three further cases are read, also fixed before the first run:
+
+- **How it is given out:** as for one item. The action raises the one guard row of the pool, the hall or the chairs, reads what is given out now, and writes only if it still fits. For the seat, it reads the rows of that seat. The 40 connections and the repeat key are those of above.
+- **All at once:** the 1,000 clients of a round ask at the same moment, each once. Each round has a new pool, a new hall or new chairs.
+- **Pool:** 5 rounds. **Chairs:** 5 rounds, each request for 1, 2 or 3 chairs and 1 to 5 whole hours that lie within 48. **Seat:** 10 rounds, because only one booking counts in each.
+- **Killed:** in rounds 2 to 4 of the pool and the chairs, as soon as 30 clients were told that they have something. So the kill falls into the time in which things are given out. In every round of the seat, 0 to 50 ms after the first request, at random: the seat is gone after the first answer. The report says for each round how many were told before the server was asked to stop. The next round starts when all servers are back.
+- **An answer:** "given" or "refused", saved in the database with the repeat key. A client asks for up to 120 seconds. One without an answer by then is a miss.
+- **More than there is:** counted from the stored rows, on Galera from those of each node. For the chairs it is the highest number at any one moment. A period that ends when another begins does not overlap it. A thing that is there although nobody was told counts as given out.
+- **Exactly 100:** in each round of the pool, and exactly 1 for the seat.
+- **Refused although it fits:** each refused request is tried again in memory, with the rows that are there at the end. Nothing is given back, so one that fits then would have fitted before.
+- **One round that misses is a miss** for its case and setup. The longest wait of each round is reported, without a limit.
+- **The test itself:** each case once on each setup without the guard row, which must give out too much. In each result one confirmed row is taken out, and the count of missing rows must rise by one. The refused requests are also tried with no rows at all, and then all of them must count as wrongly refused.
