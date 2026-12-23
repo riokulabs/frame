@@ -29,8 +29,12 @@ Acceptance criteria:
 - Given she filters or sorts by open fields, when she asks, then it works as for a member
 - Given she tries to create, change, delete or restore a record, runs an action of the app or a plugin, or asks for the history or for
   deleted records, when the request arrives, then it fails with `auth.required`, and nothing has run
-- Given Ana is signed in and no member, or was suspended or removed, when she asks, then she gets what Vera gets
+- Given Ana is signed in and no member, or was suspended or removed, when she asks for something open, then she gets what Vera gets
+- Given the same Ana, when she asks for anything else, such as a closed collection, one that does not exist or an action, then it fails with
+  `workspace.not_found`, as without this spec (S-024). It is not `auth.required`: she is signed in, and doing so again would not help
 - Given a member may see less of the tents than Vera, when they ask, then they see at least what Vera sees
+- Given a token, or an agent of a member, when it asks for a tent, then only its own rights count, as before. A program that wants what is
+  open to everybody asks without a token
 - Given a member could ask a question before `tent` was opened, when they ask it afterwards, then it still works, with at least the
   same records and fields
 
@@ -60,7 +64,7 @@ Acceptance criteria:
 - Given I open a collection, when I do not say which records, name no field, or say "all fields", then the app does not start, and the
   error names the collection. "Every record" can be said, in words of its own
 - Given a collection or a field that the app did not name for visitors, also a new one, when they ask, then it is closed. A plugin can
-  open nothing, also not what is its own
+  open nothing, also not what is its own. The app can open a collection that a plugin brought, by naming it
 - Given I open a collection of the framework, such as the members, or a field that holds a secret, when the app starts, then it fails and
   names it
 - Given I open a field that is personal, or does not say whether it is, when the app starts or is checked, then a warning names it
