@@ -263,3 +263,4 @@ A test with 50 plugins has to show how long an app takes to load (Q-FND-6). It i
 - 2026-12-23, rule 37: a missing or unusable service gives `plugin.manifest_mismatch`, as every other difference between the code and its manifest does.
 - 2026-12-23, the fixes of `plugin.load_failed` and `plugin.manifest_mismatch` speak to the author too: most plugins are first written by whoever writes the app.
 - 2026-12-23, by RFC 13 and 22: rule 5 gets `mayUse` and `mayHold`.
+- 2026-12-23, by RFC 33: the manifest may have `samples`, a path as in rule 22, and `databases`, a list of `postgres` and `mariadb` with at least one.
