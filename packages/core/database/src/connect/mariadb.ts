@@ -21,6 +21,8 @@ export function settingsOf(options: DatabaseOptions, socket: Socket) {
     dateStrings: true,
     // A column that comes twice is refused in session.ts, as on PostgreSQL.
     checkDuplicate: false,
+    // values.ts reads JSON. The driver parses only what it knows to be JSON, so a text could be either.
+    jsonStrings: true,
     // connect.ts has the only time limit.
     connectTimeout: 0,
     // Without `setNoDelay`, which the driver calls only for a socket of its own, a call waits 40 milliseconds for TCP.

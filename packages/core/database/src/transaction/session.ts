@@ -1,16 +1,21 @@
-// What the function of a call gets: a builder of statements, and the two ways to run one (RFC 16, rules 13, 30 to 32
-// and 37).
+// What the function of a call gets: a builder of statements, and the two ways to run one (RFC 16, rules 13, 30 to 32,
+// 37, 38 and 40).
 import {
   type Compilable,
   Kysely,
   MysqlAdapter,
   MysqlIntrospector,
   MysqlQueryCompiler,
+  type OperationNode,
+  OperationNodeTransformer,
   PostgresAdapter,
   PostgresIntrospector,
   PostgresQueryCompiler,
+  type QueryId,
+  ValueNode,
 } from "kysely";
 import type { Answer, Engine, Forms, Line } from "../connect/connect.ts";
+import { asParameter, fromDriver, sqlOf } from "./values.ts";
 
 /** The form of each column that a statement gives. */
 export type Shape = Readonly<Record<string, keyof Forms>>;
@@ -26,9 +31,13 @@ export interface Session {
 
 /** `query` has to be that of a transaction. */
 export function makeSession(engine: Engine, workspaceId: string, query: Line["query"]): Session {
+  const values = new ValuesFor(engine);
+  const compiler = new dialects[engine].Compiler();
   const send = async (statement: Compilable<unknown>): Promise<Answer> => {
-    const { sql, parameters } = statement.compile();
-    return query(sql, parameters);
+    const { query: tree, queryId } = statement.compile();
+    // Made once more, because only now it is known how this server wants what `stored` gave.
+    const { sql, parameters } = compiler.compileQuery(values.transformNode(tree, queryId), queryId);
+    return query(sql, parameters.map(asParameter));
   };
   return {
     workspaceId,
@@ -60,8 +69,26 @@ function rowsOf<S extends Shape>({ rows, columns }: Answer, shape: S): readonly 
   if (missing !== undefined) {
     refuse(`The form ${JSON.stringify(missing)} has no column`);
   }
-  // Each value is still what the driver gave: nothing turns it into the form of rule 38 yet.
-  return rows as readonly Row<S>[];
+  const forms = Object.entries(shape);
+  const rowOf = (row: Answer["rows"][number]) =>
+    Object.fromEntries(forms.map(([column, form]) => [column, fromDriver(form, row[column])]));
+  return rows.map((row) => rowOf(row) as Row<S>);
+}
+
+/** Puts the SQL for one server in the place of each value that `stored` made. */
+class ValuesFor extends OperationNodeTransformer {
+  readonly #engine: Engine;
+
+  constructor(engine: Engine) {
+    super();
+    this.#engine = engine;
+  }
+
+  protected override transformNodeImpl<T extends OperationNode>(node: T, queryId?: QueryId): T {
+    return ValueNode.is(node)
+      ? (sqlOf(this.#engine, node) as OperationNode as T)
+      : super.transformNodeImpl(node, queryId);
+  }
 }
 
 const dialects = {
