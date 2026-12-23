@@ -133,15 +133,15 @@ If Ana had reopened the ticket, the job would have ended without sending anythin
 
 ## 6. The customer answers
 
-The customer opens the link and chooses 4. `csat.survey.submit` runs as `csat.system`, saves the answer and sets `csat_score` on the ticket.
+The customer opens the link and chooses 4. `csat.survey.submit` runs as `csat.system`, and saves the answer in the survey. The ticket does not change.
 
-|               | Before | After |
+| csat.survey   | Before | After |
 | ------------- | ------ | ----- |
-| csat\_score   | empty  | 4     |
-| version       | 8      | 9     |
-| edit\_version | 8      | 8     |
+| score         | empty  | 4     |
+| version       | 1      | 2     |
+| edit\_version | 1      | 2     |
 
-The ticket is locked, but a managed field may still be written. `edit_version` does not move, so nobody's open form is refused.
+The ticket is locked, and that does not matter: the survey is a record of its own. Nobody's open form is refused, because `version` and `edit_version` of the ticket stay 8.
 
 ## When something goes wrong
 

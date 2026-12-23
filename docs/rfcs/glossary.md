@@ -4,32 +4,31 @@ One meaning per word. Where other pages use a different word for the same thing,
 
 ## Structure
 
-| Word       | Meaning                                                            | In the example    |
-| ---------- | ------------------------------------------------------------------ | ----------------- |
-| Framework  | The packages that every app is built on                            |                   |
-| App        | One project built with the framework, with its own schema and code | Helpdesk          |
-| Core       | The part of the framework that is always present                   |                   |
-| Plugin     | An npm package that adds something at a published point            | csat              |
-| Edge       | A plugin that offers actions through one protocol                  | REST, MCP         |
-| Capability | A named service that one plugin provides and others use            | comm.notify       |
-| Provider   | The plugin that fills a capability                                 | @scope/notify     |
-| Manifest   | Plain data that says what a plugin needs, adds and may do          | manifest.json     |
-| Lock file  | The exact plugins, versions and order that were resolved           | plugins.lock.json |
+| Word       | Meaning                                                            | In the example       |
+| ---------- | ------------------------------------------------------------------ | -------------------- |
+| Framework  | The packages that every app is built on                            |                      |
+| App        | One project built with the framework, with its own schema and code | Helpdesk             |
+| Core       | The part of the framework that is always present                   |                      |
+| Plugin     | An npm package that adds something at a published point            | csat                 |
+| Edge       | A plugin that offers actions through one protocol                  | REST, MCP            |
+| Capability | A named service that one plugin provides and others use            | comm.notify          |
+| Provider   | The plugin that fills a capability                                 | @scope/notify        |
+| Manifest   | Plain data that says what a plugin needs, adds and may do          | plugin.manifest.json |
+| Lock file  | The exact plugins, versions and order that were resolved           | plugins.lock.json    |
 
 ## Data
 
-| Word          | Meaning                                                    | In the example |
-| ------------- | ---------------------------------------------------------- | -------------- |
-| Collection    | A kind of record, with one schema file and one table       | ticket         |
-| Record        | One item in a collection                                   | Ticket 1042    |
-| Field         | One value of a record                                      | subject        |
-| Managed field | A field that only its owner's code may write               | csat\_score    |
-| Relation      | A field that points to another record                      | team           |
-| State field   | A field that changes only through transitions              | status         |
-| Transition    | A permitted move between states. It is an action           | ticket.close   |
-| Model         | The result of merging all schema files. Also called the IR |                |
-| Migration     | A reviewed file that changes the tables                    |                |
-| Append-only   | Records that are never edited                              | message        |
+| Word        | Meaning                                                    | In the example |
+| ----------- | ---------------------------------------------------------- | -------------- |
+| Collection  | A kind of record, with one schema file and one table       | ticket         |
+| Record      | One item in a collection                                   | Ticket 1042    |
+| Field       | One value of a record                                      | subject        |
+| Relation    | A field that points to another record                      | team           |
+| State field | A field that changes only through transitions              | status         |
+| Transition  | A permitted move between states. It is an action           | ticket.close   |
+| Model       | The result of merging all schema files. Also called the IR |                |
+| Migration   | A reviewed file that changes the tables                    |                |
+| Append-only | Records that are never edited                              | message        |
 
 ## Behavior
 
@@ -51,10 +50,10 @@ One meaning per word. Where other pages use a different word for the same thing,
 
 ## Versions
 
-| Word          | Meaning                                                                                         |
-| ------------- | ----------------------------------------------------------------------------------------------- |
-| version       | Rises with every change to a record                                                             |
-| edit\_version | The `version` at the last time a value was replaced. Added tags and managed fields do not count |
+| Word          | Meaning                                                                                   |
+| ------------- | ----------------------------------------------------------------------------------------- |
+| version       | Rises with every change to a record                                                       |
+| edit\_version | The `version` at the last time a value was replaced. Added tags and counters do not count |
 
 ## People and access
 

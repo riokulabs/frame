@@ -59,7 +59,7 @@ You write four schema files, one role file, one action and one configuration fil
 | The transaction that closes a ticket                       | Run in both, with the expected rows                               |
 | The same request sent twice is stopped by its key          | Run in both                                                       |
 | A person from another team finds no ticket and no messages | Run in PostgreSQL                                                 |
-| A new score moves `version` but not `edit_version`         | Run in PostgreSQL                                                 |
+| A managed field moves `version` but not `edit_version`     | Run in PostgreSQL. Such fields are gone since (DAT-46)            |
 
 MariaDB 10.11 is older than our minimum of 11.8. Nothing here tests speed, many users at once or a cluster.
 
@@ -67,25 +67,25 @@ MariaDB 10.11 is older than our minimum of 11.8. Nothing here tests speed, many 
 
 Writing real examples showed 18 places where the plan was silent or disagreed with itself. All 18 answers were accepted on December 22, 2026, and the other pages were updated to match. If a page still differs from an RFC, follow the RFC.
 
-| #   | Problem                                                                      | Decision                              | ID             | RFC |
-| --- | ---------------------------------------------------------------------------- | ------------------------------------- | -------------- | --- |
-| 1   | No field type for ticket numbers                                             | Add `number`                          | DAT-44         | 1   |
-| 2   | No way to write states in a schema file                                      | Add `state`                           | BEH-18         | 1   |
-| 3   | A transition's extra input was undefined                                     | Its `require` fields become input     | BEH-18         | 1   |
-| 4   | No naming rule for tables                                                    | `sys_`, `csat__survey`, `csat_score`  | DAT-45         | 2   |
-| 5   | Common names can be reserved words in SQL                                    | Quote every name                      | DAT-45         | 2   |
-| 6   | Does an action's permission cover its own writes?                            | Yes, if declared in `writes`          | BEH-19         | 3   |
-| 7   | A plugin's field cannot be written on a closed ticket, and breaks open forms | Managed fields, needs a test          | DAT-46         | 3   |
-| 8   | A role can allow an action but not one it calls                              | Warn at build time                    | BEH-19         | 3   |
-| 9   | No error for a hook that refuses                                             | 409 `action.refused`                  | CON-16         | 3   |
-| 10  | No folder for roles                                                          | `access/` in the project              | DEV-13         | 4   |
-| 11  | A related collection is easily left open to everyone                         | Warn at build time                    | AUT-17         | 4   |
-| 12  | Whose rights does a plugin hook use?                                         | Its own system role, shown at install | FND-20         | 4   |
-| 13  | "After hook" and "subscription" were the same                                | Only the subscription remains         | FND-12         | 5   |
-| 14  | No addresses for plugin collections                                          | Under the plugin's key                | CON-17         | 6   |
-| 15  | Page size was 200 on some pages and 100 on others                            | 200 for REST, 100 for MCP             | SHR-02         | 6   |
-| 16  | Two styles of error code                                                     | `area.reason` everywhere              | CON-16         | 6   |
-| 17  | A ticket with messages could never be deleted                                | The parent takes them to the trash    | DAT-47         | 7   |
-| 18  | A subscription could not wait, and the event prefix had no source            | Add `delay` and `eventPrefix`         | BEH-20, CON-08 | 7   |
+| #   | Problem                                                                      | Decision                                | ID             | RFC |
+| --- | ---------------------------------------------------------------------------- | --------------------------------------- | -------------- | --- |
+| 1   | No field type for ticket numbers                                             | Add `number`                            | DAT-44         | 1   |
+| 2   | No way to write states in a schema file                                      | Add `state`                             | BEH-18         | 1   |
+| 3   | A transition's extra input was undefined                                     | Its `require` fields become input       | BEH-18         | 1   |
+| 4   | No naming rule for tables                                                    | `sys_`, `csat__survey`, `csat_skip`     | DAT-45         | 2   |
+| 5   | Common names can be reserved words in SQL                                    | Quote every name                        | DAT-45         | 2   |
+| 6   | Does an action's permission cover its own writes?                            | Yes, if declared in `writes`            | BEH-19         | 3   |
+| 7   | A plugin's field cannot be written on a closed ticket, and breaks open forms | It stays in the plugin's own collection | DAT-46         | 3   |
+| 8   | A role can allow an action but not one it calls                              | Warn at build time                      | BEH-19         | 3   |
+| 9   | No error for a hook that refuses                                             | 409 `action.refused`                    | CON-16         | 3   |
+| 10  | No folder for roles                                                          | `access/` in the project                | DEV-13         | 4   |
+| 11  | A related collection is easily left open to everyone                         | Warn at build time                      | AUT-17         | 4   |
+| 12  | Whose rights does a plugin hook use?                                         | Its own system role, shown at install   | FND-20         | 4   |
+| 13  | "After hook" and "subscription" were the same                                | Only the subscription remains           | FND-12         | 5   |
+| 14  | No addresses for plugin collections                                          | Under the plugin's key                  | CON-17         | 6   |
+| 15  | Page size was 200 on some pages and 100 on others                            | 200 for REST, 100 for MCP               | SHR-02         | 6   |
+| 16  | Two styles of error code                                                     | `area.reason` everywhere                | CON-16         | 6   |
+| 17  | A ticket with messages could never be deleted                                | The parent takes them to the trash      | DAT-47         | 7   |
+| 18  | A subscription could not wait, and the event prefix had no source            | Add `delay` and `eventPrefix`           | BEH-20, CON-08 | 7   |
 
-Managed fields (7) are the largest change. They depend on the least certain part of the plan, which is plugins adding fields to other collections. Build them behind the test Q-DAT-25. If it fails, the score stays in csat.survey and nothing else changes.
+Managed fields were the first answer to number 7. Their test failed, so the score stays in `csat.survey` (DAT-46, ADR 3).
