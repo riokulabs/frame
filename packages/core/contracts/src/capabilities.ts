@@ -1,4 +1,5 @@
 // What plugins offer each other, and how they call it (RFC 8 rules 1 to 7).
+import type { Settings } from "./settings.ts";
 
 /** Each contract adds its capability here, under its name. */
 // biome-ignore lint/suspicious/noEmptyInterface: only an interface can be added to from another package.
@@ -40,4 +41,6 @@ export type Client<C> = { [M in keyof C]-?: Call<C[M], []> };
 export type Service<C> = { [M in keyof C]-?: Call<C[M], [ctx: PluginContext]> };
 export interface PluginContext {
   use<N extends CapabilityName>(name: N): Client<Capabilities[N]>;
+  /** Those of this plugin, and of no other. */
+  readonly settings: Settings;
 }

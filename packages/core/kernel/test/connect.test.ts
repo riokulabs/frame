@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type ManifestRead, type PluginCode, type PluginContext, PluginError } from "@unpublished/contracts";
 import { connect, resolve } from "@unpublished/kernel";
+import { read } from "./support/settings-app.ts";
 
 interface Notify {
   send: { input: { to: string; template: string; key: string }; output: { id: string } };
@@ -64,8 +65,8 @@ function example() {
       provides: { "test.clock": "1.0.0" },
       services: {
         "test.clock": {
-          async now({ use }, { zone }) {
-            calls.push({ provider: "clock", ctx: { use }, input: { zone } });
+          async now(ctx, { zone }) {
+            calls.push({ provider: "clock", ctx, input: { zone } });
             return "noon";
           },
         },
@@ -81,7 +82,7 @@ function example() {
     const app = { plugins: Object.keys(code), providers: { "comm.notify": provider } };
     const outcome = resolve(app, new Map(manifests));
     assert.ok(outcome.ok);
-    return connect(outcome.resolution, new Map(Object.entries(code)));
+    return connect(outcome.resolution, new Map(Object.entries(code)), new Map());
   };
   return { calls, contextsWith };
 }
@@ -116,16 +117,27 @@ const caught = (run: () => unknown) => {
   return undefined;
 };
 
-test("RFC 8 rules 43 and 44: a provider works with its own context, which holds only use", async () => {
+test("RFC 8 rules 43 and 44: a provider works with its own context, which holds only use and settings", async () => {
   const { calls, contextsWith } = example();
   const contextOf = contextsWith("mail-b");
   await contextOf("survey").use("comm.notify").send(mail);
   const ctx = calls[0]?.ctx;
-  assert.deepEqual(Object.keys(ctx ?? {}), ["use"]);
+  assert.deepEqual(Object.keys(ctx ?? {}), ["use", "settings"]);
   assert.deepEqual(
     caught(() => ctx?.use("comm.notify")),
     undeclared("mail-b", "comm.notify"),
   );
+});
+
+test("S-012.4 a context has the settings of its own plugin, and a plugin that nobody knows has none", async () => {
+  const { outcome } = await read({ config: { "mail-a": { host: "h" }, survey: { delayHours: 2 } } });
+  assert.ok(outcome.ok);
+  const contextOf = connect({ capabilities: [], needs: [] }, new Map(), outcome.settings);
+  assert.equal(contextOf("@kite/mail").settings.get("host"), "h");
+  assert.equal(contextOf("@kite/survey").settings.get("delayHours"), 2);
+  for (const plugin of ["@kite/survey", "stranger", "constructor"]) {
+    assert.equal(caught(() => contextOf(plugin).settings.get("host"))?.code, "plugin.undeclared_setting", plugin);
+  }
 });
 
 test("S-001.1 a capability that a plugin did not name is refused, and its provider does not run", () => {
@@ -160,6 +172,7 @@ const contextsFor = (services: unknown) =>
       needs: [{ capability: "test.clock", plugin: "survey", range: "^1.0" }],
     },
     new Map([["clock", { key: "clock", services } as PluginCode]]),
+    new Map(),
   );
 
 test("RFC 8 rules 48 and 49: a name of JavaScript, and a plugin that nobody knows, are refused", () => {

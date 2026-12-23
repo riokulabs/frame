@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import type { Secret } from "@unpublished/contracts";
 import { type Environment, readSettings } from "../../src/settings/settings.ts";
 import { fileWith, folder, manifestWith, noPipes, pipe, placesOf } from "../support/settings-app.ts";
 
@@ -12,9 +13,11 @@ const plugins = new Map([["@kite/a", manifestWith("a", { first: secret, second: 
 async function follow(first: string, environment: Environment = {}, second?: string, milliseconds?: number) {
   const settings = { a: second === undefined ? { first } : { first, second } };
   const outcome = await readSettings({ settings }, plugins, environment, milliseconds);
-  return outcome.ok
-    ? [...(outcome.chosen.get("@kite/a") ?? [])].map(([, { value }]) => (value as { reveal(): string }).reveal())
-    : outcome.problems;
+  if (!outcome.ok) {
+    return outcome.problems;
+  }
+  const names = second === undefined ? ["first"] : ["first", "second"];
+  return names.map((name) => outcome.settings.get("@kite/a")?.get<Secret>(name).reveal());
 }
 
 test("RFC 10 rule 30: a secret is the text of a file without one line break at its end", async () => {
@@ -96,9 +99,7 @@ test("RFC 10 rule 37: a plugin cannot change a secret that another one shares wi
   const settings = { a: { first: "env:SHARED" }, b: { first: "env:SHARED" } };
   const outcome = await readSettings({ settings }, both, { SHARED: "right" });
   assert(outcome.ok);
-  const [a, b] = ["@kite/a", "@kite/b"].map(
-    (name) => outcome.chosen.get(name)?.get("first")?.value as { reveal(): string },
-  );
+  const [a, b] = ["@kite/a", "@kite/b"].map((name) => outcome.settings.get(name)?.get<Secret>("first"));
   // An assignment fails anyway, because the prototype is frozen.
   assert.throws(() => Object.defineProperty(a ?? {}, "reveal", { value: () => "wrong" }), TypeError);
   assert.equal(b?.reveal(), "right");

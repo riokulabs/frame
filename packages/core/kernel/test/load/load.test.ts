@@ -93,6 +93,7 @@ test("S-011.3 gives the whole app, and a call reaches the chosen provider", asyn
       { name: "mail-b", key: "mail-b", folder: mailB },
       { name: "survey", key: "survey", folder: survey },
     ],
+    settingsMark: "4f53cda18c2b", // of an empty list
   });
   assert.deepEqual(await contextOf("survey").use("load.notify").send({ to: "kim" }), { text: "mail-b to kim" });
   // Also the provider that was not chosen, and none that is only installed.

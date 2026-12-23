@@ -1,8 +1,9 @@
 // Gets a secret from the place that its reference names (RFC 10 rules 28 to 31).
+import type { Secret } from "@unpublished/contracts";
 import { shownPath } from "../shown.ts";
 import type { Environment } from "./environment.ts";
 import { type LimitedRead, readLimited } from "./read-limited.ts";
-import { createSecret, type Secret } from "./secret.ts";
+import { createSecret } from "./secret.ts";
 
 /** `fix` names the reference. */
 export type Followed = { ok: true; secret: Secret } | { ok: false; reason: string; fix: string };

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after } from "node:test";
-import type { PluginManifest } from "@unpublished/contracts";
+import type { PluginManifest, Settings } from "@unpublished/contracts";
 import { type Environment, readSettings } from "../../src/settings/settings.ts";
 
 export const folder = mkdtempSync(join(tmpdir(), "settings-"));
@@ -67,10 +67,16 @@ export async function read({ config, file, environment, plugins = manifests }: P
   return { outcome, path: path ?? "" };
 }
 
+/** Each setting that has a value, with what the plugin gets. */
+export const valuesIn = (settings: Settings | undefined) =>
+  Object.fromEntries(
+    Object.keys(JSON.parse(JSON.stringify(settings ?? {}))).map((name) => [name, { value: settings?.get(name) }]),
+  );
+
 /** The values of one plugin, or the problems. */
 export async function valuesOf(places: Places, plugin = "@kite/mail"): Promise<unknown> {
   const { outcome } = await read(places);
-  return outcome.ok ? Object.fromEntries(outcome.chosen.get(plugin) ?? []) : outcome.problems;
+  return outcome.ok ? valuesIn(outcome.settings.get(plugin)) : outcome.problems;
 }
 
 /** Each problem as its code and its place. `FILE` stands for the path of the file. */

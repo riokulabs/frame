@@ -6,9 +6,8 @@ import { type AppConfig, type JsonPlace, type LoadProblem, readJson, safeText } 
 import { closestName } from "../closest-name.ts";
 import { quoted, shownPath, shownSteps } from "../shown.ts";
 
-/** `settings` holds what is written there. Only that it is an object without repeated names is checked (RFC 10 rule 11). */
-export type ConfigRead =
-  { ok: true; config: AppConfig & { settings?: Record<string, unknown> } } | { ok: false; problems: LoadProblem[] };
+/** Of `settings`, only that it is an object without repeated names is checked (RFC 10 rule 11). */
+export type ConfigRead = { ok: true; config: AppConfig } | { ok: false; problems: LoadProblem[] };
 
 interface Expected {
   what: string;
