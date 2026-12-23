@@ -3,9 +3,11 @@ import type { Model } from "../model.ts";
 import type { SchemaProblem } from "../problem.ts";
 import { frozen, type SchemaVersion } from "../version.ts";
 import { buildModel } from "./build.ts";
+import { findClashes } from "./clashes.ts";
 import { filesOf, targetsIn } from "./collection-file.ts";
-import { problemsFrom } from "./found.ts";
+import { compareTexts, problemsFrom } from "./found.ts";
 import { checkReferences } from "./references.ts";
+import { findSizes, findWarnings } from "./sizes.ts";
 
 export type MergeOutcome = { readonly warnings: readonly SchemaProblem[] } & (
   | { readonly ok: true; readonly model: Model }
@@ -14,10 +16,12 @@ export type MergeOutcome = { readonly warnings: readonly SchemaProblem[] } & (
 
 /** Gives the model of an app without plugins, or every problem between its files. It uses nothing but `app`. */
 export function mergeSchema(app: SchemaVersion): MergeOutcome {
-  const files = filesOf("app", app);
+  // In one order from the start, so that no message depends on how the files came (rule 57).
+  const files = filesOf("app", app).sort((a, b) => compareTexts(a.path, b.path));
   const targets = targetsIn(files);
-  const found = checkReferences(files, targets);
+  const found = [...findClashes(files), ...checkReferences(files, targets), ...findSizes(files)];
+  const warnings = problemsFrom(findWarnings(files));
   return found.length > 0
-    ? { ok: false, problems: problemsFrom(found), warnings: [] }
-    : { ok: true, model: frozen(buildModel(files, targets)), warnings: [] };
+    ? { ok: false, problems: problemsFrom(found), warnings }
+    : { ok: true, model: frozen(buildModel(files, targets)), warnings };
 }

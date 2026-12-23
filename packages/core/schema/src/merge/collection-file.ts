@@ -12,6 +12,7 @@ interface TransitionContent {
 interface BaseContent {
   readonly id: string;
   readonly name: string;
+  readonly personal?: boolean;
 }
 export interface RelationContent extends BaseContent {
   readonly type: "relation";

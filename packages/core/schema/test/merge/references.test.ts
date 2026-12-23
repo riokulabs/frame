@@ -123,7 +123,7 @@ test("S-021.2 a new name that `require` does not follow is an unknown field", ()
 test("the problems of two files stand by file and by the text, whatever the order of the files", () => {
   // In both, the text has another order than the checks: the indexes come before the fields.
   const wrong = (name: string) => {
-    const { fields, ...rest } = collection(name, [relation("ghost")], { indexes: [["ghost"]] });
+    const { fields, ...rest } = collection(name, [relation("ghost", { id: `fld_${name}` })], { indexes: [["ghost"]] });
     return { ...rest, fields };
   };
   // "Z" stands before "a", as "<" has it.
