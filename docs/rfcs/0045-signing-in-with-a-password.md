@@ -154,7 +154,7 @@ CREATE TABLE "sys_user_password" (
   "hash"    varchar(500) NOT NULL                          -- as the provider writes it
 );
 CREATE TABLE "sys_sign_in" (
-  "hash"    bytea          NOT NULL PRIMARY KEY,           -- 32 bytes
+  "hash"    varchar(71) COLLATE "C" NOT NULL PRIMARY KEY,  -- 'sha256:...'
   "user_id" uuid           NOT NULL REFERENCES "sys_user" ("id"),
   "made_at" timestamptz(3) NOT NULL,
   "ends_at" timestamptz(3) NOT NULL
@@ -164,7 +164,7 @@ CREATE TABLE "sys_link" (
   "realm"   varchar(40) COLLATE "C"  NOT NULL,
   "kind"    varchar(20) COLLATE "C"  NOT NULL,             -- 'sign-up'
   "address" varchar(254) COLLATE "C" NOT NULL,
-  "hash"    bytea                    NOT NULL UNIQUE,
+  "hash"    varchar(71) COLLATE "C"  NOT NULL UNIQUE,      -- 'sha256:...'
   "ends_at" timestamptz(3)           NOT NULL,
   PRIMARY KEY ("realm", "kind", "address")
 );
@@ -318,3 +318,4 @@ On both databases, with a function in place of the mail:
 ## Changes
 
 - 2026-12-23, after the reviews: the address in the example, rule 20 for a cookie that comes twice, and the cookie in development.
+- 2026-12-23, both `hash` columns are text, as every other hash.
