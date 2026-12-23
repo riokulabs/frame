@@ -177,6 +177,7 @@ error schema.duplicate_id
 87. Neither has a column in the table of its collection, so rules 58 to 62 say nothing about it, and `columnNames` gives an empty list. Each counts as one field in rule 51 and weighs nothing.
 88. `pointedAtBy` lists a relation with `many` like any other.
 89. Until a release can store them, it refuses `"many": true` and the type `file` with `schema.invalid_value`, which says "not yet", as in rule 17.
+90. A relation of a plugin's own collection to one of another owner (the app, another plugin or the core, such as `core.member`) may have `restrict` only if the app says so in `app.config.json`: `"mayHold": { "@example/csat": ["ticket"] }`, in the form of `mayWrite` (RFC 14 rules 55 and 56). Without it, `schema.needs_yes` stands at `onDelete`, also when `onDelete` is absent, because `restrict` is the default. Otherwise a plugin could keep the app from deleting its own tickets. A name in `mayHold` that is no collection gives `schema.unknown_collection` there. `PluginSchema` gets the list as `mayHold`.
 
 ## Tables and types
 
@@ -208,6 +209,7 @@ export interface PluginSchema {
   readonly name: string;
   readonly key: string;
   readonly schema: unknown; // as the manifest has it
+  readonly mayHold?: readonly string[]; // rule 90
   readonly read: ReadOutcome;
 }
 export type MergeOutcome = { readonly warnings: readonly SchemaProblem[] } & (
@@ -347,6 +349,7 @@ A place is written with a dot before a key that the format knows, `[<n>]` for an
 | `schema.duplicate_id`         | The ID, and the name at each place                                     | `id` of each                                                                                                  | Give the newer one a new ID. In a plugin: tell its author                  |
 | `schema.duplicate_name`       | The name, and what clashes: name, plural, address or column            | `name` or `plural` of each, for a column `F.name`. With the key of a plugin: also that plugin, without a file | Rename one                                                                 |
 | `schema.unknown_collection`   | The target, and the collections there are                              | `F.target`                                                                                                    | Write one of these, or enable the plugin that brings it                    |
+| `schema.needs_yes`            | The plugin, and the collection whose records it would hold             | `F.onDelete`                                                                                                  | Write `cascade` or `unlink`, or the line for `mayHold`                     |
 | `schema.unknown_field`        | The name, and the fields of the file                                   | The entry that names it                                                                                       | Write one of these                                                         |
 | `schema.invalid_target`       | Both collections and their scopes                                      | `F.target`                                                                                                    | Give both one scope, or turn the relation around                           |
 | `schema.collection_too_large` | Its fields, their weight, and the limits                               | The file alone                                                                                                | Use `text`, or a second collection                                         |
@@ -402,3 +405,4 @@ Expected results are written by hand and compared whole. Only reading needs a te
 - 2026-12-23, rule 75: what `pointedAtBy` lists when there are further collections, and that rule 43 leaves them out. Found while building it.
 - 2026-12-23: rules 77 to 89, relations to several records (S-054) and files (S-058). How they are stored, and what a migration does with them, follows as an addition to RFC 17 and 18, before a release takes them.
 - 2026-12-23, rule 85: `many` and `required` do not go together for files either. S-058.1 decides it, so that links and files follow one rule.
+- 2026-12-23, by RFC 25: rule 90. S-021 left it open for the design of deleting.
