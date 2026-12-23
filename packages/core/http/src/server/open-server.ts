@@ -1,8 +1,10 @@
 // The server of an app: listens, checks each request, and hands on what passed (RFC 36 rules 1 to 6, 12 and 36).
 import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { type AccountMail, type Accounts, makeSigningIn } from "../accounts/accounts.ts";
 import { problemOf, transmit } from "../answer/answer.ts";
 import {
+  type Checked,
   makeFirstChecks,
   makeMeantWorkspace,
   sitesOf,
@@ -41,6 +43,8 @@ export interface ServerSettings {
   readonly workspaceHeader: boolean;
   /** In bytes. */
   readonly bodyLimit: number;
+  /** Whether anybody may sign up. Without it, nobody. */
+  readonly signUp?: boolean;
 }
 export interface ServerOptions<Asker>
   extends Pick<WorkspaceWays<Asker>, "find" | "memberOf">,
@@ -49,6 +53,8 @@ export interface ServerOptions<Asker>
   readonly inDevelopment: boolean;
   readonly edges: readonly Edge[];
   readonly whoAsks: WhoAsks<Asker>;
+  /** Counts in development alone (RFC 45 rule 1). Without it, nobody can sign in with a password. */
+  readonly signingIn?: { readonly accounts: Accounts; readonly sendMail: (mail: AccountMail) => Promise<void> };
   readonly report: (entry: HttpReport) => void;
   /** For tests. */
   readonly limits?: Partial<typeof defaults>;
@@ -68,12 +74,20 @@ export async function openServer<Asker>(options: ServerOptions<Asker>): Promise<
   const { core, inDevelopment, report } = options;
   const limits = { ...defaults, ...options.limits };
   const link = inDevelopment ? makeLink(core.port, core.allowOrigins) : undefined;
+  const body = { bytes: core.bodyLimit, milliseconds: limits.body };
+  const signingIn =
+    inDevelopment && options.signingIn
+      ? makeSigningIn({ ...options.signingIn, port: core.port, signUp: core.signUp ?? false, body, report })
+      : undefined;
+  const signInCookies = [...options.signInCookies, ...(signingIn ? [signingIn.cookie] : [])];
   const check = makeFirstChecks({
     ...options,
+    signInCookies,
+    ...(signingIn && { signInAddresses: signingIn.addresses, whoAsks: signingIn.whoAsks(options.whoAsks) }),
     workspaces: core.workspaces,
     sites: sitesOf({
       ...core,
-      signInCookies: options.signInCookies,
+      signInCookies,
       ...(inDevelopment ? { inDevelopment: ownNames.map((name) => `http://${withPort(name, core.port)}`) } : {}),
     }),
     meantWorkspace: makeMeantWorkspace({ ...options, ...core }),
@@ -81,7 +95,7 @@ export async function openServer<Asker>(options: ServerOptions<Asker>): Promise<
   });
   let isReady = false;
 
-  const callEdge = makeCallEdge<Asker>({ ...options, body: { bytes: core.bodyLimit, milliseconds: limits.body } });
+  const callEdge = makeCallEdge<Asker>({ ...options, signInCookies, body });
 
   async function respond(incoming: IncomingMessage, response: ServerResponse): Promise<void> {
     const number = randomBytes(16).toString("hex");
@@ -93,13 +107,19 @@ export async function openServer<Asker>(options: ServerOptions<Asker>): Promise<
     });
     const exchange = { incoming, response, signal: gone.signal, closing: limits.closing };
     const { method = "", url = "", rawHeaders } = incoming;
-    const checked = await check({ method, url, rawHeaders }, { number, isReady }).catch((error: unknown) => {
-      report({ event: "system.unexpected", request: number, error });
-      return { passed: undefined, answer: problemOf({ code: "system.unexpected" }, { request: number }) };
-    });
-    await (checked.passed === undefined
-      ? transmit(exchange, checked.answer)
-      : callEdge(checked.passed, exchange, number));
+    const checked: Checked<Asker, Edge> = await check({ method, url, rawHeaders }, { number, isReady }).catch(
+      (error: unknown) => {
+        report({ event: "system.unexpected", request: number, error });
+        return { answer: problemOf({ code: "system.unexpected" }, { request: number }) };
+      },
+    );
+    if (checked.passed !== undefined) {
+      await callEdge(checked.passed, exchange, number);
+    } else if (checked.signingIn !== undefined) {
+      await signingIn?.answer(checked.signingIn, exchange, number);
+    } else {
+      await transmit(exchange, checked.answer);
+    }
   }
   const listening = await listen({
     ...{ host: core.host, port: core.port, inDevelopment },

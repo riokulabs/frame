@@ -7,6 +7,7 @@ export {
   type Moment,
   makeFirstChecks,
   type Passed,
+  type SigningIn,
 } from "./first-checks.ts";
 export type { Credentials, Nobody, Who, WhoAsks } from "./who.ts";
 export {
