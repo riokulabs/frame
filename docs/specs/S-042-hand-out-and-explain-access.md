@@ -34,8 +34,8 @@ Acceptance criteria:
   `billingNotes`, then it fails with `access.not_held`: who sees which ticket would tell him the text
 - Given Ben changes or removes a role, when he does not hold all that it gave before, or somebody has it who holds more than he does,
   then it fails with `access.not_held`
-- Given Ben made a role that covers all fields of a ticket, or all except some, when a later release adds a field, then the role does not cover it until somebody saves
-  the role again. Whoever opens the role sees which fields were added since, before they save
+- Given Ben made a role that covers all fields of a ticket, or all except some, when a later release adds a field, then the role does not cover it. Whoever
+  opens the role sees which fields were added since. A save covers only those that it says were seen, so one that just changes the title opens nothing
 - Given Ben makes, changes or removes a restriction, when it is sent, then it fails with `access.denied`. Only an owner can, and
   nobody can change one that the app brings with it
 - Given Ana, who may not assign roles, when she gives one, then it fails with `access.denied`
@@ -126,6 +126,7 @@ The answers are the same. How a server of a Galera cluster learns of a change ma
 ## Not included
 
 - The rules themselves and how they decide (S-025).
+- Whether somebody who left a team may still fetch the file of an export that was made before.
 - Whose rights count when one plugin calls another, which is not decided yet.
 - Trying out a change of roles before it is saved, and regular reviews of who has what (AUT-13, AUT-14).
 - Automations with an account of their own (AUT-09), share links (AUT-04), and approval by a second person (AUT-13).

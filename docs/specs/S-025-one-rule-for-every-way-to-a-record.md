@@ -28,9 +28,10 @@ Acceptance criteria:
   `access.denied`
 - Given a role names an action, field or attribute that does not exist, or a condition that the database cannot check, when the app
   is checked, then it fails with `access.invalid_rule`. One run reports all such mistakes, each with its role and place
-- Given a role may read every `message`, but not every ticket that they belong to, because of a condition
-  or a restriction, when the app is checked, or such a role or restriction is saved in a
-  workspace (S-042), then there is the warning `access.wide_child`, which names the role and both collections
+- Given a role may read a `message` whose ticket it may not read, because of a condition or a restriction, when the app is checked, or a role or restriction is saved in a workspace
+  (S-042), then there is the warning `access.wide_child`, which names the role and both collections. It also comes if nobody can show that there is no such message, for
+  example when the grant for messages repeats "the team of its ticket is one of mine" and a restriction hides confidential tickets. It does not come when the grant follows the ticket (S-025.2), or
+  when nothing keeps any ticket from the role
 - Given a role may create tickets, but not set a required field that has no default, when the app is checked, then it gives the
   warning `access.cannot_create`
 - Given a hook of a plugin reads tickets, and the system role of the plugin has no grant for it, when Ana's action starts the hook, then the
@@ -135,6 +136,8 @@ Acceptance criteria:
 - **The answer for an ID that nobody has** is `data.not_found`, here and in every spec that speaks of it.
 - **Order:** if no grant names the action, the answer is `access.denied` before any record is read. After that, a record that the
   person may not read always looks as if it did not exist.
+- **An action with a system role** is held to the records that a person names by their ID. If its code looks a record up by something else that they sent, such as a number or a
+  reference, its author has to check that they may read it.
 - **What this does not stop:** someone who may see totals can compare two of them and work out a value.
 
 ## Both databases
