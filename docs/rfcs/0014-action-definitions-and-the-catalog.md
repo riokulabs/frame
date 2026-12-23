@@ -56,7 +56,7 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 4. A name is split at its last dot: collection, then verb. The verb follows S-020 for names of fields. A collection without a dot belongs to the app, one with a dot to the plugin before the dot.
 5. `summary` is a text with at least one character that is not a space.
 6. Names in `input` and `output` follow S-020 for names of fields, but `id`, and in `output` also `version`, are allowed. `version` and `expectedEditVersion` in `input` give `action.reserved_name`.
-7. An input field has a type of S-020 except `number`, `state` and `relation`, with its settings except `unique` and `personal`, or is an ID. It may have `required` and `default`, an ID only `required`. A default is a valid value, and
+7. An input field has a type of S-020 except `number`, `state`, `relation` and `file`, with its settings except `unique` and `personal`, or is an ID. It may have `required` and `default`, an ID only `required`. A default is a valid value, and
    not empty if the field is required.
 8. An output field may also be a `number`, or a `state`, whose setting `field` is a collection, a dot and a state field. It has no default. `output: {}` means that nothing is returned.
 9. At most one input field is the target. It is required, and its collection is the one in the action's name.
@@ -68,16 +68,17 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 
 13. They exist for the collections of the app and of plugins, not of the core.
 
-    | Action                       | Input                                                                    | Output                                                     | Writes                                 |
-    | ---------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------- | -------------------------------------- |
-    | `create`                     | Each field except `number` and `state`                                   | `id`, `version`                                            | The collection                         |
-    | `update`, not if append-only | Target `id`; the fields of `create`, none required, none with a default  | `id`, `version`                                            | Each of these fields                   |
-    | `delete`, not if append-only | Target `id`                                                              | `id`                                                       | The collection                         |
-    | Each transition              | Target `id`; the fields in `require`, none required, none with a default | `id`, `version`, and the state under the name of its field | The state field and those in `require` |
+    | Action                        | Input                                                                    | Output                                                     | Writes                                 |
+    | ----------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------- | -------------------------------------- |
+    | `create`                      | Each field except `number` and `state`                                   | `id`, `version`                                            | The collection                         |
+    | `update`, not if append-only  | Target `id`; the fields of `create`, none required, none with a default  | `id`, `version`                                            | Each of these fields                   |
+    | `delete`, not if append-only  | Target `id`                                                              | `id`                                                       | The collection                         |
+    | `restore`, not if append-only | Target `id`                                                              | `id`, `version`                                            | The collection                         |
+    | Each transition               | Target `id`; the fields in `require`, none required, none with a default | `id`, `version`, and the state under the name of its field | The state field and those in `require` |
 
 14. A relation is an input field that is an ID. In `create`, a field with a default may be left out, also if it is required.
-15. A transition emits the collection's name, a dot and its `event`, or nothing. The others emit nothing here: `created`, `updated` and `deleted` belong to RFC 7.
-16. The summaries are "Create a record of ticket", "Change a record of ticket", "Delete a record of ticket" and "Run close on a record of ticket".
+15. A transition emits the collection's name, a dot and its `event`, or nothing. The others emit nothing here: `created`, `updated`, `deleted` and `restored` belong to RFC 7.
+16. The summaries are "Create a record of ticket", "Change a record of ticket", "Delete a record of ticket", "Restore a deleted record of ticket" and "Run close on a record of ticket".
 
 ### Problems
 
@@ -157,7 +158,7 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 50. `forbidden` is the answer if it throws, or gives anything but the three levels. A promise is such a thing. If it fails later, nothing happens. `failed` is then true, and no text of the error is passed on. `failed` is for the log, which names the
     action. It never reaches the caller.
 51. In a `global` collection, `low` becomes `risky`, whether written or worked out.
-52. `create`, `update` and transitions are `low`, `delete` is `risky`. Rule 51 comes after this.
+52. `create`, `update`, `restore` and transitions are `low`, `delete` is `risky`. Rule 51 comes after this.
 53. The catalog shows a function as `"by input"`.
 
 ### Where it lives
@@ -183,6 +184,24 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 
 65. `actions` holds the name of the action whose definition has the mistake, as it is written there. For `action.unknown_call` and `action.forbidden_call`, it is the caller alone; the other stands in the message.
     For several sources of one name, it is that name once. Without a usable name, and for a problem of `mayWrite`, it is empty. A name without a usable form is one that rule 4 refuses.
+
+### Restoring
+
+66. `restore` brings back a deleted record (S-049.3). `takesVersion` is false: nobody can change a record while it is deleted, and a second `restore` finds nothing to restore.
+67. The catalog says what can come back with it: `restores` holds the collection, and each one that rule 32 adds for `delete`. `creates` and `deletes` are empty. `changes` holds the fields with `unlink` that rule 32 names, because those links come back too. For every other action, `restores` is empty.
+68. A whole collection under `writes` of an own action does not include restoring. Such an action has `ticket.restore` under `calls`.
+
+### Several links or files in one field
+
+69. A relation with `many` and a file field are input fields of `create`, `update` and of a transition that requires them. An action from code has no such field yet. It calls `update`.
+70. In the catalog, a relation with `many` has the type `id` with `many: true` and `collection` in `settings`. A file field has the type `file`, with `kinds`, `maxSize` and `many`. The value of a file is an ID, that of a file which was sent before (S-058.2).
+71. With `many`, `create` takes a list of IDs. `update` and a transition take one of two forms:
+    - a list, which replaces the whole value
+    - an object with `add`, `remove` or both, each a list of IDs, which changes only these
+72. With `many`, a value gives one fault at most, at the field and not at an entry. If an entry is wrong, the message says where the first one stands, such as `add[1]`. A fault is: an entry that is no ID; an ID twice, in one list or in both; an object without `add` and `remove`; and an empty list as the whole value if the field is required, or in a transition. `notEmpty` is then true. An empty `add` or `remove` is no fault.
+73. `null` never passes with `many`. An empty list takes everything away.
+74. `checkInput` does not count links or files, and does not ask for a `version` with a whole list. `data.too_many_links`, `file.too_many` and `data.version_required` come from saving. So does `input.invalid` for a `remove` that takes the last link or file, if the field is required or the transition requires it.
+75. Other fields that hold several things, such as blocks, take the same two forms. How one of them is moved is decided with them.
 
 ## Tables and types
 
@@ -244,7 +263,7 @@ export declare function defineAction<const I extends Shapes, const O extends Sha
 ): ActionDefinition;
 
 export interface CatalogField {
-  readonly type: keyof Kinds;
+  readonly type: keyof Kinds | "file";
   readonly settings: Readonly<Record<string, unknown>>;
   readonly required: boolean; // the caller has to give it: rule 59
   readonly nullable: boolean; // null passes: rule 41
@@ -266,6 +285,7 @@ export interface CatalogAction {
   readonly creates: readonly string[];
   readonly changes: readonly string[];
   readonly deletes: readonly string[];
+  readonly restores: readonly string[]; // rule 67
   readonly calls: readonly string[];
   readonly emits: readonly string[];
   readonly permissions: readonly string[];
@@ -405,21 +425,24 @@ A list of names in a text ends after 20 with "and N more".
 ## Left out
 
 - Whether an action has to be held. Whoever decides that (RFC 3) looks at `deletes` and at the risk of its `calls` too, because an action with the level `low` may delete, and asks for the risk after the before hooks, which may change the input.
-- Loading `actions/` of the app, and `actions` in a plugin (RFC 9 rules 38 and 39 refuse it today).
+- Loading `actions/` of the app, and `actions` in a plugin: RFC 20.
 - Fields that plugins add: they wait for the test of FND-13.
 - The app's yes to a system role that a plugin uses (`runsAs`). The RFC on access brings it, before any action runs with such a role.
 - Comparing what `run` returns with `output`. TypeScript lets more fields through.
 
 ## How to test it
 
-| Criteria | Rules                        | Test                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| -------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| S-022.1  | 13 to 16, 34                 | The whole catalog of `ticket`, `message` and the global `plan`, by hand                                                                                                                                                                                                                                                                                                                                                          |
-| S-022.2  | 1 to 12, 17 to 21, 28, 29    | One case for each code, compared whole. Four mistakes in three definitions, in two orders. A getter that would write a file                                                                                                                                                                                                                                                                                                      |
-| S-022.3  | 22 to 27, 30 to 35, 48 to 53 | `csat` writes `ticket`, with and without the app's yes, and in another plugin. The same plugin under another package name, and a yes for one that is not enabled. `ticket.status` with and without the yes: one `action.forbidden_write`. A `cascade` over three steps and in a circle, `unlink` behind it. A risk that throws, that is `async` and fails, that changes its input                                                |
-| S-022.4  | 36 to 47                     | A table of good and bad values for each type. `update` with only `id`. A `money` with a default: the caller of the first answer changes the amount, and the second still has the default. A `text` and a `string` with 250,000 marks in a row: refused in less than a second. 200,000 unknown fields. No refused value in any answer. An ID of version 4, one of zeros only, and one of version 7 in capital letters are refused |
-| Types    |                              | The example. Wrong output, unknown field and `async` risk do not compile. A list of two different actions does                                                                                                                                                                                                                                                                                                                   |
+| Criteria         | Rules                        | Test                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ---------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S-022.1          | 13 to 16, 34                 | The whole catalog of `ticket`, `message` and the global `plan`, by hand                                                                                                                                                                                                                                                                                                                                                          |
+| S-022.2          | 1 to 12, 17 to 21, 28, 29    | One case for each code, compared whole. Four mistakes in three definitions, in two orders. A getter that would write a file                                                                                                                                                                                                                                                                                                      |
+| S-022.3          | 22 to 27, 30 to 35, 48 to 53 | `csat` writes `ticket`, with and without the app's yes, and in another plugin. The same plugin under another package name, and a yes for one that is not enabled. `ticket.status` with and without the yes: one `action.forbidden_write`. A `cascade` over three steps and in a circle, `unlink` behind it. A risk that throws, that is `async` and fails, that changes its input                                                |
+| S-022.4          | 36 to 47                     | A table of good and bad values for each type. `update` with only `id`. A `money` with a default: the caller of the first answer changes the amount, and the second still has the default. A `text` and a `string` with 250,000 marks in a row: refused in less than a second. 200,000 unknown fields. No refused value in any answer. An ID of version 4, one of zeros only, and one of version 7 in capital letters are refused |
+| S-049.3, S-054.2 | 66 to 75                     | `ticket.restore` with a `cascade` over three steps and an `unlink` behind it; none for an append-only collection, where `ticket.restore` stays reserved. `devices` as a list, as `add`, as `remove`, as both; the same ID twice in each way; `{}`; `null`; an empty list, also in a transition that requires the field; a list in `create` and an object there                                                                   |
+| Types            |                              | The example. Wrong output, unknown field and `async` risk do not compile. A list of two different actions does                                                                                                                                                                                                                                                                                                                   |
 
 ## Changes
 
 - 2026-12-22, rule 45: an ID has to be of version 7. The rule did not check the version, and S-022.4 and S-024 refuse any other.
+- 2026-12-23: rules 66 to 75. `restore` (S-049.3) had no action, so no program could restore a record. A field with several links or files (S-054, S-058) needs a way to change only one of them.
+- 2026-12-23, by RFC 20: where the lists of definitions come from. An author may have `places`, which stand in a problem in place of the owner.

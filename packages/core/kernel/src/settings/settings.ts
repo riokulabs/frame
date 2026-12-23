@@ -5,15 +5,18 @@ import type { Chosen, KnownPlugin } from "./check-given.ts";
 import { checkPlaces, type Given } from "./check-places.ts";
 import { checkStatement } from "./check-statement.ts";
 import { type Environment, readEnvironment, variableOf } from "./environment.ts";
+import { type Followed, followReferences } from "./follow-reference.ts";
 import type { SettingsProblem } from "./problem.ts";
+import type { Secret } from "./secret.ts";
 import { readSettingsFile } from "./settings-file.ts";
 
 export { checkStatement, type Statement } from "./check-statement.ts";
-export type { Chosen, Environment, SettingsProblem };
+export type { Environment, Secret, SettingsProblem };
 
-/** For each plugin, by the name of its package, what was chosen for each of its settings that has a value. */
+/** For each plugin, by the name of its package, each of its settings that has a value. A secret is a `Secret`. */
 export type SettingsRead =
-  { ok: true; chosen: ReadonlyMap<string, ReadonlyMap<string, Chosen>> } | { ok: false; problems: SettingsProblem[] };
+  | { ok: true; chosen: ReadonlyMap<string, ReadonlyMap<string, { value: unknown }>> }
+  | { ok: false; problems: SettingsProblem[] };
 
 const inConfig = "app.config.json: settings";
 const longestWait = 10_000;
@@ -52,7 +55,7 @@ function choose(plugin: KnownPlugin, places: readonly (readonly Given[])[]) {
       missing.push(setting);
     }
   }
-  return { chosen, missing: missing.sort((a, b) => (a < b ? -1 : 1)) };
+  return { plugin, chosen, missing };
 }
 
 const missingProblem = ({ name, key }: KnownPlugin, setting: string): SettingsProblem => ({
@@ -62,6 +65,32 @@ const missingProblem = ({ name, key }: KnownPlugin, setting: string): SettingsPr
   where: [inConfig + shownSteps([key, setting])],
   fix: `write it there, or in the variable ${variableOf(key, setting)}.`,
 });
+
+/** The values of one plugin, and by the names of its settings what is missing. */
+function finish({ plugin, chosen, missing }: ReturnType<typeof choose>, followed: ReadonlyMap<string, Followed>) {
+  const values = new Map<string, { value: unknown }>();
+  const problems = new Map(missing.map((setting) => [setting, missingProblem(plugin, setting)]));
+  for (const [setting, given] of chosen) {
+    if ("value" in given) {
+      values.set(setting, given);
+      continue;
+    }
+    const outcome = followed.get(given.reference);
+    if (outcome?.ok) {
+      values.set(setting, { value: outcome.secret });
+    } else if (outcome !== undefined) {
+      problems.set(setting, {
+        code: "settings.secret_missing",
+        plugins: [plugin.name],
+        message: `${plugin.key} does not get its secret "${setting}": ${outcome.reason}.`,
+        where: [given.where],
+        fix: outcome.fix,
+      });
+    }
+  }
+  const sorted = [...problems].sort(([a], [b]) => (a < b ? -1 : 1));
+  return { plugin, values, problems: sorted.map(([, problem]) => problem) };
+}
 
 /** Reads the settings of every plugin in `manifests`, whose keys are checked already. */
 export async function readSettings(
@@ -77,18 +106,24 @@ export async function readSettings(
   const fromConfig = checkPlaces(settings, inConfig, plugins, unchecked, false);
   const fromFile = file?.ok ? checkPlaces(file.content, `${shownPath(path ?? "")}: `, plugins, unchecked, true) : [];
   const fromEnvironment = readEnvironment(environment, plugins, unchecked);
-  const all = plugins.map((plugin) => ({ plugin, ...choose(plugin, [fromEnvironment, fromFile, fromConfig]) }));
-  const missing = all
-    .toSorted((a, b) => (a.plugin.key < b.plugin.key ? -1 : 1))
-    .flatMap(({ plugin, missing }) => missing.map((setting) => missingProblem(plugin, setting)));
+  const chosen = plugins.map((plugin) => choose(plugin, [fromEnvironment, fromFile, fromConfig]));
+  // What a broken file holds is not known: it might have named another reference (rule 28).
+  const references = isFileBroken
+    ? []
+    : chosen.flatMap((plugin) =>
+        [...plugin.chosen.values()].flatMap((given) => ("value" in given ? [] : given.reference)),
+      );
+  const followed = await followReferences(references, environment, milliseconds);
+  const finished = chosen.map((plugin) => finish(plugin, followed));
+  const last = finished.toSorted((a, b) => (a.plugin.key < b.plugin.key ? -1 : 1)).flatMap((plugin) => plugin.problems);
   const found = [
     ...problems,
     ...(isFileBroken ? [file.problem] : []),
     ...[...fromConfig, ...fromFile, ...fromEnvironment].flatMap(({ checked }) => (checked.ok ? [] : checked.problems)),
-    // What a broken file holds is not known, so nothing is called missing then (rule 26).
-    ...(isFileBroken ? [] : missing),
+    // For the same reason nothing is called missing then (rule 26).
+    ...(isFileBroken ? [] : last),
   ];
   return found.length > 0
     ? { ok: false, problems: found }
-    : { ok: true, chosen: new Map(all.map(({ plugin, chosen }) => [plugin.name, chosen])) };
+    : { ok: true, chosen: new Map(finished.map(({ plugin, values }) => [plugin.name, values])) };
 }

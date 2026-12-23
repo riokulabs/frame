@@ -101,7 +101,7 @@ Acceptance criteria:
 - **Rules** can all change: transitions, `initial`, effects and categories of states, `onDelete`, `personal`, `extendable`, `title` and
   `plural`. They hold from the start of the new release. Records keep the state they have when `initial` changes. A new `plural`
   changes the address of the collection, and the plan says so.
-- **Refused** with `migration.unsupported_change`: everything else, such as `type`, `precision`, `scale`, `scope`, `mode`, `target`, and removing an option or state. So is
+- **Refused** with `migration.unsupported_change`: everything else, such as `type`, `precision`, `scale`, `scope`, `mode`, `target` except for what S-068.1 allows, and removing an option or state. So is
   a new field of the type `number` in a collection that exists: nobody has said in which order the old records get their numbers.
 - **A new field of the type `state`,** in a collection that exists, gets its `initial` in every record that is there, as if that were its fill value. The same holds for
   records that the old release still creates.
@@ -109,6 +109,7 @@ Acceptance criteria:
 - **A fill value** for a field made required is one fixed value that the field allows. Another gives `migration.invalid_fill`. So
   does one for a relation, because no record belongs to every workspace, for a `unique` field, and for a field of an append-only
   collection, whose records are never edited.
+- **The form of a `json` field** can change in every way that S-070.5 names.
 - Without a fill value, the plan says that every record needs a value before contracting. In an append-only collection, only a
   field that every record already has can become required.
 - The plan says that contracting cannot be undone, and that the way back is then a backup.

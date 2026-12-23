@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { manifestWith, placesOf, read, valuesOf } from "../support/settings-app.ts";
+import { manifestWith, placesOf, read } from "../support/settings-app.ts";
 
 const inConfig = (steps: string) => `app.config.json: settings${steps}`;
 const mail = (name: string) => `["mail-a"]["${name}"]`;
@@ -44,10 +44,10 @@ test("RFC 10 rule 26: a wrong value is answered with what is allowed", async () 
 });
 
 test("S-012.3 a secret is only a reference, in each of the three places", async () => {
-  const right = ["env:SMTP_PASSWORD", "env:_a1", "file:/run/secrets/a b"];
+  const right = ["env:SMTP_PASSWORD", "env:_a1", "file:/absent/a b"];
   const wrong = ["hunter2", "env:", "env:1A", "env:A-B", "env:A\n", "ENV:A", "file:", "file:a", "file:./a", " env:A"];
   for (const [text, code] of [
-    ...right.map((text) => [text, undefined] as const),
+    ...right.map((text) => [text, "settings.secret_missing"] as const),
     ...[...wrong, 5, null, ["env:A"]].map((text) => [text, "settings.invalid_value"] as const),
   ]) {
     const part = { "mail-a": { password: text } };
@@ -58,12 +58,9 @@ test("S-012.3 a secret is only a reference, in each of the three places", async 
         ? [[{ environment: { APP__MAIL_A__PASSWORD: text } }, "environment: APP__MAIL_A__PASSWORD"] as const]
         : []),
     ] as const) {
-      assert.deepEqual(await placesOf(places), code === undefined ? [] : [`${code} ${where}`], JSON.stringify(text));
+      assert.deepEqual(await placesOf(places), [`${code} ${where}`], JSON.stringify(text));
     }
   }
-  const where = "environment: APP__MAIL_A__PASSWORD";
-  const both = { config: { "mail-a": { password: "env:A" } }, environment: { APP__MAIL_A__PASSWORD: "env:B" } };
-  assert.deepEqual(await valuesOf(both), { port: { value: 587 }, password: { reference: "env:B", where } });
 });
 
 test("RFC 10 rule 26: the part of a plugin has to be an object", async () => {
