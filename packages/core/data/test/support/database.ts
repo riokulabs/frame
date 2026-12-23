@@ -2,7 +2,14 @@
 // each server.
 import assert from "node:assert/strict";
 import type { TestContext } from "node:test";
-import { type DatabaseOptions, type Engine, makeTestDatabase, openDatabase, tablesOf } from "@unpublished/database";
+import {
+  type DatabaseOptions,
+  type Engine,
+  keyOf,
+  makeTestDatabase,
+  openDatabase,
+  tablesOf,
+} from "@unpublished/database";
 import type { Model } from "@unpublished/schema";
 
 const { TEST_DATABASE: text } = process.env;
@@ -24,7 +31,8 @@ export async function databaseFor(t: TestContext, model: Model) {
   assert.ok(built.ok, JSON.stringify(built));
   const { name, remove } = await makeTestDatabase(options, built.tables);
   t.after(remove);
-  const database = await openDatabase({ ...options, name, max: 2 });
+  const own: DatabaseOptions = { ...options, name, max: 2, keyOf: keyOf(built.tables) };
+  const database = await openDatabase(own);
   t.after(() => database.close(AbortSignal.timeout(2000)));
-  return { database, tables: built.tables };
+  return { database, tables: built.tables, options: own };
 }
