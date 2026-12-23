@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { makeRunner } from "@unpublished/actions";
-import { defineAction, id, state, string } from "@unpublished/contracts";
+import { defineAction, id, period, state, string } from "@unpublished/contracts";
 import { DataError } from "@unpublished/data";
 import { ana, appOf, tom } from "../support/runner.ts";
 
@@ -66,12 +66,15 @@ test("each caller has a name of its own, which tells nothing about them (rule 36
   assert.equal(new Set(callers).size, 3);
 });
 
-test("each try has the same time and the same IDs, and reads the roles again (rules 27 and 28)", async () => {
+test("each try has the same time, IDs and input, and reads the roles again (rules 27 and 28)", async () => {
   const seen: unknown[] = [];
   const twice = defineAction("note.twice", {
-    ...{ summary: "Look", input: {}, output: {}, risk: "low" },
-    run: async (ctx) => {
-      seen.push([ctx.now, ctx.newId(), ctx.newId()]);
+    ...{ summary: "Look", input: { title: string(), length: period() }, output: {}, risk: "low" },
+    run: async (ctx, input) => {
+      seen.push([ctx.now, ctx.newId(), ctx.newId(), structuredClone(input)]);
+      // Code may change its input. The next try still gets what was checked.
+      Object.assign(input, { title: "changed" });
+      Object.assign(input.length ?? {}, { start: "changed" });
       return {};
     },
   });
@@ -87,7 +90,10 @@ test("each try has the same time and the same IDs, and reads the roles again (ru
     return [{ kind: "member", member: "ana", roles: ["writer"] } as const];
   };
   const { run } = appOf({ definitions: [twice], more: { data: again, principalsOf } });
-  assert.equal((await run("note.twice", {})).ok, true);
+  assert.equal(
+    (await run("note.twice", { title: "a", length: { start: "2026-01-05T09:00:00.000Z", end: null } })).ok,
+    true,
+  );
   assert.equal(seen.length, 2);
   assert.deepEqual(seen[0], seen[1]);
   assert.notEqual((seen[0] as string[])[1], (seen[0] as string[])[2]);

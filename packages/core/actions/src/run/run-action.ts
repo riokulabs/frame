@@ -129,7 +129,10 @@ function tooRisky(
 
 const notApproved = (message: string): ActionFailure => ({ ok: false, code: "approval.not_available", message });
 
-/** The function for each try. Time and IDs are the same in all of them (rule 27). */
+/**
+ * The function for each try. Time and IDs are the same in all of them (rule 27), and so is the input: each gets a copy of
+ * its own, because code may change it.
+ */
 function tries({ makeId, ...call }: Call): (attempt: Attempt) => Promise<ActionAnswer> {
   const { world, request, action } = call;
   const { asker, cause } = request;
@@ -154,7 +157,7 @@ function tries({ makeId, ...call }: Call): (attempt: Attempt) => Promise<ActionA
       action.runsAs === undefined ? asking : [{ kind: "system", roles: [action.runsAs] }];
     const asked = action.source === "code" ? {} : ({ asked: true } as const);
     const part = save.part({ name: action.name, by: asker, ...asked }, bearers);
-    const checked = await perform(call, part, { bearers, now, newId });
+    const checked = await perform({ ...call, values: structuredClone(call.values) }, part, { bearers, now, newId });
     const output = outputOf(world, action, checked);
     if (!part.repeated) {
       await save.end([]);
