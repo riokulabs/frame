@@ -69,10 +69,18 @@ function fitsItem(setting: ItemSetting, value: unknown): boolean {
   }
 }
 
+const mostShown = 20;
+
+/** Only the first ones, because each wrong entry of a list names them again. */
+function firstOf(options: readonly string[]): string {
+  const shown = options.slice(0, mostShown).map(safeValue).join(", ");
+  return options.length > mostShown ? `${shown} and ${options.length - mostShown} more` : shown;
+}
+
 function describeItem(setting: ItemSetting): string {
   switch (setting.type) {
     case "string": {
-      const options = setting.enum === undefined ? "" : `, one of ${setting.enum.map(safeValue).join(", ")}`;
+      const options = setting.enum === undefined ? "" : `, one of ${firstOf(setting.enum)}`;
       const length = sizes(setting.minLength, setting.maxLength, ["character", "characters"]);
       return `a text${length}${options === "" ? ' that does not start with "env:" or "file:"' : options}`;
     }
