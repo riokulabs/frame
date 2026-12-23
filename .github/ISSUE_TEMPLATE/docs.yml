@@ -1,0 +1,30 @@
+name: Docs
+description: A page is wrong, unclear or missing
+labels: [docs]
+body:
+  - type: input
+    id: page
+    attributes:
+      label: Which page
+      description: Its path or link. For a missing page, where you looked for it.
+      placeholder: docs/guides/first-app.md
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong or missing
+    validations:
+      required: true
+  - type: textarea
+    id: afterwards
+    attributes:
+      label: What a reader should know afterwards
+    validations:
+      required: true
+  - type: input
+    id: waits-for
+    attributes:
+      label: Waits for
+      description: Issues that have to be finished first.
+      placeholder: "#12, #34"

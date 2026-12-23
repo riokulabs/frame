@@ -1,0 +1,30 @@
+name: Feature
+description: Something that the framework cannot do yet
+labels: [feature]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: Who wants to do what, and what stops them today?
+    validations:
+      required: true
+  - type: textarea
+    id: afterwards
+    attributes:
+      label: What should be true afterwards
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: How to tell that it is done
+      description: What somebody can try, and what they then see.
+    validations:
+      required: true
+  - type: input
+    id: waits-for
+    attributes:
+      label: Waits for
+      description: Issues that have to be finished first.
+      placeholder: "#12, #34"
