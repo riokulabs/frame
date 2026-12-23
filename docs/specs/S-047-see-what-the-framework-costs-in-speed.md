@@ -18,7 +18,8 @@ The app has the collections `ticket`, `message`, `customer` and `team` of RFC 1,
 - **By hand, bare:** the same without access rules, versions, history and events. It shows what these cost anybody.
 
 An **operation** is one of five: open a ticket, list 50 open tickets with customer and team, create a ticket, change a ticket, add a
-message. A **ratio** is the time of one app divided by that of another for the same operation, with the database included.
+message. A **ratio** is the time of one app divided by that of another for the same operation, with the database included. "Limits" says
+how it is measured.
 
 Follows SHR-07, DAT-13, DAT-19, AUT-02, TEN-02, BEH-02, FND-12 and the page on performance budgets.
 
@@ -36,6 +37,8 @@ Acceptance criteria:
   then both refuse it, and neither has saved anything
 - Given one of these results differs, when I start the comparison, then it stops with `compare.not_equal`, names the operation and the
   difference, and measures nothing
+- Given an app by hand needs more queries for an operation, or reads more rows, than the app before it in the list above, when I start the
+  comparison, then it stops with `compare.not_fair`, and names both numbers: a slow app by hand would make the framework look good
 
 ### S-047.2: See the cost that is always there
 
@@ -44,11 +47,11 @@ As an app developer, I see how much slower the framework is than code by hand, s
 Acceptance criteria:
 
 - Given the comparison ran, when I read the result, then each operation has for all three apps the median and the 95th percentile in
-  milliseconds and the number of queries. The ratio of the framework to each of the others has a confidence interval of 95%
+  milliseconds, the time inside and outside the database, and the number of queries
+- Given the framework and each of the others, when I read the result, then it has the ratio with its interval, and beside it the ratio of
+  the time outside the database alone: a slow database can hide slow code
 - Given the ratio to the equal app, when its whole interval is at most 1.5, then the operation is "met". If the whole interval is above,
-  it is "missed". Otherwise 20 more pairs run, and if that does not settle it, it is "unclear"
-- Given an operation is missed or unclear, when the result is shown, then it stands before those that are met, with the time inside and
-  outside the database
+  it is "missed", and otherwise "unclear". Those that are missed or unclear stand first
 - Given the ratio to the bare app, when it is shown, then it says what the bare app leaves out, and gives no "met"
 
 ### S-047.3: See what each chosen part costs
@@ -72,25 +75,43 @@ Acceptance criteria:
 
 - Given the released code and an empty database, when I start it with one command, then it creates the data, checks, measures and shows
   the result. The same release always creates the same data
-- Given the framework is measured against itself, when a run starts, then no operation has its whole interval above 1.1. With a delay of
-  15% added to one side, each has. Otherwise the run ends with `compare.unreliable`, and gives no ratio
+- Given the framework is measured against itself, when a run starts, then no operation has its whole interval above 1.1 or below 0.9. With
+  a delay of 15% added to one side, and then to the other, each shows it. Otherwise the run ends with `compare.unreliable`, and gives no
+  ratio
 - Given the result, when I read it, then it names the versions of the framework, Node.js and the database, the database settings, the size
-  of the data, processor, memory, and the time of the run. It holds no name of a person or computer, no path, address or password
+  of the data, processor, memory, the time of the run, and what the framework against itself gave
+- Given any result or error, also one that comes from the database, when it is shown, then it holds no name of a person or computer, no
+  path, address or password
+- Given a database with other settings than those that come with the comparison, or with less memory for its data than all three apps
+  need, when I start it, then it fails with `compare.wrong_settings`, and names each. Otherwise one person measures the disk and another
+  the memory
 - Given a database that holds anything the comparison did not create, when I start it, then it fails with `compare.database_not_empty`,
   and nothing in it was changed
 - Given a run is going on, when a second one starts on the same database, then it fails with `compare.busy`, and the first goes on
-- Given a run was stopped, or ended because one operation took more than 30 seconds (`compare.timeout`), when I start again, then it
-  begins anew, and nothing of the first is in the result
+- Given a run ended, was stopped, or gave up because one request took more than 30 seconds (`compare.timeout`), when I start again, then
+  it begins anew, and nothing of the first is in the result
 
 ## Limits
 
 - **Parts that can be chosen:** a rule that depends on a related record; a field that the person may not read; the exact total of a list;
   a plugin that checks each change before it is saved; workspaces with a database of their own; a second language; fields that a plugin
   adds.
-- **Data:** 1,000,000 tickets with 2 messages each, 100,000 customers and 1,000 teams, in 100 workspaces. One of them holds 20% of all.
-- **Order:** the apps take turns, for at least 20 pairs after warming up, one operation at a time. They use the same machine, database,
-  settings, indexes and number of connections.
-- **1.5, 1.1 and 15%** come from the page on performance budgets. None has been measured. The size of the data and the 30 seconds are
+- **Data:** 1,000,000 tickets with 2 messages each, 100,000 customers and 1,000 teams, in 100 workspaces. One of them holds 20% of all,
+  and the others have equal shares. A fifth of the tickets is open. The framework and the equal app also have the history of these
+  records.
+- **A pair** is 25 requests to one app and the same 25 to the other, each on its own copy of the same records, taken from all workspaces
+  by their size. Who goes first changes from pair to pair. This holds for every ratio in this spec.
+- **The ratio** is the median over all pairs, where each pair compares the medians of its two sides. The interval is that of 95%.
+- **How long:** after warming up, at least 40 pairs, so that the 95th percentile rests on 1,000 requests. More follow until that of the ratio
+  is at most 0.1 wide, up to 200 pairs.
+- **Equal for all:** machine, database, settings, indexes and number of connections. One request at a time.
+- **If several errors apply,** the first of these is given: `compare.busy`, `compare.database_not_empty`, `compare.wrong_settings`,
+  `compare.not_equal`, `compare.not_fair`, `compare.unreliable`.
+- **The apps by hand** are public like the framework. Somebody who did not write them looks for a faster way before each release that
+  shows a result.
+- **Before it starts,** it says how much disk it needs and about how long it takes. There is no sign-in: whoever has the database can run
+  it.
+- **1.5, 1.1 and 15%** come from the page on performance budgets. None has been measured. The data, 25, 40, 200, 0.1 and 30 seconds are
   first values, to be corrected after the first run.
 - **What the result does not say:** how fast other apps, sizes or machines are, or what happens with many requests at once.
 
