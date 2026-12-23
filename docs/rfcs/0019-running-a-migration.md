@@ -136,7 +136,7 @@ On PostgreSQL, this is what runs:
 
 ### Accounts and text
 
-52. `app` names the account of the app. After a step that makes a table of a collection, the run gives it the rights to read, add, change and delete there, and no other.
+52. `app` names the account of the app. After a step that makes a table of RFC 17, also `sys_member`, the run gives it the rights to read, add, change and delete there, and no other.
 53. The same account gets the right to read in `sys_migration`, all four rights in `sys_process`, and none in `sys_migration_lease`.
 54. Without `app`, the run and the app use the same account, and no right is given.
 55. If a right cannot be given, the run gives `migration.not_allowed`.
