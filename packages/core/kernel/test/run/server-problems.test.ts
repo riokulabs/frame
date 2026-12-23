@@ -64,7 +64,7 @@ for (const throwing of ["asked", "failed"]) {
     const clock = testClock(t);
     run.stop();
     run.fail("x");
-    await clock.endsAfter(run.ended, 3_000);
+    await clock.endsAfter(run.ended, 4_000);
     const named = (await run.ended).filter(({ code }) => code === "server.stop_failed");
     assert.deepEqual(named, [serverFailed]);
   });

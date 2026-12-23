@@ -10,3 +10,4 @@ export {
   type ServerOptions,
   type ServerSettings,
 } from "./open-server.ts";
+export type { BrokenOff } from "./running-requests.ts";
