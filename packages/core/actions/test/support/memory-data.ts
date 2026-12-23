@@ -58,15 +58,15 @@ export interface MemoryOptions {
   readonly there?: readonly Kept[];
   /** What each transition sets, such as `{ "task.close": { status: "closed" } }`. */
   readonly moves?: Readonly<Record<string, RecordValues>>;
-  /** Whether each of these may read this record, and it is there. */
+  /** Whether each of these may read this record, and it is there. Without it, `there` and `shows` say so. */
   readonly holds?: (record: NamedRecord) => boolean;
   /** How many tries end in a collision, once their work is done. */
   readonly collisions?: number;
 }
 
 export function memoryData(options: MemoryOptions): Memory {
-  const { names, refuse = () => undefined, collisions = 0, there, moves = {} } = options;
-  const holds = options.holds ?? (there === undefined ? () => false : readingFrom(options, []).holds);
+  const { collisions = 0 } = options;
+  const { holds } = readingFrom(options, []);
   const saved: Saved[] = [];
   const asked: Asked[] = [];
   const memory: Memory = {
@@ -86,7 +86,7 @@ export function memoryData(options: MemoryOptions): Memory {
             at: { workspaceId },
             claimKey: notHere,
             saveAnswer: notHere,
-            begin: (head) => saveIn({ workspaceId, head, written }),
+            begin: (head) => saveIn(options, asked, { workspaceId, head, written }),
           } satisfies Attempt);
           signal.throwIfAborted();
           if (tried <= collisions) {
@@ -103,65 +103,73 @@ export function memoryData(options: MemoryOptions): Memory {
       }
     },
   };
-  const saveIn = ({ workspaceId, head, written }: Pick<Saved, "workspaceId" | "head"> & { written: Saved[] }): Save => {
-    const records: Kept[] = [];
-    const { get, changed } = readingFrom(options, records);
-    let hasPart = false;
-    return {
-      part: (part, bearers) => {
-        if (!hasPart) {
-          written.push({ workspaceId, head, part, bearers, records });
-        }
-        hasPart = true; // A later one only reads.
-        const create: Collection["create"] = async (values) => {
-          const refusal = "workspaceId" in values ? noSuchField() : refuse(bearers, values);
-          if (refusal !== undefined) {
-            throw refusal;
-          }
-          const id = values.id ?? head.newId();
-          return { id, version: 1, values };
-        };
-        const change = async (one: Omit<Asked, "part">) => {
-          const { collection, id, transition, values, seen } = one;
-          asked.push({ ...one, part });
-          const { version, ...before } = await get(bearers, { collection, id });
-          const error = refuse(bearers, values) ?? wrongVersion(version, seen);
-          if (error !== undefined) {
-            throw error;
-          }
-          const moved = transition === undefined ? {} : moves[`${collection}.${transition}`];
-          records.push({ ...before, ...values, ...moved, collection, id, version: version + 1 });
-          return { version: version + 1 };
-        };
-        const collectionOf = (name: string): Collection => ({
-          add: notHere,
-          update: (id, values, seen) => change({ collection: name, id, values, seen }),
-          get: (id, { select } = {}) => get(bearers, { collection: name, id }, select),
-          create: async (values) => {
-            const { id, version } = await create(values);
-            records.push({ ...values, collection: name, id });
-            return { id, version };
-          },
-        });
-        const data = (name: string) => (names.includes(name) ? collectionOf(name) : notHere());
-        const move: PartAccess["move"] = (collection, id, transition, values, seen) =>
-          change({ collection, id, transition, values, seen });
-        return { data, repeated: false, move };
-      },
-      load: async (named) => {
-        if (!named.every(holds)) {
-          throw new DataError("data.not_found", "secret-text");
-        }
-      },
-      changed,
-      end: async () => {},
-    };
-  };
   return memory;
 }
 
+/** One try of one action. */
+function saveIn(
+  options: MemoryOptions,
+  asked: Asked[],
+  { workspaceId, head, written }: Pick<Saved, "workspaceId" | "head"> & { written: Saved[] },
+): Save {
+  const { names, refuse = () => undefined, moves = {} } = options;
+  const records: Kept[] = [];
+  const { get, changed, holds } = readingFrom(options, records);
+  let hasPart = false;
+  return {
+    part: (part, bearers) => {
+      if (!hasPart) {
+        written.push({ workspaceId, head, part, bearers, records });
+      }
+      hasPart = true; // A later one only reads.
+      const create: Collection["create"] = async (values) => {
+        const refusal = "workspaceId" in values ? noSuchField() : refuse(bearers, values);
+        if (refusal !== undefined) {
+          throw refusal;
+        }
+        const id = values.id ?? head.newId();
+        return { id, version: 1, values };
+      };
+      const change = async (one: Omit<Asked, "part">) => {
+        const { collection, id, transition, values, seen } = one;
+        asked.push({ ...one, part });
+        const { version, ...before } = await get(bearers, { collection, id });
+        const error = refuse(bearers, values) ?? wrongVersion(version, seen);
+        if (error !== undefined) {
+          throw error;
+        }
+        const moved = transition === undefined ? {} : moves[`${collection}.${transition}`];
+        records.push({ ...before, ...values, ...moved, collection, id, version: version + 1 });
+        return { version: version + 1 };
+      };
+      const collectionOf = (name: string): Collection => ({
+        add: notHere,
+        update: (id, values, seen) => change({ collection: name, id, values, seen }),
+        get: (id, { select } = {}) => get(bearers, { collection: name, id }, select),
+        create: async (values) => {
+          const { id, version } = await create(values);
+          records.push({ ...values, collection: name, id });
+          return { id, version };
+        },
+      });
+      const data = (name: string) => (names.includes(name) ? collectionOf(name) : notHere());
+      const move: PartAccess["move"] = (collection, id, transition, values, seen) =>
+        change({ collection, id, transition, values, seen });
+      return { data, repeated: false, move };
+    },
+    load: async (named) => {
+      if (!named.every(holds)) {
+        throw new DataError("data.not_found", "secret-text");
+      }
+    },
+    changed,
+    end: async () => {},
+  };
+}
+
 /** What somebody may read of `records`, which this action made, and of those that were there. */
-function readingFrom({ shows = () => true, showsField = () => true, there }: MemoryOptions, records: readonly Kept[]) {
+function readingFrom(options: MemoryOptions, records: readonly Kept[]) {
+  const { shows = () => true, showsField = () => true, there } = options;
   const fieldsFor = (readers: readonly Principal[], { collection: _, id: __, version: ___, ...values }: Kept) =>
     Object.fromEntries(Object.entries(values).filter(([field]) => showsField(readers, field)));
   const get = async (
@@ -191,9 +199,9 @@ function readingFrom({ shows = () => true, showsField = () => true, there }: Mem
         kind: there?.some(({ id }) => id === record.id) ? "update" : "create",
         ...{ id: record.id, version: record.version ?? 1, after: fieldsFor(readers, record) },
       }));
-  const holds = ({ collection, id, readers }: NamedRecord) =>
+  const isThere = ({ collection, id, readers }: NamedRecord) =>
     (there ?? []).some((one) => one.collection === collection && one.id === id && shows(readers, one));
-  return { get, changed, holds };
+  return { get, changed, holds: options.holds ?? isThere };
 }
 
 /** What the database says when another transaction is in the way. */
