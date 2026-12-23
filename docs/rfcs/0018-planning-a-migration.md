@@ -78,6 +78,14 @@ await finishMigration("/srv/helpdesk", { slug: "due-dates" }); // migrations/202
 31. Reading checks more than the hash, because whoever writes a file can calculate that too. `model` and `hidden` pass `checkModel` (RFC 13 rules 74 to 76), and `changes` and `adopted` are worked out again from the migration before and this one. They have to be the same, also `loss` and `from`, apart from the yeses and fill values. `cost` and `runs` are not compared, and nothing is decided by those in a finished file: a later version may know a cheaper way. Otherwise it gives `migration.invalid_file`.
 32. A finished file in which a loss or another package has no yes gives the error of rule 23 or 30.
 
+### Relations to several records
+
+33. A new relation with `many` is one change `add`. It runs while expanding, with the cost `instant` on both databases: its table is new and empty. Every record starts without links.
+34. A fill value for it gives `migration.invalid_fill`.
+35. If `many` of a relation changes, it gives `migration.unsupported_change`, in both directions. The way is a new field with another name.
+36. Removing one is one change `remove`, with a loss and the cost `removes`. A yes for the collection covers it (rule 24).
+37. The second part of rule 14 does not hold for it, because it has no column. Its table counts towards none of the sizes of rule 22.
+
 ## Tables and types
 
 No tables.
@@ -195,6 +203,7 @@ packages/core/database/src/
 | 11       | Generated: two models that differ at random. The changes, applied to the first, give the second                                                                                                                                                                         |
 | 28 to 30 | `csat` is disabled, and another package with that key comes: no plan without a yes. The same with an enabled plugin, and with the same package again. An enabled `csat` without its last collection. `csat` disabled, then `ticket` removed: the file can be read again |
 | 31, 32   | Files with a right hash: a name with a quotation mark, a removal without a yes, the same with `"loss": false`, one that is missing in `changes`                                                                                                                         |
+| 33 to 37 | Each once, on plain models. Every pair of `many` absent and true. A removed `devices`, then a new field `devices`: `migration.name_in_use`                                                                                                                              |
 
 ## Left out
 
@@ -203,9 +212,10 @@ packages/core/database/src/
 - Changing a type, and upgrades with code (S-023).
 - The commands that call these functions.
 - What a fork has to say about itself, and what the plan shows of it (S-065). Rule 30 already asks for the yes to the stored data.
-- Relations to several records (S-054) and files (S-058), as in RFC 17.
+- Files (S-058), as in RFC 17.
 
 ## Changes
 
 - 2026-12-23: rule 31 no longer compares `cost` and `runs`. Otherwise a later version of the framework could refuse every old file.
 - 2026-12-23, by RFC 20: without a finished migration, `checkHistory` compares with a model without collections (rule 27).
+- 2026-12-23: rules 33 to 37, relations to several records.

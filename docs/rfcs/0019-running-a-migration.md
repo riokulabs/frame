@@ -42,21 +42,25 @@ On PostgreSQL, this is what runs:
 1. The steps are made from the file when it runs, for the engine in use. The file has no SQL, so a fault in ours is corrected without changing a finished file.
 2. These steps run, those of contracting only as rule 59 says. A change that is not listed changes nothing stored:
 
-   | Change              | Expand                                                                                                                                 | Contract                                                      |
-   | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-   | Add a collection    | Table, then foreign keys                                                                                                               |                                                               |
-   | Add a field         | Column that may be empty, then its default, index and foreign key. Then fill, if there is a fill value (also the `initial` of a state) | As "make required" and "make unique", if it is so             |
-   | Add an index        | Index                                                                                                                                  |                                                               |
-   | Change a default    | Default                                                                                                                                |                                                               |
-   | Make required       | Fill, if there is a fill value                                                                                                         | Fill again, count, then `NOT NULL`                            |
-   | Make unique         |                                                                                                                                        | Count, then unique index                                      |
-   | Make optional       | Column may be empty                                                                                                                    |                                                               |
-   | No longer unique    | Unique index goes. A relation gets its ordinary index before that                                                                      |                                                               |
-   | Remove a field      | Foreign key goes. The column may be empty (rules 6 and 7)                                                                              | Values in the history, indexes, column                        |
-   | Remove a collection | Its foreign keys go                                                                                                                    | Values in the history, table                                  |
-   | Remove an index     |                                                                                                                                        | Index                                                         |
-   | Disable a plugin    | Foreign keys of its collections go                                                                                                     |                                                               |
-   | Enable it again     | Nothing for the keys                                                                                                                   | Count broken links, then foreign keys. Also what rule 60 says |
+   | Change                     | Expand                                                                                                                                 | Contract                                                      |
+   | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+   | Add a collection           | Table, then foreign keys                                                                                                               |                                                               |
+   | Add a field                | Column that may be empty, then its default, index and foreign key. Then fill, if there is a fill value (also the `initial` of a state) | As "make required" and "make unique", if it is so             |
+   | Add a relation with `many` | Its table with its keys, then its foreign keys                                                                                         |                                                               |
+   | Remove one                 | Both of its foreign keys go                                                                                                            | Values in the history, then the table                         |
+   | Add an index               | Index                                                                                                                                  |                                                               |
+   | Change a default           | Default                                                                                                                                |                                                               |
+   | Make required              | Fill, if there is a fill value                                                                                                         | Fill again, count, then `NOT NULL`                            |
+   | Make unique                |                                                                                                                                        | Count, then unique index                                      |
+   | Make optional              | Column may be empty                                                                                                                    |                                                               |
+   | No longer unique           | Unique index goes. A relation gets its ordinary index before that                                                                      |                                                               |
+   | Remove a field             | Foreign key goes. The column may be empty (rules 6 and 7)                                                                              | Values in the history, indexes, column                        |
+   | Remove a collection        | Its foreign keys go                                                                                                                    | Values in the history, table                                  |
+   | Remove an index            |                                                                                                                                        | Index                                                         |
+   | Disable a plugin           | Foreign keys of its collections go                                                                                                     |                                                               |
+   | Enable it again            | Nothing for the keys                                                                                                                   | Count broken links, then foreign keys. Also what rule 60 says |
+
+   Adding, removing, disabling and enabling a collection also means the tables of its relations with `many`.
 
 3. A default is set in a step of its own, after the column was added. In one step, both databases would write it into every record that exists.
 4. A stricter rule reaches the database only while contracting. On PostgreSQL even a check that is `NOT VALID` refuses each change of an old record, and so would break the old release.
@@ -159,6 +163,12 @@ On PostgreSQL, this is what runs:
 62. At its end, also when no step was left, a run looks whether `app` has the rights of rules 52 and 53 for each table of RFC 17 in the last expanded model, and gives those that are missing. So an account can be named later. One that was named before keeps its rights, because a release may still use it. The operator takes them away by hand.
 63. The name and host in `app` are quoted like every other text or name in SQL (RFC 17 rules 20 and 24).
 
+### Relations to several records
+
+64. When a relation with `many` is removed, both of its foreign keys go while expanding. The new release does not know the table, so either key would keep it from deleting a record that still has rows there.
+65. While a new one is being added, the old release cannot delete a record that has links in it: the foreign key refuses. Nothing is lost, and it ends with the old release.
+66. After a plugin was enabled again, contracting first removes its links with `many` that point to a record that is gone. `work.unlink` does that, at most 1,000 links at a time: `data` raises `version` alone and writes the history with the cause `migration`, also for a locked record and one of an append-only collection. Then the foreign keys come. Nobody else could remove such a link: naming a record that is gone gives `data.not_found`.
+
 ## Tables and types
 
 These tables belong to the whole database, so they have no `workspace_id`. On PostgreSQL; MariaDB has the types of RFC 16 rule 38:
@@ -190,6 +200,12 @@ CREATE TABLE "sys_process" (
 export interface RecordWork {
   fill(task: FillTask): Promise<void>;
   forget(what: { readonly collection: Ref; readonly field?: Ref }, signal: AbortSignal): Promise<void>;
+  unlink(what: {
+    readonly workspaceId: string;
+    readonly field: Ref;
+    readonly collection: Ref;
+    readonly links: readonly { readonly record: string; readonly target: string }[];
+  }): Promise<void>; // rule 66
 }
 export interface FillTask {
   readonly workspaceId: string;
@@ -279,6 +295,7 @@ A lost connection gives the error of RFC 16. After it, the run can be started ag
 | 59, 60   | Two migrations are expanded, then both contracted: required, then optional, with and without a record that has a gap; required, then removed; unique, then not; an index removed, then added; a plugin enabled, then disabled. After each contracting, the newer release saves what its model allows. At the end the tables equal those of the last model. A third one that makes it required again |
 | 2, 61    | A new `state` field: after expanding, each old record has its `initial`. A first run that is killed after each table, and goes on with one more migration in the files                                                                                                                                                                                                                              |
 | 62, 63   | `app` names another account a day later: it can read every table. An account called `o'brien`, and one with `"` in it. On MariaDB, a name that is not there, and a known name with a host that is not there, given by an account that may create some: `migration.not_allowed`, and no new account                                                                                                  |
+| 64 to 66 | `devices` removed and expanded: the new release deletes a linked service and a linked device. A plugin disabled, a target deleted, enabled again, contracted: the link is gone, the history says so, the key is there. The same with an append-only collection                                                                                                                                      |
 
 **Tried so far,** on small tables without load: the steps of rule 9 on MariaDB 11.8 with the method named, and rules 6 and 7 there; on PostgreSQL 16 or its build for Node.js rules 3, 4 and 22, and foreign keys and checks.
 **Not tried:** any step while others write, Galera, and rules 25 and 52 to 55.
@@ -296,3 +313,4 @@ A lost connection gives the error of RFC 16. After it, the run can be started ag
 ## Changes
 
 - 2026-12-23, before it is built: rule 24 waits 1 second instead of 3, because everybody else who uses the table waits as long. That was measured on both databases. Rule 15 gives its table a name that nobody has.
+- 2026-12-23: rules 64 to 66 and two rows in rule 2, relations to several records.

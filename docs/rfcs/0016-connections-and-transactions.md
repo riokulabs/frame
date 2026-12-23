@@ -139,7 +139,7 @@ not repeated.
 43. An error of `database` is a `DatabaseError`. Its `message` never holds text of the server, an address, an account or a value.
 44. Its `cause` holds the code of the server, the name of the constraint and the statement with placeholders. The text of the server is left out, because it repeats values of records. That is the exception in ADR 2 rule 24. The error of the driver is nowhere on ours, because it can hold values.
 45. `database.unique` and `database.reference` name the collection and its fields by owner and ID. `keyOf` finds them through the name of the constraint. Without `keyOf`, or when it does not know the name, both are absent.
-46. An `id` that the workspace has already in this table gives `database.unique` with the collection and no field. On MariaDB the server calls every primary key `PRIMARY`, so there the table comes from the statement.
+46. An `id` that the workspace has already in this table gives `database.unique` with the collection and no field. For a table of RFC 17 rule 28 it gives the field too. On MariaDB the server calls every primary key `PRIMARY`, so there the table comes from the statement.
 
 ### A server that fails
 
@@ -333,3 +333,4 @@ connection, a server that hangs, rules 50 and 51, `strong` and rule 49 on a clus
 
 - 2026-12-23, by RFC 17: rule 42 names the `sql_mode` and switches `foreign_key_checks` on. On a MariaDB server that has it off, a record that points to nobody was saved.
 - 2026-12-23, before it is built: rules 60 to 68, and rules 12, 53 and 56 follow them. Reading Kysely 0.29.9 and trying rule 61 on both databases showed statements that look tied and are not.
+- 2026-12-23, by RFC 17: rule 46 gives the field for a table of links.
