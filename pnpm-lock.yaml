@@ -227,6 +227,9 @@ importers:
       '@unpublished/schema':
         specifier: workspace:*
         version: link:packages/core/schema
+      '@unpublished/sdk':
+        specifier: workspace:*
+        version: link:packages/public/sdk
       '@unpublished/testing':
         specifier: workspace:*
         version: link:packages/public/testing
@@ -404,6 +407,18 @@ importers:
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
+
+  packages/plugins/edge-rest:
+    dependencies:
+      '@unpublished/sdk':
+        specifier: workspace:*
+        version: link:../../public/sdk
+
+  packages/public/sdk:
+    dependencies:
+      '@unpublished/contracts':
+        specifier: workspace:*
+        version: link:../../core/contracts
 
   packages/public/testing:
     dependencies:

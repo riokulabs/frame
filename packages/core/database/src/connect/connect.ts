@@ -2,7 +2,7 @@
 import { Socket } from "node:net";
 import type { Secret } from "@unpublished/contracts";
 import type { Ref } from "@unpublished/schema";
-import { DatabaseError } from "../transaction/transaction.ts";
+import { type Calls, callsOf, DatabaseError } from "../transaction/transaction.ts";
 import { openMariadb } from "./mariadb.ts";
 import { openPostgres } from "./postgres.ts";
 
@@ -22,7 +22,7 @@ export interface DatabaseOptions {
   readonly signal?: AbortSignal;
 }
 
-export interface Database {
+export interface Database extends Calls {
   readonly engine: Engine;
   close(signal?: AbortSignal): Promise<void>;
 }
@@ -41,6 +41,8 @@ export interface Line {
 
 export interface Answer {
   readonly rows: readonly Readonly<Record<string, unknown>>[];
+  /** The names of all, also without a row. One that comes twice stands here twice. */
+  readonly columns: readonly string[];
   readonly count: number;
 }
 
@@ -262,5 +264,5 @@ export async function openPool(options: DatabaseOptions): Promise<Pool> {
 /** Opens the database, or throws (RFC 16, rule 1). */
 export async function openDatabase(options: DatabaseOptions): Promise<Database> {
   const pool = await openPool(options);
-  return { engine: options.engine, close: pool.close };
+  return { engine: options.engine, close: pool.close, ...callsOf(options.engine, pool) };
 }

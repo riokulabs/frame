@@ -69,8 +69,8 @@ member:0197f0c2-0000-7000-8000-00000000000b
 
 ### The owner
 
-9. `owner` has `core.member.read`, `core.role.give`, `core.role.take` and `core.role.list`, without a condition. It has no right to a record of the app. An owner who wants to read tickets gives themselves a role for that, and the history shows it.
-10. A role in `access/` can have these four rights as well.
+9. `owner` has `core.member.read`, `core.role.give`, `core.role.take` and `core.role.list`, without a condition. It also has the three rights of RFC 39 rule 30, for tokens. It has no right to a record of the app. An owner who wants to read tickets gives themselves a role for that, and the history shows it.
+10. A role in `access/` can have each of these rights as well.
 
 ### Giving and taking
 

@@ -115,3 +115,19 @@ test("RFC 20 rule 1: with any other problem of an action, the access rules are n
     notRun: ["access"],
   });
 });
+
+test("a yes for a package that the app does not have is named where the one of a plugin with a close name is missing", async () => {
+  const fixWith = async (mayWrite: object) => {
+    const app = await writing({});
+    writeFileSync(join(app, "app.config.json"), JSON.stringify({ app: "helpdesk", plugins: ["@kite/mail"], mayWrite }));
+    const prepared = await prepareApp(app, {});
+    return prepared.ok ? [] : prepared.problems.map(({ fix }) => fix);
+  };
+  const add = 'if you want this, add "ticket" to mayWrite["@kite/mail"] in app.config.json.';
+  const without = "Otherwise take the plugin out.";
+  assert.deepEqual(await fixWith({ "@kite/mial": ["ticket"] }), [
+    `${add} If mayWrite["@kite/mial"] is meant for it, correct that name: the app has no such plugin. ${without}`,
+  ]);
+  assert.deepEqual(await fixWith({ "@kite/survey": ["ticket"] }), [`${add} ${without}`]);
+  assert.deepEqual(await fixWith({ "@kite/mail": ["team"] }), [`${add} ${without}`]);
+});

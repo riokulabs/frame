@@ -13,6 +13,7 @@ interface Known {
   readonly model: Model;
   readonly catalog: readonly CatalogAction[];
   readonly own: OwnCode["access"];
+  readonly actions: Pick<OwnCode, "definitions" | "places">;
   readonly made: OwnCode["made"];
   readonly plugins: ReadApp["plugins"];
   readonly mayUse: AppConfig["mayUse"];
@@ -38,9 +39,12 @@ function lost({ own, made, holdsSecret }: Pick<Known, "own" | "made" | "holdsSec
 }
 
 /** The step `access`. Without a file in `access/` nobody may do anything. */
-export function accessOf({ plugins, mayUse, made, ...known }: Known): AccessRead {
+export function accessOf({ plugins, mayUse, made, actions, ...known }: Known): AccessRead {
+  // The catalog is made, so each of them has a name. Reading it runs no code of the app.
+  const nameOf = (definition: unknown) => Object.getOwnPropertyDescriptor(Object(definition), "name")?.value;
+  const actionFiles = new Map(actions.places.map((file, index) => [nameOf(actions.definitions[index]), file]));
   const read = makeAccess({
-    ...{ ...known, shown: () => everyRecord },
+    ...{ ...known, actionFiles, shown: () => everyRecord },
     plugins: plugins.map(({ name, key, manifest: { runsAs } }) => ({
       ...{ key, package: name, runsAs, mayUse: allowedFor(mayUse, name) },
     })),
