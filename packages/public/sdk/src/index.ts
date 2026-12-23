@@ -1,27 +1,33 @@
 // What the code of an app or a plugin is written with (RFC 20 rule 50). A name that only the framework needs is left out.
 
-// Records
-// What an edge hears about the app, and says about itself
+// Of the app, what an edge hears and says; of a request, what it gets and answers. And the records of a collection.
 export type {
+  ActionAnswer,
+  ActionFailure,
+  Actions,
   CatalogAction,
   CatalogField,
+  Checked,
   Collection,
   DataAccess,
   Described,
   DescribedCollection,
   DescribedField,
   Description,
+  EdgeAnswer,
+  EdgeContext,
+  EdgeRequest,
+  Failure,
   Got,
   Question,
   ReadAccess,
   ReadCollection,
   RecordValues,
+  Refusal,
   Seen,
 } from "@unpublished/contracts";
-// Actions and hooks
-// Exact amounts
-// Who may do what
-// Plugins. An author adds to `Capabilities` with `declare module`.
+// Actions, hooks, fields, exact amounts, who may do what, and plugins.
+// An author adds to `Capabilities` with `declare module`.
 export {
   type ActionCode,
   type ActionContext,
