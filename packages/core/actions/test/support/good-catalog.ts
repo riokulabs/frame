@@ -23,7 +23,8 @@ export const least = { name: "ticket.test", summary: "Test", input: {}, output: 
 
 export const catalogOf = (...definitions: unknown[]) => goodCatalog(model, [{ owner: "app", definitions }]);
 export const entryOf = (changes: object) =>
-  catalogOf({ ...least, ...changes }).find(({ source }) => source === "code") ?? assert.fail();
+  catalogOf({ ...least, ...changes }).find(({ source, owner }) => source === "code" && owner !== "core") ??
+  assert.fail();
 export const problemsOf = (...definitions: unknown[]) => {
   const outcome = makeCatalog(model, [{ owner: "app", definitions }]);
   return outcome.ok ? [] : outcome.problems;

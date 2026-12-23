@@ -1,6 +1,8 @@
 // What stands before the body of a request, read in one way only (RFC 36 rules 7, 23 and 27).
 import { type Address, readAddress } from "./address.ts";
 
+export { type Body, BodyError, type BodyLimits, bodyOf } from "./body.ts";
+
 /** As Node.js gives it. `rawHeaders` has each name and then its value, and also what `headers` leaves out. */
 export interface RawRequest {
   readonly method: string;

@@ -46,6 +46,7 @@ The parts of a spec that come in another stage stand [at the end](#parts-that-co
 | [S-053](./S-053-the-same-results-everywhere.md)           | Testing that an app does the same on both databases               |                                                                                           |
 | [S-054](./S-054-point-to-several-records.md)              | A field that points to several records                            |                                                                                           |
 | [S-066](./S-066-compare-speed-with-payload.md)            | Comparing the speed with Payload                                  |                                                                                           |
+| [S-069](./S-069-a-report-in-sql.md)                       | A report that the app developer writes in SQL                     |                                                                                           |
 | [S-073](./S-073-use-a-field-that-a-plugin-adds.md)        | Using a field that a plugin adds, and disabling the plugin        | How long writes wait on a Galera cluster: ADR 4                                           |
 
 ## APIs and sign-in: surfaces and services
@@ -66,6 +67,7 @@ The parts of a spec that come in another stage stand [at the end](#parts-that-co
 | [S-059](./S-059-get-the-first-person-in-and-invite-others.md) | The first person in an app, and inviting others                            | Rests on signing in: S-033                                                            |
 | [S-060](./S-060-tell-another-program.md)                      | Telling another program that something happened                            | How soon an event can be read: Q-CON-7                                                |
 | [S-061](./S-061-the-life-of-a-token.md)                       | How long a token lives, and how it is replaced                             |                                                                                       |
+| [S-067](./S-067-an-address-of-its-own.md)                     | An address of the app for what another program sends                       | Rests on proving who one is once more: S-034                                          |
 | [S-068](./S-068-one-record-under-several-names.md)            | Pointing to any record, merging two, and IDs from elsewhere                |                                                                                       |
 | [S-070](./S-070-keep-data-with-a-form-of-its-own.md)          | Data with a form of its own, such as the answer of a payment service       |                                                                                       |
 | [S-072](./S-072-help-from-the-server.md)                      | How the person who runs the app helps when nobody can sign in              |                                                                                       |

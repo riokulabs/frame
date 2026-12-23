@@ -1,4 +1,6 @@
 // The HTTP host: listens, checks each request in one order, and hands on what passed.
+
+export type { Answered, Edge, EdgeFault, GivenContext } from "./server/server.ts";
 export {
   type HttpReport,
   type HttpServer,

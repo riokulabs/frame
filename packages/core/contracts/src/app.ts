@@ -40,11 +40,14 @@ export type SettingsCode =
   | "settings.missing"
   | "settings.secret_missing";
 
+/** The app would be open to others (RFC 31). */
+export type SafetyCode = "security.unsafe_start";
+
 /** Of the files with the app's own code (RFC 20). */
 export type AppCode = "app.load_failed" | "app.unexpected_file" | "app.unsupported_folder";
 
 export interface LoadProblem {
-  code: LoadCode | SettingsCode | AppCode;
+  code: LoadCode | SettingsCode | SafetyCode | AppCode;
   /** Names of packages. None for a problem of the app itself. */
   plugins: string[];
   message: string;
