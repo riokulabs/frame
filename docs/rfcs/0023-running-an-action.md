@@ -175,6 +175,7 @@ export interface ActionContext {
   newId(): string;
   run(action: string, input: unknown): Promise<Readonly<Record<string, unknown>>>;
   emit(event: string, record: string): void; // RFC 24 rule 55
+  // `round` and `divide`: RFC 34
 }
 export type HookDefinition = {
   readonly id: string;
@@ -203,6 +204,7 @@ export interface HookEffects {
   readonly writes?: readonly string[]; // rule 52
   readonly calls?: readonly string[];
   readonly emits?: readonly string[];
+  readonly rounds?: Readonly<Record<string, Rounding>>; // RFC 34
 }
 export type BeforeContext = Pick<ActionContext, "now" | "settings" | "use"> & { readonly data: ReadAccess };
 interface Refusing {
@@ -269,6 +271,7 @@ export interface ActionFailure {
 export interface Runner {
   runAction(request: ActionRequest): Promise<ActionAnswer>;
   dryRun(request: Omit<ActionRequest, "key">): Promise<DryRunAnswer>;
+  readonly hookRounds: readonly HookRounds[]; // RFC 34 rule 19
 }
 export function makeRunner(options: {
   readonly actions: Actions;
@@ -307,6 +310,8 @@ packages/core/actions/src/run/
 | `request.in_progress`    | Rule 39                           | Ask again with the same key                                                                                              |
 | `action.too_slow`        | Rule 10                           | Make the action do less at once, or do part of it later                                                                  |
 | `system.busy`            | Rule 26                           | Ask again with the same key                                                                                              |
+
+`decimal.rounding_needed` and `money.currency_mismatch` from code reach the caller as they are (RFC 34 rule 24).
 
 For `database.unavailable`, `runAction` gives `workspace.unavailable`, for `database.busy` it gives `system.busy`, and for `database.outcome_unknown` it gives `system.outcome_unknown` (S-043.2, S-052). The report has the code of the database.
 
@@ -376,3 +381,4 @@ A small `data` in memory is enough for most of it. Rules 26 to 41 and 45 run on 
 ## Changes
 
 - 2026-12-23, rules 35 and 39: the key of a job counts as long as the job is kept.
+- 2026-12-23, by RFC 34: `ctx.round`, `ctx.divide`, `rounds` of a hook, and two codes that reach the caller.

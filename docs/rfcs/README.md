@@ -35,6 +35,7 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 23](./0023-running-an-action.md): Running an action                            | What happens from a request to its answer, and who may join in?              |
 | [RFC 24](./0024-saving-records.md): Saving records                                  | How is a record changed, and what is kept of it?                             |
 | [RFC 25](./0025-deleting-restoring-and-history.md): Deleting, restoring and history | How is a record deleted and brought back, and who can see what happened?     |
+| [RFC 34](./0034-exact-amounts-in-code.md): Exact amounts in code                    | How does code calculate with prices, and who sees how it rounded?            |
 
 ## The example app
 
