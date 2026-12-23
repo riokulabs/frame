@@ -110,7 +110,7 @@ The first ticket has a customer that Tom may not see. If Tom may read `dueAt` on
 
 ### Totals
 
-28. A question for totals has `from`, `where`, `groupBy` and `totals`. `totals` gives names to `count`, `countDistinct`, `sum`, `avg`, `min` and `max` of a field, such as `{ "sum": "amount" }`. `countDistinct` is for the types that have `eq` in RFC 21 rule 3, and for `amount.currency`.
+28. A question for totals has `from`, `where`, `groupBy` and `totals`. `totals` gives names to `count`, `countDistinct`, `sum`, `avg`, `min` and `max` of a field, such as `{ "sum": "amount" }`. `countDistinct` is for the types that have `eq` in RFC 21 rule 4, and for `amount.currency`.
 29. `sum` is for `integer`, `bigint`, `decimal` and `money`, and is a text with all its digits. `avg` also has `digits`, 0 to 10. `data` works it out from the sum and the count with whole numbers, and rounds half away from zero.
 30. `min` and `max` are for numbers, `money`, `date`, `time` and `datetime`. For a `float`, only these two.
 31. `sum`, `avg`, `min` and `max` of a `money` need one currency. It is a group, `amount.currency`, or the filter names it, with `amount.currency` and `eq` or with a comparison of the same amount (RFC 21 rules 32 to 36). That comparison has to stand under `and` alone, from the top, so that every record meets it. One under `or` or `not` is not enough. Without a currency, or with two different ones, it is `input.invalid`.
