@@ -40,6 +40,8 @@ Acceptance criteria:
   `survey` is told that nobody waits for it any more
 - Given `survey` fails to start, when the app ends, then plugins that would have come after it were neither started nor stopped, and
   `survey` itself is not asked to stop
+- Given `mail-a` computes for 11 seconds without a pause while it starts, when the app is started, then the error names `mail-a`, and
+  `survey` is not started
 - Given `mail-a` also fails to stop after that, when the app ends, then the report names both, the failed start first
 
 ### S-014.3: Stop in an order that works
