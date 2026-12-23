@@ -37,6 +37,8 @@ PostgreSQL 16.16 and MariaDB 11.8.10, 2,000 documents, 300 different reads for e
 
 **This matters outside of the test too:** if a record can ever have an ID of another version, for example from an import or from a client, then lists with equal values are sorted differently on the two databases.
 
+**One rule was read in another way than the story has it.** In this test, a deleted text in a language hides the document for its reader. S-044.1 says that the reader then gets the next language. The right answers above are right by the rule of the test. This concerns the 1% of documents with a deletion marker, too few to bring the times under the limits. The next runs follow the story.
+
 ## Results: the times
 
 200,000 documents, which gave 217,287 shared rows and 534,742 localized rows. PostgreSQL 16 and MariaDB 11.8 in containers with 4 processors and 8 GB each, and 2 GB of memory for the database's own cache. One reader at a time, on a computer with 32 logical processors. During the whole run, a Node.js test that hung and had nothing to do with this one kept one processor busy. About 90% of the computer was idle.
@@ -116,9 +118,9 @@ By the mark, the design as it is does not hold, and its fallback applies: filter
 
 - **The same as before:** the 200,000 documents, indexes, servers and settings, the record rule, the eight cases for the page and the eight for the count, 200 reads after ten to warm up, and the limits: a median under 50 ms for the page and under 100 ms for the count. On one database, one and the same way must meet all sixteen.
 - **The requested locale** is the first of the reader's languages: German in one order, Dutch in the other. The other two are only for display.
-- **Which documents are in the list:** all that pass the filter on the shared field and the record rule, also those without a row in the requested locale. A deletion marker in the requested locale hides the document. No other locale has a say in this.
-- **The order:** first the documents with a row in the requested locale, by its title and then the ID. After them those without one, by ID.
-- **Display:** a document of the page without a row in the requested locale shows the title of the first other language that has one. A deletion marker there means that it shows no title. Finding these titles is part of the measured time.
+- **Which documents are in the list:** all that pass the filter on the shared field and the record rule, also those without a row in the requested locale. A deleted text counts as none, so the next language stands in (S-044.1). A document without a text in any of the reader's languages is not in the list and not counted (S-044.2). Checking this is part of the measured time.
+- **The order:** first the documents with a text in the requested locale, by its title and then the ID. After them those without one, by ID.
+- **Display:** a document of the page without a row in the requested locale shows the title of the first other language that has one. Finding these titles is part of the measured time.
 - **Two ways to write the SQL:** the documents joined with their requested row, and two parts, those with such a row and those without, put together.
 - **Correct first,** as before: 300 reads on 2,000 documents on each database, compared with a calculation in memory. With the layer rule left out, the comparison must fail. A wrong answer is a miss.
 - **Beside the mark, for the design only:** the same sixteen cases with a list that leaves out the documents without a row in the requested locale. This decides nothing about the result.
