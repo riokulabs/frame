@@ -47,25 +47,31 @@ export interface Rule {
 }
 export type RuleOf = (principals: readonly Principal[], right: string) => Rule;
 
+type Roles = ReadonlyMap<string, readonly ReadGrant[]>;
 interface Written {
-  readonly roles: ReadonlyMap<string, readonly ReadGrant[]>;
+  readonly roles: Roles;
+  /** Those of the plugins. Only a system role can be one of them. */
+  readonly pluginRoles: Roles;
   readonly restrictions: readonly ReadRestriction[];
   readonly shown: (collection: Ref) => Plain;
 }
 
-export function rulesOf({ roles, restrictions, shown }: Written): RuleOf {
+export function rulesOf({ roles, pluginRoles, restrictions, shown }: Written): RuleOf {
   // Once for all requests. A copy, because freezing would reach what the caller gave.
   const plainIn = (condition: ReadGrant["before"]) =>
     frozen(JSON.parse(JSON.stringify(plainOf(condition, shown))) as Plain);
-  const granted = new Map(
-    [...roles].map(([name, grants]) => [
-      name,
-      grants.map(({ right, before, after, fields }) => ({
-        right,
-        part: { before: plainIn(before), ...(after === undefined ? {} : { after: plainIn(after) }), fields },
-      })),
-    ]),
-  );
+  const partsIn = (all: Roles) =>
+    new Map(
+      [...all].map(([name, grants]) => [
+        name,
+        grants.map(({ right, before, after, fields }) => ({
+          right,
+          part: { before: plainIn(before), ...(after === undefined ? {} : { after: plainIn(after) }), fields },
+        })),
+      ]),
+    );
+  const granted = partsIn(roles);
+  const grantedToPlugins = partsIn(pluginRoles);
   const restricted = restrictions.map(({ right, must, message }) => ({ right, must: plainIn(must), message }));
   return (principals, right) => {
     // Each has a name of its own for its member, so that nobody passes with the ID of another one (rule 28).
@@ -74,8 +80,10 @@ export function rulesOf({ roles, restrictions, shown }: Written): RuleOf {
       // Each has a name of its own for its member, so that nobody passes with the ID of another one (rule 28).
       askersOf(principal).map((asker) => ({ ...asker, param: index === 0 ? "member" : `member${index + 1}` })),
     ).flat();
-    const sides = asking.map(({ roles: names, param }): Side => {
-      const grants = names.flatMap((role) => granted.get(role) ?? []).filter((grant) => grant.right === right);
+    const sides = asking.map(({ roles: names, isSystem = false, param }): Side => {
+      const grants = names
+        .flatMap((role) => granted.get(role) ?? (isSystem ? grantedToPlugins.get(role) : undefined) ?? [])
+        .filter((grant) => grant.right === right);
       return { parts: joined(grants.map(({ part }) => part)).map(naming(param)) };
     });
     const must = restricted
@@ -96,6 +104,8 @@ export function rulesOf({ roles, restrictions, shown }: Written): RuleOf {
 }
 
 interface Asker {
+  /** Only then a role can be that of a plugin: whoever gives out roles to people must not give out its rights. */
+  readonly isSystem?: boolean;
   readonly roles: readonly string[];
   readonly member?: string;
 }
@@ -108,8 +118,9 @@ function askersOf(principal: Principal): readonly Asker[] {
     case "member":
       return [{ roles: rolesOf(principal), member: principal.member }];
     case "service":
-    case "system":
       return [{ roles: rolesOf(principal) }];
+    case "system":
+      return [{ roles: rolesOf(principal), isSystem: true }];
     case "agent": {
       const { chain, actsFor } = principal;
       if (!isPerson(actsFor) || !Array.isArray(chain) || chain.length === 0 || chain.length > longestChain) {
