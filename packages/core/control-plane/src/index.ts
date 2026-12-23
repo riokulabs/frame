@@ -1,2 +1,3 @@
 // The directory of workspaces, their placement and members.
+export { type AccountOptions, type Accounts, makeAccounts, type Outcome, type SignedIn } from "./accounts/accounts.ts";
 export { type Workspace, WorkspaceError } from "./find.ts";
