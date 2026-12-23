@@ -279,6 +279,8 @@ export function makeRunner(options: {
   readonly principalsOf: (at: At, asker: Asker) => Promise<readonly Principal[]>; // rules 1 and 28
   readonly contextOf: (plugin: string, run: PluginRun) => PluginContext; // a new one for each call (RFC 10 rule 45)
   readonly report: (entry: ActionReport) => void;
+  readonly now?: () => Date; // RFC 33, for tests
+  readonly newIds?: (workspaceId: string) => () => string; // called once for each request
 }): { readonly ok: true; readonly runner: Runner } | { readonly ok: false; readonly problems: readonly HookProblem[] };
 ```
 
