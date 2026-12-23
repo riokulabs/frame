@@ -238,7 +238,7 @@ test("RFC 8 rule 50: a provider without a usable service is refused before any p
     assert.deepEqual(
       caught(() => contextsFor(services)),
       {
-        code: "plugin.invalid_manifest",
+        code: "plugin.manifest_mismatch",
         message: "clock provides test.clock, but its code has no usable service for it: a plain object with a method.",
         fix: 'write the service in the code of clock as an object with its methods, not as a class, or take "test.clock" out of "provides" in its manifest.',
       },

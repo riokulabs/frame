@@ -1,4 +1,4 @@
-type PluginErrorCode = "plugin.undeclared_capability" | "plugin.undeclared_setting" | "plugin.invalid_manifest";
+type PluginErrorCode = "plugin.undeclared_capability" | "plugin.undeclared_setting" | "plugin.manifest_mismatch";
 
 /**
  * Thrown when plugins are connected, and when one asks for a capability or a setting that it did not name (RFC 8 rules 47

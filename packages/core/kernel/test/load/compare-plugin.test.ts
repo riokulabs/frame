@@ -32,7 +32,7 @@ const unknownInManifest = (field: string): LoadProblem => ({
   fix: "use a version of the framework that knows the field, or tell the author of mail: the manifest has to be built again without it.",
 });
 const noService = (name: string, found: string): LoadProblem => ({
-  code: "plugin.invalid_manifest",
+  code: "plugin.manifest_mismatch",
   plugins: ["mail"],
   message: `The manifest of mail provides ${name}, but ${found}.`,
   where: [`mail: provides["${name}"]`],
