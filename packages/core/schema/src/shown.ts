@@ -13,6 +13,7 @@ const inFile = [
   "extends",
   "fields",
   "indexes",
+  "takes",
 ];
 const inField = [
   ...["id", "name", "type", "required", "personal", "default", "unique", "min", "max", "precision", "scale", "options"],
@@ -26,6 +27,7 @@ const known: Record<string, readonly string[]> = {
   "fields[].sizes[]": ["name", "width", "height"],
   "fields[].states[]": ["id", "name", "category", "effects"],
   "fields[].transitions[]": ["action", "from", "to", "require", "event"],
+  "takes[]": ["id", "thing", "during", "after", "of", "amount", "value"],
 };
 
 /** Each part for itself, because the safe form of a long path would lose its end. */
