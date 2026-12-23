@@ -87,7 +87,7 @@ Fix: Take the change back, or accept it with "api accept --allow-breaking".
    No name of a collection or action has a dot in it here, so `.query`, `.totals`, `.try` and `openapi.json` never meet one. The part in the place of `{id}` is a verb if an action without a target has it, with any method, so `GET /tickets/import` gives 405. Otherwise it stands for an ID: a verb never has the form of one. If it is no ID, the answer is `data.not_found` with every method, before anything runs.
 4. `HEAD` goes wherever `GET` does. An address that exists, with another method, gives `request.wrong_method` with 405, and `Allow` names those that it has.
 5. Core collections have no address yet. The design of accounts brings that of members.
-6. The setting `off` of `rest` lists actions, and `<collection>.read` for the reading of a collection. What stands there has no address, is not in the description, and is not named in `Allow`. An entry that is neither an action nor a collection stops the start with `api.unknown_name`. Otherwise a typing mistake would leave open what somebody wanted closed. `off` can only stand in `app.config.json`: from another place it gives `settings.invalid_value`, because `check` would not notice that an address went away.
+6. The setting `off` of `rest` lists actions, and `<collection>.read` for the reading of a collection. What stands there has no address, is not in the description, and is not named in `Allow`. An entry that is neither an action nor a collection stops the start with `api.unknown_name`. Otherwise a typing mistake would leave open what somebody wanted closed. `off` can only stand in `app.config.json` (RFC 10 rule 52): from another place it gives `settings.invalid_value`, because `check` would not notice that an address went away.
 7. If `<collection>.read` is off, no question shows a value of it: `include`, a group, a measure of `.totals` and an order cannot go over a relation to it. That is `input.invalid`, as for a relation that is not there. A condition over it is still allowed. With many of them, somebody can find out a value. So `off` takes away addresses and protects no data: what somebody must not know belongs into a role, and the guide says so.
 
 ### Running an action
@@ -105,7 +105,17 @@ Fix: Take the change back, or accept it with "api accept --allow-breaking".
     If `hidden` is true (RFC 23 rule 43), the output has `"hidden": true` as well, also for `output: {}`, which is then 200. So a program can tell "it worked, and you may not see it" from an answer that lacks something. No output may have a field with this name: `action.reserved_name` (RFC 14 rule 6).
 15. With `/.try` it is a dry run, and the answer is that of RFC 23 rules 45 to 48, with 200. It is a part of the address and no header: a program on the way can lose a header, and then the action would run.
 16. A failure goes through `ctx.failed`, so it has the form and status of RFC 36 rules 33 to 35. It says enough to help a person:
-    - `input.invalid` has `faults`, each with `field` and `expected`, such as `{ "field": "priority", "expected": "one of these: low, normal, high" }`, and `more: true` if there are more than 20. They are those of RFC 14 and RFC 21, and never hold the value.
+    - `input.invalid` has `faults`, each with `field` and `expected`, such as `{ "field": "priority", "expected": "one of these: low, normal, high" }`, and `more: true` if there are more than 20. They are those of RFC 14 and RFC 21, and never hold the value. `field` is what a program goes by, and `expected` is a text for a person: it completes "Expected: …", and never says what is wrong. For what has no form of its own:
+
+      | Mistake                                          | `expected`                                    |
+      | ------------------------------------------------ | --------------------------------------------- |
+      | A value is missing                               | `a value`                                     |
+      | `null` where it may not be                       | `a value that is not null`                    |
+      | An empty text where it may not be                | `a text that is not empty`                    |
+      | An empty list where it may not be                | `a list that is not empty`                    |
+      | A name that is no field of the action            | `no field with this name`                     |
+      | `expectedEditVersion` beside `version`           | `only one of version and expectedEditVersion` |
+      | An input that is no object. `field` is then `""` | `an object with the fields of this action`    |
     - `data.version_conflict` has `current`, with the version of now and the fields that changed since (RFC 24 rule 13): `{ "version": 9, "changed": ["priority"] }`. It is there only if the record is the target of this request.
 
 ### A simple question
@@ -126,7 +136,7 @@ Fix: Take the change back, or accept it with "api accept --allow-breaking".
 
 ### The description
 
-27. `describe`, a function of the edge, gets the actions and collections once at the start, and gives documents and the names of what it offers. Nothing in them comes from a record, a setting other than `off`, a role or a workspace. An action comes without `runsAs`, because that names a role. Its `permissions` stay: they name only rights to actions. So everybody gets the same bytes, and no code of the edge runs when somebody asks.
+27. `describe`, a function of the edge, gets the actions and collections once at the start, and gives documents and the names of what it offers. Nothing in them comes from a record, a setting other than `off`, a role or a workspace. An action comes without `runsAs`, because that names a role. Its `permissions` stay: they name only rights to actions. So everybody gets the same bytes, and no code of the edge runs when somebody asks. A problem that `describe` gives is shown as every text of a plugin is: without a secret, on one line, and cut when it is long.
 28. `http` answers for these documents, at the address of the edge and their name. After the checks of RFC 36 rule 12, the asker needs the right `core.description.read`. Without it, the answer is `access.denied`. It is a right like `core.state.read` (RFC 30 rule 42), but it counts in each workspace. `runtime` passes `http` the function that tests it.
 29. With `core.allowOpenDescription` (RFC 31 rule 20), a `GET` for a document is answered right after step 4 of RFC 36 rule 12. Neither a sign-in nor the workspace is looked at, so an address with a workspace that does not exist gives the same.
 30. `openapi.json` is OpenAPI 3.2. `openapi-3.1.json` is the same without `QUERY`, which 3.1 cannot describe, for tools that do not know 3.2.
@@ -142,7 +152,7 @@ Fix: Take the change back, or accept it with "api accept --allow-breaking".
     - an action or the reading of a collection that an edge no longer offers. A new name, plural or target field counts as gone and new, because the address or the body changes;
     - an input that is gone, has another type or a narrower limit, lacks an option, or no longer takes `null` or an empty text; one that is now required, also a new one; an action that now takes a version, or no longer does;
     - a field of an output or a record that is gone, has another type or a new option or state, or was always there and can now be empty;
-    - a comparison or an order that a field no longer has, and a field that became `personal` and could stand in a filter.
+    - a comparison or an order that a field no longer has, a state that is gone, and a field that became `personal` and could stand in a filter.
 37. Everything else passes, and `check` says nothing about it. A changed role is not seen, and neither is a changed text.
 38. `api accept` writes the file. If something of rule 36 is in it, it names that and writes nothing without `--allow-breaking`. `api describe` writes the description to standard output, and `--openapi 3.1` the other one. Both need no database.
 39. `check` compares after the step that makes the catalog (RFC 20 rule 1). The app starts with a change that breaks somebody: `check` is there for a release, and a running app helps nobody by not starting.
@@ -166,7 +176,7 @@ export interface DescribedCollection {
   readonly relations: Readonly<Record<string, { readonly collection: string; readonly single: boolean }>>;
 }
 export interface Described {
-  readonly actions: readonly CatalogAction[];
+  readonly actions: readonly Omit<CatalogAction, "runsAs">[]; // rule 27
   readonly collections: readonly DescribedCollection[];
   readonly settings: Readonly<Record<string, unknown>>; // of this plugin, without secrets
 }
@@ -269,4 +279,5 @@ With a database, once on each: the same action over REST and from code gives the
 ## Changes
 
 - 2026-12-23, rule 6: where `off` can stand. The folder has the name of the package.
-- 2026-12-23, rules 27 and 36: `runsAs` is left out, and a new state counts like a new option.
+- 2026-12-23, rules 27 and 36: `runsAs` is left out, and a state that is new or gone counts.
+- 2026-12-23, rule 16: what `expected` says when a value is missing, `null` or empty, and for a name that is no field.

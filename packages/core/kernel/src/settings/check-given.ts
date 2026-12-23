@@ -1,5 +1,6 @@
 // Whether what one place gives for one setting can be used (RFC 10 rules 19 to 27).
 import { isAbsolute } from "node:path";
+import { shownSteps } from "../shown.ts";
 import type { Setting } from "./check-statement.ts";
 import { checkValue, isReference, type ValueSetting } from "./check-value.ts";
 import type { SettingsProblem } from "./problem.ts";
@@ -26,6 +27,22 @@ export type Checked = { ok: true; chosen: Chosen } | { ok: false; problems: Sett
 const isSecretReference = (value: unknown): value is string =>
   typeof value === "string" &&
   (/^env:[A-Za-z_][A-Za-z0-9_]*$/.test(value) || (value.startsWith("file:") && isAbsolute(value.slice(5))));
+
+/** The same as `checkGiven`, for a place that belongs to one computer. A check of the app would not see it (rule 52). */
+export function checkOfComputer(target: Target, value: unknown, where: string, hint?: string): Checked {
+  const { plugin, setting } = target;
+  if (plugin.properties[setting]?.onlyInConfig !== true) {
+    return checkGiven(target, value, where, hint);
+  }
+  const problem: SettingsProblem = {
+    code: "settings.invalid_value",
+    plugins: [plugin.name],
+    message: `"${setting}" of ${plugin.key} is the same on every computer, so it cannot stand here.`,
+    where: [where],
+    fix: `take it out, and write it in app.config.json: settings${shownSteps([plugin.key, setting])}.`,
+  };
+  return { ok: false, problems: [problem] };
+}
 
 /** Checks `value` as JSON gives it. `where` is its place, and `hint` is added to what is allowed. */
 export function checkGiven({ plugin, setting }: Target, value: unknown, where: string, hint = ""): Checked {

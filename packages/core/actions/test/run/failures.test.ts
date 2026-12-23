@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type ActionContext, defineAction, string } from "@unpublished/contracts";
 import { DataError } from "@unpublished/data";
-import { appOf } from "../support/runner.ts";
+import { ana, appOf } from "../support/runner.ts";
 
 type Code = (ctx: ActionContext, input: { title?: string }) => Promise<unknown>;
 const actionOf = (run: Code, more: object = {}) =>
@@ -16,14 +16,14 @@ async function failing(run: Code, more?: object) {
   const app = appOf({ definitions: [actionOf(run, more)] });
   const answer = await app.run("note.odd", {});
   assert.ok(!answer.ok);
-  assert.match(answer.number ?? "", /^[1-9][0-9]{11}$/);
+  assert.match(answer.request ?? "", /^[1-9][0-9]{11}$/);
   assert.deepEqual(answer, {
-    ...{ ok: false, code: "action.failed", number: answer.number },
+    ...{ ok: false, code: "action.failed", request: answer.request },
     message: "The action failed, and nothing was saved. Tell the operator the number.",
   });
   assert.deepEqual(app.data.saved, []);
   const [entry, ...others] = app.reports;
-  assert.deepEqual([entry?.action, entry?.number, others], ["note.odd", answer.number, []]);
+  assert.deepEqual([entry?.action, entry?.request, others], ["note.odd", answer.request, []]);
   return entry?.error;
 }
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : assert.fail());
@@ -43,6 +43,20 @@ test("whatever the code throws, the caller gets a number, and the report has bot
   }
 });
 
+test("a dry run that fails has the same number as its report, under the same name", async () => {
+  const lost = new Error("hunter2");
+  const principalsOf = () => Promise.reject(lost);
+  const app = appOf({ definitions: [actionOf(async () => ({}))], more: { principalsOf } });
+  const answer = await app.runner.dryRun({
+    ...{ workspaceId: "A", asker: ana, cause: "request", action: "note.odd", input: {} },
+  });
+  const { request } = answer;
+  assert.match(request ?? "", /^[1-9][0-9]{11}$/);
+  const message = "The action failed, and nothing was saved. Tell the operator the number.";
+  assert.deepEqual(answer, { ok: false, code: "action.failed", message, request });
+  assert.deepEqual(app.reports, [{ action: "note.odd", request, error: lost }]);
+});
+
 test("code that fails after it created a record saves nothing", async () => {
   const error = await failing(async (ctx) => {
     await ctx.data("note").create({ title: "a" });
@@ -54,7 +68,7 @@ test("code that fails after it created a record saves nothing", async () => {
 test("the output has exactly the fields that the action names (rule 42)", async () => {
   const output = { title: string({ required: true, max: 5 }) };
   const missing = await failing(async () => ({}), { output });
-  assert.equal(messageOf(missing), "The output field title: It is missing.");
+  assert.equal(messageOf(missing), "The output field title: Expected: a value.");
   const long = await failing(async () => ({ title: "marked" }), { output });
   assert.match(messageOf(long), /^The output field title: Expected: /);
   assert.doesNotMatch(messageOf(long), /marked/);
@@ -68,7 +82,7 @@ test("the output has exactly the fields that the action names (rule 42)", async 
   });
   assert.equal(app.data.saved.length, 1);
   assert.deepEqual(
-    app.reports.map(({ action, number, error }) => [action, number, messageOf(error)]),
+    app.reports.map(({ action, request, error }) => [action, request, messageOf(error)]),
     [["note.odd", undefined, 'These are no fields of the output: "b\\nc".']],
   );
 });

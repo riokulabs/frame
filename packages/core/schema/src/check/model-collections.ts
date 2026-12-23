@@ -5,7 +5,7 @@ import type { SchemaProblem } from "../problem.ts";
 import { shownValue } from "../shown.ts";
 import { checkCollection } from "./collection.ts";
 import { FileCheck } from "./file-check.ts";
-import { contentFrom, isObject, isRef, refForm, type TargetName } from "./from-model.ts";
+import { contentFrom, fieldNamesOf, isObject, isRef, type Names, refForm, type TargetName } from "./from-model.ts";
 import { modelPlace } from "./model-place.ts";
 import { hasForm, isId, isKey } from "./names.ts";
 import { plainCopy } from "./plain-copy.ts";
@@ -31,7 +31,7 @@ export interface EntriesRead {
 const nameless = "sys.removed";
 const keyOf = (ref: { readonly owner: unknown; readonly id: unknown }) => JSON.stringify([ref.owner, ref.id]);
 
-type Known = ReadonlyMap<string, { readonly isFurther: boolean; readonly name: unknown }>;
+type Known = ReadonlyMap<string, { readonly isFurther: boolean; readonly name: unknown; readonly fields: Names }>;
 
 /** What a relation in one collection points to, by name. Reports to `check` what no such relation can point to. */
 function targetNames(check: FileCheck, isFurther: boolean, known: Known, missing: Map<string, Target>): TargetName {
@@ -63,16 +63,22 @@ function targetNames(check: FileCheck, isFurther: boolean, known: Known, missing
 /** Checks all of them, and gives them as the files that they could have come from. */
 export function readEntries(entries: readonly Entry[]): EntriesRead {
   const known: Known = new Map([
-    [keyOf(member), { isFurther: false, name: member.name as unknown }],
+    [keyOf(member), { isFurther: false, name: member.name as unknown, fields: new Map() }],
     // Backwards, so that one of the model wins over a further one with the same ID, which is refused later.
     ...entries
       .toReversed()
       .flatMap(({ isFurther, value }) =>
         isObject(value)
-          ? [[keyOf({ owner: value.owner, id: value.id }), { isFurther, name: value.name }] as const]
+          ? [
+              [
+                keyOf({ owner: value.owner, id: value.id }),
+                { isFurther, name: value.name, fields: fieldNamesOf(value) },
+              ] as const,
+            ]
           : [],
       ),
   ]);
+  const fieldsAt = (ref: unknown): Names => (isRef(ref) ? known.get(keyOf(ref))?.fields : undefined) ?? new Map();
   const missing = new Map<string, Target>();
   const files: ReadEntry[] = [];
   const problems: SchemaProblem[] = [];
@@ -82,7 +88,7 @@ export function readEntries(entries: readonly Entry[]): EntriesRead {
     const path = String(index).padStart(9, "0");
     const check = new FileCheck(path, contentOf(value), modelPlace);
     if (isObject(value)) {
-      const content = contentFrom(check, value, targetNames(check, isFurther, known, missing));
+      const content = contentFrom(check, value, targetNames(check, isFurther, known, missing), fieldsAt);
       checkCollection(check, content);
       checkOwner(check, value);
       const owner = value.owner as string;

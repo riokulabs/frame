@@ -1,5 +1,5 @@
 // Whether an action may write, call and emit what it says (RFC 14 rules 10, 18, 19, 22 to 25 and 27).
-import { type ActionCodeName, safeText } from "@unpublished/contracts";
+import { type ActionCodeName, safeText, safeValue } from "@unpublished/contracts";
 import type { Collection, CoreCollection, Model } from "@unpublished/schema";
 import { oneOf } from "./check-names.ts";
 import { isFieldName } from "./fields.ts";
@@ -218,7 +218,13 @@ function mistakeInEvent(
   const collection = collections.get(name);
   const wrong = (what: string): Mistake => ({ code: "action.invalid_event", what, fix: ownEvent });
   if (collection?.owner !== author || !isFieldName(event)) {
-    return wrong(`which is not a collection of ${safeText(author)}, a dot and a word`);
+    const whose = author === "app" ? "this app" : safeText(author);
+    const example =
+      own === undefined ? "" : `, such as ${safeValue(`${own.name}.${isFieldName(event) ? event : "done"}`)}`;
+    return {
+      ...{ code: "action.invalid_event", what: `and an event of ${whose} has another form` },
+      fix: `write a collection of ${whose}, a dot and a word of your own${example}`,
+    };
   }
   if (eventsOfFramework.includes(event)) {
     return wrong("which only the framework emits");

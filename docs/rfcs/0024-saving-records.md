@@ -55,7 +55,7 @@ async run(ctx, input) {
    Where the definition of the action declares the collection or field under `writes`, only the grant to write is left out (`declared` in RFC 22). Each bearer still has to be allowed to read a record that is changed, otherwise it is `data.not_found`. Every restriction holds, before and after.
 6. The parts of a condition about the record itself are answered in memory. Each part that asks about related records (`has` in RFC 21) is one statement for all records of the call at once. It ties them to the value that the relation has before, or will have after.
 7. For a new record, no other record points to it yet. So `some` from the other side is false without a statement. Only a record that has an ID of its own and points to itself is looked at in memory.
-8. At the end of the action, the restrictions are tested once more on the final state of each record that was changed. So a second change in the same action cannot get around one. This gives `access.restricted`.
+8. At the end of the action, the restrictions are tested once more on the final state of each record that was changed. So a second change in the same action cannot get around one. This gives `access.restricted`. Right after that, RFC 40 rule 14 gives out what the changed records take, or refuses it. The history is written after both.
 9. The fields that are tested are those that were given, also where the value stays the same. Otherwise the answer would tell the value.
 
 ### Versions
@@ -63,7 +63,7 @@ async run(ctx, input) {
 10. A **replacing** change gives a field a value, `null` included, or is a transition. It needs `version` or `expectedEditVersion`, whatever the record holds. Without one, it gives `data.version_required`.
 11. Not replacing are: a new record, `add`, and single links of S-054.2. A version that is sent with them counts all the same. A whole list of links needs `version` itself.
 12. `version` has to be equal to that of the record. `expectedEditVersion` has to be at least its `edit_version` and at most its `version`. Otherwise the change gives `data.version_conflict`.
-13. That error has the version of the record, and the names of the fields that changed since, as far as each bearer may read them. They come from the history. An entry that is not kept any more is missing from the list.
+13. That error has the version of the record, and the names of the fields that changed since, as far as each bearer may read them. They come from the history. An entry that is not kept any more is missing from the list. What a member's history has besides fields, such as `core.roles` and `core.tokens`, is named only to those who may see it there.
 14. In code, `update` and `ctx.run` need no version for a record that this action had locked before the code last read it: one of rule 1, or one that `get` read with `lock: true`. Step 9 counts as reading: code that never reads its target replaces values in it without a version, and that is meant. For any other record, the code gives the version that `get` returned.
 
     An action of the model that the request itself named, such as `ticket.update`, is no such code. Whoever asked saw the record earlier, so the version has to be in the input, although step 9 has locked the record. Without it, rule 10 gives `data.version_required`.
@@ -170,6 +170,7 @@ CREATE TABLE "sys_record" (
   "collection"   varchar(190) COLLATE "C"  NOT NULL, -- owner and ID
   "state"        varchar(16)  COLLATE "C"  NOT NULL, -- 'live', 'deleted', 'merged' or 'gone'
   "leads_to"     uuid,                               -- after a merge (S-068)
+  "turn"         bigint                    NOT NULL DEFAULT 0, -- RFC 40 rule 17
   PRIMARY KEY ("workspace_id", "id")
 );
 CREATE INDEX ON "sys_record" ("workspace_id", "leads_to" NULLS FIRST, "id");
@@ -468,3 +469,5 @@ All of it on both databases, except where a rule speaks only of memory.
 - 2026-12-23, rule 37: an example.
 - 2026-12-23, `ctx.data("ticket")` in place of `ctx.data.ticket`, before the first app is written. See "What we did not choose".
 - 2026-12-23, rules 37 and 49: each value says what kind it is. A value that looked like the name of a large one had the same hash as that one. Rule 42: what code may do with `core.member`.
+- 2026-12-23, by RFC 40: rule 8, and `turn` in `sys_record`. RFC 40 has the table `sys_taken`.
+- 2026-12-23, by RFC 38 and 39, rule 13: roles and tokens in the history of a member are not named to everybody.

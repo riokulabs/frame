@@ -1,5 +1,12 @@
 // SQL dialects, pools, conditions as SQL, and migrations.
-export type { Engine, Forms, KeyUse } from "./connect/connect.ts";
+export {
+  type Database,
+  type DatabaseOptions,
+  type Engine,
+  type Forms,
+  type KeyUse,
+  openDatabase,
+} from "./connect/connect.ts";
 export {
   type Adopted,
   type Answers,
@@ -30,3 +37,6 @@ export {
   type TablesOutcome,
   tablesOf,
 } from "./tables/tables.ts";
+export { makeTestDatabase, type TestDatabase } from "./test-database.ts";
+export { DatabaseError, type Row, type Session, type Shape, stored } from "./transaction/transaction.ts";
+export type { Directory, DirectoryRow } from "./workspaces/workspaces.ts";

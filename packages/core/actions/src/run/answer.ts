@@ -1,30 +1,13 @@
 // What the caller hears of an action (RFC 23 rules 29, 34, 42 and 43).
-import type { CatalogAction, CatalogField } from "@unpublished/contracts";
-import type { Change, DataError } from "@unpublished/data";
+import type { ActionFailure, CatalogAction, CatalogField, ReadAccess } from "@unpublished/contracts";
+import { type Change, DataError } from "@unpublished/data";
+import { splitName } from "../catalog/catalog.ts";
 import { inputChecker } from "../input/input.ts";
 import { isPlain } from "../plain-object.ts";
 
-export interface ActionFailure {
-  readonly ok: false;
-  readonly code: string;
-  readonly message: string;
-  /** Of the caller's own input. */
-  readonly fields?: readonly string[];
-  readonly hook?: string;
-  readonly action?: string;
-  /** The report has the same one. */
-  readonly number?: string;
-}
+export type { ActionAnswer, ActionFailure } from "@unpublished/contracts";
+
 type Output = Readonly<Record<string, unknown>>;
-export type ActionAnswer =
-  | {
-      readonly ok: true;
-      readonly output: Output;
-      /** Something was left out, because the caller may not read it. */
-      readonly hidden: boolean;
-      readonly repeated: boolean;
-    }
-  | ActionFailure;
 
 const messages = {
   "action.unknown": "There is no such action.",
@@ -111,19 +94,93 @@ const asInput = (output: CatalogAction["output"]) => ({
   ),
 });
 
+/** What can be seen with the rights of the caller, inside the transaction of the action. */
+export interface Sight {
+  readonly changes: readonly Change[];
+  readonly read: ReadAccess;
+}
+
+interface Told {
+  readonly given: Output;
+  readonly output: Output;
+}
+
+/** Where a record is, if the definition names a collection and the code gave an ID. */
+type Place = { readonly collection: unknown; readonly id: unknown };
+
 /**
- * Leaves out each ID that `changes` does not show. It holds only what the caller may read. A state is always left out:
- * nothing here says yet of which record it is, so the caller could learn that of a hidden one.
+ * Rule 43. A record that the caller may not read leaves nothing here if the action is about it, and otherwise its ID and
+ * its state stay out. The other values of an action from code are what its author chose to tell.
  */
-export function cutFor(action: CatalogAction, values: Output, changes: readonly Change[]) {
-  const ids = new Set<unknown>(changes.map(({ id }) => id));
-  const isShown = ([name, value]: [string, unknown]): boolean => {
-    const type = action.output[name]?.type;
-    if (type === "id" || type === "file") {
-      return value === null || [value].flat().every((id) => ids.has(id));
+export async function cutFor(action: CatalogAction, { given, output }: Told, sight: Sight) {
+  const subject = subjectOf(action, given, output);
+  if (subject !== undefined && !(await isShown(sight, subject))) {
+    return { output: {}, hidden: true };
+  }
+  const shown: [string, unknown][] = [];
+  for (const [name, value] of Object.entries(output)) {
+    const { type, settings } = action.output[name] ?? {};
+    const stays =
+      type === "id" || type === "file"
+        ? value === null || (await isShown(sight, { collection: settings?.collection, id: value }))
+        : type !== "state" ||
+          (await isStateOf(action, { given, output }, sight, { name: String(settings?.field), value }));
+    if (stays) {
+      shown.push([name, value]);
     }
-    return type !== "state";
-  };
-  const shown = Object.entries(values).filter(isShown);
-  return { output: Object.fromEntries(shown), hidden: shown.length < Object.keys(values).length };
+  }
+  return { output: Object.fromEntries(shown), hidden: shown.length < Object.keys(output).length };
+}
+
+/** The target, or the record that an action of the model creates. */
+function subjectOf({ target, source, input, output: fields }: CatalogAction, given: Output, output: Output) {
+  const [field, value] = target === undefined ? [fields.id, output.id] : [input[target], given[target]];
+  return target === undefined && source === "code" ? undefined : { collection: field?.settings.collection, id: value };
+}
+
+/** A file has no collection to read it from, so only one that the action itself changed is shown. */
+async function isShown({ changes, read }: Sight, { collection, id }: Place): Promise<boolean> {
+  return changes.some((change) => change.id === id) || (await readFor(read, { collection, id }, [])) !== undefined;
+}
+
+/**
+ * Whether `value` is the state of the one record of its collection that the action names, and the caller may read it
+ * there. Of several records, nobody knows which one it is of.
+ */
+async function isStateOf(
+  { target, input, output: fields }: CatalogAction,
+  { given, output }: Told,
+  { changes, read }: Sight,
+  { name, value }: { readonly name: string; readonly value: unknown },
+): Promise<boolean> {
+  const { collection, own } = splitName(name);
+  const isThere = (field?: CatalogField) => field?.type === "id" && field.settings.collection === collection;
+  const named = Object.keys(fields).filter((field) => isThere(fields[field]));
+  const ids = new Set<unknown>(named.map((field) => output[field] ?? undefined));
+  if (target !== undefined && isThere(input[target])) {
+    ids.add(given[target]);
+  }
+  ids.delete(undefined);
+  const [id] = ids;
+  if (ids.size !== 1) {
+    return false;
+  }
+  const last = changes.findLast((change) => change.id === id && Object.hasOwn(change.after ?? {}, own));
+  const record = last?.after ?? (await readFor(read, { collection, id }, [own]));
+  return record !== undefined && record[own] === value;
+}
+
+/** Undefined if the caller may not read it. An error of the database goes on, because it may lead to another try. */
+async function readFor(read: ReadAccess, { collection, id }: Place, select: readonly string[]) {
+  if (typeof id !== "string" || typeof collection !== "string") {
+    return undefined;
+  }
+  try {
+    return await read(collection).get(id, { select });
+  } catch (error) {
+    if (error instanceof DataError && ["data.not_found", "access.field_denied"].includes(error.code)) {
+      return undefined;
+    }
+    throw error;
+  }
 }

@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { openPool } from "../../src/connect/connect.ts";
+import { emptyDatabase, engines } from "../support/empty-database.ts";
+
+/** What a caller can leave on a connection, beside its number and what is seen of it. */
+const traces = {
+  postgres: {
+    leave: [
+      "SET application_name = 'acme'",
+      "CREATE TEMPORARY TABLE left_over AS SELECT 7 AS n",
+      "SELECT pg_advisory_lock(7)",
+    ],
+    see: `SELECT pg_backend_pid() AS number, current_setting('application_name') AS setting,
+      (SELECT count(*) FROM pg_class WHERE relname = 'left_over') + (SELECT count(*) FROM pg_locks WHERE locktype = 'advisory')
+      AS others`,
+  },
+  mariadb: {
+    leave: [
+      "SET SESSION sql_mode = 'ANSI'",
+      "SET @acme = 7",
+      "CREATE TEMPORARY TABLE left_over AS SELECT 7 AS n",
+      "DO GET_LOCK('acme', 0)",
+    ],
+    see: `SELECT CONNECTION_ID() AS number, @@sql_mode AS setting, (@acme IS NOT NULL) + (IS_USED_LOCK('acme') IS NOT NULL) +
+      (SELECT count(*) FROM information_schema.TABLES WHERE TABLE_NAME = 'left_over') AS others`,
+  },
+};
+
+for (const engine of engines) {
+  test(`${engine}: RFC 16 rule 50: a connection is clean when the next caller gets it`, async (t) => {
+    const pool = await openPool({ ...(await emptyDatabase(t, engine)), max: 1 });
+    const { leave, see } = traces[engine];
+    try {
+      await pool.use(({ query }) => query("CREATE TABLE ticket (id bigint)", []));
+      const saved = async () => (await pool.use(({ query }) => query("SELECT id FROM ticket", []))).count;
+      const seen = async () => {
+        const [row] = await pool.use(async ({ query }) => (await query(see, [])).rows);
+        return { number: Number(row?.number), setting: row?.setting, others: Number(row?.others) };
+      };
+      const before = await seen();
+      assert.equal(before.others, 0);
+      const work = async (texts: readonly string[], end: () => void) =>
+        pool.use(async ({ query }) => {
+          for (const text of texts) {
+            await query(text, []);
+          }
+          end();
+        });
+      await work(leave, () => {});
+      // The same connection, so it was cleaned and not closed.
+      assert.deepEqual(await seen(), before);
+      const thrown = new Error("no");
+      await assert.rejects(
+        work(leave, () => assert.fail(thrown)),
+        (error) => error === thrown,
+      );
+      assert.deepEqual(await seen(), before);
+
+      await work(
+        [...leave, engine === "postgres" ? "BEGIN" : "START TRANSACTION", "INSERT INTO ticket VALUES (1)"],
+        () => {},
+      );
+      const { number, setting, others } = await seen();
+      assert.deepEqual({ setting, others }, { setting: before.setting, others: 0 });
+      assert.equal(await saved(), 0, "the open transaction was undone");
+      // PostgreSQL refuses to clean in a transaction, so that connection was closed. MariaDB undoes it.
+      assert.equal(number === before.number, engine === "mariadb");
+
+      // A forgotten statement ends before the next caller gets the connection.
+      await pool.use(async ({ query }) => {
+        void query("INSERT INTO ticket VALUES (2)", []);
+      });
+      assert.equal(await saved(), 1);
+
+      // It cannot be cleaned while a statement still runs, so after a second it is closed and the next caller gets another.
+      const last = (await seen()).number;
+      const began = performance.now();
+      await pool.use(async ({ query }) => {
+        if (engine === "postgres") {
+          // Otherwise the server goes on after the connection is gone, and nobody can drop the database.
+          await query("SET client_connection_check_interval = '50ms'", []);
+        }
+        void query(engine === "postgres" ? "SELECT pg_sleep(9)" : "SELECT SLEEP(9)", []).catch(() => {});
+      });
+      assert.notEqual((await seen()).number, last);
+      assert.ok(performance.now() - began < 3000);
+    } finally {
+      await pool.close(AbortSignal.timeout(2000));
+    }
+  });
+}

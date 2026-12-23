@@ -11,9 +11,10 @@ const tablesIn = (engine: Engine, of = model): readonly Table[] => {
 const names = [
   ...["sys_record", "sys_counter", "sys_commit", "sys_change", "sys_change_values", "sys_change_large", "sys_made"],
   ...["sys_outbox", "sys_request_key", "sys_trash", "sys_trash_link"],
+  ...["sys_member_role", "sys_access"],
 ];
 
-/** As RFC 23, RFC 24 and RFC 25 print them, for PostgreSQL. The hashes are those of RFC 17 rule 19, worked out apart from this code. */
+/** As RFC 23, RFC 24, RFC 25 and RFC 38 print them, for PostgreSQL. The hashes are those of RFC 17 rule 19, worked out apart from this code. */
 const tables = `CREATE TABLE "sys_record" (
   "workspace_id" uuid NOT NULL,
   "id" uuid NOT NULL,
@@ -119,6 +120,19 @@ CREATE TABLE "sys_trash_link" (
   "version" bigint NOT NULL,
   CONSTRAINT "PK sys_trash_link" PRIMARY KEY ("workspace_id", "deletion", "target", "record", "field")
 )
+CREATE TABLE "sys_member_role" (
+  "workspace_id" uuid NOT NULL,
+  "member_id" uuid NOT NULL,
+  "role" varchar(40) COLLATE "C" NOT NULL,
+  "given_by" uuid,
+  "given_at" timestamptz(3) NOT NULL,
+  CONSTRAINT "PK sys_member_role" PRIMARY KEY ("workspace_id", "member_id", "role")
+)
+CREATE TABLE "sys_access" (
+  "workspace_id" uuid NOT NULL,
+  "version" bigint NOT NULL,
+  CONSTRAINT "PK sys_access" PRIMARY KEY ("workspace_id")
+)
 CREATE INDEX "IX sys_record" ON "sys_record" ("workspace_id", "leads_to" NULLS FIRST, "id")
 CREATE INDEX "IX sys_change" ON "sys_change" ("workspace_id", "commit", "record")
 CREATE INDEX "IX sys_change_values" ON "sys_change_values" ("workspace_id", "at", "record")
@@ -127,7 +141,9 @@ CREATE INDEX "IX sys_made" ON "sys_made" ("workspace_id", "at", "record")
 CREATE INDEX "IX sys_request_key" ON "sys_request_key" ("workspace_id", "saved_at")
 CREATE INDEX "IX sys_trash by deletion" ON "sys_trash" ("workspace_id", "deletion", "record")
 CREATE INDEX "IX sys_trash by at" ON "sys_trash" ("workspace_id", "at", "record")
-CREATE INDEX "IX sys_trash_link" ON "sys_trash_link" ("workspace_id", "field", "record")`;
+CREATE INDEX "IX sys_trash_link" ON "sys_trash_link" ("workspace_id", "field", "record")
+CREATE INDEX "IX sys_member_role" ON "sys_member_role" ("workspace_id", "role")
+ALTER TABLE "sys_member_role" ADD CONSTRAINT "FK sys_member_role" FOREIGN KEY ("workspace_id", "member_id") REFERENCES "sys_member" ("workspace_id", "id") ON DELETE RESTRICT`;
 const hashes: Record<string, string> = {
   "PK sys_record": "c14c4921bb",
   "PK sys_counter": "aefe75fbfa",
@@ -149,16 +165,20 @@ const hashes: Record<string, string> = {
   "IX sys_trash by deletion": "1bbd52650c",
   "IX sys_trash by at": "74327e3d59",
   "IX sys_trash_link": "85ca698cd7",
+  "PK sys_member_role": "f51109e406",
+  "PK sys_access": "ae27e57457",
+  "IX sys_member_role": "8d2da4bf5c",
+  "FK sys_member_role": "95a91787c5",
 };
-const expected = tables.replace(/"([PI][KX]) (\w+)( by \w+)?"/g, (whole: string, kind: string, table: string) => {
+const expected = tables.replace(/"([PIF][KX]) (\w+)( by \w+)?"/g, (whole: string, kind: string, table: string) => {
   return `"sys_${kind.toLowerCase()}_${table}_${hashes[whole.slice(1, -1)]}"`;
 });
 
-test("RFC 23 to 25: the eleven tables on PostgreSQL, with the names of their keys and indexes", () => {
+test("RFC 23 to 25 and 38: the thirteen tables on PostgreSQL, with the names of their keys and indexes", () => {
   assert.equal(createStatements("postgres", tablesIn("postgres", modelOf()).slice(1)).join("\n"), expected);
 });
 
-test("RFC 23 to 25, RFC 17 rules 6, 7 and 26: the eleven tables on MariaDB", () => {
+test("RFC 23 to 25 and 38, RFC 17 rules 6, 7 and 26: the thirteen tables on MariaDB", () => {
   const options = " ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin";
   const onMariadb = expected
     .replaceAll('COLLATE "C"', "COLLATE utf8mb4_nopad_bin")
@@ -170,7 +190,7 @@ test("RFC 23 to 25, RFC 17 rules 6, 7 and 26: the eleven tables on MariaDB", () 
   assert.equal(createStatements("mariadb", tablesIn("mariadb", modelOf()).slice(1)).join("\n"), onMariadb);
 });
 
-test("RFC 24: they stand after sys_member, once for all collections", () => {
+test("RFC 24 and 38: they stand after sys_member, once for all collections", () => {
   assert.deepEqual(
     tablesIn("postgres").map(({ name }) => name),
     ["csat__survey", "customer", "team", "ticket", "sys_member", ...names],

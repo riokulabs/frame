@@ -22,7 +22,7 @@ The manifest and your yes are still worth having. They hold a plugin that keeps 
 
 ## Before you begin
 
-Follow [Describe your data](./describe-your-data.md) first, and go on in its folder `help-desk`. If you also followed [Say who may do what](./who-may-do-what.md), each check below shows its warning about the role `customer` too. If your clone is older than this page, run `git pull` in `frame`, then its install and build commands again. The files, as they are at the end, are also in [`tests/fixtures/guide-plugin/`](../../tests/fixtures/guide-plugin).
+Follow [Describe your data](./describe-your-data.md) first, and go on in its folder `help-desk`. If you also followed [Say who may do what](./who-may-do-what.md), each check below shows its warning about the role `customer` too. After [Write and run an action](./write-an-action.md), `register` stands among the actions of `customer`. If your clone is older than this page, run `git pull` in `frame`, then its install and build commands again. The files, as they are at the end, are also in [`tests/fixtures/guide-plugin/`](../../tests/fixtures/guide-plugin).
 
 ## 1. Write a plugin with data of its own
 
@@ -82,7 +82,7 @@ For now, the action only writes a note:
 `plugins/reminder/index.ts`:
 
 ```ts
-import { defineAction, definePlugin, id, text } from "@unpublished/contracts";
+import { defineAction, definePlugin, id, text } from "@unpublished/sdk";
 
 const leave = defineAction("reminder.note.leave", {
   summary: "Leave a note about a ticket that waits too long",
@@ -146,7 +146,7 @@ The action shall also give the ticket a high priority. Say so in `writes`:
 `plugins/reminder/index.ts`:
 
 ```ts
-import { defineAction, definePlugin, id, text } from "@unpublished/contracts";
+import { defineAction, definePlugin, id, text } from "@unpublished/sdk";
 
 const leave = defineAction("reminder.note.leave", {
   summary: "Leave a note about a ticket that waits too long",
@@ -222,7 +222,7 @@ The role is always called `<key>.system`. A grant is the name of a right, such a
 `plugins/reminder/index.ts`:
 
 ```ts
-import { defineAction, definePlugin, id, text } from "@unpublished/contracts";
+import { defineAction, definePlugin, id, text } from "@unpublished/sdk";
 
 const leave = defineAction("reminder.note.leave", {
   summary: "Leave a note about a ticket that waits too long",
