@@ -82,6 +82,10 @@ test("RFC 30 rules 5 to 7: an entry is one line, and gives back each value that 
 test("RFC 30 rule 7: a name that nobody knows, and an ID in another form, are nowhere in the entry", () => {
   const wrong = { request: address, run: `${request}0`, workspace: address, caller: `member:${address}` };
   assert.deepEqual(partsOf({ ...wrong, action: address, job: address, plugin: address }), {});
+  // An object that looks right as a text would be written as it is.
+  const shownAs = (text: string) => ({ toString: () => text, mail: address }) as unknown as string;
+  const objects = { request: shownAs(request), run: shownAs(request), workspace: shownAs(id) };
+  assert.deepEqual(partsOf({ ...objects, caller: shownAs(`member:${id}`), action: shownAs("booking.create") }), {});
 });
 
 test("RFC 30 rule 10: an event that is not in the table does not compile, and forced through it shows nothing", () => {
