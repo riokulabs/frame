@@ -75,12 +75,12 @@ With `"providers": { "comm.notify": "mail-b" }` it resolves, and `survey` reache
 1. A contract package declares a capability by adding its name and its operations to `Capabilities`.
 2. A capability's name has two or more parts, joined by dots. Each part starts with a letter from a to z and goes on with such letters, digits or hyphens. The
    name has at most 100 characters.
-3. An operation is a pair of types: one `input`, which is an object, and one `output`.
+3. An operation is a pair of types: one `input`, which is an object and never a list, also not as one part of a union, and one `output`.
 4. Both are plain data: text, numbers, booleans, `null`, lists and objects of these. Inside them a value may be missing (`undefined`). The output
    itself may not: an operation without an answer has the output `null` (TRU-13).
 5. In `ctx.use(name)`, each operation is a method that takes the input and returns a promise of the output.
 6. An operation that breaks rule 3 or 4 becomes `never`, for the caller and for the provider, so neither compiles. That holds for `any`, `unknown`, `object` and
-   `{}` too, and for a function, a date or a map at any depth.
+   `{}` too, and for a function, a class, a date or a map at any depth.
 7. Resolving never asks whether a capability, or its version, was declared.
 ### Reading the manifests
 
@@ -88,6 +88,7 @@ With `"providers": { "comm.notify": "mail-b" }` it resolves, and `survey` reache
 9. A name that stands twice in `plugins` counts once.
 10. `readManifests` reads the file `plugin.manifest.json` beside the `package.json` that `findPackageJSON` of `node:module` gives for the package, seen from
     a file in the app's folder: seen from the folder itself, Node.js would begin one folder higher. What the package lists under `exports` does not matter.
+    A name that breaks RFC 9 rule 11 is not looked for, and its reason is `package_not_found`.
 11. For each plugin it gives the content and the folder of the manifest, or the reason why there is none: `package_not_found`, `no_manifest` when the file cannot be read, `not_json`, or `name_twice` when a name stands
     twice in one object. It is read by the reader of RFC 9 rule 49; more than 20 levels count as `not_json`. It
     judges nothing else.
@@ -138,7 +139,7 @@ With `"providers": { "comm.notify": "mail-b" }` it resolves, and `survey` reache
 34. `invalid` lists every value that rule 20 or 21 refuses.
 35. `solvedBy` lists the providers without `misfits`. It is filled only for `plugin.incompatible_capability`.
 36. `where` holds the texts of the table under "Errors".
-37. `message` and `fix` say what that table asks for.
+37. `message` and `fix` say what that table asks for. The parts of `message` are joined by a line break, without indentation.
 38. In `message`, `where` and `fix`, every text that comes from a manifest, from the app or from a call stands as it is when it has 1 to 214 characters, all of them
     from space to `~` in ASCII. Any other text is written in its **safe form**.
 39. The safe form is what `JSON.stringify` gives, in which every character that is still outside that range is written as `\u` and four hexadecimal digits. It is cut after 216
@@ -181,7 +182,7 @@ type Plain<T> = 0 extends 1 & T
       : never // Json itself, but not unknown
     : T extends string | number | boolean | null | undefined
       ? T
-      : T extends (...args: never) => unknown
+      : T extends ((...args: never) => unknown) | (abstract new (...args: never) => unknown)
         ? never
         : T extends object
           ? keyof T extends never
@@ -194,7 +195,7 @@ type Call<O, Before extends unknown[]> = 0 extends 1 & O
   : O extends { input: infer I; output: infer R }
     ? 0 extends (1 & I) | (1 & R)
       ? never
-      : [I] extends [readonly unknown[]]
+      : true extends (I extends readonly unknown[] ? true : false)
         ? never
         : undefined extends R
           ? never
@@ -334,16 +335,16 @@ brackets hold `N` in its safe form (rule 39), so for `comm.notify` the text is `
 Expected results are written by hand. `resolve` needs only plain objects, and `connect` gets its resolution from it. Rules 10 and 11 need small packages in a
 temporary folder. One of them lists only `"."` under `exports`.
 
-| Criteria    | Rules                         | Test                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| ----------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| S-001.1     | 1, 5, 7, 12, 20, 21, 41 to 51 | The call arrives with the provider's own context, and its answer returns. An undeclared call, and `constructor`, are refused before the provider runs. A package that writes a file when loaded leaves none. A service that uses `this`; `await ctx.use(...)`; a class instance with one function of its own                                                                                                                                                      |
-| S-001.2     | 8, 9, 19, 23, 24, 28, 30      | The example with each choice. The list in every order and with a name twice gives a deeply equal outcome. Plugins named `a` and `a-b`                                                                                                                                                                                                                                                                                                                             |
-| S-001.3     | 22, 25, 29 to 37              | No provider, too old, and chosen too old. With `alerts` needing `~1.2.0` beside `survey` needing `^1.3`, `solvedBy` is empty                                                                                                                                                                                                                                                                                                                                      |
-| S-001.4     | 25, 31, 33, 37                | Two providers with a need, without one, and with one version that fits                                                                                                                                                                                                                                                                                                                                                                                            |
-| S-001.5     | 14 to 18, 25 to 37            | Each criterion as written. In rule 25, lines 1 and 2, 2 and 3, and 4 and 5 apply at once, and only the first is reported. Each line of rule 14, and two plugins with different ones. A need `latest` beside a valid one: `misfits` is empty                                                                                                                                                                                                                       |
-| Limits      | 20 to 22                      | `^1.2` with 1.2.0, 1.9.0, 2.0.0; `^0.3` with 0.3.5, 0.4.0; `null` and a number as version and as range                                                                                                                                                                                                                                                                                                                                                            |
-| Contracts   | 3 to 6                        | Must not compile, for caller and provider: `any`, `unknown`, `object`, `{}`, a function, a class, a date, a map and bytes, each as input or output, inside a field and inside an optional field; an input that is a text or a list; an output that is or may be `undefined`; an ordinary method in place of a pair. A service without an operation, or with a wrong output. Compiled with `exactOptionalPropertyTypes` on and off, because `strict` leaves it off |
-| Error texts | 2, 38 to 40                   | A name with a line break and a false "Fix", with an escape character, and with U+200B at its end. A valid range with a line break, `">=1.0.0\n  <2.0.0"`. A text of 214 and one of 215 characters. No printed line comes from a manifest                                                                                                                                                                                                                          |
+| Criteria    | Rules                         | Test                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ----------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S-001.1     | 1, 5, 7, 12, 20, 21, 41 to 51 | The call arrives with the provider's own context, and its answer returns. An undeclared call, and `constructor`, are refused before the provider runs. A package that writes a file when loaded leaves none. A service that uses `this`; `await ctx.use(...)`; a class instance with one function of its own                                                                                                                                                                                                                           |
+| S-001.2     | 8, 9, 19, 23, 24, 28, 30      | The example with each choice. The list in every order and with a name twice gives a deeply equal outcome. Plugins named `a` and `a-b`                                                                                                                                                                                                                                                                                                                                                                                                  |
+| S-001.3     | 22, 25, 29 to 37              | No provider, too old, and chosen too old. With `alerts` needing `~1.2.0` beside `survey` needing `^1.3`, `solvedBy` is empty                                                                                                                                                                                                                                                                                                                                                                                                           |
+| S-001.4     | 25, 31, 33, 37                | Two providers with a need, without one, and with one version that fits                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| S-001.5     | 14 to 18, 25 to 37            | Each criterion as written. In rule 25, lines 1 and 2, 2 and 3, and 4 and 5 apply at once, and only the first is reported. Each line of rule 14, and two plugins with different ones. A need `latest` beside a valid one: `misfits` is empty                                                                                                                                                                                                                                                                                            |
+| Limits      | 20 to 22                      | `^1.2` with 1.2.0, 1.9.0, 2.0.0; `^0.3` with 0.3.5, 0.4.0; `null` and a number as version and as range                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Contracts   | 3 to 6                        | Must not compile, for caller and provider: `any`, `unknown`, `object`, `{}`, a function, a class (`typeof Money`, also an abstract one), a date, a map and bytes, each as input or output, inside a field and inside an optional field; an input that is a text or a list, or a union with a list in it; an output that is or may be `undefined`; an ordinary method in place of a pair. A service without an operation, or with a wrong output. Compiled with `exactOptionalPropertyTypes` on and off, because `strict` leaves it off |
+| Error texts | 2, 38 to 40                   | A name with a line break and a false "Fix", with an escape character, and with U+200B at its end. A valid range with a line break, `">=1.0.0\n  <2.0.0"`. A text of 214 and one of 215 characters. No printed line comes from a manifest                                                                                                                                                                                                                                                                                               |
 
 ## Changes
 
@@ -352,3 +353,8 @@ temporary folder. One of them lists only `"."` under `exports`.
 - 2026-12-22, the example and "Left out": the configuration is `app.config.json` (FND-21), so there is no `defineApp`.
 - 2026-12-22, rule 10: the package is looked for from a file in the app's folder. Tried on Node.js 26: from the folder itself, a copy in the folder above is found.
 - 2026-12-22, rules 11 and 14: a name that stands twice in a manifest is refused. A person reads the first, and `JSON.parse` takes the last.
+- 2026-12-22, rules 3 and 6, `Plain` and `Call`: a list in a union, and a class itself, compiled although the rules refuse both. Tried with TypeScript 7.0.2: with the two
+  changed lines both are refused, and the good contracts still compile.
+- 2026-12-22, rule 10: a name such as `../side` or `one/deep/x` is no package name. Tried on Node.js 26: for the first, `findPackageJSON` gives a folder outside the app, for the
+  second the package `one`, and for `node:fs` it throws.
+- 2026-12-22, rule 37: how the parts of a message are joined.
