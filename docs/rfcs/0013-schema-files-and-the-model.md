@@ -53,7 +53,7 @@ error schema.duplicate_id
 10. A name that stands more than once in one object gives one `schema.duplicate_key`, at its second place.
 11. A file without `format` gives `schema.missing_key`. A `format` that is not the number 1 gives `schema.unsupported_format`.
 12. A file with `extends` gives one `schema.invalid_value`: a file cannot add fields to another collection yet.
-13. After a problem of rules 6, 8, 9, 11 or 12, or a `format` that stands twice, nothing else is reported for that file. The other files are still checked.
+13. After a problem of rules 6, 8, 9, 11 or 12, or a `format` that stands twice, nothing else is reported for that file. Of rules 11 and 12, only the first is reported. The other files are still checked.
 
 ### Checking a file
 
@@ -74,10 +74,10 @@ error schema.duplicate_id
 21. Lengths count Unicode characters.
 22. An option holds no `\u0000` and no half of a surrogate pair, and equals its NFC form. Otherwise it gives `schema.invalid_value`.
 23. A `default` has the form of a value of its type, which `checkValue` checks (the RFC on action definitions), and lies within `max`, `min` or `options`. In a `required` field, it is no empty text.
-24. No entry stands twice in `options`, in an index, in the list of indexes, or in `from`, `require` or `effects`. The second gives `schema.invalid_value`.
+24. No entry stands twice in `options`, in an index, in the list of indexes, or in `from`, `require` or `effects`. An entry that does gives one `schema.invalid_value`.
 25. `initial`, `to` or an entry of `from` that names no state of its field gives `schema.unknown_state`. That is all that is checked of them. A state whose own name is wrong
     counts as there, and if `states` is absent or no list, nothing here is checked.
-26. Two states of one field with one ID or one name give `schema.duplicate_state`. If both are the same, there is one problem.
+26. Two states of one field with one ID or one name give `schema.duplicate_state`. If both are the same, there is one problem. As in rule 45, three of the same are one problem too, here and in rules 24 and 27.
 27. Two transitions of one collection with the same `action` give `schema.duplicate_transition`, also in two state fields.
 28. In an append-only collection, a state field, a relation with `unlink`, and `"extendable": true` each give `schema.invalid_value`. The place is `type`, `onDelete` or `extendable`.
 29. One run reports all problems, sorted by file, comparing paths with `<`, and in a file by the order of the text. An absent key stands at the
@@ -106,7 +106,7 @@ error schema.duplicate_id
 41. Two collections of one owner with one name but different IDs give `schema.duplicate_name`. So do two fields of one collection.
 42. Two collections of one owner with one plural but different IDs give `schema.duplicate_name`.
 43. A plural or a name of a collection of the app that equals the key of an enabled plugin gives `schema.duplicate_name`.
-44. Two columns of one table with the same stored name (rules 58 to 61) give `schema.duplicate_name`, unless rule 39 or 41 reports the same two fields.
+44. Two columns of one table with the same stored name (rules 58 to 61) give one `schema.duplicate_name` for each such name, unless rule 39 or 41 reports the same two fields.
 45. Whatever stands more than twice gives one problem that names every place.
 
 ### Merging: what points to something
@@ -126,7 +126,7 @@ error schema.duplicate_id
 
 ### Merging: the outcome
 
-55. One run reports all problems of rules 36 to 52 and 62, each at the first of its places. Those of the app stand first, then those of the plugins by package name, then by file and place as in rule 29, then by code. The places in one problem have the same order.
+55. One run reports all problems of rules 36 to 52 and 62, each at the first of its places. Those of the app stand first, then those of the plugins by package name, then by file and place as in rule 29, then by code, then by message with `<`. The places in one problem have the same order.
 56. With any problem there is no model.
 57. Neither the order of the plugins nor that of the files changes the outcome.
 
@@ -136,7 +136,7 @@ error schema.duplicate_id
 59. A column has the name of its field, where each capital letter becomes an underscore and the small letter: `answeredAt` gives `answered_at`, `customerURL` gives `customer_u_r_l`.
 60. A relation adds `_id`. A `money` has two columns, with `_amount` and `_currency`; a `period` two, with `_start` and `_end`; a `zonedDatetime` three, with `_local`, `_zone` and `_utc`.
 61. The columns of the framework are `workspace_id`, `id`, `version`, `edit_version`, `created_at`, `created_by`, `updated_at` and `updated_by`.
-62. A table or column with more than 63 characters gives `schema.name_too_long`.
+62. A table or column with more than 63 characters gives `schema.name_too_long`. There is one problem for a collection and one for a field, which names the longest of its columns.
 63. `tableName` and `columnNames` give these names, and nothing else calculates them.
 
 ### The model
@@ -288,34 +288,34 @@ export interface Transition {
 
 ## Errors
 
-A place is written with a dot before a key that the format knows, `[<n>]` for an entry of a list, counted from 0, and `["<key>"]` for an unknown key: `fields[7].states[0].name`, `fields[1]["requird"]`.
+A place is written with a dot before a key that the format knows, `[<n>]` for an entry of a list, counted from 0, and `["<key>"]` for an unknown key: `fields[7].states[0].name`, `fields[1]["requird"]`. In the table, `F` is a field such as `fields[7]`. A problem with several parts names the place of each of them.
 
-| Code                          | What is wrong                                                          | `fix`                                                                      |
-| ----------------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `schema.unexpected_file`      | The path, and what it is                                               | Rename it, or move it out of `schema`                                      |
-| `schema.unreadable_file`      | The path, and the code of the system, such as `EACCES`                 | Allow reading it                                                           |
-| `schema.invalid_json`         | The line, and the reason: not UTF-8, not JSON, more than 20 levels     | Repair that line                                                           |
-| `schema.duplicate_key`        | The key, and how often it stands there                                 | Keep one                                                                   |
-| `schema.unsupported_format`   | The format, and those that can be read                                 | Write one of these, or update the framework                                |
-| `schema.unknown_key`          | The key, and those that may stand there                                | Take it out, or correct it                                                 |
-| `schema.missing_key`          | The key, and the values that it may have                               | Add it                                                                     |
-| `schema.invalid_value`        | The value, and what is allowed there                                   | Write one of these                                                         |
-| `schema.reserved_name`        | The name, and who uses it: the framework or JavaScript                 | Choose another name                                                        |
-| `schema.unknown_state`        | The name, and the states of the field                                  | Write one of these                                                         |
-| `schema.duplicate_state`      | The ID or name                                                         | Give one of them another ID or name                                        |
-| `schema.duplicate_transition` | The action                                                             | Give one of them another action                                            |
-| `schema.wrong_owner`          | The collection, and whose name it would be                             | In a plugin: start with its key. In the app: write a name without a dot    |
-| `schema.manifest_mismatch`    | The collection, and where it is missing: files or manifest             | Build the manifest again; tell the plugin's author                         |
-| `schema.duplicate_id`         | The ID, and the name at each place                                     | Give the newer one a new ID. In a plugin: tell its author                  |
-| `schema.duplicate_name`       | The name, and what clashes: name, plural, address or column            | Rename one                                                                 |
-| `schema.unknown_collection`   | The target, and the collections there are                              | Write one of these, or enable the plugin that brings it                    |
-| `schema.unknown_field`        | The name, and the fields of the file                                   | Write one of these                                                         |
-| `schema.invalid_target`       | Both collections and their scopes                                      | Give both one scope, or turn the relation around                           |
-| `schema.collection_too_large` | Its fields, their weight, and the limits                               | Use `text`, or a second collection                                         |
-| `schema.index_too_large`      | Its weight and the limit                                               | Take a `string` or `enum` out of the index                                 |
-| `schema.name_too_long`        | The stored name and its length                                         | Choose a shorter name                                                      |
-| `schema.many_states`          | Their number. A warning                                                | Make some of them a field of their own                                     |
-| `schema.personal_not_set`     | The fields, and that each is treated as personal until then. A warning | Write `"personal": true` or `false` for each. In a plugin: tell its author |
+| Code | What is wrong | `where` | `fix` |
+| --- | --- | --- | --- |
+| `schema.unexpected_file` | The path, and what it is | The path alone | Rename it, or move it out of `schema` |
+| `schema.unreadable_file` | The path, and the code of the system, such as `EACCES` | The path alone | Allow reading it |
+| `schema.invalid_json` | The line, and the reason: not UTF-8, not JSON, more than 20 levels | The file alone | Repair that line |
+| `schema.duplicate_key` | The key, and how often it stands there | The key, once | Keep one |
+| `schema.unsupported_format` | The format, and those that can be read | `format` | Write one of these, or update the framework |
+| `schema.unknown_key` | The key, and those that may stand there | The key | Take it out, or correct it |
+| `schema.missing_key` | The key, and the values that it may have | The object that lacks it. For the outer one, the file alone | Add it |
+| `schema.invalid_value` | The value, and what is allowed there | The value; rules 15, 28, 49 and 50 say which. With rule 24, each entry that is the same | Write one of these |
+| `schema.reserved_name` | The name, and who uses it: the framework or JavaScript | The name | Choose another name |
+| `schema.unknown_state` | The name, and the states of the field | `F.initial`, or the entry of `from` or `to` | Write one of these |
+| `schema.duplicate_state` | The ID or name | `F.states[<n>].id` or `.name` of each. If both are the same, `F.states[<n>]` | Give one of them another ID or name |
+| `schema.duplicate_transition` | The action | `F.transitions[<n>].action` of each | Give one of them another action |
+| `schema.wrong_owner` | The collection, and whose name it would be | `name` | In a plugin: start with its key. In the app: write a name without a dot |
+| `schema.manifest_mismatch` | The collection, and where it is missing: files or manifest | Rule 36 | Build the manifest again; tell the plugin's author |
+| `schema.duplicate_id` | The ID, and the name at each place | `id` of each | Give the newer one a new ID. In a plugin: tell its author |
+| `schema.duplicate_name` | The name, and what clashes: name, plural, address or column | `name` or `plural` of each, for a column `F.name`. With the key of a plugin: also that plugin, without a file | Rename one |
+| `schema.unknown_collection` | The target, and the collections there are | `F.target` | Write one of these, or enable the plugin that brings it |
+| `schema.unknown_field` | The name, and the fields of the file | The entry that names it | Write one of these |
+| `schema.invalid_target` | Both collections and their scopes | `F.target` | Give both one scope, or turn the relation around |
+| `schema.collection_too_large` | Its fields, their weight, and the limits | The file alone | Use `text`, or a second collection |
+| `schema.index_too_large` | Its weight and the limit | `indexes[<n>]` | Take a `string` or `enum` out of the index |
+| `schema.name_too_long` | The stored name and its length | `name`, for a column `F.name` | Choose a shorter name |
+| `schema.many_states` | Their number. A warning | `F.states` | Make some of them a field of their own |
+| `schema.personal_not_set` | The fields, and that each is treated as personal until then. A warning | Each such `F`, also more than 20 | Write `"personal": true` or `false` for each. In a plugin: tell its author |
 
 A list in a message shows at most 20 entries, then "and N more". A value is shown in its safe form.
 
@@ -343,7 +343,7 @@ Expected results are written by hand and compared whole. Only reading needs a te
 | Rules        | Test                                                                                                                                                           |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1 to 7       | A link to a file, to a folder, and as `schema`. A pipe: the run ends                                                                                           |
-| 8 to 29      | One table, a line for each rule and each limit of S-020. `format` twice A file with only `format`. A state with a wrong name that `initial` names: one problem |
+| 8 to 29      | One table, a line for each rule and each limit of S-020. `format` twice. A file with only `format`. A state with a wrong name that `initial` names: one problem |
 | 31, 32       | Generated input: other names, spaces and key order give one hash                                                                                               |
 | 39 to 50     | One case for each rule. A copied file, unchanged and with another name: one problem                                                                            |
 | 51, 52       | The largest that pass, and one more. Once `database` exists, the largest are created and filled on both databases                                              |
