@@ -54,7 +54,7 @@ const further: readonly Field[] = [
     ...{ sizes: [], public: false, required: false },
   },
 ];
-const head = `import { type DataAccess, Decimal, Money, type ReadAccess } from "@unpublished/sdk";
+const head = `import { type CollectionName, type DataAccess, Decimal, Money, type ReadAccess } from "@unpublished/sdk";
 declare const data: DataAccess;
 declare const read: ReadAccess;
 declare const either: "customer" | "ticket";
@@ -81,6 +81,9 @@ const right = [
   `await tickets.update("1", { kind: ${JSON.stringify('it\'s "odd" */ \n')} });`,
   'await notes.create({ text: "a" });',
   "await lights.create({});",
+  'await tickets.update("1", {});',
+  'const names = ["subject", "kind"] as const; await tickets.get("1", { select: names }).then(({ subject }) => subject.length);',
+  'const load = (name: CollectionName) => read(name).get("1"); await load("ticket").then(({ id, version }) => [id, version]);',
   'await members.get("1").then((member) => [member.id.length, member["anything"]]);',
   'await data(either).get("1").then(({ id, version, updatedAt }) => [id, version, updatedAt]);',
   'await read("ticket").get("1", { select: ["kind"] }).then(({ kind }) => kind === "bug");',
@@ -91,6 +94,8 @@ const wrong = [
   "some.body;",
   'await tickets.get("1", { select: ["subjekt"] });',
   'await read("ticket").get("1", { select: ["subjekt"] });',
+  // A list that is only known when the code runs could have any name in it.
+  'await tickets.get("1", { select: ["subject"] as string[] });',
   'await read("ticket").create(good);',
   'await tickets.update("1", { subjekt: "Printer on fire" }, { version: 1 });',
   'await tickets.update("1", { kind: "bugs" });',
@@ -137,8 +142,11 @@ test("RFC 46 rules 15 to 21: right uses of every kind of field compile, and each
   await mkdir(join(app, ".types"));
   await writeFile(join(app, ".types/app.d.ts"), typesOf({ ...read.value.model, collections }));
   const first = head.split("\n").length;
-  const refused = (await compile(app)).map(
-    (line) => wrong[Number(/^wrong\.ts\((\d+),/.exec(line)?.[1]) - first] ?? line,
-  );
-  assert.deepEqual([...new Set(refused)], wrong);
+  const errors = await compile(app);
+  const useOf = (error: string) => wrong[Number(/^wrong\.ts\((\d+),/.exec(error)?.[1]) - first] ?? error;
+  assert.deepEqual([...new Set(errors.map(useOf))], wrong);
+  // Whoever reads the error learns which field it is about.
+  const said = (use: string) => errors.filter((error) => useOf(error) === use).join("\n");
+  assert.match(said('await tickets.update("1", { subjekt: "Printer on fire" }, { version: 1 });'), /'subjekt'/);
+  assert.match(said('await tickets.create({ subject: "Printer" });'), /Property '"requester"' is missing/);
 });
