@@ -33,8 +33,10 @@ Acceptance criteria:
 - Given no version is sent, when a value would be replaced, then it fails with `data.version_required`. A change that only adds to an
   amount needs none, and neither does deleting. A version that is sent always counts
 - Given Ana saves the values that the ticket already has, when it is saved, then its version stays, and its history has no new entry
-- Given a closed ticket is locked by its state, when anybody changes or deletes it, also along with another record, then it fails with
-  `data.locked`, which names only the collection. A transition out of that state succeeds
+- Given a closed ticket is locked by its state, when anybody changes it, or deletes it, also along with another record, then it fails
+  with `data.locked`, which names only the collection. A transition out of that state succeeds
+- Given a closed ticket of team Blue, when somebody deletes the team, then it succeeds, and the ticket has no team and stays closed. A
+  lock never stops a link from being emptied by such a deletion, or from coming back with S-049.3
 - Given `message`, when anybody, also a plugin or an import, changes one, or deletes or restores it by itself, then it fails with
   `data.append_only`
 - Given a new record comes with an ID of its own, also in an import, when that is no UUID of version 7, then it fails with
@@ -65,6 +67,10 @@ Acceptance criteria:
   `ticket`, and neither a ticket nor how many. A plugin's collection holds a record back in the same way
 - Given a deleted ticket, when somebody with the right `ticket.restore` restores it within 30 days, then it is back with its ID, number,
   state, values and all that went along. A task that was deleted before it stays deleted
+- Given tickets lost their team when it was deleted, when the team is restored, then each gets it back if nobody changed its team since,
+  also a closed one. A ticket that got team Red, or was emptied again after that, stays as it is, and so does one in the trash
+- Given something comes back or gets its link back along with a record, when that is restored, then the same rights are needed as for
+  deleting it (S-025), with `restore` in place of `delete`. Without them, it fails with `access.denied`
 - Given its version was 7, when it is back, then its version is higher than any it had, so that an old copy never fits
 - Given its reference is taken by now, or a record that it must point to is gone, when it is restored, then it fails with
   `data.conflict`, which names the field. A relation that may be empty is emptied if its target is gone
