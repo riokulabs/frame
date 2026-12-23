@@ -42,10 +42,13 @@ for (const [kind, secret] of Object.entries(secrets)) {
         what,
       );
     }
-    assert.deepEqual(
-      problemsOf(secret, [7], [secret]).map(({ where }) => where),
-      [["actions/a.ts: actions[0]"]],
-    );
+    for (const definition of [7, { ...least, name: "ticket.sign-up" }]) {
+      const problems = problemsOf(secret, [definition], [secret]);
+      assert.deepEqual(
+        problems.map(({ where, message }) => [where, message]),
+        [[["actions/a.ts: actions[0]"], "The text of the problem is left out, because it contains a secret."]],
+      );
+    }
   });
 }
 
