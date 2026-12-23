@@ -296,7 +296,7 @@ export function openApp(app: PreparedApp, options: OpenOptions): Promise<OpenApp
 
 - **A database in use:** rules 3 to 5. Both the empty database and the name with the table have to fit before anything is written or removed.
 - **`test.all`** exists only in an app that `testApp` prepared. `runApp` gives no roles to `prepareApp`, and rule 52 keeps the kit out of a running app.
-- **What the leak test does not see:** how long an answer takes, SQL that a plugin runs under a condition that no input meets, what goes to a log, and what a plugin mixes up only when Acme and Birch ask at the same moment.
+- **What the leak test does not see:** how long an answer takes, SQL that a plugin runs under a condition that no input meets, what goes to a log, what a plugin keeps in a file with a fixed name, and what a plugin mixes up only when Acme and Birch ask at the same moment.
 - **Repeat, retry, two at once:** two runs share no database. A killed run leaves databases that the next run after 24 hours removes.
 - **Passwords** of the setups stand in a file outside the repository, like that of RFC 10 rule 12.
 
