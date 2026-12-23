@@ -56,7 +56,7 @@ async run(ctx, input) {
 6. The parts of a condition about the record itself are answered in memory. Each part that asks about related records (`has` in RFC 21) is one statement for all records of the call at once. It ties them to the value that the relation has before, or will have after.
 7. For a new record, no other record points to it yet. So `some` from the other side is false without a statement. Only a record that has an ID of its own and points to itself is looked at in memory.
 8. At the end of the action, the restrictions are tested once more on the final state of each record that was changed. So a second change in the same action cannot get around one. This gives `access.restricted`. Right after that, RFC 40 rule 14 gives out what the changed records take, or refuses it. The history is written after both.
-9. The fields that are tested are those that were given, also where the value stays the same. Otherwise the answer would tell the value.
+9. The fields that are tested are those that were given, also where the value stays the same. Otherwise the answer would tell the value. On a new record, a value that equals the default counts as not given, because the default is filled in before `data` sees the input. Whoever leaves the field out gets the same record.
 
 ### Versions
 
@@ -487,3 +487,4 @@ The marks were written before the first run:
 - 2026-12-23, by RFC 38 and 39, rule 13: roles and tokens in the history of a member are not named to everybody.
 - 2026-12-23, "How to test it": removing a month was tried, and missed its mark with steps of 1,000.
 - 2026-12-23, "Tables and types": `makeRecordStore` gets the catalog. Rule 1 asks it what an action changes.
+- 2026-12-23, rule 9: a value on a new record that equals the default.
