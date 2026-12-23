@@ -143,3 +143,19 @@ test("RFC 20 rule 8: the collections of a plugin are compared with its manifest"
     ["schema.manifest_mismatch", [{ plugin: "mail", file: "schema/note.json", place: "name" }]],
   ]);
 });
+
+test("RFC 13 rule 90: the yes in `mayHold` belongs to a package, and not to the key of its plugin", async () => {
+  const note = { ...noteOf("mail"), fields: [{ id: "fld_to", name: "to", type: "relation", target: "ticket" }] };
+  const codesWith = async (mayHold: unknown) => {
+    const config = { app: "helpdesk", plugins: ["@acme/mail"], ...(mayHold === undefined ? {} : { mayHold }) };
+    const files = { "app.config.json": config, ...pluginFiles("@acme/mail", "mail", {}, note) };
+    const read = await readModel(await appWith({ ...example, ...files }));
+    return read.ok ? [] : read.problems.map(({ code }) => code);
+  };
+  assert.deepEqual(await codesWith({ "@acme/mail": ["ticket"] }), []);
+  for (const mayHold of [undefined, { mail: ["ticket"] }, { "@kite/mail": ["ticket"] }]) {
+    assert.deepEqual(await codesWith(mayHold), ["schema.needs_yes"]);
+  }
+  // A package that is not enabled has no effect, also with a name that is no collection.
+  assert.deepEqual(await codesWith({ "@acme/mail": ["ticket"], "not-there": ["nothing"] }), []);
+});

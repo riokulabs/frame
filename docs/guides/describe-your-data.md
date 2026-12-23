@@ -32,6 +32,8 @@ mkdir help-desk
 cd help-desk
 ```
 
+Your folder stands inside the clone, so the repository's own `node --run check` fails while it is there. Move the folder away before you run that.
+
 If you have a clone from the first guide, run `git pull` in `frame` and go on from the third line: the clone may be older than this page. All files below go in `help-desk`, and all commands run there. You also find them in
 [`tests/fixtures/guide-data/`](../../tests/fixtures/guide-data).
 

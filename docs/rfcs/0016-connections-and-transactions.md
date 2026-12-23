@@ -157,14 +157,14 @@ not repeated.
 55. An insert is tied when each of its rows has the ID of the session as `workspace_id`. An update that sets `workspace_id` is refused.
 56. A statement consists only of the parts in this list. Everything else is refused, also what a later version of Kysely brings:
 
-    | Where                 | Allowed                                                                                                                                                                                                                 |
-    | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-    | `select`              | Tables and inner queries, each also under another name; inner and left joins; columns, `distinct`, `where`, `group by`, `having`, `order by` with `asc` or `desc`, `limit`, `offset`; `union`, `intersect` and `except` |
-    | `insert`              | One table and rows of values                                                                                                                                                                                            |
-    | `update`              | One table, `set` and `where`                                                                                                                                                                                            |
-    | `delete`              | One table and `where`                                                                                                                                                                                                   |
-    | Conditions and values | Columns, values, brackets, `and`, `or`, `not`, the operators of rule 62, `case`, inner queries, and the `cast` of RFC 21 rule 29                                                                                        |
-    | Functions             | `count`, `sum`, `avg`, `min`, `max`, `coalesce`                                                                                                                                                                         |
+    | Where                 | Allowed                                                                                                                                                                                                                                                                                         |
+    | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+    | `select`              | Tables and inner queries, each also under another name; inner and left joins; columns, `distinct`, `where`, `group by`, `having`, `order by` with `asc` or `desc`, on PostgreSQL also with `nulls first` or `nulls last` (RFC 17 rule 16), `limit`, `offset`; `union`, `intersect` and `except` |
+    | `insert`              | One table and rows of values                                                                                                                                                                                                                                                                    |
+    | `update`              | One table, `set` and `where`                                                                                                                                                                                                                                                                    |
+    | `delete`              | One table and `where`                                                                                                                                                                                                                                                                           |
+    | Conditions and values | Columns, values, brackets, `and`, `or`, `not`, the operators of rule 62, `case`, inner queries, and the `cast` of RFC 21 rule 29                                                                                                                                                                |
+    | Functions             | `count`, `sum`, `avg`, `min`, `max`, `coalesce`                                                                                                                                                                                                                                                 |
 
 57. So these are refused, among others: a change of a table, `with`, `merge`, `replace`, `returning`, `ignore`, `on conflict`, `on duplicate key update`, an insert from a query, free text, and any other function. The functions of rule 36 are known. An RFC that needs one more part adds it here, and
     says how it stays tied.
@@ -184,9 +184,20 @@ not repeated.
 66. The text of a statement holds no value, except `null`, `true` and `false`. Any other value that is marked as immediate is refused. The builder does so for texts, but a tree made by hand can have one. Kysely does not protect a `\` in it, and with that a value ends its quotes on MariaDB. The builder writes an empty `and` as `1 = 1`, which is refused too: whoever has an empty list writes `true` or `false`.
 67. The statement is copied into plain data once, after all plugins of the builder. Each kind, operator and name in the copy is a text, or the statement is refused. The copy is checked, and the text is made from it, without a pause in between. The caller's own `compile` is never used. The ID in the check is the one that `read` or `transaction` got.
     A part that `stored` or another function of `database` made is known by being that object, not by what it looks like. What is in a value is not looked at: a `json` value may look like a part of a statement.
-68. The table and the IDs of `lock` go through the same checks. Apart from `rows`, `run`, `lock` and `claim`, nothing that a session gives reaches the server: every other way of the builder to run something throws a `TypeError`, also after `withPlugin`, `withSchema` and the like.
+68. The table and the IDs of `lock` and `whole` go through the same checks. Apart from `rows`, `run`, `lock`, `whole` and `claim`, nothing that a session gives reaches the server: every other way of the builder to run something throws a `TypeError`, also after `withPlugin`, `withSchema` and the like.
 69. A statement with more than 60,000 values throws a `TypeError` and does not reach the server. Both databases take at most 65,535 in one.
 70. `claim` inserts one row, and waits up to 2 seconds for another transaction that is saving one with the same key. It says `"new"`, `"there"` or `"busy"`. After the last two, the transaction can only end. The row goes through rules 55, 64 and 67 like every insert: with the ID of another workspace it throws a `TypeError` and does not reach the server.
+71. `whole` reads every column of the rows with these IDs in the workspace of the session. It locks nothing. Those in `shape` come as in `rows`. Each other one that is not empty stands in `others` by its name, in a form that needs only the type which the server names:
+
+    | Type of the column                      | In `others`                                                               |
+    | --------------------------------------- | ------------------------------------------------------------------------- |
+    | `bigint`                                | Text with the digits                                                      |
+    | `timestamptz`, `timestamp`, `datetime`  | `2026-12-22T10:00:00.000`, a moment in UTC. MariaDB has one type for both |
+    | `jsonb`, `json` (`longtext` on MariaDB) | The JSON value                                                            |
+    | Every other one of the table in rule 38 | As in that table                                                          |
+
+    Another type gives `database.failed`: no table of the framework has one.
+72. `fromOther(form, value)` turns such a value into the form that the column has in a model which knows it. A value that does not fit gives `database.failed`. It never guesses.
 
 ## Tables and types
 
@@ -221,11 +232,16 @@ export interface Database {
   transaction<T>(workspaceId: string, run: (session: Session) => Promise<T>, options?: CallOptions): Promise<T>;
   close(signal?: AbortSignal): Promise<void>;
 }
+export interface Whole<S extends Shape> {
+  readonly row: Row<S>;
+  readonly others: Readonly<Record<string, Json>>; // rule 71: by the name of the column
+}
 export interface Session {
   readonly workspaceId: string;
   readonly build: Kysely<Record<string, Record<string, unknown>>>;
   rows<const S extends Shape>(query: Compilable<unknown>, shape: S): Promise<readonly Row<S>[]>;
   run(query: Compilable<unknown>): Promise<number>;
+  whole<const S extends Shape>(table: string, ids: readonly string[], shape: S): Promise<readonly Whole<S>[]>; // rule 71
   lock(table: string, ids: readonly string[]): Promise<readonly string[]>;
   claim(table: string, row: Readonly<Record<string, unknown>>): Promise<"new" | "there" | "busy">;
 }
@@ -253,6 +269,7 @@ export interface KeyUse {
 
 export function openDatabase(options: DatabaseOptions): Promise<Database>;
 export function tryAgain(): Error; // rule 18
+export function fromOther<F extends keyof Forms>(form: F, value: Json): Forms[F]; // rule 72
 export function stored<F extends keyof Forms>(form: F, value: Forms[F] | null): Expression<unknown>;
 ```
 
@@ -320,6 +337,7 @@ All of it needs both databases.
 | 42       | With `PGHOST`, `PGPASSWORD` and `PGOPTIONS` set to something else                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | 50, 51   | Undoing fails: the next call starts with nothing of the one before. A server that is away for a while, under many calls: two reports                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | 52 to 68 | None, another workspace, only in an `or`, a join by `id` alone, an inner query with the same table, the second half of a union, one row of an insert, an update of `workspace_id`, a query as free text and as the name of a function, a schema in front. All with an ID that both workspaces have. Each of rule 57 on both databases, `on duplicate key update` with another workspace among them. Each kind of node that Kysely has: allowed by the list, or refused. The cases of rules 60 to 68 by hand, each on both databases with two workspaces that have the same IDs. For rule 61 also a table without `workspace_id` under a name used outside, and for rule 65 two halves with their columns in another order. Generated statements: what is let through, at least a third, gives and changes nothing of the other workspace, and with one tie taken away it is refused. A refused one never arrives |
+| 71, 72   | For each form of rule 38, a column that `shape` does not name, with its highest and lowest value: `fromOther` gives what `rows` gives. A row of another workspace: not there                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | 58, 59   | U+0000 in a value and in a name. An empty `json` column is found by `is null`, on both                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
 **Tried so far,** on small tables: the settings of a session and the order of IDs on PostgreSQL 16 and MariaDB 11.8; rule 16 on PostgreSQL; the name `PRIMARY` on MariaDB 11.8; the builder of rule 30 and the types of rule 37 without a database; rules 52 to 57 on the tree of Kysely, without a database, with 76 statements on Kysely 0.28.21 and 0.29.9, at about 0.1 milliseconds each. A column without its table (rule 61) gave records of other workspaces on both. **Not tried:** the cases of rules 60 and 62 to 68 on a server, a broken
@@ -344,3 +362,5 @@ connection, a server that hangs, rules 50 and 51, `strong` and rule 49 on a clus
 - 2026-12-23, by RFC 35 and ADR 5: rules 11 and 12, and `placeOf`. Each database has a pool of its own, also on MariaDB.
 - 2026-12-23, by RFC 23: `claim`, rules 68 and 70.
 - 2026-12-23, by RFC 24: `tryAgain` in rule 18. A new record whose ID somebody else saves at that moment has to begin again.
+- 2026-12-23, by RFC 25: `whole` and `fromOther`, rules 71 and 72. `data` has to keep a column that a newer release added.
+- 2026-12-23, rule 56 allows the place of empty values in an order, and rule 68 names `whole`.

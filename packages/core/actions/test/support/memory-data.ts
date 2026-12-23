@@ -1,0 +1,97 @@
+// A `data` that keeps its records in memory. It has the forms of RFC 24, and only as much of its rules as an action needs.
+import type { Asker, Principal } from "@unpublished/access";
+import type { RunnerOptions } from "@unpublished/actions";
+import type { Collection, RecordValues } from "@unpublished/contracts";
+import { type Attempt, type Change, type ChangePart, type CommitHead, DataError, type Save } from "@unpublished/data";
+
+export interface Saved {
+  readonly workspaceId: string;
+  readonly head: CommitHead;
+  readonly part: ChangePart;
+  readonly bearers: readonly Principal[];
+  readonly records: readonly (RecordValues & { readonly collection: string; readonly id: string })[];
+}
+
+type Store = RunnerOptions["data"];
+export interface Memory extends Store {
+  /** What was saved, one entry for each action. */
+  readonly saved: Saved[];
+  /** How often a transaction began. */
+  begun: number;
+}
+
+export interface MemoryOptions {
+  readonly names: readonly string[];
+  /** Gives the error for a new record that these may not create. */
+  readonly refuse?: (bearers: readonly Principal[], values: RecordValues) => Error | undefined;
+  /** Whether the reader may read the new record. */
+  readonly shows?: (readers: readonly Principal[], values: RecordValues) => boolean;
+}
+
+export function memoryData({ names, refuse = () => undefined, shows = () => true }: MemoryOptions): Memory {
+  const saved: Saved[] = [];
+  const memory: Memory = {
+    saved,
+    begun: 0,
+    at: (workspaceId, work) => work({ workspaceId }),
+    attempt: async (workspaceId, work, signal) => {
+      signal.throwIfAborted();
+      memory.begun += 1;
+      const written: Saved[] = [];
+      const answer = await work({
+        at: { workspaceId },
+        claimKey: notHere,
+        saveAnswer: notHere,
+        begin: (head) => saveIn({ workspaceId, head, written }),
+      } satisfies Attempt);
+      saved.push(...written); // Only here, so everything that throws leaves nothing.
+      return answer;
+    },
+  };
+  const saveIn = ({ workspaceId, head, written }: Pick<Saved, "workspaceId" | "head"> & { written: Saved[] }): Save => {
+    const records: Saved["records"][number][] = [];
+    return {
+      part: (part, bearers) => {
+        written.push({ workspaceId, head, part, bearers, records });
+        const create: Collection["create"] = async (values) => {
+          const refusal = "workspaceId" in values ? noSuchField() : refuse(bearers, values);
+          if (refusal !== undefined) {
+            throw refusal;
+          }
+          const id = values.id ?? head.newId();
+          return { id, version: 1, values };
+        };
+        const collectionOf = (name: string): Collection => ({
+          ...{ get: notHere, update: notHere, add: notHere },
+          create: async (values) => {
+            const { id, version } = await create(values);
+            records.push({ ...values, collection: name, id });
+            return { id, version };
+          },
+        });
+        const data = Object.fromEntries(names.map((name) => [name, collectionOf(name)]));
+        return { data, repeated: false, move: notHere };
+      },
+      load: notHere,
+      changed: (readers) => records.filter((values) => shows(readers, values)).map(changeOf),
+      end: async () => {},
+    };
+  };
+  return memory;
+}
+
+const changeOf = ({ collection, id, ...after }: Saved["records"][number]): Change => ({
+  ...{ collection: { owner: "app", id: `col_${collection}` }, id, kind: "create", version: 1, after },
+});
+const noSuchField = () => new DataError("input.invalid", "There is no such field.", ["workspaceId"]);
+const notHere = (): never => {
+  throw new Error("The data in memory cannot do this.");
+};
+
+/** The roles of a member in a workspace: "A ana" gives those of Ana in A. */
+export const principalsIn =
+  (roles: Readonly<Record<string, readonly string[]>>): RunnerOptions["principalsOf"] =>
+  async ({ workspaceId }, asker: Asker) =>
+    "member" in asker && asker.kind !== "agent"
+      ? [{ kind: "member", member: asker.member, roles: roles[`${workspaceId} ${asker.member}`] ?? [] }]
+      : [];

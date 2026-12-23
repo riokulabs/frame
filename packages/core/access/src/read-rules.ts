@@ -3,7 +3,7 @@ import type { Checked } from "@unpublished/conditions";
 import { type CatalogAction, type Ref, safeText, safeValue } from "@unpublished/contracts";
 import type { Collection, CoreCollection, Model, SystemField } from "@unpublished/schema";
 import type { Attributes } from "./expand.ts";
-import { type Report, readFunction } from "./read-function.ts";
+import { type Report, readFunction, readWritten } from "./read-function.ts";
 
 /** One grant of a role. */
 export interface ReadGrant {
@@ -21,13 +21,17 @@ export interface ReadGrant {
 export interface Around {
   readonly model: Model;
   readonly catalog: readonly CatalogAction[];
-  readonly attributes: Attributes;
+  readonly attributes: Attributes | undefined;
+  /** The conditions are plain data, as in a manifest, and no functions. */
+  readonly isWritten?: boolean;
   readonly report: Report;
 }
 type AnyCollection = Collection | CoreCollection;
 type RuleKey = "where" | "check" | "fields";
-interface Right {
+export interface Right {
   readonly name: string;
+  /** Whoever has to agree that others get it: the owner of the collection, and that of the action. */
+  readonly owners: readonly string[];
   readonly collection?: AnyCollection;
   readonly isReading?: boolean;
   /** What a grant for it may have (rule 6). */
@@ -101,11 +105,11 @@ function readGrant(given: unknown, place: string, around: Around): ReadGrant | u
 
 const everyRecord: Checked = { kind: "access", condition: { and: [] } };
 
-function readRuleOf(
+export function readRuleOf(
   rule: ReadonlyMap<string, unknown>,
   right: Right | undefined,
   place: string,
-  { model, attributes, report }: Around,
+  { model, attributes, isWritten = false, report }: Around,
 ): ReadGrant | undefined {
   /** Whether there is something to read. It is read even if the right is wrong, so that all mistakes show at once. */
   const has = (key: RuleKey) => {
@@ -119,9 +123,10 @@ function readRuleOf(
     }
     return isAllowed;
   };
+  const read = isWritten ? readWritten : readFunction;
   const conditionIn = (key: "where" | "check") =>
     has(key)
-      ? readFunction(rule.get(key), `${place}.${key}`, { model, collection: right?.collection, attributes, report })
+      ? read(rule.get(key), `${place}.${key}`, { model, collection: right?.collection, attributes, report })
       : everyRecord;
   const before = conditionIn("where");
   const check = conditionIn("check");
@@ -174,7 +179,7 @@ function findRight(name: unknown, { model, catalog }: Around): Right | undefined
   const find = (collection: unknown) => collectionNamed(model, collection);
   const read = find(reading.exec(name)?.groups?.name);
   if (read !== undefined) {
-    return { name, collection: read, isReading: true, keys: ["where", "fields"] };
+    return { name, owners: [read.owner], collection: read, isReading: true, keys: ["where", "fields"] };
   }
   const action = catalog.find((one) => one.name === name);
   if (action === undefined) {
@@ -187,7 +192,9 @@ function findRight(name: unknown, { model, catalog }: Around): Right | undefined
   const collection = find(
     target === undefined ? keys && name.slice(0, dot) : action.input[target]?.settings.collection,
   );
-  return collection === undefined ? { name, keys: [] } : { name, collection, keys: keys ?? ["where", "check"] };
+  return collection === undefined
+    ? { name, owners: [action.owner], keys: [] }
+    : { name, owners: [action.owner, collection.owner], collection, keys: keys ?? ["where", "check"] };
 }
 
 // Every grant for reading covers them, and no other one can (rule 9).

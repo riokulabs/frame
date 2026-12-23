@@ -1,7 +1,11 @@
 # Rioku Frame
 
 An early-stage TypeScript framework. Parts of the core are written and tested,
-and many packages are still empty. No app can run or keep data yet.
+and some packages are still empty. An app made of plugins can start and stop. It cannot save anything yet, nobody can
+sign in, and there is no API.
+
+What works today, step by step: [A first app with plugins](./docs/guides/first-app.md) and
+[Describe your data](./docs/guides/describe-your-data.md).
 
 There is no license yet, so you may read this code but not use it. Issues are welcome. Code from outside cannot be
 accepted until there is a license.

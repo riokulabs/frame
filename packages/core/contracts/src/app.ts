@@ -15,6 +15,8 @@ export interface AppConfig extends AppPlugins {
   app: string;
   /** The collections of others that a plugin may write, by the name of its package. Look it up as an own entry. */
   mayWrite?: Record<string, readonly string[]>;
+  /** The collections of others whose records a plugin may keep from being deleted, in the same form (RFC 13 rule 90). */
+  mayHold?: Record<string, readonly string[]>;
   /** By the key of a plugin, or `core` for the framework, as they are written there: other places can give other values. */
   settings?: Record<string, unknown>;
 }

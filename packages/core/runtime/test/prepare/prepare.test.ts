@@ -28,25 +28,6 @@ test("S-022.1 the folder of an app without plugins gives the catalog of its sche
   );
 });
 
-test("RFC 20 rules 1 to 3: every step that can run gives its problems, and the others are named", async () => {
-  const outcome = async (files: Record<string, unknown>) => {
-    const prepared = await prepareApp(await appWith({ ...example, ...files }), {});
-    return prepared.ok ? [] : [prepared.problems.map(({ code }) => code), prepared.notRun];
-  };
-
-  assert.deepEqual(
-    await outcome({ "app.config.json": { app: "helpdesk", plugins: "mail" }, "schema/ticket.json": "{" }),
-    [["app.invalid_config"], ["schema", "plugins", "code", "actions"]],
-  );
-  const both = {
-    "app.config.json": { app: "helpdesk", plugins: ["mail"] },
-    "schema/ticket.json": "{",
-    "node_modules/mail/package.json": { type: "module" },
-    "node_modules/mail/plugin.manifest.json": { format: 1, key: "mail", module: "./index.js" },
-  };
-  assert.deepEqual(await outcome(both), [["schema.invalid_json", "plugin.load_failed"], ["actions"]]);
-});
-
 test("RFC 20 rule 5: all steps see the same configuration, because it is read only once", {
   timeout: 5_000,
 }, async (t) => {

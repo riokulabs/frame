@@ -10,7 +10,11 @@ const text = (id: string, name: string, rest: object = {}) => ({ id, name, type:
 const to = (id: string, target: string, rest: object = {}) => ({ id, name: "to", type: "relation", target, ...rest });
 
 /** `note` with one field of each kind that matters here, `plan`, which is global, and a collection of a plugin. */
-const survey = pluginWith("csat", { "schema/survey.json": named("csat.survey", [to("fld_to", "note")]) });
+const survey = pluginWith(
+  "csat",
+  { "schema/survey.json": named("csat.survey", [to("fld_to", "note")]) },
+  { mayHold: ["note"] },
+);
 export const model = modelOf(
   {
     "schema/note.json": collection(
@@ -57,8 +61,12 @@ export function refusalsOf(change: (model: Loose) => void, further: unknown = []
 
 /** What a disabled plugin left behind: `drafts.note` points to `task`, and `drafts.page` to `drafts.note`. */
 export const drafts = modelOf({ "schema/task.json": collection("task", []) }, [
-  pluginWith("drafts", {
-    "schema/note.json": named("drafts.note", [to("fld_task", "task")]),
-    "schema/page.json": named("drafts.page", [to("fld_note", "drafts.note")], { id: "col_page", plural: "pages" }),
-  }),
+  pluginWith(
+    "drafts",
+    {
+      "schema/note.json": named("drafts.note", [to("fld_task", "task")]),
+      "schema/page.json": named("drafts.page", [to("fld_note", "drafts.note")], { id: "col_page", plural: "pages" }),
+    },
+    { mayHold: ["task"] },
+  ),
 ]).collections.filter(({ owner }) => owner === "drafts");

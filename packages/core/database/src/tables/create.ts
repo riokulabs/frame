@@ -22,7 +22,7 @@ export function createStatements(engine: Engine, tables: readonly Table[]): read
 
 function createTable(engine: Engine, { name, columns, keys }: Table): string {
   const constraint = (key: Key, kind: string) =>
-    `CONSTRAINT ${quoted(engine, key.name)} ${kind} (${list(engine, key.columns)})`;
+    `CONSTRAINT ${quoted(engine, key.name)} ${kind} (${listed(engine, key.columns)})`;
   const lines = [
     ...columns.map((column) => columnText(engine, column)),
     ...keys.filter(({ kind }) => kind === "pk").map((key) => constraint(key, "PRIMARY KEY")),
@@ -31,28 +31,29 @@ function createTable(engine: Engine, { name, columns, keys }: Table): string {
   return `CREATE TABLE ${quoted(engine, name)} (\n  ${lines.join(",\n  ")}\n)${options[engine]}`;
 }
 
-function columnText(engine: Engine, { name, type, required, default: value }: Column): string {
+export function columnText(engine: Engine, { name, type, required, default: value }: Column): string {
   const ofDefault = value === undefined ? "" : ` DEFAULT ${literal(engine, value)}`;
   return `${quoted(engine, name)} ${type}${required ? " NOT NULL" : ""}${ofDefault}`;
 }
 
 /** PostgreSQL sorts empty values last. Then it would not use the index for a list in which they are lowest. */
-function createIndex(engine: Engine, { name, columns }: Table, key: Key): string {
+export function createIndex(engine: Engine, { name, columns }: Table, key: Key, kind = "INDEX"): string {
   const mayBeEmpty = new Set(columns.filter(({ required }) => !required).map((column) => column.name));
   const parts = key.columns.map(
     (column) => quoted(engine, column) + (engine === "postgres" && mayBeEmpty.has(column) ? " NULLS FIRST" : ""),
   );
-  return `CREATE INDEX ${quoted(engine, key.name)} ON ${quoted(engine, name)} (${parts.join(", ")})`;
+  return `CREATE ${kind} ${quoted(engine, key.name)} ON ${quoted(engine, name)} (${parts.join(", ")})`;
 }
 
-const addForeignKey = (engine: Engine, { name }: Table, key: Key): string =>
+export const addForeignKey = (engine: Engine, { name }: Table, key: Key): string =>
   `ALTER TABLE ${quoted(engine, name)} ADD CONSTRAINT ${quoted(engine, key.name)} ` +
-  `FOREIGN KEY (${list(engine, key.columns)}) ` +
-  `REFERENCES ${quoted(engine, key.target ?? "")} (${list(engine, ["workspace_id", "id"])}) ON DELETE RESTRICT`;
+  `FOREIGN KEY (${listed(engine, key.columns)}) ` +
+  `REFERENCES ${quoted(engine, key.target ?? "")} (${listed(engine, ["workspace_id", "id"])}) ON DELETE RESTRICT`;
 
-const list = (engine: Engine, names: readonly string[]) => names.map((name) => quoted(engine, name)).join(", ");
+export const listed = (engine: Engine, names: readonly string[]) =>
+  names.map((name) => quoted(engine, name)).join(", ");
 
-function quoted(engine: Engine, name: string): string {
+export function quoted(engine: Engine, name: string): string {
   const mark = engine === "postgres" ? '"' : "`";
   return mark + name.replaceAll(mark, mark + mark) + mark;
 }
@@ -61,7 +62,7 @@ function quoted(engine: Engine, name: string): string {
  * A text of a schema file, as a value in SQL. It counts on the `sql_mode` of RFC 16 rule 42: with NO_BACKSLASH_ESCAPES,
  * a doubled "\" would stay two.
  */
-function literal(engine: Engine, value: string | number | boolean): string {
+export function literal(engine: Engine, value: string | number | boolean): string {
   if (typeof value !== "string") {
     return String(value);
   }
