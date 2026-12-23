@@ -7,5 +7,6 @@ export {
   type Outcome,
   type SignedIn,
 } from "./accounts/accounts.ts";
+export { ListElsewhereError, makeDefaultWorkspace } from "./default-workspace.ts";
 export { type Workspace, WorkspaceError } from "./find.ts";
 export { type AddMember, addMember, MemberError } from "./members.ts";
