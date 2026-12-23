@@ -32,7 +32,7 @@ As an operator, I can bring the app back with old data, so that nothing goes out
 
 Acceptance criteria:
 
-- Given the database was brought back from a backup, when a server starts, then the app notices by itself that its data is older than it was. It serves nobody, fails with `backup.brought_back`, and names the command with which I go on. This holds when more than 5 minutes are lost, and as long as something outside the database is newer than it (see "Limits")
+- Given the database of the real app was brought back from a backup, and not to try something with it (S-086), when a server starts, then the app notices by itself that its data is older than it was. It serves nobody, fails with `backup.brought_back`, and names the command with which I go on. This holds when more than 5 minutes are lost, and as long as something outside the database is newer than it (see "Limits")
 - Given the backup is from before the last migration, when I use any command to migrate, then it fails with `backup.brought_back` too. The command of this story can read such a database. After my yes, it expands it first, and then does the rest
 - Given I use that command, when it has looked, then it shows the moment, from when on changes are lost, and what does not fit together. It changes nothing before I say yes (S-032.2)
 - Given mails, jobs, calls to other programs and work for a later time were waiting at the moment, when the app is open again, then none of them runs: they may have been done already. I see how many of each kind there are and from when, and decide for each kind, or for one workspace, whether they run or are dropped. What is promised after that runs as always
