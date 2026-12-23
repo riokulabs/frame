@@ -49,6 +49,17 @@ export function checkField(file: FileCheck, field: FieldEntry, mode: Mode): void
   }
 }
 
+/** People take `number` for one that they type (RFC 13 rule 22). */
+const ofNumber = Object.fromEntries(
+  ["required", "default"].map((key) => [
+    key,
+    {
+      message: `A field of the type "number" has no "${key}": the framework gives each record the next number.`,
+      fix: 'take it out. For a number that people type, use the type "integer" or "decimal".',
+    },
+  ]),
+);
+
 const wordsOf = (settings: Readonly<Record<string, Setting>>) =>
   Object.fromEntries(Object.entries(settings).map(([key, { allowed }]) => [key, allowed]));
 
@@ -58,7 +69,11 @@ function checkSettings(file: FileCheck, { place, value }: FieldEntry, mode: Mode
     return;
   }
   const settings = { ...type.needed, ...type.optional };
-  const keys = { needed: { ...needed, ...wordsOf(type.needed) }, optional: wordsOf(type.optional) };
+  const keys = {
+    needed: { ...needed, ...wordsOf(type.needed) },
+    optional: wordsOf(type.optional),
+    ...(value.type === "number" ? { refused: ofNumber } : {}),
+  };
   const usable = new Set<string>();
   for (const key of file.keysOf(place, value, keys)) {
     const setting = settings[key];

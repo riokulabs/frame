@@ -1,8 +1,8 @@
 // A mistake that merging finds, and the order in which mistakes are reported (RFC 13 rule 55).
-import type { JsonPlace } from "@unpublished/contracts";
+import { type JsonPlace, safeValue } from "@unpublished/contracts";
 import type { Place, SchemaCode, SchemaProblem } from "../problem.ts";
 import { placeText, shownPath } from "../shown.ts";
-import { manifestPath, type Source } from "./collection-file.ts";
+import { configPath, manifestPath, type Source } from "./collection-file.ts";
 
 /** Without a place, the whole file is meant. */
 export interface At {
@@ -64,8 +64,16 @@ function shownPlace(at: At | WholePlugin): Place {
   return {
     ...(file.plugin === undefined ? {} : { plugin: shownPath(file.plugin) }),
     file: shownPath(file.path),
-    ...(place.length === 0 ? {} : { place: file.path === manifestPath ? placeInManifest(place) : placeText(place) }),
+    ...(place.length === 0 ? {} : { place: placeIn(file.path, place) }),
   };
+}
+
+function placeIn(path: string, place: JsonPlace): string {
+  const [first, ...inside] = place;
+  if (path === configPath) {
+    return `${first}${inside.map((part) => `[${safeValue(part)}]`).join("")}`; // Such as mayHold["@example/csat"][0].
+  }
+  return path === manifestPath ? placeInManifest(place) : placeText(place);
 }
 
 /** Only `schema` and its entries can be meant. In a schema file, a key with this name is an unknown one. */

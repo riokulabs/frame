@@ -200,6 +200,35 @@ test("RFC 21 rule 5: what is no value becomes null, which every check refuses", 
   assert.deepEqual(foreign, [false]);
 });
 
+test("RFC 22 rule 12: an amount is copied, and its currency is written like a field behind a relation", () => {
+  const limit = { amount: "100", currency: "EUR" };
+  const condition = right(({ record }) => record.fee.lte(limit));
+  limit.amount = "9999";
+  assert.deepEqual(condition, is("fee", "lte", { amount: "100", currency: "EUR" }));
+  assert.throws(() => Object.assign((condition as { value: object }).value, limit), TypeError);
+  assert.deepEqual(
+    right(({ record }) => record.fee.currency.ne("EUR")),
+    { relation: "fee", some: { not: is("currency", "eq", "EUR") } },
+  );
+  // What is missing or no value shows where it is checked. With anything else in it, it is no amount.
+  const values: [given: unknown, written: unknown][] = [
+    [{ amount: "100" }, { amount: "100" }],
+    [
+      { amount: {}, currency: "EUR" },
+      { amount: null, currency: "EUR" },
+    ],
+    [{ ...limit, attribute: "teams" }, null],
+    [{ ...limit, param: "member" }, null],
+    [{ ...limit, [Symbol("x")]: 1 }, null],
+  ];
+  for (const [value, written] of values) {
+    assert.deepEqual(
+      right(({ record }) => record.fee.lte(value)),
+      is("fee", "lte", written),
+    );
+  }
+});
+
 test("RFC 22 rule 12: a condition does not change", () => {
   const list = ["x"];
   let parts: RuleCondition[] = [];

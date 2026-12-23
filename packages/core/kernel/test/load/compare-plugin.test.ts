@@ -143,9 +143,9 @@ test("S-011.4, RFC 9 rules 36 and 37: services against what the manifest provide
 });
 
 test("S-011.4, RFC 9 rules 38 and 39: a field that neither side may have is one problem", () => {
-  assert.deepEqual(compare({ hooks: {} }, {}), [unknownInCode("hooks")]);
-  assert.deepEqual(compare({}, { hooks: {} }), [unknownInManifest("hooks")]);
-  assert.deepEqual(compare({ hooks: {} }, { hooks: {} }), [unknownInCode("hooks")]);
+  assert.deepEqual(compare({ subscribes: {} }, {}), [unknownInCode("subscribes")]);
+  assert.deepEqual(compare({}, { subscribes: {} }), [unknownInManifest("subscribes")]);
+  assert.deepEqual(compare({ subscribes: {} }, { subscribes: {} }), [unknownInCode("subscribes")]);
   assert.deepEqual(compare({ settings: {} }, { start: null, $schema: "x" }), [
     unknownInCode("settings"),
     unknownInManifest("$schema"),
@@ -155,7 +155,7 @@ test("S-011.4, RFC 9 rules 38 and 39: a field that neither side may have is one 
 
 test("RFC 9 rules 35 to 39: a field with the value undefined is absent", () => {
   const nothing = { "comm.fax": undefined };
-  const fields = { provides: nothing, requires: undefined, hooks: undefined };
+  const fields = { provides: nothing, requires: undefined, subscribes: undefined };
   assert.deepEqual(compare({ ...fields, services: nothing }, fields), []);
 });
 
@@ -191,8 +191,8 @@ test("RFC 9 rules 40, 42 and 45: everything in one run, by rule and then by name
     unknownInManifest("bee"),
   ]);
   assert.deepEqual(compare({ "a\u200b": 1 }, {}), [unknownInCode('"a\\u200b"')]);
-  const [problem] = compare({ hooks: 1 }, {}, "m\nail");
-  assert.deepEqual([problem?.plugins, problem?.where], [["m\nail"], ['"m\\nail": hooks']]);
+  const [problem] = compare({ subscribes: 1 }, {}, "m\nail");
+  assert.deepEqual([problem?.plugins, problem?.where], [["m\nail"], ['"m\\nail": subscribes']]);
 });
 
 test("RFC 9 rule 40: code that throws when it is read is a problem of its plugin, and never an exception", () => {

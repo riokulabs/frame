@@ -1,66 +1,154 @@
-// The code of the app itself: the actions in the files below `actions/` (RFC 20 rules 11, 14 and 15).
+// The code of the app itself: the files below `actions/`, `hooks/` and `access/` (RFC 20 rules 11 to 16 and 18, RFC 22
+// rule 1, RFC 23 rule 19).
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import type { LoadProblem } from "@unpublished/contracts";
-import { loadFiles } from "@unpublished/kernel";
+import { type AccessRule, type AppCode, type LoadProblem, watchRules } from "@unpublished/contracts";
+import { loadFiles, shownPath } from "@unpublished/kernel";
 
+interface Export {
+  readonly file: string;
+  readonly name: string;
+  readonly value: unknown;
+}
 export interface OwnCode {
   readonly definitions: readonly unknown[];
   /** The file of each definition. */
   readonly places: readonly string[];
+  /** The name under which its file exports each definition. */
+  readonly exports: readonly string[];
+  readonly hooks: readonly { readonly place: string; readonly hook: unknown }[];
+  /** The exports of the files in `access/`. */
+  readonly access: readonly Export[];
+  /** Each role, restriction and attribute that was made while the file was loaded, exported or not. */
+  readonly made: readonly { readonly file: string; readonly rule: AccessRule }[];
 }
 
 const isCode = (name: string) => /\.(?:ts|js|mjs)$/u.test(name) && !name.endsWith(".d.ts");
 
-/** Paths from the folder of the app. It follows no link. */
-async function filesBelow(folder: string, path: string): Promise<string[]> {
-  const files: string[] = [];
-  for (const entry of await readdir(join(folder, path), { withFileTypes: true })) {
-    const file = `${path}/${entry.name}`;
-    if (entry.name.startsWith(".")) {
-      continue;
+/** A folder whose files have no effect yet. Somebody could write a restriction there and believe that it holds. */
+const unsupported = "collections";
+
+const problem = (code: AppCode, path: string, message: string, fix: string): LoadProblem => ({
+  ...{ code, plugins: [], message, where: [shownPath(path)], fix },
+});
+const unreadable = (path: string, error: unknown) =>
+  problem(
+    "app.load_failed",
+    path,
+    `${shownPath(path)} cannot be read (${(error as NodeJS.ErrnoException).code}).`,
+    "allow reading it.",
+  );
+
+/** Whether a folder stands there, without following a link. Nothing if there is nothing at all. */
+async function isFolder(path: string): Promise<boolean | undefined> {
+  try {
+    return (await lstat(path)).isDirectory();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return undefined;
     }
-    if (entry.isDirectory()) {
-      files.push(...(await filesBelow(folder, file)));
-    } else if (entry.isFile() && isCode(entry.name)) {
-      files.push(file);
-    }
+    throw error;
   }
-  return files;
 }
 
-async function findFiles(folder: string): Promise<{ files: string[] } | { problem: LoadProblem }> {
+async function checkUnsupported(folder: string): Promise<LoadProblem[]> {
+  const path = join(folder, unsupported);
   try {
-    if ((await lstat(join(folder, "actions"))).isDirectory()) {
-      return { files: await filesBelow(folder, "actions") };
+    const found = await isFolder(path);
+    if (found === undefined || (found && (await readdir(path)).length === 0)) {
+      return [];
     }
   } catch (error) {
-    const { code } = error as NodeJS.ErrnoException;
-    if (code === "ENOENT") {
-      return { files: [] };
-    }
-    const message = `actions cannot be read (${code}).`;
-    return {
-      problem: { ...{ code: "app.load_failed", plugins: [] }, message, where: ["actions"], fix: "allow reading it." },
-    };
+    return [unreadable(unsupported, error)];
   }
-  const message = "actions is a link or a file. It has to be a folder.";
-  const fix = "put a folder in its place.";
-  return { problem: { ...{ code: "app.unexpected_file", plugins: [], message, where: ["actions"], fix } } };
+  const message = `This version of the framework does not read ${unsupported}, so nothing in it has an effect.`;
+  return [problem("app.unsupported_folder", unsupported, message, "take it out.")];
+}
+
+interface Found {
+  /** Paths from the folder of the app. */
+  readonly files: string[];
+  readonly refused: { readonly path: string; readonly problem: LoadProblem }[];
+}
+
+/** What an entry is comes from the folder that holds it, so no link is followed. */
+async function lookInto(folder: string, path: string, found: Found): Promise<void> {
+  const entries = await readdir(join(folder, path), { withFileTypes: true }).catch((error: unknown) => {
+    found.refused.push({ path, problem: unreadable(path, error) });
+    return [];
+  });
+  for (const entry of entries.filter(({ name }) => !name.startsWith("."))) {
+    const file = `${path}/${entry.name}`;
+    if (entry.isDirectory()) {
+      await lookInto(folder, file, found);
+    } else if (entry.isFile() && isCode(entry.name)) {
+      found.files.push(file);
+    } else {
+      const message = entry.isSymbolicLink()
+        ? `${shownPath(file)} is a link, so nobody loads it.`
+        : `${shownPath(file)} is no .ts, .js or .mjs file with code, so nobody loads it.`;
+      found.refused.push({
+        path: file,
+        problem: problem("app.unexpected_file", file, message, `move it out of ${file.split("/")[0]}.`),
+      });
+    }
+  }
+}
+
+/** All files with code below this folder of the app, by their path. */
+async function findFiles(folder: string, name: string): Promise<{ files: string[]; problems: LoadProblem[] }> {
+  const found: Found = { files: [], refused: [] };
+  try {
+    const isThere = await isFolder(join(folder, name));
+    if (isThere === false) {
+      const message = `${name} is a link or a file. It has to be a folder.`;
+      return {
+        files: [],
+        problems: [problem("app.unexpected_file", name, message, "put a folder in its place.")],
+      };
+    }
+    if (isThere) {
+      await lookInto(folder, name, found);
+    }
+  } catch (error) {
+    return { files: [], problems: [unreadable(name, error)] };
+  }
+  const refused = found.refused.sort((a, b) => (a.path < b.path ? -1 : 1));
+  return { files: found.files.sort(), problems: refused.map((entry) => entry.problem) };
 }
 
 /** The step `code`. `folder` is the full path of the folder of the app. */
 export async function readOwnCode(
   folder: string,
 ): Promise<{ ok: true; code: OwnCode } | { ok: false; problems: readonly LoadProblem[] }> {
-  const found = await findFiles(folder);
-  if ("problem" in found) {
-    return { ok: false, problems: [found.problem] };
+  const problems = await checkUnsupported(folder);
+  const files: string[] = [];
+  for (const name of ["actions", "hooks", "access"]) {
+    const found = await findFiles(folder, name);
+    problems.push(...found.problems);
+    files.push(...found.files);
   }
-  const loaded = await loadFiles(folder, found.files.sort());
-  if (!loaded.ok) {
-    return loaded;
+  const exports: Export[] = [];
+  const made: OwnCode["made"][number][] = [];
+  // Also after a problem, so that one run gives them all. Watched in each folder: any file can import one of `access/`.
+  for (const file of files) {
+    const stop = watchRules();
+    const loaded = await loadFiles(folder, [file]);
+    made.push(...stop().map((rule) => ({ file, rule })));
+    problems.push(...(loaded.ok ? [] : loaded.problems));
+    exports.push(...(loaded.ok ? loaded.exports : []));
   }
-  const definitions = loaded.exports.map(({ value }) => value);
-  return { ok: true, code: { definitions, places: loaded.exports.map(({ file }) => file) } };
+  if (problems.length > 0) {
+    return { ok: false, problems };
+  }
+  const from = (name: string) => exports.filter(({ file }) => file.startsWith(`${name}/`));
+  const actions = from("actions");
+  const code = {
+    definitions: actions.map(({ value }) => value),
+    places: actions.map(({ file }) => file),
+    exports: actions.map(({ name }) => name),
+    hooks: from("hooks").map(({ file, value }) => ({ place: file, hook: value })),
+    ...{ access: from("access"), made },
+  };
+  return { ok: true, code };
 }

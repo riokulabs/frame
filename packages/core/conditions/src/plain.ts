@@ -1,9 +1,10 @@
 // The plain form of a condition: only "and", "or" comparisons, and "some" and "none" of related records (RFC 21
-// rules 20 to 25). It has no "not".
+// rules 20 to 25, 37 and 38). It has no "not".
 import type { Form, Ref } from "@unpublished/contracts";
 import type { Checked, CheckedCondition, Item, Kind, Operator, Param, Part, Way } from "./condition.ts";
 
-export type Opposite = "isPresent" | "ne" | "notIn" | "notContains" | "notStartsWith";
+/** `isOther`: there is an amount, and its currency is not that of the value. */
+export type Opposite = "isOther" | "isPresent" | "ne" | "notIn" | "notContains" | "notStartsWith";
 
 /** An empty field, or a param without a value, passes no comparison but `isEmpty`, also none of the opposites. */
 export type Plain =
@@ -81,9 +82,12 @@ function turned(setting: Setting, condition: CheckedCondition, isNot: boolean, q
     : comparedForFilter(setting, condition, isNot, question);
 }
 
-function comparisonOf({ collection: _, ...comparison }: CheckedComparison, isNot: boolean) {
+function comparisonOf({ collection: _, isAmount: __, ...comparison }: CheckedComparison, isNot: boolean) {
   return { ...comparison, op: isNot ? opposites[comparison.op] : comparison.op };
 }
+/** In another currency, an amount is unknown, so it could fit and its opposite too (rule 37). */
+const inOther = ({ field, form, op, value, isAmount }: CheckedComparison): Plain[] =>
+  isAmount && op !== "isEmpty" && value !== undefined ? [{ field, op: "isOther", form, value }] : [];
 const emptiness = (field: Part, form: Form, op: "isEmpty" | "isPresent" = "isEmpty"): Plain => ({ field, op, form });
 
 /** Nobody knows what stands in an empty field or in a param without a value, so it could be anything (rule 13). */
@@ -94,7 +98,7 @@ function comparedForAccess(condition: CheckedComparison, isNot: boolean, questio
   }
   const { value } = condition;
   const missing = typeof value === "object" && "param" in value ? [{ isMissing: value.param }] : [];
-  return { or: [plain, emptiness(condition.field, condition.form), ...missing] };
+  return { or: [plain, emptiness(condition.field, condition.form), ...missing, ...inOther(condition)] };
 }
 
 /** An empty field is different from every value. A link to a record that does not count is unknown (rule 17). */
@@ -102,8 +106,12 @@ function comparedForFilter(setting: Setting, condition: CheckedComparison, isNot
   const { field, op, form, collection } = condition;
   const plain = comparisonOf(condition, isNot);
   const isEmpty = emptiness(field, form);
-  if (collection === undefined || "system" in field) {
-    return isNot && op !== "isEmpty" ? { or: [plain, isEmpty] } : plain;
+  if (collection === undefined || "system" in field || "currencyOf" in field) {
+    const others = [
+      ...(isNot && op !== "isEmpty" ? [isEmpty] : []),
+      ...(question === "possible" ? inOther(condition) : []),
+    ];
+    return others.length > 0 ? { or: [plain, ...others] } : plain;
   }
   const relation = { to: field };
   const all = setting.shown(collection);
@@ -167,8 +175,15 @@ function pointing(setting: Setting, condition: CheckedRelation, isNot: boolean, 
     : { or: [plain, { relation, collection, none: shown }] };
 }
 
+/** The field that has to be loaded: the currency is a part of the amount, and never a field of its own (rule 38). */
+export const loadedPart = (part: Part): Exclude<Part, { currencyOf: Ref }> =>
+  "currencyOf" in part ? part.currencyOf : part;
+
 /** Tells the fields of one collection apart. No name of a system field has a dot. */
-export const keyOf = (part: Part): string => ("system" in part ? part.system : `${part.owner}.${part.id}`);
+export function keyOf(part: Part): string {
+  const field = loadedPart(part);
+  return "system" in field ? field.system : `${field.owner}.${field.id}`;
+}
 
 /** The same for its relations. */
 export const wayKeyOf = (way: Way): string =>
@@ -180,7 +195,7 @@ export function needsOf(plain: Plain): { readonly fields: readonly Part[]; reado
   const relations = new Map<string, Way>();
   const collect = (part: Plain): void => {
     if ("field" in part) {
-      fields.set(keyOf(part.field), part.field);
+      fields.set(keyOf(part.field), loadedPart(part.field));
     } else if ("relation" in part) {
       relations.set(wayKeyOf(part.relation), part.relation);
     } else if (!("isMissing" in part)) {

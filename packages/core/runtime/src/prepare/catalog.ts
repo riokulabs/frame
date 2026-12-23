@@ -1,4 +1,4 @@
-// The catalog of an app, with the function of each action from code (RFC 20 rules 23 to 26).
+// The catalog of an app, with the function of each action from code (RFC 20 rules 23 to 26), and its hooks (RFC 23).
 import { type Author, allowedFor, makeCatalog } from "@unpublished/actions";
 import {
   type ActionDefinition,
@@ -17,34 +17,50 @@ export interface Catalog {
   readonly actions: Actions;
   /** The function of each action from code, by the name of the action. */
   readonly run: ReadonlyMap<string, ActionDefinition["run"]>;
+  /** Not checked yet: whoever makes the runner does that, and may not start the app when one is wrong. */
+  readonly hooks: readonly OwnedHook[];
+}
+export interface OwnedHook {
+  /** `app`, or the key of a plugin. */
+  readonly owner: string;
+  readonly package?: string;
+  /** The file of a hook of the app. */
+  readonly place?: string;
+  readonly hook: unknown;
 }
 
 /** The step `actions`. */
 export function catalogOf(
   model: Model,
-  { definitions, places }: OwnCode,
+  { definitions, places, exports, hooks: ownHooks }: OwnCode,
   { config, plugins }: ReadApp,
-  loaded: Pick<LoadedApp, "plugins">,
+  loaded: Pick<LoadedApp, "plugins" | "holdsSecret">,
 ): { ok: true; value: Catalog } | { ok: false; problems: readonly (ActionProblem | LoadProblem)[] } {
   const codeOf = new Map(loaded.plugins.map(({ name, code }) => [name, code]));
   const authors: Author[] = [
-    { owner: "app", definitions, places },
+    { owner: "app", definitions: definitions.map(readOnce), places, exports },
     ...plugins.map(({ name, key }) => ({
-      ...{ owner: key, package: name, definitions: definitionsIn(codeOf.get(name)) },
+      ...{ owner: key, package: name, definitions: definitionsIn(codeOf.get(name), "actions") },
       mayWrite: allowedFor(config.mayWrite, name),
     })),
   ];
-  const made = makeCatalog(model, authors);
+  const made = makeCatalog(model, authors, loaded.holdsSecret);
   if (!made.ok) {
     return made;
   }
-  const problems = plugins.flatMap((plugin) => notNamed(plugin, made.actions));
+  const hooks: OwnedHook[] = [
+    ...ownHooks.map(({ place, hook }) => ({ owner: "app", place, hook: readOnce(hook) })),
+    ...plugins.flatMap(({ name, key }) =>
+      definitionsIn(codeOf.get(name), "hooks").map((hook) => ({ owner: key, package: name, hook })),
+    ),
+  ];
+  const problems = plugins.flatMap((plugin) => [...notNamed(plugin, made.actions), ...otherHooks(plugin, hooks)]);
   if (problems.length > 0) {
     return { ok: false, problems };
   }
   // `makeCatalog` has checked the form of each, and that no name stands twice.
   const all = authors.flatMap((author) => author.definitions as readonly ActionDefinition[]);
-  return { ok: true, value: { actions: made.actions, run: new Map(all.map(({ name, run }) => [name, run])) } };
+  return { ok: true, value: { actions: made.actions, run: new Map(all.map(({ name, run }) => [name, run])), hooks } };
 }
 
 /** Runs no code of the plugin: a getter counts as nothing. */
@@ -52,18 +68,31 @@ const storedValue = (holder: object, name: string | number): unknown =>
   Object.getOwnPropertyDescriptor(holder, name)?.value;
 
 /** A list of its own, so that the plugin cannot change it any more. */
-function definitionsIn(code: object = {}): readonly unknown[] {
-  const list = storedValue(code, "actions");
+function definitionsIn(code: object | undefined, field: "actions" | "hooks"): readonly unknown[] {
+  const list = storedValue(code ?? {}, field);
   return Array.isArray(list)
     ? Array.from({ length: list.length }, (_, index) => readOnce(storedValue(list, index)))
     : [];
 }
 
-/** So the name that is checked is also the one under which the function stands, even if the plugin gives a proxy. */
-const readOnce = (definition: unknown): unknown =>
-  typeof definition === "object" && definition !== null && !Array.isArray(definition)
-    ? Object.create(Object.getPrototypeOf(definition), Object.getOwnPropertyDescriptors(definition))
-    : definition;
+/**
+ * So the name that is checked is also the one under which the function stands, and the lists that are compared are those
+ * that count, even if the author gives a proxy or changes them later. Nothing for a proxy that throws.
+ */
+function readOnce(definition: unknown): unknown {
+  try {
+    if (typeof definition !== "object" || definition === null || Array.isArray(definition)) {
+      return definition;
+    }
+    const properties = Object.getOwnPropertyDescriptors(definition) as PropertyDescriptorMap;
+    for (const property of Object.values(properties).filter(({ value }) => Array.isArray(value))) {
+      property.value = Object.defineProperties([], Object.getOwnPropertyDescriptors(property.value));
+    }
+    return Object.create(Object.getPrototypeOf(definition), properties);
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * The lock file shows the actions that the manifest names. Loading compared these with the code already,
@@ -83,4 +112,34 @@ function notNamed({ name: plugin, key, manifest }: ReadApp["plugins"][number], {
       : `The manifest of ${shown} names the action ${safeText(name)}, and its code does not have it.`,
     fix: `tell the author of ${shown}: "actions" in the code is a plain list that never changes, and the manifest has the same names.`,
   }));
+}
+
+/** The same for hooks, with all that the manifest says of each (RFC 23 rule 19). */
+function otherHooks(
+  { name: plugin, manifest }: ReadApp["plugins"][number],
+  hooks: readonly OwnedHook[],
+): LoadProblem[] {
+  const inCode = new Map(hooks.filter((entry) => entry.package === plugin).flatMap(({ hook }) => shownAs(hook)));
+  const inManifest = new Map((manifest.hooks ?? []).flatMap(shownAs));
+  const shown = safeText(plugin);
+  const others = [...new Set([...inCode.keys(), ...inManifest.keys()])].filter(
+    (id) => inCode.get(id) !== inManifest.get(id),
+  );
+  return others.sort().map((id) => ({
+    ...{ code: "plugin.manifest_mismatch", plugins: [plugin], where: [`${shown}: hooks[${safeValue(id)}]`] },
+    message: `The code of ${shown} and its manifest do not say the same about the hook ${safeText(id)}.`,
+    fix: `tell the author of ${shown}: "hooks" in the code is a plain list that never changes, and the manifest says the same.`,
+  }));
+}
+
+/** The ID of a hook, if it can be read, and one text for all that the manifest says of it. */
+function shownAs(hook: unknown): [id: string, said: string][] {
+  const read = (name: string) => (typeof hook === "object" && hook !== null ? storedValue(hook, name) : undefined);
+  const textsIn = (name: string) => {
+    const list = read(name);
+    return Array.isArray(list) ? [...new Set(list.filter((text) => typeof text === "string"))].sort() : [];
+  };
+  const [id, on, at] = [read("id"), read("on"), read("at")];
+  const said = JSON.stringify([`${on}`, `${at}`, textsIn("writes"), textsIn("calls"), textsIn("emits")]);
+  return typeof id === "string" ? [[id, said]] : [];
 }

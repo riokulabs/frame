@@ -69,15 +69,17 @@ On PostgreSQL, this is what runs:
 
 9. On MariaDB each step names its `ALGORITHM` and, where writes go on, `LOCK=NONE`. A server that would do more refuses it, and that gives `migration.too_slow`:
 
-   | Step                                        | MariaDB                                     | PostgreSQL                                           |
-   | ------------------------------------------- | ------------------------------------------- | ---------------------------------------------------- |
-   | Add or drop a column, set or drop a default | `INSTANT`                                   | Instant                                              |
-   | Add an index                                | `NOCOPY`                                    | `CONCURRENTLY`                                       |
-   | Add a foreign key                           | `NOCOPY`, with `foreign_key_checks=0`       | `NOT VALID`, then `VALIDATE`                         |
-   | Drop an index                               | `NOCOPY`                                    | `CONCURRENTLY`                                       |
-   | Drop a foreign key                          | `INSTANT`                                   | Instant                                              |
-   | Make a column required                      | `INPLACE`: rebuilds the table, writes go on | A check `NOT VALID`, `VALIDATE`, then `SET NOT NULL` |
-   | Let a column be empty                       | `INPLACE`: the same                         | Instant                                              |
+   | Step                                        | MariaDB                                     | PostgreSQL                                                                |
+   | ------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------- |
+   | Add or drop a column, set or drop a default | `INSTANT`                                   | Instant                                                                   |
+   | Add an index                                | `NOCOPY`                                    | `CONCURRENTLY`                                                            |
+   | Add a foreign key                           | `NOCOPY`, with `foreign_key_checks=0`       | `NOT VALID`, then `VALIDATE`                                              |
+   | Drop an index                               | `NOCOPY`                                    | `CONCURRENTLY`                                                            |
+   | Drop a foreign key                          | `INSTANT`                                   | Instant                                                                   |
+   | Add a unique key                            | `NOCOPY`                                    | A unique index `CONCURRENTLY`, then `ADD CONSTRAINT … UNIQUE USING INDEX` |
+   | Drop a unique key                           | `NOCOPY`                                    | `DROP CONSTRAINT`: instant                                                |
+   | Make a column required                      | `INPLACE`: rebuilds the table, writes go on | A check `NOT VALID`, `VALIDATE`, then `SET NOT NULL`                      |
+   | Let a column be empty                       | `INPLACE`: the same                         | Instant                                                                   |
 
 10. A rebuild is allowed only for the last two lines. The plan gives it the cost `every-record`.
 11. On a Galera cluster, a rebuild, and an index on a table that has records, give `migration.too_slow`. The error names the cluster as the reason.
@@ -87,21 +89,21 @@ On PostgreSQL, this is what runs:
 ### Running
 
 14. `expand` and `contract` use an account that may change tables. It can be another one than that of the app. Its connections go straight to the server: a pooler that shares them between transactions loses their settings.
-15. A run first makes a small table with an index, changes it, and drops it. Its name is `sys_try_` and 10 random hexadecimal digits. A table that was there before is never touched: if the name is taken, the run takes another one. If that is refused, or it does not own a table that it has to change, it gives `migration.not_allowed`.
-16. A run has the only lease of the database. It ends 60 seconds after it was last renewed, and is renewed every 15 seconds on a connection of its own.
+15. A run first makes a small table with an index, changes it, and drops it. Its name is `sys_try_` and 10 random hexadecimal digits. A table that was there before is never touched: if the name is taken, the run takes another one. If that is refused, or it does not own a table that it has to change, it gives `migration.not_allowed`. After that and before the lease, it makes the three tables of the journal that are missing. If another run makes one at the same moment, PostgreSQL answers with `23505`: that counts as made. A journal without a line counts as none (rule 29), because a run can end before it has the lease.
+16. A run has the only lease of the database. It ends 60 seconds after it was last renewed, and is renewed every 15 seconds on a connection of its own. If that connection breaks, it is opened again until the 60 seconds are over. Giving the lease back ends its time and keeps the row, so that `holder` never counts from the beginning again.
 17. While another run has the lease, a run gives `migration.running`.
-18. Before each step, and before each batch of filling, the run checks that it still has the lease. Without it, it stops.
+18. Before each step, and before each batch of filling, the run checks that it still has the lease, for at least 30 more seconds. Without it, it stops. It asks this on the connection that then does the step, and the server closes that connection once it was idle for 20 seconds (`idle_session_timeout` and `idle_in_transaction_session_timeout` on PostgreSQL, `wait_timeout` on MariaDB). So a run that slept between the question and the step can no longer do the step when another one has the lease. After a pause, it opens a new connection and asks again.
 19. After it took over a lease that had run out, a run waits until the server shows no change of a table that the old one began.
 20. For each step: write that it started, look what is there, do what is missing, write that it finished. No engine can do all of this at once.
 21. A finished step does not run again.
 22. An index that PostgreSQL left behind as invalid is dropped before it is built again.
-23. A table or column that a step would add, that is there, and for which the journal has no start, gives `migration.unknown_table`. Tables that no migration needs are not looked at.
+23. A table or column that a step would add, that is there, and for which the journal has no start, gives `migration.unknown_table`. In the first run, all tables are looked for before the first one is made. Tables that no migration needs are not looked at.
 24. A step waits 1 second for a table. It is tried 20 times, with a pause of 2 seconds that doubles up to 30. Then it gives `migration.blocked`.
 25. A step that keeps nobody waiting, such as building an index on PostgreSQL, is tried once and waits up to 4 minutes.
 26. The time limits for statements (RFC 16 rules 27 and 47) do not hold here.
 27. A run gives `migration.changed` or `migration.wrong_start` before its first step, as in RFC 18 rules 8 and 9. That also holds when the hash in the journal is in no file, while a file has not run yet.
 28. `expand` gives `migration.too_large` before its first step when columns or indexes of earlier migrations, not contracted yet, are what makes it too large.
-29. In a database without a journal, or with one whose first run did not end (rule 61), `expand` creates the tables of the last model and of its `hidden` collections, these without foreign keys. It writes every migration down as expanded and contracted.
+29. In a database without a journal, with one that has no line, or with one whose first run did not end (rule 61), `expand` creates all tables that `tablesOf` gives for the last model, also those of the framework, such as `sys_member`, and those of its `hidden` collections, these without foreign keys. It writes every migration down as expanded and contracted.
 30. A `signal` that is aborted stops the run after the step that is running, and gives back the lease.
 
 ### Filling
@@ -115,7 +117,7 @@ On PostgreSQL, this is what runs:
 ### Two releases
 
 36. A release is the hash of the last migration in its files.
-37. Each web and worker process writes a row with it when it starts, and every 15 seconds after that. A row that is 60 seconds old counts as gone, and one that stops takes its own away.
+37. Each web and worker process writes a row with it into the shared database when it starts, also for the isolated ones (RFC 35 rule 29), and every 15 seconds after that. A row that is 60 seconds old counts as gone, and one that stops takes its own away.
 38. `fits` compares a release with the database. A migration of its files that was not expanded to the end gives `migration.not_applied`. One in the journal whose contracting began, and which its files do not have, gives
     `migration.release_too_old`. Without the tables of a migration, the answer is `migration.not_applied`.
 39. A process writes its row before it asks `fits`. `contract` looks at these rows before it writes that it begins, and again after that. So one of the two always sees the other, and a release that is in use is not told to stop.
@@ -140,7 +142,7 @@ On PostgreSQL, this is what runs:
 ### Accounts and text
 
 52. `app` names the account of the app. After a step that makes a table of RFC 17, also `sys_member`, the run gives it the rights to read, add, change and delete there, and no other.
-53. The same account gets the right to read in `sys_migration` and `sys_migration_lease`, and all four rights in `sys_process`.
+53. The same account gets the right to read in `sys_migration` and `sys_migration_lease`, and all four rights in `sys_process`. For the tables of workspaces, RFC 35 rule 40 holds.
 54. Without `app`, the run and the app use the same account, and no right is given.
 55. If a right cannot be given, the run gives `migration.not_allowed`. A run never creates an account. On MariaDB, the connection that gives rights adds `NO_AUTO_CREATE_USER` to its `sql_mode` before that. Without it, an account that is not there would be created by giving it rights, and without a password.
 56. A default that is text is written as in RFC 17 rule 24.
@@ -158,6 +160,8 @@ On PostgreSQL, this is what runs:
 61. The first run writes into the journal, before its first table, which migration's model it creates. Until it has ended, the next run goes on with that model, also when the files have a newer migration by then. That one is expanded afterwards.
 62. At its end, also when no step was left, a run looks whether `app` has the rights of rules 52 and 53 for each table of RFC 17 in the last expanded model, and gives those that are missing. So an account can be named later. One that was named before keeps its rights, because a release may still use it. The operator takes them away by hand.
 63. The name and host in `app` are quoted like every other text or name in SQL (RFC 17 rules 20 and 24). An empty name and `public`, in capital letters too, give `migration.not_allowed` before the first step: also with quotes, `public` means every account of the server. On MariaDB the host is always written, also when it is `%`.
+64. On PostgreSQL, a unique field is a constraint (RFC 17). If a run stops between its index and its constraint, the next one takes the valid index that is there and adds the constraint.
+65. While contracting, an ordinary index of a relation goes when a new index or unique key serves the relation. When `contract` ends, the tables are those that `tablesOf` gives, whatever way led there. Those of a disabled plugin stay besides. The check of rule 9 for `NOT NULL` is called `sys_ck_<table>_<hash>`, by RFC 17 rules 18 and 19, and goes at the end of its step. On MariaDB, `NO ACTION` and `RESTRICT` are the same foreign key when tables are compared.
 
 ## Tables and types
 
@@ -215,6 +219,14 @@ export interface RunResult {
 export function expand(options: RunOptions): Promise<Outcome<RunResult>>;
 export function contract(options: RunOptions): Promise<Outcome<RunResult>>;
 export function fits(database: Database, history: History): Promise<MigrationProblem | undefined>;
+/** RFC 26 rules 33 to 35. `kept` are the tables that were made by hand. */
+export function resetDatabase(options: {
+  readonly database: Omit<DatabaseOptions, "keyOf" | "max">;
+  readonly signal?: AbortSignal;
+}): Promise<
+  | { readonly removed: readonly string[]; readonly kept: readonly string[] }
+  | { readonly problem: { readonly code: "cli.busy" | "cli.table_in_use"; readonly tables: readonly string[] } }
+>;
 export function announce(database: Database, history: History, processId: string): Promise<void>; // the row of rule 37
 export function withdraw(database: Database, processId: string): Promise<void>;
 ```
@@ -266,25 +278,27 @@ A lost connection gives the error of RFC 16. After it, the run can be started ag
 
 ## How to test it
 
-| Rules    | Test                                                                                                                                                                                                                                                                                                                                                                                                |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2 to 13  | Each line on both databases, with records. The tables at the end equal those that `tablesOf` gives for the new model, except for what was not contracted                                                                                                                                                                                                                                            |
-| 4 to 7   | The old and the new release write in turn after expanding: a removed required field, a unique one with a default, a relation, a removed collection                                                                                                                                                                                                                                                  |
-| 16 to 22 | All connections of a run are cut at once before, in and after each step, and it gets no new one. The end equals a run without a stop. A real process is killed in a container on each engine: while an index is built, between two batches of filling, and between two removals                                                                                                                     |
-| 23       | A table `note` made by hand: before the first run, and before a later one                                                                                                                                                                                                                                                                                                                           |
-| 24       | A transaction holds `ticket` for the whole test. Other reads wait 1 second at most for each try                                                                                                                                                                                                                                                                                                     |
-| 29       | A new database while a plugin is disabled. The plugin comes back later                                                                                                                                                                                                                                                                                                                              |
-| 31 to 35 | 2,500 records in two workspaces, with a locked one, and one that a person has open                                                                                                                                                                                                                                                                                                                  |
-| 38 to 40 | Three releases against three states of the database. A process that starts while contracting begins                                                                                                                                                                                                                                                                                                 |
-| 43 to 51 | Each check alone, and two migrations of which only the older can go. A run that stops after its first `NOT NULL`: the older release does not start, and the next run ends it                                                                                                                                                                                                                        |
-| 52 to 55 | With the account of the app, on both: each of the four rights works in a new table, and changing or dropping it is refused                                                                                                                                                                                                                                                                          |
-| 56, 58   | The defaults of RFC 17 rule 24, for a new field and a changed default. After a foreign key was added, no connection has the setting                                                                                                                                                                                                                                                                 |
-| 59, 60   | Two migrations are expanded, then both contracted: required, then optional, with and without a record that has a gap; required, then removed; unique, then not; an index removed, then added; a plugin enabled, then disabled. After each contracting, the newer release saves what its model allows. At the end the tables equal those of the last model. A third one that makes it required again |
-| 2, 61    | A new `state` field: after expanding, each old record has its `initial`. A first run that is killed after each table, and goes on with one more migration in the files                                                                                                                                                                                                                              |
-| 62, 63   | `app` names another account a day later: it can read every table. An account called `o'brien`, and one with `"` in it. On MariaDB, a name that is not there, and a known name with a host that is not there, given by an account that may create some: `migration.not_allowed`, and no new account                                                                                                  |
+| Rules     | Test                                                                                                                                                                                                                                                                                                                                                                                                |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2 to 13   | Each line on both databases, with records. The tables at the end equal those that `tablesOf` gives for the new model, except for what was not contracted                                                                                                                                                                                                                                            |
+| 4 to 7    | The old and the new release write in turn after expanding: a removed required field, a unique one with a default, a relation, a removed collection                                                                                                                                                                                                                                                  |
+| 16 to 22  | All connections of a run are cut at once before, in and after each step, and it gets no new one. The end equals a run without a stop. A real process is killed in a container on each engine: while an index is built, between two batches of filling, and between two removals                                                                                                                     |
+| 23        | A table `note` made by hand: before the first run, and before a later one                                                                                                                                                                                                                                                                                                                           |
+| 24        | A transaction holds `ticket` for the whole test. Other reads wait 1 second at most for each try                                                                                                                                                                                                                                                                                                     |
+| 29        | A new database while a plugin is disabled. The plugin comes back later                                                                                                                                                                                                                                                                                                                              |
+| 31 to 35  | 2,500 records in two workspaces, with a locked one, and one that a person has open                                                                                                                                                                                                                                                                                                                  |
+| 38 to 40  | Three releases against three states of the database. A process that starts while contracting begins                                                                                                                                                                                                                                                                                                 |
+| 43 to 51  | Each check alone, and two migrations of which only the older can go. A run that stops after its first `NOT NULL`: the older release does not start, and the next run ends it                                                                                                                                                                                                                        |
+| 52 to 55  | With the account of the app, on both: each of the four rights works in a new table, and changing or dropping it is refused                                                                                                                                                                                                                                                                          |
+| 56, 58    | The defaults of RFC 17 rule 24, for a new field and a changed default. After a foreign key was added, no connection has the setting                                                                                                                                                                                                                                                                 |
+| 59, 60    | Two migrations are expanded, then both contracted: required, then optional, with and without a record that has a gap; required, then removed; unique, then not; an index removed, then added; a plugin enabled, then disabled. After each contracting, the newer release saves what its model allows. At the end the tables equal those of the last model. A third one that makes it required again |
+| 2, 61     | A new `state` field: after expanding, each old record has its `initial`. A first run that is killed after each table, and goes on with one more migration in the files                                                                                                                                                                                                                              |
+| 9, 64, 65 | A field becomes unique, then not, then is removed. A relation gets a listed index. A run that is killed between index and constraint. Each time the tables equal those of `tablesOf`                                                                                                                                                                                                                |
+| 62, 63    | `app` names another account a day later: it can read every table. An account called `o'brien`, and one with `"` in it. On MariaDB, a name that is not there, and a known name with a host that is not there, given by an account that may create some: `migration.not_allowed`, and no new account                                                                                                  |
 
 **Tried so far,** on small tables without load: the steps of rule 9 on MariaDB 11.8 with the method named, and rules 6 and 7 there; on PostgreSQL 16 or its build for Node.js rules 3, 4 and 22, and foreign keys and checks.
-**Not tried:** any step while others write, Galera, and rules 25 and 52 to 55.
+On PostgreSQL 16 and MariaDB 11.8, rule 18: a run that slept for 21 to 45 seconds between the question and the step changed nothing, 6 of 6 times on each.
+**Not tried:** any step while others write, Galera, rule 18 on MariaDB 12.3, and rules 25 and 52 to 55.
 
 ## Left out
 
@@ -299,5 +313,10 @@ A lost connection gives the error of RFC 16. After it, the run can be started ag
 ## Changes
 
 - 2026-12-23, before it is built: rule 24 waits 1 second instead of 3, because everybody else who uses the table waits as long. That was measured on both databases. Rule 15 gives its table a name that nobody has.
+- 2026-12-23, by RFC 35: rules 37 and 53, and a new isolated database begins with the last migration that was contracted in the shared one.
 - 2026-12-23, rule 63: `public` is refused. In a trial on PostgreSQL 17, `GRANT ... TO "public"` gave an account without any right all tickets.
 - 2026-12-23, by RFC 25: rule 49 also takes the trash, one workspace at a time.
+- 2026-12-23, rules 15, 16, 18, 23 and 29: when the journal is made, how the lease is given back and opened again, and that a run which slept cannot do a step of another. Two first runs at once failed on PostgreSQL in a trial.
+- 2026-12-23, rules 9, 64 and 65: a unique field is a constraint on PostgreSQL, and `DROP INDEX` refuses to drop its index.
+- 2026-12-23, by RFC 26: `resetDatabase`. Rule 65 speaks of the end of `contract`.
+- 2026-12-23, rule 18 was tried on both servers.

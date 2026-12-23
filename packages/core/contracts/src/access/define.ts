@@ -48,19 +48,34 @@ export interface Attribute {
   readonly written: AttributeRule;
 }
 
-export const defineRole = (name: string, written: RoleRule): Role => ({ kind: "role", name, written });
+export type AccessRule = Role | Restriction | Attribute;
+const watchers = new Set<AccessRule[]>();
+/**
+ * Notes each rule that is made from now on, until the function that it gives is called. So whoever loads the files of an
+ * app finds one that no file exports: a restriction that is lost without a word leaves open what it should protect.
+ */
+export function watchRules(): () => readonly AccessRule[] {
+  const made: AccessRule[] = [];
+  watchers.add(made);
+  return () => {
+    watchers.delete(made);
+    return made;
+  };
+}
+function noted<T extends AccessRule>(rule: T): T {
+  for (const made of watchers) {
+    made.push(rule);
+  }
+  return rule;
+}
 
-export const defineRestriction = (right: string, written: RestrictionRule): Restriction => ({
-  kind: "restriction",
-  right,
-  written,
-});
+export const defineRole = (name: string, written: RoleRule): Role => noted({ kind: "role", name, written });
 
-export const defineAttribute = (name: string, written: AttributeRule): Attribute => ({
-  kind: "attribute",
-  name,
-  written,
-});
+export const defineRestriction = (right: string, written: RestrictionRule): Restriction =>
+  noted({ kind: "restriction", right, written });
+
+export const defineAttribute = (name: string, written: AttributeRule): Attribute =>
+  noted({ kind: "attribute", name, written });
 
 export const allow = (right: string, ...rule: [written?: GrantRule]): Grant =>
   rule.length === 0 ? { right } : ({ right, written: rule[0] } as Grant);

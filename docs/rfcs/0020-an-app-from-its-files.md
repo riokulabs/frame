@@ -87,7 +87,7 @@ Once it was applied, the app starts by itself.
 12. A file or folder whose name starts with a dot is passed over.
 13. A file ends in `.ts`, `.js` or `.mjs`, and not in `.d.ts`. Anything else, a link too, gives `app.unexpected_file`. So a file that nobody loads is not taken for an action.
 14. Rules 28, 29, 30, 32 and 33 of RFC 9 hold for each file, with the folder of the app in place of that of the plugin, and `app.load_failed` in place of `plugin.load_failed`. If the file ends the process, rule 34 holds in the same way.
-15. Each export of a file is one definition of an action, in the order of `Object.keys` of the module. An export that is something else gives `action.invalid_definition` (RFC 14). Code that several actions share stands outside `actions/`.
+15. Each export of a file is one definition of an action, in the order of `Object.keys` of the module. An export that is something else gives `action.invalid_definition` (RFC 14). So does what `defineAction` makes while a file of `actions/` is loaded and no file there exports, at that file. The same holds for `defineHook` and `hooks/`, with `action.invalid_hook`. Otherwise the action or hook would be missing without a word. Code that several actions share stands outside `actions/`.
 16. A file without an export gives `app.load_failed`.
 17. The app's code is loaded after that of the plugins.
 18. A folder `collections/` with anything in it gives `app.unsupported_folder`, until a design says what it does. Otherwise somebody would write a restriction there and believe that it holds.
@@ -109,21 +109,24 @@ Once it was applied, the app starts by itself.
 ### Where the database stands
 
 27. The framework has settings of its own, under the key `core`, which no plugin can have (RFC 9 rule 20). Everything in RFC 10 holds for them: the three places, the checks, the references, the variables such as `APP__CORE__DATABASE_HOST`.
-28. These are its settings:
+28. These are its settings, beside those of RFC 31 rules 7, 11 and 20:
 
-    | Setting               | Type                                      | Meaning                                                                              |
-    | --------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------ |
-    | `databaseEngine`      | `string`, one of `postgres` and `mariadb` |                                                                                      |
-    | `databaseHost`        | `string`                                  |                                                                                      |
-    | `databasePort`        | `integer`, 1 to 65535                     | Absent: the usual one of the engine                                                  |
-    | `databaseName`        | `string`                                  |                                                                                      |
-    | `databaseUser`        | `string`                                  |                                                                                      |
-    | `databasePassword`    | `string`, a secret                        |                                                                                      |
-    | `databaseTls`         | `boolean`, by default `true`              | Whether the connection is encrypted                                                  |
-    | `databaseCa`          | `string`, a secret                        | A reference to the certificate of the authority. Read like a secret, so a file works |
-    | `databaseConnections` | `integer`, 1 to 1000, by default 10       | `max` of RFC 16                                                                      |
-    | `databaseAppUser`     | `string`                                  | For a migration under another account: the account of the app (RFC 19 rule 52)       |
-    | `databaseAppHost`     | `string`                                  | The same, only on MariaDB                                                            |
+    | Setting                     | Type                                                    | Meaning                                                                                                          |
+    | --------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+    | `environment`               | `string`, one of `development`, `test` and `production` | RFC 26 rule 27. Never from `app.config.json`. Absent: `production`                                               |
+    | `databaseEngine`            | `string`, one of `postgres` and `mariadb`               |                                                                                                                  |
+    | `databaseHost`              | `string`                                                |                                                                                                                  |
+    | `databasePort`              | `integer`, 1 to 65535                                   | Absent: the usual one of the engine                                                                              |
+    | `databaseName`              | `string`                                                |                                                                                                                  |
+    | `databaseUser`              | `string`                                                |                                                                                                                  |
+    | `databasePassword`          | `string`, a secret                                      |                                                                                                                  |
+    | `databaseTls`               | `boolean`, by default `true`                            | Whether the connection is encrypted                                                                              |
+    | `databaseCa`                | `string`, a secret                                      | A reference to the certificate of the authority. Read like a secret, so a file works                             |
+    | `databaseConnections`       | `integer`, 1 to 1000, by default 10                     | `max` of RFC 16                                                                                                  |
+    | `databaseMigrationUser`     | `string`                                                | For migrations under another account (RFC 26 rule 48). Absent: that of the app                                   |
+    | `databaseMigrationPassword` | `string`, a secret                                      | The same                                                                                                         |
+    | `databaseAppHost`           | `string`                                                | The host of the app's account for RFC 19 rule 52, only on MariaDB                                                |
+    | `appKey`                    | `string`, a secret, at least 32 bytes                   | Keys for single purposes are made from it, such as for marks (RFC 27 rule 25). An app with a collection needs it |
 
     Each `string` here has `minLength: 1`. The drivers take an empty text for none, and would then use a value from the environment, such as `PGDATABASE`, or their own default.
 
@@ -335,4 +338,11 @@ The times of rules 37, 41 and 43 are arguments of an inner function, so tests do
 ## Changes
 
 - 2026-12-23, by RFC 23: `hooks/` is a folder of the app, loaded like `actions/`, and the manifest of a plugin may have `hooks` (rules 16 to 19 and 52 there).
+- 2026-12-23, by RFC 31: rule 28 names `publicUrl`, `host`, `port` and five settings that allow a risk. `loadApp` calls `isSafe` between the settings and the code.
 - 2026-12-23, rules 53 and 54: a folder with a similar name, such as `schemas/`, gives a warning. Nothing in it is read, and nobody was told.
+- 2026-12-23, by RFC 30: in production, what rules 40, 46 and 47 write is an entry of the log.
+- 2026-12-23, by RFC 33: `prepareApp` has a third argument with more roles, only for tests, and gives `plugin.unsupported_database`. `runApp` puts the app together with `openApp`.
+- 2026-12-23, by RFC 26: an account for migrations in rule 28, in place of `databaseAppUser`.
+- 2026-12-23, by RFC 26: `environment` in rule 28.
+- 2026-12-23, by RFC 27: `core.appKey` in rule 28.
+- 2026-12-23, rule 15: an action or a hook that is made and not exported is a mistake, as in RFC 22 rule 1.

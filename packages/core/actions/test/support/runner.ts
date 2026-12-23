@@ -1,0 +1,76 @@
+// A small app whose actions a test can run, with `data` in memory.
+import assert from "node:assert/strict";
+import { makeAccess } from "@unpublished/access";
+import {
+  type ActionReport,
+  type ActionRequest,
+  makeCatalog,
+  makeRunner,
+  type RunnerOptions,
+} from "@unpublished/actions";
+import { type ActionDefinition, allow, defineRole, type Settings } from "@unpublished/contracts";
+import { collection, modelOf } from "../fixtures/helpdesk-model.ts";
+import { type MemoryOptions, memoryData, principalsIn } from "./memory-data.ts";
+
+const optional = { required: false, unique: false } as const;
+const own = (name: string) => ({ owner: "app", id: `fld_${name}`, name }) as const;
+export const model = modelOf([
+  collection("note", [
+    { ...own("title"), type: "string", max: 200, required: true, unique: false },
+    { ...own("billing"), type: "string", max: 200, ...optional },
+  ]),
+  collection("task", [
+    { ...own("title"), type: "string", max: 200, ...optional },
+    {
+      ...{ ...own("status"), type: "state", initial: { owner: "app", id: "st_open" }, transitions: [] },
+      states: [{ id: "st_open", name: "open", category: "active", effects: [] }],
+    },
+  ]),
+]);
+
+export const [ana, tom] = ["ana", "tom"].map((member) => ({ kind: "member", member }) as const) as [
+  { kind: "member"; member: "ana" },
+  { kind: "member"; member: "tom" },
+];
+export const settings: Settings = { get: () => "hunter2" as never };
+
+export interface AppOptions extends Partial<Omit<MemoryOptions, "names">> {
+  readonly definitions?: readonly ActionDefinition[];
+  /** What the role `writer` may do beside each action from code. */
+  readonly rights?: readonly string[];
+  readonly roles?: Readonly<Record<string, readonly string[]>>;
+  readonly more?: Partial<RunnerOptions>;
+}
+
+/** In workspace A, Ana has the role `writer`, which may do everything here. Tom has none. `robot` is for `runsAs`. */
+export function appOf({ definitions = [], rights = [], roles, more, ...memory }: AppOptions = {}) {
+  const made = makeCatalog(model, [{ owner: "app", definitions }]);
+  assert.ok(made.ok, JSON.stringify(made));
+  const grants = ["note.create", ...rights, ...definitions.map(({ name }) => name)].map((right) => allow(right));
+  const access = makeAccess({
+    ...{ model, catalog: made.actions.catalog, plugins: [], shown: () => ({ and: [] }), holdsSecret: () => false },
+    own: [
+      { file: "access/roles.ts", name: "writer", value: defineRole("writer", { grants }) },
+      { file: "access/roles.ts", name: "robot", value: defineRole("robot", { grants: [allow("note.create")] }) },
+    ],
+  });
+  assert.ok(access.ok, JSON.stringify(access));
+  const data = memoryData({ names: ["note", "task"], ...memory });
+  const reports: ActionReport[] = [];
+  const outcome = makeRunner({
+    ...{ actions: made.actions, model, plugins: [], hooks: [], access: access.access, data },
+    run: new Map(definitions.map(({ name, run }) => [name, run])),
+    principalsOf: principalsIn(roles ?? { "A ana": ["writer"] }),
+    contextOf: () => ({ settings, use: () => assert.fail() }),
+    report: (entry) => reports.push(entry),
+    ...more,
+  });
+  assert.ok(outcome.ok);
+  const { runner } = outcome;
+  const run = (action: string, input: unknown, request: Partial<ActionRequest> = {}) =>
+    runner.runAction({ workspaceId: "A", asker: ana, cause: "request", action, input, ...request });
+  return { run, runner, data, reports, actions: made.actions };
+}
+
+/** An error for the caller, without its message. */
+export const codeOf = (answer: object) => ("code" in answer ? answer.code : answer);

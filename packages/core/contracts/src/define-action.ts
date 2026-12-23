@@ -1,6 +1,7 @@
 // How an author defines an action (RFC 14 rules 1 to 8). Nothing here checks anything or throws: `makeCatalog` reports
 // every mistake of all definitions at once.
 import type { Kinds, Level } from "./action.ts";
+import type { ActionContext } from "./action-context.ts";
 
 /** `Filled`: the value is always there, because the field is required or has a default. */
 export interface Shape<K extends keyof Kinds = keyof Kinds, Filled extends boolean = boolean> {
@@ -13,10 +14,6 @@ export type Shapes = Readonly<Record<string, Shape>>;
 export type Values<S extends Shapes> = {
   [N in keyof S as S[N] extends Shape<keyof Kinds, true> ? N : never]: Kinds[S[N]["type"]];
 } & { [N in keyof S as S[N] extends Shape<keyof Kinds, true> ? never : N]?: Kinds[S[N]["type"]] };
-
-/** What running an action adds. */
-// biome-ignore lint/suspicious/noEmptyInterface: the package that runs actions adds to it.
-export interface ActionContext {}
 
 export interface ActionCode<I extends Shapes, O extends Shapes> {
   readonly summary: string;
@@ -94,16 +91,21 @@ export const choice = <const S extends With<string> & { readonly options: readon
   settings: S,
 ): Shape<"enum", FilledBy<S>> => ({ type: "enum", settings: settings as Shape["settings"] });
 
+interface LookedUp {
+  /** Only with `runsAs`: the role has to be allowed to read the record, and not whoever asks. */
+  readonly asRole?: true;
+}
+
 /** The ID of a record of this collection. */
-export const id = <const S extends Needed = Record<never, never>>(
+export const id = <const S extends Needed & LookedUp = Record<never, never>>(
   collection: string,
   settings?: S,
 ): Shape<"id", FilledBy<S>> => ({ type: "id", settings: copyWith(settings, { collection }) });
 
 /** The ID of the record that the action is about. It is always required. */
-export const target = (collection: string): Shape<"id", true> => ({
+export const target = (collection: string, settings?: LookedUp): Shape<"id", true> => ({
   type: "id",
-  settings: { collection, target: true },
+  settings: copyWith(settings, { collection, target: true }),
 });
 
 /** Only for an output. `field` is a collection, a dot and a state field, such as "ticket.status". */

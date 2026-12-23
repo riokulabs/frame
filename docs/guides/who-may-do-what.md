@@ -1,0 +1,244 @@
+<!-- A test runs the commands on this page, so review a change here like code. -->
+
+# Say who may do what
+
+You give the help desk two roles. An agent, a person at the help desk, works on every ticket. A customer sees only the tickets that they wrote themselves. Then you add a limit that holds for everybody.
+
+A test follows this page from top to bottom, so it stays true.
+
+## What does not work yet
+
+**No action runs, nobody can sign in, and nothing is saved.** Your roles are read and checked, but nothing in a running app asks them yet, and you cannot give one to a real person. So this page tries them out with made-up people and tickets.
+
+**An app with a mistake in its roles does not start.** `runApp` finds the same mistakes as the checks on this page.
+
+## Before you begin
+
+Follow [Describe your data](./describe-your-data.md) first, and go on in its folder `help-desk`. If your clone is older than this page, run `git pull` in `frame`, then its install and build commands again. The new files are also in [`tests/fixtures/guide-access/`](../../tests/fixtures/guide-access).
+
+## 1. Ask who may do what
+
+This file asks what Ana, an agent, and Tom, a customer, may do with two tickets. Tom wrote one of them. Eva wrote the other, which has a high priority.
+
+You need not understand the file. It calls `decide` itself **only to try the rules out**. Your app will never do that: once actions run, the framework asks your rules for each of them.
+
+`who-may.ts`:
+
+```ts
+import { decide } from "@unpublished/access";
+import { inWords, warningInWords } from "@unpublished/kernel";
+import { prepareApp } from "@unpublished/runtime";
+
+const prepared = await prepareApp(import.meta.dirname);
+if (!prepared.ok) {
+  process.stderr.write(prepared.problems.map(inWords).join(""));
+  process.exit(1);
+}
+const { model, ruleOf, warnings } = prepared.value;
+process.stderr.write(warnings.map(warningInWords).join(""));
+
+const ana = { member: "0198c5a0-7c1e-7a35-9d55-3f0c2b6a1e01", roles: ["agent"] };
+const tom = { member: "0198c5a0-7c1e-7a35-9d55-3f0c2b6a1e02", roles: ["customer"] };
+const eva = { member: "0198c5a0-7c1e-7a35-9d55-3f0c2b6a1e03", roles: ["customer"] };
+
+const fields = model.collections.find(({ name }) => name === "ticket")?.fields ?? [];
+const priority = fields.filter(({ name }) => name === "priority");
+const ticket = (createdBy: string, level: string) => ({
+  value: (field: object) => ("system" in field ? createdBy : level),
+  has: () => false,
+});
+const tickets = { "Tom's ticket": ticket(tom.member, "normal"), "Eva's ticket": ticket(eva.member, "high") };
+
+for (const [name, person] of Object.entries({ Ana: ana, Tom: tom })) {
+  const ruleFor = (right: string) => ruleOf([{ kind: "member", ...person }], right);
+  const ask = (what: string, right: string, about: typeof fields = []) => {
+    const answers = Object.entries(tickets).map(([title, record]) => {
+      const question = { rule: ruleFor(right), reading: ruleFor("ticket.read"), record, fields: about };
+      const decision = decide({ ...question, after: "no change" });
+      return `${title}: ${decision.ok ? "yes" : decision.code}`;
+    });
+    console.log(`${name}, ${what}. ${answers.join(", ")}`);
+  };
+  ask("read", "ticket.read");
+  ask("read the priority", "ticket.read", priority);
+  ask("reopen", "ticket.reopen");
+  ask("delete", "ticket.delete");
+}
+process.exit(0);
+```
+
+```sh
+node who-may.ts
+```
+
+```text
+Ana, read. Tom's ticket: data.not_found, Eva's ticket: data.not_found
+Ana, read the priority. Tom's ticket: data.not_found, Eva's ticket: data.not_found
+Ana, reopen. Tom's ticket: data.not_found, Eva's ticket: data.not_found
+Ana, delete. Tom's ticket: data.not_found, Eva's ticket: data.not_found
+Tom, read. Tom's ticket: data.not_found, Eva's ticket: data.not_found
+Tom, read the priority. Tom's ticket: data.not_found, Eva's ticket: data.not_found
+Tom, reopen. Tom's ticket: data.not_found, Eva's ticket: data.not_found
+Tom, delete. Tom's ticket: data.not_found, Eva's ticket: data.not_found
+```
+
+No file says yet what the two roles may do. The app is fine without one, but **what no role allows, nobody may do**. `data.not_found` is also the answer for a ticket that does not exist, so nobody learns of one that they may not see.
+
+## 2. Write two roles
+
+`access/roles.ts`:
+
+```ts
+import { allow, defineRole, except } from "@unpublished/contracts";
+
+export const agent = defineRole("agent", {
+  grants: [
+    allow("customer.read"),
+    allow("ticket.read"),
+    allow("ticket.create"),
+    allow("ticket.update"),
+    allow("ticket.close"),
+    allow("ticket.reopen"),
+    allow("ticket.delete"),
+  ],
+});
+
+export const customer = defineRole("customer", {
+  grants: [
+    allow("ticket.read", {
+      where: ({ record, principal }) => record.createdBy.eq(principal.member),
+      fields: except("priority"),
+    }),
+    allow("ticket.reopen", {
+      where: ({ record, principal }) => record.createdBy.eq(principal.member),
+    }),
+  ],
+});
+```
+
+| Part     | Meaning                                                                                                                                                          |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `allow`  | One right: `<collection>.read`, or the name of an action. There is no sign for "all"                                                                             |
+| `where`  | For which records: here, those that were created (`createdBy`) by whoever asks (`principal.member`). `eq` means "is equal to". Without `where`, for every record |
+| `fields` | Which fields: a list of names, or all `except` some. Without it, all that you wrote for this collection                                                          |
+
+You did not describe `createdBy`: the framework adds it to every record.
+
+```sh
+node who-may.ts
+```
+
+```text
+warning access.wide_child
+  "customer" can read a ticket whose requester it may not read: a record of customer.
+  Where: access/roles.ts: customer: grants[0]
+  Fix: add `record.requester.isReadable()` to the condition, with `and` if there is one already.
+Ana, read. Tom's ticket: yes, Eva's ticket: yes
+Ana, read the priority. Tom's ticket: yes, Eva's ticket: yes
+Ana, reopen. Tom's ticket: yes, Eva's ticket: yes
+Ana, delete. Tom's ticket: yes, Eva's ticket: yes
+Tom, read. Tom's ticket: yes, Eva's ticket: data.not_found
+Tom, read the priority. Tom's ticket: access.field_denied, Eva's ticket: data.not_found
+Tom, reopen. Tom's ticket: yes, Eva's ticket: data.not_found
+Tom, delete. Tom's ticket: access.denied, Eva's ticket: data.not_found
+```
+
+**The warning stops nothing,** and here it is no mistake. Each ticket names a customer in `requester`, and the role `customer` may not read customers. So the framework asks whether its members should see such a ticket at all. Tom should: he wrote it himself. What `requester` shows him is only an ID, not the record of the customer. In your own app, follow the advice where a hidden record has to hide what belongs to it.
+
+Ana may do everything that the file asks about. Tom sees his own ticket, but not its priority (`access.field_denied`), and he may not delete it (`access.denied`). Eva's ticket is not there for him.
+
+Three things to know when you write your own:
+
+- **Whoever may change a ticket also needs `ticket.read`.** A role with only `ticket.update` gets `data.not_found` for every ticket.
+- **Grants add up,** those of one role and those of several. If one of them allows all fields, `except` in another takes nothing away.
+- **The name in quotation marks counts,** here `"agent"`, not the name of the export.
+
+## 3. Add a limit for everybody
+
+A role can only allow. A restriction refuses, and no role can overrule it. This one lets a ticket be deleted only if its priority is not (`ne`) high:
+
+`access/limits.ts`:
+
+```ts
+import { defineRestriction } from "@unpublished/contracts";
+
+export const keepUrgent = defineRestriction("ticket.delete", {
+  must: ({ record }) => record.priority.ne("high"),
+  message: "A ticket with a high priority cannot be deleted.",
+});
+```
+
+```sh
+node who-may.ts
+```
+
+```text
+warning access.wide_child
+  "customer" can read a ticket whose requester it may not read: a record of customer.
+  Where: access/roles.ts: customer: grants[0]
+  Fix: add `record.requester.isReadable()` to the condition, with `and` if there is one already.
+Ana, read. Tom's ticket: yes, Eva's ticket: yes
+Ana, read the priority. Tom's ticket: yes, Eva's ticket: yes
+Ana, reopen. Tom's ticket: yes, Eva's ticket: yes
+Ana, delete. Tom's ticket: yes, Eva's ticket: access.restricted
+Tom, read. Tom's ticket: yes, Eva's ticket: data.not_found
+Tom, read the priority. Tom's ticket: access.field_denied, Eva's ticket: data.not_found
+Tom, reopen. Tom's ticket: yes, Eva's ticket: data.not_found
+Tom, delete. Tom's ticket: access.denied, Eva's ticket: data.not_found
+```
+
+One answer changed: Ana may not delete Eva's ticket any more. The `message` is there to tell people why.
+
+## 4. See what a mistake looks like
+
+Write the name of the field wrong:
+
+`access/limits.ts`:
+
+```ts
+import { defineRestriction } from "@unpublished/contracts";
+
+export const keepUrgent = defineRestriction("ticket.delete", {
+  must: ({ record }) => record.prio.ne("high"),
+  message: "A ticket with a high priority cannot be deleted.",
+});
+```
+
+```sh
+node who-may.ts
+```
+
+```text
+error access.invalid_rule
+  Expected: one of these: "subject", "priority", "requester", "resolution", "status", "id", "version", "createdAt", "createdBy", "updatedAt", "updatedBy".
+  Where: access/limits.ts: keepUrgent: must.not.field
+  Fix: correct this part of the condition.
+```
+
+The place ends in `must.not.field`, because the framework writes `ne` as "not equal": look for the wrong field in `must`. `node check.ts` refuses the app too. One run names all such mistakes in `access/`, once every file there can be loaded.
+
+A file that cannot hold a rule, such as `access/notes.md`, is a mistake as well. **But some rules are left out, and nothing tells you:**
+
+- one in a file or folder whose name begins with a dot
+- one outside the folder `access/`, such as in `access.ts`
+
+So after you add a restriction, ask for something that it has to refuse, as you did above. A function that several rules share stands outside `access/`, because each export in there has to be a rule.
+
+Put it right again:
+
+`access/limits.ts`:
+
+```ts
+import { defineRestriction } from "@unpublished/contracts";
+
+export const keepUrgent = defineRestriction("ticket.delete", {
+  must: ({ record }) => record.priority.ne("high"),
+  message: "A ticket with a high priority cannot be deleted.",
+});
+```
+
+To combine conditions, write `.and(…)`, `.or(…)` and `.not()`. JavaScript's own `&&`, `||` and `!` are refused, because a part of the condition would be lost.
+
+## Where to read on
+
+[RFC 22](../rfcs/0022-access-rules.md) has every comparison, teams, conditions over related records, and AI agents that act for a person.

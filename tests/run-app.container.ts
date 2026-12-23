@@ -113,23 +113,18 @@ test("S-014.2 a plugin that is not ready in time ends the app, and its port", { 
   assert.equal(await answers(8123), false);
 });
 
-const endedSomewhere = `error app.uncaught_error
-  Something in the app ended the process.
-  Fix: take process.exit() out of the code of the app and its plugins.
+const ended = (during = "") => `error app.uncaught_error
+  Something ended the process. Any code in it can have done that.
+${during}  Fix: look for process.exit() in the app and in every plugin, and take it out.
 `;
-const endedIn = (doing: "start" | "stop") => `error plugin.${doing}_failed
-  survey could not ${doing}.
-  It ended the process.
-  Where: survey
-  Fix: the plugin's author has to take process.exit() out of its ${doing}.
-`;
+const endedSomewhere = ended();
 
 test("RFC 11 rule 38: a plugin cannot end the process as a success", inTime, async () => {
   // Without the guard, this listener would turn every exit code into 0.
   const before = 'process.on("exit", () => { process.exitCode = 0; });';
   const cases: [body: string, stdout: string, stderr: string][] = [
-    ["start() { process.exit(0); }", "", endedIn("start")],
-    ["stop() { process.exit(0); }", isRunning, endedIn("stop")],
+    ["start() { process.exit(0); }", "", ended("  At that moment, survey was starting.\n")],
+    ["stop() { process.exit(0); }", isRunning, ended("  At that moment, survey was being stopped.\n")],
     ["start() { setTimeout(() => process.exit(0), 200); }", isRunning, endedSomewhere],
     [
       "start: process.exit(0)",
@@ -154,6 +149,20 @@ test("RFC 11 rule 38: a plugin cannot end the process as a success", inTime, asy
     assert.deepEqual(await app.result(), { code: 1, stdout, stderr });
   }
 });
+
+test(
+  "RFC 11 rule 38: a plugin that ends the process while another one starts does not put the blame on it",
+  inTime,
+  async () => {
+    const evil = { body: "start() { setTimeout(() => process.exit(0), 200); }" };
+    const app = new Program(await write({ "a-evil": evil, shop: { body: "start: () => new Promise(() => {})" } }));
+    assert.deepEqual(await app.result(), {
+      code: 1,
+      stdout: "",
+      stderr: ended("  At that moment, shop was starting.\n"),
+    });
+  },
+);
 
 test("S-014.4 a rejected promise that nobody handles ends the app", inTime, async () => {
   const body = 'start() { setTimeout(() => Promise.reject(new Error("no luck")), 200); }';

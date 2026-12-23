@@ -91,13 +91,13 @@ With `"providers": { "comm.notify": "mail-b" }` it resolves, and `survey` reache
     A name that breaks RFC 9 rule 11 is not looked for, and its reason is `package_not_found`.
 11. For each plugin it gives the content and the folder of the manifest, or the reason why there is none: `package_not_found`, `no_manifest` when the file cannot be read, `not_json`, or `name_twice` when a name stands
     twice in one object. It is read by the reader of RFC 9 rule 49; more than 20 levels count as `not_json`. It
-    judges nothing else.
+    judges nothing else. A manifest that is no ordinary file, also a link, or that has more than 1 MiB counts as `no_manifest`. The folder of a package may be a link, because pnpm makes it so.
 12. Reading and resolving never load a plugin's code.
 ### Checking the manifests
 
 13. `resolve` uses only its input. It reads no file and writes none.
 14. A plugin whose manifest cannot be used gives one `plugin.invalid_manifest`, for the first of these that applies:
-    1. `resolve` got nothing for it, or the reason `package_not_found`
+    1. `resolve` got nothing for it, or the reason `package_not_found`. Only this one gives `plugin.not_installed` instead
     2. the reason `no_manifest`
     3. the reason `not_json` or `name_twice`
     4. the content is not an object
@@ -232,6 +232,7 @@ export interface Resolution {
   needs: { capability: string; plugin: string; range: string }[];
 }
 export type ResolveCode =
+  | "plugin.not_installed"
   | "plugin.invalid_manifest"
   | "plugin.invalid_choice"
   | "plugin.missing_capability"
@@ -284,7 +285,8 @@ brackets hold `N` in its safe form (rule 39), so for `comm.notify` the text is `
 | Code                                       | What is wrong                                                          | Other parts | `where`                                                               | `fix`                                                                                                            |
 | ------------------------------------------ | ---------------------------------------------------------------------- | ----------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `plugin.invalid_manifest`, for a value     | Each plugin, `N` and the value                                         | None        | For each value `P: provides[N]` or `P: requires[N]`                   | Write an exact version under `provides`, a range under `requires`                                                |
-| The same, for rule 14                      | `P`, and what is wrong. For line 8, each name that breaks rule 2       | None        | For line 1 `app: plugins`, otherwise `P: plugin.manifest.json`        | Install the package, or correct the manifest                                                                     |
+| `plugin.not_installed`                     | `P` stands in `plugins`, and no package with this name is installed    | None        | `app: plugins`                                                        | Install the package, or take it out of `plugins`                                                                 |
+| `plugin.invalid_manifest`, for rule 14     | `P`, and what is wrong. For line 8, each name that breaks rule 2       | None        | `P: plugin.manifest.json`                                             | Correct the manifest                                                                                             |
 | `plugin.invalid_choice`                    | `N`, the choice, and whether it is not enabled or does not provide `N` | Both        | `app: providers[N]`                                                   | Choose one of the providers. Without any: there is no plugin to choose, so enable one                            |
 | `plugin.missing_capability`                | `N` has no provider                                                    | Both        | For each need `P: requires[N]`. Rule 25 leaves no case without a need | Enable a plugin that provides it, or disable those that need it, by name                                         |
 | `plugin.several_providers`                 | `N`, how many, none chosen                                             | Both        | `app: providers[N]`                                                   | Choose one of the providers                                                                                      |
@@ -362,4 +364,6 @@ temporary folder. One of them lists only `"."` under `exports`.
   second the package `one`, and for `node:fs` it throws.
 - 2026-12-22, rule 37: how the parts of a message are joined.
 - 2026-12-23, rule 50 and `PluginError`: code that lacks what its manifest states gives `plugin.manifest_mismatch`. `plugin.invalid_manifest` stands only for a manifest that is wrong by itself.
+- 2026-12-23, rule 11: a manifest has a limit for its size, and is an ordinary file. A link to a pipe would have kept a check of somebody else's app waiting for ever.
 - 2026-12-23, rule 46: a value that goes through a service is shared, so who may change it is said. In a trial, one plugin changed what another one got.
+- 2026-12-23, rule 14: a plugin that is not installed gives `plugin.not_installed`. An app developer looked for a mistake in a manifest that was not there.

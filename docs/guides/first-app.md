@@ -30,6 +30,8 @@ cd my-app
 
 The build prints nothing when it worked.
 
+Your folder stands inside the clone, so the repository's own `node --run check` fails while it is there. Move the folder away before you run that.
+
 All files below go in `my-app`, and all commands run there. You also find them in [`tests/fixtures/guide/`](../../tests/fixtures/guide).
 
 ## 1. Say what the service is
@@ -249,15 +251,16 @@ if (outcome.ok) {
 `start.ts`:
 
 ```ts
-import { inWords, loadApp, startApp } from "@unpublished/kernel";
+import { inWords, startApp } from "@unpublished/kernel";
+import { prepareApp } from "@unpublished/runtime";
 
-const loaded = await loadApp(import.meta.dirname);
-if (!loaded.ok) {
-  process.stderr.write(loaded.problems.map(inWords).join(""));
+const prepared = await prepareApp(import.meta.dirname);
+if (!prepared.ok) {
+  process.stderr.write(prepared.problems.map(inWords).join(""));
   process.exit(1);
 }
 
-const run = startApp(loaded.app);
+const run = startApp(prepared.value.app);
 if (await run.running) {
   console.log("The app is running.");
 }

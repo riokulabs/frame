@@ -1,6 +1,7 @@
 // The parts of which a statement may consist (RFC 16 rules 56, 57, 62 to 64 and 66). What is not named here is refused, also what a
 // later version of Kysely brings.
 import type { ArithmeticOperator, ComparisonOperator, JoinType, OperationNode, SetOperator } from "kysely";
+import type { Engine } from "../connect/connect.ts";
 
 /** What may stand in one part of a node. */
 type Part =
@@ -19,11 +20,20 @@ const oneOf = <Text extends string>(...texts: Text[]): Part => ({
 /** Rule 64: a server may cut a longer name, or not tell capitals apart. */
 const aName: Part = { fits: (value) => typeof value === "string" && /^[a-z][a-z0-9_-]{0,62}$/.test(value) };
 const aList: Part = { fits: Array.isArray };
+/** A text that goes into the statement as it is. */
+const aText = (pattern: RegExp): Shape => ({
+  sqlFragments: {
+    fits: (texts) =>
+      Array.isArray(texts) && texts.length === 1 && typeof texts[0] === "string" && pattern.test(texts[0]),
+  },
+  parameters: { fits: (list) => Array.isArray(list) && list.length === 0 },
+});
 const anything: Part = { fits: () => true };
 
 const values = [
   ...["ReferenceNode", "ValueNode", "ValueListNode", "PrimitiveValueListNode", "ParensNode", "BinaryOperationNode"],
   ...["UnaryOperationNode", "FunctionNode", "AggregateFunctionNode", "CaseNode", "SelectQueryNode"],
+  "CastNode",
 ];
 // Rule 63: Kysely writes "and" and "or" as they stand in the tree, so without brackets the text could mean something
 // else. The whole of a condition, or what stands beside another "and":
@@ -43,8 +53,8 @@ const operators: (ComparisonOperator | ArithmeticOperator)[] = [
 const joins: JoinType[] = ["InnerJoin", "LeftJoin"];
 const combinations: SetOperator[] = ["union", "intersect", "except"];
 
-/** A name with words behind the kind is for one place only. */
-const shapes: Readonly<Record<string, Shape>> = {
+/** What both servers take. A name with words behind the kind is for one place only. */
+const shapes = {
   SelectQueryNode: {
     ...{ frontModifiers: nodes("SelectModifierNode"), selections: nodes("SelectionNode") },
     ...{ from: node("FromNode"), joins: nodes("JoinNode"), where: node("WhereNode") },
@@ -70,10 +80,7 @@ const shapes: Readonly<Record<string, Shape>> = {
   GroupByItemNode: { groupBy: value },
   OrderByNode: { items: nodes("OrderByItemNode") },
   OrderByItemNode: { orderBy: value, direction: node("RawNode of a direction") },
-  "RawNode of a direction": {
-    sqlFragments: { fits: (texts) => Array.isArray(texts) && texts.length === 1 && ["asc", "desc"].includes(texts[0]) },
-    parameters: { fits: (list) => Array.isArray(list) && list.length === 0 },
-  },
+  "RawNode of a direction": aText(/^(?:asc|desc)$/),
   LimitNode: { limit: node("ValueNode") },
   OffsetNode: { offset: node("ValueNode") },
   SetOperationNode: {
@@ -106,24 +113,38 @@ const shapes: Readonly<Record<string, Shape>> = {
   // As a statement, its text ends in another way.
   CaseNode: { value, when: nodes("WhenNode"), else: value, isStatement: { fits: (content) => content === false } },
   WhenNode: { condition: value, result: value },
+} satisfies Readonly<Record<string, Shape>>;
+const shapesOf: Readonly<Record<Engine, Readonly<Record<string, Shape>>>> = {
+  postgres: { ...shapes, OrderByItemNode: { ...shapes.OrderByItemNode, nulls: oneOf("first", "last") } },
+  mariadb: {
+    ...shapes,
+    // RFC 21 rule 29: only for a value, and only to the two types that `stored` writes.
+    CastNode: { expression: node("ValueNode"), dataType: node("RawNode of a type") },
+    "RawNode of a type": aText(/^(?:signed|decimal\(38, (?:[12]?\d|3[0-8])\))$/),
+  },
 };
 const statements = byKind(["SelectQueryNode", "InsertQueryNode", "UpdateQueryNode", "DeleteQueryNode"]);
 
 /**
- * Names the first part of a statement that is not allowed, such as "InsertQueryNode.returning", or nothing. It never
- * shows a text of the statement. The nodes have to be those from which the text is made.
+ * Names the first part of a statement that is not allowed on this server, such as "InsertQueryNode.returning", or
+ * nothing. It never shows a text of the statement. The nodes have to be those from which the text is made.
  */
-export const forbiddenPart = (statement: OperationNode): string | undefined =>
-  forbiddenIn(statement, statements, "the statement");
+export const forbiddenPart = (statement: OperationNode, engine: Engine): string | undefined =>
+  forbiddenIn(statement, statements, "the statement", engine);
 
-function forbiddenIn(found: unknown, allowed: ReadonlyMap<string, string>, place: string): string | undefined {
+function forbiddenIn(
+  found: unknown,
+  allowed: ReadonlyMap<string, string>,
+  place: string,
+  engine: Engine,
+): string | undefined {
   if (typeof found !== "object" || found === null) {
     return place;
   }
   const entries = found as Readonly<Record<string, unknown>>;
   // A list with the name of a kind in it is no kind, though Kysely takes it for one.
   const name = typeof entries.kind === "string" ? allowed.get(entries.kind) : undefined;
-  const shape = name === undefined ? undefined : shapes[name];
+  const shape = name === undefined ? undefined : shapesOf[engine][name];
   if (shape === undefined || !holdsTogether(entries)) {
     return place;
   }
@@ -135,7 +156,7 @@ function forbiddenIn(found: unknown, allowed: ReadonlyMap<string, string>, place
     }
     const at = `${entries.kind}.${/^\w{1,40}$/.test(key) ? key : "?"}`;
     const part = Object.hasOwn(shape, key) ? shape[key] : undefined;
-    const problem = part === undefined ? at : forbiddenContent(content, part, at);
+    const problem = part === undefined ? at : forbiddenContent(content, part, at, engine);
     if (problem !== undefined) {
       return problem;
     }
@@ -143,18 +164,18 @@ function forbiddenIn(found: unknown, allowed: ReadonlyMap<string, string>, place
   return undefined;
 }
 
-function forbiddenContent(content: unknown, part: Part, at: string): string | undefined {
+function forbiddenContent(content: unknown, part: Part, at: string, engine: Engine): string | undefined {
   if ("fits" in part) {
     return part.fits(content) ? undefined : at;
   }
   if (!part.isList) {
-    return forbiddenIn(content, part.shapes, at);
+    return forbiddenIn(content, part.shapes, at, engine);
   }
   if (!Array.isArray(content)) {
     return at;
   }
   for (const entry of content) {
-    const problem = forbiddenIn(entry, part.shapes, at);
+    const problem = forbiddenIn(entry, part.shapes, at, engine);
     if (problem !== undefined) {
       return problem;
     }

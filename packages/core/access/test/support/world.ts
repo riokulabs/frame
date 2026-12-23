@@ -3,7 +3,7 @@ import { type Access, decide, type Principal } from "@unpublished/access";
 import { holds, type Item, type Loaded, type Params, type Plain } from "@unpublished/conditions";
 import type { Ref, RuleRecord } from "@unpublished/contracts";
 import type { Field, Model } from "@unpublished/schema";
-import { check, collection, ids, link, modelWith, pointing, text } from "./desk.ts";
+import { action, catalog, check, collection, ids, link, modelWith, pointing, text } from "./desk.ts";
 
 export const app = (id: string): Ref => ({ owner: "app", id });
 const yesOrNo = (name: string): Field => ({
@@ -12,13 +12,22 @@ const yesOrNo = (name: string): Field => ({
 
 /** A record with something in `gone` is deleted. */
 const fields: Readonly<Record<string, readonly Field[]>> = {
-  ticket: [text("title"), text("billingNotes"), yesOrNo("confidential"), link("team", "team"), link("lead", "member")],
+  ticket: [
+    ...[text("title"), text("billingNotes"), yesOrNo("confidential"), link("team", "team"), link("lead", "member")],
+    link("customer", "customer"),
+  ],
+  customer: [text("title"), link("lead", "member")],
+  message: [text("title"), link("ticket", "ticket"), link("lead", "member")],
   team: [text("name")],
   seat: [link("team", "team"), link("member", "member")],
   approver: [link("ticket", "ticket"), yesOrNo("active")],
 };
 const pointed: Readonly<Record<string, readonly [from: string, field: string][]>> = {
-  ticket: [["approver", "ticket"]],
+  ticket: [
+    ["approver", "ticket"],
+    ["message", "ticket"],
+  ],
+  customer: [["ticket", "customer"]],
   team: [
     ["ticket", "team"],
     ["seat", "team"],
@@ -43,9 +52,11 @@ export interface Given {
   readonly principal: any;
 }
 
+const ofMessages = [action("message.create", "collection"), action("message.update", "collection", "message")];
+
 /** The rules of an app. Each value is an export, by its file and its name: "a.ts agent". */
 export const checkIn = (values: Readonly<Record<string, unknown>>, shown: () => Plain = notGone) =>
-  check(values, { model, shown });
+  check(values, { model, shown, catalog: [...catalog, ...ofMessages] });
 export function accessIn(values: Readonly<Record<string, unknown>>, shown?: () => Plain): Access {
   const outcome = checkIn(values, shown);
   if (!outcome.ok) {
@@ -60,7 +71,9 @@ export type World = Readonly<Record<string, readonly Row[]>>;
 export function loaded(world: World, row: Row, params: Params): Loaded {
   const valueIn = (from: Row, { id }: Ref) => from[id.replace("fld_", "")];
   return {
-    value: (field) => ("id" in field ? valueIn(row, field) : field.system === "id" ? row["id"] : undefined) ?? null,
+    value: (field) =>
+      ("id" in field ? valueIn(row, field) : "system" in field && field.system === "id" ? row["id"] : undefined) ??
+      null,
     has: (way, condition) => {
       const related =
         "to" in way

@@ -7,12 +7,15 @@ Most pages are written in the present tense, as if the framework were finished. 
 - **Using it:** it is meant to be free and open. There is no license yet, so you may read the code but not use it.
 - **Reporting a security problem:** the way to do this comes later.
 
+Many pages name codes. `FND-21` is a decision, in the [register of decisions](./decisions/register.md). `Q-FND-2` is a question that a test has to answer, in [Tests to run](./risks/tests-to-run.md). `S-020` is a [spec](./specs/README.md).
+
 ## Where to start
 
 | Page                                                 | Answers                                                                                             |
 | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | [A first app with plugins](./guides/first-app.md)    | What works today, and how do I try it?                                                              |
 | [Describe your data](./guides/describe-your-data.md) | How do I describe my data today, and check it?                                                      |
+| [Say who may do what](./guides/who-may-do-what.md)   | How do I write roles and limits today, and see what they allow?                                     |
 | [Purpose and principles](./principles.md)            | What is it for, and what decides when goals conflict?                                               |
 | [Stages and exit tests](./roadmap.md)                | What is built in which order?                                                                       |
 | [RFCs](./rfcs/README.md)                             | What would you write, and what happens then? One small app as the example                           |

@@ -1,5 +1,5 @@
 // The actions that an author defines in code (RFC 14 rules 1 to 8, 31, 33 to 35, 51 and 53).
-import type { CatalogAction, Level } from "@unpublished/contracts";
+import { type CatalogAction, type Level, safeText } from "@unpublished/contracts";
 import type { Collection, Model } from "@unpublished/schema";
 import { isPlain } from "../plain-object.ts";
 import { isLevel, type RiskFunction } from "../risk.ts";
@@ -14,6 +14,8 @@ export interface Author {
   readonly definitions: readonly unknown[];
   /** Where each definition stands, such as "actions/reply.ts". A problem names that instead of the owner. */
   readonly places?: readonly string[];
+  /** The name under which its file exports each definition. A problem names one that is no action. */
+  readonly exports?: readonly string[];
   /** The collections that the app lets this plugin write. */
   readonly mayWrite?: readonly string[];
 }
@@ -21,10 +23,14 @@ export interface Author {
 /** What could be read of a definition. What has a mistake is absent or empty here, and the report names it. */
 export interface Draft {
   readonly author: Author;
+  /** Which of the definitions of the author it is. */
+  readonly index: number;
   readonly report: Report;
   readonly place: Place;
   /** Absent if it has none that can be used (rule 4). */
   readonly name?: string;
+  /** The collection that rule 24 goes by, if it is not the one in the name: a hook has it from its `on`. */
+  readonly about?: string;
   readonly summary: string;
   readonly input: ReadonlyMap<string, ReadField>;
   readonly output: ReadonlyMap<string, ReadField>;
@@ -89,7 +95,15 @@ function isActionName(value: unknown): value is string {
 }
 
 export function readDefinition(author: Author, index: number): Draft {
-  const definition = author.definitions[index];
+  try {
+    return read(author, index, author.definitions[index]);
+  } catch {
+    // Only a proxy throws here. It is no definition, wherever in it that happened.
+    return read(author, index, undefined);
+  }
+}
+
+function read(author: Author, index: number, definition: unknown): Draft {
   const given = entriesOf(definition)?.get("name");
   const name = isActionName(given) ? given : undefined;
   const report = new Report(name === undefined ? [] : [name]);
@@ -99,14 +113,23 @@ export function readDefinition(author: Author, index: number): Draft {
   if (isPlain(definition)) {
     good = readObject(report, place, definition, entries);
   } else {
-    report.refuse(place, "has a wrong form", "write what defineAction gives");
+    const exported = author.exports?.[index];
+    if (exported === undefined) {
+      report.refuse(place, "has a wrong form", "write what defineAction gives");
+    } else {
+      report.found.push({
+        ...{ code: "action.invalid_definition", actions: [], places: [place] },
+        message: `The export ${safeText(exported)} is no action, and a file in actions/ may export nothing else.`,
+        fix: "write what defineAction gives, or move it to a file outside of actions/.",
+      });
+    }
   }
   const textsIn = (entry: "writes" | "calls" | "emits") =>
     readList(report, at(entry), (good.get(entry) ?? []) as readonly unknown[], text);
   const fieldsIn = (side: "input" | "output") => readFields(report, side, at(side), good.get(side) ?? {});
   const runsAs = good.get("runsAs");
   return {
-    ...{ author, report, place },
+    ...{ author, index, report, place },
     ...(name === undefined ? {} : { name }),
     summary: `${good.get("summary") ?? ""}`,
     input: fieldsIn("input"),

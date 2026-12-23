@@ -58,6 +58,7 @@ export interface CollectionFile extends Source {
   readonly content: CollectionContent;
 }
 export const manifestPath = "plugin.manifest.json";
+export const configPath = "app.config.json";
 
 /** The files of one owner. A version holds only files that were checked, so their content has this form. */
 export const filesOf = (owner: string, { files }: SchemaVersion, plugin?: string): CollectionFile[] =>

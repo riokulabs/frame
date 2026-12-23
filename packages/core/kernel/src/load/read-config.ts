@@ -1,10 +1,11 @@
-// Reads the configuration of an app without running anything (RFC 9 rules 1 to 18, RFC 14 rule 55).
-import { readFile } from "node:fs/promises";
+// Reads the configuration of an app without running anything (RFC 9 rules 1 to 18, RFC 13 rule 90, RFC 14 rule 55, RFC 22
+// rule 19).
 import { isBuiltin } from "node:module";
 import { join, resolve } from "node:path";
 import { type AppConfig, type JsonPlace, type LoadProblem, readJson, safeText } from "@unpublished/contracts";
 import { closestName } from "../closest-name.ts";
 import { quoted, shownPath, shownSteps } from "../shown.ts";
+import { readOrdinary } from "./read-ordinary.ts";
 
 /** Of `settings`, only that it is an object without repeated names is checked (RFC 10 rule 11). */
 export type ConfigRead = { ok: true; config: AppConfig } | { ok: false; problems: LoadProblem[] };
@@ -28,6 +29,12 @@ export const isPackageName = (value: unknown): value is string =>
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+
+const allowing = (what: string, such: string): Expected => ({
+  what: `An object with the ${what}`,
+  fix: `write an object, such as { "mail-a": ["${such}"] }.`,
+  fits: isObject,
+});
 
 const outerNames = new Map<string, Expected>([
   [
@@ -63,14 +70,9 @@ const outerNames = new Map<string, Expected>([
       fits: isObject,
     },
   ],
-  [
-    "mayWrite",
-    {
-      what: "An object with the collections that each plugin may write",
-      fix: 'write an object, such as { "mail-a": ["ticket"] }.',
-      fits: isObject,
-    },
-  ],
+  ["mayWrite", allowing("collections that each plugin may write", "ticket")],
+  ["mayUse", allowing("rights to what belongs to others that each plugin may use", "ticket.read")],
+  ["mayHold", allowing("collections whose records each plugin may hold back", "ticket")],
   [
     "$schema",
     {
@@ -88,16 +90,20 @@ const aPackage: Expected = {
   fits: isPackageName,
 };
 
-const collections: Expected = {
-  what: "A list of the names of collections",
-  fix: 'write a list, such as ["ticket"].',
-  fits: Array.isArray,
-};
-const aCollection: Expected = {
-  what: "The name of a collection",
-  fix: 'write the name of a collection that this plugin may write, such as "ticket".',
-  fits: (value) => typeof value === "string",
-};
+const listOf = (what: string, which: string, such: string) => ({
+  list: { what: `A list of the names of ${what}s`, fix: `write a list, such as ["${such}"].`, fits: Array.isArray },
+  entry: {
+    what: `The name of a ${what}`,
+    fix: `write the name of a ${what} ${which}, such as "${such}".`,
+    fits: (value: unknown) => typeof value === "string",
+  },
+});
+/** What the app allows each plugin, by its name in the configuration. */
+const allowed: ReadonlyMap<string, { readonly list: Expected; readonly entry: Expected }> = new Map([
+  ["mayWrite", listOf("collection", "that this plugin may write", "ticket")],
+  ["mayUse", listOf("right", "that this plugin may use", "ticket.read")],
+  ["mayHold", listOf("collection", "whose records this plugin may hold back", "ticket")],
+]);
 
 const required = [
   ["app", "add it: a text of 1 to 100 characters."],
@@ -134,7 +140,7 @@ function checkOuterName(name: string, config: Record<string, unknown>): LoadProb
   }
   const absent = [...outerNames.keys()].filter((known) => !Object.hasOwn(config, known));
   const suggestion = closestName(name, absent);
-  const names = '"app", "plugins", "providers", "settings", "mayWrite" and "$schema"';
+  const names = '"app", "plugins", "providers", "settings", "mayWrite", "mayUse", "mayHold" and "$schema"';
   return problemAt(
     [name],
     `${quoted(name)} is no name in an app's configuration.`,
@@ -152,8 +158,9 @@ function checkPlace(place: JsonPlace, config: Record<string, unknown>): LoadProb
   if (place.length === 1) {
     return checkOuterName(String(outer), config);
   }
-  if (outer === "mayWrite") {
-    return checkMayWrite(place, config.mayWrite as Record<string, unknown>);
+  const each = allowed.get(String(outer));
+  if (each !== undefined) {
+    return checkAllowed(place, config[String(outer)] as Record<string, unknown>, each);
   }
   if (inner === undefined || (outer !== "plugins" && outer !== "providers")) {
     return undefined;
@@ -164,21 +171,25 @@ function checkPlace(place: JsonPlace, config: Record<string, unknown>): LoadProb
   return checkValue(place, (config[outer] as Record<string | number, unknown>)[inner], aPackage);
 }
 
-/** A place inside `mayWrite`: the name of a package, or an entry of its list. */
-function checkMayWrite(place: JsonPlace, mayWrite: Record<string, unknown>): LoadProblem | undefined {
+/** A place inside `mayWrite` and the like: the name of a package, or an entry of its list. */
+function checkAllowed(
+  place: JsonPlace,
+  lists: Record<string, unknown>,
+  each: { list: Expected; entry: Expected },
+): LoadProblem | undefined {
   const name = String(place[1]);
   const index = place[2];
   if (forbiddenNames.includes(name) || !isPackageName(name)) {
     return problemAt(place, `${quoted(name)} cannot be the name of a package.`, aPackage.fix);
   }
   if (index === undefined) {
-    return checkValue(place, mayWrite[name], collections);
+    return checkValue(place, lists[name], each.list);
   }
-  const names = mayWrite[name] as readonly unknown[];
+  const names = lists[name] as readonly unknown[];
   const value = names[Number(index)];
   return names.indexOf(value) < Number(index)
     ? problemAt(place, "The same name stands in this list already.", "take it out.")
-    : checkValue(place, value, aCollection);
+    : checkValue(place, value, each.entry);
 }
 
 function checkPlaces(
@@ -220,6 +231,11 @@ function notLoaded(path: string, message: string, fix: string, after = ""): Conf
 export function checkConfig(bytes: Uint8Array, path: string): ConfigRead {
   const json = readJson(bytes, maximumDepth);
   if (!json.ok) {
+    if (json.mistake !== undefined) {
+      const { what, line, column } = json.mistake;
+      const message = what === "comment" ? "Here is a comment. JSON has none." : "Here is a comma too many.";
+      return notLoaded(path, message, "take it out.", `:${line}:${column}`);
+    }
     switch (json.reason) {
       case "encoding":
         return notLoaded(path, "The file is not UTF-8.", "save it as UTF-8.");
@@ -257,23 +273,22 @@ export function checkConfig(bytes: Uint8Array, path: string): ConfigRead {
 
 export async function readConfig(appFolder: string): Promise<ConfigRead> {
   const path = join(resolve(appFolder), fileName);
-  let bytes: Uint8Array;
-  try {
-    bytes = await readFile(path);
-  } catch (error) {
-    const { code } = error as NodeJS.ErrnoException;
-    switch (code) {
-      case "ENOENT":
-        return notLoaded(path, "There is no such file.", "create it, or start in the app's folder.");
-      case "EISDIR":
-        return notLoaded(path, "This is a folder.", "put the file in its place.");
-      default:
-        return notLoaded(
-          path,
-          `The file cannot be opened (${code}).`,
-          "see to it that whoever starts the app may read it.",
-        );
+  const read = await readOrdinary(path, { mayBeLink: true });
+  if (read.ok) {
+    return checkConfig(read.bytes, path);
+  }
+  switch (read.reason) {
+    case "absent":
+      return notLoaded(path, "There is no such file.", "create it, or start in the app's folder.");
+    case "folder":
+      return notLoaded(path, "This is a folder.", "put the file in its place.");
+    case "not ordinary":
+      return notLoaded(path, "This is no ordinary file.", "put an ordinary file in its place.");
+    case "too large":
+      return notLoaded(path, "The file has more than 1 MiB.", "make it smaller.");
+    case "unreadable": {
+      const message = `The file cannot be opened (${read.code}).`;
+      return notLoaded(path, message, "see to it that whoever starts the app may read it.");
     }
   }
-  return checkConfig(bytes, path);
 }

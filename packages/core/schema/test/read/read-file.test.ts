@@ -103,3 +103,42 @@ test("S-020.2 reports every mistake of a file that has very many", async () => {
   assert.equal(problems.length, keys.length);
   assert.deepEqual(problems.at(-1)?.[1], ["schema/a.json", `["${keys.at(-1)}"]`]);
 });
+
+test("S-020.2 a comment and a comma too many are called that, each with its line", async () => {
+  const lines = JSON.stringify(JSON.parse(good), undefined, 2).split("\n");
+  const broken = {
+    "schema/a.json": ["// The people who write to us.", ...lines].join("\n"),
+    "schema/b.json": [...lines.slice(0, 2), "  /* a */", ...lines.slice(2)].join("\n"),
+    "schema/c.json": '{\n  "format": 1,\n\n}',
+    "schema/d.json": '{ "fields": [\n{},\n{},\n] }',
+    "schema/e.json": '{ "name": "https://x",\n  "title": ",}" "a" }',
+  };
+  const outcome = await readSchema(appWith(broken));
+  const problem = (file: string, message: string, fix = "take it out.") => ({
+    ...{ code: "schema.invalid_json", message, where: [{ file: `schema/${file}.json` }], fix },
+  });
+  assert.deepEqual(outcome.ok ? [] : outcome.problems, [
+    problem("a", "Line 1 has a comment. JSON has none."),
+    problem("b", "Line 3 has a comment. JSON has none."),
+    problem("c", "Line 2 has a comma too many."),
+    problem("d", "Line 3 has a comma too many."),
+    problem("e", "Line 2 is not JSON.", "repair that line."),
+  ]);
+});
+
+test("S-020.2 a number that people type is sent to another type", async () => {
+  const text = good.replace('"type":"string","max":100', '"type":"number","required":true,"default":1,"min":1');
+  assert.notEqual(text, good);
+  const outcome = await readSchema(appWith({ "schema/a.json": text }));
+  const fix = 'take it out. For a number that people type, use the type "integer" or "decimal".';
+  const none = (key: string) =>
+    `A field of the type "number" has no "${key}": the framework gives each record the next number.`;
+  assert.deepEqual(outcome.ok ? [] : outcome.problems.map(({ message, fix }) => [message, fix]), [
+    [none("required"), fix],
+    [none("default"), fix],
+    [
+      '"min" is no key here. These may stand here: "id", "name", "type", "personal", "unique".',
+      "take it out, or correct it.",
+    ],
+  ]);
+});

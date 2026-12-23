@@ -1,7 +1,9 @@
 // Turns the folder of an app into everything that a running app needs (RFC 20). It asks no database.
 import { resolve } from "node:path";
+import type { Access, AccessProblem } from "@unpublished/access";
 import type { LoadedApp } from "@unpublished/contracts";
 import { type Environment, loadApp, readApp } from "@unpublished/kernel";
+import { accessOf } from "./access.ts";
 import { type Catalog, catalogOf } from "./catalog.ts";
 import { readOwnCode } from "./own-code.ts";
 import type { AppProblem, Prepared } from "./prepared.ts";
@@ -10,8 +12,10 @@ import { type AppModel, modelOf } from "./read-model.ts";
 export type { AppProblem, Prepared, Step } from "./prepared.ts";
 export { type AppModel, readModel } from "./read-model.ts";
 
-export interface PreparedApp extends AppModel, Catalog {
+export interface PreparedApp extends Omit<AppModel, "warnings">, Catalog, Access {
   readonly app: LoadedApp;
+  /** Those of the model, then those of the access rules. */
+  readonly warnings: readonly (AppModel["warnings"][number] | AccessProblem)[];
 }
 
 /**
@@ -23,17 +27,27 @@ export async function prepareApp(appFolder: string, environment?: Environment): 
   const folder = resolve(appFolder); // Once: the current folder may change between the steps.
   const read = await readApp(folder);
   if (!read.ok) {
-    return { ok: false, problems: read.problems, notRun: ["schema", "plugins", "code", "actions"] };
+    return { ok: false, problems: read.problems, notRun: ["schema", "plugins", "code", "actions", "access"] };
   }
   const model = await modelOf(folder, read.app);
   const loaded = await loadApp(folder, environment, { read: read.app });
   const own = await readOwnCode(folder);
   if (!model.ok || !loaded.ok || !own.ok) {
     const problems = [model, loaded, own].flatMap((step): readonly AppProblem[] => (step.ok ? [] : step.problems));
-    return { ok: false, problems, notRun: ["actions"] };
+    return { ok: false, problems, notRun: ["actions", "access"] };
   }
   const catalog = catalogOf(model.value.model, own.code, read.app, loaded.app);
-  return catalog.ok
-    ? { ok: true, value: { ...model.value, ...catalog.value, app: loaded.app } }
-    : { ok: false, problems: catalog.problems, notRun: [] };
+  if (!catalog.ok) {
+    return { ok: false, problems: catalog.problems, notRun: ["access"] };
+  }
+  const access = accessOf({
+    ...{ model: model.value.model, catalog: catalog.value.actions.catalog, own: own.code.access },
+    made: own.code.made,
+    ...{ plugins: read.app.plugins, mayUse: read.app.config.mayUse, holdsSecret: loaded.app.holdsSecret },
+  });
+  if (!access.ok) {
+    return { ok: false, problems: access.problems, notRun: [] };
+  }
+  const warnings = [...model.value.warnings, ...access.warnings];
+  return { ok: true, value: { ...model.value, ...catalog.value, ...access.access, app: loaded.app, warnings } };
 }

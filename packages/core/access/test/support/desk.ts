@@ -43,7 +43,7 @@ export const modelWith = (fields: readonly Field[] = ticketFields): Model => ({
   core: [{ owner: "core", id: "col_member", name: "core.member", scope: "workspace", pointedAtBy: [] }],
 });
 
-const action = (name: string, source: CatalogAction["source"], target?: string): CatalogAction => ({
+export const action = (name: string, source: CatalogAction["source"], target?: string): CatalogAction => ({
   ...{ name, owner: "app", source, version: 1, summary: "Does it", output: {}, risk: "low" },
   ...{ takesVersion: false, systemWorkspaceOnly: false, writes: [], creates: [], changes: [], deletes: [] },
   ...{ restores: [], calls: [], emits: [], permissions: [name] },
@@ -71,7 +71,7 @@ type Options = Parameters<typeof makeAccess>[0];
 /** Each value is an export of a file, by the name of the file and that of the export: "a.ts agent". */
 export const check = (values: Readonly<Record<string, unknown>>, more: Partial<Options> = {}) =>
   makeAccess({
-    ...{ model: modelWith(), catalog, plugins: [], shown: () => ({ and: [] }) },
+    ...{ model: modelWith(), catalog, plugins: [], shown: () => ({ and: [] }), holdsSecret: () => false },
     own: Object.entries(values).map(([at, value]) => {
       const [file = "", name = ""] = at.split(" ");
       return { file: `access/${file}`, name, value };

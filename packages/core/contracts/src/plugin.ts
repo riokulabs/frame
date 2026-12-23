@@ -1,7 +1,9 @@
 // A plugin as its author writes it: the code and the manifest (RFC 8, 9, 11 and 20).
 
+import type { HookDefinition, HookEffects } from "./actions/actions.ts";
 import type { Capabilities, CapabilityName, PluginContext, Service } from "./capabilities.ts";
 import type { ActionDefinition } from "./define-action.ts";
+import type { JsonMistake } from "./json-text.ts";
 
 declare global {
   /** Node.js and browsers say what it has. The types of this package know only the language itself. */
@@ -15,6 +17,7 @@ export interface PluginCode {
   /** The range of versions of each capability. */
   requires?: Record<string, string>;
   actions?: readonly ActionDefinition[];
+  hooks?: readonly HookDefinition[];
   services?: { [N in CapabilityName]?: Service<Capabilities[N]> };
   /** The plugin is ready when this has finished. The signal is aborted when nobody waits any more. */
   start?(ctx: PluginContext, signal: AbortSignal): unknown;
@@ -31,9 +34,16 @@ export interface PluginManifest {
   requires?: Record<string, unknown>;
   /** The name of each action in the code. */
   actions?: readonly string[];
+  /** Each hook in the code, with what it says there. */
+  hooks?: readonly ManifestHook[];
+  /** The role of the plugin, with its grants. It is checked with the access rules of the app (RFC 22 rules 17 to 19). */
+  runsAs?: unknown;
   /** What the plugin takes. It is checked before the values are (RFC 10). */
   settings?: unknown;
 }
+
+/** So a review of the lock file sees where a plugin joins in, and what it does there (RFC 23 rule 19). */
+export type ManifestHook = Pick<HookDefinition, "id" | "on" | "at"> & HookEffects;
 
 /** Helps an author to write the code of a plugin. It checks nothing. */
 export function definePlugin(code: PluginCode): PluginCode {
@@ -42,4 +52,4 @@ export function definePlugin(code: PluginCode): PluginCode {
 
 export type ManifestRead =
   | { ok: true; content: unknown; folder: string }
-  | { ok: false; reason: "package_not_found" | "no_manifest" | "not_json" | "name_twice" };
+  | { ok: false; reason: "package_not_found" | "no_manifest" | "not_json" | "name_twice"; mistake?: JsonMistake };

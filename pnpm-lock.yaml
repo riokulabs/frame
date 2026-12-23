@@ -248,12 +248,22 @@ importers:
 
   packages/core/actions:
     dependencies:
+      '@unpublished/access':
+        specifier: workspace:*
+        version: link:../access
       '@unpublished/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@unpublished/data':
+        specifier: workspace:*
+        version: link:../data
       '@unpublished/schema':
         specifier: workspace:*
         version: link:../schema
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
 
   packages/core/conditions:
     dependencies:
@@ -265,10 +275,27 @@ importers:
 
   packages/core/control-plane: {}
 
-  packages/core/data: {}
+  packages/core/data:
+    dependencies:
+      '@unpublished/access':
+        specifier: workspace:*
+        version: link:../access
+      '@unpublished/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@unpublished/schema':
+        specifier: workspace:*
+        version: link:../schema
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
 
   packages/core/database:
     dependencies:
+      '@unpublished/conditions':
+        specifier: workspace:*
+        version: link:../conditions
       '@unpublished/contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -305,6 +332,9 @@ importers:
 
   packages/core/runtime:
     dependencies:
+      '@unpublished/access':
+        specifier: workspace:*
+        version: link:../access
       '@unpublished/actions':
         specifier: workspace:*
         version: link:../actions

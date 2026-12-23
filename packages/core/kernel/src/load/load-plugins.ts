@@ -10,7 +10,7 @@ import { inWords } from "../in-words.ts";
 import { showError } from "../show-error.ts";
 import { shownPath } from "../shown.ts";
 import { comparePlugin, isPlainObject } from "./compare-plugin.ts";
-import { type HoldsSecret, holdsKnownSecret } from "./holds-secret.ts";
+import { type HoldsSecret, knownSecrets, secretsUnknown } from "./holds-secret.ts";
 
 interface Plugin {
   name: string;
@@ -43,8 +43,8 @@ interface Source {
   /** Who says what an error of the file says, if it is a plugin. */
   plugin?: string;
   fixes: Fixes;
-  /** An error with such a text is not shown. */
-  holdsSecret: HoldsSecret;
+  /** An error with such a text is not shown. Without it, no text is. */
+  holdsSecret: HoldsSecret | undefined;
   problemOf(reason: Reason): LoadProblem;
 }
 
@@ -92,7 +92,7 @@ const pluginSource = ({ name, folder, manifest }: Plugin, holdsSecret: HoldsSecr
 });
 const appSource = (folder: string, file: string): Source => ({
   ...{ folder, file, subject: "The file", whose: "the app's", fixes: ofApp },
-  holdsSecret: holdsKnownSecret, // The app was loaded before its own files.
+  holdsSecret: knownSecrets(), // The app was loaded before its own files.
   problemOf: ({ message, fix, places = [] }) => ({
     ...{ code: "app.load_failed", plugins: [], message, fix },
     where: [shownPath(file), ...places],
@@ -107,12 +107,15 @@ const noFunction = (name: string): Reason => ({
   message: `"${name}" in the code is no function.`,
   fix: "the plugin's author has to write it as a function, or leave it out.",
 });
-const noList: Reason = {
-  message: '"actions" in the code is no list.',
+const noList = (name: string): Reason => ({
+  message: `"${name}" in the code is no list.`,
   fix: "the plugin's author has to write it as a list of definitions, or leave it out.",
-};
+});
 
 function ownError({ plugin, folder, file, fixes, holdsSecret }: Source, error: unknown): Reason {
+  if (holdsSecret === undefined) {
+    return secretsUnknown(fixes.ownError);
+  }
   const { text, places } = showError(plugin, error, holdsSecret);
   if (isNativeError(error) && error instanceof SyntaxError && places.length === 0) {
     return {
@@ -173,7 +176,9 @@ function pluginIn({ default: given }: Module): Outcome<PluginCode> {
   if (wrong !== undefined) {
     return { reason: noFunction(wrong) };
   }
-  return given.actions !== undefined && !Array.isArray(given.actions) ? { reason: noList } : { value: given };
+  const lists = ["actions", "hooks"] as const;
+  const other = lists.find((name) => given[name] !== undefined && !Array.isArray(given[name]));
+  return other === undefined ? { value: given } : { reason: noList(other) };
 }
 
 type Module = Readonly<Record<string, unknown>>;
@@ -260,6 +265,17 @@ export async function loadPlugins(
   return problems.length === 0 ? { ok: true, code } : { ok: false, problems };
 }
 
+const exported = (file: string) =>
+  file.startsWith("hooks/") ? "a hook" : file.startsWith("access/") ? "a role, restriction or attribute" : "an action";
+const empty = (file: string): Reason => ({
+  message: "The file exports nothing.",
+  fix: `export ${exported(file)}, or move the file out of ${file.split("/")[0]}.`,
+});
+function exportsOf(file: string, module: Module): Outcome<{ file: string; name: string; value: unknown }[]> {
+  const all = Object.entries(module).map(([name, value]) => ({ file, name, value }));
+  return all.length === 0 ? { reason: empty(file) } : { value: all };
+}
+
 /**
  * Loads files of the app itself, in the given order, and gives each of their exports. One run gives every problem.
  * `files` are paths from the folder of the app.
@@ -269,15 +285,14 @@ export async function loadFiles(
   files: readonly string[],
   milliseconds = 10_000,
 ): Promise<
-  { ok: true; exports: readonly { file: string; value: unknown }[] } | { ok: false; problems: LoadProblem[] }
+  | { ok: true; exports: readonly { file: string; name: string; value: unknown }[] }
+  | { ok: false; problems: LoadProblem[] }
 > {
   const folder = absolutePath(appFolder);
-  const exports: { file: string; value: unknown }[] = [];
+  const exports: { file: string; name: string; value: unknown }[] = [];
   const problems: LoadProblem[] = [];
   for (const file of files) {
-    const loaded = await load(appSource(folder, file), milliseconds, (module) => ({
-      value: Object.keys(module).map((name) => ({ file, value: module[name] })),
-    }));
+    const loaded = await load(appSource(folder, file), milliseconds, (module) => exportsOf(file, module));
     if ("problem" in loaded) {
       problems.push(loaded.problem);
     } else {

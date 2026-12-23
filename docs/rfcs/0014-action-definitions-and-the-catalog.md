@@ -51,7 +51,7 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 
 1. An author is `app` or the key of a plugin. Each comes with a list of definitions. Where the list comes from is not decided here.
 2. `defineAction` and the helpers only return data. They check nothing and never throw.
-3. A definition is a plain object (RFC 8 rule 50). It needs `name`, `summary`, `input`, `output`, `risk` and `run`, and may have `writes`, `calls`, `emits` and `runsAs`. An entry that is
+3. A definition is a plain object (RFC 8 rule 50). It needs `name`, `summary`, `input`, `output`, `risk` and `run`, and may have `writes`, `calls`, `emits`, `runsAs` and `rounds` (RFC 34). An entry that is
    `undefined` counts as absent. An entry with a getter is refused, and the getter does not run. That holds for every object and list inside, except `run` and `risk`.
 4. A name is split at its last dot: collection, then verb. The verb follows S-020 for names of fields. A collection without a dot belongs to the app, one with a dot to the plugin before the dot.
 5. `summary` is a text with at least one character that is not a space.
@@ -93,7 +93,9 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 24. An action of a `global` collection does not write, call or emit anything of a `workspace` collection, and the reverse. A global action neither takes nor returns the ID of a workspace record: `action.invalid_definition`. The reverse is allowed.
 25. An event is a collection of the same author, a dot and a word like a verb, but not `created`, `updated`, `deleted` or `restored`. The event of a transition is allowed.
 26. An action of a plugin writes only collections of its own, and those that the app names for this plugin (rule 55). For anything else, each entry gives `action.write_not_allowed`, unless rule 22, 23 or 24
-    refuses it. That covers a field and the whole collection alike, of the app and of another plugin. The app's own actions, calls, and what follows from a delete (rule 32) need no such yes.
+    refuses it. That covers a field and the whole collection alike, of the app and of another plugin. The app's own actions, and what follows from a delete (rule 32), need no such yes.
+
+    A call needs it too. For each entry of `calls` that is an action of somebody else, the same yes is needed for each collection that this action creates, changes, deletes or restores by its own `writes` (rule 31), and that is not the plugin's own. Without it, the entry gives `action.write_not_allowed`, which names the called action and the collection. So an update of a plugin that begins to call `ticket.delete` is refused until the app says yes. What the called action calls in turn counts too if it is an action of the app, and so on through the actions of the app: these need no yes, so without this rule nobody would have given one. At an action of another plugin it ends: what that one writes itself still counts, as if it were called directly, and for what it calls, its author has the yes. The same holds for `writes` and `calls` of a hook of a plugin (RFC 23 rule 52).
 27. An action may call itself, directly or in a circle. RFC 3 limits the depth.
 28. Problems are sorted by author with `<`, then the place of the definition in its list, then the entry in the order of rule 3, unknown ones last with `<`, then the place inside. A problem of several stands at the first.
 29. With any problem there is no catalog.
@@ -154,7 +156,7 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 ### Risk
 
 48. `riskOf` checks the input first. With a fault it gives that, and no level.
-49. A function gets `{ input }`, a deep frozen copy of `values`. It is called once for each question.
+49. A function gets `{ input }`, a deep frozen copy of `values`. Reading a name from `input` that the action does not have there throws, and so does any name but `input` from the object around it: `(input) => input.name` forgets the braces. The action is then forbidden, and not `low` by mistake. The input of `run` is made in the same way (RFC 23 rule 54). It is called once for each question.
 50. `forbidden` is the answer if it throws, or gives anything but the three levels. A promise is such a thing. If it fails later, nothing happens. `failed` is then true, and no text of the error is passed on. `failed` is for the log, which names the
     action. It never reaches the caller.
 51. In a `global` collection, `low` becomes `risky`, whether written or worked out.
@@ -288,6 +290,7 @@ export interface CatalogAction {
   readonly restores: readonly string[]; // rule 67
   readonly calls: readonly string[];
   readonly emits: readonly string[];
+  readonly rounds: Readonly<Record<string, Rounding>>; // RFC 34
   readonly permissions: readonly string[];
   readonly risk: Level | "by input";
 }
@@ -448,4 +451,8 @@ A list of names in a text ends after 20 with "and N more".
 - 2026-12-23, by RFC 20: where the lists of definitions come from. An author may have `places`, which stand in a problem in place of the owner.
 - 2026-12-23, rules 72 and 74: no field for several links or files is required (S-054.1, S-058.1). Only a transition can ask for one.
 - 2026-12-23, by RFC 23: the setting of an ID may have `asRole: true`, only in an action with `runsAs` (rule 13 there). It is no unknown key.
+- 2026-12-23, rule 26: a call to an action of somebody else that writes needs the yes of `mayWrite`. An update could begin to delete tickets, and neither a question nor the lock file showed it.
 - 2026-12-23, by RFC 24: rule 45 lets `{ "unavailable": true }` pass for a single relation of a `create`, an `update` or a transition. It counts as not given.
+- 2026-12-23, by RFC 34: `rounds` in a definition and in the catalog.
+- 2026-12-23, rule 26: a call counts through the actions of the app. A plugin could delete tickets by an action of the app that only calls `ticket.delete`.
+- 2026-12-23, rule 49: a misspelled name in a function for the risk throws. It always gave `low`.

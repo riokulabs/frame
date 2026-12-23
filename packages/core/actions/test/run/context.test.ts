@@ -1,0 +1,250 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { setImmediate as nextTurn } from "node:timers/promises";
+import { type ActionContext, defineAction, string } from "@unpublished/contracts";
+import { DataError } from "@unpublished/data";
+import { type AppOptions, appOf } from "../support/runner.ts";
+
+type Code = (ctx: ActionContext, input: { title?: string }) => Promise<unknown>;
+const actionOf = (run: Code, more: object = {}) =>
+  defineAction("note.odd", {
+    ...{ summary: "Test", input: { title: string() }, output: {}, risk: "low", writes: ["note"], ...more },
+    run: run as never,
+  });
+
+/** Runs this code as `note.odd`. It has to fail, and nothing may be saved. */
+async function refused(run: Code, { more, ...options }: Omit<AppOptions, "more"> & { more?: object } = {}) {
+  const app = appOf({ definitions: [actionOf(run, more)], ...options });
+  const answer = await app.run("note.odd", {});
+  assert.ok(!answer.ok);
+  assert.deepEqual(app.data.saved, []);
+  return { answer, app };
+}
+const texts = ({ reports }: ReturnType<typeof appOf>) =>
+  reports.map(({ error }) => (error instanceof Error ? error.message : assert.fail()));
+const deniedFor = (title: string) => (_: unknown, values: object) =>
+  "title" in values && values.title === title
+    ? new DataError("access.field_denied", `Not ${title}.`, ["billing"])
+    : undefined;
+const forgotten = "note.odd ended while a call of ctx still ran: ctx.data.note.create. Write await before each call.";
+const closed = "note.odd has ended, so its ctx is closed. Write await before each call.";
+
+test("the first error of ctx is the answer, also when the code caught it (rule 29)", async () => {
+  const hiding: Code = async (ctx) => {
+    await ctx.data.note?.create({ title: "good" });
+    await ctx.data.note?.create({ title: "bad" }).catch(() => {});
+    await ctx.data.note?.create({ title: "worse" }).catch(() => {});
+    return {};
+  };
+  const refuse = (bearers: unknown, values: object) =>
+    deniedFor("bad")(bearers, values) ??
+    ("title" in values && values.title === "worse" ? new Error("second") : undefined);
+  const expected = { ok: false, code: "access.field_denied", message: "Not bad.", fields: ["billing"] };
+  assert.deepEqual((await refused(hiding, { refuse })).answer, expected);
+  // Nor does another error of the code hide it.
+  const throwing: Code = async (ctx, input) => {
+    await hiding(ctx, input);
+    throw new Error("other");
+  };
+  const { answer, app } = await refused(throwing, { refuse });
+  assert.deepEqual(answer, expected);
+  assert.deepEqual(app.reports, []);
+});
+
+test("an error of the database that the code caught still reaches `data` as it is", async () => {
+  const error = Object.assign(new Error("collision"), { code: "database.conflict" });
+  const code: Code = async (ctx) => {
+    await ctx.data.note?.create({ title: "a" }).catch(() => {});
+    return {};
+  };
+  const { answer, app } = await refused(code, { refuse: () => error });
+  assert.equal(answer.code, "system.busy");
+  assert.equal(app.reports[0]?.error, error);
+});
+
+test("a call without await fails the action, and never the whole app (rule 31)", async () => {
+  // An error that nobody waits for would end the process, and node:test fails for one too.
+  const calls: Code[] = [
+    async (ctx) => {
+      ctx.data.note?.create({ title: "good" });
+      return {};
+    },
+    async (ctx) => {
+      ctx.data.note?.create({ title: "bad" });
+      return {};
+    },
+  ];
+  for (const code of calls) {
+    const { answer, app } = await refused(code, { refuse: deniedFor("bad") });
+    assert.equal(answer.code, "action.failed");
+    assert.match(answer.number ?? "", /^[1-9][0-9]{11}$/);
+    await nextTurn();
+    assert.deepEqual(texts(app), [forgotten]);
+  }
+});
+
+test("a ctx that was kept is closed once the code has ended (rule 31)", async () => {
+  const kept: ActionContext[] = [];
+  const keep =
+    (code: Code): Code =>
+    (ctx, input) => {
+      kept.push(ctx);
+      return code(ctx, input);
+    };
+  const failing = appOf({ definitions: [actionOf(keep(async () => Promise.reject(new Error("no"))))] });
+  await failing.run("note.odd", {});
+  const collections: unknown[] = [];
+  const app = appOf({
+    definitions: [
+      actionOf(
+        keep(async (ctx) => {
+          collections.push(ctx.data.note);
+          return {};
+        }),
+      ),
+    ],
+  });
+  assert.equal((await app.run("note.odd", {})).ok, true);
+  assert.equal(kept.length, 2);
+  for (const ctx of kept) {
+    const uses = [
+      () => ctx.now,
+      () => ctx.settings,
+      () => ctx.data.note,
+      () => ctx.newId(),
+      () => ctx.use("mail" as never),
+      () => ctx.emit("note.added", ""),
+    ];
+    for (const use of uses) {
+      assert.throws(use, new Error(closed), String(use));
+    }
+    await assert.rejects(ctx.run("note.create", {}), new Error(closed));
+  }
+  const [note] = collections as [NonNullable<ActionContext["data"][string]>];
+  await assert.rejects(note.create({ title: "late" }), new Error(closed));
+  // Nobody waits for this one. The report has it all the same, so the change is not lost without a word.
+  const before = app.reports.length;
+  note.create({ title: "late" });
+  await nextTurn();
+  assert.deepEqual(texts(app).slice(before), [closed]);
+  assert.equal(app.data.saved.length, 1);
+  assert.deepEqual(app.data.saved[0]?.records, []);
+});
+
+test("what the definition does not name is refused, and the report says what is missing (rule 30)", async () => {
+  const onlyTitle = { writes: ["note.title"] };
+  const cases: [missing: string, code: Code, more?: object][] = [
+    ["task under writes", async (ctx) => ctx.data.task?.create({ title: "a" })],
+    ["note under writes", async (ctx) => ctx.data.note?.create({ title: "a" }), onlyTitle],
+    ["note.billing under writes", async (ctx) => ctx.data.note?.update("", { title: "a", billing: "b" }), onlyTitle],
+    ["note.billing under writes", async (ctx) => ctx.data.note?.add("", { billing: 1 }), onlyTitle],
+    ["note.create under calls", (ctx) => ctx.run("note.create", {})],
+    ["note.added under emits", async (ctx) => ctx.emit("note.added", "")],
+  ];
+  for (const [missing, code, more = {}] of cases) {
+    for (const hides of [false, true]) {
+      const hiding: Code = async (ctx, input) => {
+        await code(ctx, input).catch(() => {});
+        return {};
+      };
+      const { answer, app } = await refused(hides ? hiding : code, { more });
+      assert.deepEqual(answer, {
+        ...{ ok: false, code: "action.undeclared", action: "note.odd", number: answer.number },
+        message:
+          "The action did something that its definition does not name. Nothing was saved. Tell the operator the number.",
+      });
+      assert.deepEqual(texts(app), [`note.odd does something that its definition does not name: ${missing}.`]);
+      assert.equal(app.reports[0]?.number, answer.number);
+    }
+  }
+});
+
+test("what is checked is what `data` gets, also when the values change", async () => {
+  let asked = 0;
+  // The first time somebody asks for its fields, it names only `title`.
+  const values = new Proxy({ title: "a", billing: "b" } as Record<string, string>, {
+    ownKeys: () => {
+      asked += 1;
+      return asked === 1 ? ["title"] : ["title", "billing"];
+    },
+  });
+  const given: object[] = [];
+  const { data } = appOf();
+  const attempt: typeof data.attempt = (workspaceId, work, signal) =>
+    data.attempt(
+      workspaceId,
+      (own) =>
+        work({
+          ...own,
+          begin: (head) => {
+            const save = own.begin(head);
+            const update = async (_: string, one: object) => {
+              given.push(one);
+              return { version: 2 };
+            };
+            const note = { get: () => assert.fail(), create: () => assert.fail(), add: () => assert.fail(), update };
+            return { ...save, part: (...of) => ({ ...save.part(...of), data: { note } }) };
+          },
+        }),
+      signal,
+    );
+  const { run } = appOf({
+    definitions: [
+      actionOf(
+        async (ctx) => {
+          await ctx.data.note?.update("n1", values);
+          return {};
+        },
+        { writes: ["note.title"] },
+      ),
+    ],
+    more: { data: { ...data, attempt } },
+  });
+  assert.equal((await run("note.odd", {})).ok, true);
+  assert.deepEqual(given, [{ title: "a" }]);
+});
+
+test("with runsAs the caller hears the code and the action, and the report has the rest (rule 29)", async () => {
+  const code: Code = async (ctx) => {
+    await ctx.data.note?.create({ title: "bad" }).catch((error) => {
+      Object.assign(error, { message: "changed", code: "changed" }); // The report has what `data` said.
+    });
+    return {};
+  };
+  const { answer, app } = await refused(code, { refuse: deniedFor("bad"), more: { runsAs: "robot" } });
+  assert.deepEqual(answer, {
+    ...{ ok: false, code: "access.field_denied", message: "A part of the action was refused.", action: "note.odd" },
+  });
+  assert.deepEqual(
+    app.reports.map(({ action, error }) => [action, error]),
+    [["note.odd", new DataError("access.field_denied", "Not bad.", ["billing"])]],
+  );
+});
+
+test("a connection lost while saving: nobody knows, and there is no second try (rule 26)", async () => {
+  const error = Object.assign(new Error("lost"), { code: "database.outcome_unknown" });
+  let runs = 0;
+  const base = appOf();
+  const app = appOf({
+    definitions: [
+      actionOf(async () => {
+        runs += 1;
+        return {};
+      }),
+    ],
+    more: {
+      data: {
+        ...base.data,
+        attempt: async (...of) => {
+          await base.data.attempt(...of);
+          throw error;
+        },
+      },
+    },
+  });
+  const answer = await app.run("note.odd", {});
+  assert.ok(!answer.ok);
+  assert.equal(answer.code, "system.outcome_unknown");
+  assert.equal(runs, 1);
+  assert.deepEqual(app.reports, [{ action: "note.odd", error }]);
+});

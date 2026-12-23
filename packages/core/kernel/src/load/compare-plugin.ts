@@ -1,4 +1,5 @@
-// The code of a plugin against its manifest, once the code is loaded (RFC 9 rules 35 to 39, RFC 20 rule 21).
+// The code of a plugin against its manifest, once the code is loaded (RFC 9 rules 35 to 39, RFC 20 rule 21, RFC 23
+// rule 19).
 import { type LoadProblem, type PluginManifest, safeText, safeValue } from "@unpublished/contracts";
 import { quoted } from "../shown.ts";
 
@@ -6,7 +7,7 @@ export interface PluginToCompare {
   /** The name of its package. */
   name: string;
   code: object;
-  /** Its `actions`, if any, are a list of names. */
+  /** Its `actions` and `hooks`, if any, have the form that `checkKeys` asks for. */
   manifest: object;
 }
 
@@ -15,8 +16,19 @@ type Report = (place: string, message: string, repair: string) => LoadProblem;
 
 const manifestFile = "plugin.manifest.json";
 
-const codeFields = ["actions", "key", "provides", "requires", "services", "start", "stop"];
-const manifestFields = ["actions", "format", "key", "module", "provides", "requires", "schema", "settings"];
+const codeFields = ["actions", "hooks", "key", "provides", "requires", "services", "start", "stop"];
+const manifestFields = [
+  "actions",
+  "format",
+  "hooks",
+  "key",
+  "module",
+  "provides",
+  "requires",
+  "runsAs",
+  "schema",
+  "settings",
+];
 
 /** Stands for an entry whose getter throws. */
 const unreadable = Symbol("unreadable");
@@ -164,32 +176,68 @@ function checkFields(code: object, manifest: object, plugin: string, report: Rep
 const storedValue = (holder: object, name: string | number): unknown =>
   attempt<unknown>(() => Object.getOwnPropertyDescriptor(holder, name)?.value, undefined);
 
-/** The names that can be read. The catalog of actions refuses a definition without one (RFC 20 rule 22). */
-function actionNames(code: object): Set<string> {
-  const list = entriesOf(code).get("actions");
+/** What stands in a list, or nothing for what is no list. */
+function storedList(list: unknown): unknown[] {
   if (!attempt(() => Array.isArray(list), false)) {
-    return new Set();
+    return [];
   }
-  const actions = list as readonly unknown[];
-  const names = Array.from({ length: attempt(() => actions.length, 0) }, (_, index) => {
-    const definition = storedValue(actions, index);
-    return isPlainObject(definition) ? storedValue(definition, "name") : undefined;
-  });
-  return new Set(names.filter((name) => typeof name === "string"));
+  const stored = list as readonly unknown[];
+  return Array.from({ length: attempt(() => stored.length, 0) }, (_, index) => storedValue(stored, index));
+}
+
+/** By the names that can be read. The start refuses a definition without one (RFC 20 rule 22). */
+function definitionsIn(code: object, field: "actions" | "hooks", name: "name" | "id"): Map<string, object> {
+  const definitions = storedList(entriesOf(code).get(field)).filter(isPlainObject);
+  return new Map(
+    definitions.flatMap((definition): [string, object][] => {
+      const own = storedValue(definition, name);
+      return typeof own === "string" ? [[own, definition]] : [];
+    }),
+  );
+}
+
+/** An action or a hook that only the code has, or only the manifest. */
+function onOneSide({ field, name }: Required<Entry>, isInCode: boolean, plugin: string, report: Report): LoadProblem {
+  const what = field === "hooks" ? "hook" : "action";
+  const repair = isInCode
+    ? `add ${quoted(name)} to "${field}" in ${manifestFile}, or take it out of its code`
+    : `take ${quoted(name)} out of "${field}" in ${manifestFile}, or add the ${what} to its code`;
+  const message = isInCode
+    ? `The code of ${plugin} has the ${what} ${safeText(name)}, and its manifest does not name it.`
+    : `The manifest of ${plugin} names the ${what} ${safeText(name)}, and its code does not have it.`;
+  return report(placeOf(field, name), message, repair);
 }
 
 function checkActions(code: object, manifest: object, plugin: string, report: Report): LoadProblem[] {
-  const inCode = actionNames(code);
+  const inCode = definitionsIn(code, "actions", "name");
   const inManifest = new Set((manifest as Partial<PluginManifest>).actions);
-  const inOne = [...inCode, ...inManifest].filter((name) => !(inCode.has(name) && inManifest.has(name)));
-  return inOrder(inOne).map((name) => {
-    const repair = inCode.has(name)
-      ? `add ${quoted(name)} to "actions" in ${manifestFile}, or take it out of its code`
-      : `take ${quoted(name)} out of "actions" in ${manifestFile}, or add the action to its code`;
-    const message = inCode.has(name)
-      ? `The code of ${plugin} has the action ${safeText(name)}, and its manifest does not name it.`
-      : `The manifest of ${plugin} names the action ${safeText(name)}, and its code does not have it.`;
-    return report(placeOf("actions", name), message, repair);
+  const inOne = [...inCode.keys(), ...inManifest].filter((name) => !(inCode.has(name) && inManifest.has(name)));
+  return inOrder(inOne).map((name) => onOneSide({ field: "actions", name }, inCode.has(name), plugin, report));
+}
+
+/** The texts of a list as one, each once, or nothing for an empty list. */
+function textsIn(list: unknown): string | undefined {
+  const texts = inOrder(storedList(list).filter((text) => typeof text === "string"));
+  return texts.length === 0 ? undefined : texts.join(", ");
+}
+
+/** The same hooks in any order, each on the same thing, at the same place and with the same effects. */
+function checkHooks(code: object, manifest: object, plugin: string, report: Report): LoadProblem[] {
+  const inCode = definitionsIn(code, "hooks", "id");
+  const inManifest = definitionsIn(manifest, "hooks", "id");
+  return inOrder([...inCode.keys(), ...inManifest.keys()]).flatMap((name) => {
+    const [ours, theirs] = [inCode.get(name), inManifest.get(name)];
+    if (ours === undefined || theirs === undefined) {
+      return [onOneSide({ field: "hooks", name }, ours !== undefined, plugin, report)];
+    }
+    const compare = (entry: string, read: (value: unknown) => unknown) => {
+      const place = { field: `${placeOf("hooks", name)}.${entry}` };
+      return difference(place, read(storedValue(ours, entry)), read(storedValue(theirs, entry)), plugin, report);
+    };
+    return [
+      ...["on", "at"].flatMap((entry) => compare(entry, (value) => value)),
+      ...["writes", "calls", "emits"].flatMap((entry) => compare(entry, textsIn)),
+    ];
   });
 }
 
@@ -203,7 +251,7 @@ export function comparePlugin({ name, code, manifest }: PluginToCompare): LoadPr
     where: [`${plugin}: ${place}`],
     fix: `if the plugin is yours, ${repair}. Otherwise tell its author.`,
   });
-  return [differences, checkServices, checkFields, checkActions].flatMap((check) =>
+  return [differences, checkServices, checkFields, checkActions, checkHooks].flatMap((check) =>
     check(code, manifest, plugin, report),
   );
 }

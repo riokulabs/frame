@@ -11,7 +11,7 @@ test("RFC 20 rule 4: readModel gives the model, runs no code and reads no secret
     ...example,
     "package.json": { type: "module" },
     "app.config.json": { app: "helpdesk", plugins: ["mail"], settings: { mail: { password: "env:NOBODY" } } },
-    "actions/reply.js": writes,
+    "actions/reply.js": `${writes} export const reply = 1;`,
     "node_modules/mail/package.json": { type: "module" },
     "node_modules/mail/index.js": writes,
     "node_modules/mail/plugin.manifest.json": {
@@ -68,9 +68,10 @@ const pluginFiles = (name: string, key: string, more: object = {}, schema: unkno
   },
   [`node_modules/${name}/schema/note.json`]: schema,
 });
+const text = { id: "fld_text", name: "text", type: "text" };
 const noteOf = (key: string) => ({
   ...{ format: 1, id: "col_note", name: `${key}.note`, plural: "notes", scope: "workspace" },
-  fields: [{ id: "fld_text", name: "text", type: "text" }],
+  fields: [text],
 });
 const withPlugins = (...plugins: string[]) => ({ "app.config.json": { app: "helpdesk", plugins } });
 const placesOf = (problems: readonly { where: readonly unknown[] }[]) => problems.map(({ where }) => where);
@@ -108,6 +109,33 @@ test("RFC 20 rules 6 and 10: each enabled plugin brings its collections and stan
   ]);
 });
 
+test("S-011.2: of two installed copies of a plugin, the schema files come from the one whose code runs", async () => {
+  const copy = (folder: string, version: string, field: string) => ({
+    ...pluginFiles(`${folder}mail`, "mail", {}, { ...noteOf("mail"), fields: [{ ...text, name: field }] }),
+    [`node_modules/${folder}mail/package.json`]: { type: "module", version },
+    [`node_modules/${folder}mail/index.js`]:
+      'import { writeFileSync } from "node:fs"; writeFileSync(new URL("ran", import.meta.url), ""); export default { key: "mail" };',
+  });
+  const app = await appWith({
+    ...example,
+    ...withPlugins("chat", "mail"),
+    ...pluginFiles("chat", "chat"),
+    "node_modules/chat/index.js": 'export default { key: "chat" };',
+    // As package managers do it when `chat` needs another version than the app.
+    ...copy("", "1.0.0", "fromTheApp"),
+    ...copy("chat/node_modules/", "2.0.0", "fromTheOther"),
+  });
+  const prepared = await prepareApp(app, {});
+  assert.ok(prepared.ok, JSON.stringify(prepared));
+  const ran = ["mail", "chat/node_modules/mail"].map((folder) => existsSync(join(app, "node_modules", folder, "ran")));
+  assert.deepEqual(ran, [true, false]);
+  const note = prepared.value.model.collections.find(({ name }) => name === "mail.note");
+  assert.deepEqual(
+    note?.fields.map(({ name }) => name),
+    ["fromTheApp"],
+  );
+});
+
 test("RFC 20 rule 7: mistakes in the files of the app and of its plugins are all given, those of the app first", async () => {
   // The keys and the list of the app have another order than the names of the packages.
   const files = {
@@ -142,4 +170,20 @@ test("RFC 20 rule 8: the collections of a plugin are compared with its manifest"
   assert.deepEqual(read.ok ? [] : read.problems.map(({ code, where }) => [code, where]), [
     ["schema.manifest_mismatch", [{ plugin: "mail", file: "schema/note.json", place: "name" }]],
   ]);
+});
+
+test("RFC 13 rule 90: the yes in `mayHold` belongs to a package, and not to the key of its plugin", async () => {
+  const note = { ...noteOf("mail"), fields: [{ id: "fld_to", name: "to", type: "relation", target: "ticket" }] };
+  const codesWith = async (mayHold: unknown) => {
+    const config = { app: "helpdesk", plugins: ["@acme/mail"], ...(mayHold === undefined ? {} : { mayHold }) };
+    const files = { "app.config.json": config, ...pluginFiles("@acme/mail", "mail", {}, note) };
+    const read = await readModel(await appWith({ ...example, ...files }));
+    return read.ok ? [] : read.problems.map(({ code }) => code);
+  };
+  assert.deepEqual(await codesWith({ "@acme/mail": ["ticket"] }), []);
+  for (const mayHold of [undefined, { mail: ["ticket"] }, { "@kite/mail": ["ticket"] }]) {
+    assert.deepEqual(await codesWith(mayHold), ["schema.needs_yes"]);
+  }
+  // A package that is not enabled has no effect, also with a name that is no collection.
+  assert.deepEqual(await codesWith({ "@acme/mail": ["ticket"], "not-there": ["nothing"] }), []);
 });

@@ -45,9 +45,11 @@ const task = collection("task", [
   field("ticket", "relation", { target: "ticket", onDelete: "cascade" }),
   field("done", "boolean"),
 ]);
-export const survey = pluginWith("csat", {
-  "schema/survey.json": named("csat.survey", [field("about", "relation", { target: "ticket" })]),
-});
+export const survey = pluginWith(
+  "csat",
+  { "schema/survey.json": named("csat.survey", [field("about", "relation", { target: "ticket" })]) },
+  { mayHold: ["ticket"] },
+);
 
 export const files = {
   "schema/ticket.json": ticket,

@@ -10,10 +10,11 @@ Everything on this page works today. A test follows it from top to bottom, so it
 ## What does not work yet
 
 - **Nothing is saved.** Your description is read and checked, but no page here needs a database, and no record can be created. [The build plan](../roadmap.md#build-plan) says when that comes.
-- **Starting an app does not look at your data yet.** Only the check on this page does. An app with a mistake in `schema/` still starts.
+- **An app with a mistake does not start.** `runApp` finds the same mistakes as the check on this page. `lockApp` and `startApp` do not look for them.
 - **No action can run,** neither yours nor those that the framework makes. You can define them, and check what they accept.
-- **Roles have no effect.** The folder `access/` is not read, and nothing tells you so. The same holds for a file in `actions/` that does not end in `.ts` or `.js`, or that exports nothing. Roles come to this page when they work.
-- **A field cannot point to several records,** and a plugin cannot add a field to a collection of yours.
+- **Roles have no effect yet.** The files in the folder `access/` are read and checked, and a mistake in them stops the check on this page. But no action can run, so nobody asks the roles. [Say who may do what](./who-may-do-what.md) shows how to write them, and what they will allow.
+- **A field cannot point to several records.** Until it can, a book with two authors needs a third collection, `authorship`, with a relation to `book` and one to `author`: one record for each author of a book.
+- **A plugin cannot add a field** to a collection of yours.
 - **The framework cannot be installed, and has no license.** [A first app with plugins](./first-app.md) says what that means.
 
 **Where to import from:** the packages have names for the time being, such as `@unpublished/runtime`. The [RFCs](../rfcs/README.md) write `@scope/sdk` in their examples. That package does not exist yet. What it
@@ -31,6 +32,8 @@ node --run build
 mkdir help-desk
 cd help-desk
 ```
+
+Your folder stands inside the clone, so the repository's own `node --run check` fails while it is there. Move the folder away before you run that.
 
 If you have a clone from the first guide, run `git pull` in `frame` and go on from the third line: the clone may be older than this page. All files below go in `help-desk`, and all commands run there. You also find them in
 [`tests/fixtures/guide-data/`](../../tests/fixtures/guide-data).
@@ -145,7 +148,7 @@ node check.ts
 customer: create, delete, restore, update
 ```
 
-You wrote no action, and there are four. Every way to change data is an action, and these four come with each collection. If nothing is printed, no file was found: the folder has to be called `schema/`.
+You wrote no action, and there are four. Every way to change data is an action, and these four come with each collection. If no line begins with `customer`, no file was found: the folder has to be called `schema/`. For a name that is close to it, such as `schemas/`, a warning says so.
 
 ## 3. Describe the tickets
 
@@ -539,11 +542,11 @@ reason: It is missing.
 reson: There is no such field.
 ```
 
-Again one answer names everything that is wrong, and it does not repeat what was sent. `checkInput` looks at the form alone. It does not know whether there is such a ticket, or who asks.
+Again one answer names everything that is wrong, and it repeats no value that was sent, only the name of a field that it does not know. `checkInput` looks at the form alone. It does not know whether there is such a ticket, or who asks.
 
 ## Give things new names
 
-You can change a `name` at any time and keep the `id`. The framework then knows that it is the same field, and its data stays. If you change the `id` too, you say that the old field is gone and a new one has come.
+You can change a `name` at any time and keep the `id`. Change it in every place that uses it too, such as `target` and `title`: the check names those that it finds. The framework then knows that it is the same field, and its data stays. If you change the `id` too, you say that the old field is gone and a new one has come.
 For the same reason, a copied field needs an ID of its own. If you forget it, the check says so.
 
 ## Where to read on
@@ -554,4 +557,5 @@ For the same reason, a copied field needs an ID of its own. If you forget it, th
 | Several files and plugins that become one model   | [S-021](../specs/S-021-one-model-from-all-schema-files.md) |
 | Which actions there are, and what each accepts    | [S-022](../specs/S-022-define-actions.md)                  |
 | How the tables will change when your files change | [S-023](../specs/S-023-plan-a-migration.md)                |
+| Who may do what                                   | [Say who may do what](./who-may-do-what.md)                |
 | Plugins                                           | [A first app with plugins](./first-app.md)                 |

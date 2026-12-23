@@ -1,10 +1,16 @@
 // Reads a condition that is written as a function (RFC 22 rules 10 and 15).
 import type { Checked } from "@unpublished/conditions";
 import { type Ref, type RuleFunction, type RuleRead, readRule, safeText, safeValue } from "@unpublished/contracts";
-import { type Model, readCondition } from "@unpublished/schema";
-import { type Attributes, expand } from "./expand.ts";
+import { type Collection, type CoreCollection, type Field, type Model, readCondition } from "@unpublished/schema";
+import { type Attributes, expand, readableParam } from "./expand.ts";
+import { type Size, sizeOf } from "./limits.ts";
+import type { Report } from "./report.ts";
 
-export type Report = (place: string, message: string, fix: string) => void;
+export interface ReadCondition extends Checked {
+  /** Where it stands in its grant or restriction. */
+  readonly place: string;
+  readonly size: Size;
+}
 
 interface About {
   readonly model: Model;
@@ -20,7 +26,7 @@ const arrow =
   "goes into a function of its own, which this one calls.";
 
 /** Calls it once, and only if its text shows that JavaScript drops nothing in it. */
-export function readFunction(given: unknown, place: string, about: About): Checked | undefined {
+export function readFunction(given: unknown, place: string, about: About): ReadCondition | undefined {
   const { collection, report } = about;
   const why = refusedText(given);
   if (why !== undefined) {
@@ -30,8 +36,11 @@ export function readFunction(given: unknown, place: string, about: About): Check
   try {
     read = readRule(given as RuleFunction);
   } catch (error) {
-    return report(place, `This function throws an error: ${textOf(error)}`, "correct the function.") as undefined;
+    const text = textOf(error);
+    report.saw(text);
+    return report(place, `This function throws an error: ${safeText(text)}`, "correct the function.") as undefined;
   }
+  report.saw(read);
   const isWhole = checkParts(read, place, report);
   if (!isWhole || collection === undefined) {
     return undefined;
@@ -65,7 +74,7 @@ function refusedText(given: unknown): string | undefined {
 
 function textOf(error: unknown): string {
   try {
-    return safeText(String(error instanceof Error ? error.message : error));
+    return String(error instanceof Error ? error.message : error);
   } catch {
     return "one that cannot be shown.";
   }
@@ -96,37 +105,77 @@ function checkParts({ condition, unused, repeated, foreign }: RuleRead, place: s
  */
 export const knownParams = { member: { type: "id", list: false } } as const;
 
+const tooMany = "This condition has more mistakes than these.";
+
 function checkCondition(
-  written: unknown,
+  asked: unknown,
   place: string,
-  { model, collection, attributes, report }: About & { readonly collection: Ref },
-): Checked | undefined {
-  const known = Object.fromEntries([...(attributes?.keys() ?? [])].map((name) => [name, { type: "id", list: true }]));
+  { model, collection, attributes: given, report }: About & { readonly collection: Ref },
+): ReadCondition | undefined {
+  const written = withCurrencies(asked, model, collectionIn(model, collection));
+  const attributes: Attributes = given ?? new Map();
+  const known = Object.fromEntries(
+    [...attributes.keys(), readableParam].map((name) => [name, { type: "id", list: true }]),
+  );
   const outcome = readCondition(model, collection, withParams(written), {
     ...{ kind: "access", params: { ...known, ...knownParams } },
   });
   const at = (field: string) => (field === "" ? place : `${place}.${field}`);
-  const refuse = (field: string, name: string) => report(at(field), ...misplaced(name, attributes));
+  const refuse = (field: string, name: string) => report(at(field), ...misplaced(name, given));
+  const refuseReadable = (field: string) => report(at(field), ...notBehindRelation);
   if (!outcome.ok) {
     const special = new Map(specialIn(written, ""));
     for (const { field = "", message } of outcome.faults) {
       const what = special.get(field);
-      if (what === undefined) {
+      const owner = field.replace(/\.?value$/u, "");
+      if (what === undefined && owner !== field && special.get(owner) === readable) {
+        refuseReadable(owner);
+      } else if (what === undefined) {
         report(at(field), message, "correct this part of the condition.");
       } else if (what === readable) {
-        report(at(field), "`isReadable` cannot be used yet.", "correct this part of the condition.");
+        report(at(field), "`isReadable` takes no value.", "write `isReadable()`.");
       } else {
         refuse(field, what.attribute);
       }
     }
     if (outcome.more) {
-      report(place, "This condition has more mistakes than these.", "correct them first.");
+      report(place, tooMany, "correct them first.");
     }
     return undefined;
   }
-  const condition = expand(outcome.checked.condition, collection, "", { attributes: attributes ?? new Map(), refuse });
-  return { kind: "access", condition };
+  const { condition } = outcome.checked;
+  return {
+    ...{ kind: "access", place, size: sizeOf(condition, attributes) },
+    condition: expand(condition, collection, { attributes, refuse, refuseReadable }),
+  };
 }
+
+/** The same for a condition that is plain data. It cannot name an attribute, because a plugin is no member (rule 18). */
+export function readWritten(
+  given: unknown,
+  place: string,
+  { model, collection, report }: About,
+): ReadCondition | undefined {
+  if (collection === undefined) {
+    return undefined;
+  }
+  const outcome = readCondition(model, collection, given, { kind: "access", params: knownParams });
+  if (outcome.ok) {
+    return { ...outcome.checked, place, size: sizeOf(outcome.checked.condition, new Map()) };
+  }
+  for (const { field, message } of outcome.faults) {
+    report(field === undefined ? place : `${place}.${field}`, message, "correct this part of the condition.");
+  }
+  if (outcome.more) {
+    report(place, tooMany, "correct them first.");
+  }
+  return undefined;
+}
+
+const notBehindRelation = [
+  "`isReadable()` stands only behind a relation.",
+  "ask it of a relation, such as `record.ticket.isReadable()`.",
+] as const;
 
 function misplaced(name: string, attributes: Attributes | undefined): [message: string, fix: string] {
   const shown = `principal.${safeText(name)}`;
@@ -141,6 +190,60 @@ function misplaced(name: string, attributes: Attributes | undefined): [message: 
     : [`There is no ${shown}.`, "write it with `defineAttribute`, or use `principal.member`."];
 }
 
+type AnyCollection = Collection | CoreCollection;
+const collectionIn = ({ collections, core }: Model, { owner, id }: Ref): AnyCollection | undefined =>
+  [...collections, ...core].find((one) => one.owner === owner && one.id === id);
+
+/** The fields by their names in a condition, which begin with the key of the plugin that added one (RFC 21 rule 2). */
+const fieldsOf = (collection: AnyCollection | undefined): ReadonlyMap<unknown, Field> =>
+  new Map(
+    collection !== undefined && "fields" in collection
+      ? collection.fields.map((one) => [one.owner === collection.owner ? one.name : `${one.owner}.${one.name}`, one])
+      : [],
+  );
+
+/** Where a relation leads, that of the record or one of others that points to it. A wrong name leads nowhere. */
+function relatedIn(model: Model, from: AnyCollection | undefined, name: unknown): AnyCollection | undefined {
+  const own = fieldsOf(from).get(name);
+  if (own !== undefined) {
+    return own.type === "relation" ? collectionIn(model, own.target) : undefined;
+  }
+  return from?.pointedAtBy
+    .map(({ collection }) => collectionIn(model, collection))
+    .find((other) => [...fieldsOf(other).keys()].some((field) => `${other?.name}.${field}` === name));
+}
+
+/**
+ * `record.fee.currency` arrives like a field behind a relation, because `contracts` knows no model. Where `fee` is a `money`,
+ * it becomes the one name "fee.currency" (rule 12). Anything else stays as it is.
+ */
+function withCurrencies(written: unknown, model: Model, collection: AnyCollection | undefined): unknown {
+  if (Array.isArray(written)) {
+    return written.map((one) => withCurrencies(one, model, collection));
+  }
+  if (typeof written !== "object" || written === null || "op" in written) {
+    return written;
+  }
+  const isRelation = "relation" in written;
+  if (isRelation && "some" in written && fieldsOf(collection).get(written.relation)?.type === "money") {
+    return currencyOf(written.relation, written.some) ?? written;
+  }
+  const about = isRelation ? relatedIn(model, collection, written.relation) : collection;
+  return Object.fromEntries(Object.entries(written).map(([key, part]) => [key, withCurrencies(part, model, about)]));
+}
+
+/** `asked` is one comparison, or its opposite. */
+function currencyOf(amount: unknown, asked: unknown): object | undefined {
+  if (typeof asked !== "object" || asked === null) {
+    return undefined;
+  }
+  if ("not" in asked) {
+    const inner = currencyOf(amount, asked.not);
+    return inner && { not: inner };
+  }
+  return "field" in asked && asked.field === "currency" ? { ...asked, field: `${amount}.currency` } : undefined;
+}
+
 /** The written form of RFC 21 knows params, and no attributes. */
 function withParams(written: unknown): unknown {
   if (Array.isArray(written)) {
@@ -149,13 +252,17 @@ function withParams(written: unknown): unknown {
   if (typeof written !== "object" || written === null) {
     return written;
   }
-  return "attribute" in written
-    ? { param: written.attribute }
+  if ("attribute" in written) {
+    // Nobody can write `isReadable()` as if it were an attribute.
+    return { param: written.attribute === readableParam ? null : written.attribute };
+  }
+  return "readable" in written && !("value" in written)
+    ? { field: written.readable, op: "in", value: { param: readableParam } }
     : Object.fromEntries(Object.entries(written).map(([key, inside]) => [key, withParams(inside)]));
 }
 
 const readable = "readable";
-/** What only a rule can have, by its place: an attribute, or `isReadable`, which no form of a condition has yet. */
+/** What only a rule can have, by its place: an attribute, or `isReadable`. */
 function specialIn(
   written: unknown,
   place: string,

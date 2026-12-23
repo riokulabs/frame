@@ -273,3 +273,20 @@ test("S-022.2 the text of a problem says what is expected, and does not show the
     ],
   );
 });
+
+test("RFC 23 rule 13: the catalog shows whose right counts for an ID", () => {
+  const input = {
+    a: target("ticket", { asRole: true }),
+    b: id("plan", { asRole: true, required: true }),
+    c: id("plan"),
+  };
+  const entry = entryOf({ runsAs: "robot", input });
+  assert.deepEqual(
+    Object.values(entry.input).map(({ settings, required }) => [settings, required]),
+    [
+      [{ collection: "ticket", target: true, asRole: true }, true],
+      [{ collection: "plan", asRole: true }, true],
+      [{ collection: "plan" }, false],
+    ],
+  );
+});

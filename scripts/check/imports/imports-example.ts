@@ -1,6 +1,32 @@
 // Writes example packages for the tests of the import rules.
 import { posix } from "node:path";
 
+// Written by hand from the design, and not read from the check. `testing` may import all that a running app may use, and
+// the package that wires it together.
+const design = `
+  contracts:
+  conditions: contracts
+  schema: contracts conditions
+  kernel: contracts
+  database: contracts conditions schema
+  access: contracts conditions schema
+  data: contracts conditions schema database access
+  actions: contracts conditions schema access data
+  jobs: contracts database data actions
+  control-plane: contracts schema database data actions
+  http: contracts kernel
+  runtime: contracts conditions schema kernel database access data actions jobs control-plane http
+  testing: contracts conditions schema kernel database access data actions jobs control-plane http runtime
+`;
+/** Which of these packages may import which. */
+export const mayImport: Record<string, string[]> = Object.fromEntries(
+  design
+    .trim()
+    .split("\n")
+    .map((line) => line.trim().split(" "))
+    .map(([name = "", ...others]) => [name.slice(0, -1), others]),
+);
+
 export const manifest = (fields: object = {}) =>
   JSON.stringify({ type: "module", exports: { ".": "./dist/index.js" }, ...fields });
 export const workspace = (names: string[]) => Object.fromEntries(names.map((name) => [`@kite/${name}`, "workspace:*"]));
@@ -16,10 +42,10 @@ export const tsconfig = (names: string[], changes: object = {}) =>
 
 export const folderOf = (name: string) => `packages/${name === "testing" ? "public" : "core"}/${name}`;
 
-/** The packages in `mayImport`: those of the core, and `testing`. They follow every rule and list all they may import. */
-export const corePackages = (mayImport: Record<string, string[]>): Record<string, string> =>
+/** The packages in `table`: those of the core, and `testing`. They follow every rule and list all they may import. */
+export const corePackages = (table: Record<string, string[]> = mayImport): Record<string, string> =>
   Object.fromEntries(
-    Object.entries(mayImport).flatMap(([name, others]) => [
+    Object.entries(table).flatMap(([name, others]) => [
       [`${folderOf(name)}/package.json`, manifest({ dependencies: workspace(others) })],
       [
         `${folderOf(name)}/tsconfig.json`,

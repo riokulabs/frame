@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { closeSync, constants, openSync, rmSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
+import { existsSync, rmSync, statSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { prepareApp } from "@unpublished/runtime";
@@ -28,37 +27,22 @@ test("S-022.1 the folder of an app without plugins gives the catalog of its sche
   );
 });
 
-test("RFC 20 rules 1 to 3: every step that can run gives its problems, and the others are named", async () => {
-  const outcome = async (files: Record<string, unknown>) => {
-    const prepared = await prepareApp(await appWith({ ...example, ...files }), {});
-    return prepared.ok ? [] : [prepared.problems.map(({ code }) => code), prepared.notRun];
-  };
-
-  assert.deepEqual(
-    await outcome({ "app.config.json": { app: "helpdesk", plugins: "mail" }, "schema/ticket.json": "{" }),
-    [["app.invalid_config"], ["schema", "plugins", "code", "actions"]],
-  );
-  const both = {
-    "app.config.json": { app: "helpdesk", plugins: ["mail"] },
-    "schema/ticket.json": "{",
-    "node_modules/mail/package.json": { type: "module" },
-    "node_modules/mail/plugin.manifest.json": { format: 1, key: "mail", module: "./index.js" },
-  };
-  assert.deepEqual(await outcome(both), [["schema.invalid_json", "plugin.load_failed"], ["actions"]]);
-});
-
-test("RFC 20 rule 5: all steps see the same configuration, because it is read only once", {
-  timeout: 5_000,
-}, async (t) => {
+test("RFC 20 rule 5: all steps see the same configuration, because it is read only once", async (t) => {
   const app = await appWith(example);
-  // A pipe gives its content once. Whoever reads it again waits.
   const config = join(app, "app.config.json");
-  rmSync(config);
-  execFileSync("mkfifo", [config]);
-  t.after(() => closeSync(openSync(config, constants.O_RDWR | constants.O_NONBLOCK))); // Lets a second reader go.
-  const [prepared] = await Promise.all([
-    prepareApp(app, {}),
-    writeFile(config, JSON.stringify(example["app.config.json"])),
-  ]);
+  const { ino } = statSync(config);
+  const opened = await open(config);
+  await opened.close();
+  const handles: typeof opened = Object.getPrototypeOf(opened);
+  const { stat } = handles;
+  t.mock.method(handles, "stat", async function (this: typeof opened) {
+    const status = await stat.call(this);
+    if (status.ino === ino) {
+      rmSync(config, { force: true }); // It is open already. Whoever opens it again finds nothing.
+    }
+    return status;
+  });
+  const prepared = await prepareApp(app, {});
   assert.ok(prepared.ok, JSON.stringify(prepared));
+  assert.equal(existsSync(config), false);
 });

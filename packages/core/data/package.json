@@ -13,5 +13,13 @@
   },
   "files": [
     "dist"
-  ]
+  ],
+  "dependencies": {
+    "@unpublished/access": "workspace:*",
+    "@unpublished/contracts": "workspace:*",
+    "@unpublished/schema": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12"
+  }
 }

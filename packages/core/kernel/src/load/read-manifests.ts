@@ -1,10 +1,10 @@
 // Finds the manifest of each plugin and reads it, without loading any code (RFC 8 rules 10 to 12).
-import { readFile } from "node:fs/promises";
 import { findPackageJSON } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { type AppPlugins, type ManifestRead, readJson } from "@unpublished/contracts";
 import { isPackageName } from "./read-config.ts";
+import { readOrdinary } from "./read-ordinary.ts";
 
 const maximumDepth = 20;
 
@@ -25,13 +25,16 @@ async function readManifest(name: string, seenFrom: URL): Promise<ManifestRead> 
   if (folder === undefined) {
     return { ok: false, reason: "package_not_found" };
   }
-  const bytes = await readFile(join(folder, "plugin.manifest.json")).catch(() => undefined);
-  if (bytes === undefined) {
+  // `folder` may be reached through a link, as pnpm makes them. What the manifest holds gets into the lock file, so a
+  // link to a private file is not followed.
+  const read = await readOrdinary(join(folder, "plugin.manifest.json"), { mayBeLink: false });
+  if (!read.ok) {
     return { ok: false, reason: "no_manifest" };
   }
-  const json = readJson(bytes, maximumDepth);
+  const json = readJson(read.bytes, maximumDepth);
   if (!json.ok) {
-    return { ok: false, reason: "not_json" };
+    const { mistake } = json;
+    return { ok: false, reason: "not_json", ...(mistake === undefined ? {} : { mistake }) };
   }
   return json.repeated.length > 0 ? { ok: false, reason: "name_twice" } : { ok: true, content: json.value, folder };
 }

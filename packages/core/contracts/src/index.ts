@@ -1,5 +1,6 @@
 // Shared types, error codes and the interfaces of core capabilities.
 export {
+  type AccessRule,
   type Attribute,
   type AttributeRule,
   type AttributeValue,
@@ -26,6 +27,7 @@ export {
   type RuleRecord,
   readRule,
   related,
+  watchRules,
 } from "./access/access.ts";
 export type {
   ActionCodeName,
@@ -39,11 +41,41 @@ export type {
   Level,
   Refusal,
 } from "./action.ts";
+export type { ActionContext } from "./action-context.ts";
+export {
+  type BeforeCall,
+  type BeforeContext,
+  type ChangeCall,
+  defineHook,
+  type HookCode,
+  type HookDefinition,
+  type HookEffects,
+  type InsideCall,
+} from "./actions/actions.ts";
+export {
+  AmountError,
+  Decimal,
+  type DecimalInput,
+  divideExactly,
+  Money,
+  type MoneyInput,
+  type Rounding,
+  type RoundingRule,
+  roundExactly,
+} from "./amounts/amounts.ts";
 export type { AppCode, AppConfig, AppPlugins, LoadCode, LoadedApp, LoadProblem, SettingsCode } from "./app.ts";
 export type { Capabilities, CapabilityName, Client, Json, PluginContext, Service } from "./capabilities.ts";
+export type {
+  Collection,
+  DataAccess,
+  Got,
+  ReadAccess,
+  ReadCollection,
+  RecordValues,
+  Seen,
+} from "./data-access.ts";
 export {
   type ActionCode,
-  type ActionContext,
   type ActionDefinition,
   bigint,
   boolean,
@@ -69,9 +101,10 @@ export {
   type Values,
   zonedDatetime,
 } from "./define-action.ts";
+export type { JsonMistake } from "./json-text.ts";
 export type { LockCode, LockDifference, LockFile, LockOutcome, LockProblem } from "./lock.ts";
 export type { FieldRef, Form, Forms, Ref, SystemField } from "./model.ts";
-export { definePlugin, type ManifestRead, type PluginCode, type PluginManifest } from "./plugin.ts";
+export { definePlugin, type ManifestHook, type ManifestRead, type PluginCode, type PluginManifest } from "./plugin.ts";
 export { PluginError } from "./plugin-error.ts";
 export type { Promises } from "./promises.ts";
 export { type JsonPlace, type JsonRead, readJson } from "./read-json.ts";
@@ -79,4 +112,5 @@ export type { Resolution, ResolveCode, ResolveOutcome, ResolveProblem } from "./
 export type { AppRun, RunCode, RunProblem } from "./run.ts";
 export { safeText, safeValue } from "./safe-text.ts";
 export type { Secret, Settings, SettingValue } from "./settings.ts";
+export { someText } from "./some-text.ts";
 export { numberText, writeJson } from "./write-json.ts";

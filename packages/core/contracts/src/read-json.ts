@@ -1,6 +1,8 @@
 // Reads JSON as JSON.parse does, and also says what that keeps to itself: repeated names, places and the order of the
 // text (RFC 9 rules 3, 4, 13 and 18). It calls itself nowhere, so that no depth can end the process.
 
+import { decode, goodStart, type JsonMistake, mistakeAt, placeOf } from "./json-text.ts";
+
 /** Where a value stands: names in objects and numbers in lists, from the outside in. */
 export type JsonPlace = readonly (string | number)[];
 
@@ -14,13 +16,14 @@ export type JsonRead =
       repeated: JsonPlace[];
     }
   /** Line and column count from 1, in Unicode characters. They are of the first character that cannot be, or that opens too much. */
-  | { ok: false; reason: "encoding" | "syntax" | "depth"; line: number; column: number };
-
-// Node.js has it, but the types of this package know only the language itself.
-declare class TextDecoder {
-  constructor(encoding: "utf-8", options: { fatal: true; ignoreBOM: true });
-  decode(bytes: Uint8Array, options?: { stream: true }): string;
-}
+  | {
+      ok: false;
+      reason: "encoding" | "syntax" | "depth";
+      line: number;
+      column: number;
+      /** What is wrong, if it is one of the two mistakes that beginners make. Its place can be before the other one. */
+      mistake?: JsonMistake;
+    };
 
 interface OpenObject {
   value: Record<string, unknown>;
@@ -35,9 +38,12 @@ interface OpenList {
 
 class Refused extends Error {
   readonly reason: "syntax" | "depth";
-  constructor(reason: "syntax" | "depth") {
+  /** What would close the object or the list there. Undefined within a text, a number or a word. */
+  readonly end: string | undefined;
+  constructor(reason: "syntax" | "depth", end?: string) {
     super(reason);
     this.reason = reason;
+    this.end = end;
   }
 }
 
@@ -90,7 +96,7 @@ class Reader {
     const around = this.#open.at(-1);
     if (around === undefined) {
       this.#skipSpace();
-      return this.at < this.#text.length ? this.#fail() : false;
+      return this.at < this.#text.length ? this.#failBetween() : false;
     }
     // Not by assignment: that would set the prototype for the name "__proto__".
     Object.defineProperty(around.value, around.key, { value, writable: true, enumerable: true, configurable: true });
@@ -99,7 +105,7 @@ class Reader {
       return false;
     }
     if (!this.#take(",")) {
-      this.#fail();
+      this.#failBetween();
     }
     if (isList) {
       (around as OpenList).key++;
@@ -121,7 +127,7 @@ class Reader {
     const around = this.#open.at(-1) as OpenObject;
     this.#skipSpace();
     if (this.#text[this.at] !== '"') {
-      this.#fail();
+      this.#failBetween();
     }
     const name = this.#readText();
     around.key = name;
@@ -132,7 +138,7 @@ class Reader {
     around.names.add(name);
     this.#skipSpace();
     if (!this.#take(":")) {
-      this.#fail();
+      this.#failBetween();
     }
   }
 
@@ -147,7 +153,7 @@ class Reader {
       case "n":
         return this.#readWord("null", null);
       default:
-        return this.#readNumber();
+        return /[-0-9]/.test(this.#text[this.at] ?? "") ? this.#readNumber() : this.#failBetween();
     }
   }
 
@@ -235,31 +241,11 @@ class Reader {
   #fail(): never {
     throw new Refused("syntax");
   }
-}
 
-function placeOf(text: string, at: number): { line: number; column: number } {
-  const lines = text.slice(0, at).split(/\r\n|\r|\n/);
-  return { line: lines.length, column: [...(lines.at(-1) ?? "")].length + 1 };
-}
-
-const decode = (bytes: Uint8Array, options?: { stream: true }) =>
-  new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes, options).replace(/^\ufeff/, "");
-
-/** The text before the first character that is not UTF-8. */
-function goodStart(bytes: Uint8Array): string {
-  let text = "";
-  let [good, bad] = [0, bytes.length];
-  // As a stream, a start that ends within a character passes. So all starts pass up to the first wrong byte.
-  while (bad - good > 1) {
-    const middle = Math.floor((good + bad) / 2);
-    try {
-      text = decode(bytes.subarray(0, middle), { stream: true });
-      good = middle;
-    } catch {
-      bad = middle;
-    }
+  #failBetween(): never {
+    const around = this.#open.at(-1);
+    throw new Refused("syntax", around === undefined ? "" : Array.isArray(around.value) ? "]" : "}");
   }
-  return text;
 }
 
 /**
@@ -279,7 +265,11 @@ export function readJson(bytes: Uint8Array, maximumDepth: number): JsonRead {
     return { ok: true, value: reader.read(), places: reader.places, repeated: reader.repeated };
   } catch (error) {
     if (error instanceof Refused) {
-      return { ok: false, reason: error.reason, ...placeOf(text, reader.at) };
+      const mistake = error.end === undefined ? undefined : mistakeAt(text, reader.at, error.end);
+      return {
+        ...{ ok: false, reason: error.reason, ...placeOf(text, reader.at) },
+        ...(mistake === undefined ? {} : { mistake }),
+      };
     }
     throw error;
   }

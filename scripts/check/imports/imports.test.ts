@@ -1,30 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkImports } from "./imports.ts";
-import { corePackages, folderOf, manifest, tsconfig, workspace } from "./imports-example.ts";
+import { corePackages, folderOf, manifest, mayImport, tsconfig, workspace } from "./imports-example.ts";
 
-// Written by hand from the design, and not read from the check.
-const mayImport: Record<string, string[]> = {
-  contracts: [],
-  conditions: ["contracts"],
-  schema: ["contracts", "conditions"],
-  kernel: ["contracts"],
-  database: ["contracts", "conditions", "schema"],
-  access: ["contracts", "conditions", "schema"],
-  data: ["contracts", "conditions", "schema", "database", "access"],
-  actions: ["contracts", "conditions", "schema", "access", "data"],
-  jobs: ["contracts", "database", "data", "actions"],
-  "control-plane": ["contracts", "schema", "data", "actions"],
-  http: ["contracts", "kernel"],
-  runtime: [
-    ...["contracts", "conditions", "schema", "kernel", "database", "access", "data", "actions", "jobs"],
-    ...["control-plane", "http"],
-  ],
-  testing: ["contracts", "kernel"],
-};
 const packages = Object.keys(mayImport);
-const problems = (changes: Record<string, string>) =>
-  checkImports({ ...corePackages(mayImport), ...changes }, "@kite").problems;
+const problems = (changes: Record<string, string>) => checkImports({ ...corePackages(), ...changes }, "@kite").problems;
 
 function onlyProblem(changes: Record<string, string>): string {
   const found = problems(changes);
@@ -40,9 +20,9 @@ const refusedPairs = pairs
   .filter(({ from, to }) => !mayImport[from]?.includes(to))
   .map(({ from, to }) => `${folderOf(from)}/src/${to}.ts:1: ${from} may not import ${to} (import rule)`);
 
-test("of all 156 pairs of packages, 43 may import and 113 may not", () => {
+test("of all 156 pairs of packages, 54 may import and 102 may not", () => {
   assert.equal(pairs.length, 156);
-  assert.equal(refusedPairs.length, 113);
+  assert.equal(refusedPairs.length, 102);
   assert.deepEqual(
     problems(pairFiles)
       .map((problem) => problem.split(". ")[0])
@@ -60,7 +40,7 @@ test("listing a forbidden package in package.json does not allow its import", ()
   );
   const found = problems({ ...pairFiles, ...listAll }).map((problem) => problem.split(". ")[0] ?? "");
   assert.deepEqual(found.filter((problem) => problem.includes("/src/")).sort(), refusedPairs.sort());
-  assert.equal(found.filter((problem) => problem.includes("package.json, dependencies: ")).length, 113);
+  assert.equal(found.filter((problem) => problem.includes("package.json, dependencies: ")).length, 102);
 });
 
 test("a forbidden import says what is allowed and what to do", () => {

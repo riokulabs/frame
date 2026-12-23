@@ -1,0 +1,167 @@
+// The role that a plugin asks for in its manifest, and the roles that actions run as (RFC 22 rules 17 to 21).
+import type { CheckedCondition } from "@unpublished/conditions";
+import { type CatalogAction, type Ref, safeText, safeValue } from "@unpublished/contracts";
+import type { Model } from "@unpublished/schema";
+import type { ReadCondition } from "./read-function.ts";
+import { checkKeys, entriesOf, type ReadGrant, type Right, readRuleOf, rightOf } from "./read-rules.ts";
+import type { Report } from "./report.ts";
+
+export interface AskingPlugin {
+  readonly key: string;
+  readonly package: string;
+  readonly runsAs?: unknown;
+  /** The rights of others that the app allows to this package. */
+  readonly mayUse: readonly string[];
+}
+interface Around {
+  readonly model: Model;
+  readonly catalog: readonly CatalogAction[];
+  readonly report: Report;
+  /** For a right that the app has to allow first. */
+  readonly needsYes: Report;
+}
+
+export const roleOf = (key: string) => `${key}.system`;
+
+/** The grants of its role. What is wrong is reported, and stops the app. */
+export function readPluginRole(plugin: AskingPlugin, around: Around): readonly ReadGrant[] {
+  const { report } = around;
+  const role = entriesOf(plugin.runsAs);
+  if (role === undefined) {
+    return (report("runsAs", "This is no role.", "write an object with `role` and `grants`.") as undefined) ?? [];
+  }
+  checkKeys(role, ["role", "grants"], "runsAs", report);
+  if (role.get("role") !== roleOf(plugin.key)) {
+    const name = safeValue(roleOf(plugin.key));
+    report("runsAs.role", `The role of this plugin has to be called ${name}.`, `write ${name}.`);
+  }
+  const grants = role.get("grants");
+  if (!Array.isArray(grants)) {
+    report("runsAs.grants", "A role needs a list of grants.", 'write a list of rights, such as ["ticket.read"].');
+    return [];
+  }
+  return Array.from(
+    grants,
+    (grant: unknown, at) => readGrant(grant, `runsAs.grants[${at}]`, plugin, around) ?? [],
+  ).flat();
+}
+
+function readGrant(
+  given: unknown,
+  place: string,
+  plugin: AskingPlugin,
+  { model, catalog, report, needsYes }: Around,
+): ReadGrant | undefined {
+  const isShort = typeof given === "string";
+  const grant = isShort ? new Map<string, unknown>([["right", given]]) : entriesOf(given);
+  if (!grant?.has("right")) {
+    return report(place, "This is no grant.", "write the name of a right, or an object with `right`.") as undefined;
+  }
+  checkKeys(grant, ["right", "where", "check", "fields"], place, report);
+  const around = { model, catalog, attributes: undefined, isWritten: true, report };
+  const right = rightOf(grant.get("right"), isShort ? place : `${place}.right`, around);
+  if (right !== undefined) {
+    checkYes(right, place, plugin, needsYes);
+  }
+  const read = readRuleOf(grant, right, place, around);
+  if (read?.collection !== undefined) {
+    // Without a `check`, that after a change is the one before.
+    for (const condition of new Set([read.before, read.after ?? read.before])) {
+      checkCondition(visitsOf(condition, read.collection), read.right, plugin, { model, needsYes });
+    }
+  }
+  return read;
+}
+
+/** A record that a condition looks at: one that it compares a field of, or one that a relation leads to. */
+interface Visit {
+  readonly collection: Ref;
+  readonly place: string;
+  readonly isComparison: boolean;
+}
+
+/** All of them, in the order of the condition, each with its place in what was written. */
+function visitsOf({ condition, place: start }: ReadCondition, about: Ref): readonly Visit[] {
+  const visits: Visit[] = [];
+  const visit = (one: CheckedCondition, collection: Ref, place: string): void => {
+    if ("and" in one || "or" in one) {
+      const [word, parts] = "and" in one ? ["and", one.and] : ["or", one.or];
+      parts.forEach((part, index) => {
+        visit(part, collection, `${place}.${word}[${index}]`);
+      });
+    } else if ("not" in one) {
+      visit(one.not, collection, `${place}.not`);
+    } else if ("relation" in one) {
+      const { relation: _, collection: related, ...parts } = one;
+      visits.push({ collection: related, place, isComparison: false });
+      for (const [word, part] of Object.entries(parts)) {
+        visit(part, related, `${place}.${word}`);
+      }
+    } else {
+      visits.push({ collection, place, isComparison: true });
+    }
+  };
+  visit(condition, about, start);
+  return visits;
+}
+
+/**
+ * Whoever may look at a field of a record learns what stands in it, and by a relation whether there is one. So for each
+ * collection of others the plugin needs the right to read it. It is named once, at a comparison if there is one.
+ */
+function checkCondition(
+  visits: readonly Visit[],
+  asked: string,
+  { key, package: from, mayUse }: AskingPlugin,
+  { model, needsYes }: Pick<Around, "model" | "needsYes">,
+) {
+  for (const { name, owner, id } of [...model.collections, ...model.core]) {
+    const right = `${name}.read`;
+    // A right that is asked for and not allowed was reported already.
+    if (owner === key || right === asked || mayUse.includes(right)) {
+      continue;
+    }
+    const there = visits.filter(({ collection }) => collection.owner === owner && collection.id === id);
+    const place = (there.find(({ isComparison }) => isComparison) ?? there[0])?.place;
+    if (place !== undefined) {
+      const what = `This condition looks at records of ${safeText(name)}, which belongs to ${ownerNamed(owner)}`;
+      needsYes(place, `${what}, so the plugin needs the right ${safeValue(right)}.`, sayYes(from));
+    }
+  }
+}
+
+const ownerNamed = (owner: string) => (owner === "app" ? "the app" : safeText(owner));
+const sayYes = (from: string) =>
+  `add it under "mayUse" for ${safeValue(from)} in app.config.json, or take the plugin out.`;
+
+/** Whose it is stands in the model and the catalog. The name does not say it: a plugin can be called like a collection. */
+function checkYes(
+  { name, owners }: Right,
+  place: string,
+  { key, package: from, mayUse }: AskingPlugin,
+  needsYes: Report,
+) {
+  const other = owners.find((owner) => owner !== key);
+  if (other !== undefined && !mayUse.includes(name)) {
+    const what = `This plugin asks for the right ${safeValue(name)}, which belongs to ${ownerNamed(other)}.`;
+    needsYes(place, what, sayYes(from));
+  }
+}
+
+/** Without the role that an action names, the action could do nothing, or somebody would have to guess for it. */
+export function checkActionRoles(
+  catalog: readonly CatalogAction[],
+  { roles, pluginRoles }: { readonly roles: ReadonlySet<string>; readonly pluginRoles: ReadonlySet<string> },
+  reportFor: (action: CatalogAction) => Report,
+): void {
+  for (const action of catalog) {
+    const { owner, runsAs } = action;
+    const isOfApp = owner === "app";
+    if (runsAs !== undefined && !(isOfApp ? roles.has(runsAs) : runsAs === roleOf(owner) && pluginRoles.has(runsAs))) {
+      const fix = isOfApp
+        ? "write the name of a role in access/."
+        : `write ${safeValue(roleOf(owner))}, and add "runsAs" to the manifest of the plugin.`;
+      reportFor(action)("runsAs", `There is no role ${safeValue(runsAs)} for this action.`, fix);
+    }
+  }
+}
