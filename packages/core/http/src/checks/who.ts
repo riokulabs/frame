@@ -16,7 +16,7 @@ export interface Nobody {
 export type Who<Asker> = KnownAsker<Asker> | Nobody;
 export type WhoAsks<Asker> = (credentials: Credentials) => Promise<Who<Asker>>;
 
-const twice = "The cookie of a sign-in is there twice. Delete the cookies of this app, and sign in again.";
+export const twice = "The cookie of a sign-in is there twice. Delete the cookies of this app, and sign in again.";
 
 const isSignIn = (names: readonly string[]) => (cookie: ReadRequest["cookies"][number]) => names.includes(cookie[0]);
 

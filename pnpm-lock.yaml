@@ -197,6 +197,9 @@ importers:
       '@unpublished/actions':
         specifier: workspace:*
         version: link:packages/core/actions
+      '@unpublished/auth-better':
+        specifier: workspace:*
+        version: link:packages/plugins/auth-better
       '@unpublished/conditions':
         specifier: workspace:*
         version: link:packages/core/conditions

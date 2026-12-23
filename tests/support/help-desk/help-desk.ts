@@ -1,8 +1,10 @@
 // The help desk of the guides, with made-up people and with records in memory. For trying and for tests only.
 import { makeRunner, type RunnerOptions } from "@unpublished/actions";
+import type { Asker, Page } from "@unpublished/contracts";
 import { DataError } from "@unpublished/data";
 import { inWords } from "@unpublished/kernel";
 import { describedOf, prepareApp } from "@unpublished/runtime";
+import { findIn } from "./find.ts";
 
 export const mia = "0198c5a0-7c1e-7a35-9d55-3f0c2b6a1e10";
 export const toms = "0198c5a0-7c1e-7a35-9d55-3f0c2b6a1e20";
@@ -94,6 +96,15 @@ export async function openHelpDesk(folder: string) {
   if (!made.ok) {
     throw new Error("A hook of the help desk is wrong.");
   }
+  /** Whoever asks is one of the people above. */
+  const find = async (asker: Asker, question: unknown): Promise<Page> => {
+    const person = people.find(({ member }) => "member" in asker && member === asker.member);
+    if (person === undefined) {
+      throw new Error("Nobody of the help desk asks.");
+    }
+    const { member, roles } = person;
+    return findIn({ model, ruleOf, everywhere, kept, reader: { kind: "member", member, roles } }, question);
+  };
   const described = { ...describedOf(model, actions), settings: { off: [] } };
-  return { actions, described, runner: made.runner, kept };
+  return { actions, described, find, runner: made.runner, kept };
 }

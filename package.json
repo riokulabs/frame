@@ -22,6 +22,7 @@
     "@types/node": "26.6.12",
     "@unpublished/access": "workspace:*",
     "@unpublished/actions": "workspace:*",
+    "@unpublished/auth-better": "workspace:*",
     "@unpublished/conditions": "workspace:*",
     "@unpublished/contracts": "workspace:*",
     "@unpublished/control-plane": "workspace:*",

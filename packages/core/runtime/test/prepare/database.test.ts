@@ -148,7 +148,7 @@ test("RFC 20 rule 34: a path of a socket is refused as long as the connection ha
   assert.deepEqual(outcome.ok ? [] : outcome.problems.map(({ message, fix }) => [message, fix]), [
     [
       '"databaseHost" of core is the path of a socket, and a connection over one is never encrypted.',
-      'name a host, or set "databaseTls" to false.',
+      'name a host, or set "databaseTls" to false in the same place.',
     ],
   ]);
   assert.deepEqual(await problemsOf(app, rest), refused);

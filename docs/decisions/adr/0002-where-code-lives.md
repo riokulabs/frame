@@ -39,6 +39,7 @@ packages/
   plugins/       our own plugins, edges included: auth-better, files-local, edge-rest, edge-mcp, admin, ...
 apps/            the sample apps
 tests/           tests over several packages
+comparisons/     comparisons with other systems, never shipped, each with a lock file of its own
 scripts/         the build and the checks
 docs/            specs, RFCs and decisions
 ```
@@ -110,7 +111,7 @@ packages/core/kernel/
     | `.db-test.ts`    | What needs a real database                     | `node --run test:db`, on PostgreSQL and MariaDB, in CI as a step of the job `check`, which must pass |
 
 18. `test:db` and its step in CI come with the first `.db-test.ts`. Until then `check` refuses that ending, so that no such test lies there and never runs. (check)
-19. A test over several packages is in `tests/`. The promises of a capability are in the package of that capability (S-010). Helpers that several packages need, and the leak test, are in `testing`. (review)
+19. A test over several packages is in `tests/`. The promises of a capability are in the package of that capability (S-010). Helpers that several packages need, and the leak test, are in `testing`. (review) A comparison with another system is in `comparisons/<system>/`. It is no package of the workspace, and nothing in `packages/` or `tests/` imports it. Our packages are used there as in `tests/`. What the other system needs stands in the lock file of that folder alone. `check` reads the folder and never runs a comparison. (check)
 
 ### Code
 

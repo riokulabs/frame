@@ -6,7 +6,15 @@ import type { Attempt, NamedRecord } from "@unpublished/data";
 import { hashOf, plainForm } from "@unpublished/schema";
 import { isOfCore } from "../core-actions.ts";
 import { howItFailed } from "../risk.ts";
-import { type ActionAnswer, type ActionFailure, cutFor, failure, failureOfDatabase, notAvailable } from "./answer.ts";
+import {
+  type ActionAnswer,
+  type ActionFailure,
+  cutFor,
+  failure,
+  failureOfDatabase,
+  notAvailable,
+  refused,
+} from "./answer.ts";
 import { Hidden, loadNamed, missingFrom, namesIn, readBy } from "./names.ts";
 import { type ActionRequest, type Call, Ended, failed, outputOf, perform, type World, within } from "./perform.ts";
 
@@ -35,9 +43,9 @@ export async function runAction(world: World, given: ActionRequest): Promise<Act
     const names = namesIn(action, values);
     const missing = (records: readonly NamedRecord[]) =>
       within(signal, () => missingFrom(world.data, request.workspaceId, names, records));
-    const refused = later ?? (await missing(readBy(names, action, asking))) ?? tooRisky(world, request, action, values);
-    if (refused !== undefined) {
-      return refused;
+    const refusal = later ?? (await missing(readBy(names, action, asking))) ?? tooRisky(world, request, action, values);
+    if (refusal !== undefined) {
+      return refusal;
     }
     const tryOnce = tries({ world, request, action, values, seen, names, makeId }, signal);
     const answer = world.data.attempt(request.workspaceId, tryOnce, signal);
@@ -144,7 +152,7 @@ function tooRisky(
     : undefined;
 }
 
-const notApproved = (message: string): ActionFailure => ({ ok: false, code: "approval.not_available", message });
+const notApproved = (message: string): ActionFailure => refused("approval.not_available", message);
 
 /**
  * The function for each try. Time and IDs are the same in all of them (rule 27), and so is the input: each gets a copy of

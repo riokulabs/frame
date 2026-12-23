@@ -94,14 +94,14 @@ test("RFC 23 rule 17: a hook on one of them, or that calls one, is refused, also
   ]);
   assert.deepEqual(
     calling.map(([code, message]) => [code, message]),
-    both.map((name) => ["action.invalid_hook", `The definition says that it calls ${name}, which does not exist.`]),
+    both.map((name) => ["action.invalid_hook", `The hook says that it calls ${name}, which does not exist.`]),
   );
   const twice = { id: "csat.d", on: "core.role.give", at: "inside", calls: ["core.role.give"], run };
   assert.deepEqual(
     wrong([{ owner: "csat", hook: twice }]).map(([, message]) => message),
     [
       "on is core.role.give, and no hook takes part in an action of the framework.",
-      "The definition says that it calls core.role.give, which does not exist.",
+      "The hook says that it calls core.role.give, which does not exist.",
     ],
   );
   assert.ok(calling.every(([, , fix]) => fix?.includes("ticket.close") && !fix.includes("core.role")));
