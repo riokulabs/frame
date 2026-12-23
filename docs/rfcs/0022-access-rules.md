@@ -132,7 +132,7 @@ With `allow("message.read")` instead, checking the app warns: `agent` can read a
 ### In the app
 
 37. `prepareApp` (RFC 20) loads `access/` in the step `code`, and has a further step `access`, which needs `schema`, `plugins`, `code` and `actions`. RFC 20 rule 18 now speaks only of `collections/`.
-38. The warning `access.unused_action` names each action from code that no role may run, unless its risk is always `forbidden`. An app without `access/` starts. Nobody may do anything in it.
+38. The warning `access.unused_action` names in one list the actions from code that no role may run, except those whose risk is always `forbidden`. An app without `access/` starts. Nobody may do anything in it.
 
 ### How large a rule may be
 
@@ -237,6 +237,7 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 | `access.needs_yes`     | Rule 19                               | If you want this, add the right to `mayUse["<package>"]`        |
 | `access.wide_child`    | Rule 24, a warning                    | Add `record.<relation>.isReadable()`                            |
 | `access.cannot_create` | Rule 25, a warning                    | Name the field, or give it a default                            |
+| `access.unused_action` | Rule 38, a warning | Give a role `can.run` for it, or remove the action |
 | The four of rule 36    | For a request                         | Ask for the right. `data.not_found` says nothing about a record |
 
 ## Security and tenancy
