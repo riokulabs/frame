@@ -82,6 +82,49 @@ for (const folder of ["packages/core/kernel", "packages/public/sdk", "packages/c
   });
 }
 
+test("an app lists cli, whose command starts it, but no file of the app imports it", () => {
+  const listed = {
+    "packages/public/cli/package.json": manifest(),
+    "apps/shop/package.json": manifest({ dependencies: workspace([...example["apps/shop"].imports, "cli"]) }),
+    "apps/shop/tsconfig.json": settings("apps/shop", [...example["apps/shop"].references, "../../packages/public/cli"]),
+  };
+  const found = (changes: Record<string, string>) =>
+    problems({ ...listed, ...changes }).filter(
+      (problem) => !problem.startsWith("packages/public/cli: the import table"),
+    );
+  assert.deepEqual(found({}), []);
+  assert.match(
+    found({ "apps/shop/src/b.ts": 'import "@kite/cli";' }).join("\n"),
+    /^apps\/shop\/src\/b\.ts:1: shop may not import cli \(import rule\)/,
+  );
+  assert.match(
+    found({
+      "packages/plugins/mail/package.json": manifest({ dependencies: workspace(["sdk", "notify", "cli"]) }),
+    })[0] ?? "",
+    /^packages\/plugins\/mail\/package\.json, dependencies: mail may not import cli/,
+  );
+});
+
+test("a plugin inside an app follows the rules for plugins", () => {
+  const folder = "apps/shop/plugins/loyalty";
+  const own = {
+    [`${folder}/package.json`]: manifest({ dependencies: workspace(["sdk"]) }),
+    [`${folder}/tsconfig.json`]: tsconfig([], {
+      extends: "../../../../tsconfig.base.json",
+      references: [{ path: "../../../../packages/public/sdk" }],
+    }),
+  };
+  assert.deepEqual(problems({ ...own, [`${folder}/src/a.ts`]: 'import "@kite/sdk";' }), []);
+  for (const [text, start] of [
+    ['import "@kite/kernel";', "loyalty may not import kernel (import rule)"],
+    ['import "@kite/mail";', "loyalty may not import mail (import rule)"],
+    ['import "../../../src/a.ts";', "loyalty may not import shop (import rule)"],
+  ]) {
+    const found = problems({ ...own, [`${folder}/src/a.ts`]: text ?? "" });
+    assert.ok(found[0]?.startsWith(`${folder}/src/a.ts:1: ${start}`), found[0]);
+  }
+});
+
 test("refuses a relative path into another group", () => {
   assert.match(
     problems({ "packages/plugins/mail/src/b.ts": 'import "../../../core/kernel/src/index.ts";' }).join("\n"),

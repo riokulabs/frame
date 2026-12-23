@@ -17,7 +17,8 @@ rules, and says how to fix it.
   - `public`, what others install: by the same table. `sdk` only `contracts`.
   - `capabilities`, one package for each capability that plugins can swap: `sdk`.
   - `plugins`: `sdk` and `capabilities`, never the core or another plugin.
-  - `apps/<name>/`: `sdk`, `client`, `capabilities` and `plugins`.
+  - `apps/<name>/`: `sdk`, `client`, `capabilities` and `plugins`. It lists `cli` too, but no file imports it. Its own
+    plugins stand in `apps/<name>/plugins/<plugin>/` and follow the rules for `plugins`.
   - The tests of each may use `testing` too, listed under `devDependencies`. Other code never uses it.
 - Only `database` may use a database driver or `node:sqlite`. What else `core` and `public` may use from outside stands in
   the table in `scripts/check/outside-packages/outside-packages.ts`. A new entry is a pull request of its own.
@@ -27,12 +28,13 @@ rules, and says how to fix it.
 - The file with the folder's name is its door: other folders import `resolve/resolve.ts` and nothing else from
   `resolve/`. Imports make no circle.
 - `src/index.ts` is the one entry of a package and its only index file. It passes on what others may use, name by
-  name, never with `export *`.
+  name, never with `export *`. That of a plugin is the plugin itself: its imports and `export default definePlugin()`.
 - Tests stand in `test/`, in the same folders as the code in `src/`, with `fixtures/` for files that a test reads and
   `support/` for code that tests share. A test of several packages goes in `tests/`.
 - File names in kebab-case, named exports only, no `any`, no `!`. At most 300 lines in a file and 60 in a function.
 - A new package has `package.json`, `tsconfig.json`, `src/index.ts`, tests with its first code, and outside `core` a
-  `README.md`.
+  `README.md`. It holds nothing else but its manifest and, in a plugin, `schema/`. Any other file is refused, so keep
+  helper scripts and notes outside the repository.
 
 ## Rules
 

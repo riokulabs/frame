@@ -4,6 +4,7 @@ import { posix } from "node:path";
 import { groups, type Package, packageOf, packagesOf } from "../packages.ts";
 import type { Result } from "../result.ts";
 import { readImports, readOwnCode, relativeTarget } from "../source.ts";
+import { checkPackageFiles } from "./package-files.ts";
 
 // These names say what kind of code is inside, and not what it is about.
 const kinds = new Set([
@@ -165,21 +166,34 @@ function checkPackage(item: Package, files: Record<string, string>): string[] {
   ];
 }
 
-/** An index.ts names all that it passes on, so that nothing gets out by accident. */
+const isPlugin = (file: string) => packageOf(file)?.group === "plugins";
+
+/** An index.ts names all that it passes on, so that nothing gets out by accident. That of a plugin is the plugin. */
 const checkIndexes = (files: Record<string, string>) =>
-  readOwnCode(files).map(
+  readOwnCode(files, isPlugin).map(
     ({ file, line }) =>
-      `${file}:${line}: index.ts only passes on, name by name: export { a } from "./a.ts" (index rule). Code goes in a ` +
-      "file of its own.",
+      `${file}:${line}: index.ts ${isPlugin(file) ? "holds export default definePlugin({ ... }), its imports, and what it passes on" : "only passes on"}, ` +
+      'name by name: export { a } from "./a.ts" (index rule). Code goes in a file of its own.',
   );
 
-/** `files` has the text of the code, of the settings and of the README.md of each package, under its path. */
-export function checkLayout(files: Record<string, string>): Result {
-  const all = Object.keys(files).filter((file) => file.startsWith("packages/"));
+/** The files that stand in no package, or the folders that are none. */
+const outside = (paths: string[]) =>
+  paths
+    .filter((path) => path !== "packages/tsconfig.json" && packageOf(path) === undefined)
+    .map((path) => {
+      const parts = path.split("/");
+      const isBesidePackages = parts.length === 3 && groups.some((group) => group === parts[1]);
+      return isBesidePackages ? path : parts.slice(0, 2).join("/");
+    });
+
+/**
+ * `files` has the text of the code, of the settings and of the README.md of each package, under its path. `paths` are
+ * those of all files in the repository.
+ */
+export function checkLayout(files: Record<string, string>, paths: string[]): Result {
+  const inPackages = (path: string) => path.startsWith("packages/") || isPlugin(path);
+  const all = Object.keys(files).filter(inPackages);
   const packages = packagesOf(all);
-  const lost = all
-    .filter((file) => file !== "packages/tsconfig.json" && packageOf(file) === undefined)
-    .map((file) => file.split("/").slice(0, 2).join("/"));
   const pick = (matches: (path: string) => boolean) =>
     Object.fromEntries(
       all
@@ -188,11 +202,12 @@ export function checkLayout(files: Record<string, string>): Result {
     );
   return {
     problems: [
-      ...[...new Set(lost)].map(
+      ...[...new Set(outside(paths.filter(inPackages)))].map(
         (place) =>
           `${place}: a package stands in ${groups.map((group) => `packages/${group}/`).join(", ")}, in a folder of its own ` +
           "(group rule). Move it there. CLAUDE.md says what each group is for.",
       ),
+      ...checkPackageFiles(paths),
       ...packages.flatMap((item) => checkPackage(item, files)),
       ...checkIndexes(pick((path) => path === "src/index.ts")),
       ...checkDoorImports(pick((path) => path.startsWith("src/"))),

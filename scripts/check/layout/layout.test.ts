@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkLayout } from "./layout.ts";
 
+const layoutOf = (files: Record<string, string>, paths = Object.keys(files)) => checkLayout(files, paths);
+
 const kernel = "packages/core/kernel";
 const manifest = (...entries: string[]) =>
   JSON.stringify({ exports: Object.fromEntries(entries.map((entry) => [entry, "./dist/index.js"])) });
@@ -28,7 +30,7 @@ const good = {
 };
 
 test("accepts a package that follows every rule", () => {
-  assert.deepEqual(checkLayout(good), { problems: [], note: "1 packages" });
+  assert.deepEqual(layoutOf(good), { problems: [], note: "1 packages" });
 });
 
 const src = (path: string, text = "export {};\n") => ({ [`${kernel}/src/${path}`]: text });
@@ -90,14 +92,14 @@ const refused: Record<string, [changes: Record<string, string>, expected: RegExp
 
 for (const [name, [changes, expected]] of Object.entries(refused)) {
   test(`refuses ${name}`, () => {
-    const { problems } = checkLayout({ ...good, ...changes });
+    const { problems } = layoutOf({ ...good, ...changes });
     assert.equal(problems.length, 1, problems.join("\n"));
     assert.match(problems[0] ?? "", expected);
   });
 }
 
 const missing = (files: Record<string, string>) =>
-  checkLayout(files).problems.map((problem) => problem.split(" (")[0] ?? problem);
+  layoutOf(files).problems.map((problem) => problem.split(" (")[0] ?? problem);
 
 test("names each part of a package that is missing", () => {
   assert.deepEqual(missing({ [`${kernel}/src/app.ts`]: "" }), [
@@ -125,4 +127,74 @@ test("sdk names what it passes on from contracts too", () => {
   const passedOn = (text: string) => missing({ ...files(sdk, text), [`${sdk}/README.md`]: "" });
   assert.deepEqual(passedOn('export { a } from "@kite/contracts";\n'), []);
   assert.equal(passedOn('export * from "@kite/contracts";\n').length, 1);
+});
+
+const plugin = "packages/plugins/mail";
+const goodPlugin = (folder: string) => ({
+  ...good,
+  [`${folder}/package.json`]: manifest("."),
+  [`${folder}/tsconfig.json`]: "{}",
+  [`${folder}/README.md`]: "# Mail\n",
+  [`${folder}/src/index.ts`]:
+    'import { definePlugin } from "@kite/sdk";\nimport { send } from "./send.ts";\n' +
+    'export default definePlugin({ key: "mail", services: { send } });\nexport type { Mail } from "./send.ts";\n',
+  [`${folder}/src/send.ts`]: "export {};\n",
+  [`${folder}/test/send.test.ts`]: "",
+});
+
+test("the index.ts of a plugin is the plugin itself, also of a plugin inside an app", () => {
+  for (const folder of [plugin, "apps/shop/plugins/mail"]) {
+    assert.deepEqual(layoutOf(goodPlugin(folder)), { problems: [], note: "2 packages" });
+    const { problems } = layoutOf({ ...goodPlugin(folder), [`${folder}/src/index.ts`]: "export const a = 1;\n" });
+    assert.equal(problems.length, 1, problems.join("\n"));
+    assert.ok(problems[0]?.startsWith(`${folder}/src/index.ts:1: `), problems[0]);
+    assert.match(problems[0] ?? "", /export default definePlugin.*\(index rule\)/);
+  }
+});
+
+test("accepts every file that a package may hold", () => {
+  const files = { ...goodPlugin(plugin), "packages/capabilities/notify/README.md": "" };
+  const paths = [
+    `${kernel}/README.md`,
+    `${kernel}/test/fixtures/broken.sql`,
+    `${kernel}/test/load/fixtures/app/run.sh`,
+    `${plugin}/plugin.manifest.json`,
+    `${plugin}/schema/ticket.json`,
+    "packages/capabilities/notify/capability.manifest.json",
+  ];
+  const { problems } = layoutOf(files, [...Object.keys(files), ...paths]);
+  assert.deepEqual(
+    problems.filter((problem) => problem.includes("(file rule)")),
+    [],
+  );
+});
+
+test("refuses every other file in a package, and says where it belongs", () => {
+  for (const path of [
+    `${kernel}/step2.py`,
+    `${kernel}/notes.md`,
+    `${kernel}/build.ts`,
+    `${kernel}/.env.local`,
+    `${kernel}/scripts/fixtures/move.ts`,
+    `${kernel}/plugin.manifest.json`,
+    `${kernel}/schema/ticket.json`,
+    `${kernel}/src/load/query.sql`,
+    `${kernel}/src/fixtures/rows.json`,
+    `${kernel}/src/old.js`,
+    `${kernel}/test/rows.json`,
+    `${kernel}/test/support/run.sh`,
+  ]) {
+    const { problems } = layoutOf(good, [...Object.keys(good), path]);
+    assert.equal(problems.length, 1, `${path}\n${problems.join("\n")}`);
+    assert.ok(problems[0]?.startsWith(`${path}: `), problems[0]);
+    assert.match(problems[0] ?? "", /\(file rule\).*src\/.*test\/fixtures\//);
+  }
+});
+
+test("refuses a file beside the packages", () => {
+  for (const path of ["packages/step2.py", "packages/core/step2.py"]) {
+    const { problems } = layoutOf(good, [...Object.keys(good), path]);
+    assert.equal(problems.length, 1, problems.join("\n"));
+    assert.ok(problems[0]?.startsWith(`${path}: `), problems[0]);
+  }
 });

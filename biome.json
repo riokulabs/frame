@@ -16,5 +16,11 @@
       },
       "suspicious": { "noExplicitAny": "error", "noImportCycles": "error" }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["packages/plugins/*/src/index.ts", "packages/capabilities/*/src/promises.ts", "apps/**"],
+      "linter": { "rules": { "style": { "noDefaultExport": "off" } } }
+    }
+  ]
 }

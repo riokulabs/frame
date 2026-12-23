@@ -3,7 +3,7 @@ import { posix } from "node:path";
 import { type Package, packageOf, packagesOf } from "../packages.ts";
 import type { Result } from "../result.ts";
 import { type Import, readImports, relativeTarget } from "../source.ts";
-import { forbidden, hasTable, mayImport, table, tablePlace } from "./import-table.ts";
+import { forbidden, hasTable, mayImport, mayList, table, tablePlace } from "./import-table.ts";
 import { checkPackageSettings, checkSharedSettings, sharedSettings } from "./package-settings.ts";
 
 // The files that may load a package whose name is known only while the code runs, such as one that loads plugins.
@@ -89,7 +89,7 @@ function checkManifest(item: Known, packages: Packages, scope: string): string[]
   }
   for (const field of dependencyFields) {
     for (const name of ourNames(manifest[field], scope)) {
-      if (!mayImport(item, packages.get(name), field === "devDependencies")) {
+      if (!mayList(item, packages.get(name), field === "devDependencies")) {
         problems.push(`${place}, ${field}: ${forbidden(item, name)}`);
       }
     }

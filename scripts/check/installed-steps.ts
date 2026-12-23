@@ -53,7 +53,7 @@ const codeAndSettings = () =>
       ),
   );
 
-export const layout = () => checkLayout(readFiles(root, codeAndSettings()));
+export const layout = () => checkLayout(readFiles(root, codeAndSettings()), repositoryFiles(root));
 
 export const imports = () => checkImports(readFiles(root, codeAndSettings()), readJson("identity.json").scope);
 

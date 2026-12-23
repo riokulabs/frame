@@ -3,6 +3,7 @@ import { type ModuleExportName, type Node, type SourceFile, SyntaxKind } from "t
 import {
   isAwaitExpression,
   isCallExpression,
+  isExportAssignment,
   isExportDeclaration,
   isExternalModuleReference,
   isImportDeclaration,
@@ -184,13 +185,20 @@ function readCode<Found>(files: Record<string, string>, read: (file: string, sou
 /** `files` has the text of each file under its path in the repository. Files that are not code are passed over. */
 export const readImports = (files: Record<string, string>): Import[] => readCode(files, importsOf);
 
-/** The statements that do more than pass on names: all but `export { a } from "..."` and the empty `export {}`. */
-export const readOwnCode = (files: Record<string, string>): Pick<Import, "file" | "line">[] =>
+/**
+ * The statements that do more than pass on names: all but `export { a } from "..."` and the empty `export {}`. In a file
+ * that `mayHoldDefault` accepts, a default export and imports are free as well.
+ */
+export const readOwnCode = (
+  files: Record<string, string>,
+  mayHoldDefault: (file: string) => boolean,
+): Pick<Import, "file" | "line">[] =>
   readCode(files, (file, source) =>
     source.statements.flatMap((node) => {
       const line = source.getLineAndCharacterOfPosition(node.end).line + 1;
       if (!isExportDeclaration(node)) {
-        return [{ file, line }];
+        const isFree = mayHoldDefault(file) && (isImportDeclaration(node) || isExportAssignment(node));
+        return isFree ? [] : [{ file, line }];
       }
       const { exportClause, moduleSpecifier } = node;
       if (moduleSpecifier !== undefined) {

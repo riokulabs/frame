@@ -58,6 +58,10 @@ export function mayImport(importer: Package, other: Package | undefined, inTest:
     : groupRules[importer.group]?.allows(other) === true;
 }
 
+/** The command of `cli` starts an app, so the app lists it. No file of the app imports it. */
+export const mayList = (importer: Package, other: Package | undefined, inTest: boolean): boolean =>
+  mayImport(importer, other, inTest) || (importer.group === "apps" && other?.name === "cli");
+
 export const forbidden = (importer: Package, imported: string) =>
   `${importer.name} may not import ${imported} (import rule). It may import: ` +
   `${(hasTable(importer) ? table[importer.name]?.join(", ") : groupRules[importer.group]?.text) || "none of our packages"}. ` +

@@ -1,4 +1,5 @@
-// Packages stand in groups, packages/<group>/<name>/, and apps in apps/<name>/. The group says what may be imported.
+// Packages stand in groups, packages/<group>/<name>/, and apps in apps/<name>/, with their own plugins in
+// apps/<name>/plugins/<plugin>/. The group says what may be imported.
 import { globSync } from "node:fs";
 
 export const groups = ["core", "public", "capabilities", "plugins"] as const;
@@ -14,6 +15,10 @@ const isGroup = (name: string): name is Group => name === "apps" || (groups as r
 
 /** The package that a file or folder below it belongs to. */
 export function packageOf(path: string): Package | undefined {
+  const [, inApp, plugin = ""] = /^(apps\/[^/]+\/plugins\/([^/]+))\//u.exec(path) ?? [];
+  if (inApp !== undefined) {
+    return { folder: inApp, group: "plugins", name: plugin };
+  }
   const [, folder = "", group = "", name = ""] = /^((?:packages\/)?([^/]+)\/([^/]+))\//u.exec(path) ?? [];
   return isGroup(group) && folder.startsWith("packages/") === (group !== "apps") ? { folder, group, name } : undefined;
 }
