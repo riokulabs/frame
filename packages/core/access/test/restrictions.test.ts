@@ -47,7 +47,9 @@ test("RFC 22 rules 29 and 33: the rule of the example for reading tickets, whole
   };
   const open = { field: app("fld_confidential"), op: "eq", value: false, form: "boolean" };
   const must = { or: [open, isMember("fld_lead")] };
-  const fields = new Set(["title", "confidential", "team", "lead", "gone"].map((name) => `app.fld_${name}`));
+  const fields = new Set(
+    ["title", "confidential", "team", "lead", "customer", "gone"].map((name) => `app.fld_${name}`),
+  );
   assert.deepEqual(accessIn(values, () => ({ and: [] })).ruleOf([ana("agent")], "ticket.read"), {
     never: false,
     sides: [{ parts: [{ before: inMyTeams, fields }] }],

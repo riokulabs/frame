@@ -43,7 +43,7 @@ export const modelWith = (fields: readonly Field[] = ticketFields): Model => ({
   core: [{ owner: "core", id: "col_member", name: "core.member", scope: "workspace", pointedAtBy: [] }],
 });
 
-const action = (name: string, source: CatalogAction["source"], target?: string): CatalogAction => ({
+export const action = (name: string, source: CatalogAction["source"], target?: string): CatalogAction => ({
   ...{ name, owner: "app", source, version: 1, summary: "Does it", output: {}, risk: "low" },
   ...{ takesVersion: false, systemWorkspaceOnly: false, writes: [], creates: [], changes: [], deletes: [] },
   ...{ restores: [], calls: [], emits: [], permissions: [name] },
