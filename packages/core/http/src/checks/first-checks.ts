@@ -125,6 +125,9 @@ function earlyChecks({ sites, tryOut }: Pick<FirstChecks<unknown, EdgeAddresses>
     if (preflight !== undefined) {
       return { answer: withHeaders(preflight, headersOfAll) };
     }
+    if (visitor === "foreign_page") {
+      return ready;
+    }
     if (visitor === "opens" && tryOut !== undefined) {
       return { answer: withHeaders(tryOut.link.answer(), headersOfAll) };
     }

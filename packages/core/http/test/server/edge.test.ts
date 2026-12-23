@@ -49,6 +49,22 @@ test("RFC 36 rules 26 and 27: an edge gets its request, and learns neither who a
   assert.deepEqual(names, ["actions", "described", "failed", "failureOf", "linkTo", "run", "settings", "use"]);
 });
 
+test("RFC 36 rule 27: an edge never gets the cookie, the token or the header with the workspace", async (t) => {
+  const edge = ping(async (_, { headers }) => ({ status: 200, body: JSON.stringify(headers) }));
+  const { ask } = await running(t, { edges: [edge] }, { workspaceHeader: true });
+  for (const signIn of [
+    "cookie: s=ada",
+    "COOKIE: a=1; s=ada",
+    "Authorization: Bearer ada",
+    "AUTHORIZATION: bearer ada",
+  ]) {
+    const { status, body } = await ask("GET /api/ping", [signIn, "X-Workspace: acme", "X-Other: 1"]);
+    assert.equal(status, 200, signIn);
+    const { host: _, ...headers } = JSON.parse(body);
+    assert.deepEqual(headers, { connection: "close", "x-other": "1" }, signIn);
+  }
+});
+
 const noAnswers: Readonly<Record<string, unknown>> = {
   nothing: undefined,
   "an empty object": {},
