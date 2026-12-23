@@ -22,7 +22,7 @@ These sit under most of the plan. Challenge them now, because later is costly.
 | FND-04 | Plugins provide and require versioned capabilities, with contract tests      | 120                |
 | DAT-07 | Transactions are retryable closures without outside effects                  | 115                |
 | DAT-11 | One condition language, run in SQL or memory                                 | 110                |
-| BEH-01 | Every operation is an action with one definition                             | 109                |
+| BEH-01 | Every change is an action with one definition; reading is not                             | 109                |
 | DAT-13 | One commit record per change feeds audit, events and history                 | 107                |
 | FND-06 | One dependency direction: applications, edges, plugins, core                 | 102                |
 
