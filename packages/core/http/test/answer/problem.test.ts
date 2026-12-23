@@ -31,6 +31,8 @@ test("RFC 36 rule 33: without a message, the title is that of the table", () => 
   const { body, headers } = problem({ code: "request.unknown_address" });
   const title = "There is nothing at this address.";
   assert.deepEqual(body, { title, status: 404, code: "request.unknown_address", request, retry: false });
+  // An edge gives this one when it finds nothing.
+  assert.equal(problem({ code: "data.not_found" }).body.title, "There is no such record.");
   assert.deepEqual(headers, forAll);
 });
 

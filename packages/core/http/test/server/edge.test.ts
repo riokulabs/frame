@@ -46,7 +46,7 @@ test("RFC 36 rules 26 and 27: an edge gets its request, and learns neither who a
     answer: { ok: true, hidden: false, repeated: false, output: { action: "ticket.create", asker: "member of ada" } },
   });
   // The test gives them to the server beside the rest.
-  assert.deepEqual(names, ["actions", "described", "failed", "failureOf", "linkTo", "run", "settings", "use"]);
+  assert.deepEqual(names, ["actions", "described", "failed", "failureOf", "find", "linkTo", "run", "settings", "use"]);
 });
 
 test("RFC 36 rule 27: an edge never gets the cookie, the token or the header with the workspace", async (t) => {
@@ -246,10 +246,15 @@ test("after its answer, a context runs nothing, and the signal stays as it is", 
         ran.push(action);
         return assert.fail();
       },
+      async find() {
+        ran.push("find");
+        return assert.fail();
+      },
     }),
   });
   await ask(line, [ada]);
   await assert.rejects(async () => contexts[0]?.run("ticket.create", {}), /has its answer already/);
+  await assert.rejects(async () => contexts[0]?.find({ from: "ticket" }), /has its answer already/);
   assert.deepEqual(ran, []);
   await ask("GET /.ready");
   assert.equal(signals[0]?.aborted, false);
