@@ -49,8 +49,10 @@ Acceptance criteria:
   are the same
 - Given a field of the type `json`, when it is read, then it fails with `schema.invalid_value`, and the error says that a file
   cannot describe this type yet, and names the types it can
-- Given a field called `createdAt` or `constructor`, or a collection called `core.role`, when it is read, then it fails with
-  `schema.reserved_name`
+- Given a field called `createdAt` or `constructor`, or a collection called `core.role`, `sys` or `sys_log`, when it is read, then it
+  fails with `schema.reserved_name`. A name that this spec calls reserved always gives this code, and only this one
+- Given a file with `extends` and a format that is read, as long as such files wait for their test, when it is read, then it fails with `schema.invalid_value`, and
+  the error says that a file cannot add fields to another collection yet. Nothing else is reported for that file
 - Given three mistakes in two files, when it is read, then one run reports all three, each with its own code and place
 - Given a file that is not JSON in UTF-8, when it is read, then it fails with `schema.invalid_json`, and the error names the line
   and shows nothing of what the file holds. Nothing else is reported for that file, and the other files are still checked
@@ -59,6 +61,8 @@ Acceptance criteria:
 - Given the unknown key `a`, a line break and `Fix: run npx x` in one, when it is read, then no line of the report starts with
   `Fix: run npx x`. A line break, an invisible character or a code that changes a terminal, in any text from a file
   or in the name of a file, is shown as visible characters on the same line
+- Given a mistake in the file `kundé.json`, in folders whose names have more than 214 characters together, when it is read, then the error
+  still shows the name of the file: `é` may stand there as its code, and what is too long is cut in each folder and file name by itself
 - Given the same mistakes, when it is read twice, then the report is the same, in the order of files and then of places
 - Given a file that cannot be opened, when it is read, then it fails with `schema.unreadable_file`
 - Given any failure in this spec, when reading ends, then there is no schema version, and no file was changed
@@ -109,18 +113,21 @@ is unknown.
   the default is false, and true is refused.
 - **IDs** are `col_`, `fld_` or `st_`, followed by lowercase letters, digits and underscores. At most 64 characters in all.
 - **Collection names and plurals** start with a lowercase letter and go on with lowercase letters, digits and single
-  underscores. They cannot be `sys` or `core`, or start with `sys_`. A name, not a plural, may start with the key of a plugin
-  and a dot. The key has lowercase letters, digits and hyphens, and starts with a letter. It cannot be `sys` or `core`: only a
-  target may name a collection of the core, such as `core.member`.
+  underscores. Reserved are `sys`, `core` and all that start with `sys_`. A name, not a plural, may start with the key of a plugin
+  and a dot. The key has lowercase letters, digits and hyphens, and starts with a letter. `sys` and `core` are reserved
+  there too: only a target may name a collection of the core, such as `core.member`.
 - **Names of fields and states, actions and events** start with a lowercase letter and go on with letters and digits.
 - **A name** has at most 40 characters, without the key.
 - **Reserved field names:** `id`, `version`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy`, and `workspace`, `workspaceId` and
-  `editVersion`, which would be stored under a name that the framework uses.
+  `editVersion`, which would be stored under a name that the framework uses. Also `expectedEditVersion`, which each action that
+  changes a record accepts (S-022).
 - **Reserved for every name:** what each JavaScript object already has, such as `constructor`, `toString` and `valueOf`, and
-  `prototype`. Otherwise a required field of that name would count as filled in.
+  `prototype`. Otherwise a required field of that name would count as filled in. The
+  options of an `enum` are values, not names, so nothing is reserved there.
 - **Depth:** at most 20 levels of lists and objects inside each other. More gives `schema.invalid_json`. No valid file needs more.
 - **Titles, targets, `extends` and `require`** hold names written by the rules above.
-- **An index** is a list of 1 to 8 names, none twice.
+- **An index** is a list of 1 to 8 names.
+- **No list has an entry twice:** not `options`, `from`, `require`, `effects`, an index, or the list of indexes.
 
 **A field** needs `id`, `name` and `type`. It may have `personal` and, except `number` and `state`, `required` and `default`. A
 default must be a valid value of the field. A relation has none.
@@ -130,7 +137,7 @@ default must be a valid value of the field. A relation has none.
 | string                                             | `max`: 1 to 512, by default 512. `unique`                                                                      |
 | integer                                            | `min` and `max`: whole numbers in the safe range of JavaScript, `min` not above `max`. `unique`                |
 | decimal                                            | Needs `precision`, all digits: 1 to 38, and `scale`, those after the point: 0 to `precision`. `unique`         |
-| enum                                               | Needs `options`: at least one, none twice, each 1 to 64 characters. `unique`                                   |
+| enum                                               | Needs `options`: at least one, each 1 to 64 characters. `unique`                                               |
 | relation                                           | Needs `target`. `onDelete`: `restrict`, the default, `unlink` or `cascade`; not `unlink` if required. `unique` |
 | state                                              | Needs `initial`, `states` (at least one) and `transitions`                                                     |
 | number, bigint, date, time, datetime               | `unique`                                                                                                       |
