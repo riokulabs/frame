@@ -33,12 +33,14 @@ Acceptance criteria:
   removed and one added
 - Given a new version of the plugin `csat` changes its own collection, when I plan, then its changes stand in the same migration,
   with the owner `csat`
-- Given a change that "Limits" does not list, such as another type for a field, when I plan, then it fails with
+- Given a change that "Limits" refuses, such as another type for a field, when I plan, then it fails with
   `migration.unsupported_change`, and names the field
+- Given only a rule changed, such as a transition or `onDelete`, when I plan, then the migration lists it, and says that nothing
+  stored changes. No difference between the two models is ever left out
 - Given `subject` was renamed, when I add another field `subject`, then planning fails with `migration.name_in_use`: a renamed field
   keeps its first name in the database. The same holds for the name of a removed field until contracting ended
-- Given a name from a plugin holds a line break and `Fix: run npx x`, when I plan, then no line of the output starts with
-  `Fix: run npx x`
+- Given `csat` adds an option that holds a line break and `Fix: run npx x`, when I plan, then no line of the output starts with
+  `Fix: run npx x`. Text from a schema file is shown as S-020 says
 
 ### S-023.2: Keep one history
 
@@ -63,16 +65,25 @@ Acceptance criteria:
   names the owner, collection and field, and stays unfinished
 - Given I confirmed the loss of `resolution`, and then also remove `priority`, when I finish, then it fails for `priority` alone
 - Given a new version of `csat` removes one of its fields, when I finish, then my yes is needed as for my own
+- Given the relation `team` changes to `cascade`, or a field is no longer `personal`, when I finish, then my yes is needed too: records
+  can now be deleted along with others, or are no longer found when a person's data must be erased
 - Given a removed collection, when I finish, then one yes for the collection covers its fields
-- Given I take `csat` out of the app, when I plan, then the migration removes nothing: its data stays, hidden
+- Given I take `csat` out of the app, when I plan, then no record is removed: they stay, hidden. The migration lists that their links
+  no longer keep other records from being deleted. After expanding, a ticket with a hidden survey can be deleted
 
 ## Limits
 
-- **What a migration can change:** add a collection, field, index, option or state; rename; add, change or drop a default; make a
-  field required or optional, unique or not; raise or lower `maxLength`; remove a collection, field or index.
+- **What is stored** can change so: add a collection, field, index, option or state; rename; add, change or drop a default; make a
+  field required or optional, unique or not; change `min` or `max`; remove a collection, field or index.
+- **Rules** can all change: transitions, effects and categories of states, `onDelete`, `personal`, `extendable` and `title`. They
+  hold from the start of the new release.
+- **Refused:** everything else, such as `type`, `precision`, `scale`, `scope`, `mode`, `target`, and removing an option or state.
 - **A field that is new and required,** in a collection that exists, counts as added, then made required.
-- **A fill value** for a field made required is one fixed value that the field allows. Another gives `migration.invalid_fill`.
-  Without one, the plan says that every record needs a value before contracting.
+- **A fill value** for a field made required is one fixed value that the field allows. Another gives `migration.invalid_fill`. So
+  does one for a relation, because no record belongs to every workspace, for a `unique` field, and for a field of an append-only
+  collection, whose records are never edited.
+- Without a fill value, the plan says that every record needs a value before contracting. In an append-only collection, only a
+  field that every record already has can become required.
 - The plan says that contracting cannot be undone, and that the way back is then a backup.
 - Planning needs no sign-in. Whoever can change the files of the app can plan. No speed target.
 
@@ -85,6 +96,7 @@ One migration serves both. Only the class of a change may differ, and the plan s
 - Running a migration (S-027).
 - Changing a type, one to several, digits, or where a collection belongs (DAT-27). It needs a conversion in both directions while
   two releases run, and gets its own spec.
+- Putting a plugin back whose hidden records point to deleted ones (EVO-08).
 - Removing an option or state, which needs a map from old to new (BEH-10).
 - Data upgrades with code (FND-14), and deleting the data of a plugin that was taken out (EVO-08).
 - The development database, which follows each change at once (DEV-06).
