@@ -1,0 +1,144 @@
+// What TypeScript takes and refuses for each kind of field, with the text of `typesOf` (RFC 46 rules 15 to 21).
+import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { test } from "node:test";
+import { readModel } from "@unpublished/runtime";
+import { type Field, typesOf } from "@unpublished/schema";
+import { appWith } from "./support/example-app.ts";
+import { compile, withSdk } from "./support/typescript.ts";
+
+const collection = (name: string, fields: object[], more: object = {}) => ({
+  [`schema/${name}.json`]: {
+    ...{ format: 1, id: `col_${name}`, name, plural: `${name}s`, scope: "workspace" },
+    ...{ fields: fields.map((field) => ({ personal: false, ...field })), ...more },
+  },
+});
+const field = (name: string, type: string, more: object = {}) => ({ id: `fld_${name}`, name, type, ...more });
+const stateOf = (collection: string) => ({
+  ...field("status", "state", { initial: "open", transitions: [{ action: "close", from: ["open"], to: "done" }] }),
+  id: `fld_${collection}_status`,
+  states: [
+    { id: `st_${collection}_open`, name: "open", category: "active" },
+    { id: `st_${collection}_done`, name: "done", category: "done" },
+  ],
+});
+/** An option that would become code if it were not written as a text. */
+const odd = 'it\'s "odd" */ \n';
+const schema = {
+  "app.config.json": { app: "helpdesk", plugins: [] },
+  ...collection("customer", [field("name", "string", { max: 100, required: true })]),
+  ...collection("note", [field("text", "text"), field("size", "integer")], { mode: "append-only" }),
+  ...collection("light", [stateOf("light")]),
+  ...collection("ticket", [
+    field("subject", "string", { max: 100, required: true }),
+    field("requester", "relation", { target: "customer", required: true }),
+    field("body", "text"),
+    field("count", "integer", { required: true, default: 1 }),
+    field("price", "decimal", { precision: 10, scale: 2 }),
+    field("cost", "money"),
+    field("weight", "float"),
+    field("kind", "enum", { options: ["bug", odd] }),
+    field("serial", "number"),
+    stateOf("ticket"),
+  ]),
+};
+/** What no file can describe yet, but the model can. */
+const further: readonly Field[] = [
+  {
+    ...{ owner: "app", id: "fld_related", name: "related", type: "relation", many: true },
+    ...{ target: { owner: "app", id: "col_ticket" }, global: false, onDelete: "unlink" },
+  },
+  {
+    ...{ owner: "app", id: "fld_photo", name: "photo", type: "file", kinds: ["png"], many: false, maxSize: 1 },
+    ...{ sizes: [], public: false, required: false },
+  },
+];
+const head = `import { type DataAccess, Decimal, Money, type ReadAccess } from "@unpublished/sdk";
+declare const data: DataAccess;
+declare const read: ReadAccess;
+declare const either: "customer" | "ticket";
+const [tickets, customers, notes, lights, members] = [data("ticket"), data("customer"), data("note"), data("light"), data("core.member")];
+const ticket = await tickets.get("1");
+const some = await tickets.get("1", { select: ["subject", "createdAt"] });
+const good = { subject: "Printer", requester: "2" };
+`;
+const right = [
+  "export const r1: [string, string, string | null, number] = [ticket.id, ticket.createdAt, ticket.createdBy, ticket.version];",
+  'export const r2: [string | null, "open" | "done", number, readonly string[]] = [ticket.body, ticket.status, ticket.serial, ticket.related];',
+  "export const r3: [string, string, number, string] = [some.id, some.createdAt, some.version, some.subject];",
+  'await tickets.update("1", { requester: ticket.requester, related: ticket.related, cost: ticket.cost });',
+  'if (typeof ticket.requester === "string") await customers.get(ticket.requester);',
+  'await tickets.create({ ...good, id: "3" });',
+  'await tickets.create({ ...good, body: null, count: 2, price: Decimal.from("1.5"), cost: Money.from({ amount: "1", currency: "EUR" }) });',
+  'await tickets.create({ ...good, price: "1.5", cost: { amount: "1", currency: "EUR" }, related: ["1", "2"] });',
+  'await tickets.update("1", { related: { add: ["1"] } }, { version: 1 });',
+  'await tickets.update("1", { related: { remove: ["1"] } });',
+  'await tickets.update("1", { related: { add: ["1"], remove: ["2"] } });',
+  'await tickets.update("1", { related: [] });',
+  'await tickets.add("1", { count: -1, price: "0.5" });',
+  'await tickets.get("1", { lock: true }).then(({ subject }) => subject.length);',
+  `await tickets.update("1", { kind: ${JSON.stringify('it\'s "odd" */ \n')} });`,
+  'await notes.create({ text: "a" });',
+  "await lights.create({});",
+  'await members.get("1").then((member) => [member.id.length, member["anything"]]);',
+  'await data(either).get("1").then(({ id, version, updatedAt }) => [id, version, updatedAt]);',
+  'await read("ticket").get("1", { select: ["kind"] }).then(({ kind }) => kind === "bug");',
+];
+/** One mistake in each line. */
+const wrong = [
+  "ticket.subjekt;",
+  "some.body;",
+  'await tickets.get("1", { select: ["subjekt"] });',
+  'await read("ticket").get("1", { select: ["subjekt"] });',
+  'await read("ticket").create(good);',
+  'await tickets.update("1", { subjekt: "Printer on fire" }, { version: 1 });',
+  'await tickets.update("1", { kind: "bugs" });',
+  'await tickets.create({ subject: "Printer" });',
+  "await tickets.create({ ...good, subject: null });",
+  'await tickets.update("1", { subject: null });',
+  "await tickets.create({ ...good, count: null });",
+  'await tickets.create({ ...good, status: "open" });',
+  'await tickets.update("1", { status: "done" });',
+  "await tickets.create({ ...good, serial: 1 });",
+  'await tickets.update("1", { serial: 1 });',
+  'await tickets.update("1", { id: "2" });',
+  'await tickets.create({ ...good, createdAt: "2026-01-01T00:00:00Z" });',
+  'await tickets.create({ ...good, photo: "1" });',
+  "await tickets.create({ ...good, price: 1.5 });",
+  'await tickets.create({ ...good, weight: "1.5" });',
+  "await tickets.create({ ...good, related: null });",
+  'await tickets.create({ ...good, related: { add: ["1"] } });',
+  'await tickets.update("1", { related: {} });',
+  "await customers.get(ticket.requester);",
+  "ticket.body.length;",
+  'ticket.subject = "Another";',
+  'if (ticket.status === "closed") ticket.id;',
+  'await tickets.add("1", { subject: 1 });',
+  'await tickets.add("1", { weight: 1 });',
+  'await customers.add("1", { name: 1 });',
+  'await customers.add("1", {});',
+  'await notes.update("1", { text: "b" });',
+  'await notes.add("1", { size: 1 });',
+  'await members.create({ name: "a" });',
+  'await members.update("1", { name: "a" });',
+  'await lights.update("1", { anything: 1 });',
+  'await data(either).get("1").then(({ subject }) => subject);',
+];
+
+test("RFC 46 rules 15 to 21: right uses of every kind of field compile, and each wrong one is refused at its line", async () => {
+  const app = await appWith({ ...schema, "right.ts": head + right.join("\n"), "wrong.ts": head + wrong.join("\n") });
+  await withSdk(app);
+  const read = await readModel(app);
+  assert.ok(read.ok, JSON.stringify(read));
+  const collections = read.value.model.collections.map((one) =>
+    one.name === "ticket" ? { ...one, fields: [...one.fields, ...further] } : one,
+  );
+  await mkdir(join(app, ".types"));
+  await writeFile(join(app, ".types/app.d.ts"), typesOf({ ...read.value.model, collections }));
+  const first = head.split("\n").length;
+  const refused = (await compile(app)).map(
+    (line) => wrong[Number(/^wrong\.ts\((\d+),/.exec(line)?.[1]) - first] ?? line,
+  );
+  assert.deepEqual([...new Set(refused)], wrong);
+});
