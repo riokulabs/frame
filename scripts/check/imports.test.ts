@@ -90,6 +90,8 @@ const forms: Record<string, (from: string) => string> = {
   "import()": (from) => `await import("${from}");`,
   "import() with backticks": (from) => `await import(\`${from}\`);`,
   "import() as a type": (from) => `export type A = import("${from}").A;`,
+  "declare module": (from) => `export {};declare module "${from}" {}`,
+  "reference types": (from) => `/// <reference types="${from}" />`,
 };
 for (const [name, write] of Object.entries(forms)) {
   test(`${name}: refuses a forbidden package, and one that package.json does not list`, () => {
@@ -109,6 +111,28 @@ for (const path of ["../../data/src/index.ts", "../../data/%73rc/index.ts", "../
     assert.match(
       onlyProblem({ "packages/http/src/a.ts": `import "${path}";` }),
       /http may not import data \(import rule\)/,
+    );
+  });
+}
+
+test("refuses a reference comment with a path into a forbidden package", () => {
+  assert.match(
+    onlyProblem({ "packages/http/src/a.ts": '/// <reference path="../../data/src/index.ts" />' }),
+    /http may not import data \(import rule\)/,
+  );
+});
+
+for (const call of [
+  'import("@kite/data" as string)',
+  'import(("@kite/data"))',
+  'import("@kite/data" satisfies string)',
+  'import("@kite/" + "data")',
+  'import.source("@kite/data")',
+]) {
+  test(`refuses an import that the check cannot follow: ${call}`, () => {
+    assert.match(
+      onlyProblem({ "packages/http/src/a.ts": `export {};\nawait ${call};` }),
+      /^packages\/http\/src\/a\.ts:2: .* \(plain import rule\)\. /,
     );
   });
 }
@@ -159,6 +183,10 @@ for (const [name, version] of [
   ["rows", "workspace:@kite/data@*"],
   ["rows", "link:../data"],
   ["@kite/contracts", "workspace:@kite/data@*"],
+  ["rows", "../data"],
+  ["rows", "~/data"],
+  ["rows", "someone/data"],
+  ["rows", "latest"],
 ]) {
   test(`refuses another name for a package: "${name}": "${version}"`, () => {
     assert.match(
@@ -167,6 +195,23 @@ for (const [name, version] of [
     );
   });
 }
+
+test("the root may not give a package another name either, because every package finds what the root lists", () => {
+  assert.match(
+    onlyProblem({ "package.json": manifest({ devDependencies: { rows: "./packages/data" } }) }),
+    /^package\.json, devDependencies: "rows": "\.\/packages\/data" can stand for another package/,
+  );
+});
+
+test("accepts versions and ranges of other packages", () => {
+  const versions = ["1.2.3", "^1.2.3", "~1.2", ">=1.2.3 <2", "1.x || 2.0.0-beta.1", "1.2.3 - 2.3.4", "*"];
+  const dependencies = Object.fromEntries(versions.map((version, index) => [`other${index}`, version]));
+  const root = manifest({ devDependencies: { ...workspace(packages), ...dependencies } });
+  assert.deepEqual(
+    problems({ "package.json": root, "packages/contracts/package.json": manifest({ dependencies }) }),
+    [],
+  );
+});
 
 test('refuses "imports" in package.json, which can rename a package', () => {
   assert.match(

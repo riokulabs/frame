@@ -2,9 +2,9 @@
 // limit of 8 lines, because jscpd reports only copies that are longer than it.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { readFiles, repositoryFiles } from "./files.ts";
 import type { Result } from "./result.ts";
 import { isCode } from "./source.ts";
@@ -56,6 +56,12 @@ export function judge({ duplicates, statistics }: Report, accepted: Accepted[]):
         `${acceptedPlace}: ${JSON.stringify({ ...entry, reason: "" })}`,
     );
   }
+  for (const entry of left) {
+    problems.push(
+      `${acceptedPlace}: the entry ${entry} matches no copy (duplicate code rule). Remove the entry, or it would accept ` +
+        "the copy without a new reason if it comes back.",
+    );
+  }
   const { percentage } = statistics.total;
   if (percentage > maximumPercentage) {
     problems.push(
@@ -66,9 +72,21 @@ export function judge({ duplicates, statistics }: Report, accepted: Accepted[]):
   return problems;
 }
 
+/**
+ * What jscpd passes over: tests and generated files. "./" ties a pattern to the root. Without it, a folder of that name
+ * anywhere would be left out. "*" also matches "/", so each package gets a pattern of its own.
+ */
+const passedOver = (folder: string) => [
+  "**/*.test.ts",
+  "**/*.generated.ts",
+  "./tests/**",
+  ...readdirSync(join(folder, "packages")).map((name) => `./packages/${name}/test/**`),
+];
+
 export function checkDuplicates(folder: string): Result {
+  const files = repositoryFiles(folder);
   // jscpd leaves out what stands between two such comments, and nobody would have to say why.
-  const hidden = Object.entries(readFiles(folder, repositoryFiles(folder).filter(isCode))).flatMap(([file, text]) =>
+  const hidden = Object.entries(readFiles(folder, files.filter(isCode))).flatMap(([file, text]) =>
     text
       .split("\n")
       .flatMap((line, index) =>
@@ -77,11 +95,27 @@ export function checkDuplicates(folder: string): Result {
           : [],
       ),
   );
+  // jscpd also leaves out what a file with this name lists, in any folder, and has no option against it.
+  hidden.push(
+    ...files
+      .filter((file) => basename(file) === ".ignore")
+      .map((file) => `${file}: remove this file (duplicate code rule). It hides copies from the search.`),
+  );
   const output = mkdtempSync(join(tmpdir(), "duplicates-"));
   try {
     const { status, error, stdout, stderr } = spawnSync(
       tool,
-      ["--config", ".jscpd.json", "--reporters", "json", "--output", output, "."],
+      [
+        "--config",
+        ".jscpd.json",
+        "--ignore",
+        passedOver(folder).join(","),
+        "--reporters",
+        "json",
+        "--output",
+        output,
+        ".",
+      ],
       { cwd: folder, encoding: "utf8" },
     );
     if (status !== 0) {

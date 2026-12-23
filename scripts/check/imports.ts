@@ -32,6 +32,13 @@ const table: Record<string, string[]> = {
 };
 const tablePlace = "The table is in scripts/check/imports.ts.";
 
+// The files that may load a package whose name is known only while the code runs, such as one that loads plugins.
+const computedImports: string[] = [];
+
+// "1.2.3", "^1.2", ">=1 <2", "1.x || 2.0.0-beta.1". Anything else, such as a path or an address, can name another package.
+const oneVersion = String.raw`(?:[~^]|[<>]=?|=)?(?:\d+|[xX*])(?:\.(?:\d+|[xX*])){0,2}(?:-[\w.-]+)?(?:\+[\w.-]+)?`;
+const versionRange = new RegExp(String.raw`^${oneVersion}(?:(?: | - | \|\| )${oneVersion})*$`, "u");
+
 const dependencyFields = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"] as const;
 
 interface Manifest extends Partial<Record<(typeof dependencyFields)[number], Record<string, string>>> {
@@ -57,6 +64,8 @@ export function checkImports(files: Record<string, string>, scope: string): Resu
   const folders = [...new Set(Object.keys(files).flatMap((file) => /^packages\/([^/]+)\//u.exec(file)?.[1] ?? []))];
   const manifests = new Map(folders.map((name) => [name, json(`packages/${name}/package.json`) as Manifest]));
 
+  // Every package finds what the root lists.
+  problems.push(...checkNames("package.json", json("package.json"), scope));
   for (const [name, manifest] of manifests) {
     const allowed = table[name];
     if (allowed === undefined) {
@@ -92,16 +101,26 @@ function checkManifest(name: string, manifest: Manifest, scope: string): string[
       `${place}: remove "imports" (import rule). It gives packages other names, which this check cannot follow.`,
     );
   }
+  const isForbidden = (dependency: string) =>
+    dependency.startsWith(`${scope}/`) && !table[name]?.includes(dependency.slice(scope.length + 1));
+  for (const field of dependencyFields) {
+    for (const dependency of Object.keys(manifest[field] ?? {}).filter(isForbidden)) {
+      problems.push(`${place}, ${field}: ${forbidden(name, dependency.slice(scope.length + 1))}`);
+    }
+  }
+  return [...problems, ...checkNames(place, manifest, scope)];
+}
+
+/** Each dependency must be the package that its key names. */
+function checkNames(place: string, manifest: Manifest, scope: string): string[] {
+  const problems: string[] = [];
   for (const field of dependencyFields) {
     for (const [dependency, version] of Object.entries(manifest[field] ?? {})) {
       const ours = dependency.startsWith(`${scope}/`);
-      if (ours && !table[name]?.includes(dependency.slice(scope.length + 1))) {
-        problems.push(`${place}, ${field}: ${forbidden(name, dependency.slice(scope.length + 1))}`);
-      } else if (ours ? version !== "workspace:*" : version.includes(":")) {
-        // "workspace:", "npm:", "link:" and "file:" can all name another package than the key does.
+      if (ours ? version !== "workspace:*" : !versionRange.test(version)) {
         problems.push(
           `${place}, ${field}: "${dependency}": "${version}" can stand for another package (import rule). ` +
-            `Use the package's own name${ours ? ' and "workspace:*"' : " and a plain version"}.`,
+            `Use the package's own name${ours ? ' and "workspace:*"' : ' and a version or a range, such as "^1.2.3"'}.`,
         );
       }
     }
@@ -127,6 +146,13 @@ function checkImport({ file, from }: Import, manifests: Map<string, Manifest>, s
   const importer = file.split("/")[1] ?? "";
   if (table[importer] === undefined) {
     return undefined; // Reported once, for the whole package.
+  }
+  if (from === undefined) {
+    return computedImports.includes(file)
+      ? undefined
+      : 'this check cannot follow this import() (plain import rule). Give it nothing but a text: import("..."). If the ' +
+          "name is known only while the code runs, add the file to computedImports in scripts/check/imports.ts, in a pull " +
+          "request of its own.";
   }
   if (/^(?:[./\\]|file:)/iu.test(from)) {
     // As Node.js reads it: "%2e" is a dot too.

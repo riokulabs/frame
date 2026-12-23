@@ -5,6 +5,7 @@ import {
   isCallExpression,
   isExportDeclaration,
   isImportDeclaration,
+  isMetaProperty,
   isNamedExports,
   isNamedImports,
   isObjectBindingPattern,
@@ -19,8 +20,8 @@ export const isCode = (file: string) => /\.[cm]?[jt]sx?$/u.test(file);
 export interface Import {
   file: string;
   line: number;
-  /** The text between the quotes. */
-  from: string;
+  /** The text between the quotes, or undefined for an import() that takes anything else than a plain text. */
+  from: string | undefined;
   /** The names of the values that it takes: "default" for the default, "*" for everything. Types are left out. */
   takes: string[];
 }
@@ -59,10 +60,33 @@ function takenBy(specifier: Node): string[] {
   if (isVariableDeclaration(value.parent) && isObjectBindingPattern(value.parent.name)) {
     return value.parent.name.elements.map((item) => {
       const key = item.propertyName ?? item.name;
-      return item.dotDotDotToken === undefined && key !== undefined && "text" in key ? String(key.text) : "*";
+      return item.dotDotDotToken === undefined && key !== undefined && "text" in key && typeof key.text === "string"
+        ? key.text
+        : "*";
     });
   }
   return ["*"];
+}
+
+/** The calls of import() that the parser gives no text for, such as `import(name)` and `import("a" as string)`. */
+function otherImportCalls(source: SourceFile): Node[] {
+  const known = new Set(source.imports.map(({ end }) => end));
+  const found: Node[] = [];
+  const visit = (node: Node) => {
+    // `import.source()` and `import.defer()` are calls too.
+    if (
+      isCallExpression(node) &&
+      (node.expression.kind === SyntaxKind.ImportKeyword || isMetaProperty(node.expression))
+    ) {
+      const [taken] = node.arguments;
+      if (taken === undefined || !known.has(taken.end)) {
+        found.push(node);
+      }
+    }
+    node.forEachChild(visit);
+  };
+  visit(source);
+  return found;
 }
 
 function importsOf(file: string, source: SourceFile): Import[] {
@@ -74,6 +98,7 @@ function importsOf(file: string, source: SourceFile): Import[] {
       from: node.text,
       takes: takenBy(node),
     })),
+    ...otherImportCalls(source).map(({ end }) => ({ file, line: at(end), from: undefined, takes: ["*"] })),
     ...source.referencedFiles.map(({ pos, fileName }) => ({ file, line: at(pos), from: `./${fileName}`, takes: [] })),
     ...source.typeReferenceDirectives.map(({ pos, fileName }) => ({ file, line: at(pos), from: fileName, takes: [] })),
   ];

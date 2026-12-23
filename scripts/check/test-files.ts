@@ -8,7 +8,18 @@ const typeChecked = /^(?:packages\/[^/]+\/(?:src|test)|scripts|tests)\//u;
 const looksLikeTest = /\.(?:tests?|spec)\.[^/]*$|[/_-](?:tests?|spec)\.[cm]?[jt]sx?$/iu;
 
 // What a file can define a test with.
-const definesTests = new Set(["test", "it", "describe", "suite", "only", "skip", "todo", "default", "*"]);
+const definesTests = new Set([
+  "test",
+  "it",
+  "describe",
+  "suite",
+  "only",
+  "skip",
+  "todo",
+  "expectFailure",
+  "default",
+  "*",
+]);
 
 /** `script` is the "test" script of package.json. Its quoted patterns say which files run. */
 function testRun(script: string): (file: string) => boolean {

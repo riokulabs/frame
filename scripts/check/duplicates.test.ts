@@ -48,6 +48,14 @@ test("refuses a copy in one file", (context) => {
   assert.match(problems[0] ?? "", /^packages\/data\/src\/a\.ts:1-9 and packages\/data\/src\/a\.ts:11-19: /);
 });
 
+test("refuses a copy in a folder that is only named like one for tests", (context) => {
+  for (const folder of ["packages/http/src/tests", "packages/http/src/test", "packages/http/src/packages/a/test"]) {
+    const problems = check(context, { ...twice(smallest), "packages/http/src/b.ts": "", [`${folder}/b.ts`]: smallest });
+    assert.equal(problems.length, 1, folder);
+    assert.ok(problems[0]?.includes(`${folder}/b.ts:1-8`), folder);
+  }
+});
+
 test("accepts a copy that is too small, in a test or in a generated file", (context) => {
   const long = "copy(a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z);\n";
   const cases = {
@@ -81,6 +89,11 @@ test("a comment cannot hide a copy", (context) => {
   );
 });
 
+test("a file named .ignore cannot hide a copy", (context) => {
+  const problems = check(context, { ...twice(smallest), "packages/http/.ignore": "src/b.ts\n" });
+  assert.match(problems.join("\n"), /^packages\/http\/\.ignore: remove this file \(duplicate code rule\)/);
+});
+
 /** Takes the entry out of the message, as a person would, and adds a reason. */
 function accept(problem = "", reason = "Both are removed in the next version.") {
   return { ...JSON.parse(problem.slice(problem.indexOf("{"))), reason };
@@ -107,6 +120,32 @@ test("accepts a copy with a reason, and still refuses a second one", (context) =
   );
   assert.equal(second.length, 1);
   assert.match(second[0] ?? "", /a\.ts:9-18 and packages\/http\/src\/b\.ts:9-18/);
+});
+
+test("one entry accepts one copy, also between the same two files", () => {
+  const place = (name: string, start: number) => ({ name, start, end: start + 7 });
+  const copy = (start: number) => ({
+    ...{ firstFile: place("a.ts", 1), secondFile: place("b.ts", start) },
+    ...{ fragment: smallest, lines: 8, tokens: 70 },
+  });
+  const report = { duplicates: [copy(1), copy(21)], statistics: { total: { percentage: 0, sources: 2 } } };
+  const accepted = accept(judge(report, [])[0]);
+  const problems = judge(report, [accepted]);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0] ?? "", /^a\.ts:1-8 and b\.ts:21-28: /);
+});
+
+test("refuses an accepted copy that is no longer there", (context) => {
+  const accepted = accept(check(context, twice(smallest))[0]);
+  const problems = check(context, other, [accepted]);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0] ?? "", /^scripts\/check\/accepted-copies\.json: .* matches no copy .*Remove the entry/);
+});
+
+test("fails when jscpd reads no code", (context) => {
+  assert.deepEqual(check(context, { ...other, ".jscpd.json": '{ "format": ["python"] }' }), [
+    "jscpd read no code. Look at .jscpd.json.",
+  ]);
 });
 
 test("refuses an accepted copy without a reason", (context) => {

@@ -76,6 +76,8 @@ for (const text of [
   'export * from "node:test";',
   'const { test } = await import("node:test");',
   'const runner = await import("node:test");',
+  'import { expectFailure } from "node:test";',
+  'const { ["test"]: check } = await import("node:test");',
 ]) {
   test(`refuses a file that does not run and has: ${text}`, () => {
     const problems = checkHiddenTests({ "packages/data/test/limits.ts": `\n${text}\n` }, script);

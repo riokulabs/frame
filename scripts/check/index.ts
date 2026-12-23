@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { checkCommits, checkPullRequestText } from "./attribution.ts";
 import { checkDuplicates } from "./duplicates.ts";
-import { checkIgnoredFiles, readFiles, repositoryFiles } from "./files.ts";
+import { checkIgnoredFiles, checkLinks, readFiles, repositoryFiles } from "./files.ts";
 import { checkIdentity } from "./identity.ts";
 import { checkImports } from "./imports.ts";
 import { checkPackageAge } from "./package-age.ts";
@@ -47,7 +47,7 @@ function testFiles(): Result {
 
 function imports(): Result {
   const files = repositoryFiles(root).filter(
-    (file) => isCode(file) || /^packages\/[^/]+\/(?:package|tsconfig)\.json$/u.test(file),
+    (file) => isCode(file) || /^(?:package|packages\/[^/]+\/(?:package|tsconfig))\.json$/u.test(file),
   );
   return checkImports(readFiles(root, files), readJson("identity.json").scope);
 }
@@ -59,6 +59,7 @@ const steps: [name: string, step: () => Result | Promise<Result>][] = [
   ["pull request text", () => checkPullRequestText(process.env)],
   ["names", () => checkIdentity(root)],
   ["ignored files", () => checkIgnoredFiles(root)],
+  ["links", () => checkLinks(root)],
   ["test files", testFiles],
   ["imports", imports],
   ["duplicate code", () => checkDuplicates(root)],
