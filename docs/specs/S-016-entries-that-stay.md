@@ -84,8 +84,8 @@ Acceptance criteria:
 
 - Given entries with the name of a customer in a personal field, when that name is removed for good (S-049.5), then it is gone from the entries and
   their history, although they are append-only. The amounts, dates and corrections are unchanged, and a new count gives the same balance
-- Given `amount` or the account of an entry, when somebody asks to remove it for good, then it fails with `data.append_only`: the balance could
-  no longer be counted
+- Given `amount` or the account of an entry, when somebody asks to remove it for good, then it fails with `input.invalid`, as for
+  every required field that is no text (S-049.5), and nothing is removed: the balance could no longer be counted. That holds also if the field is not required
 
 ## Limits
 
