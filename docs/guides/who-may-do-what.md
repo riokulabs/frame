@@ -10,6 +10,8 @@ A test follows this page from top to bottom, so it stays true.
 
 **No action runs, nobody can sign in, and nothing is saved.** Your roles are read and checked, but nothing in a running app asks them yet, and you cannot give one to a real person. So this page tries them out with made-up people and tickets.
 
+**Starting an app does not look at `access/` yet.** Only the checks on this page and the page before do. An app with a mistake in its roles still starts.
+
 ## Before you begin
 
 Follow [Describe your data](./describe-your-data.md) first, and go on in its folder `help-desk`. If your clone is older than this page, run `git pull` in `frame`, then its install and build commands again. The new files are also in [`tests/fixtures/guide-access/`](../../tests/fixtures/guide-access).
@@ -139,7 +141,11 @@ Tom, delete. Tom's ticket: access.denied, Eva's ticket: data.not_found
 
 Ana may do everything that the file asks about. Tom sees his own ticket, but not its priority (`access.field_denied`), and he may not delete it (`access.denied`). Eva's ticket is not there for him.
 
-A person with several roles may do what any of them allows.
+Three things to know when you write your own:
+
+- **Whoever may change a ticket also needs `ticket.read`.** A role with only `ticket.update` gets `data.not_found` for every ticket.
+- **Grants add up,** those of one role and those of several. If one of them allows all fields, `except` in another takes nothing away.
+- **The name in quotation marks counts,** here `"agent"`, not the name of the export.
 
 ## 3. Add a limit for everybody
 
@@ -199,7 +205,15 @@ error access.invalid_rule
   Fix: correct this part of the condition.
 ```
 
-The app is refused until this is right, and `node check.ts` says the same. One run names the mistakes of all files in `access/`. A file that the framework cannot load, such as `access/notes.md`, is a mistake too, so no limit is lost without a word.
+The place ends in `must.not.field`, because the framework writes `ne` as "not equal": look for the wrong field in `must`. `node check.ts` refuses the app too. One run names all such mistakes in `access/`, once every file there can be loaded.
+
+A file that cannot hold a rule, such as `access/notes.md`, is a mistake as well. **But some rules are left out, and nothing tells you:**
+
+- one that you forgot to `export`, in a file that exports something else
+- one in a file or folder whose name begins with a dot
+- one outside the folder `access/`, such as in `access.ts`
+
+So after you add a restriction, ask for something that it has to refuse, as you did above. A function that several rules share stands outside `access/`, because each export in there has to be a rule.
 
 Put it right again:
 
