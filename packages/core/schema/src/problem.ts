@@ -1,6 +1,7 @@
 // What is wrong in schema files, and where (RFC 13).
 
 export type SchemaCode =
+  | "schema.closed_collection"
   | "schema.collection_too_large"
   | "schema.duplicate_id"
   | "schema.duplicate_key"
@@ -8,6 +9,7 @@ export type SchemaCode =
   | "schema.duplicate_state"
   | "schema.duplicate_transition"
   | "schema.index_too_large"
+  | "schema.invalid_addition"
   | "schema.invalid_json"
   | "schema.invalid_target"
   | "schema.invalid_value"
@@ -17,7 +19,9 @@ export type SchemaCode =
   | "schema.name_too_long"
   | "schema.needs_yes"
   | "schema.personal_not_set"
+  | "schema.required_addition"
   | "schema.reserved_name"
+  | "schema.too_many_fields"
   | "schema.unexpected_file"
   | "schema.unknown_collection"
   | "schema.unknown_field"

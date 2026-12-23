@@ -201,7 +201,7 @@ const newCall = (): Call => ({ made: [], foreign: [] });
 /** Something else than a record gets a call of its own, so that its conditions belong to no rule. */
 const placeOf = (record: unknown): Place => behind(places, record) ?? { about: { call: newCall() }, path: [] };
 
-/** The field with this name. It is needed for one of a plugin, such as "csat.skip", and one that is called like a word. */
+/** The field with this name. It is needed for a name with a hyphen, such as "my-key_skip", and for one that is called like a word. */
 export function field(record: RuleRecord, name: string): FieldWords {
   const { about, path } = placeOf(record);
   return objectAt({ about, path: [...path, nameOf(name)] });

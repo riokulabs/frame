@@ -7,7 +7,7 @@ import type { GivenHook } from "../../src/run/read-hook.ts";
 import { collection, model as helpdesk } from "../fixtures/helpdesk-model.ts";
 import { least, problemsOf } from "../support/good-catalog.ts";
 
-const field = { owner: "csat", id: "fld_budget", name: "budget", type: "integer" } as const;
+const field = { owner: "csat", id: "fld_budget", name: "csat_budget", type: "integer" } as const;
 const budget = collection("csat.budget", [], { owner: "csat", scope: "global" });
 const model = {
   ...helpdesk,
@@ -37,7 +37,7 @@ test("RFC 14 rule 24: a hook on something of a workspace touches nothing global,
     { on: "ticket.reply", at: "inside", right: ofWorkspace, wrong: ofAll, own: "ticket" },
     { on: "ticket.status", at: "change", right: ofWorkspace, wrong: ofAll, own: "ticket" },
     { on: "plan.raise", at: "inside", right: ofAll, wrong: ofWorkspace, own: "plan" },
-    { on: "plan.csat.budget", at: "change", right: ofAll, wrong: ofWorkspace, own: "plan" },
+    { on: "plan.csat_budget", at: "change", right: ofAll, wrong: ofWorkspace, own: "plan" },
     { on: "csat.budget.spend", at: "inside", right: ofAll, wrong: ofWorkspace, own: "csat.budget" },
   ];
   for (const { on, at, right, wrong, own } of cases) {

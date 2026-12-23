@@ -52,18 +52,25 @@ test("RFC 21 rules 1, 3 and 9: each form, stored with owners and IDs", () => {
   }
 });
 
-test("RFC 21 rule 2: a field that a plugin added has its key in front", () => {
+test("RFC 49 rule 9: a field that a plugin added is asked for by its name in the model", () => {
   const added = {
     ...model,
     collections: model.collections.map((one) =>
       one.id === "col_ticket"
-        ? { ...one, fields: one.fields.map((field) => (field.name === "urgent" ? { ...field, owner: "csat" } : field)) }
+        ? {
+            ...one,
+            fields: one.fields.map((field) =>
+              field.name === "urgent" ? { ...field, owner: "csat", name: "csat_urgent" } : field,
+            ),
+          }
         : one,
     ),
   };
-  const outcome = read({ field: "csat.urgent", op: "eq", value: true }, filter, added);
+  const outcome = read({ field: "csat_urgent", op: "eq", value: true }, filter, added);
   assert.deepEqual(stored(outcome), { field: { owner: "csat", id: "fld_urgent" }, op: "eq", value: true });
-  assert.equal(read(urgent, filter, added).ok, false);
+  for (const field of ["urgent", "csat.urgent"]) {
+    assert.equal(read({ ...urgent, field }, filter, added).ok, false);
+  }
 });
 
 test("RFC 21 rule 1: any other key or value is refused, and no code of it runs", () => {

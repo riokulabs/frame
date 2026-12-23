@@ -58,7 +58,7 @@ test("RFC 22 rules 17 and 18: a grant in the manifest gives the rule of the same
   const grants = [
     "csat.survey.read",
     { right: "ticket.read", where: { not: written }, fields: { except: ["billingNotes"] } },
-    { right: "ticket.update", where: written, check: { field: "team", op: "isEmpty" }, fields: ["csat.skip"] },
+    { right: "ticket.update", where: written, check: { field: "team", op: "isEmpty" }, fields: ["csat_skip"] },
     "csat.survey.send",
   ];
   const same = [
@@ -68,7 +68,7 @@ test("RFC 22 rules 17 and 18: a grant in the manifest gives the rule of the same
       fields: { except: ["billingNotes"] },
     } as never),
     allow("ticket.update", {
-      ...{ where: titled, check: ({ record }: Given) => record.team.isEmpty(), fields: ["csat.skip"] },
+      ...{ where: titled, check: ({ record }: Given) => record.team.isEmpty(), fields: ["csat_skip"] },
     } as never),
     allow("csat.survey.send"),
   ];
@@ -149,7 +149,7 @@ test("RFC 22 rule 19: for what belongs to others the app has to say yes, for eac
     ["access.invalid_rule", "@kite/csat.grants[5]"],
   ]);
   // Its own field in a collection of the app, too.
-  assert.deepEqual(codes([plugin("csat", [{ right: "ticket.read", fields: ["csat.skip"] }])]), needed(0));
+  assert.deepEqual(codes([plugin("csat", [{ right: "ticket.read", fields: ["csat_skip"] }])]), needed(0));
   assert.deepEqual(problemsOf(check([plugin("csat", ["ticket.read"])])), [
     {
       code: "access.needs_yes",

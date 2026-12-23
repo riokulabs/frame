@@ -161,3 +161,18 @@ test("RFC 16 rule 26: a signal that is aborted meanwhile saves nothing, and noth
     assert.deepEqual(await saved(acme), nothing);
   }
 });
+
+test("RFC 16 rule 26: after the signal no further statement of the function starts", async (t) => {
+  const { attempt, saved } = await desk(t);
+  const reason = new Error("too slow");
+  const stop = new AbortController();
+  const heard: unknown[] = [];
+  const work = async ({ at }: Attempt) => {
+    await everythingAt(at);
+    stop.abort(reason);
+    await everythingAt(at).catch((error) => heard.push(error));
+  };
+  await assert.rejects(attempt(acme, work, stop.signal), (error) => error === reason);
+  assert.deepEqual(heard, [reason]);
+  assert.deepEqual(await saved(acme), nothing);
+});

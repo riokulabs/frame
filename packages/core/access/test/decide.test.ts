@@ -198,7 +198,7 @@ test("RFC 22 rules 8 and 36: a field that no grant names is refused", () => {
   const { ruleOf } = accessOf({
     all: [allow("ticket.update")],
     most: [grant("ticket.update", { fields: except("title") })],
-    skip: [grant("ticket.update", { fields: ["csat.skip"] })],
+    skip: [grant("ticket.update", { fields: ["csat_skip"] })],
   });
   const ask = (role: string, owner: string, id: string) =>
     decide({
