@@ -280,6 +280,9 @@ importers:
       '@unpublished/access':
         specifier: workspace:*
         version: link:../access
+      '@unpublished/conditions':
+        specifier: workspace:*
+        version: link:../conditions
       '@unpublished/contracts':
         specifier: workspace:*
         version: link:../contracts

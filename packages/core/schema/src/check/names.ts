@@ -13,7 +13,7 @@ const inJavaScript = [
 const ofCollections = /^(?:sys|core|sys_.*)$/s;
 const ofFields = [
   ...["id", "version", "createdAt", "createdBy", "updatedAt", "updatedBy"],
-  ...["workspace", "workspaceId", "editVersion", "expectedEditVersion"],
+  ...["workspace", "workspaceId", "editVersion", "expectedEditVersion", "restricted"],
 ];
 
 const words = { form: /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/, text: "small letters, digits and single underscores" };
