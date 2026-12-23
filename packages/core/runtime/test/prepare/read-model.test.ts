@@ -9,6 +9,7 @@ test("RFC 20 rule 4: readModel gives the model, runs no code and reads no secret
   const writes = 'import { writeFileSync } from "node:fs"; writeFileSync(new URL("ran", import.meta.url), "");';
   const app = await appWith({
     ...example,
+    "package.json": { type: "module" },
     "app.config.json": { app: "helpdesk", plugins: ["mail"], settings: { mail: { password: "env:NOBODY" } } },
     "actions/reply.js": writes,
     "node_modules/mail/package.json": { type: "module" },
@@ -24,13 +25,13 @@ test("RFC 20 rule 4: readModel gives the model, runs no code and reads no secret
     read.value.model.collections.map(({ name }) => name),
     ["customer", "message", "team", "ticket"],
   );
-  // The secret is needed as soon as the app is to run.
-  const prepared = await prepareApp(app, {});
-  assert.deepEqual(prepared.ok ? [] : prepared.problems.map(({ code }) => code), ["settings.secret_missing"]);
   assert.deepEqual(
     ["actions/ran", "node_modules/mail/ran"].map((file) => existsSync(join(app, file))),
     [false, false],
   );
+  // The secret is needed as soon as the app is to run.
+  const prepared = await prepareApp(app, {});
+  assert.deepEqual(prepared.ok ? [] : prepared.problems.map(({ code }) => code), ["settings.secret_missing"]);
 });
 
 test("RFC 20 rule 4: readModel reads the schema only of an app that can be used", async () => {

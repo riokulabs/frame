@@ -2,7 +2,7 @@
 import type { ActionProblem, LoadProblem, LockProblem, ResolveProblem } from "@unpublished/contracts";
 import type { SchemaProblem } from "@unpublished/schema";
 
-export type Step = "app" | "schema" | "plugins" | "actions";
+export type Step = "app" | "schema" | "plugins" | "code" | "actions";
 export type AppProblem = LoadProblem | ResolveProblem | LockProblem | SchemaProblem | ActionProblem;
 
 export type Prepared<T> =

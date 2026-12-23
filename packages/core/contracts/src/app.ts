@@ -34,9 +34,12 @@ export type SettingsCode =
   | "settings.missing"
   | "settings.secret_missing";
 
+/** Of the files with the app's own code (RFC 20). */
+export type AppCode = "app.load_failed" | "app.unexpected_file";
+
 export interface LoadProblem {
-  code: LoadCode | SettingsCode;
-  /** Names of packages. None for a problem of the configuration. */
+  code: LoadCode | SettingsCode | AppCode;
+  /** Names of packages. None for a problem of the app itself. */
   plugins: string[];
   message: string;
   where: string[];

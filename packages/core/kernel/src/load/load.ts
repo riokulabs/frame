@@ -22,7 +22,7 @@ import { checkConfig, readConfig } from "./read-config.ts";
 import { readManifests } from "./read-manifests.ts";
 
 export { holdsKnownSecret } from "./holds-secret.ts";
-export { isLoadingCode } from "./load-plugins.ts";
+export { isLoadingCode, loadFiles } from "./load-plugins.ts";
 
 interface Failed {
   ok: false;

@@ -1,0 +1,117 @@
+import assert from "node:assert/strict";
+import { readFileSync, symlinkSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { prepareApp } from "@unpublished/runtime";
+import { appWith, example } from "../support/example-app.ts";
+
+const esModule = { "package.json": { type: "module" } };
+/** The code of a definition without a mistake. `more` stands behind its other entries, so it wins. */
+const action = (name: string, more = "") =>
+  `{ name: "${name}", summary: "x", input: {}, output: {}, risk: "low", run: () => "${name}", ${more} }`;
+
+test("S-022.1 the app's own actions stand in the catalog, each with its function", async () => {
+  const prepared = await prepareApp(
+    await appWith({
+      ...{ ...example, ...esModule },
+      "actions/tickets/close.ts": `const late = ${action("ticket.merge")};
+        export { late };
+        export const change = ${action("team.rename", 'run: () => { late.run = () => "changed"; return "team.rename"; }')};`,
+      "actions/reply.js": `export default ${action("ticket.reply")};`,
+    }),
+    {},
+  );
+  assert.ok(prepared.ok, JSON.stringify(prepared));
+  const { actions, run } = prepared.value;
+  assert.deepEqual(
+    actions.catalog.filter(({ source }) => source === "code").map(({ name, owner }) => [name, owner]),
+    [
+      ["team.rename", "app"],
+      ["ticket.merge", "app"],
+      ["ticket.reply", "app"],
+    ],
+  );
+  const results = [...run].map(([name, own]) => [name, (own as () => unknown)()]);
+  assert.deepEqual(results, [
+    ["ticket.reply", "ticket.reply"],
+    ["team.rename", "team.rename"],
+    ["ticket.merge", "ticket.merge"],
+  ]);
+});
+
+test("RFC 20 rules 11 and 17: the files are loaded by their path, after the plugins", async () => {
+  const log = (name: string) =>
+    `import { appendFileSync } from "node:fs"; appendFileSync(process.env.ORDER_LOG, "${name}\\n");`;
+  const files = ["actions/a.ts", "actions/a/z.ts", "actions/B.mjs", "actions/b.js"];
+  const app = await appWith({
+    ...{ ...example, ...esModule },
+    "app.config.json": { app: "helpdesk", plugins: ["mail"] },
+    "node_modules/mail/package.json": { type: "module" },
+    "node_modules/mail/plugin.manifest.json": { format: 1, key: "mail", module: "./index.js" },
+    "node_modules/mail/index.js": `${log("mail")} export default { key: "mail" };`,
+    ...Object.fromEntries(
+      files.map((file, index) => [file, `${log(file)} export const x = ${action(`team.x${index}`)};`]),
+    ),
+  });
+  process.env.ORDER_LOG = join(app, "log");
+  try {
+    const prepared = await prepareApp(app, {});
+    assert.ok(prepared.ok, JSON.stringify(prepared));
+  } finally {
+    delete process.env.ORDER_LOG;
+  }
+  assert.equal(
+    readFileSync(join(app, "log"), "utf8"),
+    "mail\nactions/B.mjs\nactions/a.ts\nactions/a/z.ts\nactions/b.js\n",
+  );
+});
+
+test("RFC 20 rules 15 and 25: a problem of a definition names its file", async () => {
+  const outcome = async (files: Record<string, string>) => {
+    const prepared = await prepareApp(await appWith({ ...example, ...esModule, ...files }), {});
+    return prepared.ok ? [] : prepared.problems.map(({ code, where }) => [code, ...where]);
+  };
+  assert.deepEqual(
+    await outcome({
+      "actions/a.js": `export const n = 7; export const ok = ${action("ticket.reply")};`,
+      "actions/reply.ts": `export const x = ${action("ticket.answer", 'writes: ["ticket", "nobody"]')};`,
+    }),
+    [
+      ["action.invalid_definition", "actions/a.js: actions[0]"],
+      ["action.unknown_write", "actions/reply.ts: ticket.answer: writes[1]"],
+    ],
+  );
+});
+
+test("RFC 20 rule 14: a folder actions that is a link or a file is refused, and nothing in it runs", async () => {
+  const other = await appWith({ ...esModule, "x.js": 'process.env.ACTIONS_RAN = "yes";' });
+  const linked = await appWith({ ...example, ...esModule });
+  symlinkSync(other, join(linked, "actions"));
+  for (const app of [linked, await appWith({ ...example, ...esModule, actions: "" })]) {
+    const prepared = await prepareApp(app, {});
+    assert.deepEqual(prepared.ok ? [] : prepared.problems.map(({ code, where }) => [code, ...where]), [
+      ["app.unexpected_file", "actions"],
+    ]);
+  }
+  assert.equal(process.env.ACTIONS_RAN, undefined);
+});
+
+test("S-057.4 an error of the app's own code that contains a secret is not shown", async () => {
+  const app = await appWith({
+    ...{ ...example, ...esModule },
+    "app.config.json": { app: "helpdesk", plugins: ["mail"], settings: { mail: { password: "env:MAIL_PASSWORD" } } },
+    "node_modules/mail/package.json": { type: "module" },
+    "node_modules/mail/plugin.manifest.json": {
+      ...{ format: 1, key: "mail", module: "./index.js" },
+      settings: { type: "object", properties: { password: { type: "string", secret: true } } },
+    },
+    "node_modules/mail/index.js": 'export default { key: "mail" };',
+    "actions/reply.js": 'throw new Error("login with hunter2 failed");',
+    "actions/send.js": 'throw new Error("no such server");',
+  });
+  const prepared = await prepareApp(app, { MAIL_PASSWORD: "hunter2" });
+  assert.deepEqual(prepared.ok ? [] : prepared.problems.map(({ message, where }) => [message, where[0]]), [
+    ["The text of the error is left out, because it contains a secret.", "actions/reply.js"],
+    ["the error says: no such server", "actions/send.js"],
+  ]);
+});
