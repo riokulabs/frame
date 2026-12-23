@@ -1,6 +1,6 @@
 # S-091: Look without signing in
 
-Status: draft
+Status: accepted
 
 Decisions used: AUT-01, AUT-02, CON-01 (Agreed); AUT-08 (Recommended)
 
@@ -75,7 +75,8 @@ Acceptance criteria:
 
 - Given Tom opened `tent` and I did not allow it, when the app starts in production, then it starts, `tent` is closed, and the log says
   what is missing
-- Given the same in development, when it starts, then `tent` is open, and a line says what production will ask for (proposed, Q1)
+- Given the same in development, when it starts, then `tent` is open, and a line names it, its open fields and what
+  production will ask for
 - Given `tent` is open, when the app starts, or I ask for its state, then I see the collection **and its open fields**. So I notice when
   a release opens one more
 - Given I take the yes away, when no process with the old settings runs any more, then every visitor gets `auth.required` for `tent`
@@ -100,7 +101,10 @@ Acceptance criteria:
 ## Limits
 
 - **All visitors together** have at most a fixed part of the places of a server, as in S-056.2. How large it is, and how long a question
-  of a visitor may take, comes with the design. It is less than for a member.
+  of a visitor may take, comes with the design. It is less than for a member. One visitor with slow questions can keep other visitors
+  out, but no member.
+- **In development** the app answers only on its own computer, and only a browser that opened the link of the start. So what is open
+  there without a yes is open to nobody outside. Whatever does not clearly say that it is for development counts as production.
 - **An ID says when its record was made,** and a list without an order comes in that order. That cannot be hidden, and the guide says so.
 - **A record that comes and goes tells something.** If only free tents are open, everybody can see when one is rented.
 - **Closing takes nothing back:** what was open may have been copied.
@@ -121,5 +125,4 @@ No difference.
 
 ## Open questions
 
-- **Q1:** In development, is the operator's yes needed as well? Proposed: no. Naming the fields is enough there, and a line says what
-  production will ask for. S-057.6 and the design of a safe start know no such difference yet.
+None.
