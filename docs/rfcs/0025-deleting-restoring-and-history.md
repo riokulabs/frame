@@ -81,7 +81,7 @@ Ticket 1041 belongs to team Blue. It has two messages and three tasks, and one o
 
 29. `history` gives the entries of one record, the newest first, at most 100 at a time, and says whether there are more. It needs the right to read the record, and is decided by today's rules. It is no action, and `ctx` does not have it: whoever takes the question, such as the RFC on REST, calls it with the principals that `principalsOf` gives for the asker (RFC 23). Entries about roles and tokens in the history of a member are shown only to those whom RFC 38 rule 23 and RFC 39 rule 36 name.
 30. For a deleted record, the rule for reading is tested on its last values in the trash. If these are gone, only somebody may read it who may read every record of the collection: with a grant without a condition, and with no restriction on reading there (`wholly`).
-31. An entry has the time, the version, the kind, the action, who made it, the way it came (`cause` of `sys_commit`), the action that caused it, and the changed fields with old and new value.
+31. An entry has the time, the version, the kind, the action, who made it, the way it came (`cause` of `sys_commit`), the action that caused it, and the changed fields with old and new value. More parts can come later, so a program passes over one that it does not know.
 32. A field that each bearer may not read today is left out, with its name. An entry of the kind `update` without any field left is left out.
 33. An old or new target of a relation that the reader may not read, or that is gone, shows as unavailable. It does not say which of the two.
 34. If the values are not kept any more, the entry has the names of the fields and `kept: false`. Rule 32 comes first, so the name of a hidden field is not there either.
@@ -282,3 +282,4 @@ What was asked of rules 3 and 4: PostgreSQL lets somebody add a record that poin
 - 2026-12-23, rules 16 and 27: how a value of an unknown column is read, kept and given back. Rule 22: whoever may not read the record hears nothing else about it.
 - 2026-12-23, rule 29: who sees that a role or a token was given (RFC 38 and 39).
 - 2026-12-23, by RFC 40: `allocation.taken`, in rule 26.
+- 2026-12-23, rule 31: an entry can get more parts later.

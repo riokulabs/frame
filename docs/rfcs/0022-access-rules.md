@@ -296,7 +296,7 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 - Naming the roles that a new field reaches in the plan of a migration (S-023.1).
 - What counts when one plugin calls another. Decided so far: both have to be allowed. It comes with running actions.
 - What happens to a link when the person may not see the record behind it (S-025). It comes with finding and saving records.
-- Rules for drafts, languages, parts of a workspace and single records.
+- Rules for drafts, languages, parts of a workspace and single records. A role that says nothing about drafts gives only what is public, also when a later release brings drafts.
 
 ## Changes
 
@@ -308,3 +308,4 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 - 2026-12-23, rule 38: a warning for an action that no role may run. A newcomer waited for an answer that nobody could get.
 - 2026-12-23, rules 18, 19 and 24: a trial of a plugin with rights of its own. A yes for a right that does not exist went unnoticed, nobody could tell which yes is for what, a value that fits no record was taken, and the warning came at each start for plugins, where only a yes to more could silence it.
 - 2026-12-23, rules 2 and 3, `missingFor`: `owner`, and the rights for roles and tokens (RFC 38 and 39).
+- 2026-12-23: a role that says nothing about drafts gives none.

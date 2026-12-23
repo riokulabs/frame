@@ -107,7 +107,7 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 32. A collection in `deletes` adds each collection that points to it with `cascade`, and so on, also in a circle. Each field that points to one of them with `unlink` is added to `changes`.
 33. `permissions` holds the action's own name, then its `calls`. Each list of rules 31 to 33 holds a name once, sorted with `<`; here the own name stays first. What it writes needs no other.
 34. `systemWorkspaceOnly` is true for every action of a `global` collection, and for no other.
-35. `takesVersion` is true for `update`, `delete`, transitions, and an own action that has a target and writes its collection or a field of it. Never for an append-only collection.
+35. `takesVersion` is true for `update`, `delete`, transitions, and an own action that has a target and writes its collection or a field of it. Never for an append-only collection. It is true as well for the action of the core that replaces a token, which has no target (RFC 39 rule 17).
 
 ### Fields in the catalog
 
@@ -459,3 +459,4 @@ A list of names in a text ends after 20 with "and N more".
 - 2026-12-23, rule 26: a call counts through the actions of the app. A plugin could delete tickets by an action of the app that only calls `ticket.delete`.
 - 2026-12-23, rule 49: a misspelled name in a function for the risk throws. It always gave `low`.
 - 2026-12-23, rules 1, 4 and 19, `secretOutput`: actions of the framework itself, by RFC 38 and 39.
+- 2026-12-23, by RFC 39, rule 35: an action on a token takes its version.
