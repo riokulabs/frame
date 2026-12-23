@@ -1,6 +1,6 @@
 // The tables of the framework that saving a record needs (RFC 24), the one for repeat keys (RFC 23), and those of the
 // trash (RFC 25). And those that say which workspaces there are (RFC 35), who has which role (RFC 38) and which tokens
-// (RFC 39), and who can sign in (RFC 45). And jobs (RFC 43).
+// (RFC 39), and who can sign in (RFC 45), and how often somebody tried (RFC 52). And jobs (RFC 43).
 import type { Engine } from "../connect/connect.ts";
 import { type Column, id, moment, type Typed, text } from "./columns.ts";
 import { type Key, key, type Table } from "./keys.ts";
@@ -114,6 +114,7 @@ export function accountTables(engine: Engine): Table[] {
   const digest = text(engine, "varchar(71)");
   const ofUser = (table: string) => key("fk", table, ["user_id"], user);
   const [passwords, signIns, links] = ["sys_user_password", "sys_sign_in", "sys_link"] as const;
+  const tries = "sys_try";
   return [
     shared(user, ["id"], [key("uq", user, ["realm", "address"])], { id, realm, address, made_at: at }),
     shared(passwords, ["user_id"], [ofUser(passwords)], { user_id: id, hash: text(engine, "varchar(500)") }),
@@ -123,6 +124,10 @@ export function accountTables(engine: Engine): Table[] {
     // One row for each address, so only the newest link counts (rule 8).
     shared(links, ["realm", "kind", "address"], [key("uq", links, ["hash"])], {
       ...{ realm, kind: text(engine, "varchar(20)"), address, hash: digest, ends_at: at },
+    }),
+    // Names nobody, and no user (RFC 52 rule 5).
+    shared(tries, ["id"], [key("ix", tries, ["about", "ends_at"]), key("ix", tries, ["ends_at"])], {
+      ...{ id, about: text(engine, "varchar(43)"), ends_at: at },
     }),
   ];
 }

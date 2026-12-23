@@ -23,9 +23,9 @@ const names = [
 ];
 const jobs = ["sys_job", "sys_job_name"];
 const workspaces = ["sys_directory", "sys_workspace"];
-const accounts = ["sys_user", "sys_user_password", "sys_sign_in", "sys_link"];
+const accounts = ["sys_user", "sys_user_password", "sys_sign_in", "sys_link", "sys_try"];
 
-/** As RFC 23, RFC 24, RFC 25, RFC 35, RFC 38, RFC 39, RFC 43 and RFC 45 print them, for PostgreSQL. The hashes are those of RFC 17 rule 19, worked out apart from this code. */
+/** As RFC 23, RFC 24, RFC 25, RFC 35, RFC 38, RFC 39, RFC 43, RFC 45 and RFC 52 print them, for PostgreSQL. The hashes are those of RFC 17 rule 19, worked out apart from this code. */
 const tables = `CREATE TABLE "sys_record" (
   "workspace_id" uuid NOT NULL,
   "id" uuid NOT NULL,
@@ -198,6 +198,12 @@ CREATE TABLE "sys_link" (
   CONSTRAINT "PK sys_link" PRIMARY KEY ("realm", "kind", "address"),
   CONSTRAINT "UQ sys_link" UNIQUE ("hash")
 )
+CREATE TABLE "sys_try" (
+  "id" uuid NOT NULL,
+  "about" varchar(43) COLLATE "C" NOT NULL,
+  "ends_at" timestamptz(3) NOT NULL,
+  CONSTRAINT "PK sys_try" PRIMARY KEY ("id")
+)
 CREATE TABLE "sys_job" (
   "workspace_id" uuid NOT NULL,
   "id" uuid NOT NULL,
@@ -251,6 +257,8 @@ CREATE INDEX "IX sys_member_role" ON "sys_member_role" ("workspace_id", "role")
 CREATE INDEX "IX sys_token" ON "sys_token" ("workspace_id", "member_id")
 CREATE INDEX "IX sys_token_secret" ON "sys_token_secret" ("workspace_id", "token_id")
 CREATE INDEX "IX sys_sign_in" ON "sys_sign_in" ("user_id")
+CREATE INDEX "IX sys_try by about" ON "sys_try" ("about", "ends_at")
+CREATE INDEX "IX sys_try by ends_at" ON "sys_try" ("ends_at")
 CREATE INDEX "IX sys_job by workspace" ON "sys_job" ("state", "workspace_id", "at", "id")
 CREATE INDEX "IX sys_job by at" ON "sys_job" ("state", "at")
 ALTER TABLE "sys_member_role" ADD CONSTRAINT "FK sys_member_role" FOREIGN KEY ("workspace_id", "member_id") REFERENCES "sys_member" ("workspace_id", "id") ON DELETE RESTRICT
@@ -308,6 +316,9 @@ const hashes: Record<string, string> = {
   "FK sys_sign_in": "71fa0ebe2e",
   "PK sys_link": "15132dbcd1",
   "UQ sys_link": "6b71024fde",
+  "PK sys_try": "b8f21e89dc",
+  "IX sys_try by about": "a46243bfe5",
+  "IX sys_try by ends_at": "6d777b03ac",
   "PK sys_job": "10bc859436",
   "IX sys_job by workspace": "a83f449941",
   "IX sys_job by at": "10bc115a05",
@@ -329,11 +340,11 @@ const asInMariadb = (sql: string) =>
 /** All of an app without collections, but for `sys_member`. */
 const ofFramework = (engine: Engine) => tablesIn(engine, modelOf()).filter(({ name }) => name !== "sys_member");
 
-test("RFC 23 to 25, 35, 38, 39, 43 and 45: the 23 tables on PostgreSQL, with the names of their keys and indexes", () => {
+test("RFC 23 to 25, 35, 38, 39, 43, 45 and 52: the 24 tables on PostgreSQL, with the names of their keys and indexes", () => {
   assert.equal(createStatements("postgres", ofFramework("postgres")).join("\n"), expected);
 });
 
-test("RFC 23 to 25, 35, 38, 39, 43 and 45, RFC 17 rules 6, 7 and 26: the 23 tables on MariaDB", () => {
+test("RFC 23 to 25, 35, 38, 39, 43, 45 and 52, RFC 17 rules 6, 7 and 26: the 24 tables on MariaDB", () => {
   assert.equal(createStatements("mariadb", ofFramework("mariadb")).join("\n"), asInMariadb(expected));
 });
 
@@ -345,7 +356,7 @@ test("RFC 35 rule 36: the table with the names of both databases exists only wit
   assert.ok(!tablesIn("postgres").some(({ name }) => name === "sys_directory_home"));
 });
 
-test("RFC 24, 35, 38, 39, 43 and 45: they stand once for all collections, those of the workspaces last", () => {
+test("RFC 24, 35, 38, 39, 43, 45 and 52: they stand once for all collections, those of the workspaces last", () => {
   assert.deepEqual(
     tablesIn("postgres").map(({ name }) => name),
     ["csat__survey", "customer", "team", "ticket", "sys_member", ...names, ...accounts, ...jobs, ...workspaces],
