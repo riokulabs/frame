@@ -13,7 +13,11 @@ const older = "der ältere Schlüssel dieser App, 32 Byte lang";
 /** `core.appKey` as an app gets it, from a variable. */
 async function appKeyOf(text: string): Promise<Secret> {
   const config = { app: "helpdesk", plugins: [], settings: { core: { appKey: "env:APP_KEY" } } };
-  const outcome = await loadApp(await appWith({}), { APP_KEY: text }, { config });
+  const outcome = await loadApp(
+    await appWith({}),
+    { APP__CORE__ENVIRONMENT: "development", APP_KEY: text },
+    { config },
+  );
   assert.ok(outcome.ok, JSON.stringify(outcome));
   return outcome.app.core.get<Secret>("appKey");
 }
@@ -56,7 +60,7 @@ test("RFC 27 rule 25: a key can also be bytes, and one that is too short is no p
 
 test("RFC 20 rule 28: core.appKey is a secret, so its value may not stand in the configuration", async () => {
   const config = { app: "helpdesk", plugins: [], settings: { core: { appKey: newer } } };
-  const outcome = await loadApp(await appWith({}), {}, { config });
+  const outcome = await loadApp(await appWith({}), { APP__CORE__ENVIRONMENT: "development" }, { config });
   assert.deepEqual(outcome.ok ? [] : outcome.problems.map(({ code }) => code), ["settings.invalid_value"]);
   assert.ok(!JSON.stringify(outcome).includes(newer));
 });
