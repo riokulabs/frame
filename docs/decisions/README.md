@@ -2,7 +2,7 @@
 
 Every decision has an ID, what it depends on and what it affects. Before changing one, look it up here to see what else needs a second look.
 
-The plan holds 263 decisions: 64 agreed, 178 recommended and 21 that need a test.
+The plan holds 264 decisions: 64 agreed, 179 recommended and 21 that need a test.
 
 ## Most expensive to change
 
