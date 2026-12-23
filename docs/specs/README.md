@@ -92,7 +92,7 @@ The parts of a spec that come in another stage stand [at the end](#parts-that-co
 | [S-063](./S-063-change-many-records-in-one-go.md)      | Changing many records in one go                        |                                                                                              |
 | [S-064](./S-064-put-a-page-together.md)                | A page made of parts                                   |                                                                                              |
 | [S-065](./S-065-a-fork-takes-over-from-a-plugin.md)    | A changed copy of a plugin takes over its data         |                                                                                              |
-| [S-099](./S-099-begin-with-an-app-that-does-something.md) | A new app begins empty or as a help desk               | Waits for sample data in a new app                                                           |
+| [S-099](./S-099-begin-with-an-app-that-works.md)       | A new app begins empty or as a help desk               | Waits for sample data in a new app                                                           |
 
 ## Not here yet
 
