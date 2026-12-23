@@ -3,8 +3,8 @@ import { test } from "node:test";
 import type { KyselyPlugin, OperationNode } from "kysely";
 import { checkedStatement, forbiddenPart, stored } from "../../src/transaction/transaction.ts";
 import { untied } from "../support/no-ties.ts";
-import { builders, treeOf } from "../support/statements.ts";
-import { acme, birch, tied } from "../support/ties.ts";
+import { type Builder, builders, type Statement, treeOf } from "../support/statements.ts";
+import { acme, birch, own, tied } from "../support/ties.ts";
 
 const engines = ["postgres", "mariadb"] as const;
 type Given = Parameters<typeof checkedStatement>[0];
@@ -42,6 +42,46 @@ test("RFC 16 rules 52 to 55, 60, 61 and 65: a statement with a table that is not
         (error) => error instanceof TypeError && !error.message.includes(acme) && !error.message.includes(birch),
         `${engine}: ${what}`,
       );
+    }
+  }
+});
+
+type Query = ReturnType<ReturnType<typeof own>["select"]>;
+/** In each, `half` stands without brackets. The same half in an inner query passes. */
+const places = (build: Builder, half: Query): Record<string, Statement> => {
+  const tickets = own(build, "ticket").select("ticket.id");
+  return {
+    "after union": tickets.union(half),
+    "after intersect": tickets.intersect(half),
+    "after except": tickets.except(half),
+    "as the third": tickets.union(tickets).union(half),
+    "in a half in brackets": tickets.union((e) => e.parens(tickets.union(half))),
+    "in an inner query of from": build.selectFrom(tickets.union(half).as("x")).select("x.id"),
+    "in an inner query of exists": tickets.where((e) => e.exists(own(build, "message").select("message.id").union(half))),
+  };
+};
+
+test("RFC 16 rule 63: a second half with an end of its own is refused, and passes in an inner query", () => {
+  for (const engine of engines) {
+    const build = builders[engine];
+    const teams = own(build, "team").select("team.id");
+    const halves = {
+      "an order": teams.orderBy("team.id"),
+      "a limit": teams.limit(1),
+      "an offset": teams.offset(1),
+      "a union": teams.union(teams),
+      "an intersect": teams.intersect(teams),
+      "an except": teams.except(teams),
+    };
+    for (const [what, half] of Object.entries(halves)) {
+      for (const [where, statement] of Object.entries(places(build, half))) {
+        const refused = { name: "TypeError", message: /Put this half into an inner query/ };
+        assert.throws(() => checkedStatement(from(treeOf(statement)), engine, acme), refused, `${what} ${where}`);
+      }
+      const inner = build.selectFrom(half.as("y")).select("y.id") as unknown as Query;
+      for (const statement of Object.values(places(build, inner))) {
+        assert.ok(checkedStatement(from(treeOf(statement)), engine, acme).sql, what);
+      }
     }
   }
 });
