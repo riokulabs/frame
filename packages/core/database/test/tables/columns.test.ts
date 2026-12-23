@@ -224,6 +224,31 @@ test("RFC 17 rule 6: a renamed state changes no column", () => {
   assert.deepEqual(tables("postgres", modelOf({ ...ticket, fields: renamed })), tables("postgres", modelOf(ticket)));
 });
 
+test("RFC 17 rule 2: a field for files and a relation to several records are refused, each by its name", () => {
+  const photos: Field = {
+    ...{ ...app("fld_photos"), name: "photos", type: "file", kinds: ["jpg"], maxSize: 100, sizes: [] },
+    ...{ many: false, public: false, required: true },
+  };
+  const devices: Field = {
+    ...{ ...app("fld_devices"), name: "devices", type: "relation", many: true, target: app("col_note") },
+    ...{ global: false, onDelete: "restrict" },
+  };
+  const note = collection(app("col_note"), "note", [photos, devices]);
+  const problem = (what: string, place: string) => ({
+    code: "database.unsupported_collection",
+    message: `The field ${what}. The framework cannot store that yet.`,
+    where: [{ place: `note: fields: ${place}` }],
+    fix: "Wait with this field, and remove it.",
+  });
+  assert.deepEqual(tablesOf("postgres", modelOf(note)), {
+    ok: false,
+    problems: [
+      problem("photos of note holds files", "photos: type"),
+      problem("devices of note points to several records", "devices: many"),
+    ],
+  });
+});
+
 test("RFC 17 rule 2: a global collection, and each relation to one, are refused together", () => {
   const toPlan = (id: string, name: string): Field => ({
     ...{ ...app(id), name, type: "relation", target: app("col_plan"), global: true },

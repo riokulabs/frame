@@ -12,7 +12,8 @@ import {
 } from "./collection-file.ts";
 import { isSystemField } from "./references.ts";
 
-const withoutRequired: readonly Field["type"][] = ["number", "state"];
+// Those of a relation: see contentOf.
+const withoutRequired: readonly Field["type"][] = ["number", "state", "relation"];
 const withoutUnique: readonly Field["type"][] = [
   "text",
   "float",
@@ -21,6 +22,8 @@ const withoutUnique: readonly Field["type"][] = [
   "zonedDatetime",
   "period",
   "state",
+  "relation",
+  "file",
 ];
 
 /** What has this name. That there is something was checked before. */
@@ -55,10 +58,13 @@ function stateSettings({ initial, states, transitions }: StateFieldContent, owne
   };
 }
 
-/** False says the same as nothing (rule 77), and no file that says true gets here (rule 89). */
-function withoutMany(field: FieldContent): FieldContent {
-  const { many: _, ...others } = field as FieldContent & { readonly many?: boolean };
-  return others;
+/** A relation to several records is never `required` or `unique`. One to a single record has no `many` (rule 77). */
+function contentOf(field: FieldContent): object {
+  if (field.type !== "relation") {
+    return field;
+  }
+  const { many = false, required = false, unique = false, ...others } = field;
+  return many ? { ...others, many } : { ...others, required, unique };
 }
 
 function fieldFrom(field: FieldContent, owner: string, fields: Map<string, Ref>, targets: Targets): Field {
@@ -68,8 +74,9 @@ function fieldFrom(field: FieldContent, owner: string, fields: Map<string, Ref>,
     ...(withoutRequired.includes(type) ? {} : { required: false }),
     ...(withoutUnique.includes(type) ? {} : { unique: false }),
     ...(type === "string" ? { max: 512 } : {}),
+    ...(type === "file" ? { many: false, maxSize: 100, sizes: [], public: false } : {}),
     // What the file says takes the place of a default. What neither has is absent (rule 65).
-    ...withoutMany(field),
+    ...contentOf(field),
     ...(field.type === "relation" ? relationSettings(field, targets) : {}),
     ...(field.type === "state" ? stateSettings(field, owner, fields) : {}),
   } as Field;

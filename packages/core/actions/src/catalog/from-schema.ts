@@ -4,8 +4,8 @@ import type { CatalogAction, CatalogField } from "@unpublished/contracts";
 import type { Collection, Field, Model, Ref, Transition } from "@unpublished/schema";
 
 type StateField = Extract<Field, { type: "state" }>;
-/** A field whose value a caller can give. */
-type Settable = Exclude<Field, { type: "number" | "state" }>;
+/** A field whose value a caller can give. Files and relations to several records are not among them yet. */
+type Settable = Exclude<Field, { type: "number" | "state" | "file" } | { many: true }>;
 type Fields = Record<string, CatalogField>;
 type NameOf = (collection: Ref) => string;
 
@@ -51,7 +51,10 @@ function usual({ name, owner, scope }: Collection, verb: string) {
 }
 
 const settable = ({ fields }: Collection): Settable[] =>
-  fields.filter((field) => field.type !== "number" && field.type !== "state");
+  fields.filter(
+    (field): field is Settable =>
+      field.type !== "number" && field.type !== "state" && field.type !== "file" && !("many" in field),
+  );
 
 function createOf(collection: Collection, nameOf: NameOf): CatalogAction {
   const inputOf = (field: Settable): CatalogField => {

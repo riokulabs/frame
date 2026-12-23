@@ -5,6 +5,7 @@ export type {
   CoreCollection,
   Field,
   FieldRef,
+  FileKind,
   IndexPart,
   Model,
   Ref,
