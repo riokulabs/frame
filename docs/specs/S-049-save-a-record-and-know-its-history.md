@@ -31,7 +31,7 @@ Acceptance criteria:
 - Given since version 7 a change only added to an amount or filled an empty field in a migration, when Ana saves with
   `expectedEditVersion` 7, then it succeeds. With `version` 7 it fails
 - Given no version is sent, when a value would be replaced, then it fails with `data.version_required`. A change that only adds to an
-  amount needs none, and neither does deleting. A version that is sent always counts
+  amount needs none, and neither does deleting. A version that is sent always counts. A program that names a record by an outside ID can say that it overwrites (S-068.5)
 - Given Ana saves the values that the ticket already has, when it is saved, then its version stays, and its history has no new entry
 - Given a closed ticket is locked by its state, when anybody changes it, or deletes it, also along with another record, then it fails
   with `data.locked`, which names only the collection. A transition out of that state succeeds
@@ -134,7 +134,7 @@ No difference. On a Galera cluster, all changes go to one server (DAT-15).
 - Deleting more than 500 records at once, which needs jobs (BEH-03).
 - Saving both when two people changed different fields.
 - Who asks for a removal for good and agrees to it, and copies in files, search, jobs and backups.
-- What an event holds and who receives it, drafts, joining two records, and emptying the trash early.
+- What an event holds and who receives it, drafts, merging two records (S-068), and emptying the trash early.
 - Deleting a `global` record: it is retired (S-021).
 
 ## Open questions

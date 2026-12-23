@@ -136,21 +136,21 @@ default must be a valid value of the field. A relation, a file, a component, blo
 **`personal`** is true or false, and says whether the field holds data about a person (TRU-07). It has no default: a field without it is
 valid here, is treated as personal everywhere, and gives a warning when the files are merged (S-021.7).
 
-| Type                                               | Settings besides these                                                                                                         |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| string                                             | `max`: 1 to 512, by default 512. `unique`                                                                                      |
-| integer                                            | `min` and `max`: whole numbers in the safe range of JavaScript, `min` not above `max`. `unique`                                |
-| decimal                                            | Needs `precision`, all digits: 1 to 38, and `scale`, those after the point: 0 to `precision`. `unique`                         |
-| enum                                               | Needs `options`: at least one, each 1 to 64 characters. `unique`                                                               |
-| relation                                           | Needs `target`. `onDelete`: `restrict`, the default, `unlink` or `cascade`; not `unlink` if required. `many` (S-054). `unique` |
-| state                                              | Needs `initial`, `states` (at least one) and `transitions`                                                                     |
-| file                                               | Needs `kinds`. `many`, `maxSize`, `sizes`, `public` (S-058)                                                                    |
-| json                                               | Needs `form`: its parts and their types (S-070)                                                                                |
-| component                                          | Needs `component`, the name of one (S-064)                                                                                     |
-| blocks                                             | Needs `components`, a list of names. `max` (S-064)                                                                             |
-| richText                                           | Needs `parts`, such as `heading`, `list`, `link` or `bold`. `components` for blocks inside the text (S-064)                    |
-| number, bigint, date, time, datetime               | `unique`                                                                                                                       |
-| text, float, boolean, money, zonedDatetime, period | None                                                                                                                           |
+| Type                                               | Settings besides these                                                                                                                                                    |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| string                                             | `max`: 1 to 512, by default 512. `unique`                                                                                                                                 |
+| integer                                            | `min` and `max`: whole numbers in the safe range of JavaScript, `min` not above `max`. `unique`                                                                           |
+| decimal                                            | Needs `precision`, all digits: 1 to 38, and `scale`, those after the point: 0 to `precision`. `unique`                                                                    |
+| enum                                               | Needs `options`: at least one, each 1 to 64 characters. `unique`                                                                                                          |
+| relation                                           | Needs `target`: one collection, or a list of them (S-068). `onDelete`: `restrict`, the default, `unlink` or `cascade`; not `unlink` if required. `many` (S-054). `unique` |
+| state                                              | Needs `initial`, `states` (at least one) and `transitions`                                                                                                                |
+| file                                               | Needs `kinds`. `many`, `maxSize`, `sizes`, `public` (S-058)                                                                                                               |
+| json                                               | Needs `form`: its parts and their types (S-070)                                                                                                                           |
+| component                                          | Needs `component`, the name of one (S-064)                                                                                                                                |
+| blocks                                             | Needs `components`, a list of names. `max` (S-064)                                                                                                                        |
+| richText                                           | Needs `parts`, such as `heading`, `list`, `link` or `bold`. `components` for blocks inside the text (S-064)                                                               |
+| number, bigint, date, time, datetime               | `unique`                                                                                                                                                                  |
+| text, float, boolean, money, zonedDatetime, period | None                                                                                                                                                                      |
 
 - **A state** needs `id`, `name` and `category`: `new`, `active`, `waiting`, `done` or `canceled`. It may have `effects`:
   `live`, `locked`, `archived`.
@@ -173,7 +173,7 @@ No difference: the same files are accepted and refused for both, and nothing her
 - Whether files fit together: targets, IDs and names used twice, and the fields that `title`, `indexes` and `require` name.
 - Rewriting files to a newer format. There is no older one yet.
 - The other field types of DAT-16: `secret`. The same goes for relations
-  to any record or with data of their own, and for trees. No decision says yet how a file describes them.
+  with data of their own, and for trees. No decision says yet how a file describes them.
 - The schema files of plugins, which are read by the same rules when all files are combined.
 - The class `special` of TRU-07, for data such as health, and the way from a collection to the person it is about. Until a file can say so,
   such a field is `personal`.
