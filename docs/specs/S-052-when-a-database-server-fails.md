@@ -88,13 +88,15 @@ Acceptance criteria:
 
 - **10 seconds for an answer** and **10 seconds until work goes on** are starting values. The first leaves room for 2 seconds to wait
   for a connection and 5 for the work. The time that another server needs to take over does not count.
-- **One test decides both:** under 200 requests per second, a server is killed, cut off from the network and made to hang, 20 times
-  each, on both databases with a second server and on three Galera nodes, all set up so that a saved change survives the loss of one
-  server. It passes if nothing that was confirmed is missing, nothing is there twice, and both times are kept each time. If not, the
-  numbers change and not the criteria.
+- **One test decides both,** Q-SHR-6: a server is killed, cut off from the network and made to hang while requests come in. If it fails,
+  the numbers change and not the criteria.
 - S-025.4 says what holds if somebody's teams cannot be loaded for another reason than a failing database.
 - If the server works and only too many requests wait, the answer is `system.busy`, and nothing is saved.
 - The lost disk of a single server is a matter for backups.
+- What is lost when another server takes over can be a role that was taken away, or a secret that was stopped. Then it counts again,
+  although somebody was told that it is gone.
+- While a database is down, anyone may learn that a workspace exists, if its address can still be looked up. S-028 says it for isolated
+  ones, and it holds for shared ones too.
 
 ## Both databases
 
