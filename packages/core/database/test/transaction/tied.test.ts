@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { KyselyPlugin, OperationNode } from "kysely";
 import { checkedStatement, forbiddenPart } from "../../src/transaction/transaction.ts";
+import { untied } from "../support/no-ties.ts";
 import { builders, treeOf } from "../support/statements.ts";
-import { acme, birch, tied, untied } from "../support/ties.ts";
+import { acme, birch, tied } from "../support/ties.ts";
 
 const engines = ["postgres", "mariadb"] as const;
 type Given = Parameters<typeof checkedStatement>[0];

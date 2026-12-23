@@ -11,6 +11,7 @@ import {
   PostgresQueryCompiler,
 } from "kysely";
 import type { Answer, Engine, Forms, Line } from "../connect/connect.ts";
+import { checkedStatement } from "./tied.ts";
 
 /** The form of each column that a statement gives. */
 export type Shape = Readonly<Record<string, keyof Forms>>;
@@ -26,8 +27,9 @@ export interface Session {
 
 /** `query` has to be that of a transaction. */
 export function makeSession(engine: Engine, workspaceId: string, query: Line["query"]): Session {
-  const send = async (statement: Compilable<unknown>): Promise<Answer> => {
-    const { sql, parameters } = statement.compile();
+  // It throws at once, and not through its promise. So a refused statement that nobody waits for undoes the transaction.
+  const send = (statement: Compilable<unknown>): Promise<Answer> => {
+    const { sql, parameters } = checkedStatement(statement, engine, workspaceId);
     return query(sql, parameters);
   };
   return {
