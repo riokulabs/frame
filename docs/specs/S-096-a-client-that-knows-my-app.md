@@ -51,10 +51,15 @@ Acceptance criteria:
 - Given Mia sends a ticket and the answer gets lost, when the client asks again by itself, then there is one ticket, and I get the answer
   as if nothing had been wrong
 - Given she presses "Send" twice, when the second comes before the first is answered, then there is one ticket, and both get the same answer
-- Given a request that only reads, or one with a repeat key, when no answer comes or it is `system.busy`, then the client sends it again up to 3 times.
-  Any other refusal is never sent again by itself
-- Given nothing came after the last try, when the client gives up, then a change fails with `system.outcome_unknown`, and a question with
-  `client.no_answer`. It never says that nothing was saved if it does not know
+- Given no answer of the app comes, or it is `system.busy`, when the request only reads or has a repeat key, then the client sends it again up to
+  3 times. An answer that is not from the app, such as a page of a proxy, counts as none
+- Given `request.in_progress`, when it comes, then the client asks again with the same key until it has the answer, for up to 30 seconds. These do
+  not count as tries. Any other refusal is never sent again by itself
+- Given all of this brought no answer, when the client gives up, then a change fails with `system.outcome_unknown`, and what only reads with
+  `client.no_answer`. It never says that nothing was saved if it does not know.
+  If the last answer was `system.busy`, I get that
+- Given a change ended with `system.outcome_unknown`, when Mia sends the same again from the same page, then it has the same repeat key, and
+  there is one ticket
 - Given I ask to stop a request, when it is stopped, then it is not sent again
 
 ### S-096.4: Never overwrite what somebody else wrote
@@ -78,11 +83,11 @@ Acceptance criteria:
 - Given Mia left out the subject and wrote a text that is too long, when the app refuses it, then I get the code, and for each of the two the
   field and what is expected. No value that she typed is repeated in it
 - Given a code that is newer than my page, when it comes, then I get it like any other
+- Given a refusal in which the app names a time to wait, when I get it, then I get this time too
 - Given the app got a field that my page does not know, when an answer has it, then the page works as before
 - Given 450 tickets, when I go through all of them, then I get each once, as S-050.2 says, and the client asks for the next page only when I
   get there. If I stop after 10, it asks for no more
-- Given an answer that does not come from the app, such as a page of a proxy, when the client gets it, then it fails with `client.no_answer`, and
-  nothing of that page is in the error
+- Given an answer that does not come from the app, when the client gives up (S-096.3), then nothing of that answer is in the error
 
 ## Limits
 
@@ -93,7 +98,7 @@ Acceptance criteria:
   collections adds as many bytes to the page as one with a single one.
 - **What the page gives away:** the types are gone once the page is made. In it are only the names that I wrote there.
 - **Making the types** needs the files of the app, and neither a database nor an app that runs. A page in another project gets the file.
-- **3 tries** are a starting value. I can set fewer, also none.
+- **3 tries and 30 seconds** are starting values. I can set less, also none.
 - **Once means as long as the page is open.** If Mia loads it again and sends the form once more, there are two.
 - It writes nothing to the log of the browser that holds a value.
 
