@@ -136,17 +136,17 @@ default must be a valid value of the field. A relation and a file have none.
 **`personal`** is true or false, and says whether the field holds data about a person (TRU-07). It has no default: a field without it is
 valid here, is treated as personal everywhere, and gives a warning when the files are merged (S-021.7).
 
-| Type                                               | Settings besides these                                                                                                         |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| string                                             | `max`: 1 to 512, by default 512. `unique`                                                                                      |
-| integer                                            | `min` and `max`: whole numbers in the safe range of JavaScript, `min` not above `max`. `unique`                                |
-| decimal                                            | Needs `precision`, all digits: 1 to 38, and `scale`, those after the point: 0 to `precision`. `unique`                         |
-| enum                                               | Needs `options`: at least one, each 1 to 64 characters. `unique`                                                               |
+| Type                                               | Settings besides these                                                                                                                                                    |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| string                                             | `max`: 1 to 512, by default 512. `unique`                                                                                                                                 |
+| integer                                            | `min` and `max`: whole numbers in the safe range of JavaScript, `min` not above `max`. `unique`                                                                           |
+| decimal                                            | Needs `precision`, all digits: 1 to 38, and `scale`, those after the point: 0 to `precision`. `unique`                                                                    |
+| enum                                               | Needs `options`: at least one, each 1 to 64 characters. `unique`                                                                                                          |
 | relation                                           | Needs `target`: one collection, or a list of them (S-068). `onDelete`: `restrict`, the default, `unlink` or `cascade`; not `unlink` if required. `many` (S-054). `unique` |
-| state                                              | Needs `initial`, `states` (at least one) and `transitions`                                                                     |
-| file                                               | Needs `kinds`. `many`, `maxSize`, `sizes`, `public` (S-058)                                                                    |
-| number, bigint, date, time, datetime               | `unique`                                                                                                                       |
-| text, float, boolean, money, zonedDatetime, period | None                                                                                                                           |
+| state                                              | Needs `initial`, `states` (at least one) and `transitions`                                                                                                                |
+| file                                               | Needs `kinds`. `many`, `maxSize`, `sizes`, `public` (S-058)                                                                                                               |
+| number, bigint, date, time, datetime               | `unique`                                                                                                                                                                  |
+| text, float, boolean, money, zonedDatetime, period | None                                                                                                                                                                      |
 
 - **A state** needs `id`, `name` and `category`: `new`, `active`, `waiting`, `done` or `canceled`. It may have `effects`:
   `live`, `locked`, `archived`.
