@@ -9,3 +9,5 @@ export {
   type UnsupportedChange,
 } from "./compare.ts";
 export type { Cost } from "./cost.ts";
+export { readHistory } from "./history.ts";
+export type { Adopted, History, Migration, MigrationCode, MigrationProblem, Outcome } from "./migration.ts";
