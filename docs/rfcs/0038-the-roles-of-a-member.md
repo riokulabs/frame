@@ -69,8 +69,8 @@ member:0197f0c2-0000-7000-8000-00000000000b
 
 ### The owner
 
-9. `owner` has `core.member.read`, `core.role.give`, `core.role.take` and `core.role.list`, without a condition. It has no right to a record of the app. An owner who wants to read tickets gives themselves a role for that, and the history shows it.
-10. A role in `access/` can have these four rights as well.
+9. `owner` has `core.member.read`, `core.role.give`, `core.role.take` and `core.role.list`, without a condition. It also has the three rights of RFC 39 rule 30, for tokens. It has no right to a record of the app. An owner who wants to read tickets gives themselves a role for that, and the history shows it.
+10. A role in `access/` can have each of these rights as well.
 
 ### Giving and taking
 
@@ -86,7 +86,7 @@ member:0197f0c2-0000-7000-8000-00000000000b
 
 ### Holding a role
 
-18. A person holds a role if they have it themselves, or if they hold each of its grants. But a grant in which `isReadable()` stands turned around (rule 20) has to be held by rule 19 also if they have the role themselves. Only an owner holds `owner`, also if a role in `access/` has the same four rights.
+18. A person holds a role if they have it themselves, or if they hold each of its grants. But a grant in which `isReadable()` stands turned around (rule 20) has to be held by rule 19 also if they have the role themselves. Only an owner holds `owner`, also if a role in `access/` has the same rights.
 19. They hold a grant if a single grant of one of their roles
     - names the same right,
     - covers every field that it covers, and
