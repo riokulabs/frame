@@ -234,7 +234,7 @@ warning access.wide_child
   Where: access/roles.ts: customer: grants[0]
   Fix: add `record.requester.isReadable()` to the condition, with `and` if there is one already.
 Ana:
-  Report: customer.register does something that its definition does not name: customer under writes.
+  Report: customer.register writes customer, and its definition does not say so. Add "customer" to writes.
   action.undeclared: The action did something that its definition does not name. Nothing was saved. Tell the operator the number.
 Ana, without an address:
   input.invalid: The input does not fit the action. email

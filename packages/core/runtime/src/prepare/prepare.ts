@@ -51,7 +51,7 @@ export async function prepareApp(
     actions &&
     accessOf({
       ...{ model: model.value.model, catalog: actions, own: own.code.access },
-      ...{ made: own.code.made, testRole },
+      ...{ made: own.code.made, actions: own.code, testRole },
       ...{ plugins: read.app.plugins, mayUse: read.app.config.mayUse, holdsSecret: loaded.app.holdsSecret },
     });
   if (!catalog.ok || access?.ok !== true) {
