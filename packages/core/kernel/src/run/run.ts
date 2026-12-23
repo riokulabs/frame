@@ -34,8 +34,11 @@ export interface RunLimits {
   afterError: number;
 }
 const defaults: RunLimits = { start: 10_000, stop: 5_000, wholeStop: 40_000, afterError: 5_000 };
-/** The same for the server alone. What is left of the whole stop is for the plugins (RFC 36 rules 37 and 39). */
-const serverLimits = { wholeStop: 30_000, afterError: 3_000 };
+/**
+ * The same for the server alone. At 30 and at 3 seconds, it breaks off what still runs, and has one more to send those
+ * answers. What is left of the whole stop is for the plugins (RFC 36 rules 37 to 39).
+ */
+const serverLimits = { wholeStop: 31_000, afterError: 4_000 };
 
 function serverFailed(reason: string, where: string[] = []): RunProblem {
   const fix = "find out what the server waits for or says.";
