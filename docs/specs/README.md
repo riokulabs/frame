@@ -51,6 +51,7 @@ The specs are listed by the [stage](../roadmap.md) in which most of each is buil
 | ------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | [S-031](./S-031-let-an-assistant-help.md)                     | What an AI assistant may do for a member                             | Connecting it: Q-IDN-5. A few general tools: Q-AIN-3. Every change by an agent: S-036 |
 | [S-032](./S-032-one-command-line.md)                          | One command line for people and programs                             | How long a first start takes: Q-DEV-5                                                 |
+| [S-040](./S-040-stop-or-delete-a-workspace.md)                | Stopping a workspace, opening it again, and deleting it              |                                                                                       |
 | [S-043](./S-043-let-another-program-work-with-the-app.md)     | REST for other programs                                              |                                                                                       |
 | [S-048](./S-048-secrets-and-addresses-of-a-workspace.md)      | Secrets and outside addresses of a workspace                         |                                                                                       |
 | [S-055](./S-055-replace-a-server-while-people-work.md)        | Replacing a server while people work                                 |                                                                                       |
@@ -63,6 +64,10 @@ The specs are listed by the [stage](../roadmap.md) in which most of each is buil
 | [S-068](./S-068-one-record-under-several-names.md)            | Pointing to any record, merging two, and IDs from elsewhere          |                                                                                       |
 | [S-070](./S-070-keep-data-with-a-form-of-its-own.md)          | Data with a form of its own, such as the answer of a payment service |                                                                                       |
 | [S-072](./S-072-help-from-the-server.md)                      | How the person who runs the app helps when nobody can sign in        | Letting the first person in: Q-IDN-2                                                  |
+| [S-074](./S-074-come-back-from-a-backup.md)                   | Proving a backup, and coming back from it without doing harm         |                                                                                       |
+| [S-076](./S-076-a-new-version-of-the-framework.md)            | Taking a new version of the framework with all data                  |                                                                                       |
+| [S-078](./S-078-the-key-to-all-secrets.md)                    | Changing, checking and losing the key to all secrets                 |                                                                                       |
+| [S-080](./S-080-who-was-in-our-data.md)                       | Who came in, was refused, or took data out                           | What is noted about signing in: Q-IDN-2                                               |
 
 ## Drafts: drafts and languages in the core
 
