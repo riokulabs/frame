@@ -195,7 +195,16 @@ test("S-020.4 two states with the same ID or name: one problem for all that are 
         at(sameState, ".states[0].name", ".states[1].name"),
       ],
     ],
-    // A wrong name that stands twice is only reported as that.
+    // A reserved name is always reported as one, also in two states that are the same.
+    [
+      [last, state("a", "constructor"), state("a", "constructor")],
+      [
+        at(sameState, ".states[1].id", ".states[2].id"),
+        at(reserved, ".states[1].name"),
+        at(reserved, ".states[2].name"),
+      ],
+    ],
+    // Another wrong name that stands twice is only reported as that.
     [[last, state("a", "B b"), state("b", "B b")], [at(sameState, ".states[1].name", ".states[2].name")]],
   ];
   for (const [states, problems] of cases) {
@@ -216,7 +225,10 @@ test("S-020.4 two transitions with the same action, in one state field or in two
     [sameAction, action(0, 0), action(0, 1), action(1, 0)],
   ]);
   const create = { ...close, action: "create" };
-  assert.deepEqual(await checkField({ transitions: [create, create] }), [[sameAction, action(0, 0), action(0, 1)]]);
+  assert.deepEqual(await checkField({ transitions: [create, create] }), [
+    [reserved, action(0, 0)],
+    [reserved, action(0, 1)],
+  ]);
 });
 
 test("RFC 13 rule 24: an entry that stands twice in from, require or effects is one problem", async () => {
@@ -246,6 +258,11 @@ test("RFC 13 rule 15: what stands twice and is wrong is only reported as standin
     at("schema.duplicate_key", ".states[0].name"),
     at("schema.duplicate_key", ".transitions[1].action"),
   ]);
+  const reservedKey = file([{ ...status, transitions: [close] }]).replace(
+    '"action":"close"',
+    '"action":"close","action":"create"',
+  );
+  assert.deepEqual(await check(reservedKey), [["schema.duplicate_key", "fields[0].transitions[0].action"]]);
 });
 
 test("RFC 13 rule 28: an append-only collection has no state field, and nothing in one is checked", async () => {

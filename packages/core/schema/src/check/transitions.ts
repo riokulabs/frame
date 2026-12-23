@@ -2,7 +2,7 @@
 import type { JsonPlace } from "@unpublished/contracts";
 import { listOf, shownValue } from "../shown.ts";
 import type { FileCheck, Keys } from "./file-check.ts";
-import { checkName, formOf, hasForm } from "./names.ts";
+import { checkName, formOf, hasForm, type NameKind } from "./names.ts";
 
 export interface Entry<Value = unknown> {
   readonly place: JsonPlace;
@@ -40,6 +40,16 @@ export function objectsIn(file: FileCheck, entries: readonly Entry[], what: stri
   });
 }
 
+/** A reserved name is reported as one, also when it stands twice (rule 18). So this comes before `sameAt`. */
+export function refuseReserved(file: FileCheck, entries: readonly Entry<Content>[], key: string, kind: NameKind): void {
+  for (const { place, value } of entries) {
+    // Of a name with the right form, only the reserved ones are refused.
+    if (!file.isClosed([...place, key]) && hasForm(kind, value[key])) {
+      checkName(file, [...place, key], kind, value[key]);
+    }
+  }
+}
+
 /** The entries with the same text at `key`, for each text that is there more than once. */
 export function sameAt(file: FileCheck, entries: readonly Entry<Content>[], key: string): Entry<Content>[][] {
   const named = entries.filter(({ place, value }) => typeof value[key] === "string" && !file.isClosed([...place, key]));
@@ -57,6 +67,7 @@ export function checkStateName(file: FileCheck, { place, value }: Entry, states:
 
 /** `transitions` are those of all state fields of the collection. */
 export function checkTransitions(file: FileCheck, transitions: readonly TransitionEntry[]): void {
+  refuseReserved(file, transitions, "action", "action");
   for (const [first, ...others] of sameAt(file, transitions, "action")) {
     if (first !== undefined) {
       const placeOf = ({ place }: Entry): JsonPlace => [...place, "action"];

@@ -4,7 +4,15 @@ import { listOf, shownValue } from "../shown.ts";
 import type { FieldEntry, Mode } from "./field.ts";
 import type { FileCheck, Keys } from "./file-check.ts";
 import { checkId, checkName, formOf, idFormOf } from "./names.ts";
-import { checkStateName, checkTransitions, type Entry, entriesIn, objectsIn, sameAt } from "./transitions.ts";
+import {
+  checkStateName,
+  checkTransitions,
+  type Entry,
+  entriesIn,
+  objectsIn,
+  refuseReserved,
+  sameAt,
+} from "./transitions.ts";
 
 const categories = ["new", "active", "waiting", "done", "canceled"];
 const effects = ["live", "locked", "archived"];
@@ -55,6 +63,7 @@ function checkStateField(file: FileCheck, { place, value }: FieldEntry) {
     const objects = objectsIn(file, entries, 'state. A state is an object with "id", "name" and "category"');
     // Also those with a wrong name, so that one mistake is one problem.
     states = Array.isArray(value.states) ? objects.map((state) => state.value.name) : undefined;
+    refuseReserved(file, objects, "name", "state");
     refuseSameStates(file, objects);
     for (const state of objects.filter((entry) => !file.isClosed(entry.place))) {
       checkState(file, state);
