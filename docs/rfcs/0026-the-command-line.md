@@ -140,7 +140,7 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
 
 ### What the plan says
 
-50. `migrate plan` names each new field that has a default and no fill value, and says that the records that are there stay without one. With `--json`, this is in `result.warnings`. Somebody who reads `"default": "normal"` would otherwise expect it on every old ticket (S-023.1). It also names each role of the app whose grant covers a new field without naming it, and whether this role may read or change it (S-025.3).
+50. `migrate plan` names each new field that has a default and no fill value, and says that the records that are there stay without one. With `--json`, this is in `result.warnings`. Somebody who reads `"default": "normal"` would otherwise expect it on every old ticket (S-023.1). It also names each role of the app or of a plugin whose grant covers a new field without naming it, and whether this role may read or change it (S-025.3).
 
 ## Tables and types
 
