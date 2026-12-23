@@ -17,6 +17,9 @@ interface BaseContent {
 export interface RelationContent extends BaseContent {
   readonly type: "relation";
   readonly target: string;
+  readonly many?: boolean;
+  readonly required?: boolean;
+  readonly unique?: boolean;
   readonly onDelete?: "restrict" | "unlink" | "cascade";
 }
 export interface StateFieldContent extends BaseContent {

@@ -1,4 +1,4 @@
-// The names of tables and columns (RFC 13 rules 58 to 61). Nothing else calculates them.
+// The names of tables and columns (RFC 13 rules 58 to 61 and 87). Nothing else calculates them.
 import type { Collection, Field } from "../model.ts";
 
 /** What stands behind the name of a field, for each of its columns. Every other type has one column with the bare name. */
@@ -21,9 +21,15 @@ export const systemColumns: readonly string[] = [
   "updated_by",
 ];
 
+type Named = Pick<Field, "name" | "type"> & { readonly many?: boolean };
+
 export const tableName = ({ name }: Pick<Collection, "name">): string => name.replace(".", "__");
 
-export function columnNames({ name, type }: Pick<Field, "name" | "type">): readonly string[] {
+/** None for files and for a relation to several records: these do not stand in the table of their collection. */
+export function columnNames({ name, type, many }: Named): readonly string[] {
+  if (type === "file" || many === true) {
+    return [];
+  }
   const column = name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
   return (endings[type] ?? [""]).map((ending) => column + ending);
 }

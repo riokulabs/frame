@@ -1,5 +1,13 @@
 // The tables that a model needs (RFC 17). Nothing here runs SQL.
-import { type Collection, type Field, type Model, type Place, type Ref, tableName } from "@unpublished/schema";
+import {
+  type Collection,
+  columnNames,
+  type Field,
+  type Model,
+  type Place,
+  type Ref,
+  tableName,
+} from "@unpublished/schema";
 import type { Engine } from "../connect/connect.ts";
 import { columnsOf, memberColumns, type StoredNames } from "./columns.ts";
 import { indexCount, keysOf, memberKeys, type Table } from "./keys.ts";
@@ -120,5 +128,16 @@ function unsupportedIn({ name, scope, fields }: Collection): DatabaseProblem[] {
           fix: 'Give the collection it points to the scope "workspace", or remove the field.',
         }) satisfies DatabaseProblem,
     );
-  return scope === "global" ? [ofScope, ...ofFields] : ofFields;
+  const withoutColumn = fields
+    .filter((field) => columnNames(field).length === 0)
+    .map(({ name: field, type }): DatabaseProblem => {
+      const isFile = type === "file";
+      return {
+        code,
+        message: `The field ${field} of ${name} ${isFile ? "holds files" : "points to several records"}. The framework cannot store that yet.`,
+        where: [{ place: `${name}: fields: ${field}: ${isFile ? "type" : "many"}` }],
+        fix: "Wait with this field, and remove it.",
+      };
+    });
+  return [...(scope === "global" ? [ofScope] : []), ...ofFields, ...withoutColumn];
 }

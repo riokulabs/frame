@@ -1,6 +1,7 @@
-// Checks that whatever points to a field or a collection points to one that can stand there (RFC 13 rules 46 to 50).
+// Checks that whatever points to a field or a collection points to one that can stand there (RFC 13 rules 46 to 50 and 86).
 import type { JsonPlace } from "@unpublished/contracts";
 import type { Field, SystemField } from "../model.ts";
+import { columnNames } from "../names/names.ts";
 import { listOf, shownValue } from "../shown.ts";
 import type { CollectionFile, FieldContent, RelationContent, Targets } from "./collection-file.ts";
 import type { Found } from "./found.ts";
@@ -36,12 +37,16 @@ export function checkReferences(files: readonly CollectionFile[], targets: Targe
   return found;
 }
 
+/** Why the title and an index cannot name it, if it has no column (rule 86). */
+const elsewhere = (field: FieldContent) =>
+  field.type === "file" ? "its files do not stand in the record" : "it points to several records";
+
 /** `title`, the indexes and each `require` name fields of the same file. */
 function checkFieldNames({ content }: CollectionFile, report: Report): void {
   const { title, fields, indexes = [] } = content;
-  const types = new Map(fields.map(({ name, type }) => [name, type]));
-  const none = types.size === 0;
-  const there = none ? "It has none." : `These are its fields: ${listOf([...types.keys()])}.`;
+  const byName = new Map(fields.map((field) => [field.name, field]));
+  const none = byName.size === 0;
+  const there = none ? "It has none." : `These are its fields: ${listOf([...byName.keys()])}.`;
   const refuseUnknown = (place: JsonPlace, name: string, also = "") => {
     const message = `${shownValue(name)} is no field of this collection. ${there}${also}`;
     const fix = none ? "write the name of a field, or add this one." : "write one of these.";
@@ -50,19 +55,24 @@ function checkFieldNames({ content }: CollectionFile, report: Report): void {
   const refuseType = (place: JsonPlace, message: string) =>
     report("schema.invalid_value", place, message, "take it out, or name another field.");
 
-  if (title !== undefined && !types.has(title)) {
+  const titled = title === undefined ? undefined : byName.get(title);
+  if (title !== undefined && titled === undefined) {
     refuseUnknown(["title"], title);
+  } else if (titled !== undefined && columnNames(titled).length === 0) {
+    refuseType(["title"], `${shownValue(title)} cannot be the title: ${elsewhere(titled)}.`);
   }
   for (const [place, name] of entriesOf(["indexes"], indexes)) {
-    const type = types.get(name);
-    if (type === undefined && !isSystemField(name)) {
+    const field = byName.get(name);
+    if (field === undefined && !isSystemField(name)) {
       refuseUnknown(place, name, ` An index may also name ${listOf(systemFields)}.`);
-    } else if (type !== undefined && notInIndex.includes(type)) {
-      refuseType(place, `${shownValue(name)} cannot stand in an index: it is a field of the type "${type}".`);
+    } else if (field !== undefined && notInIndex.includes(field.type)) {
+      refuseType(place, `${shownValue(name)} cannot stand in an index: it is a field of the type "${field.type}".`);
+    } else if (field !== undefined && columnNames(field).length === 0) {
+      refuseType(place, `${shownValue(name)} cannot stand in an index: ${elsewhere(field)}.`);
     }
   }
   for (const [place, name] of fields.flatMap(requiredIn)) {
-    const type = types.get(name);
+    const type = byName.get(name)?.type;
     if (type === undefined) {
       refuseUnknown(place, name);
     } else if (notRequired.includes(type)) {
