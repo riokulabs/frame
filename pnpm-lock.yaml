@@ -261,13 +261,24 @@ importers:
         specifier: 7.8.6
         version: 7.8.6
     devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
       '@types/semver':
         specifier: 7.8.0
         version: 7.8.0
 
-  packages/core/runtime: {}
+  packages/core/runtime:
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
 
-  packages/core/schema: {}
+  packages/core/schema:
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
 
 packages:
 
