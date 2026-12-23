@@ -11,6 +11,7 @@ import {
 } from "@unpublished/contracts";
 import { checkValue, type ValueShape } from "@unpublished/schema";
 import { isPlain } from "../plain-object.ts";
+import { checkSeveral, holdsSeveral } from "./several.ts";
 
 const mostFaults = 20;
 const mostOptions = 20;
@@ -36,7 +37,7 @@ function checkFields(action: CatalogAction, input: unknown): Checked | Refusal {
   const faults: Fault[] = [];
   const values: [name: string, value: unknown][] = [];
   for (const [name, field] of Object.entries(action.input)) {
-    const outcome = checkField(field, given.get(name));
+    const outcome = checkField(field, given.get(name), action.target !== undefined);
     given.delete(name);
     if ("faults" in outcome) {
       faults.push(...outcome.faults.map((message) => ({ field: name, message })));
@@ -84,7 +85,7 @@ function entriesOf(input: unknown): Map<string, unknown> | undefined {
 }
 
 /** Without a value and without faults, the field stays absent. */
-function checkField(field: CatalogField, given: unknown): Outcome {
+function checkField(field: CatalogField, given: unknown, hasRecord: boolean): Outcome {
   if (given === undefined) {
     if (Object.hasOwn(field.settings, "default")) {
       return { value: copyOf(field.settings.default) };
@@ -93,6 +94,9 @@ function checkField(field: CatalogField, given: unknown): Outcome {
   }
   if (given === null) {
     return field.nullable ? { value: null } : { faults: ["It cannot be null."] };
+  }
+  if (holdsSeveral(field)) {
+    return checkSeveral(field, Array.isArray(given) ? given : entriesOf(given), hasRecord);
   }
   if (given === "" && field.notEmpty) {
     return { faults: ["It cannot be empty."] };
