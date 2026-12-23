@@ -1,6 +1,6 @@
 # Spike: is removed access gone at once on every Galera node?
 
-Decision: AUT-10, DAT-15     Result: not run yet     Date: 2026-12-22
+Decision: AUT-10, DAT-15 Result: not run yet Date: 2026-12-22
 
 ## Question and pass mark
 
