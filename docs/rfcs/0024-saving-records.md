@@ -348,6 +348,7 @@ export function makeRecordStore(options: {
   readonly database: Database;
   readonly model: Model;
   readonly tables: readonly Table[];
+  readonly actions: Actions; // the catalog of RFC 14, for rule 1
   readonly access: Access;
   readonly migrations: History["finished"]; // RFC 18, for RFC 25 rule 27
 }): RecordStore;
@@ -485,3 +486,4 @@ The marks were written before the first run:
 - 2026-12-23, by RFC 40: rule 8, and `turn` in `sys_record`. RFC 40 has the table `sys_taken`.
 - 2026-12-23, by RFC 38 and 39, rule 13: roles and tokens in the history of a member are not named to everybody.
 - 2026-12-23, "How to test it": removing a month was tried, and missed its mark with steps of 1,000.
+- 2026-12-23, "Tables and types": `makeRecordStore` gets the catalog. Rule 1 asks it what an action changes.

@@ -48,7 +48,7 @@ A request comes from Ana at `198.51.100.7`, through the proxy at `127.0.0.1`. Th
 ### Behind a proxy
 
 4. The app speaks HTTP/1.1 without encryption. The address for people is `core.publicUrl`, and nothing in a request changes it. `X-Forwarded-Proto`, `X-Forwarded-Host` and `Forwarded` count for nothing.
-5. `core.proxies` is a new setting: a list of at most 50 network addresses, each an IPv4 or IPv6 address or a network such as `10.0.0.0/8`. By default it is empty. It can only come from outside the app, as RFC 31 rule 3 has it for the word. Another form gives `settings.invalid_value`. So does a network larger than `/8` for IPv4 or `/7` for IPv6: with `0.0.0.0/0`, everybody could choose their address.
+5. `core.proxies` is a new setting: a list of at most 50 network addresses, each an IPv4 or IPv6 address or a network such as `10.0.0.0/8`. By default it is empty. It can only come from outside the app, as RFC 31 rule 3 has it for the word. Another form gives `settings.invalid_value`. So does a network larger than `/8` for IPv4 or `/7` for IPv6: with `0.0.0.0/0`, everybody could choose their address. The same holds for a network of IPv6 with addresses of IPv4 in it, so one that begins with `::ffff:` counts as that network of IPv4, and one that holds all of `::ffff:0:0/96`, such as `::/7`, is refused.
 6. The **sender** of a request is the address at the other end of the connection. If that is in `core.proxies`, the last address in `X-Forwarded-For` takes its place, and so on from right to left, until one is not in the list or none is left.
 7. Several lines of `X-Forwarded-For` count as one, in their order. A port after an address is left out, and so are the brackets of an IPv6 address. An IPv4 address in the form of IPv6 is that IPv4 address, in both ways to write it: `::ffff:198.51.100.7` and `::ffff:c633:6407` are `198.51.100.7`. An entry that is no address ends the search, and the last address found is the sender.
 8. The sender is for counting tries (S-033.2) and for the record of who was in the data (S-080). No edge, action or plugin gets it, and no entry of the log has it.
@@ -123,7 +123,7 @@ packages/core/http/src/accounts/cookie.ts
 | Rules    | Test                                                                                                                                                                                                                                                          |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1 to 4   | A process in production on both databases: "not ready", then "ready", the entry in the log, and no table changed. With each of the three headers of rule 4: the same answer. Without the key, the address for people and `core.host`: one run names all three |
-| 5        | An address and a network of each kind. A name, a port, `/33`, `0.0.0.0/0`, 51 entries, and the setting in `app.config.json`: refused                                                                                                                          |
+| 5        | An address and a network of each kind. A name, a port, `/33`, `0.0.0.0/0`, `::ffff:0:0/96`, `::/7`, 51 entries, and the setting in `app.config.json`: refused                                                                                                 |
 | 6, 7     | One proxy and two in a row. A line that the sender wrote first. No proxy named. All entries named. IPv6 with brackets and port, an address of IPv4 in both forms of IPv6, `unknown`, an empty header, and two lines over a real connection                    |
 | 8, 9     | A request behind a proxy that nobody named: one warning, also after the second request. The log, the edge and the action do not have the address                                                                                                              |
 | 10 to 12 | The cookie in both modes, compared whole, and each one in the other mode: `auth.required`. `Origin` with `http` in production: `auth.cross_site`. Each address for signing in, in production: `request.unknown_address`                                       |
@@ -132,4 +132,4 @@ packages/core/http/src/accounts/cookie.ts
 
 ## Changes
 
-None yet.
+- 2026-12-23, rule 5: a network of IPv6 can hold all addresses of IPv4. `net.BlockList` finds `198.51.100.7` in `::ffff:0:0/96` and in `::/7`.

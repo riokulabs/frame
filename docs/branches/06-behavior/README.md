@@ -4,15 +4,15 @@ Behavior covers everything the system does, whether now, later or in response to
 
 ## Main parts
 
-| Part                | What it covers                                          |
-| ------------------- | ------------------------------------------------------- |
-| Actions             | Every operation, with its input, permission and effects |
-| States              | Allowed moves, guards and what each state does          |
-| Timers and clocks   | Deadlines, delays and time that can pause               |
-| Jobs                | Reliable background and bulk work                       |
-| Automation          | Rules that react to events                              |
-| Approvals and tasks | Work that waits for a person                            |
-| Notifications       | Who is told, how and when                               |
+| Part                | What it covers                                       |
+| ------------------- | ---------------------------------------------------- |
+| Actions             | Every change, with its input, permission and effects |
+| States              | Allowed moves, guards and what each state does       |
+| Timers and clocks   | Deadlines, delays and time that can pause            |
+| Jobs                | Reliable background and bulk work                    |
+| Automation          | Rules that react to events                           |
+| Approvals and tasks | Work that waits for a person                         |
+| Notifications       | Who is told, how and when                            |
 
 ## Connects to
 

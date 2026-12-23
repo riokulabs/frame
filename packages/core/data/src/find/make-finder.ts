@@ -1,11 +1,12 @@
-// Finds records for whoever asks (RFC 27 rules 1, 11, 12, 14, 19 and 43).
+// Finds records for whoever asks (RFC 27 rules 1, 11 to 14, 19 and 43).
 import type { Access, Asker, Principal } from "@unpublished/access";
-import type { Page } from "@unpublished/contracts";
+import type { Page, Ref } from "@unpublished/contracts";
 import { type Database, DatabaseError, type Session, type Table } from "@unpublished/database";
 import { collectionIn, entriesOf, type Model } from "@unpublished/schema";
 import { DataError } from "../save/save.ts";
 import { pageOf } from "./page.ts";
 import { type QuestionRead, type ReadQuestion, readQuestion } from "./read-question.ts";
+import { unreadableOf } from "./readable.ts";
 import { type Listed, readRows } from "./statement.ts";
 
 export interface Asking {
@@ -25,7 +26,7 @@ export interface Finder {
 interface Options {
   readonly model: Model;
   readonly tables: readonly Table[];
-  readonly access: Pick<Access, "ruleOf">;
+  readonly access: Pick<Access, "ruleOf" | "everywhere">;
 }
 
 export function makeFinder({ model, tables, access }: Options): Finder {
@@ -40,7 +41,12 @@ export function makeFinder({ model, tables, access }: Options): Finder {
       if (!read.ok) {
         throw faultsOf(read);
       }
-      const { select, limit, offset = 0 } = supported(read.question);
+      const { where, select, limit, offset = 0 } = supported(read.question);
+      const unreadable = unreadableOf({ model, access, principals: bearers }, read.question).map(({ name }) => name);
+      if (unreadable.length > 0) {
+        const message = `You may not read this on every record, so a question cannot use it: ${unreadable.join(", ")}.`;
+        throw new DataError("access.field_not_readable", message, unreadable);
+      }
       const table = tables.find(
         (one) => one.collection.owner === collection?.owner && one.collection.id === collection.id,
       );
@@ -50,6 +56,8 @@ export function makeFinder({ model, tables, access }: Options): Finder {
       const listed: Listed = {
         ...{ collection, tables, table, rule, limit, offset },
         ...(select === undefined ? {} : { select }),
+        ...(where === undefined ? {} : { where }),
+        readable: (related: Ref) => access.ruleOf(bearers, `${collectionIn(model, related).name}.read`).where,
       };
       const { wanted, rows } = await inSession(database, workspaceId, (session) => readRows(session, listed));
       return pageOf(wanted, rows, limit);
@@ -68,8 +76,8 @@ function faultsOf({ code, faults }: Extract<QuestionRead, { ok: false }>): DataE
 
 /** Leaving one out without a word would answer another question. */
 function supported(question: ReadQuestion): ReadQuestion {
-  const { where, include, sort, after, count, strong } = question;
-  const asked = { where, include: include[0], sort: sort[0], after, count, strong: strong || undefined };
+  const { include, sort, after, count, strong } = question;
+  const asked = { include: include[0], sort: sort[0], after, count, strong: strong || undefined };
   const missing = Object.entries(asked).flatMap(([name, value]) => (value === undefined ? [] : [name]));
   if (missing.length > 0) {
     throw new Error(`A question cannot have this yet: ${missing.join(", ")}.`);

@@ -124,7 +124,8 @@ export function readDefinition(author: Author, index: number): Draft {
 }
 
 function read(author: Author, index: number, definition: unknown): Draft {
-  const given = entriesOf(definition)?.get("name");
+  const own = entriesOf(definition);
+  const given = own?.get("name");
   const name = isActionName(given) ? given : undefined;
   const report = new Report(name === undefined ? [] : [name]);
   const place = definitionPlace(author, index, name);
@@ -135,6 +136,9 @@ function read(author: Author, index: number, definition: unknown): Draft {
     const inner = entriesOf(given)?.get("name");
     const shown = safeValue(isActionName(inner) ? inner : "ticket.reply");
     report.refuse(at("name"), "is missing", `write it first, before the object: defineAction(${shown}, { ... })`);
+  } else if (given === undefined && own?.has("on") === true && own.has("at")) {
+    const fix = author.places === undefined ? 'put it in "hooks" of the plugin' : "move it to a file in hooks/";
+    report.refuse(place, "has the form of a hook", fix);
   } else if (isPlain(definition)) {
     good = readObject(report, place, definition, { ...entries, name: nameForm(author.exports?.[index]) });
   } else {

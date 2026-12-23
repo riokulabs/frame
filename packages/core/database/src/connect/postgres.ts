@@ -3,7 +3,7 @@
 import type { Socket } from "node:net";
 import { getCACertificates } from "node:tls";
 import pg from "pg";
-import type { ServerCause } from "../transaction/transaction.ts";
+import type { Refusal } from "../transaction/transaction.ts";
 import type { DatabaseOptions, Line } from "./connect.ts";
 
 // json, jsonb, date, time, timestamp and timestamptz. values.ts reads them. As a Date, a date and a timestamp would be read
@@ -11,8 +11,13 @@ import type { DatabaseOptions, Line } from "./connect.ts";
 const texts = new Set([114, 3802, 1082, 1083, 1114, 1184]);
 
 /** What the server said, without its text. Nothing when the error is of the driver. */
-export const causeInPostgres = (error: unknown): ServerCause | undefined =>
-  error instanceof pg.DatabaseError && error.code !== undefined ? { code: error.code } : undefined;
+export function refusalInPostgres(error: unknown): Refusal | undefined {
+  if (!(error instanceof pg.DatabaseError) || error.code === undefined) {
+    return undefined;
+  }
+  const { code, constraint, table } = error;
+  return { code, constraint, table };
+}
 
 export async function openPostgres(options: DatabaseOptions, socket: Socket): Promise<Line> {
   const { host, port = 5432, name, user, password, tls } = options;
