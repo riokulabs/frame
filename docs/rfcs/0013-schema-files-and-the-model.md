@@ -159,7 +159,7 @@ error schema.duplicate_id
 ### A model from a file
 
 74. `checkModel` takes a model and further collections as plain data, such as from a migration (RFC 18). It gives both, frozen, or all problems. It trusts nothing in them.
-75. They have exactly the form of the types below. What is refused in a schema file or while merging is refused here too, and rules 64 to 70 hold. A further collection can point to one of the model, but not the other way round. Its target may also be missing: the app can remove a collection to which one of a disabled plugin points.
+75. They have exactly the form of the types below. What is refused in a schema file or while merging is refused here too, and rules 64 to 70 hold. A further collection can point to one of the model, but not the other way round. Its target may also be missing: the app can remove a collection to which one of a disabled plugin points. `pointedAtBy` of a further collection lists only relations of further collections, and that of one in the model only relations in the model. Rule 43 does not look at the plugins of further collections, because they are not enabled.
 76. A problem has only `place`, the path in the value.
 
 ### Relations to several records, and files
@@ -399,5 +399,6 @@ Expected results are written by hand and compared whole. Only reading needs a te
 ## Changes
 
 - 2026-12-23: rules 74 to 76, `checkModel`. A migration keeps a model in a file, and whoever writes that file could put anything into it (RFC 18 rule 31).
+- 2026-12-23, rule 75: what `pointedAtBy` lists when there are further collections, and that rule 43 leaves them out. Found while building it.
 - 2026-12-23: rules 77 to 89, relations to several records (S-054) and files (S-058). How they are stored, and what a migration does with them, follows as an addition to RFC 17 and 18, before a release takes them.
 - 2026-12-23, rule 85: `many` and `required` do not go together for files either. S-058.1 decides it, so that links and files follow one rule.
