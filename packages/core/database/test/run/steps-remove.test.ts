@@ -1,13 +1,15 @@
 // RFC 19 rules 2, 5 to 7 and 9: the steps for what goes, or may be empty from now on, as text. No server is asked.
 import { test } from "node:test";
+import type { Field } from "@unpublished/schema";
+import { app } from "../fixtures/helpdesk-model.ts";
 import {
   allowEmpty,
   change,
   check,
-  code,
   foreignKey,
   having,
   link,
+  loose,
   noDefault,
   noForeignKey,
   noIndex,
@@ -17,8 +19,11 @@ import {
   survey,
   surveyLink,
   team,
-  text9,
 } from "../support/steps.ts";
+
+/** A text of a list has a default in its column, and one that anybody writes has none (RFC 17 rule 9). */
+const level: Field = { ...app("fld_level"), name: "level", type: "enum", options: ["a", "b"], ...loose };
+const levels = { postgres: 'varchar(64) COLLATE "C"', mariadb: "varchar(64) COLLATE utf8mb4_nopad_bin" };
 
 const removed = {
   postgres: (column: string) => [
@@ -47,26 +52,26 @@ test("rules 5 and 6: a removed required field loses its foreign key and may be e
 });
 
 test("rule 6: a removed required field with a default stays as it is until contracting", () => {
-  check(having(change(code, { required: true, default: "a" })), having(), {
-    postgres: { contract: removed.postgres("code") },
-    mariadb: { contract: removed.mariadb("code") },
+  check(having(change(level, { required: true, default: "a" })), having(), {
+    postgres: { contract: removed.postgres("level") },
+    mariadb: { contract: removed.mariadb("level") },
   });
 });
 
 test("rule 7: a removed unique field has no default from then on", () => {
-  const [forgetPostgres = [], dropPostgres = []] = removed.postgres("code");
-  const [forgetMariadb = [], dropMariadb = []] = removed.mariadb("code");
+  const [forgetPostgres = [], dropPostgres = []] = removed.postgres("level");
+  const [forgetMariadb = [], dropMariadb = []] = removed.mariadb("level");
   const contract = {
     postgres: [forgetPostgres, noUnique.postgres, dropPostgres],
     mariadb: [forgetMariadb, noUnique.mariadb, dropMariadb],
   };
-  check(having(change(code, { unique: true, default: "a", required: true })), having(), {
-    postgres: { expand: [allowEmpty.postgres("code", noDefault("code"))], contract: contract.postgres },
-    mariadb: { expand: [allowEmpty.mariadb("code", text9)], contract: contract.mariadb },
+  check(having(change(level, { unique: true, default: "a", required: true })), having(), {
+    postgres: { expand: [allowEmpty.postgres("level", noDefault("level"))], contract: contract.postgres },
+    mariadb: { expand: [allowEmpty.mariadb("level", levels.mariadb)], contract: contract.mariadb },
   });
-  check(having(change(code, { unique: true, default: "a" })), having(), {
-    postgres: { expand: [setDefault.postgres("code", "DROP DEFAULT")], contract: contract.postgres },
-    mariadb: { expand: [setDefault.mariadb("code", "DROP DEFAULT")], contract: contract.mariadb },
+  check(having(change(level, { unique: true, default: "a" })), having(), {
+    postgres: { expand: [setDefault.postgres("level", "DROP DEFAULT")], contract: contract.postgres },
+    mariadb: { expand: [setDefault.mariadb("level", "DROP DEFAULT")], contract: contract.mariadb },
   });
 });
 

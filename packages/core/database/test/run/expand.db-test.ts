@@ -7,8 +7,8 @@ import type { Answers, History } from "../../src/plan/plan.ts";
 import { expand } from "../../src/run/run.ts";
 import { app, csat } from "../fixtures/helpdesk-model.ts";
 import { realCollection } from "../fixtures/real-model.ts";
-import { engines } from "../support/empty-database.ts";
-import { expected, forged, journalOn, namesOf, outcomeOf, start, withSameKeys } from "../support/history.ts";
+import { emptyDatabase, engines } from "../support/empty-database.ts";
+import { expected, forged, historyOf, journalOn, namesOf, outcomeOf, start, withSameKeys } from "../support/history.ts";
 import { acme, birch, idOf } from "../support/tables.ts";
 import { askServer, tablesOnServer } from "../support/tables-on-server.ts";
 
@@ -133,6 +133,50 @@ for (const engine of engines) {
       (await all("ticket")).map((row) => row.level),
       [null, "two"],
     );
+  });
+
+  test(`${engine}: RFC 28 rules 7, 10 and 15: the first text of old records brings its table for folded forms`, async (t) => {
+    const place = text("fld_place", "place", { default: "Berlin" });
+    const first = ticket([price, text("fld_subject", "subject"), place], "fld_subject");
+    const last = ticket([price, text("fld_subject", "subject", { default: "none" }), place], "fld_subject");
+    const { database, history, add, all } = await start(
+      t,
+      engine,
+      [[ticket([price])], {}],
+      [[first], {}],
+      [[last], {}],
+    );
+    await add("ticket", acme, 1);
+    assert.deepEqual(await outcomeOf(expand({ database, history })), namesOf(history).slice(1));
+    assert.deepEqual(withSameKeys(await tablesOnServer(database)), await expected(t, engine, [last]));
+    // The release from before both leaves out the two texts, and no column fills them.
+    await add("ticket", acme, 2);
+    assert.deepEqual(
+      (await all("ticket")).map((row) => [row.subject, row.place]),
+      [
+        [null, null],
+        [null, null],
+      ],
+    );
+    const folds = "sys_fold1_ticket_9d63f9365f";
+    await askServer(
+      database,
+      `INSERT INTO ${folds} (workspace_id, id, subject) VALUES ('${acme}', '${idOf(1)}', 'a'), ('${acme}', '${idOf(2)}', 'b')`,
+      `DELETE FROM ticket WHERE id = '${idOf(1)}'`,
+    );
+    assert.deepEqual(await askServer(database, `SELECT subject, place FROM ${folds}`), [{ subject: "b", place: null }]);
+  });
+
+  test(`${engine}: RFC 28 rule 7: a first run keeps the key of the folded forms of a disabled plugin`, async (t) => {
+    const withText = realCollection(csat("col_survey"), "csat.survey", [
+      ...survey.fields,
+      { ...csat("fld_comment"), name: "comment", type: "string", max: 100, ...loose },
+    ]);
+    const database = await emptyDatabase(t, engine);
+    const own = [team, ticket([price])];
+    const history = await historyOf(t, [[...own, withText], { csat: "@example/csat" }], [own, {}]);
+    assert.deepEqual(await outcomeOf(expand({ database, history })), namesOf(history));
+    assert.deepEqual(await tablesOnServer(database), await expected(t, engine, [...own, withText], "csat__survey"));
   });
 
   test(`${engine}: RFC 19 rule 23: a table and a column made by hand are found before the first step`, async (t) => {

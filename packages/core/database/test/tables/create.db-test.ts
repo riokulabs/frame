@@ -38,8 +38,7 @@ const nothing: Stored = [null, null];
 const both = (text: string): Stored => [text, text];
 /** Every type, with a default where it may have one, and what each of its columns then holds as text. */
 const types: Record<string, [definition: Of<Field>, columns: Record<string, Stored>]> = {
-  string: [{ type: "string", max: 9, default: "it's", ...free, required: true }, { string: both("it's") }],
-  empty: [{ type: "string", max: 9, default: "", ...free }, { empty: both("") }],
+  empty: [{ type: "enum", options: [""], default: "", ...free }, { empty: both("") }],
   integer: [{ type: "integer", default: -3, ...free, required: true }, { integer: both("-3") }],
   zero: [{ type: "integer", default: 0, ...free }, { zero: both("0") }],
   bigint: [{ type: "bigint", default: "9223372036854775807", ...free }, { bigint: both("9223372036854775807") }],
@@ -62,6 +61,7 @@ const types: Record<string, [definition: Of<Field>, columns: Record<string, Stor
     { status: both("st_open") },
   ],
   // These have no default in the table.
+  string: [{ type: "string", max: 9, default: "it's", ...free }, { string: nothing }],
   text: [{ type: "text", default: "long", required: false }, { text: nothing }],
   price: [
     { type: "money", required: false },
@@ -130,7 +130,7 @@ for (const engine of engines) {
   test(`${engine}: RFC 17 rule 24: a dangerous default arrives as it was, and changes no table`, async (t) => {
     const { ask, create, add } = await makeDesk(t, engine);
     const fields = dangerous.map(
-      (text, index): Field => ({ ...field(`f${index}`), type: "string", max: 512, default: text, ...free }),
+      (text, index): Field => ({ ...field(`f${index}`), type: "enum", options: [text], default: text, ...free }),
     );
     const [table] = await create(collection(app("col_one"), "one", fields));
     await add("one", acme, 1);

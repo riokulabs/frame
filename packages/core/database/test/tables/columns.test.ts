@@ -32,16 +32,19 @@ const systemColumns = (moment: string) => [
   empty("updated_by", "id", "uuid"),
 ];
 
-test("RFC 17 rules 1 and 3: one table for each collection, and sys_member", () => {
+test("RFC 17 rules 1 and 3: one table for each collection, one behind it for its folded texts, and sys_member", () => {
   assert.deepEqual(
     tables("postgres", model)
-      .slice(0, 5) // Those behind them are in system.test.ts.
+      .slice(0, 8) // Those behind them are in system.test.ts.
       .map(({ name, collection: of }) => [name, of]),
     [
       ["csat__survey", csat("col_survey")],
       ["customer", app("col_customer")],
+      ["sys_fold1_customer_068e0e66e4", app("col_customer")],
       ["team", app("col_team")],
+      ["sys_fold1_team_a505259b9f", app("col_team")],
       ["ticket", app("col_ticket")],
+      ["sys_fold1_ticket_9d63f9365f", app("col_ticket")],
       ["sys_member", { owner: "core", id: "col_member" }],
     ],
   );
@@ -105,13 +108,7 @@ type Row = [
 const one = { unique: false } as const;
 /** Every type that has one column, with a default where it may have one. */
 const single: Record<string, Row> = {
-  string: [
-    { type: "string", max: 9, default: "it's", ...one },
-    "text",
-    `varchar(512) ${C}`,
-    `varchar(512) ${bin}`,
-    ["it's", "it's"],
-  ],
+  string: [{ type: "string", max: 9, default: "it's", ...one }, "text", `varchar(512) ${C}`, `varchar(512) ${bin}`],
   text: [{ type: "text", default: "long" }, "text", `text ${C}`, `mediumtext ${bin}`],
   integer: [{ type: "integer", default: 0, ...one }, "integer", "bigint", "bigint", [0, 0]],
   decimal: [

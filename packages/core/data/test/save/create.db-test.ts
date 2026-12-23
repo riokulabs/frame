@@ -66,6 +66,14 @@ test(`${engine}: a new record is there with its row in sys_record and its action
   assert.deepEqual(await everything(), { ticket: [ticketRow], sys_record: [recordRow], sys_commit: [commitRow] });
 });
 
+test(`${engine}: RFC 17 rule 9: a text that is left out has its default, though no column has one`, async (t) => {
+  const { act, everything } = await desk(t);
+  const part = { name: "note.create" };
+  await act(async ({ create }) => [await create({}, "note"), await create({ label: null }, "note")], { part });
+  const { note = [] } = await everything();
+  assert.deepEqual(new Set(note.map((row) => Object(row).label)), new Set(["new", null]));
+});
+
 test(`${engine}: a value of each type is saved as it was given, and a text in the form NFC`, async (t) => {
   const { act, everything } = await desk(t);
   const odd = `'); drop table ticket; -- "\\ \u{1f600} é`;

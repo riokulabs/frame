@@ -26,6 +26,12 @@ const owner: Field = {
 const team = realCollection(app("col_team"), "team", []);
 const ticket = (...fields: Field[]) => realCollection(app("col_ticket"), "ticket", fields);
 
+const recordsLeft = (error: unknown) => {
+  assert.ok(error instanceof Error && "problem" in error, String(error));
+  assert.equal((error.problem as { code: string }).code, "migration.records_left");
+  return true;
+};
+
 for (const engine of engines) {
   test(`${engine}: RFC 19 rule 12: links that point nowhere or into another workspace leave no key`, async (t) => {
     const { database, history, add, change } = await start(
@@ -105,13 +111,15 @@ for (const engine of engines) {
     try {
       await assert.rejects(
         make(() => add("ticket", acme, 1, { owner_id: idOf(99) })),
-        (error: unknown) => {
-          assert.ok(error instanceof Error && "problem" in error, String(error));
-          assert.equal((error.problem as { code: string }).code, "migration.records_left");
-          return true;
-        },
+        recordsLeft,
       );
       assert.deepEqual(await tablesOnServer(database), without);
+      // With such a link from the start, nothing is built: on a large table that takes long, for nothing.
+      await assert.rejects(
+        make(() => assert.fail("the key is made")),
+        recordsLeft,
+      );
+      assert.equal(closed, 1);
       await remove("ticket", acme, 1);
       await make(async () => {});
       assert.deepEqual(withSameKeys(await tablesOnServer(database)), whole);

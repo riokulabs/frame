@@ -4,6 +4,7 @@ import type { KeyUse } from "../connect/connect.ts";
 export type DatabaseErrorCode =
   | "database.conflict"
   | "database.failed"
+  | "database.outcome_unknown"
   | "database.reference"
   | "database.too_slow"
   | "database.unavailable"
@@ -53,6 +54,8 @@ export const unavailable = (cause?: ServerCause) =>
 // PostgreSQL has texts, MariaDB has numbers. 23001 is what PostgreSQL 18 says for ON DELETE RESTRICT.
 const taken: ReadonlySet<string | number> = new Set(["23505", 1062]);
 const pointing: ReadonlySet<string | number> = new Set(["23503", "23001", 1451, 1452]);
+/** It allows only reading. In a `read` the same code means that somebody tried to write. */
+export const readOnly: ReadonlySet<string | number> = new Set(["25006", 1290]);
 /** It ended the statement, because its time was over (rule 27). */
 const late: ReadonlySet<string | number> = new Set(["57014", 1969]);
 /** It answers, but cannot work now (rule 49). */
