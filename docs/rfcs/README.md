@@ -37,6 +37,7 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 25](./0025-deleting-restoring-and-history.md): Deleting, restoring and history    | How is a record deleted and brought back, and who can see what happened?             |
 | [RFC 26](./0026-the-command-line.md): The command line                                 | Which commands are there, and how does a program use them?                           |
 | [RFC 27](./0027-finding-records.md): Finding records                                   | How does one find records, and learn nothing of the hidden ones?                     |
+| [RFC 28](./0028-text-without-case-and-accents.md): Text without case and accents       | How does one find "Zoe" and mean "Zoé"?                                              |
 | [RFC 30](./0030-what-a-running-app-shows.md): What a running app shows                 | Is all well, and what happened to one person?                                        |
 | [RFC 31](./0031-a-safe-start.md): A safe start                                         | What keeps an unsafe app from starting, and who allowed which risk?                  |
 | [RFC 33](./0033-testing-an-app.md): Testing an app                                     | How does one show that both databases give the same answers, and that nothing leaks? |
