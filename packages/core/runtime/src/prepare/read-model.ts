@@ -1,16 +1,17 @@
 // The model of an app from the files in its folder (RFC 20 rules 4 and 6 to 10).
 import { resolve } from "node:path";
-import type { PluginManifest } from "@unpublished/contracts";
+import type { LoadProblem, PluginManifest } from "@unpublished/contracts";
 import { type ReadApp, readApp } from "@unpublished/kernel";
 import { type Model, mergeSchema, type PluginSchema, readSchema, type SchemaProblem } from "@unpublished/schema";
 import type { Prepared } from "./prepared.ts";
+import { similarFolders } from "./similar-folders.ts";
 
 export interface AppModel {
   readonly model: Model;
   /** The package of each enabled plugin, by the key of the plugin. */
   readonly packages: Readonly<Record<string, string>>;
-  /** They stand here also when nothing is wrong. */
-  readonly warnings: readonly SchemaProblem[];
+  /** Those of merging, then one for each folder that nobody reads. They stand here also when nothing is wrong. */
+  readonly warnings: readonly (SchemaProblem | LoadProblem)[];
 }
 
 /** The step `schema`. `folder` is the full path of the folder of the app. */
@@ -33,7 +34,8 @@ export async function modelOf(
     return merged;
   }
   const packages = Object.fromEntries(plugins.map(({ key, name }) => [key, name]));
-  return { ok: true, value: { model: merged.model, packages, warnings: merged.warnings } };
+  const warnings = [...merged.warnings, ...(await similarFolders(folder))];
+  return { ok: true, value: { model: merged.model, packages, warnings } };
 }
 
 /** What is wrong in the files of the plugins, each with its plugin. Nothing is merged: only those with a problem count. */

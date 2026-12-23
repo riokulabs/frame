@@ -1,6 +1,4 @@
-// The known name that was most likely meant by a wrong one (RFC 9 rule 16, RFC 10 rule 18).
-
-const mostLetters = 2;
+// The known name that was most likely meant by a wrong one (RFC 9 rule 16, RFC 10 rule 18, RFC 20 rule 53).
 
 /** How many letters have to be added, taken away or replaced. */
 function lettersBetween(from: string, to: string): number {
@@ -18,7 +16,7 @@ function lettersBetween(from: string, to: string): number {
 }
 
 /** Of several that are equally close, the first one, comparing with `<`. */
-export function closestName(name: string, known: Iterable<string>): string | undefined {
+export function closestName(name: string, known: Iterable<string>, mostLetters = 2): string | undefined {
   let closest: { name: string; letters: number } | undefined;
   for (const other of known) {
     // A character has two units at most. Without this, a very long name would take long.
