@@ -12,7 +12,7 @@ Most pages are written in the present tense, as if the framework existed. It doe
 | Page                                      | Answers                                                                   |
 | ----------------------------------------- | ------------------------------------------------------------------------- |
 | [Purpose and principles](./principles.md) | What is it for, and what decides when goals conflict?                     |
-| [Phases and exit tests](./roadmap.md)     | What is built in which order?                                             |
+| [Stages and exit tests](./roadmap.md)     | What is built in which order?                                             |
 | [RFCs](./rfcs/README.md)                  | What would you write, and what happens then? One small app as the example |
 | [Decisions](./decisions/README.md)        | What was decided, and what is still open?                                 |
 | [Risks](./risks/README.md)                | What can go wrong, and which tests are still to run?                      |

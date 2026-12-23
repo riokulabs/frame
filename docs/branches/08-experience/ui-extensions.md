@@ -49,7 +49,7 @@ Module federation is rejected. It solves the same sharing problem with its own r
 
 ## Slots
 
-A slot has a name, a typed input, a cardinality and a stability label. Phase 5 delivers these with the UI SDK, because the three test applications need them:
+A slot has a name, a typed input, a cardinality and a stability label. The stage First apps delivers these with the UI SDK, because the three test applications need them:
 
 - `nav.item`, `page`, `settings.page`, `command`
 - `list.column`, `list.action`, `list.bulkAction`, `list.layout`
