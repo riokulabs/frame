@@ -29,6 +29,10 @@ export async function configOf(
   return { ok: true, app: read.app, warnings };
 }
 
+/** What a refused app says about them. Without any, nothing. */
+export const similarOf = ({ warnings }: { readonly warnings: readonly LoadProblem[] }) =>
+  warnings.length === 0 ? {} : { warnings };
+
 /** The step `schema`. `similar` are the warnings of the step `app`, which stand behind those of merging. */
 export async function modelOf(
   folder: string,
@@ -70,5 +74,5 @@ export async function readModel(appFolder: string): Promise<Prepared<AppModel>> 
     return { ok: false, problems: read.problems, notRun: ["schema"] };
   }
   const model = await modelOf(folder, read.app, read.warnings);
-  return model.ok ? model : { ok: false, problems: model.problems, notRun: [] };
+  return model.ok ? model : { ok: false, problems: model.problems, notRun: [], ...similarOf(read) };
 }

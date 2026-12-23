@@ -24,6 +24,8 @@ export interface AccessProblem {
 export interface AccessOptions {
   readonly model: Model;
   readonly catalog: readonly CatalogAction[];
+  /** The file of each action of the app, by its name. */
+  readonly actionFiles?: ReadonlyMap<string, string>;
   /** The exports of the files in `access/`. */
   readonly own: readonly { readonly file: string; readonly name: string; readonly value: unknown }[];
   readonly plugins: readonly AskingPlugin[];
@@ -69,7 +71,7 @@ const names = {
 const testRoleName = "test.all";
 
 export function makeAccess(options: AccessOptions): AccessRead {
-  const { model, catalog, own, plugins, holdsSecret, shown, testRole } = options;
+  const { model, catalog, actionFiles, own, plugins, holdsSecret, shown, testRole } = options;
   const problems: AccessProblem[] = [];
   const written: Written[] = [];
   const named: NamedRole[] = [];
@@ -98,10 +100,12 @@ export function makeAccess(options: AccessOptions): AccessRead {
   const packages = new Map(plugins.map((plugin) => [plugin.key, plugin.package]));
   checkActionRoles(catalog, names, ({ name, owner, runsAs }) => {
     const from = packages.get(owner);
-    const at = from === undefined ? safeText(name) : `${safeText(owner)} (${safeText(from)}): ${safeText(name)}`;
+    const inFile = owner === "app" ? actionFiles?.get(name) : undefined;
+    const author = from === undefined ? inFile : `${owner} (${from})`;
+    const at = author === undefined ? safeText(name) : `${safeText(author)}: ${safeText(name)}`;
     const file = `actions of ${safeText(owner)}`;
     const report = reporting(problems, at, { file, holdsSecret, isOfPlugin: owner !== "app" });
-    report.saw([name, runsAs]);
+    report.saw([name, runsAs, inFile]);
     return report;
   });
   const collections = new Map([...model.collections, ...model.core].map((one) => [`${one.owner}.${one.id}`, one.name]));
