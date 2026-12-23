@@ -144,6 +144,11 @@ export const noReply = defineHook("legal.no-reply", {
 53. In an action or a hook, the context of a service has `data`. What it does there counts as done by the code that called it: from a before hook it can only read, and otherwise only write what that code states. The rights are those of rule 4. Rule 6 replaces the grant only for the bearers of the action. The system role of the service's own plugin needs a grant of its own for each write, whatever the action states. Where no action runs, such as in `start`, each use of `data` throws a `TypeError`.
 54. The input that code gets, of an action and in the call of a hook, knows the names of its action. Reading another one throws a `TypeError`, which names it: a misspelled `input.emial` would otherwise be `undefined`, and a refusal that depends on it would never come. A field that was left out is `undefined` as before. What a language reads by itself, such as `then`, `toJSON`, `toString`, `valueOf` and symbols, does not throw. Copying with `...`, `structuredClone` and `JSON.stringify` work as with any object. `ctx.run` and `ctx.data` take this input as it is, whole or in parts, like a plain object. The records before and after that a change hook gets behave in the same way for the names of their collection.
 
+### What an error says
+
+55. A failure has `code`, `message` and, where the caller can do something, `fix` (DEV-01). `fix` is a sentence for this code from one table in `contracts`, `fixOf(code)`, whoever gives the failure. It never holds a value, a name of a record or something that only this request knows: that stands in `message`, `fields`, `faults` and `current`. For a code that is not in the table, such as one of a plugin, and for `action.refused`, whose message says all, there is none. A mistake of the code or of the server says that the operator can find it by `request`.
+56. `ActionFailure`, `ActionAnswer`, `DryRunAnswer`, `Asker`, `Page` and `Totals` stand in `contracts`, because a plugin that is an edge gets them (RFC 36). `actions`, `access` and `data` export those that they had, so nobody who uses them changes an import.
+
 ## Tables and types
 
 One table of RFC 17's form, in the database of the workspace. On PostgreSQL:
@@ -267,6 +272,7 @@ export interface ActionFailure {
   readonly ok: false;
   readonly code: string;
   readonly message: string;
+  readonly fix?: string; // what the caller can do: rule 55
   readonly fields?: readonly string[]; // of the caller's own input
   readonly faults?: readonly { readonly field: string; readonly expected: string }[]; // with `input.invalid`, never the value
   readonly more?: true; // there are more than the 20 in `faults`
@@ -398,6 +404,7 @@ A small `data` in memory is enough for most of it. Rules 26 to 41 and 45 run on 
 
 ## Changes
 
+- 2026-12-23, rules 55 and 56, and `fix`: an error says how to fix it (DEV-01), also to a program. The types that an edge sees stand in `contracts`.
 - 2026-12-23, by RFC 37: `faults`, `more` and `current` in a failure. `checkInput` knew what was expected, and `runAction` passed on only the names.
 - 2026-12-23, by RFC 30: `ActionFailure` has `request` in place of `number`. The text of rule 34 never reaches the log.
 - 2026-12-23, rules 35 and 39: the key of a job counts as long as the job is kept.

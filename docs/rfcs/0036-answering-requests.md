@@ -74,7 +74,7 @@ WWW-Authenticate: Bearer
    `/` alone has no part, so it is an address that no edge has.
 8. What Node.js cannot read, such as both `Content-Length` and `Transfer-Encoding`, or more than 16 KB before the body, it refuses by itself with 400, 408 or 431. This answer has no body, and there is no entry in the log.
 9. The lines before the body have to be there within 10 seconds. `http` looks for late ones every second (`connectionsCheckingInterval`), not every 30 as Node.js does by itself.
-10. The body is read only when the edge asks for it, so after all checks of rule 12. It has at most `core.bodyLimit` bytes, by default 1 MB and 16 MB at most, and has to be there within 10 seconds. Otherwise the answer is `request.too_large` or `request.too_slow`, and the rest is not read. If `Content-Length` says already that it is too large, nothing is read. With `Expect: 100-continue`, the other side is told to go on only when the edge asks for the body.
+10. The body is read only when the edge asks for it, so after all checks of rule 12. It has at most `core.bodyLimit` bytes, by default 1,048,576 and at most 16,777,216, and has to be there within 10 seconds. Otherwise the answer is `request.too_large` or `request.too_slow`, and the rest is not read. The answer goes out at once, but a program that sends everything before it reads can lose it with the connection. If `Content-Length` says already that it is too large, nothing is read. With `Expect: 100-continue`, the other side is told to go on only when the edge asks for the body.
 
     If an answer is given before the whole body was read, whoever gives it, it has `Connection: close`. After it, `http` ends its own side, reads no more, and closes the connection when the other side does, or after 2 seconds. Without this, Node.js goes on reading and throws it all away, without a limit. If it closed at once, a program that is still sending would often see a broken connection in place of the answer.
 11. `json()` takes `application/json` and types that end in `+json`, in UTF-8, without `Content-Encoding`. It uses the reader of RFC 9 rule 49. A key that stands twice, more than 20 levels, or another type gives `request.invalid`, with the line and column and nothing of the text.
@@ -149,7 +149,7 @@ WWW-Authenticate: Bearer
 33. Each failure of the checks, and each that an edge gives with `ctx.failed`, is a document of RFC 9457 with the type `application/problem+json`:
     - `title`, the message, or that of the table of rule 35 if the edge gives none; `status`; `code`; `request`, the number of RFC 30 rule 3
     - `retry`: `true` if the same request can work later: for `system.busy`, `request.in_progress`, `request.too_slow`, `limit.exceeded` and `workspace.unavailable`. For `system.outcome_unknown` only if each action that the edge began in this request had a key: without one, the same request could save everything twice
-    - what else is in `ActionFailure`: `fields`, `faults`, `more`, `current`, `hook` and `action`
+    - what else is in `ActionFailure`: `fix`, `fields`, `faults`, `more`, `current`, `hook` and `action`
 
     `type` is left out, which the standard allows, until the errors have pages of their own.
 
@@ -314,7 +314,7 @@ packages/core/http/src/answer/    answer.ts  status.ts  problem.ts
 - **RFC 30:** `request.unknown_address` and `request.too_slow` join the list of codes of rule 8. In rule 26, the pattern comes from rule 32 here. `events.ts` gets `server.broken_off` and `workspace.mismatch`. The address of rule 43 is `/.ready`.
 - **RFC 23:** `settings.not_set_up` reaches the caller as it is.
 - **RFC 31:** the question of a browser (rule 21 here) comes before a stranger is looked for. Rule 11, the default of `core.host` is for development. A stranger's request is found at step 3. If it brings a sign-in or a token, steps 5 and 6 come first, and whoever is nobody there gets the answer of step 3.
-- **RFC 6:** its error has `trace`. It is `request` now, and `type` and `fix` are left out.
+- **RFC 6:** its error has `trace`. It is `request` now, and `type` is left out.
 
 The lines under "Changes" there follow once RFC 27, 30, 31 and 35 are merged.
 
@@ -359,4 +359,5 @@ A server on a free port, with an edge and functions made up in the test. No data
 
 ## Changes
 
+- 2026-12-23, rule 33: `fix` is in the answer. Without it, DEV-01 did not hold. Rule 10: the bytes, and what a trial with a program showed that reads only at the end.
 - 2026-12-23, by RFC 37: `describe` in place of `routes`, `linkTo`, `failureOf`, and 405. Rule 19 says that the common address is a neighbour of the workspaces.

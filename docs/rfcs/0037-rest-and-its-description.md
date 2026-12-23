@@ -87,7 +87,7 @@ Fix: Take the change back, or accept it with "api accept --allow-breaking".
    No name of a collection or action has a dot in it here, so `.query`, `.totals`, `.try` and `openapi.json` never meet one. The part in the place of `{id}` is a verb if an action without a target has it, with any method, so `GET /tickets/import` gives 405. Otherwise it stands for an ID: a verb never has the form of one. If it is no ID, the answer is `data.not_found` with every method, before anything runs.
 4. `HEAD` goes wherever `GET` does. An address that exists, with another method, gives `request.wrong_method` with 405, and `Allow` names those that it has.
 5. Core collections have no address yet. The design of accounts brings that of members.
-6. The setting `off` of `rest` lists actions, and `<collection>.read` for the reading of a collection. What stands there has no address, is not in the description, and is not named in `Allow`. An entry that is neither an action nor a collection stops the start with `api.unknown_name`. Otherwise a typing mistake would leave open what somebody wanted closed.
+6. The setting `off` of `rest` lists actions, and `<collection>.read` for the reading of a collection. What stands there has no address, is not in the description, and is not named in `Allow`. An entry that is neither an action nor a collection stops the start with `api.unknown_name`. Otherwise a typing mistake would leave open what somebody wanted closed. `off` can only stand in `app.config.json`: from another place it gives `settings.invalid_value`, because `check` would not notice that an address went away.
 7. If `<collection>.read` is off, no question shows a value of it: `include`, a group, a measure of `.totals` and an order cannot go over a relation to it. That is `input.invalid`, as for a relation that is not there. A condition over it is still allowed. With many of them, somebody can find out a value. So `off` takes away addresses and protects no data: what somebody must not know belongs into a role, and the guide says so.
 
 ### Running an action
@@ -190,7 +190,7 @@ export type Description =
 `runtime` makes `Described` from the catalog and the model. An `api.json` has `form: 1`, `actions`, `collections` and `offers` by the key of the edge.
 
 ```
-packages/plugins/rest/src/
+packages/plugins/edge-rest/src/
   index.ts  answer.ts  address.ts  simple-question.ts  headers.ts
   describe/  describe.ts  schemas.ts  operations.ts
 packages/core/runtime/src/api/
@@ -265,3 +265,7 @@ With a database, once on each: the same action over REST and from code gives the
 **Tried so far:** `QUERY` with a body reaches the server from `node:http`, `fetch` of Node.js, `curl` and Python's `http.client`, on Node.js 26.15.
 
 **Not tried yet:** the client in another language (rule 30), a browser that sends `QUERY`, and programs on the way that do not know it.
+
+## Changes
+
+- 2026-12-23, rule 6: where `off` can stand. The folder has the name of the package.

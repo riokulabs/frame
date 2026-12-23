@@ -79,7 +79,7 @@ Problem: 1 of 4 parts
 
 5. An entry is one line of JSON on standard output, made by `JSON.stringify`. A line break in a value is `\n` there.
 6. The characters that RFC 8 rule 38 shows as a code are written as `\u` with 4 digits. So a terminal cannot be made to show something else.
-7. An entry has `time` in UTC, `level` (`error`, `warn` or `info`), `event` and `release`, and, if there is one, `request`, `run`, `workspace`, `caller`, `action`, `job`, `plugin`, `error`, `values` and `leftOut`. `caller` is the kind and the ID. For a person or an agent of theirs it is an ID of a member or agent, never a name or an address. `action`, `job` and `plugin` are names from the catalog, and `workspace` is an ID that the app has looked up. If somebody asks for one that does not exist, the field is absent: what they typed may be an address.
+7. An entry has `time` in UTC, `level` (`error`, `warn` or `info`), `event` and `release`, and, if there is one, `request`, `run`, `workspace`, `caller`, `action`, `job`, `plugin`, `error`, `values` and `leftOut`. `caller` is the kind and the ID. For a person or an agent of theirs it is an ID of a member or agent, never a name or an address. A system role has no ID, so there it is `system` alone. `action`, `job` and `plugin` are names from the catalog, and `workspace` is an ID that the app has looked up. If somebody asks for one that does not exist, the field is absent: what they typed may be an address.
 8. Each request that fails gives one entry, with its code as `event`. Its level is `error` if the fault is ours, and otherwise `info`. Ours are `action.failed`, `action.hook_failed`, `action.undeclared`, `action.too_deep`, `action.too_slow`, `system.busy`, `system.unexpected`, `workspace.unavailable`, `system.outcome_unknown`, each code of `database.`, and every code that is not in the list of codes. Such a code is not written: `event` is then `code.unknown`.
 9. A request that succeeds gives no entry of its own. The numbers count it. What went wrong inside it still gives an entry, with the level `warn`, the number of the request and the name of the action or hook:
 
@@ -109,8 +109,8 @@ Problem: 1 of 4 parts
 
 ### Nothing waits for the log
 
-20. Entries are written with `process.stdout.write`, and nobody waits for it. Up to 8 megabytes may wait there, by `writableLength`. Beyond that, an entry is dropped and counted.
-21. When less than 4 megabytes wait again, the entry `log.missing` says how many were dropped, and since when.
+20. Entries are written with `process.stdout.write`, and nobody waits for it. Up to 8 megabytes (8,000,000 bytes) may wait there, by `writableLength`. Beyond that, an entry is dropped and counted.
+21. When less than 4 megabytes wait again, the entry `log.missing` says how many were dropped, and since when: `seconds`, how long ago the first of them was dropped.
 22. When the process ends, what still waits has 1 second, within the time of RFC 11. Then it is lost.
 23. If standard output is closed, the app goes on without a log. The state says so. Any other error of a write, such as `ENOSPC` of a full disk, never ends the app: the entry counts as dropped, and the next one is tried again.
 24. The problems at start and stop stay on standard error as text (RFC 11 rule 35). In production, they are also entries, with an error as in rule 11. "Is running" (RFC 11 rule 31) is the entry `app.running` then.
@@ -292,5 +292,6 @@ No other package writes to standard output or knows OpenTelemetry. `actions`, `d
 
 ## Changes
 
+- 2026-12-23, rules 7, 20 and 21 say what the first code had to choose.
 - 2026-12-23, by RFC 37: `core.description.read` is a right of the same kind as that of rule 42, but it counts in each workspace.
 - 2026-12-23, by RFC 23 rule 42: `action.output_cut` is gone, because a further field makes the action fail.

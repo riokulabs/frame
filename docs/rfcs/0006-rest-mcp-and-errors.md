@@ -69,14 +69,13 @@ Every error is Problem Details over REST and the same data as a tool error over 
 
 ```
 {
-  "type": "https://docs.example.com/errors/data.version_conflict",
   "title": "The record changed after you read it",
   "status": 412,
   "code": "data.version_conflict",
-  "current": { "version": 9 },
+  "current": { "version": 9, "changed": ["priority"] },
   "fix": "Read the record again, compare, and send your change with the new version",
   "retry": false,
-  "trace": "4bf92f3577b34da6"
+  "request": "0af7651916cd43dd8448eb211c80319c"
 }
 ```
 
@@ -112,4 +111,5 @@ These are the errors that closing a ticket can produce:
 
 ## Changes
 
+- 2026-12-23, by RFC 36: `request` in place of `trace`, and no `type` yet.
 - 2026-12-23, by RFC 37: `fields` in an address is called `select`, as in a question. A filter in the address works only for a field that is not personal.
