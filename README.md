@@ -22,7 +22,9 @@ You need git and Node.js 26.15.1 or a later 26.x. `.node-version` names the exac
 
 ## Layout
 
-- `packages/`: the twelve packages of the core. They share one version and are not published.
+- `packages/core/`: the twelve packages of the core. They share one version and are not published.
+- `packages/public/`, `packages/capabilities/`, `packages/plugins/`: what others install, the services that a plugin can
+  provide, and our own plugins. Nothing is there yet.
 - `scripts/check/`: the checks behind `node --run check`.
 - `tests/`: tests that look at all packages together.
 - `identity.json`: the product name, the npm scope and the command. The check fails when a file shows another one.

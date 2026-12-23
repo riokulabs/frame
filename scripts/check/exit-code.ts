@@ -29,7 +29,7 @@ function copyRepository(folder: string) {
     cpSync(join(root, file), join(folder, file));
   }
   const store = join(root, "node_modules/.pnpm");
-  for (const tools of globSync(["node_modules", "packages/*/node_modules"], { cwd: root })) {
+  for (const tools of globSync(["node_modules", "packages/*/*/node_modules"], { cwd: root })) {
     // The links stay as they are, so that they lead to the packages of the copy.
     cpSync(join(root, tools), join(folder, tools), {
       recursive: true,

@@ -24,7 +24,7 @@ const names = [
 
 test("the core is these twelve packages", () => {
   assert.deepEqual(
-    readdirSync(join(root, "packages"), { withFileTypes: true })
+    readdirSync(join(root, "packages/core"), { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name)
       .sort(),
@@ -34,7 +34,7 @@ test("the core is these twelve packages", () => {
 
 for (const name of names) {
   test(`${name} is private, has the shared version and is an ES module with exports`, () => {
-    const manifest = read(`packages/${name}/package.json`);
+    const manifest = read(`packages/core/${name}/package.json`);
     assert.equal(manifest.private, true);
     assert.equal(manifest.version, read("package.json").version);
     assert.equal(manifest.type, "module");
@@ -45,7 +45,7 @@ for (const name of names) {
 
   test(`${name} can be imported by name, and only through its exports`, async () => {
     await import(`${scope}/${name}`);
-    assert.ok(existsSync(join(root, `packages/${name}/dist/index.js`)));
+    assert.ok(existsSync(join(root, `packages/core/${name}/dist/index.js`)));
     await assert.rejects(import(`${scope}/${name}/dist/index.js`), {
       code: "ERR_PACKAGE_PATH_NOT_EXPORTED",
     });

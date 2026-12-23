@@ -3,13 +3,14 @@ import { spawnSync } from "node:child_process";
 import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
-import { checkDuplicates } from "./duplicates.ts";
+import { checkDuplicates } from "./duplicates/duplicates.ts";
 import { readFiles, repositoryFiles } from "./files.ts";
-import { checkImports } from "./imports.ts";
-import { checkOutsidePackages } from "./outside-packages.ts";
+import { checkImports } from "./imports/imports.ts";
+import { checkLayout } from "./layout/layout.ts";
+import { checkOutsidePackages } from "./outside-packages/outside-packages.ts";
 import type { Result } from "./result.ts";
 import { isCode } from "./source.ts";
-import { checkHiddenTests, checkTestFiles, checkTestRun } from "./test-files.ts";
+import { checkHiddenTests, checkTestFiles, checkTestRun } from "./test-files/test-files.ts";
 
 const root = join(import.meta.dirname, "../..");
 
@@ -42,20 +43,24 @@ export function testFiles(): Result {
   return { problems: [...problems, ...checkHiddenTests(readFiles(root, files.filter(isCode)), script)], note };
 }
 
-export function imports(): Result {
-  const files = repositoryFiles(root).filter(
-    (file) => isCode(file) || /^(?:package|tsconfig\.base|packages\/[^/]+\/(?:package|tsconfig))\.json$/u.test(file),
+/** The code, the settings of the root and of each package, and what else a package needs. */
+const codeAndSettings = () =>
+  repositoryFiles(root).filter(
+    (file) =>
+      isCode(file) ||
+      /^(?:package\.json|tsconfig\.base\.json|(?:packages|apps)\/.*(?:package\.json|tsconfig\.json|README\.md))$/u.test(
+        file,
+      ),
   );
-  return checkImports(readFiles(root, files), readJson("identity.json").scope);
-}
+
+export const layout = () => checkLayout(readFiles(root, codeAndSettings()), repositoryFiles(root));
+
+export const imports = () => checkImports(readFiles(root, codeAndSettings()), readJson("identity.json").scope);
 
 export function outsidePackages(): Result {
-  const files = repositoryFiles(root).filter(
-    (file) => isCode(file) || /^(?:packages\/[^/]+\/)?package\.json$/u.test(file),
-  );
   // The built types are not in git.
-  const types = globSync("packages/*/dist/**/*.d.{ts,mts,cts}", { cwd: root });
-  return checkOutsidePackages(readFiles(root, [...files, ...types]), readJson("identity.json").scope);
+  const types = globSync("packages/*/*/dist/**/*.d.{ts,mts,cts}", { cwd: root });
+  return checkOutsidePackages(readFiles(root, [...codeAndSettings(), ...types]), readJson("identity.json").scope);
 }
 
 const bin = (name: string) => join(root, "node_modules/.bin", name);
