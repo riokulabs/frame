@@ -5,10 +5,10 @@ import { test } from "node:test";
 const read = (name: string) => JSON.parse(readFileSync(new URL(`../${name}`, import.meta.url), "utf8"));
 const manifest = read("plugin.manifest.json");
 
-test("RFC 37 rule 6: the only setting is off, a list of texts that is empty by default", () => {
+test("RFC 37 rule 6: the only setting is off, a list of texts that is empty by default and stands only in the configuration", () => {
   assert.equal(manifest.key, "rest");
   const { description, ...off } = manifest.settings.properties.off;
-  assert.deepEqual(off, { type: "array", items: { type: "string" }, default: [] });
+  assert.deepEqual(off, { type: "array", items: { type: "string" }, default: [], onlyInConfig: true });
   assert.equal(typeof description, "string");
   assert.deepEqual(Object.keys(manifest.settings.properties), ["off"]);
 });
