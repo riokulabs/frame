@@ -44,15 +44,15 @@ The server ends, and has written nothing.
 
 9. Whoever opens a database to serve or to change it reads `sys_form` before every other table. The first line that fits is the answer:
 
-   | What is there                                                                | `fits`                         | `expand` and `contract`        |
-   | ---------------------------------------------------------------------------- | ------------------------------ | ------------------------------ |
-   | No table of the framework                                                    | `migration.not_applied`        | Go on, by rule 6               |
-   | `sys_form` without a row, and no other table of the framework                | `migration.not_applied`        | Write the row, and go on       |
-   | Other tables of the framework, but no `sys_form`, or one without a row       | `migration.unknown_version`    | `migration.unknown_version`    |
-   | `oldest` is higher than `ownForm`                                            | `migration.release_too_old`    | `migration.release_too_old`    |
-   | `begun` is higher than `ownForm`                                             | Go on                          | `migration.release_too_old`    |
-   | `expanded` is lower than `ownForm`                                           | `migration.not_applied`        | Go on                          |
-   | Anything else                                                                | Go on                          | Go on                          |
+   | What is there                                                          | `fits`                      | `expand` and `contract`     |
+   | ---------------------------------------------------------------------- | --------------------------- | --------------------------- |
+   | No table of the framework                                              | `migration.not_applied`     | Go on, by rule 6            |
+   | `sys_form` without a row, and no other table of the framework          | `migration.not_applied`     | Write the row, and go on    |
+   | Other tables of the framework, but no `sys_form`, or one without a row | `migration.unknown_version` | `migration.unknown_version` |
+   | `oldest` is higher than `ownForm`                                      | `migration.release_too_old` | `migration.release_too_old` |
+   | `begun` is higher than `ownForm`                                       | Go on                       | `migration.release_too_old` |
+   | `expanded` is lower than `ownForm`                                     | `migration.not_applied`     | Go on                       |
+   | Anything else                                                          | Go on                       | Go on                       |
 
    "Go on" means that the rules of RFC 19 follow.
 
@@ -95,10 +95,10 @@ packages/core/database/test/migrate/  form.test.ts  fixtures/forms.json
 
 ## Errors
 
-| Code                        | When   | What to do                                                                                            |
-| --------------------------- | ------ | ----------------------------------------------------------------------------------------------------- |
-| `migration.not_applied`     | Rule 9 | Run `migrate expand` with this version                                                                |
-| `migration.release_too_old` | Rule 9 | Start a newer version of the framework. The message has both numbers                                  |
+| Code                        | When   | What to do                                                                                                 |
+| --------------------------- | ------ | ---------------------------------------------------------------------------------------------------------- |
+| `migration.not_applied`     | Rule 9 | Run `migrate expand` with this version                                                                     |
+| `migration.release_too_old` | Rule 9 | Start a newer version of the framework. The message has both numbers                                       |
 | `migration.unknown_version` | Rule 9 | Bring back the whole backup, not a part of it. In development: `database reset`. It names the tables found |
 
 These three come in the order of S-076: `migration.unknown_version` before `migration.release_too_old`, and both before every other `migration.` code.
@@ -112,21 +112,21 @@ These three come in the order of S-076: `migration.unknown_version` before `migr
 
 ## What we did not choose, and why
 
-| Way                                             | Cost                                                                                                                                       |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| The version of the framework in place of a number | An old version would have to know which later ones are only repairs                                                                         |
-| A line in the journal                           | `fits` compares the migrations of the app there. And the journal is itself a table that may change                                          |
-| A number in each row of each table              | It says which rows are old. But members, roles and tokens are changed in place, so one number for all is right and costs nothing            |
-| Waiting until the first change                  | Nothing to build now. But then the first version would work with a newer database as if it were its own, and S-076.3 asks that it does not |
+| Way                                               | Cost                                                                                                                                       |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| The version of the framework in place of a number | An old version would have to know which later ones are only repairs                                                                        |
+| A line in the journal                             | `fits` compares the migrations of the app there. And the journal is itself a table that may change                                         |
+| A number in each row of each table                | It says which rows are old. But members, roles and tokens are changed in place, so one number for all is right and costs nothing           |
+| Waiting until the first change                    | Nothing to build now. But then the first version would work with a newer database as if it were its own, and S-076.3 asks that it does not |
 
 ## How to test it
 
-| Rules    | Cases                                                                                                                                                                                             |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 to 3   | A column more in `sys_member` without a new number fails                                                                                                                                          |
-| 4 to 8   | A first run that is killed after each statement, and goes on, on both databases. Two first runs at once. With `many`: all three kinds of database have the row                                    |
+| Rules    | Cases                                                                                                                                                                                                                                         |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 to 3   | A column more in `sys_member` without a new number fails                                                                                                                                                                                      |
+| 4 to 8   | A first run that is killed after each statement, and goes on, on both databases. Two first runs at once. With `many`: all three kinds of database have the row                                                                                |
 | 9 to 12  | Each line of the table, by changing the numbers by hand. A refused server leaves no row in `sys_process`. One table alone, as after half a restore. An isolated database with `oldest` 2: only its workspace is away. A reset that is stopped |
-| 13 to 17 | The row of a process has 1. A token with an unknown scope can neither read nor write                                                                                                              |
+| 13 to 17 | The row of a process has 1. A token with an unknown scope can neither read nor write                                                                                                                                                          |
 
 **Not tried yet:** two versions beside each other. That is for the design that brings the second form.
 
