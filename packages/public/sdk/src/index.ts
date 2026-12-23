@@ -12,6 +12,7 @@ export type {
   CatalogField,
   Checked,
   Collection,
+  CollectionName,
   DataAccess,
   Described,
   DescribedCollection,
@@ -28,6 +29,7 @@ export type {
   ReadCollection,
   RecordValues,
   Refusal,
+  Registry,
   Seen,
 } from "@unpublished/contracts";
 // Actions, hooks, fields, exact amounts, who may do what, and plugins.
