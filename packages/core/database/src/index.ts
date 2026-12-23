@@ -17,6 +17,13 @@ export {
   openDatabase,
 } from "./connect/connect.ts";
 export {
+  type HeldJob,
+  type JobStore,
+  jobStoreOf,
+  type TakenBack,
+  type TakenJob,
+} from "./jobs/jobs.ts";
+export {
   type Adopted,
   type Answers,
   type Change,

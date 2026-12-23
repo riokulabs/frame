@@ -12,7 +12,7 @@ export { tryAgain, type Work } from "./repeat.ts";
 export type { Row, Session, Shape } from "./session.ts";
 export { checkedStatement } from "./tied.ts";
 export { maximumValues } from "./to-sql.ts";
-export { stored } from "./values.ts";
+export { fromDriver, stored } from "./values.ts";
 
 /** The two ways to reach records. Both name one workspace (rule 9). */
 export interface Calls {
@@ -47,16 +47,29 @@ const beginnings = {
 export function callsOf(engine: Engine, pool: Pool): Calls {
   const call =
     (kind: keyof Calls): Calls["read"] =>
-    async (workspaceId, run) => {
-      if (!checkValue({ type: "id" }, workspaceId).ok) {
-        throw new DatabaseError(
-          "workspace.missing",
-          "No workspace was named, or not by its ID. Run this code for a request, a job or an event.",
-        );
-      }
-      return inTransaction(engine, pool, kind, (query, work) => run(makeSession(engine, workspaceId, query, work)));
-    };
+    (workspaceId, run) =>
+      inWorkspace(engine, pool, kind, workspaceId, (query, work) => run(makeSession(engine, workspaceId, query, work)));
   return { read: call("read"), transaction: call("transaction") };
+}
+
+/**
+ * Each transaction of a workspace begins here. Inside this package only: nothing here looks for the workspace in a
+ * statement, so whoever calls it writes that into each one.
+ */
+export async function inWorkspace<T>(
+  engine: Engine,
+  pool: Pool,
+  kind: keyof Calls,
+  workspaceId: string,
+  run: (query: Line["query"], work: Work) => Promise<T>,
+): Promise<T> {
+  if (!checkValue({ type: "id" }, workspaceId).ok) {
+    throw new DatabaseError(
+      "workspace.missing",
+      "No workspace was named, or not by its ID. Run this code for a request, a job or an event.",
+    );
+  }
+  return inTransaction(engine, pool, kind, run);
 }
 
 /**
