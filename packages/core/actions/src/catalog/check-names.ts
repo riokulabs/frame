@@ -135,7 +135,8 @@ function checkSources(ofModel: ReadonlySet<string>, drafts: readonly Draft[]): v
   }
 }
 
-function oneOf(names: readonly string[]): string {
+/** What to do when no collection has a name. */
+export function oneOf(names: readonly string[]): string {
   if (names.length === 0) {
     return "define this collection first";
   }

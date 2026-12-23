@@ -94,7 +94,7 @@ As an app developer, I can save what the shop calls Mia, so that the next list d
 Acceptance criteria:
 
 - Given `customer` can have IDs from `shop`, when the shop's program sends `1001` with values, then the customer who has it is changed, or a new one is made if nobody has it. This is
-  an action of its own, and needs the rights to create and to change customers. Two such calls at the
+  an action, `customer.saveByOutsideId`, and needs the rights to create and to change customers. Two such calls at the
   same moment make one customer
 - Given the call would replace a value, when it has no version, then it fails with `data.version_required`, as every change does (S-049.1). A program that has none, such as one with a nightly list, can say
   that it overwrites. Then it replaces what it sends and nothing else, and the history has the old values
@@ -123,7 +123,8 @@ Acceptance criteria:
 
 ## Limits
 
-- **A name is taken once:** if the app has an action `ticket.merge` of its own, then tickets cannot also be merged in this way (`action.duplicate_name`, S-022.2).
+- **A name is taken once:** if the app has an action `ticket.merge` or `ticket.saveByOutsideId` of its own, then the schema cannot also turn on merging, or a
+  source of outside IDs, for tickets (`action.duplicate_name`, S-022.2).
 - **Off by default:** a collection says that it can be merged, and which sources it has. A plugin cannot say so for a collection of the app. Append-only and `global` collections and those of the core
   cannot be merged. Neither can one with drafts, before a spec for it.
 - **State and number:** A keeps its own. B's locks do not stop a merge; A's do (`data.locked`).

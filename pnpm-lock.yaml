@@ -253,7 +253,11 @@ importers:
 
   packages/core/data: {}
 
-  packages/core/database: {}
+  packages/core/database:
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
 
   packages/core/http: {}
 

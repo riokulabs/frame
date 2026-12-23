@@ -10,14 +10,16 @@ type Manifest = Partial<Record<string, Record<string, string>>>;
 // What each package of core and public may use from outside. The types of a package come with it. A new entry is a pull
 // request of its own. Other packages are free, apart from drivers.
 const outsideTable: Record<string, string[]> = {
+  database: ["kysely", "mariadb", "pg"],
   kernel: ["semver"],
   testing: ["semver"],
 };
 const tablePlace = "The table is in scripts/check/outside-packages/outside-packages.ts.";
 
-// They open a database without the rules of access and workspaces, so only the package `database` may use them.
+// They reach a database without the rules of access and workspaces, so only the package `database` may use them. Kysely is
+// no driver, but its statements must not come from anywhere else either.
 const drivers =
-  /^(?:pg(?:-.*)?|postgres|mysql2?|mariadb|sqlite3?|better-sqlite3|node:sqlite|@libsql\/.*|@electric-sql\/pglite)$/u;
+  /^(?:kysely|pg(?:-.*)?|postgres|mysql2?|mariadb|sqlite3?|better-sqlite3|node:sqlite|@libsql\/.*|@electric-sql\/pglite)$/u;
 
 /** The name of the package that `from` belongs to, or undefined for a file, a built-in module and one of our packages. */
 function outsidePackage(from: string, scope: string): string | undefined {

@@ -195,6 +195,13 @@ test("RFC 14 rule 18: with a name of others or of nothing, only the target is no
   ]);
 });
 
+test("RFC 14 rule 18: an action with a name of others still has its writes checked", () => {
+  assert.deepEqual(refused(byCsat({ name: "ticket.rate", writes: ["invoice"] })), [
+    ["action.wrong_owner", ["ticket.rate"], "csat (@example/csat): ticket.rate: name"],
+    ["action.unknown_write", ["ticket.rate"], "csat (@example/csat): ticket.rate: writes[0]"],
+  ]);
+});
+
 test("S-022.2 four mistakes in three definitions, in the same order for every order of the authors", () => {
   const authors = [
     byCsat({ name: "ticket.rate" }),

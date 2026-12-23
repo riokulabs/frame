@@ -10,6 +10,8 @@ export interface AppPlugins {
 
 export interface AppConfig extends AppPlugins {
   app: string;
+  /** The collections of others that a plugin may write, by the name of its package. Look it up as an own entry. */
+  mayWrite?: Record<string, readonly string[]>;
 }
 
 export type LoadCode =
