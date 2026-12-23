@@ -25,18 +25,21 @@ An **output** is every error, also in the answer to a request, every report, eve
 5. **A file that cannot be read as JSON** gives its name, the line, perhaps the column, and nothing of what it holds. The message of a parser often repeats the text, so it is never passed on.
 6. **The message of an error that somebody else threw** can hold anything: a password, a query, the name of a customer. Where it may stand depends on who reads it:
 
-   | Output                                                               | What it shows of such an error                                        |
-   | -------------------------------------------------------------------- | --------------------------------------------------------------------- |
-   | The report of loading, starting, stopping, checking or ending an app | Message and place, by rules 1 and 2 (RFC 11 rules 26 to 30)           |
-   | The log while the app works                                          | The error's own code, and the place (RFC 11 rule 26). Not the message |
-   | An answer to a request                                               | Nothing. A code of the framework and the number of the log entry      |
+   | Output                                                            | What it shows of such an error                                                                                    |
+   | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+   | The report of loading, checking or starting an app, until it runs | Message and place, by rules 1 and 2 (RFC 11 rules 26 to 30). A message with a secret is left out (RFC 11 rule 44) |
+   | The report of an app that ran, also of its stop                   | A code of the framework and the place, by RFC 11 rules 41 to 43. Not the message                                  |
+   | The log while the app works                                       | The same. Not the message                                                                                         |
+   | An answer to a request                                            | Nothing. A code of the framework and the number of the log entry                                                  |
 
-   The error's own code, such as `ECONNREFUSED` or `23505`, is shown only if it matches `^[A-Za-z0-9_]{1,40}$`. Further properties of the error, such as `detail` of a database driver, are never shown.
+   In development, one extra line in the window in which the app was started shows the message (RFC 11 rules 46 and 47). It stands in no log and no answer, and is left out if it holds a secret.
+
+   Once the app runs, the `code` of an error is shown only if it is one of the framework's own (S-014): a word that a customer typed can look like a code. The part of the framework that talks to a database turns what the driver says into a code of its own (RFC 16). Further properties of the error, such as `detail` of a database driver, are never shown.
 
 7. **A page or a mail** shows text from outside as text, never as HTML.
 8. **A command that prints records** shows them as they are, with letters of every language. Only characters that control the terminal, change the direction of writing or are invisible are made visible.
 
-**What this cannot stop:** a plugin runs in the same process and can write a secret into its own log line or message (FND-05). A secret typed behind `env:` is shown if it is written like a name (RFC 10). An error that nobody caught ends the app, and that report shows its message, also where report and log go to the same place (RFC 11). The report of a start is for the person who runs the app, and whoever passes it on should read it first.
+**What this cannot stop:** a plugin runs in the same process and can write a secret into its own log line or message (FND-05). A secret typed behind `env:` is shown if it is written like a name (RFC 10). A plugin that reads records while it starts can have a value of one in its message. The report of a start is for the person who runs the app, and whoever passes it on should read it first.
 
 ## Reserved names
 
