@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type LoadedApp, type PluginCode, PluginError } from "@unpublished/contracts";
 import { connect, serviceOf } from "@unpublished/kernel";
+import { noSettings } from "../src/settings/settings.ts";
 
 declare module "@unpublished/contracts" {
   interface Capabilities {
@@ -31,6 +32,7 @@ const appWith = (contextOf: LoadedApp["contextOf"]): LoadedApp => ({
   resolution: { capabilities: [], needs: [] },
   plugins: [],
   contextOf,
+  core: noSettings("core"),
   settingsMark: "",
 });
 
