@@ -1,4 +1,4 @@
-// The actions that follow from the model (RFC 14 rules 13 to 16, 31, 35, 52 and 59 to 61).
+// The actions that follow from the model (RFC 14 rules 13 to 16, 31, 34, 35, 51, 52 and 59 to 61).
 import type { CatalogAction, CatalogField } from "@unpublished/contracts";
 import type { Collection, Field, Model, Ref, Transition } from "@unpublished/schema";
 
@@ -35,15 +35,17 @@ function actionsOf(collection: Collection, nameOf: NameOf): CatalogAction[] {
   return [create, updateOf(collection, nameOf), deleteOf(collection), ...transitions];
 }
 
-function usual({ name, owner }: Collection, verb: string) {
+function usual({ name, owner, scope }: Collection, verb: string) {
+  const isGlobal = scope === "global";
   return {
     ...nothing,
     name: `${name}.${verb}`,
     owner,
     version: 1,
-    systemWorkspaceOnly: false,
+    systemWorkspaceOnly: isGlobal,
     permissions: [`${name}.${verb}`],
-    risk: "low",
+    // A global record is there for every workspace (rule 51).
+    risk: isGlobal ? "risky" : "low",
   } as const;
 }
 

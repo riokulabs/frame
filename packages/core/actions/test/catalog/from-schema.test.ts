@@ -54,10 +54,10 @@ const fields: [given: Field, create: CatalogField, update: CatalogField, close: 
     field("integer", {}),
   ],
   [
-    { ...own("a"), type: "integer", min: 0, default: 0, ...set(false) },
-    field("integer", { min: 0, default: 0 }, "nullable"),
-    field("integer", { min: 0 }, "nullable"),
-    field("integer", { min: 0 }),
+    { ...own("a"), type: "integer", min: 0, max: 0, default: 0, ...set(false) },
+    field("integer", { min: 0, max: 0, default: 0 }, "nullable"),
+    field("integer", { min: 0, max: 0 }, "nullable"),
+    field("integer", { min: 0, max: 0 }),
   ],
   [
     { ...own("a"), type: "decimal", precision: 9, scale: 2, ...set(false) },
@@ -110,6 +110,44 @@ test("RFC 14 rules 59 to 61: each type of field in create, update and a transiti
     );
     assert.deepEqual(found, expected, given.type);
   }
+});
+
+test("S-022.1 a transition takes each field that it requires, and each state field has its transitions", () => {
+  const status = ticket.fields.find((entry) => entry.type === "state");
+  assert.ok(status?.type === "state");
+  const step = { from: [app("st_open")], to: app("st_done") };
+  const { catalog } = makeCatalog(
+    modelOf([
+      collection("ticket", [
+        { ...own("reason"), type: "string", max: 9, default: "none", ...set(true) },
+        { ...own("due"), type: "date", ...set(false) },
+        { ...status, transitions: [{ action: "close", ...step, require: [app("fld_due"), app("fld_reason")] }] },
+        { ...status, ...own("phase"), transitions: [{ action: "ship", ...step, require: [] }] },
+      ]),
+    ]),
+  ).actions;
+  const transitions = catalog.filter(({ source }) => source === "transition");
+  assert.deepEqual(
+    transitions.map(({ name, input, output, writes }) => [name, input, Object.keys(output), writes]),
+    [
+      [
+        "ticket.close",
+        {
+          id: field("id", { collection: "ticket", target: true }, "required"),
+          reason: field("string", { max: 9 }, "notEmpty"),
+          due: field("date", {}),
+        },
+        ["id", "version", "status"],
+        ["ticket.due", "ticket.reason", "ticket.status"],
+      ],
+      [
+        "ticket.ship",
+        { id: field("id", { collection: "ticket", target: true }, "required") },
+        ["id", "version", "phase"],
+        ["ticket.phase"],
+      ],
+    ],
+  );
 });
 
 test("S-022.1 a new optional field is in create and update", () => {

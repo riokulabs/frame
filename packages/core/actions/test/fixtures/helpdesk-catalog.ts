@@ -111,10 +111,11 @@ export const ofMessage: CatalogAction = {
   writes: ["message"],
   creates: ["message"],
 };
-// `plan` is global. FR-098 makes `systemWorkspaceOnly` true in all four, and `low` becomes `risky`.
+const global = (name: string) => ({ ...usual(name), systemWorkspaceOnly: true, risk: "risky" as const });
+// `plan` is global, so each of its actions reaches every workspace.
 export const ofPlan: CatalogAction[] = [
   {
-    ...usual("plan.create"),
+    ...global("plan.create"),
     summary: "Create a record of plan",
     input: { name: field("string", { max: 100 }, "required", "notEmpty") },
     output: changed("plan"),
@@ -123,17 +124,16 @@ export const ofPlan: CatalogAction[] = [
     creates: ["plan"],
   },
   {
-    ...usual("plan.delete"),
+    ...global("plan.delete"),
     summary: "Delete a record of plan",
     input: target("plan"),
     output: { id: field("id", { collection: "plan" }, "required") },
     target: "id",
     writes: ["plan"],
     deletes: ["plan"],
-    risk: "risky",
   },
   {
-    ...usual("plan.update"),
+    ...global("plan.update"),
     summary: "Change a record of plan",
     input: { ...target("plan"), name: field("string", { max: 100 }, "notEmpty") },
     output: changed("plan"),
@@ -142,7 +142,7 @@ export const ofPlan: CatalogAction[] = [
     changes: ["plan.name"],
   },
   {
-    ...usual("plan.withdraw"),
+    ...global("plan.withdraw"),
     source: "transition",
     summary: "Run withdraw on a record of plan",
     input: target("plan"),
