@@ -8,7 +8,7 @@ import { checkTogether, type Written } from "./limits.ts";
 import { type AskingPlugin, checkActionRoles, readPluginRole, roleOf } from "./plugin-roles.ts";
 import type { ReadCondition } from "./read-function.ts";
 import { type ReadRestriction, readAttribute, readRestriction } from "./read-restriction.ts";
-import { entriesOf, type ReadGrant, readGrants } from "./read-rules.ts";
+import { type Around, entriesOf, type ReadGrant, readGrants, readRuleOf, rightOf } from "./read-rules.ts";
 import { type Report, reporting, secretText, withoutSecret } from "./report.ts";
 import { type RuleOf, rulesOf } from "./rule-of.ts";
 import { type AboutRecord, type Uses, usesIn, type Wholly, whollyIn } from "./uses.ts";
@@ -31,6 +31,8 @@ export interface AccessOptions {
   readonly holdsSecret: (text: string) => boolean;
   /** Which records are not deleted (RFC 21 rule 16). */
   readonly shown: (collection: Ref) => Plain;
+  /** Adds the role `test.all`, which may do everything that a role can allow. Only for tests of an app (RFC 33 rule 14). */
+  readonly testRole?: boolean | undefined;
 }
 
 export interface Access {
@@ -63,7 +65,11 @@ const names = {
   },
 };
 
-export function makeAccess({ model, catalog, own, plugins, holdsSecret, shown }: AccessOptions): AccessRead {
+/** No file can give a role this name, because of its dot. */
+const testRoleName = "test.all";
+
+export function makeAccess(options: AccessOptions): AccessRead {
+  const { model, catalog, own, plugins, holdsSecret, shown, testRole } = options;
   const problems: AccessProblem[] = [];
   const written: Written[] = [];
   const named: NamedRole[] = [];
@@ -95,6 +101,11 @@ export function makeAccess({ model, catalog, own, plugins, holdsSecret, shown }:
     const text = rights.some(holdsSecret) ? secretText : message;
     problems.push({ code: "access.invalid_rule", message: text, where, fix });
   });
+  // After the check of the actions: one that runs as this role is refused in a test as it is anywhere else.
+  if (testRole === true) {
+    const report = reporting(problems, testRoleName, { file: testRoleName, holdsSecret });
+    roles.set(testRoleName, everyGrant({ model, catalog, attributes: undefined, report }));
+  }
   if (problems.length > 0) {
     return { ok: false, problems };
   }
@@ -120,6 +131,21 @@ const writtenIn = (at: string, right: string, conditions: readonly (ReadConditio
   [...new Set(conditions)].flatMap((one) =>
     one === undefined ? [] : [{ right, size: one.size, at: `${at}: ${one.place}` }],
   );
+
+/** One for each right, without a condition. Each names all fields: without a list, those of plugins are left out (rule 8). */
+function everyGrant(around: Around): readonly ReadGrant[] {
+  const { model, catalog } = around;
+  const reading = [...model.collections, ...model.core].map(({ name }) => `${name}.read`);
+  return [...reading, ...catalog.map(({ name }) => name)].flatMap((name) => {
+    const right = rightOf(name, name, around);
+    const collection = right?.keys.includes("fields") === true ? right.collection : undefined;
+    const fields = collection !== undefined && "fields" in collection ? collection.fields : [];
+    const names = fields.map((field) =>
+      field.owner === collection?.owner ? field.name : `${field.owner}.${field.name}`,
+    );
+    return readRuleOf(new Map(names.length === 0 ? [] : [["fields", names]]), right, name, around) ?? [];
+  });
+}
 
 /** What the files in `access/` say. */
 function readOwn(
