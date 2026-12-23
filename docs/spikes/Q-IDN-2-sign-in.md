@@ -1,6 +1,12 @@
 # Spike: does sign-in with Better Auth hold on the supported versions?
 
-Decision: IDN-03, DAT-15 Result: not run yet Date: 2026-12-22
+Decision: IDN-03, DAT-15 Result: failed Date: 2026-12-23
+
+**No sign-in was accepted in a wrong realm, and nobody got two users,** in 10,000 mixed requests and 3,000 sign-ups on each of PostgreSQL 16, MariaDB 11.8, MariaDB 12.3 and Galera with one writer.
+
+**It still failed, by our own wording from before the run.** On PostgreSQL and MariaDB 11.8, 4 of 50 new people got no user through a company, because the overloaded providers refused all their tries. On both MariaDB versions and on Galera, 1 or 2 conflicts were repeated and then ended as another error. On 12.3 and Galera that was the right answer to a link that was used twice; on 11.8 the error was not logged.
+
+**No real company service was tried.** The providers were Keycloak and authentik on the same computer.
 
 ## Question and pass mark
 
@@ -85,3 +91,129 @@ The wording above calls a conflict missed when it ends as another error. It forg
 - **One computer.** The three nodes have hardly any distance, so there are fewer conflicts between them than in real use. Nothing here is a measurement of speed.
 - **Time:** no number of the mark depends on speed, so the run needs no quiet computer. It takes at most 8 CPUs and 16 GB together.
 - **A change in our adapter** that is needed to pass is allowed once, before the real run, and is described. Afterwards nothing is changed.
+
+## What was run
+
+- **Versions:** Node.js 26.15.1. PostgreSQL 16.16, MariaDB 11.8.10, MariaDB 12.3.4, and Galera with three nodes of MariaDB 11.8.10. Better Auth 1.7.30 with its packages for passkeys and single sign-on in the same version, Kysely 0.29.9, `pg` 8.23.1, `mariadb` 3.5.5. Keycloak 26.8.3 and authentik 2026.11.0.
+- **Two servers of the test app** on Node.js, behind one test program. All containers together were held to about 4 CPUs: the two providers 1.8, each app server 0.45, the database 0.5, or 0.2 for each Galera node.
+- **`deadlock_timeout` of PostgreSQL was 0.1 s** in place of 1 s, so that enough deadlocks happened in the time.
+- **A cheaper password hash** was used, because 3,000 sign-ups with the real one only measure the processor. One part ran again with the real one: see "The real password hash".
+- **Each setup ran in two parts,** the mixed requests and the rest, each with new databases.
+- **The first run on PostgreSQL does not count.** authentik's database had too little CPU, and 58 of 5,000 right proofs were refused. The CPU was shared out anew, more logging was added, and PostgreSQL ran again from the start. The first run is shown at the end of the results.
+- **Changed during the series:** after MariaDB 11.8, the log names a conflict whose repeat ended as another error, and the conflicts are counted once more at the very end. Both hold from the second part of MariaDB 12.3 on. Nothing else was changed.
+
+## Results
+
+| Part of the mark                                              | PostgreSQL 16  | MariaDB 11.8   | MariaDB 12.3   | Galera, one writer |
+| ------------------------------------------------------------- | -------------- | -------------- | -------------- | ------------------ |
+| Cross-realm accepts in 10,000 mixed requests                  | 0, met         | 0, met         | 0, met         | 0, met             |
+| Right proofs accepted, with the right user                    | 5,000 of 5,000 | 5,000 of 5,000 | 5,000 of 5,000 | 5,000 of 5,000     |
+| Ended sign-ins accepted                                       | 0 of 700       | 0 of 700       | 0 of 700       | 0 of 700           |
+| Wrong proofs that their own realm refused as well             | 0              | 0              | 0              | 0                  |
+| Duplicate users, 1,000 sign-ups in one realm                  | 0, met         | 0, met         | 0, met         | 0, met             |
+| Duplicate users, the same in two realms that share a database | 0, met         | 0, met         | 0, met         | 0, met             |
+| Duplicate users, first sign-in through a company              | 0              | 0              | 0              | 0                  |
+| New people who got their one user through a company            | 46 of 50, **missed** | 46 of 50, **missed** | 50 of 50, met | 50 of 50, met |
+| Conflicts that hit our adapter (at least 100)                 | 168            | 339            | 202            | 195                |
+| … repeated with success                                       | 84             | 250            | 192            | 193                |
+| … answered "try again" after 3 repeats                        | 84             | 88             | 8              | 0                  |
+| … ended as another error                                      | 0, met         | 1, **missed**  | 2, **missed**  | 2, **missed**      |
+| … the same, by the second count                               | 0              | 1, not logged  | 0              | 0                  |
+
+No conflict ended as a success without its row, and none left a row without a success.
+
+### What the misses are
+
+**People without a user.** On PostgreSQL and on MariaDB 11.8, 4 of 50 new people got no user, because all 20 of their sign-ins were refused. Nobody got two. The words of the question, "zero duplicate users", are met. Our wording from before the run says "one user for each", and by that it is missed. The refusals, out of 1,000 sign-ins at once on each setup:
+
+| Why it was refused                                         | PostgreSQL 16 | MariaDB 11.8 | MariaDB 12.3 | Galera, one writer |
+| ---------------------------------------------------------- | ------------- | ------------ | ------------ | ------------------ |
+| The settings of the provider did not come within 10 s      | 152           | 156          | 89           | 78                 |
+| Its keys did not come within 5 s, or with an error         | 100           | 10           | 84           | 14                 |
+| Keycloak: the code or its session is not valid             | 62            | 0            | 0            | 123                |
+| authentik: error 500                                       | 4             | 42           | 0            | 20                 |
+| "Unauthorized", not explained                              | 2             | 0            | 0            | 7                  |
+| **Together**                                               | **320**       | **208**      | **173**      | **242**            |
+
+- Each refusal because of keys has its line in the log of the app, and none is about an issuer, a receiver or a signature.
+- Why Keycloak refused the codes is not shown. Probably they were too old by then.
+- On PostgreSQL and MariaDB 11.8, the errors 500 of authentik come from a limit of our own setup: its database had no connection left. For Galera that is likely as well: its log has the same message.
+- An extra run with more CPU for the providers is planned, as written above. It stands beside this result and does not change it.
+
+**Conflicts that ended as another error.** On MariaDB 12.3 and on Galera, all 4 are the case that the second count describes: the same link for a new password was sent twice at once, one request lost, was repeated, and was rightly told that the link is used. On MariaDB 11.8 the one case was not logged. It is probably the same, but that is not shown.
+
+### Galera with three writers, experimental
+
+This does not change the result.
+
+- **The mixed requests did not run to the end.** After 23 seconds, signing people up with a passkey failed with "Challenge not found", and the test stopped. So there are no numbers for this part. The challenge was saved through one node and taken through another a moment later. In our adapter only plain reads wait for the other nodes. Transactions that write do not, and taking a challenge is one. That is the likely cause, read in the code and not shown by a run.
+- **Sign-ups:** 0 duplicate users in all three parts. Through a company, 50 of 50 people got their one user, with 194 of 1,000 sign-ins refused.
+- **Conflicts:** 790, four times as many as with one writer. 226 were repeated with success, and 564 ended as another error, which our wording calls missed. By the log, 479 of them were second sign-ups with an address that was taken by then, and 85 were links that were used by then. Both are right answers. The second count names only the links, so the 479 stay outside of it.
+- **Sent twice at once,** to two nodes: both SAML answers accepted 0 times of 200, both OIDC codes 59 times, both links 0 times. **Closed on one node:** 0 of 1,000 accepted by the next request.
+
+### The deliberate faults
+
+All five were noticed, on PostgreSQL:
+
+| Broken on purpose                                        | What the test said                                        |
+| -------------------------------------------------------- | --------------------------------------------------------- |
+| Two realms share the secret and the store                | Cross-realm accepts                                       |
+| An address need not be unique                            | Several users for one address, in all three parts         |
+| A realm does not check for whom a SAML answer was made   | 18 cross-realm accepts of 1,000                           |
+| The adapter does not repeat                              | 174 of 174 conflicts ended as another error               |
+| A server refuses everybody                               | Right proofs not accepted, run not valid                  |
+
+The fault for SAML was not noticed at first, because the fault itself was built wrongly. It was corrected and run again.
+
+### The real password hash
+
+The three parts of the sign-ups ran once more on PostgreSQL with the password hash of the library: 3,000 sign-ups, 0 duplicate users, one working password for each address, 0 misses. So the cheaper hash did not hide anything there. The other parts and the other databases ran with the cheaper one only.
+
+### The first run on PostgreSQL
+
+0 cross-realm accepts, 0 duplicate users. 58 of 5,000 right proofs were refused: 43 could not be checked, 14 got no settings in time, and once authentik answered 503. The logs of that run did not say why the 43 failed. A smaller run, with authentik's database slowed down on purpose, had 10 of the same refusals and exactly 10 lines about keys that came too late. So that is the likely cause, not a proven one. 48 of 50 people got a user through a company. 170 conflicts: 102 repeated with success, 68 answered "try again".
+
+## Findings that are not in the mark
+
+| Finding                                                           | PostgreSQL 16 | MariaDB 11.8 | MariaDB 12.3 | Galera, one writer |
+| ----------------------------------------------------------------- | ------------- | ------------ | ------------ | ------------------ |
+| SAML answer sent twice at once: both accepted, of 200             | 0             | 0            | 0            | 0                  |
+| OIDC code sent twice at once: both accepted, of 200               | **80**        | **58**       | **57**       | **55**             |
+| Link for a new password sent twice at once: both accepted, of 200 | 0             | 0            | 0            | 0                  |
+| Closed sign-ins accepted by the next request, of 1,000            | 0             | 0            | 0            | 0                  |
+
+- **An OIDC answer can be used twice** if both come at the same moment (S-045). Both gave the same person a sign-in. The library reads the saved start of the sign-in first and deletes it afterwards, so two requests can both find it (read in the code).
+- **The keys of a provider are fetched again at each sign-in,** with a limit of 5 seconds (S-034, S-045). The library has no option to keep them; the package below it, `jose`, could. Kept keys would have saved 100 of the 320 refusals on PostgreSQL. This was read in the code and not tried.
+- **Its settings are fetched each time only** while one of three addresses is not stored with the provider: for tokens, for keys and for signing in. Stored, they are never fetched again. Also read, not tried.
+- **An address that somebody else registered and never confirmed** stops the real person (S-033, S-045): with both providers, by SAML and by OIDC, the sign-in ends with `account not linked`.
+- **A provider that is removed** (S-045): sign-ins that were made with it go on working. One that is under way fails, and a new one gets a 400.
+- **A second sign-up** with the same address gets `USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL`. So it tells that the address is taken, unlike what S-033 wants. With `requireEmailVerification`, the library gives the same answer to both; that was not on here (read in the code, not tried).
+
+## The eight questions of the earlier test
+
+All eight gave the same answer on Node.js 26, on all four setups; only the deliberate mistakes ran on PostgreSQL alone: the same address in every realm, sign-ins of other realms refused, a real mistake noticed, the filter of the adapter that holds alone, repeats that work, a sign-up that joins our transaction (0 users after taking it back, 1 after saving), 20 sign-ups at once that make one user, and mixed requests that keep their realm.
+
+## What was not tested, and why
+
+- **Real company services,** such as Microsoft Entra and Okta, and real phones and security keys: they need outside accounts or devices.
+- **A passkey answer for another realm** was refused because that realm had no such challenge. So its signature and its origin were never looked at there.
+- **`pipelining: false`** in the `mariadb` driver. The test used the default, which is on. The framework is to turn it off, because of an open fault in the driver (its report 373).
+- **MariaDB 12.3 on Galera,** and nodes that fail while people sign in.
+- **Speed.** The computer did other work at the same time.
+
+## What this means
+
+No decision here, only what the numbers allow:
+
+- **Realms stay apart,** and nobody gets two users, on all four setups. That is the part that could have ruled Better Auth out.
+- **The result is "failed" by our own wording,** for two reasons that have to do with refusing, and not with letting in: people who were refused by overloaded providers, and an answer that was right although the wording did not foresee it.
+- **To decide before single sign-on is built:** keep the keys and settings of a provider, and take an OIDC answer away before it is used.
+- **Three writers on Galera** stay experimental.
+
+## How to repeat it
+
+1. Start the two providers, each with a realm that offers SAML and OIDC, and the database with `READ COMMITTED`.
+2. Run two servers with five instances of Better Auth, one adapter for all. It adds the workspace to each statement, stores only the hash of a session token, and repeats a transaction as a whole after a conflict, 3 times at most.
+3. Make the passkeys with the virtual device of Chromium.
+4. Send the parts above, with a fixed seed. Read the rows afterwards with a connection of its own.
+5. Break each of the five things on purpose, and see that the test notices it.
