@@ -2,7 +2,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Engine, Pool } from "../connect/connect.ts";
 import type { MigrationProblem } from "../plan/plan.ts";
-import { onServer, type Query, usualIdleMs } from "./journal.ts";
+import { onServer, type Query, setUp, usualIdleMs } from "./journal.ts";
 
 /** Ends a run. `problem` is what the person hears. */
 export class RunStopped extends Error {
@@ -45,35 +45,43 @@ export interface Lease {
 export interface Limits {
   readonly renewMs: number;
   readonly idleMs: number;
+  /** How long a renewal waits for the server, before it tries another connection. */
+  readonly answerMs: number;
 }
-const usual: Limits = { renewMs: 15_000, idleMs: usualIdleMs };
+const usual: Limits = { renewMs: 15_000, idleMs: usualIdleMs, answerMs: 10_000 };
 const leaseMs = 60_000;
 const againMs = 1000;
-const answerMs = 10_000;
 
 // The clock is that of the database (rule 44). On PostgreSQL `now()` would stand still inside a transaction.
 const dialects = {
   postgres: {
     now: "clock_timestamp()",
+    // The column has milliseconds. Rounded up, the end would come after now, and the next run would be refused.
+    ended: "date_trunc('milliseconds', clock_timestamp())",
     after: (s: number) => `clock_timestamp() + interval '${s} seconds'`,
     mark: "$1",
   },
-  mariadb: { now: "UTC_TIMESTAMP(3)", after: (s: number) => `UTC_TIMESTAMP(3) + INTERVAL ${s} SECOND`, mark: "?" },
+  mariadb: {
+    now: "UTC_TIMESTAMP(3)",
+    ended: "UTC_TIMESTAMP(3)",
+    after: (s: number) => `UTC_TIMESTAMP(3) + INTERVAL ${s} SECOND`,
+    mark: "?",
+  },
 };
 
 function statementsOf(engine: Engine) {
-  const { now, after, mark } = dialects[engine];
+  const { now, ended, after, mark } = dialects[engine];
   const mine = `WHERE id = 1 AND holder = ${mark}`;
   const take = (holder: string) =>
     `UPDATE sys_migration_lease SET holder = ${holder}, expires_at = ${after(60)} WHERE id = 1 AND expires_at <= ${now}`;
   return {
     first:
-      `INSERT INTO sys_migration_lease (id, holder, expires_at) VALUES (1, 0, ${now}) ` +
+      `INSERT INTO sys_migration_lease (id, holder, expires_at) VALUES (1, 0, ${ended}) ` +
       (engine === "postgres" ? "ON CONFLICT (id) DO NOTHING" : "ON DUPLICATE KEY UPDATE id = id"),
     take: engine === "postgres" ? `${take("holder + 1")} RETURNING holder` : take("LAST_INSERT_ID(holder + 1)"),
     ask: `SELECT holder FROM sys_migration_lease ${mine} AND expires_at >= ${after(30)}`,
     renew: `UPDATE sys_migration_lease SET expires_at = ${after(60)} ${mine} AND expires_at > ${now}`,
-    end: `UPDATE sys_migration_lease SET expires_at = ${now} ${mine} AND expires_at > ${now}`,
+    end: `UPDATE sys_migration_lease SET expires_at = ${ended} ${mine} AND expires_at > ${now}`,
   };
 }
 
@@ -95,10 +103,11 @@ export async function takeLease(pool: Pool, engine: Engine, limits: Limits = usu
 
   /** Whether the lease was still ours. A server that does not answer is left, so that another connection is tried. */
   const change = (text: string) =>
-    onServer(pool, engine, async (query, connection) => {
-      const limit = setTimeout(connection.breakOff, answerMs);
+    pool.use(async (connection) => {
+      const limit = setTimeout(connection.breakOff, limits.answerMs);
       try {
-        return (await query(text, [holder])).count > 0;
+        await setUp(connection, engine);
+        return (await connection.query(text, [holder])).count > 0;
       } finally {
         clearTimeout(limit);
       }
