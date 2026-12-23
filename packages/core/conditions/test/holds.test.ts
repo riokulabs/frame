@@ -13,11 +13,11 @@ import {
   plainOf,
 } from "@unpublished/conditions";
 import type { Form } from "@unpublished/contracts";
-import { blue, is, priority, recordWith, red, team, title } from "./support/helpdesk.ts";
+import { all, blue, is, priority, recordWith, red, team, title } from "./support/helpdesk.ts";
 
 type Values = Readonly<Record<string, Item | null>>;
 const fits = (kind: Kind, condition: CheckedCondition, values: Values, params?: Params) =>
-  holds(plainOf({ kind, condition }), recordWith(values), params);
+  holds(plainOf({ kind, condition }, all), recordWith(values), params);
 
 /** The answers for a filter and its `not`, and for access and its `not`. */
 const answers = (condition: CheckedCondition, values: Values, params?: Params) =>
@@ -130,6 +130,7 @@ test("RFC 21 rule 26: a field that was not loaded throws, also when the answer i
   const other = is(team, "id", "eq", blue);
   const loaded = recordWith({ fld_title: "a" });
   const throwing = {
+    ...loaded,
     value: (field: Parameters<typeof loaded.value>[0]) => {
       const value = loaded.value(field);
       if (value === undefined) {
@@ -140,7 +141,7 @@ test("RFC 21 rule 26: a field that was not loaded throws, also when the answer i
   };
   for (const record of [loaded, throwing]) {
     for (const condition of [other, { or: [known, other] }, { or: [other, known] }, { and: [{ not: known }, other] }]) {
-      const plain = plainOf({ kind: "access", condition });
+      const plain = plainOf({ kind: "access", condition }, all);
       assert.throws(() => holds(plain, record), {
         name: "TypeError",
         message: "The field app.fld_team was not loaded.",
@@ -166,6 +167,17 @@ test("a comparison or a form that nobody knows throws, also for an empty field",
   }
   for (const form of ["json", "localDatetime"] as const) {
     assert.deepEqual(answers(is(title, form, "isEmpty"), { fld_title: null }), yes);
+  }
+});
+
+test("RFC 21 rule 26: what is no value of a field throws, also when only a gap is asked about", () => {
+  for (const wrong of [Promise.resolve(null), Promise.resolve("a"), {}, [], () => "a", 1n, Symbol("a")]) {
+    const record = recordWith({ fld_title: wrong as unknown as Item });
+    for (const condition of [is(title, "text", "isEmpty"), is(title, "text", "eq", "a")]) {
+      for (const one of [condition, { not: condition }]) {
+        assert.throws(() => holds(plainOf({ kind: "access", condition: one }, all), record), TypeError);
+      }
+    }
   }
 });
 
