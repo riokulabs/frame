@@ -43,16 +43,17 @@ scripts/         the build and the checks
 docs/            specs, RFCs and decisions
 ```
 
-1. A package is `packages/<group>/<name>`, or `apps/<name>`. The groups are the four above. The name is the package's name without the scope, and no two groups have the same one. (check)
+1. A package is `packages/<group>/<name>`. The groups are the four above. A sample app is `apps/<name>` and looks like the project of an app developer (DEV-02). Its own plugins are packages
+   too, in `apps/<name>/plugins/<plugin>`, and follow the rules for `plugins`. Of the rules below, 2 to 4, 9, 17 and 20 to 31 hold for the app itself, and its tests are in its `test/`. The name of a package is the package's name without the scope, and no two groups have the same one. (check)
 2. What a group may import, by name, as a type or not, and what its `package.json` may list (check):
 
-   | Group          | May import                                                                            |
-   | -------------- | ------------------------------------------------------------------------------------- |
-   | `core`         | `core`, as the import table says for each package                                     |
-   | `public`       | `core` and `public`, as the same table says for each package. `sdk`: only `contracts` |
-   | `capabilities` | `sdk`                                                                                 |
-   | `plugins`      | `sdk` and `capabilities`. Never another plugin, and never `core`                      |
-   | `apps`         | `sdk`, `client`, `capabilities` and `plugins`                                         |
+   | Group          | May import                                                                                                                                      |
+   | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+   | `core`         | `core`, as the import table says for each package                                                                                               |
+   | `public`       | `core` and `public`, as the same table says for each package. `sdk`: only `contracts`                                                           |
+   | `capabilities` | `sdk`                                                                                                                                           |
+   | `plugins`      | `sdk` and `capabilities`. Never another plugin, and never `core`                                                                                |
+   | `apps`         | `sdk`, `client`, `capabilities` and `plugins`. Its `package.json` also lists `cli`, whose command starts the app; no file of the app imports it |
 
    This is checked in this repository only, and it is no protection. A plugin from somewhere else finds the core packages in `node_modules` and can import them (FND-05).
 
@@ -87,16 +88,17 @@ packages/core/kernel/
 6. A subject is one file. With its third file it becomes a folder, or from the start if its RFC already names three. (review)
 7. Below `src` there are at most two levels of folders. (check)
 8. The **door** of a folder is the file with the folder's name: `resolve/resolve.ts`. Each folder has one. Code outside the folder imports only the door. So everything else in the folder is internal. (check)
-9. Imports make no circle. (lint)
+9. Imports make no circle. An `import type` does not count, because nothing of it is left when the code runs. (lint)
 10. `src/index.ts` is the only index file. It holds only `export { ... } from` and `export type { ... } from`, and names each thing. `sdk` does so too: what is
-    new in `contracts` reaches plugins only when a line of `sdk` names it, and a reviewer sees that line. (check)
+    new in `contracts` reaches plugins only when a line of `sdk` names it, and a reviewer sees that line. The one exception is a
+    plugin: its `src/index.ts` is the plugin itself, with `export default definePlugin({ ... })` and the imports that this needs. (check)
 11. A package has one entry, `"."`, in `exports`. A second one needs an ADR. (check)
 12. A type, an error code or a constant stands in the file of its subject. What several packages need stands in `contracts`, again by subject. (review)
 13. Generated code ends in `.generated.ts` and is never edited by hand. (review)
 
 ### Tests
 
-14. Tests of one package are in its `test/`. The folders below it are those of `src`, and besides them `fixtures/` for files that a test reads and `support/` for code that several tests share. (check)
+14. Tests of one package are in its `test/`. The folders below it are those of `src`, and besides them, at any level, `fixtures/` for files that a test reads and `support/` for code that several tests share. (check)
 15. A test for one file has the name of that file. A test over several files stands in the folder of its subject and is named after what it shows. (review)
 16. A test may import every file of its own package, past the doors too. From another package it takes only what `exports` offers. (check)
 17. The ending says what a test needs (check):
@@ -112,8 +114,10 @@ packages/core/kernel/
 
 ### Code
 
+Where an accepted RFC writes a type or a signature, the RFC wins, to the letter, also over rules 26, 27 and 29. RFC 8 to 12 stay as they are. RFCs written from now on follow these rules.
+
 20. Files are named in `kebab-case`. Functions and values are `camelCase`, types and classes `PascalCase`. (lint for files, review)
-21. Exports have names. A default export is only for the entry of a plugin, a file of an app, or a file that a tool reads. (lint)
+21. Exports have names. A default export is only for the `src/index.ts` of a plugin, a file of an app, or a file that a tool reads. (lint)
 22. Functions and plain data. A class is only for an error, or to keep something private. (review)
 23. What can go wrong in normal use is a result: `{ ok: true, ... }` or `{ ok: false, problems }`, with all problems at once. `throw` is for a mistake in the calling code and for a fault. (review)
 24. An error has a code of the form `area.reason` (CON-16) and says how to fix it. An error that wraps another keeps it as `cause`. (review)
@@ -143,7 +147,7 @@ packages/core/kernel/
 | FND-06   | Yes          | The groups are its layers. An edge is a plugin that reaches others only through the action catalog, so rule 2 keeps it from importing them |
 | FND-17   | Yes          | ES modules, one entry, and `exports` stay as they are                                                                                      |
 | FND-18   | Yes          | The packages and their import table do not change. Only their folder does                                                                  |
-| DEV-02   | Yes          | It is about the project of an app developer, not about this repository                                                                     |
+| DEV-02   | Yes          | The sample apps are such projects, so rule 1 leaves their folders to DEV-02                                                                |
 | DEV-04   | Yes          | Database tests use real servers. Rule 17 gives them an ending and a command                                                                |
 | DEV-08   | Yes          | Each of these tests still gets a workspace of its own                                                                                      |
 
