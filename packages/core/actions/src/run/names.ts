@@ -36,13 +36,17 @@ function idsIn(value: unknown, place: string): (readonly [place: string, id: str
   return Object.entries(value ?? {}).flatMap(([part, list]) => idsIn(list, `${place}.${part}`));
 }
 
+/** Whose rights count for what the code of an action does (rule 2). */
+export const bearersOf = ({ runsAs }: CatalogAction, asking: readonly Principal[]): readonly Principal[] =>
+  runsAs === undefined ? asking : [{ kind: "system", roles: [runsAs] }];
+
 /** `asking` has to be allowed to read each record, or the role of the action where the definition says `asRole`. */
 export function readBy(
   names: readonly Name[],
-  { runsAs }: CatalogAction,
+  action: CatalogAction,
   asking: readonly Principal[],
 ): readonly NamedRecord[] {
-  const role: readonly Principal[] = runsAs === undefined ? asking : [{ kind: "system", roles: [runsAs] }];
+  const role = bearersOf(action, asking);
   return names.map(({ collection, id, asRole }) => ({ collection, id, readers: asRole ? role : asking }));
 }
 

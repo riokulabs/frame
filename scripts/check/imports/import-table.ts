@@ -27,6 +27,21 @@ export const table: Record<string, string[]> = {
     "control-plane",
     "http",
   ],
+  // Runtime and everything below it (RFC 26). No package may import it.
+  cli: [
+    "contracts",
+    "conditions",
+    "schema",
+    "kernel",
+    "database",
+    "access",
+    "data",
+    "actions",
+    "jobs",
+    "control-plane",
+    "http",
+    "runtime",
+  ],
   sdk: ["contracts"],
   // All that runtime may import, and runtime itself (RFC 33 rule 51).
   testing: [

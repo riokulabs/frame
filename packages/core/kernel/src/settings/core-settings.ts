@@ -16,6 +16,8 @@ export interface CoreRequest {
   required?: readonly string[];
   /** Follows no reference, because a check of a plugin needs no secret of the framework (rule 33). */
   isForCheck: boolean;
+  /** Follows the password of the account for migrations, and not that of the app (RFC 26 rule 48). */
+  forMigrations?: boolean;
 }
 
 // The drivers take an empty text for none, and then use a value from the environment, such as PGDATABASE.
@@ -62,10 +64,12 @@ const properties: Statement["properties"] = {
   databaseName: text,
   databaseUser: text,
   databasePassword: secret,
+  // For migrations under another account (RFC 26 rule 48).
+  databaseMigrationUser: text,
+  databaseMigrationPassword: secret,
   databaseTls: { type: "boolean", default: true },
   databaseCa: secret,
   databaseConnections: { type: "integer", minimum: 1, maximum: 1000, default: 10 },
-  databaseAppUser: text,
   databaseAppHost: text,
   appKey: secret,
   // Its default is in `withHost`, because it holds in development alone.
@@ -126,6 +130,19 @@ export function withHost(
   return mode.mode === "development"
     ? { chosen: new Map([...chosen, ["host", { value: "127.0.0.1" }]]), mode, missing: [] }
     : { chosen, mode, missing: ["host"] };
+}
+
+/**
+ * The password that nobody needs, so its reference is not followed: a running app never learns that of the account for
+ * migrations, and a migration that has an account of its own never learns that of the app (RFC 26 rule 48).
+ */
+export function unusedPassword(chosen: ReadonlyMap<string, Chosen>, forMigrations: boolean): string | undefined {
+  if (!forMigrations) {
+    return "databaseMigrationPassword";
+  }
+  return chosen.has("databaseMigrationUser") || chosen.has("databaseMigrationPassword")
+    ? "databasePassword"
+    : undefined;
 }
 
 /** What makes a start unsafe, once every secret was looked for. A setting with another problem already gets no second one. */

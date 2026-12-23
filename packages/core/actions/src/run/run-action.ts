@@ -1,12 +1,8 @@
 // The path of a request (RFC 23 rule 7). The first step that fails is the answer.
 import { randomUUIDv7 } from "node:crypto";
-import { isDeepStrictEqual } from "node:util";
-import type { Principal } from "@unpublished/access";
-import type { CatalogAction, Checked, Json, ReadAccess, Refusal } from "@unpublished/contracts";
-import { type Attempt, DataError, type NamedRecord } from "@unpublished/data";
+import type { CatalogAction, Json, Refusal } from "@unpublished/contracts";
+import type { Attempt, NamedRecord } from "@unpublished/data";
 import { hashOf, plainForm } from "@unpublished/schema";
-import { isOfCore } from "../core-actions.ts";
-import { howItFailed } from "../risk.ts";
 import {
   type ActionAnswer,
   type ActionFailure,
@@ -14,10 +10,12 @@ import {
   failure,
   failureOfDatabase,
   notAvailable,
-  refused,
+  sightOf,
 } from "./answer.ts";
-import { Hidden, loadNamed, missingFrom, namesIn, readBy, withTarget } from "./names.ts";
+import { bearersOf, Hidden, loadNamed, missingFrom, namesIn, readBy, withTarget } from "./names.ts";
+import { callerIn } from "./nested.ts";
 import { type ActionRequest, type Call, Ended, failed, outputOf, perform, type World, within } from "./perform.ts";
+import { find, mayAsk, notBuilt, refusedIn, testsEnd, tooRisky } from "./steps.ts";
 
 /** For steps 5 to 11, all tries together (rule 10). */
 const mostMs = 5_000;
@@ -105,79 +103,11 @@ const wrongIn = ({ faults, more }: InvalidInput): Pick<ActionFailure, "fields" |
 });
 
 /**
- * Deleting, restoring and the actions of the framework do not exist yet (rule 49), nor does the workspace that global
- * collections stand in.
- */
-function find({ byName }: World, name: string): CatalogAction | undefined {
-  const action = byName.get(name);
-  const isOfLater = action?.source === "collection" && action.deletes.length + action.restores.length > 0;
-  return action === undefined || isOfLater || isOfCore(action) || action.systemWorkspaceOnly ? undefined : action;
-}
-
-const mayAsk = ({ access }: World, asking: readonly Principal[], { name }: CatalogAction): boolean =>
-  !access.ruleOf(asking, name).never;
-
-/** Nothing tests yet how the record is at the end. A right without a `check` has the same condition for both. */
-const testsEnd = ({ access }: World, asking: readonly Principal[], { name, source }: CatalogAction) =>
-  source === "code" &&
-  access
-    .ruleOf(asking, name)
-    .sides.some(({ parts }) => parts.some(({ before, after = before }) => !isDeepStrictEqual(after, before)))
-    ? notAvailable("an action whose right has a condition on the record after it")
-    : undefined;
-
-/** What whoever asks may not do. The role of `runsAs` has no part in it, so they hear why. */
-function refusedIn(error: unknown): never {
-  if (error instanceof DataError && (error.code === "access.denied" || error.code === "access.restricted")) {
-    throw new Ended(refused(error.code, error.message));
-  }
-  throw error;
-}
-
-/** Without these, code would run for a record that the caller may not see, or tell what they may not know. */
-function notBuilt(action: CatalogAction, values: Checked["values"]): ActionFailure | undefined {
-  const file = Object.entries(action.input).find(
-    ([name, { type }]) => type === "file" && (values[name] ?? null) !== null,
-  );
-  if (file !== undefined) {
-    return notAvailable(`a file, in the field ${file[0]}`);
-  }
-  return undefined;
-}
-
-/** Step 7, with rule 44. */
-function tooRisky(
-  world: World,
-  { asker, cause }: ActionRequest,
-  { name }: CatalogAction,
-  values: Checked["values"],
-): ActionFailure | undefined {
-  if (asker.kind === "agent") {
-    return notApproved("An agent cannot change anything yet. Its person can do it.");
-  }
-  const risk = world.actions.riskOf(name, values);
-  if (!risk.ok || risk.failed) {
-    world.report({
-      action: name,
-      error: new Error(`The function for the risk of ${name} ${howItFailed(risk)}, so nobody may do this.`),
-    });
-  }
-  if (!risk.ok || risk.level === "forbidden") {
-    return failure("action.forbidden");
-  }
-  return cause === "command" && risk.level === "risky"
-    ? notApproved("This is too risky for the command line. Do it in the app.")
-    : undefined;
-}
-
-const notApproved = (message: string): ActionFailure => refused("approval.not_available", message);
-
-/**
  * The function for each try. Time and IDs are the same in all of them (rule 27), and so is the input: each gets a copy of
  * its own, because code may change it.
  */
-function tries({ makeId, names, ...call }: Call, signal: AbortSignal): (attempt: Attempt) => Promise<ActionAnswer> {
-  const { world, request, action } = call;
+function tries(call: Call, signal: AbortSignal): (attempt: Attempt) => Promise<ActionAnswer> {
+  const { world, request, action, names, values, seen, makeId } = call;
   const { asker, cause } = request;
   const [id, now] = [makeId(), (world.now?.() ?? new Date()).toISOString()];
   const ids: string[] = [];
@@ -201,23 +131,20 @@ function tries({ makeId, names, ...call }: Call, signal: AbortSignal): (attempt:
     }
     const save = attempt.begin({ id, now, newId, action: action.name, cause, caller, ...member });
     await loadNamed(save, withTarget(readBy(names, action, asking), names, action, asking)).catch(refusedIn);
-    const bearers: readonly Principal[] =
-      action.runsAs === undefined ? asking : [{ kind: "system", roles: [action.runsAs] }];
+    const bearers = bearersOf(action, asking);
     const asked = action.source === "code" ? {} : ({ asked: true } as const);
     const part = save.part({ name: action.name, by: asker, ...asked }, bearers);
-    const checked = await perform({ ...call, values: structuredClone(call.values) }, part, {
-      bearers,
-      now,
-      newId,
-      signal,
+    const checked = await perform({ world, request, action, seen, values: structuredClone(values) }, part, {
+      ...{ bearers, now, newId, signal, level: 1 },
+      call: callerIn({ world, request, save, now, newId }),
     });
     const output = outputOf(world, action, checked);
     if (!part.repeated) {
       await save.end([]);
     }
     // Always with the rights of who asks: the role of `runsAs` may know more.
-    const read: ReadAccess = (name) => save.part({ name: action.name, by: asker }, asking).data(name);
-    const cut = await cutFor(action, { given: call.values, output }, { changes: save.changed(asking), read });
+    const sight = sightOf(save, { name: action.name, by: asker }, asking);
+    const cut = await cutFor(action, { given: values, output }, sight);
     return { ok: true, ...cut, repeated: part.repeated };
   };
 }
