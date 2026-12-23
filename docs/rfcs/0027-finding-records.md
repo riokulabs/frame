@@ -2,7 +2,7 @@
 
 Status: accepted
 
-Stories: S-050.1 to S-050.5, without case and accents
+Stories: S-050.1 to S-050.5. Case and accents are in RFC 28
 
 Decisions used: DAT-08, DAT-09, DAT-11, DAT-16, DAT-20, DAT-21, DAT-38, DAT-39, AUT-02
 
@@ -14,7 +14,7 @@ A question is one piece of JSON: which records, in which order, how many, and wh
 
 A list goes on by a mark, not by a page number. The mark is encrypted, because it holds a value of the last record.
 
-Comparing and sorting without case and accents needs a second form of each text in the database. That is the next RFC. Until then, a list sorted by a `string` goes by the exact characters.
+Comparing and sorting without case and accents needs a second form of each text in the database. That is RFC 28. A list sorted by a `string` goes by that form.
 
 ## Example
 
@@ -93,7 +93,7 @@ The first ticket has a customer that Tom may not see. If Tom may read `dueAt` on
 ### Order and pages
 
 16. After the fields of `sort` comes the ID, in the direction of the last one. Without `sort`, it is the ID alone, the oldest first.
-17. An empty value is lowest. A related record that is hidden or not there counts as empty. Sorting by a `string` is `input.invalid` until the folded forms of the RFC on text without case are there. Otherwise lists and marks would change once more.
+17. An empty value is lowest. A `string` goes by its folded form (RFC 28 rule 24). A related record that is hidden or not there counts as empty.
 18. An `enum` and a `state` go by the order in the schema. One that the model does not have comes after all others, and is given as it stands: a newer release may have it (S-027.2).
 19. `more` says whether another record follows. For that, one more than `limit` is read.
 20. `next` is the mark for the page after this one. It stands there only if `more` is true.
@@ -271,7 +271,6 @@ The codes of the database become those of RFC 23: `workspace.unavailable`, `syst
 
 ## Left out
 
-- Case and accents: comparing, sorting, and unique names without them. The next RFC.
 - Links of a relation with `many`, and links to any record: they come with their saving.
 - Conditions from plugins (FND-19), search by relevance (DAT-34), drafts and languages (S-026, S-044), and deleted records.
 - Secrets: no type of field holds one yet (RFC 24 rule 41). When one does, it can stand in no question (S-050).

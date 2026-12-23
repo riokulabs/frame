@@ -37,6 +37,7 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 25](./0025-deleting-restoring-and-history.md): Deleting, restoring and history | How is a record deleted and brought back, and who can see what happened?                  |
 | [RFC 26](./0026-the-command-line.md): The command line                              | Which commands are there, and how does a program use them?                                |
 | [RFC 27](./0027-finding-records.md): Finding records                                | How does somebody ask for a list, a count or a total, without learning of what is hidden? |
+| [RFC 28](./0028-text-without-case-and-accents.md): Text without case and accents    | How does `muller` find `Müller`, in the same way on both databases?                       |
 
 ## The example app
 

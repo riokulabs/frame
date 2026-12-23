@@ -52,13 +52,14 @@ The words `some`, `every` and `none` ask about related records:
 3. A relation is a relation field of the collection, such as `customer`: at most one related record, and only `some`. From the other side it is the whole name of a collection, a dot and its field: `task.ticket` stands for all tasks that point to this ticket.
 4. These comparisons exist:
 
-   | `op`                       | For                                                                                     |
-   | -------------------------- | --------------------------------------------------------------------------------------- |
-   | `isEmpty`, without `value` | Every field                                                                             |
-   | `eq`                       | Every type but `text`, `float`, `money`, `period` and `zonedDatetime`                   |
-   | `in`, with a list          | The same, but not `boolean`                                                             |
-   | `lt`, `lte`, `gt`, `gte`   | `string`, `integer`, `number`, `bigint`, `decimal`, `float`, `date`, `time`, `datetime` |
-   | `contains`, `startsWith`   | `string`, `text`                                                                        |
+   | `op`                              | For                                                                                     |
+   | --------------------------------- | --------------------------------------------------------------------------------------- |
+   | `isEmpty`, without `value`        | Every field                                                                             |
+   | `eq`                              | Every type but `text`, `float`, `money`, `period` and `zonedDatetime`                   |
+   | `in`, with a list                 | The same, but not `boolean`                                                             |
+   | `lt`, `lte`, `gt`, `gte`          | `string`, `integer`, `number`, `bigint`, `decimal`, `float`, `date`, `time`, `datetime` |
+   | `contains`, `startsWith`          | `string`, `text`                                                                        |
+   | `ieq`, `icontains`, `istartsWith` | `string`, only in the kind `filter`: without regard to case and accents (RFC 28)        |
 
    `id`, `createdBy`, `updatedBy` and a relation are compared with an ID, and only by `isEmpty`, `eq` and `in`. `version` counts as `integer`, `createdAt` and `updatedAt` as `datetime`.
 5. A value has the form of RFC 14 rule 45. It is never `null`. A question can also have a time such as "now", which is worked out before (RFC 27 rule 3). A text is brought into the form NFC, and one with the character U+0000 is refused, because PostgreSQL takes none.
@@ -109,7 +110,19 @@ No tables. In `conditions`:
 export type Kind = "filter" | "access";
 export type Param = { readonly param: string };
 export type Item = string | number | boolean;
-export type Operator = "isEmpty" | "eq" | "in" | "lt" | "lte" | "gt" | "gte" | "contains" | "startsWith";
+export type Operator =
+  | "isEmpty"
+  | "eq"
+  | "in"
+  | "lt"
+  | "lte"
+  | "gt"
+  | "gte"
+  | "contains"
+  | "startsWith"
+  | "ieq"
+  | "icontains"
+  | "istartsWith";
 export type Part = Ref | { readonly system: SystemField };
 export type Way = { readonly to: Ref } | { readonly from: FieldRef }; // `customer`, or `task.ticket`
 
@@ -229,7 +242,6 @@ The test that decides is generated: random conditions of both kinds over random 
 
 ## Left out
 
-- Comparing without regard to case and accents, which needs the folded copies of DAT-21, and times such as "today". Both come with finding records.
 - Comparing the amount of a `money`, and `period` and `zonedDatetime` by more than `isEmpty`.
 - Asking for the number of related records, and for the category of a state.
 - Relations to several records (S-054) and files (S-058). Until a design brings them, a condition that names such a field gives a fault, also with `isEmpty` and from the other side.
@@ -239,3 +251,4 @@ The test that decides is generated: random conditions of both kinds over random 
 
 - 2026-12-23, before it is merged: rules 7, 8, 10, 19, 20, 26 and 28, after two reviews. A wrong value for a `param` could open records under `not`, and equal values in two forms could differ between memory and SQL.
 - 2026-12-23: rule 20 gives a `param` limits of its own. No `precision` and `scale` fit every `decimal`: with 38 and 38, `12.5` was refused, and a rule with it would never have fit.
+- 2026-12-23, by RFC 28: `ieq`, `icontains` and `istartsWith` in rule 4.

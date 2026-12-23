@@ -190,3 +190,4 @@ Expected tables are written by hand and compared whole. Rules 12, 15 to 17 and 2
 ## Changes
 
 - 2026-12-23, before it is built: rule 2 also names a relation with `many` and a file. Otherwise a table would lack the field without a word.
+- 2026-12-23, by RFC 28: a collection with a `string` has a table of folded forms as well.
