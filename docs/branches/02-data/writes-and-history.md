@@ -61,9 +61,9 @@ A stored rollup is not updated in the child's transaction, because every child w
 
 ## Commit records
 
-One action produces one commit. Each changed record adds two rows (DAT-24):
+One action produces one commit. It names the parts that changed something: the action itself, the actions that it called, and hooks. Each run of changes to a record by one part adds two rows (DAT-24):
 
-- The **envelope** lasts: time, principal, action, cause, depth, change set, record, version, changed field IDs, each with a salted hash of its values.
+- The **envelope** lasts: time, member, action, cause, each part with who it ran as, record, version, changed field IDs, each with a salted hash of its values.
 - The **payload** can be removed: old and new values by field ID, each with its salt. So the values of one field can go, and the others keep their proof.
 
 Erasing a payload leaves the envelope and its audit seal valid. Secrets appear only as "changed". A value over 8 KB is kept once in a row of its own, at most 100 for each field of a record. Append-only records have no payload, since the record is its own evidence.
