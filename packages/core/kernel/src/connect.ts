@@ -21,7 +21,10 @@ type UsableService = Readonly<Record<string, unknown>>;
 /** The plugins that were asked to stop, for each app. An app is known by its `contextOf`. */
 const stopping = new WeakMap<ContextOf, Set<string>>();
 
-/** From now on, no other plugin can call this one, also not through a context that it has already (RFC 11 rule 22). */
+/**
+ * From now on, no other plugin can call this one, also not through a context that it has already (RFC 11 rule 22).
+ * It does nothing for a `contextOf` that `connect` did not make.
+ */
 export function refuseCalls(contextOf: ContextOf, plugin: string): void {
   stopping.get(contextOf)?.add(plugin);
 }
