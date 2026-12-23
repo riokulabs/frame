@@ -86,7 +86,8 @@ Acceptance criteria:
 - Given the collection that goes along is append-only, such as `message`, or belongs to a plugin, when she deletes the ticket, then the right to delete the
   ticket is enough (DAT-47)
 - Given a restriction on deleting tasks that one of them does not meet, when Ana deletes the ticket, then it fails with
-  `access.restricted`, which names the collection and not the task, and nothing is deleted
+  `access.restricted`, which names the collection and not the task, and nothing is deleted. That holds for every collection that
+  goes along, also an append-only one or one of a plugin: a restriction is never passed over, only the grant is not asked for there
 - Given tickets lose their team when it is deleted (`unlink`), and the condition of a grant or restriction uses `ticket.team`, when
   somebody deletes a team, then they also need the right to read every ticket and to change its team. Without it, it fails with
   `access.denied` for every team, with or without tickets, and names the collection and the field. Otherwise the tickets of Blue would

@@ -39,7 +39,9 @@ Acceptance criteria:
 - Given a ticket was filled, when I read its history, then it has an entry with the old and the new value and the cause `migration`,
   and its `version` is higher. The change stands in the feed of the workspace. No subscription and no webhook starts, and no
   permission, hook or guard is asked
-- Given a person had that ticket open before it was filled, when they save their change, then it succeeds
+- Given a person had that ticket open before it was filled, when they save their change, then it succeeds, unless the save names the full
+  `version` (S-022). Filling an empty value does not count as replacing one, so `expectedEditVersion` still fits. With the full `version`,
+  the save is refused as after any other change
 - Given a run was killed at any point, when I start it again, then the result equals a run without a stop, and no finished step
   runs again. The same holds for contracting
 - Given one run is going on, when I start another on the same database, then it fails with `migration.running` and changes nothing.
