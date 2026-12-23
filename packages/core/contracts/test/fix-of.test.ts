@@ -13,7 +13,7 @@ const forNoCaller = [
   ...["action.invalid_event", "action.invalid_hook", "action.reserved_name", "action.unknown_call"],
   ...["action.unknown_collection", "action.unknown_write", "action.write_not_allowed", "action.wrong_owner"],
   ...["database.busy", "database.conflict", "database.outcome_unknown", "database.unavailable"],
-  "database.unique",
+  ...["database.reference", "database.unique"],
   ...["request.answered", "workspace.mismatch"],
   ...["settings.file_not_loaded", "settings.invalid_value", "settings.missing", "settings.secret_missing"],
   ...["settings.unknown"],
