@@ -44,7 +44,7 @@ docs/            specs, RFCs and decisions
 ```
 
 1. A package is `packages/<group>/<name>`. The groups are the four above. A sample app is `apps/<name>` and looks like the project of an app developer (DEV-02). Its own plugins are packages
-   too, in `apps/<name>/plugins/<plugin>`, and follow the rules for `plugins`. Of the rules below, 2 to 4, 9, 17 and 20 to 31 hold for the app itself, and its tests are in its `test/`. The name of a package is the package's name without the scope, and no two groups have the same one. (check)
+   too, in `apps/<name>/plugins/<plugin>`, and follow the rules for `plugins`. Of the rules below, 2 to 4, 9, 17, 20 to 31 and 37 hold for the app itself, and its tests are in its `test/`. The name of a package is the package's name without the scope, and no two groups have the same one. (check)
 2. What a group may import, by name, as a type or not, and what its `package.json` may list (check):
 
    | Group          | May import                                                                                                                                      |

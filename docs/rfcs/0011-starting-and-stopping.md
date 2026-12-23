@@ -46,7 +46,7 @@ error plugin.start_failed
 
 ### The order
 
-1. A plugin needs another when it needs a capability of which the other is the provider in the resolution. A plugin that provides what it needs itself does not count.
+1. A plugin needs another when it needs a capability of which the other is the provider in the resolution. The resolution alone decides. A plugin that is its own provider there needs nobody for that. One that could provide a capability itself, while the app chose another plugin for it, needs that other plugin.
 2. The start order is built one by one: next comes the plugin whose providers all stand in it already. If there are several, it is the one whose package name is first, comparing with `<`.
 3. When plugins need each other in a circle, `resolve` (RFC 8) gives `plugin.circular_need`. It looks for circles only when it found no other problem.
 4. All plugins that reach each other through their needs give one problem together. It names one circle: from the one with the first name, the shortest way back to it. Of several, it is the one whose
@@ -206,7 +206,7 @@ export function runApp(appFolder: string): Promise<never>;
 
 | Criteria | Rules        | Test                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | -------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| S-014.1  | 1 to 8       | The list in every order. A call inside `start`. Circles of two and of three, two circles in one group, a plugin that needs itself, a circle beside a missing capability, and one in which a plugin needs two capabilities of the next                                                                                                                                                                                                     |
+| S-014.1  | 1 to 8       | The list in every order. A call inside `start`. Circles of two and of three, two circles in one group, a plugin that is its own provider, one that provides what it needs while the app chose another, a circle beside a missing capability, and one in which a plugin needs two capabilities of the next                                                                                                                                 |
 | S-014.2  | 9 to 13      | One that throws, one that waits, one that computes too long. The signal is aborted, and plugins that come later have neither started nor stopped. A failed `stop` after it: the start stands first                                                                                                                                                                                                                                        |
 | S-014.3  | 15 to 17, 22 | A call inside `stop`. One that throws and one that waits: the next is still stopped. A late call gets `plugin.not_running`, also through a context from before the start and to a plugin without `stop`                                                                                                                                                                                                                                   |
 | S-014.4  | 18 to 25     | Twenty slow ones, one of them without `stop`. A second stop, also while a plugin is starting, after a failed start and after an uncaught error. A stop during a `start` that is fulfilled, that throws, and that waits. An uncaught error while starting, running and stopping                                                                                                                                                            |
@@ -215,4 +215,4 @@ export function runApp(appFolder: string): Promise<never>;
 
 ## Changes
 
-None.
+- 2026-12-23, rule 1: the resolution alone decides whom a plugin needs. The old sentence could be read as if a plugin that also provides the capability did not have to wait for the provider that the app chose.
