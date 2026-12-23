@@ -1,5 +1,11 @@
 // What code reads and changes through `ctx.data` (RFC 24).
 
+/** The framework lists the collections of an app here, in a file that it writes (RFC 46). No plugin does. */
+// biome-ignore lint/suspicious/noEmptyInterface: only an interface can be added to from another package.
+export interface Registry {}
+/** The name of a collection. Any text, as long as the app has listed none. */
+export type CollectionName = keyof Registry extends never ? string : keyof Registry & string;
+
 export type RecordValues = Readonly<Record<string, unknown>>;
 
 /** What the caller had seen of the record. */
@@ -32,5 +38,5 @@ export interface Collection extends ReadCollection {
 }
 
 /** Takes the whole name of a collection. Throws for a name that none has, and names those there are. */
-export type ReadAccess = (collection: string) => ReadCollection;
-export type DataAccess = (collection: string) => Collection;
+export type ReadAccess = <Name extends CollectionName>(collection: Name) => ReadCollection;
+export type DataAccess = <Name extends CollectionName>(collection: Name) => Collection;
