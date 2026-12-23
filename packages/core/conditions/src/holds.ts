@@ -91,7 +91,11 @@ function given<T>(what: string, ask: () => T): Exclude<T, undefined> {
 }
 
 /** An empty field and a param without a value pass nothing else (rule 21). */
-function passes({ op, form, value: wanted }: Comparison, value: Item | null, params: Params | undefined): boolean {
+function passes(
+  { op, form, value: wanted, whenEmpty }: Comparison,
+  value: Item | null,
+  params: Params | undefined,
+): boolean {
   const isAboutGap = op === "isEmpty" || op === "isPresent";
   checkForm(form, !isAboutGap);
   if (isAboutGap) {
@@ -107,6 +111,9 @@ function passes({ op, form, value: wanted }: Comparison, value: Item | null, par
   }
   if (value === null || other === undefined) {
     return false;
+  }
+  if (isParam && other === "" && whenEmpty !== undefined) {
+    return whenEmpty;
   }
   if (op === "in" || op === "notIn") {
     return listOf(op, other).some((item) => compare(form, value, item) === 0) === (op === "in");

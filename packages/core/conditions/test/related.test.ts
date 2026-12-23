@@ -106,6 +106,17 @@ test("RFC 21 rules 17 and 23: the plain form of a param behind `every`, of the l
   });
 });
 
+test("RFC 21 rule 13: an empty text as a param says nothing about related records, whichever way it is asked", () => {
+  const params = { [checkedParams]: { mine: "" } };
+  const ticket = ticketWith({}, [{ fld_status: "open", fld_shown: true }], undefined, params);
+  for (const op of ["contains", "startsWith"] as const) {
+    for (const what of ["some", "every", "none"] as const) {
+      const condition = about(what, is(status, "text", op, { param: "mine" }));
+      assert.deepEqual(both("access", condition, ticket, params), [false, false], `${what} ${op}`);
+    }
+  }
+});
+
 test("RFC 21 rules 16 and 17: a hidden customer is never found, neither by a condition nor by its opposite", () => {
   const hidden = { fld_name: "Kite", fld_shown: false };
   const ticket = ticketWith({ fld_customer: blue }, [], hidden);
