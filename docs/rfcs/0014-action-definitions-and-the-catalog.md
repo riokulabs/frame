@@ -148,9 +148,6 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 
 46. The parts of a value are its own entries. An unknown part is one fault for the field, which does not name the part: it belongs to a refused value.
 47. Whether an ID exists, and whether a local time exists on that day, is not checked here.
-48. The three conditions on a text are checked before it is brought into the form NFC. Putting a long run of marks in order takes minutes for 500 KB. With at most 30 in a row, checking and
-    changing 1 MB took 0.16 seconds or less (Node.js 26).
-49. `checkInput` and `riskOf` do not know who asks. Whoever calls them for somebody checks the right to the action first, and without it answers as for an action that this person may not run.
 
 ### Risk
 
@@ -173,7 +170,18 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 56. A package that is not enabled has no effect there. The yes belongs to the package and not to its key: another package with the same key does not get it.
 57. For an enabled plugin, a text that is no collection of the model gives `action.unknown_collection`, at `app.config.json: mayWrite["<package>"][<n>]`. These problems stand before those of the definitions of `app`.
 58. Naming a collection that needs no yes, or that nobody may write, changes nothing.
-59. A yes covers creating, changing and deleting the records of that collection, and what is deleted or changed along with them (rule 32). It also holds for later versions of the plugin.
+
+### What keeps strangers and updates in bounds
+
+62. The three conditions on a text are checked before it is brought into the form NFC. Putting a long run of marks in order takes minutes for 500 KB. With at most 30 in a row, checking and
+    changing 1 MB took 0.16 seconds or less (Node.js 26).
+63. `checkInput` and `riskOf` do not know who asks. Whoever calls them for somebody checks the right to the action first, and without it answers as for an action that this person may not run.
+64. A yes covers creating, changing and deleting the records of that collection, and what is deleted or changed along with them (rule 32). It also holds for later versions of the plugin.
+
+### What a problem names
+
+65. `actions` holds the name of the action whose definition has the mistake, as it is written there. For `action.unknown_call` and `action.forbidden_call`, it is the caller alone; the other stands in the message.
+    For several sources of one name, it is that name once. Without a usable name, and for a problem of `mayWrite`, it is empty.
 
 ## Tables and types
 
@@ -249,7 +257,7 @@ export interface CatalogAction {
   readonly summary: string;
   readonly input: Readonly<Record<string, CatalogField>>;
   readonly output: Readonly<Record<string, CatalogField>>;
-  readonly target?: string;
+  readonly target?: string; // the name of the input field, such as "id"
   readonly takesVersion: boolean;
   readonly systemWorkspaceOnly: boolean;
   readonly runsAs?: string;
@@ -276,7 +284,7 @@ export type ActionCodeName =
   | "action.invalid_event";
 export interface ActionProblem {
   readonly code: ActionCodeName;
-  readonly actions: readonly string[];
+  readonly actions: readonly string[]; // rule 65
   readonly message: string;
   readonly where: readonly string[];
   readonly fix: string;
