@@ -92,7 +92,7 @@ With `allow("message.read")` instead, checking the app warns: `agent` can read a
     A yes covers the right as a whole: every record, every field, and later versions of the plugin. `where` and `fields` in the manifest say what the plugin asks for today, and a later version may ask for more without a new question.
 
 20. A plugin without `runsAs` may do nothing in a hook, not even with its own collections.
-21. `runsAs` of an action of the app names a role of `access/`.
+21. `runsAs` of an action of the app names a role of `access/`. That of an action of a plugin names the role in the manifest of this plugin. Anything else gives `access.invalid_rule`, also when the manifest has no `runsAs`.
 22. A plugin brings no other roles, restrictions or attributes yet.
 
 ### Checking
@@ -100,7 +100,7 @@ With `allow("message.read")` instead, checking the app warns: `agent` can read a
 23. `makeAccess` gives all mistakes in one run as `access.invalid_rule`, each with the file, the role or restriction, the grant and the place in it.
 24. The warning `access.wide_child` comes for a role, a collection and a required relation of it when a grant of the role reads the collection, and
     - this grant does not say `isReadable()` of that relation by itself or as a part of an `and`, and
-    - the role reads the parent only under a condition, or a restriction for reading the parent exists.
+    - the role reads the parent not at all or only under a condition, or a restriction for reading the parent exists.
 25. The warning `access.cannot_create` comes for a role and a collection when it may create there, and a required field without a default is in the `fields` of none of its grants for that.
 26. A warning names the roles and collections, and stops nothing.
 
@@ -283,4 +283,4 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 
 ## Changes
 
-None.
+- 2026-12-23, rules 21 and 24: what `runsAs` of a plugin's action may name, and the warning also for a role that may not read the parent at all.
