@@ -90,7 +90,7 @@ WWW-Authenticate: Bearer
     | 3    | In development: is it a stranger's (RFC 31 rules 13 to 18)?   | That of `/.ready`                                         |
     | 4    | Does an edge have this address?                               | `request.unknown_address`                                 |
     | 5    | Does it come from a page of another website (rules 18 to 21)? | `auth.cross_site`                                         |
-    | 6    | Who asks (rule 22)?                                           | `auth.required`, or another code that begins with `auth.` |
+    | 6    | Who asks (rule 22)?                                           | `auth.required`, another code that begins with `auth.`, or `system.busy` (RFC 39) |
     | 7    | Which workspace (rules 13 to 17), and is the asker in it?     | `workspace.not_found`                                     |
     | 8    | Can the workspace be used now?                                | `workspace.unavailable`, later also `workspace.suspended` |
     | 9    | Is there room for it? Until the design of limits, always      | Later: `limit.exceeded`, `system.busy`                    |
@@ -240,10 +240,11 @@ export interface EdgeContext extends PluginContext {
 
 ```ts
 // http
+/** `code` begins with `auth.`, or is `system.busy`. */
 export type Who =
   | { readonly kind: "user"; readonly user: string }
   | { readonly kind: "token"; readonly asker: Asker; readonly workspaceId: string }
-  | { readonly kind: "nobody"; readonly code: string }; // begins with `auth.`
+  | { readonly kind: "nobody"; readonly code: string };
 export interface Credentials {
   readonly cookies: Readonly<Record<string, string>>;
   readonly bearer?: string;
@@ -361,3 +362,4 @@ A server on a free port, with an edge and functions made up in the test. No data
 
 - 2026-12-23, rule 33: `fix` is in the answer. Without it, DEV-01 did not hold. Rule 10: the bytes, and what a trial with a program showed that reads only at the end.
 - 2026-12-23, by RFC 37: `describe` in place of `routes`, `linkTo`, `failureOf`, and 405. Rule 19 says that the common address is a neighbour of the workspaces.
+- 2026-12-23, rule 12: whether a token is right cannot be said while the directory is not reachable (RFC 39).

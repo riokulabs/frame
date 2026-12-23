@@ -105,7 +105,7 @@ not repeated.
 31. Each value is sent apart from the text of the statement.
 32. `run` gives the number of rows that its condition found, also those that already had the new values.
 33. `lock` locks the rows with these IDs in one table of the workspace, in the order of their IDs. It gives the IDs that exist.
-34. `lock` uses `FOR NO KEY UPDATE` on PostgreSQL, so that a new record that points to a locked one does not wait. On MariaDB it is `FOR UPDATE`.
+34. `lock` uses `FOR NO KEY UPDATE` on PostgreSQL, so that a new record that points to a locked one does not wait. On MariaDB it is `FOR UPDATE`, and the statement names the primary key (`FORCE INDEX (PRIMARY)`). So does every other statement of `database` that locks or changes rows by a list of IDs. Without it, MariaDB reads the whole of a small table, and waits for rows that others have not saved yet, although they are not in the list.
 35. Whoever changes a record and adds one that points to it calls `lock` for the first before adding the second. The other order gave deadlocks on both databases.
 36. No other package imports a driver or Kysely. `database` exports no `sql`: also without its `raw`, that lets a whole query through as text. What a caller needs beyond the builder, `database` offers as a function with a name.
 
@@ -366,3 +366,4 @@ connection, a server that hangs, rules 50 and 51, `strong` and rule 49 on a clus
 - 2026-12-23, rule 56 allows the place of empty values in an order, and rule 68 names `whole`.
 - 2026-12-23, by RFC 27: rule 56 allows `row_number`.
 - 2026-12-23, rules 42, 49 and 58: settings of a server that changed a result in a trial, two codes for an idle connection, and JSON that the two servers treat differently.
+- 2026-12-23, rule 34: on MariaDB, a statement with a list of IDs names the primary key. In a trial on MariaDB 11.8, one with 500 IDs stood still behind rows that it had not asked for, up to about 2,000 rows in the table.
