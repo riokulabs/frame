@@ -65,6 +65,15 @@ test("RFC 36 rule 10: a body of exactly the limit is taken, and one byte more is
   assert.deepEqual(await (await send(t, [chunked], chunk(larger), size)).outcome, tooLarge);
 });
 
+test("RFC 36 rule 10: what an edge gets holds the body and no memory beside it", async (t) => {
+  // None, a few bytes, and more than the first piece of memory, so that it has grown.
+  for (const text of ["", "ab", "x".repeat(70_000)]) {
+    const edge: Edge = async (body) => Buffer.from((await body.bytes()).buffer).toString();
+    const { outcome } = await send(t, [lengthOf(text)], text, edge, { bytes: 1_048_576 });
+    assert.equal(await outcome, text);
+  }
+});
+
 test("RFC 36 rule 10: after a refusal nothing more is read", async (t) => {
   let request: IncomingMessage | undefined;
   const edge: Edge = async (body, one) => {

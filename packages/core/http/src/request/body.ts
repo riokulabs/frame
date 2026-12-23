@@ -140,7 +140,8 @@ class Pieces {
     return true;
   }
 
+  /** A copy: behind the body, the memory still holds what was there before, such as the body of somebody else. */
   all(): Uint8Array {
-    return new Uint8Array(this.#room.buffer, this.#room.byteOffset, this.#length);
+    return new Uint8Array(this.#room.subarray(0, this.#length));
   }
 }
