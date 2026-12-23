@@ -59,8 +59,8 @@ Acceptance criteria:
 - Given `mail-a` states no key, or one that is not a lowercase letter followed by lowercase letters, digits and hyphens, when
   the app is loaded, then it fails with `plugin.invalid_manifest`, the error names `mail-a` and the key, and no code of a plugin has
   run
-- Given `mail-a` states the key `sys` or `core`, when the app is loaded, then it fails in the same way: these mark what belongs to the
-  framework
+- Given `mail-a` states the key `sys`, `core` or `app`, when the app is loaded, then it fails in the same way: these mark what belongs
+  to the framework or to the app itself
 - Given `mail-a` and `mail-b` state the same key, when the app is loaded, then it fails with `plugin.duplicate_key`, the error names
   both plugins and the key, and no code of a plugin has run
 
