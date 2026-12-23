@@ -12,7 +12,10 @@ export const unavailable = Object.assign(new Error("ada@example.com"), { code: "
 export const ping = (answer: Edge["answer"], routes: readonly string[] = []): Edge => ({
   ...{ key: "ping", answers: ["/api/ping"], answer, routes },
 });
-export const context = { settings: { get: () => assert.fail() }, use: () => assert.fail(), actions, described };
+export const context = {
+  ...{ settings: { get: () => assert.fail() }, use: () => assert.fail(), actions, described },
+  ...{ find: () => assert.fail(), failureOf: () => undefined },
+};
 const ran = { ok: true, hidden: false, repeated: false } as const;
 
 export interface Heard {
