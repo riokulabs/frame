@@ -221,18 +221,18 @@ Both maps have the package names as keys, as in RFC 8, and `settings` has every 
 
 ## Errors
 
-| Code                        | When    | `where`                                          | `fix`                                                                          |
-| --------------------------- | ------- | ------------------------------------------------ | ------------------------------------------------------------------------------ |
-| `plugin.invalid_manifest`   | Rule 10 | `<plugin>: settings`, with the place inside it   | Tell the plugin's author                                                       |
-| `settings.file_not_loaded`  | Rule 13 | The path, with line and column if it is not JSON | Create or repair the file, or take the variable away                           |
-| `settings.unknown`          | Rule 17 | The place of the value                           | The suggestion, or take it out                                                 |
-| `settings.invalid_value`    | Rule 26 | The place of the value                           | What is allowed. For a secret: write a reference. For rule 23: it is no secret |
-| `settings.missing`          | Rule 26 | `app.config.json: settings["<key>"]["<name>"]`   | Set it there, or in its variable, which is named                               |
-| `settings.secret_missing`   | Rule 31 | The place of the reference                       | By reason. It names the reference                                              |
-| `plugin.undeclared_setting` | Rule 35 | Not a file: the call                             | Add the name to `settings.properties` in the manifest                          |
-| `plugin.no_workspace`       | Rule 49 | Not a file: the call                             | Read it with the context of the request, job or event                          |
-| `settings.not_set_up`       | Rule 47 | Not a file: the call                             | Set it for this workspace                                                      |
-| `settings.changed`          | Rule 48 | Not a file: the call                             | Try again, with a new request or job                                           |
+| Code                        | When    | `where`                                          | `fix`                                                                                                           |
+| --------------------------- | ------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `plugin.invalid_manifest`   | Rule 10 | `<plugin>: settings`, with the place inside it   | Tell the plugin's author                                                                                        |
+| `settings.file_not_loaded`  | Rule 13 | The path, with line and column if it is not JSON | Create or repair the file, or take the variable away                                                            |
+| `settings.unknown`          | Rule 17 | The place of the value                           | The suggestion, or take it out                                                                                  |
+| `settings.invalid_value`    | Rule 26 | The place of the value                           | What is allowed. For a secret: write a reference. For rule 23: it is no secret                                  |
+| `settings.missing`          | Rule 26 | `app.config.json: settings["<key>"]["<name>"]`   | Set it there, or in its variable, which is named                                                                |
+| `settings.secret_missing`   | Rule 31 | The place of the reference                       | By reason. It names the reference                                                                               |
+| `plugin.undeclared_setting` | Rule 35 | Not a file: the call                             | Add the name to `properties` in `settings` of the manifest, or correct it. The names that stand there are shown |
+| `plugin.no_workspace`       | Rule 49 | Not a file: the call                             | Read it with the context of the request, job or event                                                           |
+| `settings.not_set_up`       | Rule 47 | Not a file: the call                             | Set it for this workspace                                                                                       |
+| `settings.changed`          | Rule 48 | Not a file: the call                             | Try again, with a new request or job                                                                            |
 
 The place of a value is `app.config.json: settings["<key>"]["<name>"]`, `<path of the file>: ["<key>"]["<name>"]` or `environment: <variable>`.
 
@@ -285,3 +285,4 @@ Most tests call `readSettings` with plain objects. Files and pipes are in a temp
 - 2026-12-23: rules 45 to 51 and rule 37. By S-046.2, a workspace changes a value without a new start. How a plugin opens a setting, and where the values of a workspace are stored, comes with the design of S-046. Until then no setting is open.
 - 2026-12-23, by RFC 20: the framework has settings of its own under the key `core`. Which of them are required is up to the caller of `loadApp`.
 - 2026-12-23, by RFC 23: `PluginContext` has `data`, for a service that an action or a hook calls (rule 53 there).
+- 2026-12-23, the fix of `plugin.undeclared_setting` names what the manifest has.

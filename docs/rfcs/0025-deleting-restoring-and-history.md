@@ -37,7 +37,7 @@ Ticket 1041 belongs to team Blue. It has two messages and three tasks, and one o
 
 2. A record that is deleted by the same deletion holds nothing back, and is not unlinked.
 3. `data` locks the record first, then finds what points to it, locks that, and so on. The records of one round are locked as in RFC 24 rule 2.
-4. If the database refuses to remove a record because something points to it, somebody added that in between. Then the action is tried again (`tryAgain` of RFC 24).
+4. If the database refuses to remove a record because something points to it, somebody added that in between. Then the action is tried again (`tryAgain` of RFC 24). If this release does not know the relation that points to it (`database.reference` without `keyOf`, RFC 16 rule 45), trying again does not help: the answer is `migration.release_too_old`, and a server of the newer release can delete the record.
 5. All records that are deleted or unlinked count towards the 500 of RFC 24 rule 44. The search stops at the 501st.
 6. If one of the deleted records is locked by its state, the deletion fails with `data.locked`, which names the collection. A record that only loses its link may be locked.
 7. Deleting needs no version. One that is sent counts (RFC 24 rule 12).
@@ -61,8 +61,8 @@ Ticket 1041 belongs to team Blue. It has two messages and three tasks, and one o
 16. Each deleted record gives one row in `sys_trash`, with all its values, and leaves its table. Its row in `sys_record` gets the state `deleted`. For that, `data` reads every column of the row, also one that no field of the model has: a newer release may have added it (S-027.2). If such a column has a value, it goes into `columns`, by its name. So nothing is lost when an older release deletes.
 17. `deletion` is the ID of the commit. `along_with` is the record that took it along, and is empty for the one that somebody deleted. If two could have, it is the first by collection and ID.
 18. Each link that was emptied gives one row in `sys_trash_link`: the record that lost it, the field, the target, and the version after that.
-19. The history has an entry of the kind `delete` for each deleted record, and one of the kind `update` for each that lost a link. Both raise the version. The first has no values: they are in the trash.
-20. Records leave their tables in such an order that none is removed while another one points to it. In a circle, a relation that may be empty is emptied first, without an entry.
+19. The history has an entry of the kind `delete` for each deleted record, and one of the kind `update` for each that lost a link. Both raise the version. The first has no values: they are in the trash, with the version after the deletion.
+20. Records leave their tables in such an order that none is removed while another one points to it. In a circle, a relation that may be empty is emptied first, without an entry. The trash has its value. They come back in the opposite order. In a circle, such a relation is empty at first and is filled once its target is there, also without an entry.
 
 ### Restoring
 
@@ -94,7 +94,7 @@ Ticket 1041 belongs to team Blue. It has two messages and three tasks, and one o
 38. If it is stopped, the mark stands. Calling it again does the rest. If an entry of the record has a higher form than this release knows, it fails with `migration.release_too_old` before it writes anything: a value could stay behind.
 39. The first change of the field after the mark leaves out the old value, and notes beside the mark that this is done. So a change that waited for the lock brings no old value back. For that, `data` reads the marks together with the record (RFC 24 rule 3).
 40. The current value of a record that is not deleted stays: whoever wants it gone changes it before. A record of an append-only collection cannot be changed, so there the current value goes too, as in rule 41 (S-016.4).
-41. In the trash, the value goes too. A required `string` or `text` that is not unique becomes `-`. Any other required field makes rule 27 hold when somebody restores the record. In an append-only collection there is no restoring to wait for: naming such a field gives `input.invalid`, before anything is removed.
+41. In the trash, the value goes too. The field stays there with `null`. So rule 27 does not take it for a new one, and it is empty after restoring, also if it has a default. A required `string` or `text` that is not unique becomes `-`. Any other required field makes rule 27 hold when somebody restores the record. In an append-only collection there is no restoring to wait for: naming such a field gives `input.invalid`, before anything is removed.
 42. It writes an entry of the kind `remove`, which names no field and no value, and raises `version` alone. Neither a lock nor append-only stops it. The row of the record in `sys_made` goes.
 43. `removeValues` asks for no right. It is no part of `ctx`, and no action offers it yet: who may ask for it comes with TRU-08.
 
@@ -134,6 +134,7 @@ CREATE TABLE "sys_trash_link" (
   "version"      bigint                    NOT NULL,
   PRIMARY KEY ("workspace_id", "deletion", "target", "record", "field")
 );
+CREATE INDEX ON "sys_trash_link" ("workspace_id", "field", "record"); -- rules 37 and 46
 ```
 
 `sys_record` gets one more column: `"marks" jsonb`, with a version for each field, and whether rule 39 is done. `kind` in `sys_change` can also be `remove`.
@@ -201,14 +202,14 @@ packages/core/data/src/
 
 ## Errors
 
-| Code                        | When                                                           | What the caller can do                              |
-| --------------------------- | -------------------------------------------------------------- | --------------------------------------------------- |
-| `data.in_use`               | Rule 1                                                         | Move or delete the records of that collection first |
-| `data.conflict`             | Rules 26 and 27                                                | Free the value, or restore the other record first   |
-| `data.not_found`            | Rules 21, 22 and 30                                            | Nothing: it is not there for them                   |
-| `access.denied`             | Rules 10, 13, 22 and 23                                        | Ask for the right to the named collection           |
-| `access.restricted`         | Rule 12                                                        | Nothing: this record must stay                      |
-| `migration.release_too_old` | Rules 27 and 38, and a row in `sys_trash` with a higher `form` | Do it with the newer release                        |
+| Code                        | When                                                              | What the caller can do                              |
+| --------------------------- | ----------------------------------------------------------------- | --------------------------------------------------- |
+| `data.in_use`               | Rule 1                                                            | Move or delete the records of that collection first |
+| `data.conflict`             | Rules 26 and 27                                                   | Free the value, or restore the other record first   |
+| `data.not_found`            | Rules 21, 22 and 30                                               | Nothing: it is not there for them                   |
+| `access.denied`             | Rules 10, 13, 22 and 23                                           | Ask for the right to the named collection           |
+| `access.restricted`         | Rule 12                                                           | Nothing: this record must stay                      |
+| `migration.release_too_old` | Rules 4, 27 and 38, and a row in `sys_trash` with a higher `form` | Do it with the newer release                        |
 
 `data.locked`, `data.append_only`, `data.version_conflict` and `data.too_many_records` are those of RFC 24. The codes of the database become those of RFC 23: `workspace.unavailable`, `system.busy`. So nobody gets an empty history when the database fails (S-052.2).
 
@@ -218,7 +219,7 @@ packages/core/data/src/
 - **Losing a link can open a record** to those who may read tickets without a team. That is why rule 13 asks for more.
 - **The history follows today's rules.** Who could read a field last month and may not now sees nothing of it, also not its name.
 - **`sys_outbox` holds no value** (RFC 24 rule 43), so rule 37 has nothing to do there. Nothing offers `removeValues` yet (rule 43).
-- **Old values that are removed** can still be in backups, in files, in search and in saved answers of the last 24 hours. S-049.5 leaves these out, and TRU-08 has to name them.
+- **Old values that are removed** can still be in backups, in files, in search and in saved answers: those of the last 24 hours, and those of each job that is still kept. S-049.5 leaves these out, and TRU-08 has to name them.
 - **Two at once:** two that restore the same record wait at its row, and the second finds it restored. One that deletes and one that restores do the same.
 - **A crash:** a deletion is one transaction. Rule 38 speaks of the rest.
 
@@ -263,7 +264,7 @@ Rules 16, 24, 27, 35 and 38 with two releases, of which only the newer one has t
 | 9 to 15  | For each rule: with and without the right, with and without something that points there: the same answer. An action of the app that names `task` under `writes`                                                                                                                                                                                               |
 | 16 to 20 | After a deletion, every value can be found in the trash. A list, a count and the unique value know nothing of it                                                                                                                                                                                                                                              |
 | 13, 22   | A customer takes its team along, and a condition uses `ticket.team`: refused without the right to all tickets. A contract is closed by an active hold that goes along with a case: refused without the right to delete every hold. Ticket 1041 comes back without its team: Tom may only with that right, and the same with a new field that a condition uses |
-| 21 to 28 | The example above, step by step. Delete and restore a generated tree: all is as before but the versions. A field removed, one added and one made required in between. 30 days and one more. Two restore at once                                                                                                                                               |
+| 21 to 28 | The example above, step by step. Delete and restore a generated tree: all is as before but the versions. The same for two records that point to each other. A removed value of a field with a default: empty after restoring. A field removed, one added and one made required in between. 30 days and one more. Two restore at once                          |
 | 29 to 35 | Marked values in each hidden field and record: in no answer. A right that ended. A deleted record before and after its values went. A target that is hidden, and one that is gone: the same answer                                                                                                                                                            |
 | 36 to 43 | A marked name, then removed: the text is in no table, except as the current value. A lost link whose field was removed: it does not come back. The same while ten others change the record. The name in an append-only record, and a required number there. Stopped after each transaction, then called again                                                 |
 | 44 to 46 | Each limit, one day before and after. Stopped halfway. Two workspaces: the other one stays                                                                                                                                                                                                                                                                    |
@@ -274,4 +275,4 @@ What was asked of rules 3 and 4: PostgreSQL lets somebody add a record that poin
 
 ## Changes
 
-None.
+- 2026-12-23, after the review: rules 4, 19, 20 and 41, and an index. A circle had no way back, and a value that was removed could have come back as the default of its field.

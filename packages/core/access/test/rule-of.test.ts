@@ -83,15 +83,13 @@ test("RFC 22 rule 28: without a grant for the right the rule fits nothing", () =
   nothing(withHole, access);
 });
 
-test("RFC 22 rules 27 and 31: an agent has nothing yet, and nobody else is taken for a member", () => {
+test("RFC 22 rule 27: nobody is taken for a member who does not say so", () => {
   const access = accessOf({ agent: [allow("ticket.read")] });
   const person = { member: ids.ana, roles: ["agent"] };
-  const agent: Principal = { kind: "agent", chain: [{ roles: ["agent"] }], actsFor: person };
-  nothing([agent], access);
-  nothing([ana("agent"), agent], access);
-  for (const wrong of [person, { ...person, kind: "agnet" }, { ...agent, roles: ["agent"] }, null, "member"]) {
+  for (const wrong of [person, { ...person, kind: "agnet" }, { ...person, kind: "agent" }, null, "member"]) {
     nothing([wrong as never], access);
   }
+  nothing([{ kind: "member", member: ids.ana } as never], access);
   for (const kind of ["service", "system"] as const) {
     const rule = access.ruleOf([{ kind, roles: ["agent"], member: ids.ana } as Principal], "ticket.read");
     assert.deepEqual([rule.never, rule.params], [false, { [checkedParams]: {} }]);

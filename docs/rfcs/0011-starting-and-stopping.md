@@ -90,8 +90,8 @@ error plugin.start_failed
 Rules 26 to 30 hold for an app that never ran, also while it stops after a failed start. For one that ran, rules 41 to 43 hold.
 
 26. Of any error it shows the message and the place: the first line of its `stack` after the message that names a place outside Node.js.
-27. If its `cause` is an error, that is shown in the same way, and so on, up to 3 causes below the error itself. If there is another one below, the report says that something was left out.
-28. If one of them has any other property of its own, the report says that something was left out, without its name or value.
+27. If its `cause` is an error, that is shown in the same way, and so on, up to 3 causes below the error itself. One further below is left out.
+28. No other property of any of them is shown, and the report does not say that there is one.
 29. The text is that of RFC 9 rule 47. A thrown value that is not an error has no place. If reading the place throws, it is left out.
 30. RFC 9 rules 45 and 46 hold for all these texts. Loading (RFC 9 rule 32) shows a plugin's error by rules 26 to 29 too.
 
@@ -180,13 +180,13 @@ export function runApp(appFolder: string): Promise<never>;
 
 ## Errors
 
-| Code                   | When            | `where`                                               | `fix`                                                                                         |
-| ---------------------- | --------------- | ----------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `plugin.circular_need` | Rules 3 and 4   | `<plugin>: requires["<name>"]` for each of the circle | Choose another provider for one of these capabilities, or disable one of the plugins          |
-| `plugin.start_failed`  | Rules 10 and 18 | `<plugin>`, with the place of its error               | By reason: correct what the plugin says, or find out what it waits for                        |
-| `plugin.stop_failed`   | Rules 17 to 19  | The same                                              | By reason. For "not asked": the plugins that took the time are named too                      |
-| `app.uncaught_error`   | Rules 25 and 38 | The place of the error. None for rule 38              | Handle the error there. For rule 38: look for `process.exit()` in the app and in every plugin |
-| `plugin.not_running`   | Rule 22         | Not a file: the call                                  | Finish such calls before the plugin's own `stop` ends                                         |
+| Code                   | When            | `where`                                               | `fix`                                                                                                                                                                                               |
+| ---------------------- | --------------- | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `plugin.circular_need` | Rules 3 and 4   | `<plugin>: requires["<name>"]` for each of the circle | Choose another provider for one of these capabilities, or disable one of the plugins                                                                                                                |
+| `plugin.start_failed`  | Rules 10 and 18 | `<plugin>`, with the place of its error               | By reason: correct what the plugin says, the `fix` of the framework's own error if it is one, or find out what it waits for                                                                         |
+| `plugin.stop_failed`   | Rules 17 to 19  | The same                                              | By reason. For "not asked": the plugins that took the time are named too                                                                                                                            |
+| `app.uncaught_error`   | Rules 25 and 38 | The place of the error. None for rule 38              | Handle the error there, or the `fix` of the framework's own error if it is one. That holds only before the moment of rule 13. For rule 38: look for `process.exit()` in the app and in every plugin |
+| `plugin.not_running`   | Rule 22         | Not a file: the call                                  | Finish such calls before the plugin's own `stop` ends                                                                                                                                               |
 
 ## Security and tenancy
 
@@ -238,3 +238,4 @@ export function runApp(appFolder: string): Promise<never>;
 - 2026-12-23, rules 46 and 47, and rule 44 with them: in development, the window in which the app was started shows the message (S-014, "Limits").
 - 2026-12-23, rules 41 to 45: once the app ran, a report shows no text of an error, because it can hold what a customer typed. A message with a secret is left out always (S-014).
 - 2026-12-23, rule 38: whoever ends the process is not known. In a trial, the report blamed a good plugin for what the timer of another one did.
+- 2026-12-23, rules 27 and 28: the report does not say that something was left out. It named no place where the rest can be seen, and came with many ordinary mistakes, because errors of Node.js have a `code`.

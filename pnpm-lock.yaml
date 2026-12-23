@@ -265,7 +265,14 @@ importers:
 
   packages/core/control-plane: {}
 
-  packages/core/data: {}
+  packages/core/data:
+    dependencies:
+      '@unpublished/access':
+        specifier: workspace:*
+        version: link:../access
+      '@unpublished/contracts':
+        specifier: workspace:*
+        version: link:../contracts
 
   packages/core/database:
     dependencies:

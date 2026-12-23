@@ -108,11 +108,11 @@ export const noReply = defineHook("legal.no-reply", {
 
 ### Repeat keys
 
-35. A key is a text of 1 to 190 characters. It counts for one workspace, one caller and one action, for 24 hours. Two keys that differ only in capitals are two keys. A wrong one gives `request.invalid`.
+35. A key is a text of 1 to 190 characters. It counts for one workspace, one caller and one action, for 24 hours, or for a job as long as the job is kept. Two keys that differ only in capitals are two keys. A wrong one gives `request.invalid`.
 36. A request says once who asks: the `asker`. The bearers, the caller of rule 35 and the name in the history all come from it, so they cannot contradict each other. The caller is the kind, a colon and the SHA-256 of the plain form of the asker. So a person in the browser, each token, and each agent for each person and chain are callers of their own (S-043.4). A job uses its own ID as the key.
 37. The key is saved in the transaction of the action, with the hash of the input and later the answer. So a failed action leaves none.
 38. The hash is made as in RFC 13 rule 31 from the values and the version that came in, before any hook.
-39. Step 8 first deletes a row older than 24 hours, in the same transaction and with the same wait, so `claim` does not find it. If somebody else is saving the same key, step 8 waits for up to 2 seconds. If that one was saved, its answer is given. If it failed, this one goes on. After 2 seconds, the answer is `request.in_progress`.
+39. Step 8 first deletes a row older than 24 hours, but never for a request whose `cause` is `job`, in the same transaction and with the same wait, so `claim` does not find it. If somebody else is saving the same key, step 8 waits for up to 2 seconds. If that one was saved, its answer is given. If it failed, this one goes on. After 2 seconds, the answer is `request.in_progress`.
 40. If step 5, 6 or 7 fails for a request with a key, the key is looked at once more, with the same wait, before the caller hears of it. So nobody reads "refused" about a reply that has just been saved by their first request.
 41. A saved answer is given only after steps 1 to 3, and is cut by rule 43 with the rights of now.
 
@@ -162,7 +162,7 @@ CREATE TABLE "sys_request_key" (
 CREATE INDEX "sys_ix_request_key_saved_at" ON "sys_request_key" ("workspace_id", "saved_at");
 ```
 
-A row older than 24 hours counts as absent (rule 39). A job removes old rows.
+A row older than 24 hours counts as absent, except for a job (rule 39). A job removes old rows. It leaves each one whose key is the ID of a job that is still kept: the row of a job goes when the job goes. Otherwise a job that waited for ten days, or that somebody starts again by hand, could run twice (S-035.2).
 
 In `contracts`, and passed on by `sdk`:
 
@@ -175,6 +175,7 @@ export interface ActionContext {
   newId(): string;
   run(action: string, input: unknown): Promise<Readonly<Record<string, unknown>>>;
   emit(event: string, record: string): void; // RFC 24 rule 55
+  // `round` and `divide`: RFC 34
 }
 export type HookDefinition = {
   readonly id: string;
@@ -203,6 +204,7 @@ export interface HookEffects {
   readonly writes?: readonly string[]; // rule 52
   readonly calls?: readonly string[];
   readonly emits?: readonly string[];
+  readonly rounds?: Readonly<Record<string, Rounding>>; // RFC 34
 }
 export type BeforeContext = Pick<ActionContext, "now" | "settings" | "use"> & { readonly data: ReadAccess };
 interface Refusing {
@@ -269,6 +271,7 @@ export interface ActionFailure {
 export interface Runner {
   runAction(request: ActionRequest): Promise<ActionAnswer>;
   dryRun(request: Omit<ActionRequest, "key">): Promise<DryRunAnswer>;
+  readonly hookRounds: readonly HookRounds[]; // RFC 34 rule 19
 }
 export function makeRunner(options: {
   readonly actions: Actions;
@@ -279,6 +282,8 @@ export function makeRunner(options: {
   readonly principalsOf: (at: At, asker: Asker) => Promise<readonly Principal[]>; // rules 1 and 28
   readonly contextOf: (plugin: string, run: PluginRun) => PluginContext; // a new one for each call (RFC 10 rule 45)
   readonly report: (entry: ActionReport) => void;
+  readonly now?: () => Date; // RFC 33, for tests
+  readonly newIds?: (workspaceId: string) => () => string; // called once for each request
 }): { readonly ok: true; readonly runner: Runner } | { readonly ok: false; readonly problems: readonly HookProblem[] };
 ```
 
@@ -307,6 +312,8 @@ packages/core/actions/src/run/
 | `request.in_progress`    | Rule 39                           | Ask again with the same key                                                                                              |
 | `action.too_slow`        | Rule 10                           | Make the action do less at once, or do part of it later                                                                  |
 | `system.busy`            | Rule 26                           | Ask again with the same key                                                                                              |
+
+`decimal.rounding_needed` and `money.currency_mismatch` from code reach the caller as they are (RFC 34 rule 24).
 
 For `database.unavailable`, `runAction` gives `workspace.unavailable`, for `database.busy` it gives `system.busy`, and for `database.outcome_unknown` it gives `system.outcome_unknown` (S-043.2, S-052). The report has the code of the database.
 
@@ -355,24 +362,25 @@ For `database.unavailable`, `runAction` gives `workspace.unavailable`, for `data
 
 A small `data` in memory is enough for most of it. Rules 26 to 41 and 45 run on both databases.
 
-| Rules       | Test                                                                                                                                                                                                                                                                                                                                                            |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 to 6      | Ana, the plugin and a role each lack another right: each write fails, though another of them could do it. A provider reads for a plugin what only the provider may read: refused                                                                                                                                                                                |
-| 7           | Each pair of steps that fail at once: the upper one is the answer. A global action from an ordinary workspace                                                                                                                                                                                                                                                   |
-| 8, 11 to 15 | A hidden, a deleted and an unknown ID, in each kind of field, in an action, a called one and a dry run: the same answer, and a hook that counts its calls says zero. The ticket is hidden between steps 5 and 9                                                                                                                                                 |
-| 16 to 19    | Generated orders of plugins: the same order of hooks. A circle, an absent neighbour, each wrong form. `on` with a wrong name, a field that was removed, and an action of a plugin that is not enabled                                                                                                                                                           |
-| 22          | A ticket moves from Red to Blue, and the plugin reads only Blue: before is only the ID, after is all. The same the other way round                                                                                                                                                                                                                              |
-| 49          | Each action of the model, with an action from code beside it that changes the same record: the same tests of rights, versions and history                                                                                                                                                                                                                       |
-| 51 to 53    | A status that changes twice, and one that comes back: one run and none. Two records and two fields: the same order each time. A change hook of the app on a field that an action of a plugin changes. A service that writes, called from each kind of hook. One whose role has no grant writes what the action states: refused                                  |
-| 22, 29      | A plugin without `billingNotes` and a hook on `priority`: the notes are not there. Its hook fails on a ticket that Ana may not read: she gets the code, and no state, version or field                                                                                                                                                                          |
-| 20 to 25    | A before hook that writes, changes the target, breaks the input, throws, waits 3 seconds; the same with `optional`. `refuse` inside a `try`, and with 201 characters. An optional hook without the right to read, on an action itself and on a called one: both go on. A change hook for a field that a called action, another hook and an import change        |
-| 26 to 34    | Two actions that block each other: one time, the same IDs, one call of each before hook. A role that ends between two tries. An error that is caught. A call without `await`. Nine levels                                                                                                                                                                       |
-| 35 to 41    | The same request twice at once, one after the other, after a failure, with another input, by another caller, after a lost right. The same agent for Ana and for Tom with one key: both run. The process is killed before and after saving. A key after 24 hours, with its old row still there: it runs anew. The first is saved while a hook refuses the second |
-| 42, 43      | The ticket is out of reach at the end. A further field in the output. A marked value in each hidden record: in no answer                                                                                                                                                                                                                                        |
-| 45 to 48    | A dry run of each case above, and afterwards every table is as before. No hidden change, one and three: the same answer, also `more`. A system role gives Ana a ticket that she may not read: nothing of it, neither in the changes nor in the output                                                                                                           |
+| Rules       | Test                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 to 6      | Ana, the plugin and a role each lack another right: each write fails, though another of them could do it. A provider reads for a plugin what only the provider may read: refused                                                                                                                                                                                                                           |
+| 7           | Each pair of steps that fail at once: the upper one is the answer. A global action from an ordinary workspace                                                                                                                                                                                                                                                                                              |
+| 8, 11 to 15 | A hidden, a deleted and an unknown ID, in each kind of field, in an action, a called one and a dry run: the same answer, and a hook that counts its calls says zero. The ticket is hidden between steps 5 and 9                                                                                                                                                                                            |
+| 16 to 19    | Generated orders of plugins: the same order of hooks. A circle, an absent neighbour, each wrong form. `on` with a wrong name, a field that was removed, and an action of a plugin that is not enabled                                                                                                                                                                                                      |
+| 22          | A ticket moves from Red to Blue, and the plugin reads only Blue: before is only the ID, after is all. The same the other way round                                                                                                                                                                                                                                                                         |
+| 49          | Each action of the model, with an action from code beside it that changes the same record: the same tests of rights, versions and history                                                                                                                                                                                                                                                                  |
+| 51 to 53    | A status that changes twice, and one that comes back: one run and none. Two records and two fields: the same order each time. A change hook of the app on a field that an action of a plugin changes. A service that writes, called from each kind of hook. One whose role has no grant writes what the action states: refused                                                                             |
+| 22, 29      | A plugin without `billingNotes` and a hook on `priority`: the notes are not there. Its hook fails on a ticket that Ana may not read: she gets the code, and no state, version or field                                                                                                                                                                                                                     |
+| 20 to 25    | A before hook that writes, changes the target, breaks the input, throws, waits 3 seconds; the same with `optional`. `refuse` inside a `try`, and with 201 characters. An optional hook without the right to read, on an action itself and on a called one: both go on. A change hook for a field that a called action, another hook and an import change                                                   |
+| 26 to 34    | Two actions that block each other: one time, the same IDs, one call of each before hook. A role that ends between two tries. An error that is caught. A call without `await`. Nine levels                                                                                                                                                                                                                  |
+| 35 to 41    | The same request twice at once, one after the other, after a failure, with another input, by another caller, after a lost right. The same agent for Ana and for Tom with one key: both run. The process is killed before and after saving. A key after 24 hours, with its old row still there: it runs anew. The same for a job: it does not run again. The first is saved while a hook refuses the second |
+| 42, 43      | The ticket is out of reach at the end. A further field in the output. A marked value in each hidden record: in no answer                                                                                                                                                                                                                                                                                   |
+| 45 to 48    | A dry run of each case above, and afterwards every table is as before. No hidden change, one and three: the same answer, also `more`. A system role gives Ana a ticket that she may not read: nothing of it, neither in the changes nor in the output                                                                                                                                                      |
 
 **Tried:** `claim`, as plain statements at READ COMMITTED on MariaDB 11.8 and PostgreSQL 16, with and without a row older than 24 hours. The same key waits, is `"new"` after the first one was undone, `"there"` after it was saved, and `"busy"` after 2 seconds. Another key, before or after it, and the workspaces before and after it do not wait. **Not tried:** the same on two servers of a Galera cluster, where a row that another server is saving does not make anybody wait. That comes before this part is built. Nothing else here was run.
 
 ## Changes
 
-None.
+- 2026-12-23, rules 35 and 39: the key of a job counts as long as the job is kept.
+- 2026-12-23, by RFC 34: `ctx.round`, `ctx.divide`, `rounds` of a hook, and two codes that reach the caller.
