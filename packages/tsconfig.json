@@ -2,40 +2,40 @@
   "files": [],
   "references": [
     {
-      "path": "access"
+      "path": "core/access"
     },
     {
-      "path": "actions"
+      "path": "core/actions"
     },
     {
-      "path": "conditions"
+      "path": "core/conditions"
     },
     {
-      "path": "contracts"
+      "path": "core/contracts"
     },
     {
-      "path": "control-plane"
+      "path": "core/control-plane"
     },
     {
-      "path": "data"
+      "path": "core/data"
     },
     {
-      "path": "database"
+      "path": "core/database"
     },
     {
-      "path": "http"
+      "path": "core/http"
     },
     {
-      "path": "jobs"
+      "path": "core/jobs"
     },
     {
-      "path": "kernel"
+      "path": "core/kernel"
     },
     {
-      "path": "runtime"
+      "path": "core/runtime"
     },
     {
-      "path": "schema"
+      "path": "core/schema"
     }
   ]
 }

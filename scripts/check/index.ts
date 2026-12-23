@@ -1,95 +1,52 @@
 // Everything a pull request must pass, cheapest first. CI runs the same command.
-// All steps run, also after one has failed, so that one run shows every problem.
-import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { stripVTControlCharacters } from "node:util";
-import { checkCommits, checkPullRequestText } from "./attribution.ts";
-import { checkDuplicates } from "./duplicates.ts";
-import { checkIgnoredFiles, checkLinks, readFiles, repositoryFiles } from "./files.ts";
-import { checkIdentity } from "./identity.ts";
-import { checkImports } from "./imports.ts";
-import { checkPackageAge } from "./package-age.ts";
+// All steps run, also after one has failed, so that one run shows every problem. The one exception is the age of the
+// packages: when it fails, nothing that is installed may run.
+import { delimiter, join } from "node:path";
+import { checkCommits, checkPullRequestText } from "./attribution/attribution.ts";
+import { checkCommitFormat, checkPullRequestTitle } from "./commit-format/commit-format.ts";
+import { checkIgnoredFiles, checkLinks } from "./git-files/git-files.ts";
+import { checkIdentity } from "./identity/identity.ts";
+import { checkPackageAge } from "./package-age/package-age.ts";
 import { explain, type Result } from "./result.ts";
-import { isCode } from "./source.ts";
-import { checkHiddenTests, checkTestFiles, checkTestRun } from "./test-files.ts";
 
 const root = join(import.meta.dirname, "../..");
 
-// The test runner ends with a list of the failed tests. That part is enough.
-const shorten = (output: string) => output.slice(Math.max(0, output.lastIndexOf("✖ failing tests:")));
+// `node --run` looks for programs in node_modules/.bin first, so a package could bring its own `git`. Installed programs
+// are started by their full path.
+process.env.PATH = (process.env.PATH ?? "")
+  .split(delimiter)
+  .filter((folder) => !/(?:^|[\\/])node_modules[\\/]\.bin[\\/]*$/u.test(folder))
+  .join(delimiter);
 
-function run(command: string, args: string[], howToFix: string, passed?: (output: string) => Result): Result {
-  const { status, error, stdout, stderr } = spawnSync(command, args, {
-    cwd: root,
-    encoding: "utf8",
-    maxBuffer: 1024 ** 3,
-  });
-  if (error !== undefined) {
-    return {
-      problems: [`cannot start ${command}: ${error.message}. Run the install command from the README.`],
-      note: "",
-    };
-  }
-  return status === 0
-    ? (passed?.(stripVTControlCharacters(stdout)) ?? { problems: [], note: "" })
-    : { problems: [shorten(`${stdout}${stderr}`).trim(), howToFix], note: "" };
-}
-
-const readJson = (file: string) => JSON.parse(readFileSync(join(root, file), "utf8"));
-
-function testFiles(): Result {
-  const files = repositoryFiles(root);
-  const script: string = readJson("package.json").scripts.test;
-  const { problems, note } = checkTestFiles(files, script);
-  return { problems: [...problems, ...checkHiddenTests(readFiles(root, files.filter(isCode)), script)], note };
-}
-
-function imports(): Result {
-  const files = repositoryFiles(root).filter(
-    (file) => isCode(file) || /^(?:package|packages\/[^/]+\/(?:package|tsconfig))\.json$/u.test(file),
-  );
-  return checkImports(readFiles(root, files), readJson("identity.json").scope);
-}
-
-const bin = (name: string) => join(root, "node_modules/.bin", name);
-
+// These, and every file that they import, use only Node.js and git.
 const steps: [name: string, step: () => Result | Promise<Result>][] = [
   ["commit messages", () => checkCommits(root)],
   ["pull request text", () => checkPullRequestText(process.env)],
+  ["commit format", () => checkCommitFormat(root)],
+  ["pull request title", () => checkPullRequestTitle(root, process.env)],
   ["names", () => checkIdentity(root)],
   ["ignored files", () => checkIgnoredFiles(root)],
   ["links", () => checkLinks(root)],
-  ["test files", testFiles],
-  ["imports", imports],
-  ["duplicate code", () => checkDuplicates(root)],
-  [
-    "lint",
-    () => run(bin("biome"), ["ci", "--error-on-warnings", "--colors=off"], "Most of this is fixed by: node --run fix"),
-  ],
-  [
-    "build",
-    () => run(process.execPath, ["scripts/build.ts"], "Fix the errors above in packages/, then: node --run build"),
-  ],
-  [
-    "types",
-    () => run(bin("tsc"), ["--project", "tsconfig.json"], "Fix the type errors above in the scripts and tests."),
-  ],
   ["package age", () => checkPackageAge(root)],
-  [
-    "tests",
-    () =>
-      run(
-        process.execPath,
-        ["--run", "test"],
-        "Fix the failing tests above. Run them with: node --run test",
-        checkTestRun,
-      ),
-  ],
+];
+
+type InstalledSteps = typeof import("./installed-steps.ts");
+const installedSteps: [name: string, step: (installed: InstalledSteps) => Result][] = [
+  ["test files", (installed) => installed.testFiles()],
+  ["layout", (installed) => installed.layout()],
+  ["imports", (installed) => installed.imports()],
+  ["duplicate code", (installed) => installed.duplicateCode()],
+  ["lint", (installed) => installed.lint()],
+  ["build", (installed) => installed.build()],
+  // After the build, because it reads the types that each package publishes.
+  ["outside packages", (installed) => installed.outsidePackages()],
+  ["types", (installed) => installed.types()],
+  ["tests", (installed) => installed.tests()],
 ];
 
 const failed: string[] = [];
-for (const [name, step] of steps) {
+
+async function runStep(name: string, step: () => Result | Promise<Result>) {
   const start = performance.now();
   let result: Result;
   try {
@@ -108,5 +65,30 @@ for (const [name, step] of steps) {
   }
 }
 
-console.log(failed.length === 0 ? "\ncheck passed" : `\ncheck FAILED: ${failed.join(", ")}`);
+for (const [name, step] of steps) {
+  await runStep(name, step);
+}
+if (failed.includes("package age")) {
+  for (const [name] of installedSteps) {
+    console.log(`not run ${name}`);
+  }
+} else {
+  let installed: InstalledSteps | undefined;
+  try {
+    installed = await import("./installed-steps.ts");
+  } catch (error) {
+    const problem = `cannot load the checks: ${explain(error)}. Run the install command from the README.`;
+    await runStep("installed packages", () => ({ problems: [problem], note: "" }));
+  }
+  if (installed !== undefined) {
+    for (const [name, step] of installedSteps) {
+      await runStep(name, () => step(installed));
+    }
+  }
+}
+
+const stopped = failed.includes("package age")
+  ? ". The steps after it did not run, because they start installed packages."
+  : "";
+console.log(failed.length === 0 ? "\ncheck passed" : `\ncheck FAILED: ${failed.join(", ")}${stopped}`);
 process.exitCode = failed.length === 0 ? 0 : 1;
