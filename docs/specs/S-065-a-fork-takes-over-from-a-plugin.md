@@ -53,8 +53,7 @@ Acceptance criteria:
   fork does not know it, it is kept and has no effect
 - Given a job was waiting, when it is due, then the fork does it, once, with the same input. If the fork does not know that kind or
   refuses the input, then the job is shown as failed, with the reason, and can be started again. It never disappears
-- Given the fork lacks a field or a collection that has data, when it takes over, then nothing is deleted: it is hidden, as if its
-  plugin had been taken out. It keeps no other record from being deleted. To delete it for good is a step of its own
+- Given the fork lacks a field or a collection that has data, when it takes over, then nothing is deleted: it is hidden, as if its plugin had been disabled. It keeps no other record from being deleted. To delete it for good is a step of its own
 - Given the servers are replaced one after the other, when original and fork run side by side, then S-055 holds as for two versions of
   one plugin
 
@@ -102,7 +101,7 @@ Acceptance criteria:
 - **One yes to pass on secrets** is for one plugin, one package and all workspaces. The operator gives it, because they answer for the
   code that runs.
 - **A new version** of the same package needs none of this. Neither does a plugin that nobody used before.
-- **A fork of a fork** names each package that it adopts. The one that the app used last counts, also if it was taken out before.
+- **A fork of a fork** names each package that it adopts. The one that the app used last counts, also if it was disabled before.
 - **If several things are wrong,** `migration.not_adopted` comes first and alone.
 - Hidden data is still found when a person's data is exported or erased (EVO-08).
 

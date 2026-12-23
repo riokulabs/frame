@@ -2,7 +2,8 @@
 
 Status: accepted
 
-**Two parts wait for a test:** a second language (DAT-22), and fields that a plugin adds to a collection of another owner (FND-13). Nobody
+**Three parts wait for a test:** a second language (DAT-22), fields that a plugin adds to a collection of another owner (FND-13), and on
+MariaDB workspaces with a database of their own (TEN-13). Nobody
 builds these parts before. The rest can be measured once the stage Data is done.
 
 ## Purpose

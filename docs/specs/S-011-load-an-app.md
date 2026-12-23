@@ -125,8 +125,8 @@ Acceptance criteria:
   never in a reply to a request.
 - No limit yet on the time that a whole app takes to load. A test with 50 plugins has to show what is possible (Q-FND-6).
 - Nobody signs in to load an app. Whoever can change its files decides what runs, with the rights of whoever starts it.
-- **Names in the configuration:** later specs add to those of S-011.1: settings (S-012), and the collections of others that a plugin may
-  write (S-022). Any other name is refused.
+- **Names in the configuration:** later specs add to those of S-011.1: settings (S-012), the collections of others that a plugin may
+  write (S-022), which settings a workspace may set (S-046), and the prefix of the app's events (S-060). Any other name is refused.
 - The configuration is the same everywhere. What differs between servers does not belong in it (FND-07).
 
 ## Both databases

@@ -10,11 +10,11 @@ Decisions used: BEH-02, DAT-13, AUT-03, CON-16 (Agreed); CON-08, CON-09, CON-10,
 
 A ticket is closed, and the warehouse of Acme has to send a part. Its program needs to hear of it, once, and only of what it may know.
 
-An **event** says that something happened to a record. The **feed** is the ordered list of a workspace's events. A **mark** is a place in it. A
+An **event** says that something happened to a record. The **feed** is the ordered list of a workspace's events. A **mark** is a place in it, and another thing than the mark of a page (S-050). A
 **call** is a message with one event that the app sends to a **receiver**, an address that a workspace has set up.
 
-In the examples, Sync is the program of the warehouse. It has an account for a service (S-042) that may read the Red tickets. Ben
-manages Acme. S-022 says which events there are, and S-035 how work is done later.
+In the examples, Sync is the program of the warehouse. It has an account for a service (S-042) that may read the Red tickets. Ben is an
+administrator of Acme. S-022 says which events there are, and S-035 how work is done later.
 
 ## Stories
 
@@ -65,7 +65,7 @@ Acceptance criteria:
 
 - Given Ben has the right to receivers, when he sets one up with an address, names of events and an account for a service, then it is called for each such
   event from now on that this account may see. Without the right, it fails with `access.denied`
-- Given the account may do more than Ben, when he sets up or changes a receiver with it, then it fails with `access.not_held`. An agent or a token
+- Given the account may do more than Ben, when he sets up or changes a receiver with it, then it fails with `access.not_held`. An agent, a token or an account for a service
   that tries gets `access.person_only`
 - Given Ben last proved who he is more than 10 minutes ago, when he sets up a receiver, or changes its address or secret, then it fails with
   `auth.step_up_required`
@@ -79,7 +79,8 @@ Acceptance criteria:
   old one ends at once
 - Given an action fails, or was only a dry run, when it ends, then nobody is called
 - Given Ben tries out a receiver, when at most 15 seconds have passed, then he hears that it worked, or: address not allowed, no connection,
-  or the number of the answer. No text of the other side is shown. After 10 tries in an hour, Acme gets `limit.exceeded` until the hour is over
+  or the number of the answer. No text of the other side is shown. After 10 tries in an hour, Acme gets `limit.exceeded` until the hour is over. Tries of
+  S-048.2 do not count here
 
 ### S-060.4: Lose nothing when the other side fails
 
@@ -113,7 +114,7 @@ Acceptance criteria:
 - **What the name of an event tells** about a field that its action reads and does not change is up to the app developer who chose it.
 - **At most** 200 events in one answer, and 20 receivers for a workspace. Both are proposals. Asking counts like any request (S-056).
 - **A migration** stands in the feed and causes no call (S-027).
-- **A paused workspace** calls nobody. What waits goes out when it is back, and the pause does not count towards the 24 hours of
+- **A suspended workspace** calls nobody. What waits goes out when it is back, and that time does not count towards the 24 hours of
   tries or the 5 days. In a copy of a workspace, all receivers are turned off.
 - **What the times tell:** whoever sees that an ID of an event is missing at a receiver cannot conclude anything: rights, tries and turning off look the same there.
 - **If several errors apply,** the order is `access.person_only`, `access.denied`, `auth.step_up_required`, `input.invalid`, `access.not_held`, `event.address_not_allowed`.

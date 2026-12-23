@@ -10,7 +10,7 @@ The web shop of Acme writes orders into the app with a token. It must not work f
 able to replace it while the shop is open.
 
 A **token** lets a program in without a person. It belongs to a member, or to an **account for a service**, which belongs to the
-workspace. What it may do stands in S-042. Its **secret** is what the program sends. Ben manages the accounts for services of Acme.
+workspace. What it may do stands in S-042. Its **secret** is what the program sends. Ben is an administrator of Acme, and manages its accounts for services.
 
 ## Stories
 
@@ -53,7 +53,7 @@ Acceptance criteria:
 
 ### S-061.3: See what is there
 
-As a member who manages Acme, I can see every token of Acme, so that I can remove what nobody needs.
+As an administrator, I can see every token of Acme, so that I can remove what nobody needs.
 
 Acceptance criteria:
 
@@ -82,7 +82,7 @@ Acceptance criteria:
 
 ### S-061.5: Let a program stand on its own
 
-As a member who manages Acme, I can give a program an account of its own, so that it works on when a person leaves.
+As an administrator, I can give a program an account of its own, so that it works on when a person leaves.
 
 Acceptance criteria:
 
