@@ -56,7 +56,7 @@ member:0197f0c2-0000-7000-8000-00000000000b
 ### What is kept
 
 1. `sys_member_role` has one row for each role of a member: the workspace, the member, the name of the role, who gave it, and when. It stands in the database of the workspace, so it is read in the same transaction as the records.
-2. The name is that of a role in `access/` (RFC 22), or `owner`. `core.role.give` with any other name, also `public` and the role of a plugin, gives `input.invalid`.
+2. The name is that of a role in `access/` (RFC 22), or `owner`. `core.role.give` with any other name, also `public` and the role of a plugin, gives `input.invalid`. `core.role.take` takes any name that the member has, also one that is gone.
 3. A row whose role is no longer in the app gives no right (RFC 22 rule 28). It stays, and counts again if the role comes back. The start reports the names of such roles, each once, with the number of members.
 4. `sys_access` has one row for each workspace, with a number. Every change of roles raises it, first of all, and so holds its lock to the end. Two changes in one workspace therefore run one after another, also on two servers of a cluster.
 
@@ -74,11 +74,13 @@ member:0197f0c2-0000-7000-8000-00000000000b
 
 ### Giving and taking
 
-11. `core.role.give` and `core.role.take` have the inputs `member`, an ID of `core.member`, and `role`. They are actions of the author `core`, and `low`: rules 12 and 13 protect them better than an approval, and a `risky` one could not run from the command line (RFC 23 rule 44).
-12. Only a member can run them who asks in person: the kind of the asker is `member`. Everybody else gets `access.person_only`, whatever their person may do. This is tested in step 2 of RFC 23 rule 7, before the right.
+11. `core.role.give` and `core.role.take` have the inputs `member`, an ID of `core.member`, and `role`. They are actions of the author `core`, and `low`: rules 12 and 13 protect them better than an approval, and a `risky` one could not run from the command line (RFC 23 rule 44). Neither has a target, so a grant for them has no condition: one with `where` or `check` gives `access.invalid_rule`.
+
+    No code of an app or a plugin takes part in an action of the author `core`. A hook for one gives `action.invalid_hook` (RFC 23 rule 17). `calls` refuses its name like that of an action that does not exist (RFC 14), so `ctx.run` cannot run it either: `action.undeclared`. Otherwise a plugin could turn the role `agent` into `owner` while an owner gives it, or give one in their name when they press a button.
+12. Only a member can run them who asks in person: the kind of the asker is `member`, and the `cause` is `request` or `command`. So a job or an import for this member cannot. Everybody else gets `access.person_only`, whatever their person may do. This is tested in step 2 of RFC 23 rule 7, before the right.
 13. For giving, the person has to have proven within the last 10 minutes who they are. Otherwise it is `auth.step_up_required`, right after the test of the right. Taking needs no proof. The design of signing in says how a request brings that proof. Until then, each request over an edge gives this error, and only the cause `command` passes.
 14. Whoever is no owner cannot give a role to themselves or take one from themselves: `access.own_roles`.
-15. Whoever is no owner can only give a role that they hold (rules 18 to 21), and only change a member all of whose roles they hold. Otherwise it is `access.not_held`. So nobody but an owner changes an owner.
+15. Whoever is no owner can only give a role that they hold (rules 18 to 21), and only change a member all of whose roles they hold. Otherwise it is `access.not_held`. So nobody but an owner changes an owner. A role that is gone (rule 3) is held by nobody else either, because it could come back. The roles of both are read again after rule 4 has its lock, and these count. So if two owners take the role from each other at the same moment, one of them fails.
 16. The last active owner cannot lose this role: `access.last_owner`. It is counted after rule 4 has its lock. So of two owners who give up the role at the same moment, one fails. Every later design in which a member can stop to be active asks the same function first.
 17. Giving a role that the member has, or taking one that they do not have, succeeds and changes nothing. The output is `{ "changed": false }`. Rules 12 to 16 are tested all the same.
 
@@ -88,19 +90,19 @@ member:0197f0c2-0000-7000-8000-00000000000b
 19. They hold a grant if a single grant of one of their roles
     - names the same right,
     - covers every field that it covers, and
-    - has the same condition or a wider one, for `where` and for `check` each.
-20. A condition is wider if it is absent, or if each of its parts joined with "and" stands in the other condition too. The parts are compared by their plain form (RFC 21 rule 20), with `principal.member`, attributes and `isReadable()` as they were written. A part that the other one has in addition may use only fields that the person can read on every record (`everywhere`, RFC 22 rule 35), also in related collections. Otherwise, who sees which ticket would tell them the value.
+    - has the same condition or a wider one, for `where` and for `check` each. If one of the two grants has no `check`, its `where` is compared in that place, because it is tested on the record after, too (RFC 22 rule 6).
+20. A condition is wider if it is absent (for `check`, if `where` is absent too), or if each of its parts joined with "and" stands in the other condition too. The parts are compared by their plain form (RFC 21 rule 20), with `principal.member`, attributes and `isReadable()` as they were written. A part that the other one has in addition may use only fields that the person can read on every record (`everywhere`, RFC 22 rule 35), also in related collections. Otherwise, who sees which ticket would tell them the value. A condition with `isReadable()` inside a `not` is never held by comparison: it opens more to somebody who can read less.
 21. Everything else is not held, also where two of their grants together would cover it, or where only a longer proof could show it. The error names each grant that is missing, with its right and fields, and no condition.
 
 ### What is written down
 
 22. A change raises the `version` of the member, and is one entry in the history of this member (RFC 24): the action, who did it, and the field `core.roles` with the names that were added or removed (RFC 24 rule 39).
-23. `history` shows these entries only to somebody with the right `core.role.list`, and to the member themselves. For everybody else they are missing, and nothing says so.
+23. `history` shows these entries only to somebody with the right `core.role.list`, and to the member themselves. For everybody else they are missing, and nothing says so. The versions of the member then have a gap. That can have other reasons too, and tells neither the role nor that it was about roles.
 24. The right `core.role.list` is for a question, as `core.state.read` is (RFC 30 rule 42), and not for an action that changes something. It has the optional input `member`, and gives the roles of one or of all members, 200 at a time, with who gave them and when. Without this right, a member can ask for themselves alone. For another one, the answer is that for an ID that nobody has.
 
 ### The first member
 
-25. `member add` makes a member with the roles of `--roles` and writes the ID in the form that `--as` takes (RFC 26 rule 36). It needs no asker, and the history names `command`. In production it gives `cli.sign_in_required`, until the design of invitations is built (S-059.1).
+25. `member add` makes a member with the roles of `--roles` and writes the ID in the form that `--as` takes (RFC 26 rule 36). It takes `--workspace` as `action run` does. It needs no asker: `by` is then absent, and the history has the action `core.role.give` with the cause `command`. In production it gives `cli.sign_in_required`, until the design of invitations is built (S-059.1).
 26. `addMember` of RFC 35 gets the roles, and so do the kit for tests and the creation of a workspace with a first owner.
 
 ## Tables and types
@@ -134,12 +136,17 @@ export interface RoleStore {
   memberOf(at: At, user: string): Promise<string | undefined>;
   change(attempt: Attempt, change: RoleChange): Promise<RoleChangeAnswer>; // rules 4 and 14 to 17
   mayLeave(attempt: Attempt, member: string): Promise<boolean>; // rule 16
+  list(at: At, readers: readonly Principal[], of: { readonly asker: Asker; readonly member?: string; readonly after?: string }): Promise<RolePage>; // rule 24
 }
 export interface RoleChange {
   readonly kind: "give" | "take";
   readonly member: string;
   readonly role: string;
-  readonly by: Asker;
+  readonly by?: Asker; // absent only for `member add`
+}
+export interface RolePage {
+  readonly roles: readonly { readonly member: string; readonly role: string; readonly givenBy?: string; readonly givenAt: string }[];
+  readonly next?: string;
 }
 export type RoleChangeAnswer =
   | { readonly ok: true; readonly changed: boolean }
@@ -182,7 +189,7 @@ If several apply, the first counts: `access.person_only`, `access.denied`, `auth
 - **A change while a request runs:** what was checked in the transaction before the role was taken away counts as made before (S-042.4).
 - **A repeat** changes nothing (rule 17).
 - **The same grant can open other records.** "Tickets of my teams", given to somebody in Blue, opens tickets of Blue, also if the giver cannot read them. The guide says so.
-- **The error of rule 21** names rights and fields of the app. Whoever may give roles sees these names anyway.
+- **The error of rule 21** names rights and fields of the app. Whoever may give roles sees these names anyway. Together with `changed` of rule 17 it also tells them something about the roles of this member. That is accepted: without it, nobody would know why they were refused.
 
 ## What we did not choose, and why
 
@@ -196,15 +203,15 @@ If several apply, the first counts: `access.person_only`, `access.denied`, `auth
 
 ## How to test it
 
-| Rules    | Test                                                                                                                                                                                                                                                                                               |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 to 8   | A role given in Acme gives nothing in Birch. A member with a role that is gone. Taken away between two requests, and between two tries of one. A removed member. A token and an agent get nothing                                                                                                  |
-| 9, 10    | An owner without another role reads no ticket. After giving themselves one, they do                                                                                                                                                                                                                |
-| 11 to 17 | Each line of the table of errors, and each pair of neighbors at once: the first one is the answer. Two owners give up the role at the same moment, 100 times: always one owner is left                                                                                                             |
-| 18 to 21 | One table without a database: the same grant; one more part with "and"; one more with "or"; a part with a field that the giver may not read, also over a relation; a field more; two grants that only together cover it; `owner`, for a role with its four rights; `isReadable()` and an attribute |
-| 18 to 21 | Generated, with random roles and records: whoever gets only a role that somebody holds reads and changes nothing that the giver could not, if both have the same teams                                                                                                                             |
-| 22 to 24 | The entry has both names. Somebody who may read every history and has no `core.role.list` sees neither the entry nor a gap                                                                                                                                                                         |
-| 25, 26   | `member add`, and then `action run --as` with the ID that it printed. With production: refused, and nothing is written                                                                                                                                                                             |
+| Rules    | Test                                                                                                                                                                                                                                                                                                                                                                                                          |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 to 8   | A role given in Acme gives nothing in Birch. A member with a role that is gone. Taken away between two requests, and between two tries of one. A removed member. A token and an agent get nothing                                                                                                                                                                                                             |
+| 9, 10    | An owner without another role reads no ticket. After giving themselves one, they do                                                                                                                                                                                                                                                                                                                           |
+| 11 to 17 | Each line of the table of errors, and each pair of neighbors at once: the first one is the answer. Two owners give up the role at the same moment, 100 times: always one owner is left. The same when each takes it from the other. A job for a member. A before hook, an inside hook, `calls` and `ctx.run` for each of the two, from the app and from a plugin. A role that is gone is taken, and not given |
+| 18 to 21 | One table without a database: the same grant; one more part with "and"; one more with "or"; a part with a field that the giver may not read, also over a relation; a field more; two grants that only together cover it; `owner`, for a role with its four rights; `isReadable()` and an attribute; no `check` against one that has it, and the other way round; `not(isReadable())`                          |
+| 18 to 21 | Generated, with random roles and records: whoever gets only a role that somebody holds reads and changes nothing that the giver could not, if both have the same teams                                                                                                                                                                                                                                        |
+| 22 to 24 | The entry has both names. Somebody who may read every history and has no `core.role.list` does not see the entry, and nothing in the answer names it                                                                                                                                                                                                                                                          |
+| 25, 26   | `member add`, and then `action run --as` with the ID that it printed. With production: refused, and nothing is written                                                                                                                                                                                                                                                                                        |
 
 **Not tried yet:** all of it. Rule 4 on a cluster with several writers belongs to the trial of AUT-10.
 
@@ -221,7 +228,8 @@ They come with a small change of their own, after this one is accepted.
 
 - RFC 14: the author `core`, whose actions have a collection named `core.<word>`.
 - RFC 22 rule 2: what `owner` means. `Access` gets `missingFor`.
+- RFC 14 and 23: rule 11 here, for hooks, `calls` and `ctx.run`.
 - RFC 23: `access.person_only` and `auth.step_up_required` in step 2.
 - RFC 25 rule 29: rule 23 here.
 - RFC 26: the command `member add`.
-- RFC 33 and 35: `addMember` gets the roles.
+- RFC 33 and 35: `addMember` gets the roles. The automatic tests of RFC 33 leave out the author `core`: the framework tests these actions itself.
