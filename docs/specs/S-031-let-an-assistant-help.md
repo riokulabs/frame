@@ -54,7 +54,8 @@ Acceptance criteria:
 - Given a ticket that I may not read, when my agent asks for it, searches or counts, then it learns nothing about it, as in S-025
 - Given I lost a right or left the workspace, when my agent sends its next request, then that right is gone for it too
 - Given a grant for reading only, when the agent changes something, then it fails with `access.denied`, although I may do it
-- Given a grant for Acme, when it is used in another workspace or for another way into the app, then it fails with `auth.invalid_token`
+- Given a grant for Acme, when it is used in another workspace, then the answer is the one for a workspace that does not exist (S-024).
+  When it is used for another way into the app, it fails with `auth.invalid_token`
 - Given an agent asks for roles, grants, tokens, share links, secrets, plugins or its own limits, when it is sent, then it fails with
   `access.person_only`, also for an owner
 
