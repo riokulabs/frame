@@ -39,6 +39,20 @@ const computedImports: string[] = [];
 const oneVersion = String.raw`(?:[~^]|[<>]=?|=)?(?:\d+|[xX*])(?:\.(?:\d+|[xX*])){0,2}(?:-[\w.-]+)?(?:\+[\w.-]+)?`;
 const versionRange = new RegExp(String.raw`^${oneVersion}(?:(?: | - | \|\| )${oneVersion})*$`, "u");
 
+// What a package's tsconfig.json may hold. Many settings let the compiler find files that no import names, so this is a
+// list of what may stand there. A setting that is needed is added here, with a reason, in a pull request of its own.
+const sharedSettings = "tsconfig.base.json";
+const packageKeys = ["extends", "compilerOptions", "include", "references"];
+const packageOptions = ["composite", "rootDir", "outDir", "tsBuildInfoFile", "lib", "types"];
+const typePackages = ["node"];
+// Never in the shared file either, not even for files of the same package: the built code keeps such a name, so nobody who
+// installs the package could load it.
+const mappings = ["paths", "rootDirs", "typeRoots", "baseUrl"];
+const settingsRule = "(package settings rule)";
+const settingsFix =
+  "It could lead to another package. Import that package by its name, if the table allows it. " +
+  "The list of what may stand here is in scripts/check/imports.ts.";
+
 const dependencyFields = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"] as const;
 
 interface Manifest extends Partial<Record<(typeof dependencyFields)[number], Record<string, string>>> {
@@ -66,6 +80,15 @@ export function checkImports(files: Record<string, string>, scope: string): Resu
 
   // Every package finds what the root lists.
   problems.push(...checkNames("package.json", json("package.json"), scope));
+  // Every package takes over the shared settings, so a mapping there would hold in all of them.
+  problems.push(
+    ...checkSettings(
+      sharedSettings,
+      json(sharedSettings),
+      (key) => key === "compilerOptions",
+      (option) => !mappings.includes(option),
+    ),
+  );
   for (const [name, manifest] of manifests) {
     const allowed = table[name];
     if (allowed === undefined) {
@@ -75,9 +98,11 @@ export function checkImports(files: Record<string, string>, scope: string): Resu
       );
       continue;
     }
+    const tsconfig = json(`packages/${name}/tsconfig.json`);
     problems.push(
       ...checkManifest(name, manifest, scope),
-      ...checkReferences(name, allowed, json(`packages/${name}/tsconfig.json`).references),
+      ...checkReferences(name, allowed, tsconfig.references),
+      ...checkPackageSettings(`packages/${name}/tsconfig.json`, tsconfig),
     );
   }
 
@@ -139,6 +164,40 @@ function checkReferences(name: string, allowed: string[], references: unknown): 
     ...found
       .filter((path, index) => !needed.includes(path) || found.indexOf(path) !== index)
       .map((path) => `${place}: remove { "path": "${path}" } from "references" (reference rule). ${tablePlace}`),
+  ];
+}
+
+function checkPackageSettings(place: string, tsconfig: Record<string, unknown>): string[] {
+  const needed = { extends: `../../${sharedSettings}`, include: ["src"] };
+  return [
+    ...Object.entries(needed)
+      .map(([key, value]) => [key, JSON.stringify(value)] as const)
+      .filter(([key, value]) => JSON.stringify(tsconfig[key]) !== value)
+      .map(([key, value]) => `${place}: "${key}" must be ${value} ${settingsRule}. ${settingsFix}`),
+    ...checkSettings(
+      place,
+      tsconfig,
+      (key) => packageKeys.includes(key),
+      (option) => packageOptions.includes(option),
+    ),
+  ];
+}
+
+function checkSettings(
+  place: string,
+  tsconfig: Record<string, unknown>,
+  mayHaveKey: (key: string) => boolean,
+  mayHaveOption: (option: string) => boolean,
+): string[] {
+  const options = (tsconfig.compilerOptions ?? {}) as { types?: string[] };
+  const names = [
+    ...Object.keys(tsconfig).filter((key) => !mayHaveKey(key)),
+    ...Object.keys(options).filter((option) => !mayHaveOption(option)),
+  ];
+  const types = (options.types ?? []).filter((name) => !typePackages.includes(name));
+  return [
+    ...names.map((name) => `${place}: remove "${name}" ${settingsRule}. ${settingsFix}`),
+    ...types.map((name) => `${place}: remove "${name}" from "types" ${settingsRule}. ${settingsFix}`),
   ];
 }
 
