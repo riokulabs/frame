@@ -268,8 +268,8 @@ export interface OpenOptions {
   readonly now?: () => Date;
   readonly newIds?: (workspaceId: string) => () => string; // called once for each request: rule 12
   readonly principalsOf: (at: At, asker: Asker) => Promise<readonly Principal[]>; // RFC 23
-  /** Each error of an action that `makeRunner` reports. `error` is as in RFC 30 rule 11: code and places, never its text. */
-  readonly report: (entry: { readonly action: string; readonly number: string; readonly error: ShownError }) => void;
+  /** What `makeRunner` reports (RFC 23), with the error as RFC 30 rule 11 shows it: code and places, never its text. */
+  readonly report: (entry: Omit<ActionReport, "error"> & { readonly error: ShownError }) => void;
 }
 export interface OpenApp {
   readonly runner: Runner; // RFC 23. Each later way is one more entry
