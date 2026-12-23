@@ -75,6 +75,17 @@ It follows the design of BEH-11 and BEH-12 and is not tuned to pass:
 - **Within 1 second:** from the confirmation of the commit until the transaction that gave the position was confirmed.
 - **Reported beside it, not judged:** how often two versions of one record have their positions in the wrong order. The design promises that order.
 
+### What is counted first, on a computer that does other work
+
+Fixed on 2026-12-23, before the first run on a server. Whether something is missing or there twice does not depend on how quiet the computer is. So these parts run first, and the parts with a time later:
+
+- **Smaller servers:** 4 CPUs for a single server, and three times 1.33 CPUs with 5 GB and a buffer of 2 GB for the cluster. A slow server gives more overlaps in time, not fewer.
+- **Q-BEH-4** runs whole. Its mark has no time but the 3 hours.
+- **Q-CON-7:** missing and duplicate events, in runs as long as the real ones. One missing or duplicate event is a miss for good. None is a result only if the load was reached. If it was not, the run says nothing yet, and the later one with times decides.
+- **Q-BEH-3:** the count of each lane after worker kills, and beside it that no job is lost, finished twice, or wrongly marked in the outbox. One run for each database, with 100 workspaces, the whole backlog, 10 minutes and a kill every 20 seconds. A wrong lane is a miss for good. Correct lanes are a result for these runs, and the nine long ones count them again.
+- **Every time in these runs is left out,** also a good one.
+- **A fault that is not noticed** in the first run is tried up to five times, and the number is reported.
+
 ### Tests of the test
 
 Each fault is built in on purpose and must be noticed. If it is not, that part is "not tested".
