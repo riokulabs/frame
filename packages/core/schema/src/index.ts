@@ -1,4 +1,5 @@
 // Schema files, merging them, and the resulting model.
+export { type MergeOutcome, mergeSchema } from "./merge/merge.ts";
 export type {
   Collection,
   CoreCollection,
