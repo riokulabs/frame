@@ -30,9 +30,15 @@ export interface History {
 
 export type MigrationCode =
   | "migration.changed"
+  | "migration.confirm_loss"
+  | "migration.confirm_package"
   | "migration.invalid_file"
+  | "migration.invalid_fill"
+  | "migration.missing"
   | "migration.name_in_use"
   | "migration.too_large"
+  | "migration.unfinished"
+  | "migration.unknown_change"
   | "migration.unsupported_change"
   | "migration.wrong_start";
 

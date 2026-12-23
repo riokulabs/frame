@@ -2,10 +2,13 @@
 export type { Engine, Forms, KeyUse } from "./connect/connect.ts";
 export {
   type Adopted,
+  type Answers,
   type Change,
   type ChangeKind,
   type ChangeRef,
   type Cost,
+  checkHistory,
+  finishMigration,
   type History,
   type Migration,
   type MigrationCode,

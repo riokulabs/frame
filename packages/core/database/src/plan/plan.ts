@@ -5,6 +5,7 @@ import type { Change } from "./compare.ts";
 import { required } from "./cost.ts";
 import { differenceSince, nothingStored } from "./difference.ts";
 import { readHistory } from "./history.ts";
+import { type Answers, giveAnswers } from "./losses.ts";
 import type { Adopted, Migration, Outcome } from "./migration.ts";
 import { namesInUse, storedNames } from "./names.ts";
 import { tooLargeAlone, tooLargeTogether } from "./sizes.ts";
@@ -20,7 +21,9 @@ export {
   type UnsupportedChange,
 } from "./compare.ts";
 export type { Cost } from "./cost.ts";
+export { checkHistory, finishMigration } from "./finish.ts";
 export { readHistory } from "./history.ts";
+export type { Answers } from "./losses.ts";
 export type { Adopted, History, Migration, MigrationCode, MigrationProblem, Outcome } from "./migration.ts";
 export { type NameInUse, namesInUse, type Past, storedNames } from "./names.ts";
 export { type TooLarge, tooLargeTogether } from "./sizes.ts";
@@ -33,6 +36,7 @@ export async function planMigration(
   folder: string,
   model: Model,
   packages: Readonly<Record<string, string>>,
+  answers: Answers = {},
 ): Promise<Outcome<{ readonly migration?: Migration }>> {
   const read = await readHistory(folder);
   if (!read.ok) {
@@ -51,20 +55,26 @@ export async function planMigration(
   if (!difference.ok || problems.length > 0) {
     return { ok: false, problems };
   }
+  const answered = giveAnswers(
+    {
+      format: 1,
+      after: last?.hash ?? null,
+      changes: difference.changes.map((change) => withAnswers(change, next?.changes ?? [])),
+      adopted: difference.adopted.map((one) => ({ ...one, ...yesIn(next?.adopted ?? [], one) })),
+      packages: difference.packages,
+      model,
+      hidden: difference.hidden,
+    },
+    answers,
+  );
+  if (!answered.ok) {
+    return answered;
+  }
   if (difference.changes.length === 0 && difference.adopted.length === 0) {
     await removeUnfinished(folder);
     return { ok: true };
   }
-  const migration = await writeMigration(folder, unfinishedName, {
-    format: 1,
-    after: last?.hash ?? null,
-    changes: difference.changes.map((change) => withAnswers(change, next?.changes ?? [])),
-    adopted: difference.adopted.map((one) => ({ ...one, ...yesIn(next?.adopted ?? [], one) })),
-    packages: difference.packages,
-    model,
-    hidden: difference.hidden,
-  });
-  return { ok: true, migration };
+  return { ok: true, migration: await writeMigration(folder, unfinishedName, answered.migration) };
 }
 
 /** What says which change it is. With another value it is another change, and needs a new answer. */
