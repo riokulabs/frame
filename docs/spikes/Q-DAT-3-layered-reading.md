@@ -2,7 +2,7 @@
 
 Decision: DAT-22 Result: failed Date: 2026-12-23
 
-**In short:** the answers are right on both databases, with IDs as DAT-08 wants them, but the reads are too slow. On neither database does one way to write the SQL stay under the limits for all filters. The fallback in the mark was not measured.
+**In short:** the answers are right on both databases, with IDs as DAT-08 wants them, but the reads are too slow. On neither database does one way to write the SQL stay under the limits for all filters. The fallback in the mark is not measured yet; how it will be measured is fixed below.
 
 ## Question and pass mark
 
@@ -39,7 +39,7 @@ PostgreSQL 16.16 and MariaDB 11.8.10, 2,000 documents, 300 different reads for e
 
 ## Results: the times
 
-200,000 documents, which gave 217,287 shared rows and 534,742 localized rows. PostgreSQL 16 and MariaDB 11.8 in containers with 4 processors and 8 GB each, and 2 GB of memory for the database's own cache. One reader at a time, on a computer with 32 logical processors. One processor was busy with another program during the whole run, about 90% of the computer was idle.
+200,000 documents, which gave 217,287 shared rows and 534,742 localized rows. PostgreSQL 16 and MariaDB 11.8 in containers with 4 processors and 8 GB each, and 2 GB of memory for the database's own cache. One reader at a time, on a computer with 32 logical processors. During the whole run, a Node.js test that hung and had nothing to do with this one kept one processor busy. About 90% of the computer was idle.
 
 Milliseconds: the median, and in brackets the 95th percentile. The limit for the median is 50 for the first page and 100 for the count. Bold: missed.
 
@@ -100,13 +100,29 @@ A measurement stopped before 200 reads when the median was already sure to miss:
 
 ## What was not tested
 
-- The fallback of the mark: filter and sort on the row of the requested locale only.
+- The fallback of the mark: filter and sort on the row of the requested locale only. It comes next, see below.
 - Other indexes, hints to the database, or a table that holds the resolved row for each reader.
 - Several readers at once, more than one workspace, and later pages than the first.
 
 ## What this means
 
 By the mark, the design as it is does not hold, and its fallback applies: filter and sort use the row of the requested locale only, and the fallback to another locale is kept for display. That changes what a reader sees: a document without a row in the requested locale has no title to sort by, so the design must say where it stands in the list. It should be measured with the same data before anything rests on it, because the filter on the shared row and the layer rule stay, and they are part of the cost.
+
+**Another way that would keep the full function, not measured:** a table with the row that a reader ends up with. A reader's stack is the layers they see and their languages in order. For each stack in use and each document, the table has one row: the title and locale found, and the fields to filter by. An index on workspace, stack, filter field, title and document then gives the first page in order without a sort, and the record rule is checked on the way. The price is paid when writing. Each change of a document, a locale or a layer updates one row for each stack that sees it, in the same transaction. With 200,000 documents, each stack adds about 200,000 rows, and a new stack must be filled before it can be read. Each sortable field needs its own index. The capped count may stay slow, because it still reads up to 10,000 documents that pass the rule, about 33,000 index entries when the rule holds for 30%. So this suits few, fixed stacks, and not languages that each reader orders freely.
+
+## The fallback: how its mark is read, fixed before its run
+
+> If it fails, filter and sort on the requested locale's row only, and keep fallback for display.
+
+- **The same as before:** the 200,000 documents, indexes, servers and settings, the record rule, the eight cases for the page and the eight for the count, 200 reads after ten to warm up, and the limits: a median under 50 ms for the page and under 100 ms for the count. On one database, one and the same way must meet all sixteen.
+- **The requested locale** is the first of the reader's languages: German in one order, Dutch in the other. The other two are only for display.
+- **Which documents are in the list:** all that pass the filter on the shared field and the record rule, also those without a row in the requested locale. A deletion marker in the requested locale hides the document. No other locale has a say in this.
+- **The order:** first the documents with a row in the requested locale, by its title and then the ID. After them those without one, by ID.
+- **Display:** a document of the page without a row in the requested locale shows the title of the first other language that has one. A deletion marker there means that it shows no title. Finding these titles is part of the measured time.
+- **Two ways to write the SQL:** the documents joined with their requested row, and two parts, those with such a row and those without, put together.
+- **Correct first,** as before: 300 reads on 2,000 documents on each database, compared with a calculation in memory. With the layer rule left out, the comparison must fail. A wrong answer is a miss.
+- **Beside the mark, for the design only:** the same sixteen cases with a list that leaves out the documents without a row in the requested locale. This decides nothing about the result.
+- **What this reading decides for the design:** the mark does not say where documents without a requested row stand. They come last here, because leaving them out would leave nothing for the display fallback to do.
 
 ## How to repeat it
 
