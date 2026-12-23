@@ -1,7 +1,7 @@
 // Checks every hook at the start, and puts them in the order in which they run (RFC 23 rules 16 to 18 and 52).
 import { type ActionProblem, type Actions, type HookDefinition, safeText } from "@unpublished/contracts";
 import type { Model } from "@unpublished/schema";
-import { type Author, checkEffects, type Found, inside, oneOf, toProblems } from "../catalog/catalog.ts";
+import { type Author, checkAllowed, checkEffects, type Found, inside, oneOf, toProblems } from "../catalog/catalog.ts";
 import { freeze } from "../freeze.ts";
 import { type At, type Effects, type GivenHook, type HookDraft, keyOf, readHook } from "./read-hook.ts";
 
@@ -158,23 +158,16 @@ const collectionOf = (on: string, collections: readonly string[]) =>
  * what it may touch (RFC 14 rule 24), also when it belongs to others.
  */
 function checkHookEffects({ model, actions }: HookWorld, drafts: readonly HookDraft[]): void {
-  const authorOf = new Map<string, Author>(
-    // The names of all actions come from the definitions of the authors.
-    drafts.map(({ owner }) => [owner, { owner, definitions: actions.catalog }]),
-  );
   const collections = namesOf(model);
   const nothing = { summary: "", input: new Map(), output: new Map(), risk: "low" } as const;
-  checkEffects(
-    model,
-    drafts.flatMap(({ owner, report, place, on = "", effects }) => {
-      const author = authorOf.get(owner);
-      const about = collectionOf(on, collections);
-      return author === undefined
-        ? []
-        : [{ author, report, place, ...(about === undefined ? {} : { about }), ...nothing, ...effects }];
-    }),
-    { calls: actions.catalog.map(({ name }) => name) },
-  );
+  const asActions = drafts.map(({ given, report, place, on = "", effects }, index) => {
+    // The names of all actions come from the definitions of the authors. Once is enough.
+    const author: Author = { ...given, definitions: index === 0 ? actions.catalog : [] };
+    const about = collectionOf(on, collections);
+    return { author, report, place, ...(about === undefined ? {} : { about }), ...nothing, ...effects };
+  });
+  checkEffects(model, asActions, { calls: actions.catalog.map(({ name }) => name) });
+  checkAllowed(model, [], asActions, actions.catalog);
 }
 
 /** One problem for each ID that several hooks have. */

@@ -160,7 +160,7 @@ test("RFC 14 rule 18: without a collection of its own, all but the rule on globa
         { ...least, ...changes, name: "a.b" },
       ],
     },
-    { owner: "csat", definitions: [{ ...least, ...changes, name: "ticket.test" }] },
+    { owner: "csat", mayWrite: ["plan"], definitions: [{ ...least, ...changes, name: "ticket.test" }] },
   );
   assert.deepEqual(
     problems
