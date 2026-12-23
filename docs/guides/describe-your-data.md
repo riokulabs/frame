@@ -13,7 +13,8 @@ Everything on this page works today. A test follows it from top to bottom, so it
 - **An app with a mistake does not start.** `runApp` finds the same mistakes as the check on this page. `lockApp` and `startApp` do not look for them.
 - **No action can run,** neither yours nor those that the framework makes. You can define them, and check what they accept.
 - **Roles have no effect yet.** The files in the folder `access/` are read and checked, and a mistake in them stops the check on this page. But no action can run, so nobody asks the roles. [Say who may do what](./who-may-do-what.md) shows how to write them, and what they will allow.
-- **A field cannot point to several records,** and a plugin cannot add a field to a collection of yours.
+- **A field cannot point to several records.** Until it can, a book with two authors needs a third collection, `authorship`, with a relation to `book` and one to `author`: one record for each author of a book.
+- **A plugin cannot add a field** to a collection of yours.
 - **The framework cannot be installed, and has no license.** [A first app with plugins](./first-app.md) says what that means.
 
 **Where to import from:** the packages have names for the time being, such as `@unpublished/runtime`. The [RFCs](../rfcs/README.md) write `@scope/sdk` in their examples. That package does not exist yet. What it
@@ -541,11 +542,11 @@ reason: It is missing.
 reson: There is no such field.
 ```
 
-Again one answer names everything that is wrong, and it does not repeat what was sent. `checkInput` looks at the form alone. It does not know whether there is such a ticket, or who asks.
+Again one answer names everything that is wrong, and it repeats no value that was sent, only the name of a field that it does not know. `checkInput` looks at the form alone. It does not know whether there is such a ticket, or who asks.
 
 ## Give things new names
 
-You can change a `name` at any time and keep the `id`. The framework then knows that it is the same field, and its data stays. If you change the `id` too, you say that the old field is gone and a new one has come.
+You can change a `name` at any time and keep the `id`. Change it in every place that uses it too, such as `target` and `title`: the check names those that it finds. The framework then knows that it is the same field, and its data stays. If you change the `id` too, you say that the old field is gone and a new one has come.
 For the same reason, a copied field needs an ID of its own. If you forget it, the check says so.
 
 ## Where to read on
