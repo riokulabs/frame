@@ -102,6 +102,7 @@ Acceptance criteria:
 
 - At most 20 things in one action (UCS-02). More gives `input.invalid`. The limits of S-049 and S-051 hold beside it.
 - (waits) 95 of 100 requests are answered within 250 ms, with 1,000 people at once on 1,000 things.
+- Values such as a seat are compared without regard to case and accents, as in S-050, unlike a `unique` field.
 - A period includes its start and not its end, in milliseconds. One without an end takes the thing from its start on for ever.
 - Giving out a tent changes the booking and not the tent: its version stays. So nobody who edits the tent is disturbed, and nobody learns of a
   booking that way.
