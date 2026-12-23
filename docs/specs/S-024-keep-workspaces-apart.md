@@ -30,8 +30,11 @@ Acceptance criteria:
 - Given a write goes to the database without the checks of the framework, when a message of Acme points to a ticket of Birch, then
   the database itself refuses it
 - Given a list, count, search or total without a condition, when code for Acme runs it, then it covers Acme alone
-- Given code does not say for which workspace it works, when it reads or writes, then it fails with `workspace.missing`, and no
-  records are read
+- Given a request, job or event of Acme, when code runs for it, then it works for Acme, and has no way to choose another workspace.
+  Given an action of `csat` takes the ID of a workspace as input, when a member of Acme sends the ID of Birch, then the action
+  still reaches the data of Acme alone
+- Given code runs for no request, job or event, such as while the app starts, when it reads or writes records of a workspace, then
+  it fails with `workspace.missing`, and no records are read
 - Given code for Acme starts a job or causes an event, when these run, then they work for Acme, whatever ran before them in the
   same process
 - Given a unique value that Birch uses, when Acme saves the same value, then it succeeds
@@ -44,23 +47,32 @@ As an app developer, I can run one test over everything my app offers, so that I
 Acceptance criteria:
 
 - Given an app with plugins, when I run the leak test, then it tries every collection, relation and action of the model, from Acme
-  against Birch and the other way round, and reports how many it tried
+  against Birch and the other way round, and reports how many it tried. It also tries the history, the events, the files and the
+  texts of errors
 - Given I add a collection or enable a plugin, when I run it again, then the new parts are tried, without a change to the test
 - Given an action that returns the title of a ticket of Birch to Acme, when the test runs, then it fails, and names the action and
   its owner
+- Given a report of a plugin that counts the tickets of all workspaces, when the test runs, then it fails and names the report: every
+  answer for Acme must be the same, whatever Birch has stored
+- Given an action with which Acme closes a ticket of Birch, or changes a global record, and which returns nothing, when the test
+  runs, then it fails and names the action: after each try, the data of Birch and the global records must be as before
 - Given the test cannot try an action, for example for want of a valid input, when it ends, then it fails and names that action:
   nothing is left out in silence
 - Given an app without a leak, when the test runs with shared, with isolated and with mixed workspaces, then it passes each time
 
 ### S-024.3: Know which workspace a request means
 
-As an app developer, I get an error when a request names two workspaces, so that a token of one customer never works on another.
+As an app developer, I can trust that a request means one workspace, so that a token of one customer never works on another, and
+nobody learns who my customers are.
 
 Acceptance criteria:
 
-- Given a token of Acme, when it is used at the address of Birch, then it fails with `workspace.mismatch`, before any record is read
 - Given an address that belongs to no workspace, when someone opens it, then the answer equals the one for a workspace that they
   may not see
+- Given a token of Acme, when it is used at the address of Birch, then no record is read, and the answer is that same one. Only the
+  log of the app says `workspace.mismatch`
+- Given an allowed header names Birch at the address of Acme, when the request arrives, then the same happens. No way of naming a
+  workspace wins over another
 - Given a request names its workspace in a header, when the app did not allow that, then the header counts for nothing
 
 ## Limits
