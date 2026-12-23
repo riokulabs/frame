@@ -1,9 +1,10 @@
-// The settings of plugins (RFC 10): what the rest of the package may use from this folder.
+// The settings of plugins and of the framework (RFC 10 and RFC 20): what the rest of the package may use from this folder.
 import type { PluginManifest, Settings } from "@unpublished/contracts";
 import { shownPath, shownSteps } from "../shown.ts";
 import type { Chosen, KnownPlugin } from "./check-given.ts";
 import { checkPlaces, type Given } from "./check-places.ts";
 import { checkStatement } from "./check-statement.ts";
+import { type CoreRequest, coreWith, withoutCore } from "./core-settings.ts";
 import { type Environment, readEnvironment, variableOf } from "./environment.ts";
 import { type Followed, followReferences } from "./follow-reference.ts";
 import { markOf } from "./mark.ts";
@@ -15,9 +16,10 @@ export { checkStatement, type Statement } from "./check-statement.ts";
 export { noSettings } from "./plugin-settings.ts";
 export type { Environment };
 
-/** `settings` has every plugin, by the name of its package. */
+/** `settings` has every plugin, by the name of its package, and never those of the framework. */
 export type SettingsRead =
-  { ok: true; settings: ReadonlyMap<string, Settings>; mark: string } | { ok: false; problems: SettingsProblem[] };
+  | { ok: true; settings: ReadonlyMap<string, Settings>; core: Settings; mark: string }
+  | { ok: false; problems: SettingsProblem[] };
 
 const inConfig = "app.config.json: settings";
 const longestWait = 10_000;
@@ -90,17 +92,22 @@ function finish({ plugin, chosen, missing }: ReturnType<typeof choose>, followed
     }
   }
   const sorted = [...problems].sort(([a], [b]) => (a < b ? -1 : 1));
-  return { plugin, values, problems: sorted.map(([, problem]) => problem) };
+  // Without a problem, only a secret that nobody followed has no value here. It is set, and the mark says only that.
+  const counted = new Map([...chosen.keys()].map((setting) => [setting, values.get(setting) ?? { value: true }]));
+  return { plugin, values, counted, problems: sorted.map(([, problem]) => problem) };
 }
 
-/** Reads the settings of every plugin in `manifests`, whose keys are checked already. */
+/** Reads the settings of every plugin in `manifests`, whose keys are checked already, and those of the framework if they are asked for. */
 export async function readSettings(
-  { settings = {} }: { settings?: Readonly<Record<string, unknown>> },
+  { settings = {}, core }: { settings?: Readonly<Record<string, unknown>>; core?: CoreRequest },
   manifests: ReadonlyMap<string, PluginManifest>,
   environment: Environment,
   milliseconds = longestWait,
 ): Promise<SettingsRead> {
-  const { plugins, unchecked, problems } = checkManifests(manifests);
+  const { plugins: fromManifests, unchecked, problems } = checkManifests(manifests);
+  const framework = coreWith(core?.required);
+  const plugins = core === undefined ? fromManifests : [...fromManifests, framework];
+  const isFollowed = (plugin: KnownPlugin) => plugin !== framework || core?.isForCheck === false;
   const path = environment.APP_SETTINGS_FILE;
   const file = path === undefined ? undefined : await readSettingsFile(path, milliseconds);
   const isFileBroken = file !== undefined && !file.ok;
@@ -111,11 +118,11 @@ export async function readSettings(
   // What a broken file holds is not known: it might have named another reference (rule 28).
   const references = isFileBroken
     ? []
-    : chosen.flatMap((plugin) =>
-        [...plugin.chosen.values()].flatMap((given) => ("value" in given ? [] : given.reference)),
-      );
+    : chosen
+        .filter(({ plugin }) => isFollowed(plugin))
+        .flatMap((plugin) => [...plugin.chosen.values()].flatMap((given) => ("value" in given ? [] : given.reference)));
   const followed = await followReferences(references, environment, milliseconds);
-  const finished = chosen.map((plugin) => finish(plugin, followed));
+  const finished = chosen.map((one) => finish(one, isFollowed(one.plugin) ? followed : new Map()));
   const last = finished.toSorted((a, b) => (a.plugin.key < b.plugin.key ? -1 : 1)).flatMap((plugin) => plugin.problems);
   const found = [
     ...problems,
@@ -125,11 +132,17 @@ export async function readSettings(
     ...(isFileBroken ? [] : last),
   ];
   if (found.length > 0) {
-    return { ok: false, problems: found };
+    return { ok: false, problems: found.map(withoutCore) };
   }
+  const ofFramework = finished.find(({ plugin }) => plugin === framework)?.values ?? new Map();
   return {
     ok: true,
-    settings: new Map(finished.map(({ plugin, values }) => [plugin.name, createSettings(plugin, values)])),
-    mark: markOf(finished.map(({ plugin: { key }, values }) => ({ key, values }))),
+    settings: new Map(
+      finished
+        .filter(({ plugin }) => plugin !== framework)
+        .map(({ plugin, values }) => [plugin.name, createSettings(plugin, values)]),
+    ),
+    core: createSettings({ ...framework, name: framework.key }, ofFramework),
+    mark: markOf(finished.map(({ plugin: { key }, counted }) => ({ key, values: counted }))),
   };
 }

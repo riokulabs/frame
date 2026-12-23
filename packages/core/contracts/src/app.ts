@@ -3,6 +3,7 @@ import type { PluginContext } from "./capabilities.ts";
 import type { LockProblem } from "./lock.ts";
 import type { PluginCode } from "./plugin.ts";
 import type { Resolution } from "./resolution.ts";
+import type { Settings } from "./settings.ts";
 
 export interface AppPlugins {
   plugins: readonly string[];
@@ -14,7 +15,7 @@ export interface AppConfig extends AppPlugins {
   app: string;
   /** The collections of others that a plugin may write, by the name of its package. Look it up as an own entry. */
   mayWrite?: Record<string, readonly string[]>;
-  /** By the key of a plugin, as they are written there: other places can give other values. */
+  /** By the key of a plugin, or `core` for the framework, as they are written there: other places can give other values. */
   settings?: Record<string, unknown>;
 }
 
@@ -48,6 +49,8 @@ export interface LoadedApp {
   /** Those whose code is loaded, in the order in which they start. */
   plugins: { name: string; key: string; folder: string; code: PluginCode }[];
   contextOf(plugin: string): PluginContext;
+  /** The settings of the framework itself, such as the password of the database. No plugin gets them. */
+  core: Settings;
   /** The same on two servers when their settings are the same. A secret counts only as set or not set. */
   settingsMark: string;
   /** The app was loaded for a check: not as a whole, but with the code of these plugins only (RFC 12). */

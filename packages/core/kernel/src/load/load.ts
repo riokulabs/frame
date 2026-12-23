@@ -33,9 +33,10 @@ interface CheckedApp {
   plugins: { name: string; folder: string; manifest: PluginManifest & Record<string, unknown> }[];
 }
 
-/** For checks alone. Whoever starts an app to use it gives none of them. */
 export interface LoadOptions {
-  /** In place of the file. Then no lock file is read either. */
+  /** The settings of the framework that this app cannot do without, by their names under `core`. */
+  required?: readonly string[];
+  /** For checks alone, as `only` is: in place of the file. Then no lock file is read either. */
   config?: AppConfig;
   /** Runs the code of these plugins and of no other. Everything before that covers the whole app. */
   only?: readonly string[];
@@ -84,7 +85,7 @@ export async function lockApp(appFolder: string): Promise<LockOutcome> {
 export async function loadApp(
   appFolder: string,
   environment: Environment = process.env,
-  { config: given, only }: LoadOptions = {},
+  { config: given, only, required = [] }: LoadOptions = {},
 ): Promise<{ ok: true; app: LoadedApp } | Failed> {
   const checked = await checkApp(appFolder, given);
   if (!checked.ok) {
@@ -96,7 +97,7 @@ export async function loadApp(
   }
   const { config, resolution, plugins } = checked;
   const settled = await readSettings(
-    config,
+    { ...config, core: { required, isForCheck: only !== undefined } },
     new Map(plugins.map(({ name, manifest }) => [name, manifest])),
     environment,
   );
@@ -123,6 +124,7 @@ export async function loadApp(
         })
         .sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name)),
       contextOf: connect(resolution, loaded.code, settled.settings),
+      core: settled.core,
       settingsMark: settled.mark,
       ...(only === undefined ? {} : { only: [...only] }),
       ...(only === undefined || given !== undefined ? {} : { lock: lockProblem ?? "fits" }),

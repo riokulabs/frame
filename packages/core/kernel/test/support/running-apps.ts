@@ -1,6 +1,7 @@
 // Apps to start and stop in a test, and what is reported about them.
 import type { LoadedApp, PluginCode, RunProblem } from "@unpublished/contracts";
 import { connect } from "@unpublished/kernel";
+import { noSettings } from "../../src/settings/settings.ts";
 
 /** Plugins in the order of their start. `mail`, if it has services, provides what the others need. */
 export function appOf(plugins: Record<string, Partial<PluginCode>>): LoadedApp {
@@ -14,6 +15,7 @@ export function appOf(plugins: Record<string, Partial<PluginCode>>): LoadedApp {
     resolution,
     plugins: [...code].map(([name, own]) => ({ name, key: name, folder: `/app/${name}`, code: own })),
     contextOf: connect(resolution, code, new Map()),
+    core: noSettings("core"),
     settingsMark: "",
   };
 }
