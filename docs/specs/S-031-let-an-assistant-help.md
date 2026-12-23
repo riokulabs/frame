@@ -2,11 +2,13 @@
 
 Status: accepted
 
-**Two parts wait for a test.** Nobody builds them before:
+**Three parts wait.** Nobody builds them before:
 
 - Q-IDN-5 (signing in without help): the first criterion of S-031.1. If it fails, IDN-13 is decided again.
 - Q-AIN-3 (30 tasks with a few general tools): the first criterion of S-031.2, and in S-031.4 that small and risky changes have a tool
   each. If it fails, AIN-03 is decided again. What is held, and what is refused, stays the same.
+- Holding, in S-031.4, is the subject of S-036, which waits for a test of its own. Until it is built, an agent can only read: every change by
+  an agent fails with `approval.not_available`.
 
 ## Purpose
 
@@ -53,9 +55,9 @@ Acceptance criteria:
 
 - Given a ticket that I may not read, when my agent asks for it, searches or counts, then it learns nothing about it, as in S-025
 - Given I lost a right or left the workspace, when my agent sends its next request, then that right is gone for it too
-- Given a grant for reading only, when the agent changes something, then it fails with `access.denied`, although I may do it
+- Given a grant for reading only, when the agent changes something, then it fails with `auth.missing_scope`, although I may do it
 - Given a grant for Acme, when it is used in another workspace, then the answer is the one for a workspace that does not exist (S-024).
-  When it is used for another way into the app, it fails with `auth.invalid_token`
+  When it is used for another way into the app, it fails with `auth.required`
 - Given an agent asks for roles, grants, tokens, share links, secrets, plugins or its own limits, when it is sent, then it fails with
   `access.person_only`, also for an owner
 
@@ -103,16 +105,15 @@ Acceptance criteria:
 - Given an agent changed a record, when I look at its history, then I see the agent and for whom it acted. Of what it read, an
   administrator sees how many records of which kind. The words of its question they see only if they may read those records
 - Given my agents, when I look, then I see what each may do and when it last asked
-- Given my agent, when I stop it, then its next request fails with `auth.invalid_token`. It comes back only with a new yes of mine. An
+- Given my agent, when I stop it, then its next request fails with `auth.token_ended`. It comes back only with a new yes of mine. An
   administrator can stop all agents of the workspace, and refuse new ones
 - Given an agent reaches one of the limits below, when it asks again, then it fails with `limit.exceeded`, which says from when
   it can ask again
 
 ## Limits
 
-- **If several answers apply,** the first of these is given: the answer for a workspace that does not exist (S-024), also when the grant is
-  stopped or has reached a limit, an error about who asks (`auth.`), `limit.exceeded`, `access.person_only`,
-  `access.denied`, a wrong input, and only then "held". What the member may not do is never held.
+- **If several answers apply,** the order of S-051 holds, and the limits below come together with those of S-056. An action is held only if no
+  error up to `data.not_found` in that order applies. What the member may not do is never held.
 - **The same failing request:** after 5 times, the whole grant is paused until the hour ends, with `limit.exceeded` (AIN-08). The same means
   the same action with the same input. Requests with other IDs count only for the limits above. They tell nothing, because a hidden
   record looks like one that does not exist.
