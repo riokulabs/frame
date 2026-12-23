@@ -1,0 +1,31 @@
+// Errors that nobody caught: the first is reported, and the others are counted (RFC 11 rule 25).
+import type { RunProblem } from "@unpublished/contracts";
+import { showError } from "../show-error.ts";
+
+export class UncaughtErrors {
+  #first: RunProblem | undefined;
+  #more = 0;
+
+  /** Gives a problem for the first one only. */
+  add(error: unknown): RunProblem[] {
+    if (this.#first !== undefined) {
+      this.#more += 1;
+      return [];
+    }
+    const { text, places } = showError(undefined, error);
+    this.#first = {
+      code: "app.uncaught_error",
+      message: `Nobody caught an error.\n${text}`,
+      where: places,
+      fix: "handle this error where it happens.",
+    };
+    return [this.#first];
+  }
+
+  /** Writes the number of the others into the problem of the first. */
+  finish(): void {
+    if (this.#first !== undefined && this.#more > 0) {
+      this.#first.message += `\nWhile the app stopped, nobody caught ${this.#more} more.`;
+    }
+  }
+}
