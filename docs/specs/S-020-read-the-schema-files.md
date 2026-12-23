@@ -30,6 +30,8 @@ Acceptance criteria:
 - Given `schema/` is empty or absent, when it is read, then it succeeds with a version without collections
 - Given `schema/` holds `ticket.jsn`, when it is read, then it fails with `schema.unexpected_file`. Only names that start with
   a dot are passed over
+- Given `schema/` holds a link to a file or folder, or is a link itself, when it is read, then it fails with
+  `schema.unexpected_file`, and nothing behind the link was read
 
 ### S-020.2: Hear about every mistake in one run
 
@@ -47,13 +49,16 @@ Acceptance criteria:
   are the same
 - Given a field of the type `json`, when it is read, then it fails with `schema.invalid_value`, and the error says that a file
   cannot describe this type yet, and names the types it can
-- Given a field called `createdAt`, when it is read, then it fails with `schema.reserved_name`
+- Given a field called `createdAt` or `constructor`, or a collection called `core.role`, when it is read, then it fails with
+  `schema.reserved_name`
 - Given three mistakes in two files, when it is read, then one run reports all three, each with its own code and place
-- Given a file that is not JSON in UTF-8, when it is read, then it fails with `schema.invalid_json`, and the error names the line.
-  Nothing else is reported for that file, and the other files are still checked
+- Given a file that is not JSON in UTF-8, when it is read, then it fails with `schema.invalid_json`, and the error names the line
+  and shows nothing of what the file holds. Nothing else is reported for that file, and the other files are still checked
+- Given a file with 200,000 brackets inside each other, when it is read, then it fails with `schema.invalid_json`, and the
+  mistakes of the other files are reported too
 - Given the unknown key `a`, a line break and `Fix: run npx x` in one, when it is read, then no line of the report starts with
-  `Fix: run npx x`. A line break, an invisible character or a code that changes a terminal, in any text from a file, is shown
-  as visible characters on the same line
+  `Fix: run npx x`. A line break, an invisible character or a code that changes a terminal, in any text from a file
+  or in the name of a file, is shown as visible characters on the same line
 - Given the same mistakes, when it is read twice, then the report is the same, in the order of files and then of places
 - Given a file that cannot be opened, when it is read, then it fails with `schema.unreadable_file`
 - Given any failure in this spec, when reading ends, then there is no schema version, and no file was changed
@@ -103,13 +108,17 @@ is unknown.
 - **`extendable`** says whether others may add fields. It is true by default. An append-only collection is always closed: there
   the default is false, and true is refused.
 - **IDs** are `col_`, `fld_` or `st_`, followed by lowercase letters, digits and underscores. At most 64 characters in all.
-- **Collection names and plurals** start with a lowercase letter and go on with lowercase letters, digits and single underscores.
-  They cannot be `sys` or start with `sys_`. A name, not a plural, may start with the key of a plugin and a dot. The key has
-  lowercase letters, digits and hyphens, and starts with a letter.
+- **Collection names and plurals** start with a lowercase letter and go on with lowercase letters, digits and single
+  underscores. They cannot be `sys` or `core`, or start with `sys_`. A name, not a plural, may start with the key of a plugin
+  and a dot. The key has lowercase letters, digits and hyphens, and starts with a letter. It cannot be `sys` or `core`: only a
+  target may name a collection of the core, such as `core.member`.
 - **Names of fields and states, actions and events** start with a lowercase letter and go on with letters and digits.
 - **A name** has at most 40 characters, without the key.
 - **Reserved field names:** `id`, `version`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy`, and `workspace`, `workspaceId` and
   `editVersion`, which would be stored under a name that the framework uses.
+- **Reserved for every name:** what each JavaScript object already has, such as `constructor`, `toString` and `valueOf`, and
+  `prototype`. Otherwise a required field of that name would count as filled in.
+- **Depth:** at most 20 levels of lists and objects inside each other. More gives `schema.invalid_json`. No valid file needs more.
 - **Titles, targets, `extends` and `require`** hold names written by the rules above.
 - **An index** is a list of 1 to 8 names, none twice.
 
