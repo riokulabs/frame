@@ -22,10 +22,7 @@ export function checkOn({ model, actions, plugins }: World, drafts: readonly Hoo
   // Those of the framework are in no message as what could be meant.
   const [ofCore, names] = [namesWhere(true), namesWhere(false)];
   const fields = new Set(
-    model.collections.flatMap(({ owner, name, fields }) =>
-      // A field that a plugin adds to a collection of others has the key of the plugin in front.
-      fields.map((field) => [name, ...(field.owner === owner ? [] : [field.owner]), field.name].join(".")),
-    ),
+    model.collections.flatMap(({ name, fields }) => fields.map((field) => `${name}.${field.name}`)),
   );
   const collections = namesOf(model);
   return drafts.filter(({ report, place, at, on }) => {

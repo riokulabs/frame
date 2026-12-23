@@ -3,15 +3,18 @@ import type { SchemaProblem } from "../problem.ts";
 import { listOf, shownPath, shownValue } from "../shown.ts";
 import type { ReadOutcome } from "../version.ts";
 import {
+  type AdditionFile,
   type CollectionFile,
   configPath,
   filesOf,
   manifestPath,
+  type SchemaFile,
   type Source,
   type Targets,
   targetsIn,
 } from "./collection-file.ts";
 import { type At, compareTexts, type Found } from "./found.ts";
+import { extendsMismatches } from "./manifest-extends.ts";
 
 /** An enabled plugin. Its key was checked before: no two have the same, and none has that of the app or the core. */
 export interface PluginSchema {
@@ -20,6 +23,8 @@ export interface PluginSchema {
   readonly key: string;
   /** `schema` as the manifest has it. */
   readonly schema: unknown;
+  /** `extends` as the manifest has it: the fields that it adds, by the name of the collection (RFC 49 rule 6). */
+  readonly extends?: unknown;
   /** The collections of others whose records it may keep from being deleted, as the app says for its package. */
   readonly mayHold?: readonly string[];
   readonly read: ReadOutcome;
@@ -40,17 +45,29 @@ const ofPlugin = (name: string, problem: SchemaProblem): SchemaProblem => ({
   where: problem.where.map((at) => ({ plugin: shownPath(name), ...at })),
 });
 
-export const filesOfPlugins = (plugins: readonly PluginSchema[]): CollectionFile[] =>
+export const filesOfPlugins = (plugins: readonly PluginSchema[]): SchemaFile[] =>
   plugins.flatMap(({ name, key, read }) => (read.ok ? filesOf(key, read.version, name) : []));
 
-/** `files` are those of the app and of all `plugins`. */
-export function checkPlugins(files: readonly CollectionFile[], plugins: readonly PluginSchema[]): Found[] {
+/** `files` are the collections of the app and of all `plugins`. */
+export function checkPlugins(
+  files: readonly CollectionFile[],
+  additions: readonly AdditionFile[],
+  plugins: readonly PluginSchema[],
+): Found[] {
   const byOwner = Map.groupBy(files, ({ owner }) => owner);
   const targets = targetsIn(files);
   const along = waysAlong(files);
   return [
     ...files.flatMap(wrongOwner),
     ...plugins.flatMap((plugin) => mismatches(plugin, byOwner.get(plugin.key) ?? [])),
+    ...plugins.flatMap((plugin) =>
+      extendsMismatches(
+        manifestOf(plugin),
+        plugin.extends,
+        additions.filter(({ owner }) => owner === plugin.key),
+        mismatch,
+      ),
+    ),
     ...takenKeys(byOwner.get("app") ?? [], plugins),
     ...plugins.flatMap((plugin) => holding(plugin, byOwner.get(plugin.key) ?? [], targets, along)),
     ...unknownHeld(plugins, targets),
@@ -79,14 +96,23 @@ function wrongOwner(file: CollectionFile): Found[] {
   ];
 }
 
+const manifestOf = ({ name, key, schema = [], extends: added = {} }: PluginSchema): Source => ({
+  owner: key,
+  plugin: name,
+  path: manifestPath,
+  content: { schema, extends: added },
+});
+
+/** Most plugins are first written by whoever writes the app, so the fix speaks to the author as well. */
+const mismatch = (where: Found["where"], message: string, repair: string): Found => ({
+  ...{ code: "schema.manifest_mismatch", where, message },
+  fix: `if the plugin is yours, ${repair}. Otherwise tell its author.`,
+});
+
 /** Compares the list in the manifest with the files (rule 36). */
-function mismatches({ name, key, schema = [] }: PluginSchema, files: readonly CollectionFile[]): Found[] {
-  const manifest: Source = { owner: key, plugin: name, path: manifestPath, content: { schema } };
-  // Most plugins are first written by whoever writes the app, so the fix speaks to the author as well.
-  const mismatch = (where: Found["where"], message: string, repair: string): Found => ({
-    ...{ code: "schema.manifest_mismatch", where, message },
-    fix: `if the plugin is yours, ${repair}. Otherwise tell its author.`,
-  });
+function mismatches(plugin: PluginSchema, files: readonly CollectionFile[]): Found[] {
+  const { key, schema = [] } = plugin;
+  const manifest = manifestOf(plugin);
   const inManifest = `"schema" in ${manifestPath}`;
   if (!isListOfTexts(schema)) {
     const message = `"schema" has to be a list of the names of the plugin's collections. This is ${shownValue(schema)}.`;

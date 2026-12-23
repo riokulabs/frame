@@ -44,7 +44,7 @@ export const ticket: DescribedCollection = {
     priority: inRecord(field("enum", { options: ["low", "high"] })),
     fee: inRecord(field("money"), { sorts: false }),
     status: inRecord(field("state", { field: "ticket.status", states: ["open", "closed"] }, always)),
-    "csat.score": inRecord(field("integer")),
+    csat_score: inRecord(field("integer")),
   },
   relations: { customer: { collection: "customer", single: true } },
 };

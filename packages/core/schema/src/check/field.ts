@@ -14,6 +14,10 @@ export interface FieldEntry {
   readonly value: Readonly<Record<string, unknown>>;
 }
 
+/** Anything else in a list of fields is refused as a whole. */
+export const isFieldEntry = (value: unknown): value is FieldEntry["value"] =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
 const types = [...fieldTypes.keys(), "state"].filter((type) => !laterTypes.includes(type));
 
 const needed = {

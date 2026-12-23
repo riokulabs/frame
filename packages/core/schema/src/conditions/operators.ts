@@ -69,9 +69,8 @@ const systemFields: Readonly<Record<SystemField, "id" | "integer" | "datetime">>
   updatedBy: "id",
 };
 
-/** One that a plugin added has the plugin's key in front (rule 2). */
-export const nameIn = ({ owner }: AnyCollection, field: Field): string =>
-  field.owner === owner ? field.name : `${field.owner}.${field.name}`;
+/** Also of one that a plugin added: merging has put the plugin's key in front (RFC 49 rules 8 and 9). */
+export const nameIn = (_collection: AnyCollection, { name }: Field): string => name;
 
 /** Without files and relations to several records, for which there are no rules yet. */
 export function comparedIn(collection: AnyCollection): Compared[] {

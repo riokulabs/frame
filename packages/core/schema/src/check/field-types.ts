@@ -59,7 +59,7 @@ export const option: Setting = {
 };
 
 // Only its form: a target may be a collection of the core, and whether there is one is seen when the files are merged.
-const target: Setting = {
+export const target: Setting = {
   allowed: `the name of a collection: ${formOf("collection")}. The key of a plugin or "core" and a dot may stand before it`,
   isAllowed: (value) => typeof value === "string" && hasForm("collection", value.replace(/^[a-z][a-z0-9-]*\./, "")),
 };
