@@ -1,0 +1,2 @@
+// Loading an app (RFC 9): what the rest of the package may use from this folder.
+export { checkKeys, type PluginToCheck } from "./check-keys.ts";
