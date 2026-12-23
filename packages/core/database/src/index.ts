@@ -39,3 +39,4 @@ export {
 } from "./tables/tables.ts";
 export { makeTestDatabase, type TestDatabase } from "./test-database.ts";
 export { DatabaseError, type Row, type Session, type Shape, stored } from "./transaction/transaction.ts";
+export type { Directory, DirectoryRow } from "./workspaces/workspaces.ts";
