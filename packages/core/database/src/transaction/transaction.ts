@@ -1,9 +1,10 @@
 // Transactions and their statements (RFC 16): what the rest of the package may use from this folder. From connect/ it
 // takes only types, because connect/ needs this file: no circle.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { checkValue } from "@unpublished/schema";
 import type { Connection, Engine, Pool } from "../connect/connect.ts";
 import { DatabaseError } from "./errors.ts";
-import { repeat, runOnce, type Transaction } from "./repeat.ts";
+import { repeat, runOnce, type Transaction, type Work } from "./repeat.ts";
 import { makeSession, type Session } from "./session.ts";
 
 export { forbiddenPart } from "./allowed.ts";
@@ -14,52 +15,85 @@ export { checkedStatement } from "./tied.ts";
 export { maximumValues } from "./to-sql.ts";
 export { stored } from "./values.ts";
 
+export interface CallOptions {
+  /** How long each statement may take, in milliseconds. Absent: 5000. */
+  readonly statementMs?: number;
+  /** Aborted before saving began, it undoes all, and the call throws its reason. */
+  readonly signal?: AbortSignal;
+}
+
 /** The two ways to reach records. Both name one workspace (rule 9). */
 export interface Calls {
-  read<T>(workspaceId: string, run: (session: Session) => Promise<T>): Promise<T>;
-  transaction<T>(workspaceId: string, run: (session: Session) => Promise<T>): Promise<T>;
+  read<T>(workspaceId: string, run: (session: Session) => Promise<T>, options?: CallOptions): Promise<T>;
+  transaction<T>(workspaceId: string, run: (session: Session) => Promise<T>, options?: CallOptions): Promise<T>;
 }
 
 // Each time and not once for a connection, because a program between app and server may share it with others (rule 42).
 // On PostgreSQL they end with the transaction. The schema stands before the function, because the path is not ours yet.
+// The two limits of time are those of rules 27 and 28. MariaDB counts in seconds.
 const settings = {
-  postgres:
+  postgres: (statementMs: number) =>
     "SELECT pg_catalog.set_config('search_path', 'public', true), pg_catalog.set_config('TimeZone', 'UTC', true), " +
     "pg_catalog.set_config('DateStyle', 'ISO', true), pg_catalog.set_config('extra_float_digits', '1', true), " +
-    "pg_catalog.set_config('client_encoding', 'UTF8', true)",
-  mariadb:
+    "pg_catalog.set_config('client_encoding', 'UTF8', true), pg_catalog.set_config('lock_timeout', '3000', true), " +
+    `pg_catalog.set_config('statement_timeout', '${statementMs}', true)`,
+  mariadb: (statementMs: number) =>
     "SET NAMES utf8mb4, time_zone = '+00:00', foreign_key_checks = 1, sql_select_limit = 18446744073709551615, " +
-    "sql_mode = 'STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION,NO_ZERO_DATE,NO_ZERO_IN_DATE'",
+    "sql_mode = 'STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION,NO_ZERO_DATE,NO_ZERO_IN_DATE', " +
+    `innodb_lock_wait_timeout = 3, max_statement_time = ${statementMs / 1000}`,
 };
 
 // READ COMMITTED each time, because MariaDB has another level, and a server can be set to any (rules 14 and 15).
+const access = { read: "READ ONLY", transaction: "READ WRITE" };
 const beginnings = {
-  postgres: {
-    read: ["BEGIN ISOLATION LEVEL READ COMMITTED READ ONLY", settings.postgres],
-    transaction: ["BEGIN ISOLATION LEVEL READ COMMITTED READ WRITE", settings.postgres],
-  },
-  mariadb: {
-    read: [settings.mariadb, "SET TRANSACTION ISOLATION LEVEL READ COMMITTED", "START TRANSACTION READ ONLY"],
-    transaction: [settings.mariadb, "SET TRANSACTION ISOLATION LEVEL READ COMMITTED", "START TRANSACTION READ WRITE"],
-  },
+  postgres: (kind: keyof Calls, statementMs: number) => [
+    `BEGIN ISOLATION LEVEL READ COMMITTED ${access[kind]}`,
+    settings.postgres(statementMs),
+  ],
+  mariadb: (kind: keyof Calls, statementMs: number) => [
+    settings.mariadb(statementMs),
+    "SET TRANSACTION ISOLATION LEVEL READ COMMITTED",
+    `START TRANSACTION ${access[kind]}`,
+  ],
 };
 
+/** Its value goes into the text of a statement. Both servers take 0 for "no limit", and PostgreSQL has this highest one. */
+function checkedMs(statementMs: number): number {
+  if (!(Number.isInteger(statementMs) && statementMs > 0 && statementMs < 2 ** 31)) {
+    throw new TypeError("statementMs has to be a whole number of milliseconds, from 1 to 2147483647.");
+  }
+  return statementMs;
+}
+
 export function callsOf(engine: Engine, pool: Pool): Calls {
+  // What runs inside the function of a call. It outlives the call in whatever the function left behind.
+  const outer = new AsyncLocalStorage<{ holds: boolean }>();
   const call =
     (kind: keyof Calls): Calls["read"] =>
-    async (workspaceId, run) => {
+    async (workspaceId, run, { statementMs = 5000, signal } = {}) => {
       if (!checkValue({ type: "id" }, workspaceId).ok) {
         throw new DatabaseError(
           "workspace.missing",
           "No workspace was named, or not by its ID. Run this code for a request, a job or an event.",
         );
       }
-      return repeat(() =>
-        pool.use(async (connection) => {
-          const transaction = await begin(connection, beginnings[engine][kind]);
-          return runOnce(transaction, (work) => run(makeSession(engine, workspaceId, transaction.query, work)));
-        }),
-      );
+      const beginning = beginnings[engine](kind, checkedMs(statementMs));
+      if (outer.getStore()?.holds) {
+        // It would wait for a second connection while it holds the first (rule 22).
+        throw new TypeError("A call stands inside the function of another one on the same database. Use its session.");
+      }
+      return repeat(async () => {
+        const own = { holds: true };
+        try {
+          return await pool.use(async (connection) => {
+            const transaction = await begin(connection, beginning);
+            const ask = (work: Work) => run(makeSession(engine, workspaceId, transaction.query, work));
+            return runOnce(transaction, (work) => outer.run(own, ask, work), signal);
+          });
+        } finally {
+          own.holds = false;
+        }
+      }, signal);
     };
   return { read: call("read"), transaction: call("transaction") };
 }

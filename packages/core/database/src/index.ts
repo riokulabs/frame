@@ -41,6 +41,7 @@ export {
 } from "./tables/tables.ts";
 export { makeTestDatabase, type TestDatabase } from "./test-database.ts";
 export {
+  type CallOptions,
   DatabaseError,
   maximumValues,
   type Row,

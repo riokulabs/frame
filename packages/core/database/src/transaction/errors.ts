@@ -5,6 +5,7 @@ export type DatabaseErrorCode =
   | "database.conflict"
   | "database.failed"
   | "database.reference"
+  | "database.too_slow"
   | "database.unavailable"
   | "database.unique"
   | "database.unsupported_server"
@@ -52,6 +53,8 @@ export const unavailable = (cause?: ServerCause) =>
 // PostgreSQL has texts, MariaDB has numbers. 23001 is what PostgreSQL 18 says for ON DELETE RESTRICT.
 const taken: ReadonlySet<string | number> = new Set(["23505", 1062]);
 const pointing: ReadonlySet<string | number> = new Set(["23503", "23001", 1451, 1452]);
+/** It ended the statement, because its time was over (rule 27). */
+const late: ReadonlySet<string | number> = new Set(["57014", 1969]);
 /** It answers, but cannot work now (rule 49). */
 const away: ReadonlySet<string | number> = new Set([
   ...["25P03", "57P01", "57P02", "57P03", "57P05", "53100", "53300"],
@@ -71,6 +74,10 @@ export function refused(
   const cause: ServerCause = { code, ...(constraint === undefined ? {} : { constraint }), statement };
   if (away.has(code)) {
     return unavailable(cause);
+  }
+  if (late.has(code)) {
+    const message = "A statement took too long, so the database ended it. Nothing was saved. Ask for less.";
+    return new DatabaseError("database.too_slow", message, cause);
   }
   const use = constraint === undefined || table === undefined ? undefined : keyOf?.(constraint, table);
   if (taken.has(code)) {

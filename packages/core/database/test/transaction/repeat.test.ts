@@ -30,6 +30,7 @@ function serverWith(failures: Readonly<Record<string, readonly Error[]>> = {}) {
   const call = <T>(run: (query: Query) => Promise<T>) =>
     repeat(
       () => runOnce(transaction, (work) => run((text) => work(() => answer(text)))),
+      undefined,
       async (ms) => void pauses.push(ms),
     );
   return { arrived, call, pauses };

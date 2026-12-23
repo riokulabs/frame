@@ -4,27 +4,33 @@ import { type Engine, openPool, type Pool } from "../../src/connect/connect.ts";
 import type { Session } from "../../src/transaction/session.ts";
 import { callsOf, type DatabaseError } from "../../src/transaction/transaction.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
+import { hasty } from "../support/lock-limit.ts";
 
 const acme = "019b0000-0000-7000-8000-00000000000a";
 
-/** Four tickets, 1 to 4, with the count 0. `left` and `right` have one connection each, and wait for a row for 0.1 s at most. */
+/** Of these, the server ends one when they wait for each other. PostgreSQL looks for that after a second, or sooner. */
+const patient = (engine: Engine, pool: Pool): Pool => ({
+  ...pool,
+  // Within each call, because the pool cleans a connection between two of them.
+  use: (run) =>
+    pool.use(async (connection) => {
+      if (engine === "postgres") {
+        await connection.query("SET deadlock_timeout = '20ms'", []);
+      }
+      return run(connection);
+    }),
+});
+
+/** Four tickets, 1 to 4, with the count 0. `left` and `right` have one connection each. */
 async function desk(t: TestContext, engine: Engine) {
   const options = await emptyDatabase(t, engine);
   const pools: Pool[] = [];
-  const side = async (settings: Record<Engine, readonly string[]>) => {
+  const side = async (waits: (engine: Engine, pool: Pool) => Pool) => {
     const pool = await openPool({ ...options, max: 1 });
     pools.push(pool);
-    // Within each call, because the pool cleans a connection between two of them.
-    const use: Pool["use"] = (run) =>
-      pool.use(async (connection) => {
-        for (const text of settings[engine]) {
-          await connection.query(text, []);
-        }
-        return run(connection);
-      });
-    return callsOf(engine, { ...pool, use });
+    return callsOf(engine, waits(engine, pool));
   };
-  const { transaction } = await side({ postgres: [], mariadb: [] });
+  const { transaction } = await side(patient);
   await pools[0]?.use(({ query }) =>
     query("CREATE TABLE ticket (workspace_id uuid, id bigint PRIMARY KEY, count bigint)", []),
   );
@@ -34,10 +40,9 @@ async function desk(t: TestContext, engine: Engine) {
     }
   });
   return {
-    /** Of these, the server ends one when they wait for each other. */
-    patient: { postgres: ["SET deadlock_timeout = '20ms'"], mariadb: [] },
+    patient,
     /** 55P03 on PostgreSQL. 1205 on MariaDB, which then undoes only the statement. */
-    hasty: { postgres: ["SET lock_timeout = '20ms'"], mariadb: ["SET innodb_lock_wait_timeout = 0"] },
+    hasty,
     side,
     [Symbol.asyncDispose]: async () => {
       await Promise.all(pools.map((pool) => pool.close(AbortSignal.timeout(2000))));
