@@ -114,7 +114,7 @@ for (const engine of engines) {
       `INSERT INTO sys_member (workspace_id, id, version, edit_version, created_at, updated_at, kind, state)
        VALUES (${acme}, ${member}, 1, 1, ${now}, ${now}, 'person', 'active')`,
     );
-    await assert.rejects(role(birch), { name: "DatabaseError", code: "database.failed" });
+    await assert.rejects(role(birch), { name: "DatabaseError", code: "database.reference" });
     await role(acme);
     assert.deepEqual(await ask({ ...setup, name }, "SELECT role AS answer FROM sys_member_role"), ["admin"]);
   });

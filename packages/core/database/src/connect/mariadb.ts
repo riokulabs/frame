@@ -2,7 +2,7 @@
 import type { Socket } from "node:net";
 import { getCACertificates } from "node:tls";
 import { type ConnectionConfig, createConnection, type FieldInfo, SqlError, type UpsertResult } from "mariadb";
-import type { ServerCause } from "../transaction/transaction.ts";
+import type { Refusal } from "../transaction/transaction.ts";
 import type { DatabaseOptions, Line } from "./connect.ts";
 
 /** What the driver is told. A test looks at it, because no result shows whether `pipelining` is off. */
@@ -35,9 +35,24 @@ export function settingsOf(options: DatabaseOptions, socket: Socket) {
 /** The driver puts what it knows of the columns beside the rows. */
 type Rows = Record<string, unknown>[] & { readonly meta: readonly FieldInfo[] };
 
-/** As in postgres.ts. */
-export const causeInMariadb = (error: unknown): ServerCause | undefined =>
-  error instanceof SqlError ? { code: error.errno } : undefined;
+/**
+ * As in postgres.ts. The names stand only in the text of the server. A value can stand before `for key` and look like
+ * the rest, so only the end counts. That text does not name the table, so it comes from the statement (rule 46).
+ */
+export function refusalInMariadb(error: unknown, statement: string): Refusal | undefined {
+  if (!(error instanceof SqlError)) {
+    return undefined;
+  }
+  const { errno: code, sqlMessage } = error;
+  const text = sqlMessage ?? "";
+  if (code === 1062) {
+    const [, constraint] = /for key '([^']*)'$/.exec(text) ?? [];
+    const [, table] = /^(?:insert into|update|delete from) `([^`]*)`/i.exec(statement) ?? [];
+    return { code, constraint, table };
+  }
+  const [, table, constraint] = /\(`[^`]*`\.`([^`]*)`, CONSTRAINT `([^`]*)` FOREIGN KEY/.exec(text) ?? [];
+  return { code, constraint, table };
+}
 
 export async function openMariadb(options: DatabaseOptions, socket: Socket): Promise<Line> {
   const connection = await createConnection(settingsOf(options, socket));

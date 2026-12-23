@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { type Engine, openPool, type Pool } from "../../src/connect/connect.ts";
 import type { Session } from "../../src/transaction/session.ts";
-import { callsOf } from "../../src/transaction/transaction.ts";
+import { callsOf, type DatabaseError } from "../../src/transaction/transaction.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 
 const acme = "019b0000-0000-7000-8000-00000000000a";
@@ -106,7 +106,7 @@ for (const engine of engines) {
           // Caught, and repeated all the same.
           await raise(other, 1).catch(() => {});
         }),
-        { name: "DatabaseError", code: "database.conflict", cause: { code } },
+        (error: DatabaseError) => error.code === "database.conflict" && error.cause?.code === code,
       );
     });
     assert.equal(calls, 4);
@@ -152,11 +152,7 @@ for (const engine of engines) {
   test(`${engine}: RFC 16 rules 16 and 17: a statement that failed undoes all, also when it was caught`, async (t) => {
     await using db = await desk(t, engine);
     const { read, transaction } = await db.side(db.patient);
-    const failed = {
-      name: "DatabaseError",
-      code: "database.failed",
-      cause: { code: engine === "postgres" ? "23505" : 1062 },
-    };
+    const failed = { name: "DatabaseError", code: "database.unique" };
     await assert.rejects(
       transaction(acme, async (session) => {
         await add(session, 5);
