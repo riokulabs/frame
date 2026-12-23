@@ -30,7 +30,7 @@ Core code and plugins use Temporal types. The older `Date` appears only where a 
 "Today" needs a zone. The order is:
 
 1. The zone named in the rule, report or schedule.
-2. The zone of the record, if its collection declares a zone field.
+2. The zone of the record, if its collection declares a zone field. This is planned: a schema file cannot declare one yet.
 3. The workspace zone, which is required and starts as `UTC`.
 
 A person's own zone affects display and shortcuts in the admin only. If it changed the meaning of a saved filter, two people would see different records. "Now" is read once per action, so every rule in the action agrees.
