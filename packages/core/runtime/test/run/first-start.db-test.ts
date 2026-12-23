@@ -120,9 +120,12 @@ test(`${engine}: RFC 20 rule 45: the database is open until the last plugin has 
   const { seen, changes, port } = await watched(t, server);
   const { status, stdout, stderr } = await run(app, { port, name: await databaseFor(t, app) });
   assert.deepEqual([status, stdout, stderr], [0, "started\nhelpdesk is running\nstopped\n", notListening]);
-  assert.deepEqual(seen, { opened: 1, open: 0, goodbyes: 1 });
-  // It says that it uses this release, takes old rows away, and withdraws its own at the end.
-  assert.deepEqual(changes(), ["INSERT INTO sys_process", "DELETE FROM sys_process", "DELETE FROM sys_process"]);
+  assert.deepEqual(seen, { opened: 2, open: 0, goodbyes: 2 }); // One of them makes the workspace.
+  // It says that it uses this release, takes old rows away, makes the workspace, and withdraws its own row at the end.
+  assert.deepEqual(changes(), [
+    ...["INSERT INTO sys_process", "DELETE FROM sys_process", "INSERT INTO sys_directory", "INSERT INTO sys_workspace"],
+    "DELETE FROM sys_process",
+  ]);
 });
 
 test(`${engine}: RFC 20 rule 45: it is also closed after a plugin that failed, at its start or later`, async (t) => {
@@ -135,7 +138,7 @@ test(`${engine}: RFC 20 rule 45: it is also closed after a plugin that failed, a
     const { status, stderr } = await run(app, { port, name: await databaseFor(t, app) });
     assert.ok(stderr.startsWith(`${notListening}error ${code}\n`), stderr);
     assert.equal(status, 1);
-    assert.deepEqual(seen, { opened: 1, open: 0, goodbyes: 1 }, code);
+    assert.deepEqual(seen, { opened: 2, open: 0, goodbyes: 2 }, code);
   }
 });
 

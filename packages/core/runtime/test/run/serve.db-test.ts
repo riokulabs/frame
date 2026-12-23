@@ -7,17 +7,22 @@ import { request } from "node:http";
 import { type AddressInfo, connect, createServer } from "node:net";
 import { networkInterfaces } from "node:os";
 import { type TestContext, test } from "node:test";
-import { expand, makeTestDatabase, readHistory } from "@unpublished/database";
+import { expand, makeTestDatabase, openDatabase, openDirectory, readHistory } from "@unpublished/database";
 import { appWith, example, migrated, notListening, production } from "../support/example-app.ts";
 import { engine, first, server, setup, watched } from "../support/watched-server.ts";
 
-/** Its plugin says when it starts, and goes on with the first line of input. The second one stops the app. */
+/** Its plugin goes on with its start, and with its stop, when a line comes. The line between them stops the app. */
 const patient = `async start() {
-    const lines = process.stdin.setEncoding("utf8")[Symbol.asyncIterator]();
+    this.lines = process.stdin.setEncoding("utf8")[Symbol.asyncIterator]();
     console.log("starting");
-    await lines.next();
-    lines.next().then(() => process.emit("SIGTERM"));
-  }, stop() { console.log("stopped"); process.stdin.destroy(); }`;
+    await this.lines.next();
+    this.asked = this.lines.next().then(() => process.emit("SIGTERM"));
+  }, async stop() {
+    console.log("stopping");
+    await this.asked;
+    await this.lines.next();
+    process.stdin.destroy();
+  }`;
 const appOf = async (start: string, files: Readonly<Record<string, unknown>> = example) =>
   migrated(
     await appWith({
@@ -49,10 +54,17 @@ async function addressFor(t: TestContext, app: string) {
       APP__CORE__DATABASE_TLS: "false",
     },
   };
-  return { variables, seen, changes };
+  const workspaces = async () => {
+    const directory = await openDirectory({ ...setup, name });
+    return directory.list().finally(directory.close);
+  };
+  return { variables, seen, changes, workspaces, name };
 }
-/** It says that it uses this release, and takes old rows away. At the end it withdraws its own. */
-const announced = ["INSERT INTO sys_process", "DELETE FROM sys_process"];
+/** It says that it uses this release, takes old rows away, and makes its workspace. At the end it withdraws its own. */
+const announced = [
+  ...["INSERT INTO sys_process", "DELETE FROM sys_process"],
+  ...["INSERT INTO sys_directory", "INSERT INTO sys_workspace"],
+];
 const withdrawn = [...announced, "DELETE FROM sys_process"];
 
 async function freePort(): Promise<number> {
@@ -128,11 +140,13 @@ const window = (port: number) =>
 test("in development an app listens before its plugins start, is ready once they run, and lets nobody in", async (t) => {
   for (const hasDatabase of [true, false]) {
     const app = await appOf(patient, hasDatabase ? example : withoutCollections);
-    const { variables, seen, changes } = await addressFor(t, app);
+    const { variables, seen, changes, workspaces } = await addressFor(t, app);
     const port = await freePort();
     const { output, ended, said, tell } = run(t, app, port, { ...development, ...(hasDatabase ? variables : {}) });
     await said("starting");
     assert.deepEqual(changes(), hasDatabase ? announced : []); // The database fits by then.
+    const listed = (await workspaces()).map(({ name, state }) => [name, state]);
+    assert.deepEqual(listed, hasDatabase ? [["default", "active"]] : []);
     const [, link = assert.fail(output.stderr)] = window(port).exec(output.stderr) ?? [];
     const readiness = async () => Object.values(await get(port, "/.ready")).slice(0, 2);
     assert.deepEqual(await readiness(), [503, "not ready"]);
@@ -150,10 +164,12 @@ test("in development an app listens before its plugins start, is ready once they
       assert.equal(await connected(address, port), internal ? "connected" : "ECONNREFUSED", `${name} ${family}`);
     }
     tell();
+    await said("stopping");
+    assert.equal(await connected("127.0.0.1", port), "ECONNREFUSED"); // The server goes before the plugins.
+    tell();
     const { status, stdout, stderr } = await ended;
-    assert.deepEqual([status, stdout], [0, "starting\nhelpdesk is running\nstopped\n"]);
+    assert.deepEqual([status, stdout], [0, "starting\nhelpdesk is running\nstopping\n"]);
     assert.match(stderr, window(port)); // The link once, and nothing else.
-    assert.equal(await connected("127.0.0.1", port), "ECONNREFUSED");
     assert.deepEqual([changes(), seen.open], [hasDatabase ? withdrawn : [], 0]);
   }
 });
@@ -195,7 +211,31 @@ test("in production nothing listens, and the window says why and what changes th
     await said("helpdesk is running\n");
     assert.equal(await connected("127.0.0.1", port), "ECONNREFUSED");
     tell();
+    await said("stopping");
+    tell();
     assert.equal((await ended).status, 0);
     assert.equal(output.stderr, notListening);
   }
+});
+
+test("RFC 35 rule 10: an app that had many workspaces before does not start as one with a single workspace", async (t) => {
+  const app = await appOf(patient);
+  const { variables, workspaces, name } = await addressFor(t, app);
+  const database = await openDatabase({ ...setup, name });
+  const workspace = "019b0000-0000-7000-8000-00000000000a";
+  await database
+    .transaction(workspace, ({ build, run: send }) =>
+      send(build.insertInto("sys_workspace").values({ workspace_id: workspace, state: "active", epoch: 1 })),
+    )
+    .finally(() => database.close());
+  const port = await freePort();
+  assert.deepEqual(await run(t, app, port, { ...development, ...variables }).ended, {
+    ...{ status: 1, stdout: "" },
+    stderr: `error workspace.list_elsewhere
+  This database has workspaces, but no list of them: the app was switched to many workspaces before. Set \`workspaces\` back to \`many\`.
+  Where: settings["core"]
+  Fix: do that, or name the database of another app in "databaseName".
+`,
+  });
+  assert.deepEqual(await workspaces(), []);
 });
