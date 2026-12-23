@@ -8,6 +8,7 @@ import { makeSession, type Session } from "./session.ts";
 export { forbiddenPart } from "./allowed.ts";
 export { DatabaseError } from "./errors.ts";
 export type { Row, Session, Shape } from "./session.ts";
+export { checkedStatement } from "./tied.ts";
 export { stored } from "./values.ts";
 
 /** The two ways to reach records. Both name one workspace (rule 9). */

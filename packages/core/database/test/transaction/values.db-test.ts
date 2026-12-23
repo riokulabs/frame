@@ -47,6 +47,8 @@ const same: { readonly [F in Form]: readonly Forms[F][] } = {
     { b: 1, a: [null, true, "\u00e9\\\u{1f600}"] },
     ...[[], "a text", "null", false, 0, 1e300, 5e-324, 123456789012345680000],
     JSON.parse('{"__proto__":{"a":1}}'),
+    // It looks like a part of a statement.
+    { kind: "TableNode" },
   ],
 };
 /** What comes back in another way than it was given. */
@@ -60,18 +62,22 @@ const changed: readonly [Form, unknown, unknown][] = [
 async function desk(t: TestContext, engine: Engine) {
   const pool = await openPool({ ...(await emptyDatabase(t, engine)), max: 1 });
   const columns = forms.map((form) => `v_${form.toLowerCase()} ${types[form][engine]}`);
-  await pool.use((connection) => connection.query(`CREATE TABLE edge (n bigint, ${columns.join(", ")})`, []));
+  await pool.use((connection) =>
+    connection.query(`CREATE TABLE edge (workspace_id uuid, n bigint, ${columns.join(", ")})`, []),
+  );
   // Also when the test fails. Otherwise its connection would keep the process alive.
   return { pool, ...callsOf(engine, pool), [Symbol.asyncDispose]: () => pool.close(AbortSignal.timeout(2000)) };
 }
 const columnOf = (form: Form) => `v_${form.toLowerCase()}`;
 const given = (form: Form, value: unknown) => (throughStored.includes(form) ? stored(form, value as never) : value);
 const add = (session: Session, n: number, form: Form, value: unknown) =>
-  session.run(session.build.insertInto("edge").values({ n, [columnOf(form)]: given(form, value) }));
+  session.run(session.build.insertInto("edge").values({ workspace_id: acme, n, [columnOf(form)]: given(form, value) }));
+const empty = (session: Session) => session.run(session.build.deleteFrom("edge").where("workspace_id", "=", acme));
 const readAll = async (session: Session, form: Form) => {
   const query = session.build
     .selectFrom("edge")
     .select(["n", columnOf(form)])
+    .where("workspace_id", "=", acme)
     .orderBy("n");
   const all: Record<string, Form> = { ...shape, [columnOf(form)]: form };
   return (await session.rows(query, all)).map((row) => row[columnOf(form)]);
@@ -88,7 +94,7 @@ for (const engine of engines) {
         [null, null],
       ];
       const found = await transaction(acme, async (session) => {
-        await session.run(session.build.deleteFrom("edge"));
+        await empty(session);
         for (const [n, [value]] of rows.entries()) {
           await add(session, n, form, value);
         }
@@ -108,12 +114,16 @@ for (const engine of engines) {
     // Nobody looks for a whole JSON value.
     for (const form of forms.filter((one) => one !== "json")) {
       await transaction(acme, async (session) => {
-        await session.run(session.build.deleteFrom("edge"));
+        await empty(session);
         for (const [n, value] of same[form].entries()) {
           await add(session, n, form, value);
         }
         for (const [n, value] of same[form].entries()) {
-          const query = session.build.selectFrom("edge").select("n").where(columnOf(form), "=", given(form, value));
+          const query = session.build
+            .selectFrom("edge")
+            .select("n")
+            .where("workspace_id", "=", acme)
+            .where(columnOf(form), "=", given(form, value));
           assert.deepEqual(await session.rows(query, shape), [{ n }], `${form} ${JSON.stringify(value)}`);
         }
       });
@@ -131,11 +141,21 @@ for (const engine of engines) {
     ];
     for (const [form, value] of wrong) {
       await transaction(acme, async (session) => {
-        await assert.rejects(add(session, 1, form, value), TypeError);
+        // At once, and not through a promise: one that nobody waits for undoes the transaction.
+        assert.throws(() => add(session, 1, form, value), TypeError);
         // The transaction still works, so the server heard nothing.
         assert.deepEqual(await readAll(session, form), []);
       });
     }
+  });
+
+  test(`${engine}: RFC 16 rules 40 and 52: an object that looks like the workspace of the call is refused`, async (t) => {
+    await using db = await desk(t, engine);
+    // The driver for PostgreSQL would send what `toPostgres` gives.
+    const twoFaced = { value: acme, toPostgres: () => "019b0000-0000-7000-8000-00000000000b" };
+    await db.transaction(acme, async ({ build, run }) => {
+      assert.throws(() => run(build.insertInto("edge").values({ workspace_id: twoFaced, n: 1 })), TypeError);
+    });
   });
 
   test(`${engine}: RFC 16 rule 38: a value that does not fit its form is an error, and is never changed`, async (t) => {
@@ -150,7 +170,7 @@ for (const engine of engines) {
     for (const [form, text] of others) {
       await pool.use(async ({ query }) => {
         await query("DELETE FROM edge", []);
-        await query(`INSERT INTO edge (n, ${columnOf(form)}) VALUES (1, ${text})`, []);
+        await query(`INSERT INTO edge (workspace_id, n, ${columnOf(form)}) VALUES ('${acme}', 1, ${text})`, []);
       });
       await assert.rejects(
         read(acme, (session) => readAll(session, form)),
