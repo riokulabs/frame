@@ -57,8 +57,8 @@ Acceptance criteria:
 - Given Acme has a password, when `host` or `port` is changed, then the password is deleted and has to be typed in again, unless the
   same save has a new one
 - Given the operator shared `host`, `port` and `password`, when Acme sets only `port`, then none of the operator's three counts for Acme
-  any more, and `host` and `password` are not set up. A default that the plugin gives for `host` does count, so with some services a
-  workspace types in only its key
+  any more, also if one of them is not open to workspaces, and `host` and `password` are not set up. A default that the plugin gives for
+  `host` does count, so with some services a workspace types in only its key
 - Given Acme uses the operator's account, when Olga saves `host`, `port`, `password` and `sender` together, then all four are saved:
   with them, Acme has its own account, and there `sender` needs no leave of the operator. If Acme gives up that account, its values that
   the operator did not allow on the shared one are deleted
@@ -67,9 +67,10 @@ Acceptance criteria:
 - Given Ben tries out the connection, when it ends, after at most 10 seconds, then he hears that it worked, or: address not allowed, no
   connection, sign-in refused. No text of the other side is shown. After 10 tries in an hour, Acme gets `limit.exceeded` until the hour
   is over
-- Given Acme has its own account, when a mail goes out with which one can sign in, such as for a new password, then it uses the
-  operator's, whether or not that is shared: a user can belong to other workspaces too. If the operator gave none, it fails with
-  `settings.not_set_up`, and never goes through Acme's
+- Given Acme has its own account or none, when a mail goes out with which one can sign in, such as for a new password, then it uses the
+  operator's, whether or not that is shared: a user can belong to other workspaces too. It carries nothing that Acme set, also no
+  `sender` and no `signature`, whichever account Acme uses. Otherwise Acme could put its own text under a genuine mail. If the operator
+  gave none, it fails with `settings.not_set_up`, and never goes through Acme's
 
 ### S-048.3: Keep apart, and leave nothing behind
 
