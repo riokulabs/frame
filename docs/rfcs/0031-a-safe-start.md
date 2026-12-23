@@ -81,13 +81,13 @@ APP__CORE__ALLOW_INSIDE=["erp.internal:8443"]
 
 20. These are off, and each has one setting under `core`. It is a list, or `false` by default, and can only come from outside the app, as rule 3:
 
-    | Setting                | Allows                                                   | An entry                              |
-    | ---------------------- | -------------------------------------------------------- | ------------------------------------- |
-    | `allowOrigins`         | Web pages of another address may use the app             | `https://shop.example.com`, never `*` |
-    | `allowOpenCollections` | A role for everybody may read a collection               | The name of a collection              |
-    | `allowInside`          | Calls to an address inside a network                     | A host and a port                     |
-    | `allowUnencrypted`     | Calls without `https`, but never a mail with which one can sign in (S-059.5) | A host and a port |
-    | `allowOpenDescription` | The description of the app can be read without a sign-in | `true`                                |
+    | Setting                | Allows                                                                       | An entry                              |
+    | ---------------------- | ---------------------------------------------------------------------------- | ------------------------------------- |
+    | `allowOrigins`         | Web pages of another address may use the app                                 | `https://shop.example.com`, never `*` |
+    | `allowOpenCollections` | A role for everybody may read a collection                                   | The name of a collection              |
+    | `allowInside`          | Calls to an address inside a network                                         | A host and a port                     |
+    | `allowUnencrypted`     | Calls without `https`, but never a mail with which one can sign in (S-059.5) | A host and a port                     |
+    | `allowOpenDescription` | The description of the app can be read without a sign-in                     | `true`                                |
 
 21. An entry in a wrong form, an address in `allowOrigins` that does not begin with `https://` (in development, `http://` with one of the three hosts of rule 11 and a port is taken too), or a collection that is not there, gives `settings.invalid_value`.
 22. The design of each of these features asks `isAllowed(name, entry)`, and refuses when it says no. There is no second way to turn one on.
@@ -122,10 +122,7 @@ export interface SafetyProblem {
 export type Allowed =
   "allowOrigins" | "allowOpenCollections" | "allowInside" | "allowUnencrypted" | "allowOpenDescription";
 
-export function modeOf(
-  core: CoreValues,
-  from: Origins,
-): AppMode;
+export function modeOf(core: CoreValues, from: Origins): AppMode;
 export function isSafe(core: CoreValues, mode: AppMode): readonly SafetyProblem[];
 export function isAllowed(core: CoreValues, name: Allowed, entry?: string): boolean;
 ```
@@ -139,10 +136,10 @@ packages/core/http/src/try-out/    link.ts  is-stranger.ts
 
 ## Errors
 
-| Code                           | When                  | `fix`                                                                  |
-| ------------------------------ | --------------------- | ---------------------------------------------------------------------- |
-| `security.unsafe_start`        | Rules 6, 7 and 11     | How to make a key, begin with `https`, or listen only on this computer |
-| `settings.invalid_value`       | Rules 2, 3, 7, 20 and 21 | By RFC 10                                                              |
+| Code                     | When                     | `fix`                                                                  |
+| ------------------------ | ------------------------ | ---------------------------------------------------------------------- |
+| `security.unsafe_start`  | Rules 6, 7 and 11        | How to make a key, begin with `https`, or listen only on this computer |
+| `settings.invalid_value` | Rules 2, 3, 7, 20 and 21 | By RFC 10                                                              |
 
 ## Security and tenancy
 
@@ -183,7 +180,7 @@ packages/core/http/src/try-out/    link.ts  is-stranger.ts
 
 | Story   | Rules    | Test                                                                                                                                                                                                                         |
 | ------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| S-057.5 | 1 to 4   | Each word, none, an unknown one (the app does not start), in each of the four places, and with the host of the database from another place                                                                                                            |
+| S-057.5 | 1 to 4   | Each word, none, an unknown one (the app does not start), in each of the four places, and with the host of the database from another place                                                                                   |
 | S-057.5 | 5 to 10  | Both faults and a wrong setting of a plugin: three problems in one run, and a plugin that writes a file when it is loaded wrote none. A key of 31 and 32 bytes, also with characters of several bytes. No output has the key |
 | S-057.5 | 11 to 18 | A request with the cookie, without, with another `Host`, with a foreign `Origin`, with the cookie of an earlier start. Two processes at the first start have one key                                                         |
 | S-057.6 | 20 to 26 | Each setting off and on, in `app.config.json`, with `*`, with a collection that is not there. The state and the log after two starts. The three names that do not exist                                                      |
