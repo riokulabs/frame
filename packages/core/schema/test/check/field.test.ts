@@ -67,6 +67,8 @@ const settings: [key: string, types: string[], values: { right: unknown[]; wrong
       wrong: ["Customer", "a.b.c", "a.", ".a", "A.b", "a_b.c", "a\n", "", "n".repeat(41), 1, null],
     },
   ],
+  // What `true` gives is below.
+  ["many", ["relation"], { right: [false], wrong: [null, "true", 1, "x"] }],
   ["onDelete", ["relation"], { right: ["restrict", "unlink", "cascade"], wrong: ["delete", "", null, true] }],
 ];
 
@@ -132,17 +134,42 @@ test("RFC 13 rule 17: says 'not yet' only for a type that is planned", async () 
   assert.doesNotMatch(message, /not yet/);
 });
 
-test("S-020.2 says 'not yet' for a relation to many records, and for no other key or type", async () => {
-  for (const many of [true, false, "x"]) {
-    const text = fileWith({ type: "relation", target: "customer", many });
-    assert.deepEqual(await checkText(text), [[unknown, '["many"]']]);
-    assert.match(await messageOf(text), /^"many" is not yet a key that a file can describe\./);
+test("RFC 13 rules 78 and 89: a relation to many records is 'not yet' there, beside every other mistake", async () => {
+  for (const [values, ...expected] of [
+    [{}, "many"],
+    [{ required: false, unique: false, onDelete: "restrict" }, "many"],
+    [{ onDelete: "unlink" }, "many"],
+    [{ required: true, unique: true, onDelete: "cascade" }, "required", "unique", "onDelete", "many"],
+    // The relation is refused as a required one. That it could not be emptied would only follow from that.
+    [{ required: true, onDelete: "unlink" }, "required", "many"],
+    [{ required: "yes", unique: 1, onDelete: "never" }, "required", "unique", "onDelete", "many"],
+  ] as [object, ...string[]][]) {
+    const found = await check("relation", { ...values, many: true });
+    assert.deepEqual(
+      found,
+      expected.map((key) => [invalid, key]),
+      JSON.stringify(values),
+    );
   }
-  assert.doesNotMatch(
-    await messageOf(fileWith({ type: "relation", target: "customer", mani: true })),
-    /not yet|"many"/,
+  const text = fileWith({ type: "relation", target: "customer", many: true });
+  assert.match(await messageOf(text), /not yet/);
+  const inAppendOnly = fileWith(
+    { type: "relation", target: "customer", onDelete: "unlink", many: true },
+    { mode: "append-only" },
   );
-  assert.doesNotMatch(await messageOf(fileWith({ type: "string", many: true })), /not yet/);
+  const outcome = await readSchema(appWith({ "schema/a.json": inAppendOnly }));
+  assert.equal(outcome.ok ? "" : outcome.problems[0]?.fix, 'write "restrict".');
+  assert.doesNotMatch(await messageOf(text.replace('"many":true', '"many":"x"')), /not yet/);
+});
+
+test("RFC 13 rule 15: a setting that stands twice is not compared with `many`", async () => {
+  const text = fileWith({ type: "relation", target: "customer", required: true, many: true });
+  const twice = (setting: string) => checkText(text.replace(setting, `${setting},${setting}`));
+  assert.deepEqual(await twice('"many":true'), [["schema.duplicate_key", "many"]]);
+  assert.deepEqual(await twice('"required":true'), [
+    ["schema.duplicate_key", "required"],
+    [invalid, "many"],
+  ]);
 });
 
 test("RFC 13 rule 16: of a field without a known type, only id, name and type are checked", async () => {
@@ -236,6 +263,13 @@ test("RFC 13 rule 28: no relation of an append-only collection loses its target"
   for (const [values, expected] of [
     [{ onDelete: "unlink" }, [[invalid, "onDelete"]]],
     [{ onDelete: "unlink", required: true }, [[invalid, "onDelete"]]],
+    [
+      { onDelete: "unlink", many: true },
+      [
+        [invalid, "onDelete"],
+        [invalid, "many"],
+      ],
+    ],
     [{ onDelete: "restrict" }, []],
     [{ onDelete: "cascade" }, []],
     [{}, []],

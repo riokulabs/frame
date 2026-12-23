@@ -16,7 +16,7 @@ const inFile = [
 ];
 const inField = [
   ...["id", "name", "type", "required", "personal", "default", "unique", "min", "max", "precision", "scale", "options"],
-  ...["target", "onDelete", "initial", "states", "transitions"],
+  ...["target", "many", "onDelete", "initial", "states", "transitions"],
 ];
 /** The keys that the format knows, by the object that holds them. */
 const known: Record<string, readonly string[]> = {

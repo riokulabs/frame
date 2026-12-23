@@ -116,6 +116,7 @@ test("S-021.1 a default that is written out gives the same model and hash as one
     ["required", {}, { required: false }],
     ["unique", {}, { unique: false }],
     ["onDelete", { type: "relation", target: "note" }, { onDelete: "restrict" }],
+    ["many", { type: "relation", target: "note" }, { many: false }],
     ["effects", state, inState("states", { effects: [] })],
     ["require", state, inState("transitions", { require: [] })],
   ];

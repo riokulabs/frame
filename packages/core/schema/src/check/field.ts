@@ -1,8 +1,8 @@
-// Checks one field of a collection (RFC 13 rules 14 to 17, 21, 22, 24 and 28). Its default: see default.ts.
+// Checks one field of a collection (RFC 13 rules 14 to 17, 21, 22, 24, 28, 78 and 89). Its default: see default.ts.
 import type { JsonPlace } from "@unpublished/contracts";
 import { listOf, shownValue } from "../shown.ts";
 import { checkDefault } from "./default.ts";
-import { fieldTypes, laterSettings, laterTypes, option, type Setting } from "./field-types.ts";
+import { fieldTypes, laterTypes, option, type Setting } from "./field-types.ts";
 import type { FileCheck } from "./file-check.ts";
 import { checkId, checkName, formOf, idFormOf } from "./names.ts";
 
@@ -56,13 +56,6 @@ function checkSettings(file: FileCheck, { place, value }: FieldEntry, mode: Mode
   }
   const settings = { ...type.needed, ...type.optional };
   const keys = { needed: { ...needed, ...wordsOf(type.needed) }, optional: wordsOf(type.optional) };
-  for (const key of laterSettings.get(value.type) ?? []) {
-    const at = [...place, key];
-    if (Object.hasOwn(value, key) && !file.isClosed(at)) {
-      const message = `${shownValue(key)} is not yet a key that a file can describe.`;
-      file.refuse("schema.unknown_key", [at], message, "take it out.");
-    }
-  }
   const usable = new Set<string>();
   for (const key of file.keysOf(place, value, keys)) {
     const setting = settings[key];
@@ -116,10 +109,24 @@ function checkPairs(file: FileCheck, { place, value }: FieldEntry, usable: Reado
   if (usable.has("precision") && usable.has("scale") && Number(scale) > Number(precision)) {
     refuse("scale", `it is above "precision", which is ${precision}.`, 'lower "scale", or raise "precision".');
   }
+  const isToMany = usable.has("many") && value.many === true;
+  if (isToMany) {
+    for (const [key, refused] of Object.entries({ required: true, unique: true, onDelete: "cascade" })) {
+      if (usable.has(key) && value[key] === refused) {
+        const fix = key === "onDelete" ? 'write "restrict".' : "take it out, or write false.";
+        refuse(key, `a relation with "many" cannot have it.`, fix);
+      }
+    }
+    refuse("many", "a relation to many records is not yet possible.", "take it out, or write false.");
+  }
   if (usable.has("onDelete") && value.onDelete === "unlink") {
     if (mode === "append-only") {
-      refuse("onDelete", "a record of an append-only collection never changes.", 'write "restrict" or "cascade".');
-    } else if (usable.has("required") && value.required === true) {
+      refuse(
+        "onDelete",
+        "a record of an append-only collection never changes.",
+        isToMany ? 'write "restrict".' : 'write "restrict" or "cascade".',
+      );
+    } else if (!isToMany && usable.has("required") && value.required === true) {
       refuse("onDelete", "the relation is required, so it cannot be emptied.", 'write "restrict" or "cascade".');
     }
   }
