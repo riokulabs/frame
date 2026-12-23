@@ -1,0 +1,94 @@
+// Puts a prepared app and its database together, for `runApp` and for tests (RFC 33 rule 10).
+import type { Asker, Principal } from "@unpublished/access";
+import { type ActionReport, makeRunner, type Runner } from "@unpublished/actions";
+import { type At, makeRecordStore } from "@unpublished/data";
+import { type Database, type DatabaseOptions, keyOf, openDatabase, storedNames, tablesOf } from "@unpublished/database";
+import { errorShower, type ShownError } from "../observe/observe.ts";
+import type { PreparedApp } from "../prepare/prepare.ts";
+
+/** `error` has the code and the places of what was thrown, and never its text (RFC 30 rule 11). */
+export interface AppReport extends Omit<ActionReport, "error"> {
+  readonly error: ShownError;
+}
+export interface OpenOptions {
+  readonly database: Omit<DatabaseOptions, "keyOf" | "max">;
+  readonly now?: () => Date;
+  /** Called once for each request. What it gives makes every ID of this request. */
+  readonly newIds?: (workspaceId: string) => () => string;
+  /** Whoever asks, with the roles that they have now. */
+  readonly principalsOf: (at: At, asker: Asker) => Promise<readonly Principal[]>;
+  readonly report: (entry: AppReport) => void;
+}
+export interface OpenApp {
+  readonly runner: Runner;
+  /** Lets every request that runs end, and then closes the database. A later request throws at once. */
+  close(): Promise<void>;
+}
+
+/** Throws a `DatabaseError` when the database cannot be used. Then nothing stays open. */
+export async function openApp(app: PreparedApp, options: OpenOptions): Promise<OpenApp> {
+  const { engine } = options.database;
+  const outcome = tablesOf(engine, app.model, storedNames(app.history));
+  if (!outcome.ok) {
+    throw unfit(outcome.problems);
+  }
+  const { tables } = outcome;
+  const database = await openDatabase({
+    ...options.database,
+    keyOf: keyOf(tables),
+    ...(app.database?.max !== undefined && { max: app.database.max }),
+  });
+  try {
+    const { model, actions } = app;
+    const data = makeRecordStore(database, { model, tables, access: app, catalog: actions.catalog });
+    return closing(runnerOf(app, options, data), database);
+  } catch (error) {
+    await database.close();
+    throw error;
+  }
+}
+
+/** `prepareApp` finds the same, so this is for an app that it did not give, or for the other database. */
+const unfit = (problems: readonly { readonly message: string; readonly fix: string }[]) =>
+  new Error(["This app cannot open.", ...problems.map(({ message, fix }) => `${message} To fix it: ${fix}`)].join(" "));
+
+function runnerOf(app: PreparedApp, options: OpenOptions, data: ReturnType<typeof makeRecordStore>): Runner {
+  const { now, newIds, principalsOf, report } = options;
+  const show = errorShower(app.app);
+  const made = makeRunner({
+    ...{ actions: app.actions, model: app.model, run: app.run, hooks: app.hooks, access: app, data, principalsOf },
+    plugins: app.app.plugins.map(({ key }) => key),
+    contextOf: (plugin) => app.app.contextOf(plugin),
+    report: (entry) => report({ ...entry, error: show(entry.error) }),
+    ...(now && { now }),
+    ...(newIds && { newIds }),
+  });
+  if (!made.ok) {
+    throw unfit(made.problems); // Also for a hook that the framework cannot run yet: it may be there to refuse something.
+  }
+  return made.runner;
+}
+
+/** A request asks the database several times, so the database has to stay open until the request ends. */
+function closing(runner: Runner, database: Database): OpenApp {
+  const running = new Set<Promise<unknown>>();
+  let closed: Promise<void> | undefined;
+  async function run<T>(begin: () => Promise<T>): Promise<T> {
+    if (closed !== undefined) {
+      throw new Error("This app is closed, so it takes no more requests. Open it again.");
+    }
+    const request = begin();
+    running.add(request);
+    return request.finally(() => running.delete(request));
+  }
+  return Object.freeze<OpenApp>({
+    runner: Object.freeze<Runner>({
+      runAction: (request) => run(() => runner.runAction(request)),
+      dryRun: (request) => run(() => runner.dryRun(request)),
+    }),
+    close() {
+      closed ??= Promise.allSettled(running).then(() => database.close());
+      return closed;
+    },
+  });
+}

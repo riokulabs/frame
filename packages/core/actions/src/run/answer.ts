@@ -51,6 +51,7 @@ const ofDatabase = {
   "database.busy": "system.busy",
   "database.conflict": "system.busy",
   "database.outcome_unknown": "system.outcome_unknown",
+  "database.too_slow": "action.too_slow",
 } as const;
 
 /** For an error of the database itself. Undefined for any other. */

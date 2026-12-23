@@ -12,12 +12,13 @@ import type { Engine } from "../connect/connect.ts";
 import { columnsOf, memberColumns, type StoredNames } from "./columns.ts";
 import { foldTableOf } from "./folds.ts";
 import { indexCount, keysOf, memberKeys, type Table } from "./keys.ts";
-import { accessTables, accountTables, directoryTables, savingTables, workspaceTable } from "./system.ts";
+import { accessTables, accountTables, directoryTables, jobTables, savingTables, workspaceTable } from "./system.ts";
 
 export type { Column, StoredNames } from "./columns.ts";
 export { addForeignKey, columnText, createIndex, createStatements, listed, literal, quoted } from "./create.ts";
 export { type Key, keyOf, systemNames, type Table } from "./keys.ts";
 export { keyName } from "./names.ts";
+export { jobIndexes } from "./system.ts";
 
 export interface DatabaseProblem {
   readonly code: "database.unsupported_collection" | "database.too_many_indexes" | "database.row_too_large";
@@ -61,7 +62,7 @@ const systemLength = 8 * otherWeight;
 export const columnsWeight = (fields: readonly Field[]): number =>
   fields.reduce((sum, { type }) => sum + (weights[type] ?? otherWeight), 0);
 
-/** One table for each collection, behind it that of its folded forms, `sys_member`, and those that saving, access, accounts and workspaces need. `names` gives the first name of what was renamed. */
+/** One table for each collection, behind it that of its folded forms, `sys_member`, and those that saving, access, accounts, jobs and workspaces need. `names` gives the first name of what was renamed. */
 export function tablesOf(engine: Engine, model: Model, names: StoredNames = () => undefined): TablesOutcome {
   const refText = ({ owner, id }: Ref) => JSON.stringify([owner, id]);
   const tableNames = new Map(model.core.map((core): [string, string] => [refText(core), member]));
@@ -97,7 +98,7 @@ export function tablesOf(engine: Engine, model: Model, names: StoredNames = () =
         tables: [
           ...[...built.flatMap((one) => one.tables), members],
           ...[...savingTables(engine), ...accessTables(engine, member), ...accountTables(engine)],
-          ...[...directoryTables(engine, "one"), workspaceTable(engine)],
+          ...[...jobTables(engine), ...directoryTables(engine, "one"), workspaceTable(engine)],
         ],
       };
 }

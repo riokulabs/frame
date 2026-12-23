@@ -21,10 +21,11 @@ const names = [
   ...["sys_outbox", "sys_request_key", "sys_trash", "sys_trash_link"],
   ...["sys_member_role", "sys_access", "sys_token", "sys_token_secret"],
 ];
+const jobs = ["sys_job", "sys_job_name"];
 const workspaces = ["sys_directory", "sys_workspace"];
 const accounts = ["sys_user", "sys_user_password", "sys_sign_in", "sys_link"];
 
-/** As RFC 23, RFC 24, RFC 25, RFC 35, RFC 38, RFC 39 and RFC 45 print them, for PostgreSQL. The hashes are those of RFC 17 rule 19, worked out apart from this code. */
+/** As RFC 23, RFC 24, RFC 25, RFC 35, RFC 38, RFC 39, RFC 43 and RFC 45 print them, for PostgreSQL. The hashes are those of RFC 17 rule 19, worked out apart from this code. */
 const tables = `CREATE TABLE "sys_record" (
   "workspace_id" uuid NOT NULL,
   "id" uuid NOT NULL,
@@ -197,6 +198,29 @@ CREATE TABLE "sys_link" (
   CONSTRAINT "PK sys_link" PRIMARY KEY ("realm", "kind", "address"),
   CONSTRAINT "UQ sys_link" UNIQUE ("hash")
 )
+CREATE TABLE "sys_job" (
+  "workspace_id" uuid NOT NULL,
+  "id" uuid NOT NULL,
+  "name" varchar(190) COLLATE "C" NOT NULL,
+  "state" varchar(16) COLLATE "C" NOT NULL,
+  "at" timestamptz(3) NOT NULL,
+  "first_due" timestamptz(3) NOT NULL,
+  "input" jsonb NOT NULL,
+  "asker" jsonb NOT NULL,
+  "secret" uuid,
+  "request" varchar(32) COLLATE "C" NOT NULL,
+  "token" uuid,
+  "try" bigint NOT NULL,
+  "lost" bigint NOT NULL,
+  "code" varchar(190) COLLATE "C",
+  "form" bigint NOT NULL,
+  CONSTRAINT "PK sys_job" PRIMARY KEY ("workspace_id", "id")
+)
+CREATE TABLE "sys_job_name" (
+  "name" varchar(190) COLLATE "C" NOT NULL,
+  "known" timestamptz(3) NOT NULL,
+  CONSTRAINT "PK sys_job_name" PRIMARY KEY ("name")
+)
 CREATE TABLE "sys_directory" (
   "id" uuid NOT NULL,
   "name" varchar(63) COLLATE "C" NOT NULL,
@@ -227,6 +251,8 @@ CREATE INDEX "IX sys_member_role" ON "sys_member_role" ("workspace_id", "role")
 CREATE INDEX "IX sys_token" ON "sys_token" ("workspace_id", "member_id")
 CREATE INDEX "IX sys_token_secret" ON "sys_token_secret" ("workspace_id", "token_id")
 CREATE INDEX "IX sys_sign_in" ON "sys_sign_in" ("user_id")
+CREATE INDEX "IX sys_job by workspace" ON "sys_job" ("state", "workspace_id", "at", "id")
+CREATE INDEX "IX sys_job by at" ON "sys_job" ("state", "at")
 ALTER TABLE "sys_member_role" ADD CONSTRAINT "FK sys_member_role" FOREIGN KEY ("workspace_id", "member_id") REFERENCES "sys_member" ("workspace_id", "id") ON DELETE RESTRICT
 ALTER TABLE "sys_token" ADD CONSTRAINT "FK sys_token" FOREIGN KEY ("workspace_id", "member_id") REFERENCES "sys_member" ("workspace_id", "id") ON DELETE RESTRICT
 ALTER TABLE "sys_token_secret" ADD CONSTRAINT "FK sys_token_secret" FOREIGN KEY ("workspace_id", "token_id") REFERENCES "sys_token" ("workspace_id", "id") ON DELETE RESTRICT
@@ -282,6 +308,10 @@ const hashes: Record<string, string> = {
   "FK sys_sign_in": "71fa0ebe2e",
   "PK sys_link": "15132dbcd1",
   "UQ sys_link": "6b71024fde",
+  "PK sys_job": "10bc859436",
+  "IX sys_job by workspace": "a83f449941",
+  "IX sys_job by at": "10bc115a05",
+  "PK sys_job_name": "165f029751",
 };
 const named = (sql: string) =>
   sql.replace(/"([PIFU][KXQ]) (\w+)( by \w+)?"/g, (whole: string, kind: string, table: string) => {
@@ -299,11 +329,11 @@ const asInMariadb = (sql: string) =>
 /** All of an app without collections, but for `sys_member`. */
 const ofFramework = (engine: Engine) => tablesIn(engine, modelOf()).filter(({ name }) => name !== "sys_member");
 
-test("RFC 23 to 25, 35, 38, 39 and 45: the 21 tables on PostgreSQL, with the names of their keys and indexes", () => {
+test("RFC 23 to 25, 35, 38, 39, 43 and 45: the 23 tables on PostgreSQL, with the names of their keys and indexes", () => {
   assert.equal(createStatements("postgres", ofFramework("postgres")).join("\n"), expected);
 });
 
-test("RFC 23 to 25, 35, 38, 39 and 45, RFC 17 rules 6, 7 and 26: the 21 tables on MariaDB", () => {
+test("RFC 23 to 25, 35, 38, 39, 43 and 45, RFC 17 rules 6, 7 and 26: the 23 tables on MariaDB", () => {
   assert.equal(createStatements("mariadb", ofFramework("mariadb")).join("\n"), asInMariadb(expected));
 });
 
@@ -315,36 +345,38 @@ test("RFC 35 rule 36: the table with the names of both databases exists only wit
   assert.ok(!tablesIn("postgres").some(({ name }) => name === "sys_directory_home"));
 });
 
-test("RFC 24, 35, 38, 39 and 45: they stand once for all collections, those of the workspaces last", () => {
+test("RFC 24, 35, 38, 39, 43 and 45: they stand once for all collections, those of the workspaces last", () => {
   assert.deepEqual(
     tablesIn("postgres").map(({ name }) => name),
     [
       ...["csat__survey", "customer", "sys_fold1_customer_068e0e66e4", "team", "sys_fold1_team_a505259b9f"],
-      ...["ticket", "sys_fold1_ticket_9d63f9365f", "sys_member", ...names, ...accounts, ...workspaces],
+      ...["ticket", "sys_fold1_ticket_9d63f9365f", "sys_member", ...names, ...accounts, ...jobs, ...workspaces],
     ],
   );
 });
 
-test("each key and each index begins with the workspace, but in the list of workspaces and the tables of accounts", () => {
+test("each key and each index begins with the workspace, but in the list of workspaces, the tables of accounts and the indexes of jobs", () => {
   const all = tablesIn("postgres");
   const shared = all.filter(({ columns }) => !columns.some((column) => column.name === "workspace_id"));
   assert.deepEqual(
     shared.map(({ name }) => name),
-    [...accounts, "sys_directory"],
+    [...accounts, "sys_job_name", "sys_directory"],
   );
+  // RFC 43 rule 31: what is due is looked for in all workspaces.
+  const acrossAll = (name: string) => (name === "sys_job" ? ["state workspace_id at id", "state at"] : []);
   for (const { name, columns, keys } of all.filter((table) => !shared.includes(table))) {
     assert.deepEqual([columns[0]?.name, columns[0]?.required], ["workspace_id", true], name);
     assert.deepEqual(
-      keys.filter((key) => key.columns[0] !== "workspace_id").map((key) => key.name),
-      [],
+      keys.filter((key) => key.columns[0] !== "workspace_id").map((key) => key.columns.join(" ")),
+      acrossAll(name),
     );
     assert.equal(keys.filter(({ kind }) => kind === "pk").length, 1, name);
   }
 });
 
-test("(S) RFC 24 rule 42, RFC 35 rule 39 and RFC 45 rule 38: they are no collections, so no name in the model leads to one", () => {
+test("(S) RFC 24 rule 42, RFC 35 rule 39, RFC 43 and RFC 45 rule 38: they are no collections, so no name in the model leads to one", () => {
   const inModel = [...model.collections, ...model.core].map(({ owner, id }) => `${owner} ${id}`);
-  const ofCore = [...names, ...accounts, ...workspaces];
+  const ofCore = [...names, ...accounts, ...jobs, ...workspaces];
   const own = tablesIn("postgres").filter(({ name }) => ofCore.includes(name));
   assert.deepEqual(
     own.map(({ collection }) => collection),
@@ -361,8 +393,8 @@ test("(S) RFC 24 rule 42, RFC 35 rule 39 and RFC 45 rule 38: they are no collect
   });
 });
 
-test("(S) RFC 35 rule 39 and RFC 45 rule 38: no collection has the name of such a table, and no relation points to one", () => {
-  for (const name of [...workspaces, "sys_directory_home", ...accounts]) {
+test("(S) RFC 35 rule 39, RFC 43 and RFC 45 rule 38: no collection has the name of such a table, and no relation points to one", () => {
+  for (const name of [...workspaces, "sys_directory_home", ...accounts, ...jobs]) {
     const note = realCollection(app("col_note"), "note", []);
     assert.deepEqual(
       refusalsOf({ ...note, name, plural: name }),
