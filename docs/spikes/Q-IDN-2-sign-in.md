@@ -19,7 +19,7 @@ How the mark is read, fixed before the first run:
 - **Versions:** Node.js 26. Better Auth and its packages for passkeys and single sign-on in one version, the newest that is at least 7 days old on the day of the run. The earlier test had 1.7.31. The report names every exact version.
 - **Realms:** the five of the earlier test, in one process: `staff`, two workspace realms in databases of their own, and two that share one database. Each has its own secret, cookie prefix and path.
 - **On Galera** the process has a pool for each node. With one writer, every transaction that writes goes to that node and the reads of a session go to the three in turn. With three writers, each request goes to the next node. Reads of a session wait for the writes of the other nodes (`wsrep_sync_wait=1`).
-- **Isolation:** `READ COMMITTED` everywhere, as in DAT-07. The servers do not repeat anything themselves (`wsrep_retry_autocommit=0`), otherwise conflicts happen that nobody hears of.
+- **Isolation:** `READ COMMITTED` everywhere, as in DAT-19. The servers do not repeat anything themselves (`wsrep_retry_autocommit=0`), otherwise conflicts happen that nobody hears of.
 - **One host name and one passkey domain** for all five realms, which differ in path and cookie prefix only. With different ones the browser would refuse, and not our guard.
 - **The library's own limit on requests is off.** With it, 50 at a time from one address are refused, also the right ones. So this test says nothing about that limit.
 - **The earlier suite is not kept.** It is built again from its table of eight questions. All eight are asked again and must give the same answer.
