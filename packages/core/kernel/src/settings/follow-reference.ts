@@ -1,6 +1,7 @@
 // Gets a secret from the place that its reference names (RFC 10 rules 28 to 31).
 import type { Secret } from "@unpublished/contracts";
 import { shownPath } from "../shown.ts";
+import type { Fault } from "./env-file.ts";
 import type { Environment } from "./environment.ts";
 import { type LimitedRead, readLimited } from "./read-limited.ts";
 import { createSecret } from "./secret.ts";
@@ -8,9 +9,19 @@ import { createSecret } from "./secret.ts";
 /** `fix` names the reference. */
 export type Followed = { ok: true; secret: Secret } | { ok: false; reason: string; fix: string };
 
+/** Where the variables are. One that is in `faults` is not in `variables`. */
+interface Place {
+  readonly variables: Environment;
+  readonly faults?: ReadonlyMap<string, Fault>;
+}
+
 const mostBytes = 64 * 1024;
 
-function readVariable(name: string, environment: Environment): Followed {
+function readVariable(name: string, { variables: environment, faults }: Place): Followed {
+  const fault = faults?.get(name);
+  if (fault !== undefined) {
+    return { ok: false, ...fault };
+  }
   const text = Object.hasOwn(environment, name) ? environment[name] : undefined;
   if (text === undefined) {
     return { ok: false, reason: "there is no such variable", fix: `set env:${name}.` };
@@ -58,13 +69,13 @@ async function readFile(path: string, milliseconds: number): Promise<Followed> {
 /** Follows `references`, which rule 27 accepts, all at the same time. */
 export async function followReferences(
   references: Iterable<string>,
-  environment: Environment,
+  place: Place,
   milliseconds: number,
 ): Promise<ReadonlyMap<string, Followed>> {
   // Each one once: of two readers of one pipe, each would get a part of the text.
   const followed = [...new Set(references)].map(async (reference) => {
     const name = reference.slice(reference.indexOf(":") + 1);
-    const outcome = reference.startsWith("env:") ? readVariable(name, environment) : readFile(name, milliseconds);
+    const outcome = reference.startsWith("env:") ? readVariable(name, place) : readFile(name, milliseconds);
     return [reference, await outcome] as const;
   });
   return new Map(await Promise.all(followed));
