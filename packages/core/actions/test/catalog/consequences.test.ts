@@ -64,6 +64,19 @@ test("S-022.3 what a delete takes along, and what an action does that writes a w
   }
 });
 
+test("S-054.4 a delete and a restore also change the relations to several records that point there", () => {
+  const devices = { owner: "app", id: "fld_devices", name: "devices", type: "relation", many: true } as const;
+  const catalog = goodCatalog(
+    modelOf([
+      collection("device", []),
+      collection("service", [{ ...devices, target: app("col_device"), global: false, onDelete: "unlink" }]),
+    ]),
+  );
+  for (const name of ["device.delete", "device.restore"]) {
+    assert.deepEqual(catalog.find((action) => action.name === name)?.changes, ["service.devices"], name);
+  }
+});
+
 test("S-049.3 the catalog says what may come back with a record, and which links", () => {
   const purge = { ...least, name: "ticket.purge", writes: ["ticket"] };
   const catalog = goodCatalog(linked, [{ owner: "app", definitions: [purge] }]);
