@@ -42,7 +42,8 @@ async function prepare(plugins: Record<string, Plugin>, mayWrite?: Record<string
   return prepareApp(app, {});
 }
 /** A file of the app that takes a while, so that a plugin has the time to change something. */
-const pause = "await new Promise((resolve) => setTimeout(resolve, 20));";
+const pause = `await new Promise((resolve) => setTimeout(resolve, 20));
+  export default define("ticket.reply", ["ticket"]);`;
 
 type Outcome = Awaited<ReturnType<typeof prepare>>;
 

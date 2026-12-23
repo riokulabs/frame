@@ -38,9 +38,8 @@ test("RFC 20 rule 15: each export of a file, in the order of Object.keys, file b
   const app = appWith({
     "actions/b.js": "export const [z, a] = [1, 2]; export default 3;",
     "actions/a.ts": "export const only: number = 4; export type Hidden = string;",
-    "actions/none.mjs": "",
   });
-  assert.deepEqual(await loadFiles(app, ["actions/b.js", "actions/none.mjs", "actions/a.ts"]), {
+  assert.deepEqual(await loadFiles(app, ["actions/b.js", "actions/a.ts"]), {
     ok: true,
     exports: [
       { file: "actions/b.js", value: 2 },

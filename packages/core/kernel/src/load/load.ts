@@ -16,12 +16,12 @@ import { lockProblemOf, updateLock } from "../lock/lock.ts";
 import { resolve, startOrder } from "../resolve/resolve.ts";
 import { type Environment, readSettings } from "../settings/settings.ts";
 import { checkKeys } from "./check-keys.ts";
-import { secretsOf } from "./holds-secret.ts";
+import { forgetSecrets, secretsOf } from "./holds-secret.ts";
 import { loadPlugins } from "./load-plugins.ts";
 import { checkConfig, readConfig } from "./read-config.ts";
 import { readManifests } from "./read-manifests.ts";
 
-export { holdsKnownSecret } from "./holds-secret.ts";
+export { knownSecrets, secretsUnknown } from "./holds-secret.ts";
 export { isLoadingCode, loadFiles } from "./load-plugins.ts";
 
 interface Failed {
@@ -140,6 +140,7 @@ export async function loadApp(
   options: LoadOptions = {},
 ): Promise<{ ok: true; app: LoadedApp } | Failed> {
   const folder = absolutePath(appFolder); // Before the code of a plugin can change the current folder.
+  forgetSecrets(); // Those of an app that was loaded before.
   const { config: given, only, required = [] } = options;
   const outcome = await readFor(appFolder, options);
   if (!outcome.ok) {

@@ -148,6 +148,22 @@ test("RFC 11 rule 44: it holds for an error that comes when no plugin is being l
   assert.equal(uncaughtError(new Error(secret)).message, `Nobody caught an error.\n${leftOut}`);
 });
 
+test("RFC 11 rule 44: no text of an uncaught error is shown while the secrets of the app are not known", async () => {
+  await loaded('export default { key: "survey" };');
+  const wrong = await appWith('export default { key: "survey" };');
+  writeFiles(wrong, {
+    "app.config.json": JSON.stringify({ app: "helpdesk", plugins: ["mail"], settings: { mail: { host: 7 } } }),
+  });
+  assert.equal((await loadApp(wrong, environment)).ok, false);
+  assert.deepEqual(uncaughtError(new Error(secret)), {
+    code: "app.uncaught_error",
+    message:
+      "Nobody caught an error.\nThe text of the error is left out, because the secrets of the app are not known.",
+    where: [],
+    fix: "correct the settings to see it. Then: handle this error where it happens.",
+  });
+});
+
 test("RFC 11 rule 45: an app says whether a text holds a secret, and never shows one", async () => {
   const app = await loaded('export default { key: "survey" };');
   assert.deepEqual(
