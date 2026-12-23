@@ -123,25 +123,37 @@ test("many calls at once have one key, whatever was there", async (t) => {
 });
 
 test("a rival that does everything between two steps has the same key, and no step shows it to others", async (t) => {
-  const { link, rename } = files;
+  const { link, open, rename } = files;
   let steps = 0;
   let rivalAt = 0;
   let rival = async () => {};
+  const nextStep = async () => {
+    steps += 1;
+    if (steps === rivalAt) {
+      await rival();
+    }
+  };
   const withRival = (step: typeof link) => async (from: string, to: string) => {
     if (!to.endsWith(".gitignore")) {
       assert.equal(await modeOf(from), 0o600);
-      steps += 1;
-      if (steps === rivalAt) {
-        await rival();
-      }
+      await nextStep();
     }
     await step(from, to);
   };
+  t.mock.method(files, "open", async (...given: Parameters<typeof open>) => {
+    try {
+      return await open(...given);
+    } finally {
+      if (String(given[0]).endsWith("app-key")) {
+        await nextStep(); // The rival can replace what is open here.
+      }
+    }
+  });
   t.mock.method(files, "link", withRival(link as typeof link));
   t.mock.method(files, "rename", withRival(rename as typeof link));
   for (const [before, count] of [
-    [undefined, 1],
-    ["12345", 3],
+    [undefined, 3],
+    ["12345", 5],
   ] as const) {
     for (rivalAt = 1; rivalAt <= count; rivalAt += 1) {
       const { folder, path } = await appFolder(t, before);

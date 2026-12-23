@@ -1,7 +1,7 @@
 // The key that an app in development makes for itself and keeps (RFC 31 rule 12).
 import { randomBytes } from "node:crypto";
 import { constants } from "node:fs";
-import files, { chmod, lstat, mkdir, open, rm, writeFile } from "node:fs/promises";
+import files, { chmod, type FileHandle, lstat, mkdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { Secret } from "@unpublished/contracts";
 import { shownPath } from "@unpublished/kernel";
@@ -24,7 +24,7 @@ const newKey = () => randomBytes(32).toString("base64url");
 /** Longer than each text that is looked for. */
 const mostBytes = 64;
 
-/** What stands in the file, and a name for exactly this state of it. */
+/** `state` names exactly this file with this text. It stays the same when another process takes the file away. */
 interface Found {
   readonly text: string;
   readonly state: string;
@@ -34,9 +34,9 @@ const codeOf = (error: unknown): string => String((error as NodeJS.ErrnoExceptio
 
 /** Undefined if there is no such file. A link is not followed, and nothing is waited for, such as the writer of a pipe. */
 async function read(path: string): Promise<Found | undefined> {
-  let file: Awaited<ReturnType<typeof open>>;
+  let file: FileHandle;
   try {
-    file = await open(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (constants.O_NOFOLLOW ?? 0));
+    file = await files.open(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (constants.O_NOFOLLOW ?? 0));
   } catch (error) {
     if (codeOf(error) === "ENOENT") {
       return undefined;
@@ -53,7 +53,7 @@ async function read(path: string): Promise<Found | undefined> {
     if (keyForm.test(text) && (status.mode & 0o077n) !== 0n) {
       await file.chmod(0o600); // Others could read it so far.
     }
-    return { text, state: `${status.ino}-${status.ctimeNs}` };
+    return { text, state: `${status.ino}-${status.mtimeNs}` };
   } finally {
     await file.close();
   }
