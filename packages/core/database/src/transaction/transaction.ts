@@ -115,6 +115,8 @@ export async function inTransaction<T>(
   }, signal);
 }
 
+/** A standby of PostgreSQL refuses to begin with this. For every other statement it means "not supported". */
+const standby = "0A000";
 const saveMs = 5000;
 /** The longest that a timer can wait. */
 const longestMs = 2 ** 31 - 1;
@@ -157,7 +159,8 @@ async function begin(
     }
   } catch (error) {
     connection.breakOff();
-    throw error;
+    const cause = error instanceof DatabaseError ? error.cause : undefined;
+    throw kind === "transaction" && cause?.code === standby ? unavailable(cause) : error;
   }
   return {
     async query(text, values) {

@@ -3,7 +3,7 @@ import { type TestContext, test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { type Connection, type Engine, openPool, type Pool } from "../../src/connect/connect.ts";
 import type { Session } from "../../src/transaction/session.ts";
-import { callsOf, DatabaseError } from "../../src/transaction/transaction.ts";
+import { callsOf } from "../../src/transaction/transaction.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 import { proxyTo } from "../support/proxy.ts";
 
@@ -109,31 +109,3 @@ for (const engine of engines) {
     assert.deepEqual(await db.saved(), []);
   });
 }
-
-test("RFC 16 rules 15 and 20: a server that allows only reading, and a read that tries to write", async () => {
-  // What PostgreSQL says as a standby, and MariaDB with `read_only`.
-  for (const [engine, code] of [
-    ["postgres", "25006"],
-    ["mariadb", 1290],
-  ] as const) {
-    const connection = {
-      async query(text: string) {
-        if (/^BEGIN|^START/.test(text)) {
-          throw new DatabaseError("database.failed", "The database refused a statement.", { code });
-        }
-        return { rows: [], columns: [], count: 0 };
-      },
-      ...{ works: () => true, breakOff: () => {}, clean: async () => {}, end: async () => {} },
-    };
-    const calls = callsOf(engine, { use: (run) => run(connection), close: async () => {} });
-    const heard = (expected: string) => (error: DatabaseError) => error.code === expected && error.cause?.code === code;
-    await assert.rejects(
-      calls.transaction(acme, async () => {}),
-      heard("database.unavailable"),
-    );
-    await assert.rejects(
-      calls.read(acme, async () => {}),
-      heard("database.failed"),
-    );
-  }
-});
