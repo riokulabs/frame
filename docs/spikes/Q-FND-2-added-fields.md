@@ -17,24 +17,25 @@ How the mark is read, fixed before the first run:
 
 ## What was run
 
-- PostgreSQL 16.16 and MariaDB 11.8.10, each in a container. PostgreSQL has 4 GB of shared buffers, MariaDB a buffer pool of 8 GB. The client is Node.js 24.
+- PostgreSQL 16.16 and MariaDB 11.8.10, each in a container with 4 CPUs and 14 GB of memory. PostgreSQL has 4 GB of shared buffers, MariaDB a buffer pool of 8 GB. The client is Node.js 24, in a container with 2 CPUs and 4 GB.
 - 10 million tickets in 1,000 workspaces of very different size. Five plugins with 20 fields each: a number, an option, a yes/no, a time and a text of six words, four times.
 - The tables: plain; with 100 empty added columns; with the first 5, 10, 20, 50 and 100 added columns filled; and one side table per plugin, with every row filled. In PostgreSQL the plain table takes 3.1 GB, with 5 filled columns 3.8, 10: 4.6, 20: 6.2, 50: 11 and 100: 19 GB, indexes not counted. The table with 100 empty columns is the one that took the test writes, so it grew to 5.0 GB in PostgreSQL. That may be part of its result.
 - Adding: 100 columns in 20 steps of 5, by turns as five statements and as one, under 200 writes and 50 lists per second. A statement waits at most 3 seconds for its lock and then tries again.
 - Lists: 4 connections, after a warm-up with 32. The plain table is measured right before each other table, so that both meet the same load of the computer. Two rounds over all workspaces, eight over the small ones.
 - **Two runs over all workspaces.** During the first, about 20 test databases and container tests of other work, and full test runs, used the same computer. The load was between 13 and 164, on 32 threads. Its numbers for 5, 10 and 20 columns made no sense together, so the tables that decide were measured again, with the same script and mark. No other test, build or database ran then: this was checked every few seconds. The load was between 2.7 and 12.9, and one leftover process used one thread, in both runs. **The quiet run counts.** The first one stands below, too.
 - **What counts as a difference:** in the quiet run, the plain table against itself differed by +6 and -4% on PostgreSQL, and by -9 and +31% on MariaDB, where a list takes less than 1 ms. In the first run it was -28 to +56%. Smaller differences than these show nothing.
-- The small workspaces were measured once, in eight rounds at a load between 10 and 36. The plain table against itself differed by 9 and 13% there (middle of the rounds).
+- **The small workspaces show only large differences.** They were measured once, in eight rounds at a load between 10 and 36, and on both databases at the same time. The plain table against itself differed by 9 and 13% in the middle of the rounds, but single rounds of the tables with filled columns lie between -62 and +350%. So these numbers cannot decide about 10%.
+- **Earlier list runs that do not count:** before the first run, lists were measured with another script, at a load between 12 and 48. It took one table after the other, and the plain one only at the start and the end, so a changing load hit some tables and not others. In a first try the warm-up of 5 seconds was too short as well. With 100 filled columns and all workspaces, p95 was 207% slower on PostgreSQL and 133% on MariaDB there, so it points the same way.
 
 ## Results
 
-| Part of the mark                                             | PostgreSQL 16              | MariaDB 11.8                                       | Galera  |
-| ------------------------------------------------------------ | -------------------------- | -------------------------------------------------- | ------- |
-| Longest write while adding columns, less than 1 s            | 0.07 s: met                | 0.35 s: met                                        | not run |
-| List p95, 100 empty columns, all workspaces, at most +10%    | +5 and -4%: met            | +11 and 0%: one round just above, within the noise | not run |
-| List p95, 100 filled columns, all workspaces, at most +10%   | +130 and +209%: **missed** | +304 and +282%: **missed**                         | not run |
-| List p95, 100 empty columns, small workspaces, at most +10%  | -8%: met                   | -6%: met                                           | not run |
-| List p95, 100 filled columns, small workspaces, at most +10% | +3%: met                   | -4%: met                                           | not run |
+| Part of the mark                                             | PostgreSQL 16                                  | MariaDB 11.8                                       | Galera  |
+| ------------------------------------------------------------ | ---------------------------------------------- | -------------------------------------------------- | ------- |
+| Longest write while adding columns, less than 1 s            | 0.07 s: met                                    | 0.35 s: met                                        | not run |
+| List p95, 100 empty columns, all workspaces, at most +10%    | +5 and -4%: met                                | +11 and 0%: one round just above, within the noise | not run |
+| List p95, 100 filled columns, all workspaces, at most +10%   | +130 and +209%: **missed**                     | +304 and +282%: **missed**                         | not run |
+| List p95, 100 empty columns, small workspaces, at most +10%  | -8%: no clear answer                           | -6%: no clear answer                               | not run |
+| List p95, 100 filled columns, small workspaces, at most +10% | +3%, rounds from -41 to +207%: no clear answer | -4%, rounds from -62 to +51%: no clear answer      | not run |
 
 The two longest writes are the longest of the whole run. No write failed or had to be repeated.
 
@@ -56,6 +57,8 @@ List p95 against the plain table measured right before, returning only the ticke
 
 In the quiet run, a list with 100 filled columns took 4.3 and 5.4 ms at p95 on PostgreSQL and 3.4 and 3.1 ms on MariaDB, against 1.8 and 0.8 ms for the plain table.
 
+The small workspaces do not decide here: 10 columns look much worse than 5, 20, 50 and 100 there (+91 and +44%), and the rounds for 10 lie between -28 and +350% on PostgreSQL and between -36 and +174% on MariaDB.
+
 ### Added columns against side tables
 
 List p95 against the plain list. "Show" says which added fields the list returns as well. Only two of these lines were measured again in the quiet run. The others come from the first run, so only large differences mean something.
@@ -74,6 +77,7 @@ List p95 against the plain list. "Show" says which added fields the list returns
 ## What was not tested, and why
 
 - **Galera:** not run yet.
+- Small workspaces on a quiet computer. The mark for them is neither met nor missed.
 - Side tables of two and five plugins, and lists that show added columns, on a quiet computer.
 - Between 20 and 50 columns on PostgreSQL, and between 50 and 100 on MariaDB.
 - Lists that filter or sort by an added field, writes to side tables, and a database with more memory for the same data.
@@ -81,10 +85,10 @@ List p95 against the plain list. "Show" says which added fields the list returns
 ## What this means
 
 - **Adding columns is safe** on both databases, if no transaction stays open for long. The lock limit decides how long writes can stand still: with 3 s it is above the mark, so it would have to be below 1 s.
-- **100 filled columns miss the mark on both databases** when the data does not fit in memory. When it does, they cost nothing that this test can see. Empty columns cost nothing in either case. That fits a cost that comes from larger rows, so fewer of them stay in memory, and not from the number of columns. The test does not separate the two.
-- **How many filled columns are fine:** up to 20 on both databases, with no loss beyond the noise. With 50, PostgreSQL misses the mark (+29 and +111%), and MariaDB shows no loss. With 100 both miss it. So the limit lies between 20 and 50 on PostgreSQL and between 50 and 100 on MariaDB. This holds for these fields and this memory: at 20 columns the PostgreSQL table is twice as large as the plain one, at 50 more than three times.
-- **Showing many fields costs more than having them.** In small workspaces, 100 filled columns cost nothing until the list returns them all: then +625 and +470%.
-- **The fallback, one side table per plugin,** stays near the mark with one plugin in the list over all workspaces, and misses it with three, on both databases. In small workspaces it misses with one already (+68 and +51%). A list that shows no added field reads the plain table and loses nothing.
+- **100 filled columns miss the mark on both databases** when the data does not fit in memory. When it does, no large loss shows, but the test is too coarse there to say that it stays within 10%. Empty columns cost nothing visible. That fits a cost that comes from larger rows, so fewer of them stay in memory, and not from the number of columns. The test does not separate the two.
+- **How many filled columns are fine,** with data larger than the memory: up to 20 on both databases, with no loss beyond the noise of the quiet run. With 50, PostgreSQL misses the mark (+29 and +111%), and MariaDB shows no loss. With 100 both miss it. So the limit lies between 20 and 50 on PostgreSQL and between 50 and 100 on MariaDB. For small workspaces in memory this is not shown: 10 columns were +91 and +44% there, with rounds that scatter too much to trust. All this holds for these fields and this memory: at 20 columns the PostgreSQL table is twice as large as the plain one, at 50 more than three times.
+- **Showing many fields costs more than having them.** In small workspaces, a list that returns all 100 fields was +625 and +470% slower, and in every single round at least 170%. Without returning them, no such loss shows.
+- **The fallback, one side table per plugin,** stays near the mark with one plugin in the list over all workspaces, and misses it with three, on both databases. In small workspaces the test cannot decide about one plugin (+68 and +51%, rounds from -20 to +323%). With five the loss is large there too. A list that shows no added field reads the plain table and loses nothing.
 - **Where side tables lose against 100 filled columns:** by the quiet run, not yet with three plugins: +92 and +55% against +130 and +209% on PostgreSQL, +130 and +111% against +304 and +282% on MariaDB. With five plugins they are far slower, but that is known only from the first run. Against up to 20 filled columns, side tables of three plugins lose on both.
 - Options, without a decision: columns with a limit on how many are filled or how large they are; columns up to that limit and a side table for the rest; or another mark, for example a limit in milliseconds.
 
