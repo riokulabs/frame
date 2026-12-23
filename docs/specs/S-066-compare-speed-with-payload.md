@@ -13,7 +13,12 @@ Decisions used: AUT-02 (Agreed); SHR-07 (Needs a test)
 An app developer builds with Payload today, and wants to know whether our framework is slower. They run one command and see the same small app on both, what each
 side did, and how long it took.
 
-The app, its data, the five operations and the ratio are those of S-047. Here it exists three times:
+The app, its data and the ratio are those of S-047, and so are its five operations. Three more are measured here, because frameworks differ there: the list of open tickets with its exact total, the newest 20
+messages of one ticket, and a change of a ticket that the person may not see, which is refused. In all eight, a person asks who sees only the tickets of their own teams, and the messages of those tickets.
+
+**The aim:** beside Payload with the same duties, no operation is slower. Beside Payload as it comes, none takes more than 1.5 times as long.
+
+The app exists three times:
 
 - **The framework:** with nothing chosen.
 - **Payload, as it comes:** the same collections, workspaces and access rules, and whatever else it does by itself.
@@ -48,8 +53,9 @@ Acceptance criteria:
   rights stop it with `compare.not_equal`
 - Given it ran, when I read the result, then each operation has the median, the 95th percentile, the number of queries, and the ratio of the framework to each Payload app
   with its interval
-- Given the whole interval is above 1, when the result is shown, then the operation is "slower"; below 1 it is "faster", and otherwise "no difference seen". The
-  slower ones stand first
+- Given the whole interval is above 1, when the result is shown, then the operation is "slower"; below 1 it is "faster", and otherwise "no difference seen". The slower ones stand first
+- Given the ratio to the app with the same duties, when the operation is not "slower", then the aim is "met", and otherwise "missed". Given the ratio to Payload as it comes, when its whole interval is at most 1.5, then the aim is "met". If the whole interval is above, it is "missed", and otherwise "unclear"
+- Given any aim is missed or unclear, when the result is shown, then its first lines name each such operation
 - Given I choose MariaDB, when I start it, then it fails with `compare.database_not_supported`, and says that Payload does not list it
 
 ### S-066.3: Measure over HTTP (APIs and sign-in)
@@ -61,7 +67,7 @@ Acceptance criteria:
 - Given both apps run as their own docs say for production, when I start the comparison, then each operation is one request, with a token, and the answer holds
   the same fields on both sides
 - Given 1, 10 and 50 requests at once, when it ran, then each step has the median, the 95th percentile, the requests in a second and the share of errors, for each app
-- Given one side answered more than 1 in 1,000 requests of a step with an error, when the result is shown, then this step has no ratio, and says why: an error is quick
+- Given one side answered more than 1 in 1,000 requests of a step with an error, when the result is shown, then this step has no ratio, and says why: an error is quick. For the refused change, the refusal is the right answer, and everything else counts as an error
 - Given a side refuses requests because of a limit on calls, when that happens, then the run stops with `compare.wrong_settings`. Such limits are set so high on both that they
   never count, and the result says so
 - Given it ran, when I read the result, then it also has the highest memory of each app, and how long each took from its start to its first answer
@@ -88,6 +94,7 @@ Acceptance criteria:
 - **The version of Payload** is the newest stable one, and stands fixed in the comparison. It is raised before each release that shows a result, never to a beta.
 - **Before a result is shown to anybody outside,** somebody who works with Payload and did not write the comparison looks for a faster way.
 - **Tokens** are made for the run and end with it.
+- **1.5** is the number of S-047.2, taken as the price of history and safety. Nobody has measured it. The aim is not changed because a result misses it.
 - **What the result does not say:** which one is better, how fast other apps are, or what screens cost.
 
 ## Both databases
