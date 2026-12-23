@@ -24,7 +24,7 @@ const tables = `CREATE TABLE "sys_record" (
 )
 CREATE TABLE "sys_counter" (
   "workspace_id" uuid NOT NULL,
-  "field" varchar(190) COLLATE "C" NOT NULL,
+  "field" varchar(300) COLLATE "C" NOT NULL,
   "last" bigint NOT NULL,
   CONSTRAINT "PK sys_counter" PRIMARY KEY ("workspace_id", "field")
 )

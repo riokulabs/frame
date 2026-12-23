@@ -17,7 +17,8 @@ export function savingTables(engine: Engine): Table[] {
       ...{ id, collection: name, state: short },
       leads_to: optional(id),
     }),
-    table("sys_counter", ["field"], undefined, { field: name, last: whole }),
+    // It names a collection and a field, each by owner and ID, which takes more than 190 characters.
+    table("sys_counter", ["field"], undefined, { field: text(engine, "varchar(300)"), last: whole }),
     table("sys_commit", ["id"], undefined, {
       ...{ id, at, action: name, cause: short },
       member: optional(id),
