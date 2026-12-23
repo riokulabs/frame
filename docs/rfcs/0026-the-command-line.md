@@ -274,8 +274,5 @@ All problems of the RFCs that a command rests on: 1, except rule 8.
 - 2026-12-23, rule 20: `migrations` can be among what was not checked (RFC 20 rule 30).
 - 2026-12-23, rule 1: the commands for members and tokens (RFC 38 and 39).
 - 2026-12-23, rule 27: from where `databaseTls: false` counts. Rule 47: who reads `.env`, now that `start` comes before the other commands.
-  <<<<<<< HEAD
-- 2026-12-23, by RFC 50, rule 1: `--name` for a new member.
-  \=======
 - 2026-12-23, rule 27: a `databaseTls: false` that does not count means `true`.
-> > > > > > > origin/main
+- 2026-12-23, by RFC 50, rule 1: `--name` for a new member.
