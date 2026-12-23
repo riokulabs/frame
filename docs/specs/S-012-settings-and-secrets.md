@@ -63,6 +63,8 @@ Acceptance criteria:
   that stands there. One line break at the end of a file does not belong to it
 - Given `password` is set to a text that is no reference, when the app is loaded, then it fails with `settings.invalid_value`, and the error
   does not show the text
+- Given a secret stands in a file that cannot be read within 10 seconds, when the app is loaded, then it fails with
+  `settings.secret_missing`, and the reason is "not read in time"
 - Given what the reference names is missing or empty, when the app is loaded, then it fails with `settings.secret_missing`, and the error
   names the reference
 - Given `host`, which is not secret, is set to a reference, when the app is loaded, then it fails with `settings.invalid_value`: its value
@@ -101,6 +103,8 @@ Acceptance criteria:
   largest value or length.
 - Settings are checked after the app is resolved and compared with its lock file, and before any code of a plugin runs. A new value needs a new start.
 - A reference to a file names its full path. Nothing else than the environment and files is offered yet.
+- Any text from outside the framework, such as a setting's name or a reference, is shown in a report as S-011 says. A value that is
+  refused is never shown, wherever it came from.
 - Nobody signs in. Whoever can change the app, its files or its environment decides the values.
 - This keeps honest mistakes from spreading a secret. Code of a plugin runs in the same process and can read the whole
   environment, whatever it states (FND-05). A plugin can also put a secret that it uses into its own error.
