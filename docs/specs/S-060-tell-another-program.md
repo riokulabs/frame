@@ -34,8 +34,8 @@ Acceptance criteria:
 - Given a mark is older than what is kept, when it is sent, then it fails with `feed.expired`. After a workspace was brought back from a backup,
   every mark from before fails with `feed.restarted`. Both say that Sync has to load its records again
 - Given a mark that was changed, or that belongs to another workspace, when it is sent, then it fails with `feed.mark_invalid`
-- Given Sync asks only for `ticket.closed`, when it gets the list, then it holds only these, and the tickets that are gone for it (S-060.2). A name that
-  does not exist fails with `input.invalid`
+- Given Sync asks only for `ticket.closed`, by the name that goes out, when it gets the list, then it holds only these, and the tickets that are gone for it
+  (S-060.2). A name that does not exist fails with `input.invalid`
 
 ### S-060.2: Get only what one may know
 
@@ -46,7 +46,10 @@ Acceptance criteria:
 - Given any event, when Sync gets it, then it holds its ID, name, time, record, version and the names of the changed fields that Sync may read. It never holds a
   value, a title or who did it
 - Given a Blue ticket is closed, when Sync asks, then the event is not there, and neither the mark nor the list tells that one is missing
-- Given only fields changed that Sync may not read, when it asks, then there is no event for it
+- Given only fields changed that Sync may not read, when it asks, then there is no `ticket.updated` for it
+- Given an event with a name of its own, such as `ticket.closed`, when Sync may not read everything that its action may change (S-022), also through actions
+  that it calls, then Sync does not get it, whatever changed this time: the name could tell what a hidden field holds. If it may read one of the
+  fields that did change, it gets `ticket.updated` with that one
 - Given a Red ticket becomes Blue, or is deleted, when Sync asks, then it gets one entry that this ID is gone, and nothing else, also no earlier event of it.
   If it could not have read the ticket as it was before, there is no entry
 - Given a Blue ticket becomes Red, when Sync asks, then it gets `ticket.updated` like any other change
@@ -64,6 +67,10 @@ Acceptance criteria:
   event from now on that this account may see. Without the right, it fails with `access.denied`
 - Given the account may do more than Ben, when he sets up or changes a receiver with it, then it fails with `access.not_held`. An agent or a token
   that tries gets `access.person_only`
+- Given Ben last proved who he is more than 10 minutes ago, when he sets up a receiver, or changes its address or secret, then it fails with
+  `auth.step_up_required`
+- Given he takes an event that the account can never get, because it may not read all that the action may change, when he saves, then he hears which one
+- Given Ben is suspended or leaves, when that happens, then his receivers go on, and are marked "secret known to somebody who left" until the secret is replaced
 - Given an address inside a network, or one that leads there later, when it is saved or called, then it fails with `event.address_not_allowed`, and nothing is
   sent. The rules are those of S-048.2. Only encrypted addresses are allowed, unless the operator allows another by name
 - Given a receiver was set up, when its secret is shown, then that happens once. Each call is signed with it, together with its time and ID, so that Sync can
@@ -72,7 +79,7 @@ Acceptance criteria:
   old one ends at once
 - Given an action fails, or was only a dry run, when it ends, then nobody is called
 - Given Ben tries out a receiver, when at most 15 seconds have passed, then he hears that it worked, or: address not allowed, no connection,
-  or the number of the answer. No text of the other side is shown
+  or the number of the answer. No text of the other side is shown. After 10 tries in an hour, Acme gets `limit.exceeded` until the hour is over
 
 ### S-060.4: Lose nothing when the other side fails
 
@@ -87,25 +94,31 @@ Acceptance criteria:
 - Given one receiver is slow or gone, when others are called, then they are not later because of it. Nobody who saves a ticket notices
 - Given nothing worked for 5 days, or the other side answers that it is gone for good, when that happens, then the receiver is turned off, and
   Ben sees when and why. Nothing is sent afterwards by itself: Sync reads the feed for what it missed
-- Given failed calls of the last 30 days, when Ben looks, then he sees for each the event's name, time, tries and number of the answer, and the record
-  only if he may read it. He can send one again, with the same ID, and the rights of the account count anew
-- Given the account is suspended, when an event comes, then nobody is called, and the receiver shows `auth.principal_inactive`
+- Given failed calls of the last 30 days, when Ben looks, then he sees for each its time, tries and number of the answer, and the event's name and the
+  record only if he could get that event himself (S-060.2). He can send one again, with the same ID, and the rights of the account count anew
+- Given the account is suspended, when an event comes, then nobody is called, and the receiver shows `auth.principal_inactive`. When the account is back, nothing
+  is sent afterwards: Sync reads the feed
 
 ## Limits
 
 - **Which events come:** each change of a record gives exactly one of `created`, `updated`, `deleted` and `restored`. An event with a name of its own, such as
   `ticket.closed`, comes beside it, from the same action. Whoever takes both hears twice, with two IDs.
 - **That an ID is gone** is no event and has no name of one, so no action can cause it. A receiver is called with it too, if it takes any event of that
-  collection.
+  collection. For a ticket that stays deleted, it comes in place of `ticket.deleted`, so that nobody can tell deleted from hidden. Whoever waits
+  for deletions has to listen for this.
 - **Kept:** the feed for 30 days. An app can change that, up to the time for which entries of the history are kept.
 - **A call may arrive twice, and calls come in no fixed order.** The version tells which one is newer. Whoever needs an order reads the feed.
-- **A change of rights is no event.** Whoever gets or loses a role hears of the tickets concerned only when they change, or loads them again.
+- **A change of rights is no event.** Whoever gets or loses a role, or a ticket because another record changed, such as the team of its customer, hears of it
+  only when the ticket itself changes. Until then a program keeps what it had, and should load its records again from time to time.
+- **What the name of an event tells** about a field that its action reads and does not change is up to the app developer who chose it.
 - **At most** 200 events in one answer, and 20 receivers for a workspace. Both are proposals. Asking counts like any request (S-056).
 - **A migration** stands in the feed and causes no call (S-027).
-- **A paused workspace** calls nobody. What waits goes out when it is back. In a copy of a workspace, all receivers are turned off.
+- **A paused workspace** calls nobody. What waits goes out when it is back, and the pause does not count towards the 24 hours of
+  tries or the 5 days. In a copy of a workspace, all receivers are turned off.
 - **What the times tell:** whoever sees that an ID of an event is missing at a receiver cannot conclude anything: rights, tries and turning off look the same there.
-- **If several errors apply,** the order is `access.person_only`, `access.denied`, `input.invalid`, `access.not_held`, `event.address_not_allowed`.
-- **Every name of an event** that goes out starts with the prefix of the app, such as `com.example.`. An app without one does not start.
+- **If several errors apply,** the order is `access.person_only`, `access.denied`, `auth.step_up_required`, `input.invalid`, `access.not_held`, `event.address_not_allowed`.
+- **Every name of an event** that goes out starts with the prefix of the app, such as `com.example.`. An app without one does not start, and the error says
+  which setting is missing, with an example.
 - **An address** can hold a secret in its path. So logs and errors show only its host, and only who may change receivers sees all of it.
 
 ## Both databases

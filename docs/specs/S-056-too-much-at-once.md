@@ -28,16 +28,19 @@ Acceptance criteria:
 - Given Acme sends ten times what the app can do, when Tom sends 10 requests per second, then none of his is refused, and 95 of 100 take at
   most twice as long as without Acme
 - Given only Acme sends requests, when it needs all places of a server, then it gets them
-- Given Acme has all places and Tom comes, when the next place is free, then Tom gets it. While anybody of another workspace waits, no
-  more than half of the places go to Acme. What runs already is not broken off
-- Given Acme may get no place now, when its request has waited for 2 seconds, then it fails with `limit.exceeded`
+- Given several workspaces wait, when a place is free, then it goes to the one that has the fewest places, whoever asked first. So Tom gets the next one,
+  also when Acme and strangers have all of them. While anybody of another workspace waits, no more than half of the places go to Acme. What runs already is not
+  broken off
+- Given another workspace waits, and Acme has half of the places or more places than that one, when a request of Acme has waited for 2 seconds, then it fails
+  with `limit.exceeded`
 - Given Ben makes ten tokens and uses all of them, when they ask, then each has its own limit, and together they get no more places than
   Acme
 - Given thousands of requests come from nobody who is signed in, when Tom works, then they count together like one workspace, and take
   no more places than one. Somebody who is signed in and no member of Acme counts among them, and never towards Acme
-- Given they carry invented tokens, when they come, then the same holds: finding out who asks already needs one of these places
-- Given more comes from all workspaces together than the app can do, when a request has waited for 2 seconds, then it fails with `system.busy`,
-  and the app goes on answering others. A question whether the server is alive is always answered
+- Given they carry invented tokens, when they come, then Tom, with a genuine one, works on as in the first criterion. Whether the app ever gave out a token is
+  known before its request waits for a place, and without asking the database. One that it gave out counts for its workspace, also when it has ended
+- Given more comes from all workspaces together than the app can do, when a request of a workspace that is not held back as above has waited for 2 seconds, then
+  it fails with `system.busy`, and the app goes on answering others. A question whether the server is alive is always answered
 
 ### S-056.2: Know why I was refused
 
@@ -62,13 +65,14 @@ As an operator, I can see which workspace causes the load and give it another li
 
 Acceptance criteria:
 
-- Given the last 24 hours, when the operator looks, then they see for each workspace how many requests it sent, how many were refused, and by
-  which limit. They see no content, no address of a record and no input
+- Given the last 24 hours, when the operator looks, then they see for each workspace, and in a line of its own for all who are not signed in, how many requests
+  came, how many were refused, and by which limit. They see no content, no address of a record and no input
 - Given the operator gives Acme 2,000 requests per minute for each caller until Friday, when a minute has passed, then it counts on every
   server without a new start. After Friday, the normal value counts again
 - Given a value above the ceiling, or no whole number, when it is sent, then it fails with `limit.invalid_value`, which names what is allowed
 - Given Olga, when she looks, then she sees the limits of Acme, how much is used, and nothing of other workspaces. She can make a limit
-  stricter for Acme, and take that back. More than the operator gave fails with `access.denied`
+  stricter for Acme, and take that back. More than the operator gave fails with `access.denied`, also
+  when it is above the ceiling
 - Given Ana has no right to that, when she reads or changes limits, then it fails with `access.denied`. An agent or
   a token gets `access.person_only`, whatever its person may do (S-042)
 - Given a limit was changed, when somebody with the right to it looks, then they see who changed it, when, and from what to what
@@ -104,7 +108,8 @@ Acceptance criteria:
 - **A plugin** can name limits of its own, with a normal value and a ceiling. They answer in the same way, and the operator sees them too. One that is
   used and not named fails with `limit.unknown` when the app is loaded.
 - **If several errors apply,** these come right after it is known who asks and for which workspace, and before all others of S-051.
-  `system.busy` comes first, then the limit of the caller, then that of the workspace. A limit for records comes last of all.
+  The limit of the caller comes first, then that of the workspace, then `system.busy`: whoever causes the load
+  hears so. A limit for records comes last of all.
 - **What a caller can learn:** whoever is refused for the workspace knows that colleagues are busy, and nothing more.
 - **A flood from nobody who is signed in** can make signing in slow for others, and also what anybody may see without it, in every workspace. S-033 limits single network addresses.
 - **An isolated workspace** has its own database, and still shares the servers of the app (S-028).
