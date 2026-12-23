@@ -7,6 +7,7 @@ import {
   type RecordValues,
   type Settings,
   safeText,
+  safeValue,
 } from "@unpublished/contracts";
 import { DataError } from "@unpublished/data";
 import { type ActionFailure, failureOfData } from "./answer.ts";
@@ -14,6 +15,8 @@ import { type ActionFailure, failureOfData } from "./answer.ts";
 export interface Around {
   readonly action: CatalogAction;
   readonly data: DataAccess;
+  /** The names of all that there are. */
+  readonly collections: readonly string[];
   readonly settings: Settings;
   readonly now: string;
   readonly newId: () => string;
@@ -36,7 +39,7 @@ export interface Context {
   end(): { readonly first: ContextError | undefined; readonly running: readonly string[] };
 }
 
-export function contextFor({ action, data, settings, now, newId, late }: Around): Context {
+export function contextFor({ action, data, collections, settings, now, newId, late }: Around): Context {
   const watch = watching(action, late);
   const open = <T>(value: () => T): T => watch.now(value);
   const ctx: ActionContext = {
@@ -47,7 +50,7 @@ export function contextFor({ action, data, settings, now, newId, late }: Around)
       return open(() => settings);
     },
     newId: () => open(newId),
-    data: collectionsOf(action, data, watch),
+    data: (name) => open(() => collectionOf(action, name, collectionIn(data, collections, name), watch)),
     use: () => open(() => notYet("ctx.use")),
     run: (name) => watch.call("ctx.run", async () => notYet("ctx.run", () => needs(action, "calls", [name]))),
     emit: (name) => open(() => notYet("ctx.emit", () => needs(action, "emits", [name]))),
@@ -128,34 +131,25 @@ function needs(action: CatalogAction, list: "writes" | "calls" | "emits", names:
   }
 }
 
-/** Each collection of `data`. Anybody may read one, and `data` decides what. */
-function collectionsOf(action: CatalogAction, data: DataAccess, watch: Watch): DataAccess {
-  const known = new Map(Object.keys(data).map((name) => [name, collectionOf(action, name, data, watch)]));
-  return new Proxy(Object.freeze(Object.create(null)), {
-    get: (_, key) =>
-      watch.now(() => {
-        if (typeof key !== "string" || key === "then") {
-          return undefined; // Somebody prints it or waits for it.
-        }
-        const collection = known.get(key);
-        if (collection === undefined) {
-          throw new Error(`There is no collection ${safeText(key)}.`);
-        }
-        return collection;
-      }),
-  });
+/** Anybody may name each collection, and `data` decides what they read. */
+function collectionIn(data: DataAccess, collections: readonly string[], name: string): Collection {
+  if (collections.includes(name)) {
+    return data(name);
+  }
+  const names = collections.map(safeValue).join(", ");
+  throw new Error(`There is no collection ${safeValue(name)}. These are the collections: ${names}.`);
 }
 
-function collectionOf(action: CatalogAction, name: string, data: DataAccess, watch: Watch): Collection {
-  const own = (): Collection => {
-    const collection = data[name];
-    if (collection === undefined) {
-      throw new Error(`There is no collection ${safeText(name)}.`);
+function collectionOf(action: CatalogAction, name: string, own: Collection, watch: Watch): Collection {
+  /** Those of the core change only by its own actions (RFC 24 rule 42). */
+  const isChangeable = () => {
+    if (name.startsWith("core.")) {
+      throw new TypeError(`Only the actions of the core change ${name}.`);
     }
-    return collection;
   };
   /** Whoever writes only fields names each of them. */
   const mayChange = (values: RecordValues) => {
+    isChangeable();
     if (!action.writes.includes(name)) {
       needs(
         action,
@@ -164,26 +158,28 @@ function collectionOf(action: CatalogAction, name: string, data: DataAccess, wat
       );
     }
   };
-  const call = <T>(method: string, work: () => Promise<T>) => watch.call(`ctx.data.${name}.${method}`, work);
+  const call = <T>(method: string, work: () => Promise<T>) =>
+    watch.call(`ctx.data(${safeValue(name)}).${method}`, work);
   // Each gets a copy of the values, so that what was checked is what is saved.
   return Object.freeze<Collection>({
-    get: (id, options) => call("get", async () => own().get(id, options)),
+    get: (id, options) => call("get", async () => own.get(id, options)),
     create: (given) =>
       call("create", async () => {
+        isChangeable();
         needs(action, "writes", [name]);
-        return own().create({ ...given });
+        return own.create({ ...given });
       }),
     update: (id, given, seen) =>
       call("update", async () => {
         const values = { ...given };
         mayChange(values);
-        return own().update(id, values, seen);
+        return own.update(id, values, seen);
       }),
     add: (id, given, seen) =>
       call("add", async () => {
         const amounts = { ...given };
         mayChange(amounts);
-        return own().add(id, amounts, seen);
+        return own.add(id, amounts, seen);
       }),
   });
 }

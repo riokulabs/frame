@@ -15,6 +15,9 @@ import { type MemoryOptions, memoryData, principalsIn } from "./memory-data.ts";
 const optional = { required: false, unique: false } as const;
 const own = (name: string) => ({ owner: "app", id: `fld_${name}`, name }) as const;
 export const model = modelOf([
+  collection("csat.survey", [{ ...own("title"), owner: "csat", type: "string", max: 200, ...optional }], {
+    ...{ owner: "csat", id: "col_survey" },
+  }),
   collection("note", [
     { ...own("title"), type: "string", max: 200, required: true, unique: false },
     { ...own("billing"), type: "string", max: 200, ...optional },
@@ -55,7 +58,7 @@ export function appOf({ definitions = [], rights = [], roles, more, ...memory }:
     ],
   });
   assert.ok(access.ok, JSON.stringify(access));
-  const data = memoryData({ names: ["note", "task"], ...memory });
+  const data = memoryData({ names: ["core.member", "csat.survey", "note", "task"], ...memory });
   const reports: ActionReport[] = [];
   const outcome = makeRunner({
     ...{ actions: made.actions, model, plugins: [], hooks: [], access: access.access, data },

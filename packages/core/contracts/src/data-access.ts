@@ -31,6 +31,6 @@ export interface Collection extends ReadCollection {
   ): Promise<{ readonly version: number }>;
 }
 
-/** By the name of the collection. */
-export type ReadAccess = Readonly<Record<string, ReadCollection>>;
-export type DataAccess = Readonly<Record<string, Collection>>;
+/** Takes the whole name of a collection. Throws for a name that none has, and names those there are. */
+export type ReadAccess = (collection: string) => ReadCollection;
+export type DataAccess = (collection: string) => Collection;
