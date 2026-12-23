@@ -45,7 +45,7 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
         }
         running += 1;
         try {
-          const record = await create({ access, tables, session, head, part, bearers, collection }, values);
+          const record = await create({ model, access, tables, session, head, part, bearers, collection }, values);
           made.push(record);
           return { id: record.id, version: 1 };
         } finally {
@@ -88,7 +88,8 @@ function changeFor(access: Options["access"], readers: readonly Principal[], rec
   const after: RecordValues = Object.fromEntries(
     readable.map(({ name, field, value }) => {
       const state = field.type === "state" ? field.states.find((one) => one.id === value)?.name : undefined;
-      return [name, state ?? value];
+      // As in a list: nobody asks yet whether the target may be read.
+      return [name, state ?? (field.type === "relation" && value !== null ? { unavailable: true } : value)];
     }),
   );
   return [{ collection: { owner, id }, id: record.id, kind: "create", version: 1, after }];
