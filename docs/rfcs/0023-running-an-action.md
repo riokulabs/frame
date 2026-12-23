@@ -155,6 +155,7 @@ CREATE TABLE "sys_request_key" (
   "key"          varchar(190) COLLATE "C"   NOT NULL,
   "input_hash"   varchar(71)  COLLATE "C"   NOT NULL,
   "answer"       jsonb,
+  "form"         bigint                     NOT NULL, -- RFC 24 rule 58
   "saved_at"     timestamptz(3)             NOT NULL,
   PRIMARY KEY ("workspace_id", "caller", "action", "key")
 );

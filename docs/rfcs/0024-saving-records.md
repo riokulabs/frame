@@ -74,13 +74,20 @@ async run(ctx, input) {
 ### What may be changed
 
 18. A record is `locked` when one of its state fields is in a state with that effect. Then each change gives `data.locked`, except a transition of this field out of that state. The error names the collection only.
+
+    A state that the model does not have comes from a newer release (S-027.2). Then nobody here knows whether it locks. So each change, each transition and deleting gives `migration.unknown_state`, in the place of `data.locked`. It names the collection only.
 19. A record of an append-only collection can only be created. Any other change gives `data.append_only`.
 20. A state field changes only by its transition, and a `number` never. In code, another way gives `action.undeclared`.
 21. A transition tests the state of the locked record. If it is not in `from`, the answer is `state.not_allowed`. It names the states from which the transition starts, and the present one only if each bearer may read that field.
-22. After the change, each field that is required, and each in `require` of the transition, has a value. Otherwise it is `input.invalid`, which names them.
+22. After the change, each required field that was given, and each in `require` of the transition, has a value. On a new record, that is every required field. Otherwise it is `input.invalid`, which names them. So a ticket from before `team` became required can still get another priority (S-027.2).
 23. `data` checks each value with `checkValue` (RFC 14), also one that comes from code. A wrong one from code gives `action.failed`.
 24. `add` takes `integer`, `bigint` and `decimal`, with a number that may be negative. An empty field counts as 0. Each bearer needs the right to read the field on the record before, also in code with declared `writes`. Otherwise it is `access.field_denied`, before the value is looked at. A result outside the limits of the field gives `input.invalid`. Without that right, somebody could add larger and smaller numbers until they know the value.
 25. If several of these apply, the order of S-049 holds. `state.not_allowed` comes right after `data.version_conflict`.
+
+### What is written
+
+56. A change writes only the columns of the fields that it changed, and those of `data` itself, such as `version`. So a value stays that this release does not know (S-027.2).
+57. A relation that is given as `{ "unavailable": true }` counts as not given, from outside and from code. So whoever saves a ticket as they got it keeps the link that they may not see (S-025.2).
 
 ### New records
 
@@ -122,6 +129,12 @@ async run(ctx, input) {
 ### Which record an event is about
 
 55. `ctx.emit(event, record)` takes the ID of a record of the event's collection. It is tested in step 11, with the bearers of the code that emitted it: they may read the record as it is at the end, or could as it was before this action. So an action that hands a ticket on, or deletes it, can still say so. Otherwise the action fails with `data.not_found`. Another kind of value gives `action.failed`.
+
+### In which form it is written
+
+58. `form` is 1. In `sys_commit` it says how `parts`, `fields` and `values` of this commit are written, and by which plain form their hashes were made. `sys_outbox`, `sys_made` and `sys_request_key` have one of their own, for `events`, for the hash, and for the hash and the answer.
+59. A change of any of these forms gets the next number. A release can read every lower one, and works out a hash again in the form of the row. So the first release has the number already: old rows would not tell it later (S-076).
+60. A release that meets a higher number does not guess. A repeat key gives `request.in_progress`, because a server of the newer release has the answer. A new record with the ID of that row gives `data.conflict`. Whoever reads the history or the outbox says in its own RFC what happens there.
 
 ### Large values
 
@@ -174,6 +187,7 @@ CREATE TABLE "sys_commit" (
   "cause"        varchar(16)  COLLATE "C"  NOT NULL, -- 'request', 'job', 'import', 'command' or 'migration'
   "member"       uuid,                               -- the person, also when an agent acted
   "parts"        jsonb                     NOT NULL, -- rule 34
+  "form"         bigint                    NOT NULL, -- rule 58
   PRIMARY KEY ("workspace_id", "id")
 );
 
@@ -218,6 +232,7 @@ CREATE TABLE "sys_made" ( -- rules 28 and 29
   "at"           timestamptz(3)            NOT NULL,
   "caller"       varchar(190) COLLATE "C"  NOT NULL, -- RFC 23 rule 36
   "hash"         varchar(71)  COLLATE "C"  NOT NULL,
+  "form"         bigint                    NOT NULL, -- rule 58
   PRIMARY KEY ("workspace_id", "record")
 );
 CREATE INDEX ON "sys_made" ("workspace_id", "at", "record");
@@ -227,6 +242,7 @@ CREATE TABLE "sys_outbox" (
   "commit"       uuid                      NOT NULL,
   "at"           timestamptz(3)            NOT NULL,
   "events"       jsonb                     NOT NULL,
+  "form"         bigint                    NOT NULL, -- rule 58
   PRIMARY KEY ("workspace_id", "commit")
 );
 ```
@@ -336,17 +352,18 @@ packages/core/data/src/
 
 ## Errors
 
-| Code                    | When                | What the caller can do                          |
-| ----------------------- | ------------------- | ----------------------------------------------- |
-| `data.not_found`        | Rules 4, 48 and 55  | Nothing: it is not there for them               |
-| `data.version_required` | Rules 10, 11 and 14 | Read the record and send its version            |
-| `data.version_conflict` | Rules 12 and 13     | Read it again, look at what changed, save again |
-| `data.append_only`      | Rule 19             | Add a new record                                |
-| `data.locked`           | Rule 18             | First take it out of its state                  |
-| `state.not_allowed`     | Rule 21             | Read it again                                   |
-| `data.conflict`         | Rules 28 and 47     | Choose another value                            |
-| `data.too_many_records` | Rule 44             | Do it in smaller parts                          |
-| `input.invalid`         | Rules 22, 24 and 26 | Correct the field that it names                 |
+| Code                      | When                | What the caller can do                          |
+| ------------------------- | ------------------- | ----------------------------------------------- |
+| `data.not_found`          | Rules 4, 48 and 55  | Nothing: it is not there for them               |
+| `data.version_required`   | Rules 10, 11 and 14 | Read the record and send its version            |
+| `data.version_conflict`   | Rules 12 and 13     | Read it again, look at what changed, save again |
+| `data.append_only`        | Rule 19             | Add a new record                                |
+| `data.locked`             | Rule 18             | First take it out of its state                  |
+| `migration.unknown_state` | Rule 18             | Do it on a server of the newer release          |
+| `state.not_allowed`       | Rule 21             | Read it again                                   |
+| `data.conflict`           | Rules 28 and 47     | Choose another value                            |
+| `data.too_many_records`   | Rule 44             | Do it in smaller parts                          |
+| `input.invalid`           | Rules 22, 24 and 26 | Correct the field that it names                 |
 
 The `access` errors are those of RFC 22, `system.busy` that of RFC 23.
 
@@ -363,10 +380,11 @@ The `access` errors are those of RFC 22, `system.busy` that of RFC 23.
 ## Changes to other RFCs
 
 - **RFC 2:** the tables above replace `sys_commit`, `sys_change`, `sys_change_payload` and `sys_outbox`, and RFC 23 has replaced `sys_idempotency`. The page on running the system no longer makes parts for each month.
+- **RFC 14:** rule 45 lets `{ "unavailable": true }` pass for a single relation of a `create`, an `update` or a transition (rule 57 here).
 - **RFC 16:** the function of `transaction` may throw `tryAgain()`. That counts as an error of its rule 18. A caller cannot make it look like an error of the server.
 - **RFC 19:** `fill` is built by rule 45.
 - **RFC 3:** `ctx.emit` in its example takes the ID of the ticket, and no data.
-- **RFC 23:** `emit` is `emit(event: string, record: string): void` (rule 55). Step 9 locks by rule 1. By its rule 49, `actions` says for an action of the model whether the request itself named it (rules 14 and 28 here). Rule 51 there compares values. A field that counts as changed by rule 16 here sets off its change hooks in that round as well, although the value is the same.
+- **RFC 23:** `emit` is `emit(event: string, record: string): void` (rule 55). Step 9 locks by rule 1. `sys_request_key` has `form` (rule 58). By its rule 49, `actions` says for an action of the model whether the request itself named it (rules 14 and 28 here). Rule 51 there compares values. A field that counts as changed by rule 16 here sets off its change hooks in that round as well, although the value is the same.
 
 ## What we did not choose, and why
 
@@ -405,6 +423,9 @@ All of it on both databases, except where a rule speaks only of memory.
 | 33 to 42 | An action, a called one and a hook that change one ticket: three rows, three versions, the values join up. Each hash is worked out again. After removing one field, the others still fit                                                                                                                                                                                             |
 | 43 to 46 | The process is killed at each statement: all of it or nothing. The record 501. A dry run: the same rows, and every table as before                                                                                                                                                                                                                                                   |
 | 16       | A field that Ana may change and not read, with the same value, another one and `null`, saved and as a dry run: the same answer each time, but for the number of the version. After it, another field with the `expectedEditVersion` from before: refused each time. The same as an administrator: no change for the same value                                                       |
+| 18, 22   | A ticket without a team, after `team` became required: another priority is saved, an empty team is refused. A state that the model does not have: read, changed, moved and deleted                                                                                                                                                                                                   |
+| 56, 57   | A column and an option that the model does not have, before and after a change. A ticket with a hidden customer, saved as it was given, by a request and by code                                                                                                                                                                                                                     |
+| 58 to 60 | A row with `form` 2 in each of the four tables                                                                                                                                                                                                                                                                                                                                       |
 | 43, 55   | An event about the target, about one that the action moves out of reach, about a new, a deleted and a hidden record, one of another collection, and one from an action that changes nothing                                                                                                                                                                                          |
 | 51 to 54 | A function that fails twice with a collision. A key that is new, there and busy, and one after 24 hours. A hidden, a deleted and an unknown record beside one that is there: the places of the three                                                                                                                                                                                 |
 | 49, 50   | A text of 8,192 bytes and one more. The same long text again after another one: one row for it. The 101st                                                                                                                                                                                                                                                                            |
