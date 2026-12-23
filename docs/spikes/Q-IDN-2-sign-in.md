@@ -4,9 +4,26 @@ Decision: IDN-03, DAT-15 Result: failed Date: 2026-12-23
 
 **No sign-in was accepted in a wrong realm, and nobody got two users,** in 10,000 mixed requests and 3,000 sign-ups on each of PostgreSQL 16, MariaDB 11.8, MariaDB 12.3 and Galera with one writer.
 
-**It still failed, by our own wording from before the run.** On PostgreSQL and MariaDB 11.8, 4 of 50 new people got no user through a company, because the overloaded providers refused all their tries. On both MariaDB versions and on Galera, 1 or 2 conflicts were repeated and then ended as another error. On 12.3 and Galera that was the right answer to a link that was used twice; on 11.8 the error was not logged.
+**It still failed, by our own wording from before the run.** The two reasons follow. No real company service was tried: the providers were Keycloak and authentik on the same computer.
 
-**No real company service was tried.** The providers were Keycloak and authentik on the same computer.
+### The 4 of 50 people without a user
+
+On PostgreSQL and on MariaDB 11.8, 4 of 50 new people got no user, because all 20 of their sign-ins through a company were refused. On MariaDB 12.3 and Galera, all 50 got theirs.
+
+- **Why, as far as it is shown:** each refusal came while the app talked to the provider by OIDC. SAML had none. 1,000 sign-ins came at once, and both providers had 1.8 CPUs together. Most refusals are answers that came too late, or an error of the provider itself. None is about a wrong realm, a signature or a conflict in our database.
+- **Why, only likely:** that these four were refused for the same reasons as the others, because the test kept the reasons together and not for each person. And that the load was the cause: a run with more CPU has not been made yet.
+- **What the person sees:** the browser comes back from the company to the page of our app that the sign-in named, with `error` and `error_description` in its address, such as `discovery_failed` and `Discovery request timed out`. That can take 10 seconds. The library shows no page of its own here, so what the person reads is up to us. The test had no such page.
+- **Whether a second try works: nobody tested it.** The 20 tries of a person were sent at the same moment, so none of them was a second try. An answer that was refused cannot be sent again: the person has to start anew. For it speaks that all 2,500 company sign-ins in the mixed requests of each setup were accepted, 50 requests at a time, with the same providers and the same CPU. The extra run below tries it.
+
+### Which misses are real
+
+| Miss                                                                 | Real?                                                                                           |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| 4 of 50 people without a user, on PostgreSQL and on MariaDB 11.8     | **Yes.** People with a right proof were turned away                                             |
+| 2 conflicts on MariaDB 12.3 and 2 on Galera that ended as an error   | **No.** A link was sent twice at once, worked once, and the second was refused: the right answer |
+| 1 conflict on MariaDB 11.8 that ended as an error                    | **Open.** Probably the same, but its error was not logged. So it counts as a miss               |
+
+Without the four right answers, MariaDB 12.3 and Galera have no miss. PostgreSQL and MariaDB 11.8 still do, so the result stays "failed".
 
 ## Question and pass mark
 
@@ -75,6 +92,8 @@ The extra run repeats only this part, with more CPU for the providers and nothin
 - **Against it speaks** a person without a user although the providers answered in time, a refusal of a right sign-in with another cause than a timeout, or as many refusals as before in spite of more CPU.
 - **A person with two users** is a duplicate, in this run as in any other.
 
+**A second try, added at 14:10 UTC on 2026-12-23,** also before the extra run: after all numbers of that run are taken, each person without a user tries again, alone and once, from the start. If nobody is left without a user, five of those who had at least one refusal do it. This is a finding and changes no number.
+
 ### A second count of the conflicts, added after MariaDB 12.3
 
 Written on 2026-12-23 at 13:07 UTC, after PostgreSQL, MariaDB 11.8 and MariaDB 12.3. The nodes of Galera were starting, and no request had gone to them.
@@ -132,7 +151,7 @@ No conflict ended as a success without its row, and none left a row without a su
 | Its keys did not come within 5 s, or with an error         | 100           | 10           | 84           | 14                 |
 | Keycloak: the code or its session is not valid             | 62            | 0            | 0            | 123                |
 | authentik: error 500                                       | 4             | 42           | 0            | 20                 |
-| "Unauthorized", not explained                              | 2             | 0            | 0            | 7                  |
+| "Unauthorized", sender not shown                             | 2             | 0            | 0            | 7                  |
 | **Together**                                               | **320**       | **208**      | **173**      | **242**            |
 
 - Each refusal because of keys has its line in the log of the app, and none is about an issuer, a receiver or a signature.
@@ -203,12 +222,18 @@ All eight gave the same answer on Node.js 26, on all four setups; only the delib
 
 ## What this means
 
-No decision here, only what the numbers allow:
+The numbers allow this: realms stay apart and nobody gets two users, on all four setups. That is the part that could have ruled Better Auth out. Both reasons for "failed" have to do with turning people away, not with letting them in.
 
-- **Realms stay apart,** and nobody gets two users, on all four setups. That is the part that could have ruled Better Auth out.
-- **The result is "failed" by our own wording,** for two reasons that have to do with refusing, and not with letting in: people who were refused by overloaded providers, and an answer that was right although the wording did not foresee it.
-- **To decide before single sign-on is built:** keep the keys and settings of a provider, and take an OIDC answer away before it is used.
-- **Three writers on Galera** stay experimental.
+Whether IDN-03 changes is not for this report. The options, and what each would need as proof:
+
+| Option                                                                                                | What it would need as proof                                                                                         |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Keep Better Auth, and store the addresses of a provider with it, so that its settings are not fetched | The extra run and its second try, then the company part again with stored addresses: 50 of 50 on all setups         |
+| The same, and change the library so that it keeps the keys and takes an OIDC answer away first        | The part above, and 0 of 200 OIDC answers accepted twice. Somebody has to carry the change, or the library takes it |
+| Better Auth for passwords and passkeys, a client of our own for companies (IDN-15)                    | The company part, the mixed requests with OIDC and SAML, and the answers sent twice, all with the new client        |
+| Another library for all                                                                               | This whole test, and the eight questions                                                                            |
+
+Three writers on Galera stay experimental in each of them.
 
 ## How to repeat it
 
