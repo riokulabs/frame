@@ -14,11 +14,27 @@ interface Problem {
   readonly fix: string;
 }
 
+/** Whoever makes a problem writes names in their safe form (RFC 8 rule 38). This is for one that was forgotten. */
+const onOneLine = (text: string): string =>
+  text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (found) =>
+    Array.from({ length: found.length }, (_, at) => `\\u${found.charCodeAt(at).toString(16).padStart(4, "0")}`).join(
+      "",
+    ),
+  );
+
 const placeText = (at: string | FilePlace): string =>
   typeof at === "string" ? at : [at.plugin, at.file, at.place].filter(Boolean).join(": ");
 
-export function inWords({ code, message, where, fix }: Problem): string {
+function print(kind: "error" | "warning", { code, message, where, fix }: Problem): string {
   const places = where.map(placeText).filter((place) => place !== "");
-  const line = places.length === 0 ? "" : `  Where: ${places.join(", ")}\n`;
-  return `error ${code}\n  ${message.replaceAll("\n", "\n  ")}\n${line}  Fix: ${fix}\n`;
+  const lines = [
+    `${kind} ${onOneLine(code)}`,
+    ...message.split("\n").map((line) => `  ${onOneLine(line)}`),
+    ...(places.length === 0 ? [] : [`  Where: ${onOneLine(places.join(", "))}`]),
+    `  Fix: ${onOneLine(fix)}`,
+  ];
+  return `${lines.join("\n")}\n`;
 }
+
+export const inWords = (problem: Problem): string => print("error", problem);
+export const warningInWords = (problem: Problem): string => print("warning", problem);

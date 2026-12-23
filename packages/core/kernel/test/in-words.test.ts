@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { inWords } from "@unpublished/kernel";
+import { inWords, warningInWords } from "@unpublished/kernel";
 
 const problem = { code: "schema.unknown_key", message: "One line.\nAnother one.", fix: "take it out." };
 const placeOf = (...where: Parameters<typeof inWords>[0]["where"]) =>
@@ -27,4 +27,20 @@ test("a place of a schema file has each part that it knows", () => {
 test("a problem without a place has no line for it", () => {
   assert.equal(placeOf(), undefined);
   assert.equal(placeOf({}), undefined);
+});
+
+test("a warning says that it is one", () => {
+  assert.equal(
+    warningInWords({ ...problem, where: ["schemas"] }),
+    "warning schema.unknown_key\n  One line.\n  Another one.\n  Where: schemas\n  Fix: take it out.\n",
+  );
+});
+
+test("no part of a problem starts a line, changes a color or turns the text around", () => {
+  const odd = "a\nb\r\u001b[31m\u2028\u202e\u{e0041}é";
+  const safe = "a\\u000ab\\u000d\\u001b[31m\\u2028\\u202e\\udb40\\udc41é";
+  assert.equal(
+    inWords({ code: odd, message: odd, where: [odd, { plugin: odd, file: odd, place: odd }], fix: odd }),
+    `error ${safe}\n  ${safe.replace("\\u000a", "\n  ")}\n  Where: ${safe}, ${safe}: ${safe}: ${safe}\n  Fix: ${safe}\n`,
+  );
 });

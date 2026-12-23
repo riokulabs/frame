@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { makeCatalog } from "@unpublished/actions";
-import { inWords } from "@unpublished/kernel";
+import { inWords, startApp, warningInWords } from "@unpublished/kernel";
 import { prepareApp, readModel } from "@unpublished/runtime";
 import { appWith, example } from "../support/example-app.ts";
 
@@ -27,6 +29,10 @@ test("S-014.3 the problems of every step are printed whole", async () => {
     }),
     plugin: await printed({ "app.config.json": withMail, ...mail({}), "node_modules/mail/schema/a.json": "{" }),
     setting: await printed({ "app.config.json": withMail, ...mail({ settings: setting }) }),
+    config: await printed({ "app.config.json": { app: "helpdesk", plugins: "mail" } }),
+    resolution: await printed({ "app.config.json": withMail, ...mail({ requires: { "comm.notify": "^1.0" } }) }),
+    loading: await printed({ "app.config.json": withMail, ...mail({}), "node_modules/mail/index.js": "throw 'no';" }),
+    twoPlaces: await printed({ "schema/again.json": example["schema/ticket.json"] }),
   };
   assert.deepEqual(texts, {
     app: `error plugin.invalid_manifest
@@ -53,7 +59,78 @@ error schema.invalid_value
   Where: app.config.json: settings["mail"]["from"]
   Fix: write it there, or in the variable APP__MAIL__FROM.
 `,
+    config: `error app.invalid_config
+  A list of the names of packages belongs here. This is a text.
+  Where: app.config.json: plugins
+  Fix: write a list, such as ["mail-a"].
+`,
+    resolution: `error plugin.missing_capability
+  comm.notify has no provider.
+  No enabled plugin provides it.
+  Needed by: mail ^1.0
+  Where: mail: requires["comm.notify"]
+  Fix: enable a plugin that provides comm.notify, or disable those that need it: mail.
+`,
+    loading: `error plugin.load_failed
+  mail says: no
+  Where: mail: ./index.js
+  Fix: if a package is missing, install it. Otherwise tell the plugin's author.
+`,
+    twoPlaces: `error schema.duplicate_id
+  col_ticket is used twice: for "ticket" and for "ticket".
+  Where: schema/again.json: id, schema/ticket.json: id
+  Fix: give the newer one a new ID.
+`,
   });
+});
+
+test("a changed lock file, a running app and a warning are printed whole", async () => {
+  const app = await appWith({ ...example, "app.config.json": withMail, ...mail({}) });
+  const prepared = await prepareApp(app, {});
+  assert.ok(prepared.ok);
+  const run = startApp({
+    ...prepared.value.app,
+    plugins: prepared.value.app.plugins.map((plugin) => ({
+      ...plugin,
+      code: {
+        ...plugin.code,
+        start: () => {
+          throw "no";
+        },
+      },
+    })),
+  });
+  writeFileSync(
+    join(app, "node_modules/mail/plugin.manifest.json"),
+    JSON.stringify({ format: 1, key: "mail", module: "./other.js" }),
+  );
+  const changed = await prepareApp(app, {});
+  assert.deepEqual(
+    {
+      running: (await run.ended).map(inWords).join(""),
+      lock: changed.ok ? "" : changed.problems.map(inWords).join(""),
+      warning: prepared.value.warnings.map(warningInWords).join(""),
+    },
+    {
+      running: `error plugin.start_failed
+  mail could not start.
+  mail says: no
+  Where: mail
+  Fix: correct what mail says, or disable it.
+`,
+      lock: `error app.lock_mismatch
+  The app is not what its lock file records.
+  mail: module was "./index.js", is "./other.js"
+  Where: plugins.lock.json
+  Fix: if you want this, lock the app and commit the file. Otherwise install what it records.
+`,
+      warning: `warning schema.personal_not_set
+  "ticket" does not say whether it holds data about a person. Until it does, it is treated as if it did.
+  Where: schema/message.json: fields[0]
+  Fix: write "personal": true or "personal": false.
+`,
+    },
+  );
 });
 
 test("a problem of an action is printed whole", async () => {

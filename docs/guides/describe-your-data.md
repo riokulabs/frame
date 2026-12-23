@@ -56,63 +56,40 @@ If you have a clone from the first guide, run `git pull` in `frame` and go on fr
 }
 ```
 
-There is no command line yet, so three small files take its place. The first one prints what is wrong:
+There is no command line yet, so two small files take its place. `inWords` gives a problem as a text: its code, what is wrong, its place and a way to fix it.
 
-`print-problems.ts`:
-
-```ts
-type Place = string | { plugin?: string; file?: string; place?: string };
-
-interface Problem {
-  code: string;
-  message: string;
-  where: readonly Place[];
-  fix: string;
-}
-
-export function printProblems(problems: readonly Problem[]) {
-  for (const { code, message, where, fix } of problems) {
-    const places = where.map((at) =>
-      typeof at === "string" ? at : [at.plugin, at.file, at.place].filter(Boolean).join(": "),
-    );
-    console.error(`${code}\n${message}\nWhere: ${places.join(", ")}\nFix: ${fix}`);
-  }
-}
-```
-
-The second one writes the lock file, which records the plugins of an app. This app has none, but it needs the file all the same:
+The first file writes the lock file, which records the plugins of an app. This app has none, but it needs the file all the same:
 
 `lock.ts`:
 
 ```ts
-import { lockApp } from "@unpublished/kernel";
-import { printProblems } from "./print-problems.ts";
+import { inWords, lockApp } from "@unpublished/kernel";
 
 const outcome = await lockApp(import.meta.dirname);
 if (outcome.ok) {
   console.log("The app is locked.");
 } else {
-  printProblems(outcome.problems);
+  process.stderr.write(outcome.problems.map(inWords).join(""));
   process.exit(1);
 }
 ```
 
-The third one is the check. `prepareApp` reads the whole app and starts nothing. If all is well, this file prints each collection with its actions:
+The second one is the check. `prepareApp` reads the whole app and starts nothing. If all is well, this file prints each collection with its actions:
 
 `check.ts`:
 
 ```ts
+import { inWords, warningInWords } from "@unpublished/kernel";
 import { prepareApp } from "@unpublished/runtime";
-import { printProblems } from "./print-problems.ts";
 
 const prepared = await prepareApp(import.meta.dirname);
 if (!prepared.ok) {
-  printProblems(prepared.problems);
+  process.stderr.write(prepared.problems.map(inWords).join(""));
   process.exit(1);
 }
 
 const { model, actions, warnings } = prepared.value;
-printProblems(warnings);
+process.stderr.write(warnings.map(warningInWords).join(""));
 for (const { name } of model.collections) {
   const own = actions.catalog.filter((action) => action.name.startsWith(`${name}.`));
   console.log(`${name}: ${own.map((action) => action.name.slice(name.length + 1)).join(", ")}`);
@@ -314,10 +291,10 @@ node check.ts
 ```
 
 ```text
-schema.unknown_collection
-"customers" is no collection. These are the collections: "core.member", "customer", "ticket".
-Where: schema/ticket.json: fields[2].target
-Fix: write one of these, or enable the plugin that brings it.
+error schema.unknown_collection
+  "customers" is no collection. These are the collections: "core.member", "customer", "ticket".
+  Where: schema/ticket.json: fields[2].target
+  Fix: write one of these, or enable the plugin that brings it.
 ```
 
 The message has a code, the place, and what you can write there. One run names every mistake inside the files. When these are gone, the next one names what does not fit between them, such as this wrong target. Put the right name back:
@@ -397,10 +374,10 @@ node check.ts
 ```
 
 ```text
-schema.personal_not_set
-"email" does not say whether it holds data about a person. Until it does, it is treated as if it did.
-Where: schema/customer.json: fields[1]
-Fix: write "personal": true or "personal": false.
+warning schema.personal_not_set
+  "email" does not say whether it holds data about a person. Until it does, it is treated as if it did.
+  Where: schema/customer.json: fields[1]
+  Fix: write "personal": true or "personal": false.
 customer: create, delete, restore, update
 ticket: close, create, delete, reopen, restore, update, wait
 ```
@@ -490,10 +467,10 @@ node check.ts
 ```
 
 ```text
-action.forbidden_write
-ticket.escalate says that it writes ticket.status, a state, which only a transition changes.
-Where: actions/escalate.ts: ticket.escalate: writes[0]
-Fix: call its transition.
+error action.forbidden_write
+  ticket.escalate says that it writes ticket.status, a state, which only a transition changes.
+  Where: actions/escalate.ts: ticket.escalate: writes[0]
+  Fix: call its transition.
 ```
 
 The status moves only by its transitions, also for your own code. Put the priority back:
@@ -522,12 +499,12 @@ An action cannot run yet, but it can already tell whether an input fits. This fi
 `try-input.ts`:
 
 ```ts
+import { inWords } from "@unpublished/kernel";
 import { prepareApp } from "@unpublished/runtime";
-import { printProblems } from "./print-problems.ts";
 
 const prepared = await prepareApp(import.meta.dirname);
 if (!prepared.ok) {
-  printProblems(prepared.problems);
+  console.error(prepared.problems.map(inWords).join("\n"));
   process.exit(1);
 }
 
