@@ -96,7 +96,16 @@ function formsOf(owner: string, at: At | undefined): Forms {
 }
 const anything: Form = { expected: "anything", fits: () => true };
 
-export function readHook({ owner, package: from, place: file, hook }: GivenHook, index: number): HookDraft {
+export function readHook(given: GivenHook, index: number): HookDraft {
+  try {
+    return read(given, index);
+  } catch {
+    // Only a proxy throws here. It is no hook, wherever in it that happened.
+    return read({ ...given, hook: undefined }, index);
+  }
+}
+
+function read({ owner, package: from, place: file, hook }: GivenHook, index: number): HookDraft {
   const entries = entriesOf(hook);
   const given = entries?.get("id");
   const id = isId(given) && keyOf(given) === owner ? given : undefined;
