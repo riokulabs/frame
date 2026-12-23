@@ -26,6 +26,7 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 14](./0014-action-definitions-and-the-catalog.md): Action definitions      | What does an action accept and promise, and who checks that?                 |
 | [RFC 15](./0015-the-lock-file.md): The lock file                                | How does an app run only as it was agreed to?                                |
 | [RFC 16](./0016-connections-and-transactions.md): Connections and transactions  | How does code reach the database, and what happens when something fails?     |
+| [RFC 17](./0017-from-the-model-to-tables.md): From the model to tables          | Which tables, indexes and foreign keys does a model get?                     |
 
 ## The example app
 
