@@ -6,6 +6,8 @@ export interface Report {
   (place: string, message: string, fix: string): void;
   /** Has to get each value as it is, before a text about it is made. */
   saw(value: unknown): void;
+  /** For a name that is only suggested. */
+  mayShow(name: string): boolean;
 }
 
 export const secretText = "The text of the problem is left out, because it contains a secret.";
@@ -53,5 +55,5 @@ export function reporting(
   const saw = (value: unknown) => {
     hasSecret ||= someText(value, holdsSecret);
   };
-  return Object.assign(report, { saw });
+  return Object.assign(report, { saw, mayShow: (name: string) => !holdsSecret(name) });
 }

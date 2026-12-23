@@ -76,6 +76,7 @@ test("RFC 10 rules 2 to 5: the statement around the settings", () => {
     [statement({ [long]: text, aB9: text })],
     [statement({ [`${long}a`]: text }), `["properties"]["${long}a"]`],
     [statement({ constructor: text, valueOf: text }), '["properties"]["constructor"]', '["properties"]["valueOf"]'],
+    [statement({ prototype: text }), '["properties"]["prototype"]'],
     // Nothing is checked inside a setting whose name is wrong.
     [
       statement({ Port: { type: "?" }, "a-b": text, "": text }),

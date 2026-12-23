@@ -13,7 +13,7 @@ export interface Capability {
 }
 
 /** What can be wrong with one capability. A circle has several. */
-export type CapabilityCode = Exclude<ResolveCode, "plugin.circular_need">;
+export type CapabilityCode = Exclude<ResolveCode, "plugin.circular_need" | "plugin.not_installed">;
 
 type Texts = Pick<ResolveProblem, "message" | "where" | "fix">;
 
@@ -39,7 +39,7 @@ export function describeManifest(plugin: string, { line, names, mistake }: Manif
     names: `The manifest of ${shown} has names that no capability can have: ${names.map(safeValue).join(", ")}.`,
   };
   return {
-    code: "plugin.invalid_manifest",
+    code: line === "package" ? "plugin.not_installed" : "plugin.invalid_manifest",
     plugin,
     providers: [],
     needs: [],

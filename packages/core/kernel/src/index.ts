@@ -12,5 +12,6 @@ export {
 } from "./load/load.ts";
 export { resolve } from "./resolve/resolve.ts";
 export { endedProcess, type RunLimits, startApp, uncaughtError } from "./run/run.ts";
+export { type CoreValues, modeOf, type Origins, type Place } from "./safety/safety.ts";
 export type { Environment } from "./settings/settings.ts";
 export { quoted, shownPath } from "./shown.ts";

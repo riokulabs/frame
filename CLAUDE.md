@@ -4,8 +4,9 @@ Rioku Frame is a TypeScript framework in an early stage. The README has the layo
 
 ## Before you open a pull request
 
-Run `node --run check`. CI runs the same command. It runs every step and ends with one line: passed, or which steps
-failed. Each problem names the place and how to fix it. Only CI can see the text of the pull request.
+Run `node --run build`, then the tests of what you changed, such as `node --test tests/guide.test.ts`, and once
+`node --run fix`. CI runs the whole `node --run check`. It ends with one line: passed, or which steps failed. Each
+problem names the place and how to fix it. Only CI can see the text of the pull request.
 
 ## Where code goes
 

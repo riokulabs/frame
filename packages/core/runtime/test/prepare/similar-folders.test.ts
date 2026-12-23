@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { symlinkSync } from "node:fs";
+import { existsSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { prepareApp, readModel } from "@unpublished/runtime";
@@ -33,12 +33,12 @@ test("RFC 20 rules 53 and 54: a folder that nobody reads, with a name close to o
   assert.deepEqual(prepared.value.warnings.slice(1), [expected]);
 });
 
-test("RFC 20 rule 53: a name is close with other capital letters, or with one letter more, less or different", async () => {
+test("RFC 20 rule 53: a name is close with one letter more, less or different", async () => {
   const files = (...folders: string[]) => Object.fromEntries(folders.map((folder) => [`${folder}/a.txt`, ""]));
-  const close = ["HOOKS", "Migrations", "acces", "action", "hook", "shema", "schemas"];
+  const close = ["ACTION", "Hook", "acces", "action", "hook", "shema", "schemas"];
   assert.deepEqual(await warnedAbout(await appWith({ ...example, ...files(...close) })), [
-    "HOOKS/",
-    "Migrations/",
+    "ACTION/",
+    "Hook/",
     "acces/",
     "action/",
     "hook/",
@@ -48,6 +48,41 @@ test("RFC 20 rule 53: a name is close with other capital letters, or with one le
   const ours = ["access", "actions", "hooks", "migrations"];
   const others = ["docs", "options", "sections", "src", "test", "src/schemas", "node_modules/action"];
   assert.deepEqual(await warnedAbout(await appWith({ ...example, ...files(...ours, ...others), schemas: "" })), []);
+  assert.deepEqual(await warnedAbout(await appWith({ ...example, Hooks: "a file" })), []);
+});
+
+const otherCapitals = (name: string, meant: string) => ({
+  code: "app.similar_folder",
+  plugins: [],
+  message: `The folder "${name}" has to be called "${meant}". With other capital letters, some computers read it and others do not.`,
+  where: [`${name}/`],
+  fix: `rename it to "${meant}". If there is a folder "${meant}" already, move the files there.`,
+});
+
+test("RFC 20 rule 54: a folder that differs from ours only in capital letters is refused, also beside ours", async () => {
+  const wrong = ["ACCESS", "Actions", "Hooks", "Migrations", "SCHEMA"];
+  const files = Object.fromEntries([...wrong, "Notes", "action"].map((folder) => [`${folder}/a.txt`, ""]));
+  const app = await appWith({ ...example, ...files });
+  const problems = wrong.map((name) => otherCapitals(name, name.toLowerCase()));
+  assert.deepEqual(await readModel(app), { ok: false, problems, notRun: ["schema"] });
+  assert.deepEqual(await prepareApp(app, {}), {
+    ...{ ok: false, problems },
+    notRun: ["schema", "plugins", "code", "actions", "access"],
+  });
+});
+
+test("RFC 20 rules 2 and 54: beside a wrong configuration both are named, and no code runs", async () => {
+  const code = 'import { writeFileSync } from "node:fs"; writeFileSync(new URL("ran", import.meta.url), "");';
+  const files = { "package.json": { type: "module" }, "Hooks/a.js": code, "actions/a.js": code };
+  const app = await appWith({ ...example, ...files });
+  await prepareApp(app, {});
+  assert.deepEqual(
+    ["Hooks/ran", "actions/ran"].map((file) => existsSync(join(app, file))),
+    [false, false],
+  );
+  const wrong = await prepareApp(await appWith({ ...example, "app.config.json": {}, "Hooks/a.js": "" }), {});
+  const codes = wrong.ok ? [] : wrong.problems.map(({ code }) => code);
+  assert.deepEqual([...new Set(codes)], ["app.invalid_config", "app.similar_folder"]);
 });
 
 test("the name of such a folder is shown in its safe form", async () => {

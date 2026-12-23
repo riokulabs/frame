@@ -35,7 +35,7 @@ test("S-014.3 the problems of every step are printed whole", async () => {
     twoPlaces: await printed({ "schema/again.json": example["schema/ticket.json"] }),
   };
   assert.deepEqual(texts, {
-    app: `error plugin.invalid_manifest
+    app: `error plugin.not_installed
   mail is not among the installed packages.
   Where: app: plugins
   Fix: install mail, or take it out of the plugins.

@@ -165,7 +165,8 @@ const number = /^[0-9a-f]{32}$/;
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const caller = /^(member|agent|token|service):[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$|^system$/;
 
-const fitting = (text: string | undefined, form: RegExp) => (text !== undefined && form.test(text) ? text : undefined);
+const fitting = (text: string | undefined, form: RegExp) =>
+  typeof text === "string" && form.test(text) ? text : undefined;
 const known = (name: string | undefined, all: ReadonlySet<string>) =>
   name !== undefined && all.has(name) ? name : undefined;
 
