@@ -30,7 +30,8 @@ Acceptance criteria:
 - Given my code calls a server that the app did not name, when it runs, then it fails with `call.unknown_server`, and nothing is sent
 - Given `shop` has no address, or its secret is missing, when it is called, then it fails with `settings.not_set_up`, and nothing is sent. The app starts without it, unless I say
   that it needs it
-- Given a part of the address comes from a person, such as the number `../admin`, when I put it in as a value, then it stays that one part, and reaches no other address
+- Given a part of the address comes from a person, such as the number `../admin`, when I put it in as a value, then it stays that one part, and reaches no other address.
+  A value that is only `.` or `..` cannot stay one, so the call fails with `address.not_allowed`, and nothing is sent
 - Given each workspace may set its own shop, when the job runs for Acme, then it calls the address of Acme with the secret of Acme, by the rules of S-048
 - Given I check the app, when I look at the list, then it names each other server, and which hooks and jobs call it. A name that they call and nobody described fails with
   `call.unknown_server`
@@ -43,6 +44,9 @@ Acceptance criteria:
 
 - Given the code of an action, an inside hook or a change hook calls the shop, when it runs, then it fails with `call.not_here`, nothing is sent, and nothing is saved. The
   message says to use a before hook to ask, and a job to tell
+- Given `ticket.merge` has changed two tickets and calls `ticket.create`, when the before hook of `ticket.create` then asks the shop, then nothing is sent, and the hook gets `call.not_here`: the
+  tickets are locked until the merge ends. That holds for the before hooks of every action that another one calls. If the hook does not handle it, the whole merge fails with `action.hook_failed`, and nothing is
+  saved. If the hook is optional, the merge goes on without it. Only the before hooks of the action that was started first may ask
 - Given a before hook asks the shop, and no answer comes within its 2 seconds, when Ana creates a ticket, then it fails with `action.hook_failed`, and nothing is saved. If the hook is
   optional, the ticket is saved without it (S-051)
 - Given Ana asks for a dry run, when the before hook calls the shop, then nothing is sent, and my code gets `call.dry_run`. If it does not handle that, the dry run fails with
@@ -54,7 +58,7 @@ As an app developer, I can rely on an end to each call, so that a broken shop do
 
 Acceptance criteria:
 
-- Given the shop cannot be reached, takes longer than 10 seconds, breaks off, or sends more than 5 MB, when a job calls it, then it fails with `call.failed`, which names the server and
+- Given the shop cannot be reached, takes longer than 10 seconds, breaks off, or sends more than 5 MB, counted unpacked, when a job calls it, then it fails with `call.failed`, which names the server and
   which of these it was. I can set another time for a server, up to 60 seconds
 - Given a call failed, when nothing else is said, then the framework does not repeat it: the shop may have done it. If the job is tried again (S-035), my code can send the same value as
   before, by which the shop can tell
@@ -66,8 +70,9 @@ As an operator, I can rely on it that a call goes only where it should, so that 
 Acceptance criteria:
 
 - Given the address of a server is inside a network, or its name leads to one, now or only at the time of the call, when it is called, then it fails with `address.not_allowed`,
-  and nothing is sent. Only I can allow one, by name and port (S-057.6)
-- Given an address without `https`, or a server that cannot prove that it is the one that was named, when it is called, then nothing is sent, also no secret
+  and nothing is sent. Only I can allow one, by name and port (S-057.6). That holds for an address that I set, and never for one that a workspace sets
+- Given an address without `https`, when it is called, then it fails with `address.not_allowed`, unless I allowed that by name (S-057.6). Given a server that cannot prove that it is the one that was named, then it
+  fails with `call.failed`. In both cases nothing is sent, also no secret
 - Given the shop points to another address, when my app gets that answer, then the call does not follow it, and the code gets the answer as it is
 - Given any call, when it ends, then the log has the name of the server, the number of the answer or the reason, and how long it took. Neither the log nor an error that a person
   sees has the path, a header, or anything that was sent or answered
@@ -86,7 +91,7 @@ Acceptance criteria:
 
 - **10 seconds, 60 seconds and 5 MB** are proposals. The 2 seconds are those of S-051.
 - **Who may decide:** the app developer names the servers. Who sets address and secret is in S-046 and S-048. No request from outside can name a server or an address.
-- **If several errors apply,** the order is `call.unknown_server`, `call.not_here`, `call.dry_run`, `call.no_answer_given`, `settings.not_set_up`, `address.not_allowed`, `call.failed`.
+- **If several errors apply,** the order is `call.unknown_server`, `call.not_here`, `call.dry_run`, `call.no_answer_given`, `app.moved_or_copied` (S-086), `settings.not_set_up`, `address.not_allowed`, `call.failed`.
 - **A plugin** calls by the same rules, and names its servers as an app does. Its list stands with that of the app.
 - **What this does not stop:** code of an app or a plugin that calls by another way (FND-05). So the network should block the way inside too.
 
