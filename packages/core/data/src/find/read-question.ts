@@ -84,6 +84,9 @@ interface Around {
 }
 type Given = NonNullable<ReturnType<typeof entriesOf>>;
 
+/** One more than are named, so that the answer says there are more. Nobody waits for a very long list. */
+const mostRefused = mostFaults + 1;
+
 class Reading {
   readonly #model: Model;
   readonly #asked: Asked;
@@ -119,10 +122,9 @@ class Reading {
   /** Nothing without a collection. Otherwise it counts only if there is no fault. */
   question(given: Given, around: Around): ReadQuestion | undefined {
     const { collection, place, allowed } = around;
-    for (const key of given.keys()) {
-      if (!allowed.includes(key)) {
-        this.refuse(placeOf(place, key), expectedKey(allowed));
-      }
+    const unknown = [...given.keys()].filter((key) => !allowed.includes(key));
+    for (const key of unknown.slice(0, mostRefused)) {
+      this.refuse(placeOf(place, key), expectedKey(allowed));
     }
     const usable = new Map([...given].filter(([key]) => allowed.includes(key)));
     const where = this.#where(usable.get("where"), around);
@@ -173,10 +175,9 @@ class Reading {
       return undefined;
     }
     const parts = partsIn(collection);
-    for (const [at, name] of names.entries()) {
-      if (typeof name !== "string" || !parts.has(name)) {
-        this.refuse(`${there}[${at}]`, expectedField(collection, level > 0));
-      }
+    const wrong = names.flatMap((name, at) => (typeof name === "string" && parts.has(name) ? [] : [at]));
+    for (const at of wrong.slice(0, mostRefused)) {
+      this.refuse(`${there}[${at}]`, expectedField(collection, level > 0));
     }
     return [...new Set(names)].flatMap((name) => parts.get(name as string) ?? []);
   }
@@ -200,9 +201,11 @@ class Reading {
       return [];
     }
     const relations = new Map(relationsOf(this.#model, collection).map((one) => [one.name, one]));
-    return [...entries].flatMap(([name, inside]) => {
-      const at = placeOf(there, name);
-      const relation = relations.get(name);
+    const unknown = [...entries.keys()].filter((name) => !relations.has(name));
+    const unnamed = new Set(unknown.slice(mostRefused));
+    const read = [...entries].filter(([name]) => !unnamed.has(name));
+    return read.flatMap(([name, inside]) => {
+      const [at, relation] = [placeOf(there, name), relations.get(name)];
       if (relation === undefined) {
         return this.refuse(at, expectedRelation(this.#model, collection, level > 0)) ?? [];
       }
@@ -249,8 +252,7 @@ class Reading {
         part ? "The same field stands before it." : expectedOrder(this.#model, collection, name, level > 0),
       );
       refused += 1;
-      // More are not named, and nobody waits for a very long list.
-      if (refused > mostFaults) {
+      if (refused === mostRefused) {
         break;
       }
     }

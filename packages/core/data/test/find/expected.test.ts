@@ -136,3 +136,32 @@ test("S-050.1: no text shows what was sent, and none names what a related collec
     assert.doesNotMatch(texts.join("\n"), /s3cret|"name"|"number"|"notes"|"parent"|"sent"|message/);
   }
 });
+
+test("RFC 27 rule 1: however long a list with mistakes is, only as much of it is explained as is named", () => {
+  let reads = 0;
+  const collections = model.collections.map((one) => ({
+    ...one,
+    get fields() {
+      reads += 1;
+      return one.fields;
+    },
+  }));
+  const readsOf = (question: object) => {
+    reads = 0;
+    const outcome = readQuestion({ ...model, collections }, { from: "ticket", ...question });
+    assert.ok(!outcome.ok && outcome.more && outcome.faults.length === 20, JSON.stringify(outcome).slice(0, 200));
+    return reads;
+  };
+  const many = (length: number) => Array.from({ length }, (_, at) => `x${at}`);
+  const asKeys = (length: number) => Object.fromEntries(many(length).map((name) => [name, {}]));
+  const wrong = [
+    (length: number) => ({ select: many(length) }),
+    (length: number) => ({ sort: many(length) }),
+    (length: number) => ({ include: asKeys(length) }),
+    (length: number) => ({ include: { customer: { select: many(length) } } }),
+    asKeys,
+  ];
+  for (const [index, question] of wrong.entries()) {
+    assert.equal(readsOf(question(3_000)), readsOf(question(21)), `${index}`);
+  }
+});
