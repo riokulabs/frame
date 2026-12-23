@@ -77,6 +77,19 @@ export class Hidden extends Error {
   }
 }
 
+/** The conditions of the right to an action from code hold for its target, with the rights of whoever asked (rule 6). */
+export const withTarget = (
+  records: readonly NamedRecord[],
+  names: readonly Name[],
+  { name, source, target }: CatalogAction,
+  asking: readonly Principal[],
+): readonly NamedRecord[] =>
+  records.map((record, index) =>
+    source === "code" && target !== undefined && names[index]?.field === target
+      ? { ...record, action: { name, askers: asking } }
+      : record,
+  );
+
 /** Step 9. */
 export async function loadNamed(save: Save, records: readonly NamedRecord[]): Promise<void> {
   if (records.length === 0) {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { defineAction, id, string, target } from "@unpublished/contracts";
+import { allow, defineAction, id, type RuleFunction, string, target } from "@unpublished/contracts";
 import { ana, appOf, codeOf, tom } from "../support/runner.ts";
 
 let runs = 0;
@@ -163,7 +163,8 @@ test("an input that could change after the check never reaches the code", async 
 test("what is not built yet is refused before any code runs, and never left out", async () => {
   const record = "0197f0c2-0000-7000-8000-0000000000a1";
   const onOne = defineAction("note.one", { ...least, input: { note: target("note") }, risk: "low" });
-  const app = appOf({ definitions: [low, onOne], holds: () => true });
+  const check: RuleFunction = ({ record: note }) => note.title.eq("closed");
+  const app = appOf({ definitions: [low, onOne], holds: () => true, rights: [allow("note.one", { check })] });
   await assertNothingRan(app, async () => {
     const answers = {
       key: await app.run("note.low", good, { key: "k1" }),
@@ -174,7 +175,7 @@ test("what is not built yet is refused before any code runs, and never left out"
         action: "note.low",
         input: good,
       }),
-      target: await app.run("note.one", { note: record }),
+      check: await app.run("note.one", { note: record }),
     };
     for (const [name, answer] of Object.entries(answers)) {
       assert.equal(codeOf(answer), "action.not_available", name);
@@ -210,4 +211,23 @@ test("what is not built yet is refused after the action, the right and the input
     assert.equal(codeOf(await app.run("note.low", {}, { key })), "input.invalid");
     assert.equal(codeOf(await dryRun("note.low", {})), "input.invalid");
   });
+});
+
+test("a right with a check that somebody gets while the action begins is refused as well", async () => {
+  const onOne = defineAction("note.one", { ...least, input: { note: target("note") }, risk: "low" });
+  const check: RuleFunction = ({ record }) => record.title.eq("closed");
+  let asked = 0;
+  const app = appOf({
+    ...{ definitions: [onOne], later: [allow("note.one", { check })], holds: () => true },
+    more: {
+      principalsOf: async () => {
+        asked += 1;
+        return [{ kind: "member", member: "ana", roles: [asked === 1 ? "writer" : "later"] }];
+      },
+    },
+  });
+  runs = 0;
+  const note = "0197f0c2-0000-7000-8000-0000000000a1";
+  assert.equal(codeOf(await app.run("note.one", { note })), "action.not_available");
+  assert.deepEqual([runs, app.data.begun, app.data.saved], [0, 1, []]);
 });

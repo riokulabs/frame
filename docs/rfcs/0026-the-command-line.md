@@ -107,7 +107,7 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
 
     It also counts as `production` if the host, the port or the name of the database comes from another place than this word. The places are the four of rule 28; a port that is set nowhere does not count. So with `development` in `.env` and a host in a variable, the word does not speak of that host.
 
-    `databaseTls: false` does not count if the host comes from a place that wins over that of the `false`. The connection is then encrypted. So `false` in `.env` is not taken for a real database whose host somebody set in a variable, and its password does not go out in plain text. A variable with `false` counts for a host from any place.
+    `databaseTls: false` does not count if the host comes from a place that wins over that of the `false`. It then means `true`, and not "not set", so a `false` from a weaker place does not count either. So `false` in `.env` is not taken for a real database whose host somebody set in a variable, and its password does not go out in plain text. A variable with `false` counts for a host from any place.
 28. The settings of the target come from the places of RFC 10 rule 15, and the first that has one wins: the variables, `.env`, the file of `APP_SETTINGS_FILE`, `app.config.json`. No plugin is resolved for that, and no secret is followed. If the file is named and cannot be used, the answer is `settings.file_not_loaded`. What a command hands to its child process goes through the pipe, never as an argument or a variable: everybody on that computer can read the arguments.
 
     They are read once. The command connects with exactly the values that it showed, and a child process gets these instead of reading them again. So nothing can be shown that is not hit.
@@ -275,4 +275,5 @@ All problems of the RFCs that a command rests on: 1, except rule 8.
 - 2026-12-23, rule 20: `migrations` can be among what was not checked (RFC 20 rule 30).
 - 2026-12-23, rule 1: the commands for members and tokens (RFC 38 and 39).
 - 2026-12-23, rule 27: from where `databaseTls: false` counts. Rule 47: who reads `.env`, now that `start` comes before the other commands.
+- 2026-12-23, rule 27: a `databaseTls: false` that does not count means `true`.
 - 2026-12-23, by RFC 51: the command `mail test`.
