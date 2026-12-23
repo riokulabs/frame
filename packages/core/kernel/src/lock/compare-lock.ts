@@ -1,7 +1,13 @@
 // Says how an app differs from what its lock file records (RFC 15 rules 32 to 38).
-import { type JsonPlace, type LockDifference, type LockFile, safeText, safeValue } from "@unpublished/contracts";
+import {
+  type JsonPlace,
+  type LockDifference,
+  type LockFile,
+  numberText,
+  safeText,
+  safeValue,
+} from "@unpublished/contracts";
 import { shownSteps } from "../shown.ts";
-import { numberText } from "./lock-text.ts";
 
 /** One difference inside a manifest. `said` is what its text says after the place. */
 interface Change extends Pick<LockDifference, "kind" | "recorded" | "found"> {
