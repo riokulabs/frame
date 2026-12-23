@@ -6,6 +6,7 @@ import { failure, ping, running } from "../support/app.ts";
 import {
   addresses,
   away,
+  bodies,
   codeOf,
   forAll,
   link,
@@ -110,18 +111,79 @@ test("RFC 45 rule 21: only these five addresses, and only with POST", async (t) 
   assert.deepEqual(calls, []);
 });
 
-test("a cookie of a sign-in that is there twice counts for nobody, at each address", async (t) => {
-  const { post, calls, cookie } = await signingIn(t);
-  for (const cookies of [
-    [`${cookie}=${secret}`, `${cookie}=${older}`],
-    [`${cookie}=${secret}`, `${cookie}=${secret}`],
-  ]) {
-    for (const address of addresses) {
-      const { headers, body } = failure(await post(address, { cookies, headers: ownPage }));
-      assert.deepEqual([body.code, "set-cookie" in headers], ["auth.required", false], address);
+/** Accounts that know which sign-ins count, and end them as the real ones do. `lost` can end none. */
+function counting(...secrets: readonly string[]) {
+  const valid = new Set(secrets);
+  const end = async (one?: string) => {
+    if (one === "lost") {
+      throw away;
+    }
+    valid.delete(one ?? "");
+  };
+  const enter = async (_given: string, given: string, one?: string) => {
+    if (given !== password) {
+      return { ok: false, code: "auth.failed" } as const;
+    }
+    await end(one);
+    valid.add(secret);
+    return { ok: true, user: "user-ana", secret } as const;
+  };
+  const whoAsks = async (one: string) => (valid.has(one) ? { user: "ana" } : undefined);
+  return { valid, accounts: { finish: enter, signIn: enter, signOut: end, whoAsks } };
+}
+const five = ["one", "two", "three", "four", "five"];
+
+test("RFC 45 rule 20: signing in or out ends each sign-in whose cookie came", async (t) => {
+  for (const [address, left] of [
+    ["sign-in", ["other", secret]],
+    ["finish", ["other", secret]],
+    ["sign-out", ["other"]],
+  ] as const) {
+    for (const sent of [["one", "two"], ["unknown", "one", "two"], ["one", "two", "two"], five]) {
+      const { valid, accounts } = counting("other", ...sent.filter((one) => one !== "unknown"));
+      const { post, cookie } = await signingIn(t, { accounts });
+      const { status, headers } = await post(address, {
+        cookies: sent.map((one) => `${cookie}=${one}`),
+        headers: ownPage,
+      });
+      assert.deepEqual([status, "set-cookie" in headers, [...valid]], [200, true, left], `${address} ${sent}`);
     }
   }
+});
+
+test("RFC 45 rule 20: one that fails ends none of them, and sets no cookie", async (t) => {
+  const { valid, accounts } = counting("one", "two");
+  const { post, send, cookie } = await signingIn(t, { accounts });
+  const more = { cookies: [`${cookie}=one`, `${cookie}=two`], headers: ownPage };
+  const wrong = await post("sign-in", { ...more, body: { address: "ana@example.com", password: "wrong" } });
+  assert.deepEqual([codeOf(wrong), "set-cookie" in wrong.headers], ["auth.failed", false]);
+  const foreign = await send("/.auth/sign-out", { ...more, headers: ["Sec-Fetch-Site: cross-site"] });
+  assert.equal(codeOf(foreign), "auth.cross_site");
+  assert.deepEqual([...valid], ["one", "two"]);
+
+  for (const address of ["sign-in", "sign-out"] as const) {
+    const late = await post(address, { ...more, cookies: [`${cookie}=one`, `${cookie}=lost`] });
+    assert.deepEqual([codeOf(late), "set-cookie" in late.headers], ["system.busy", false]);
+  }
+});
+
+test("(S) RFC 36 rule 22: two cookies of a sign-in count for nobody everywhere else, and six nowhere", async (t) => {
+  const { post, send, calls, cookie } = await signingIn(t);
+  const refusedWith = async (secrets: readonly string[], path: string, body?: object) => {
+    const cookies = secrets.map((one) => `${cookie}=${one}`);
+    const { headers, body: said } = failure(await send(path, { cookies, headers: ownPage, body }));
+    assert.deepEqual([said.code, "set-cookie" in headers], ["auth.required", false], path);
+  };
+  for (const secrets of [[secret, older], [secret, secret]]) {
+    await refusedWith(secrets, edge);
+    await refusedWith(secrets, "/.auth/sign-up", bodies["sign-up"]);
+    await refusedWith(secrets, "/.auth/link", bodies.link);
+  }
+  for (const address of addresses) {
+    await refusedWith([...five, "six"], `/.auth/${address}`, bodies[address]);
+  }
   assert.deepEqual(calls, []);
+  assert.equal((await post("sign-in", { headers: ownPage })).status, 200);
 });
 
 test("RFC 45 rule 27: the cookie says who asks an edge, and what else says it still counts", async (t) => {

@@ -11,7 +11,7 @@ import {
 import { type RawRequest, type ReadRequest, readRequest } from "../request/request.ts";
 import type { Link, Visitor } from "../try-out/try-out.ts";
 import type { Sites } from "./cross-site.ts";
-import { refusedTwice, type WhoAsks, whoIs } from "./who.ts";
+import { type WhoAsks, whoIs } from "./who.ts";
 import { type KnownAsker, type MeantWorkspace, splitWorkspace } from "./workspace.ts";
 
 export interface EdgeAddresses {
@@ -81,7 +81,7 @@ export function makeFirstChecks<Asker, Edge extends EdgeAddresses>(options: Firs
       if (maybeStranger) {
         return { answer: readyAnswer(moment.isReady) }; // Also with a sign-in (RFC 45 rule 22).
       }
-      const { code, message } = sites.checkSigningIn(request) ?? refusedTwice(request, signInCookies) ?? {};
+      const { code, message } = sites.checkSigningIn(request) ?? {};
       return code === undefined
         ? { signingIn: { address, request, headers } }
         : failed({ code, ...(message && { message }) });

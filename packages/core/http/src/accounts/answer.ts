@@ -1,7 +1,7 @@
 // Answers the five addresses under `/.auth/` (RFC 45 rules 4, 11 to 16 and 19 to 21). None of them is an action.
 import type { Failure } from "@unpublished/contracts";
 import { type Exchange, headersOfAll, problemOf, transmit } from "../answer/answer.ts";
-import type { SigningIn } from "../checks/checks.ts";
+import { type SigningIn, twice } from "../checks/checks.ts";
 import { BodyError, type BodyLimits, bodyOf } from "../request/request.ts";
 import type { SignInCookie } from "./cookie.ts";
 import { textsIn } from "./texts.ts";
@@ -43,7 +43,7 @@ export interface AnswerOptions {
 
 type Done = Outcome<{ readonly data: object; readonly cookie?: string; readonly mail?: AccountMail }>;
 /** Reads the body when it is needed, and not before. */
-type Way = (body: () => Promise<unknown>, older: string | undefined) => Promise<Done>;
+type Way = (body: () => Promise<unknown>, older: readonly string[]) => Promise<Done>;
 
 export const addresses = ["sign-up", "link", "finish", "sign-in", "sign-out"] as const;
 
@@ -59,9 +59,28 @@ const failedTexts = {
 const withText = (done: Done, message: string): Done =>
   !done.ok && done.code === "auth.failed" ? { message, ...done } : done;
 
+/**
+ * How often the cookie may come. Signing in or out ends each one: otherwise nobody could get out of having two (rule 20).
+ * The others end none, so they refuse two like every other request.
+ */
+const mostCookies: Readonly<Record<(typeof addresses)[number], number>> = {
+  ...{ "sign-up": 1, link: 1, finish: 5, "sign-in": 5, "sign-out": 5 },
+};
+
 function waysOf({ accounts, signUp, cookie }: AnswerOptions): Readonly<Record<(typeof addresses)[number], Way>> {
-  const signedIn = (outcome: Outcome<SignedIn>): Done =>
-    outcome.ok ? { ok: true, data: { user: outcome.user }, cookie: cookie.with(outcome.secret) } : outcome;
+  const signOutAll = async (secrets: readonly string[]) => {
+    for (const secret of secrets) {
+      await accounts.signOut(secret);
+    }
+  };
+  /** The first of `older` has ended with it. The others end now, and not if it failed. */
+  const signedIn = async (outcome: Outcome<SignedIn>, [, ...others]: readonly string[]): Promise<Done> => {
+    if (!outcome.ok) {
+      return outcome;
+    }
+    await signOutAll(others);
+    return { ok: true, data: { user: outcome.user }, cookie: cookie.with(outcome.secret) };
+  };
   return {
     "sign-up": async (body) => {
       if (!signUp) {
@@ -80,22 +99,20 @@ function waysOf({ accounts, signUp, cookie }: AnswerOptions): Readonly<Record<(t
     },
     finish: async (body, older) => {
       const read = textsIn(await body(), ["link", "password"]);
-      const outcome = read.ok ? await accounts.finish(read.texts.link, read.texts.password, older) : read;
-      return withText(signedIn(outcome), failedTexts.link);
+      const outcome = read.ok ? await accounts.finish(read.texts.link, read.texts.password, older[0]) : read;
+      return withText(await signedIn(outcome, older), failedTexts.link);
     },
     "sign-in": async (body, older) => {
       const read = textsIn(await body(), ["address", "password"]);
-      const outcome = read.ok ? await accounts.signIn(read.texts.address, read.texts.password, older) : read;
-      return withText(signedIn(outcome), failedTexts.password);
+      const outcome = read.ok ? await accounts.signIn(read.texts.address, read.texts.password, older[0]) : read;
+      return withText(await signedIn(outcome, older), failedTexts.password);
     },
     "sign-out": async (body, older) => {
       const read = textsIn(await body(), []);
       if (!read.ok) {
         return read;
       }
-      if (older !== undefined) {
-        await accounts.signOut(older);
-      }
+      await signOutAll(older);
       return { ok: true, data: { signedOut: true }, cookie: cookie.gone };
     },
   };
@@ -124,7 +141,10 @@ export function makeAnswer(options: AnswerOptions) {
       if (request.method !== "POST") {
         return { ok: false, code: "request.wrong_method" };
       }
-      return ways[way](read, cookie.secretIn(request));
+      const secrets = cookie.secretsIn(request);
+      return secrets.length > mostCookies[way]
+        ? { ok: false, code: "auth.required", message: twice }
+        : ways[way](read, [...new Set(secrets)]);
     };
     const done = await answered().catch((error: unknown): Done => {
       const known = failureOf(error);
