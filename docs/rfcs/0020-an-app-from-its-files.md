@@ -79,7 +79,7 @@ Once it was applied, the app starts by itself.
 7. If the files of the app have a problem, those of the plugins are still read, and all problems are given, first those of the app, then by package name. Nothing is merged.
 8. Otherwise `mergeSchema` gets them all, with `schema` from the manifest.
 9. The warnings of merging are part of the result, also when nothing is wrong. `runApp` does not print them: every process would repeat them at each start.
-10. `packages` (RFC 18) holds the key and the package of each enabled plugin that has a collection in the model.
+10. `packages` (RFC 18) holds the key and the package of each enabled plugin.
 
 ### The app's own code
 
@@ -125,6 +125,8 @@ Once it was applied, the app starts by itself.
     | `databaseAppUser`     | `string`                                  | For a migration under another account: the account of the app (RFC 19 rule 52)       |
     | `databaseAppHost`     | `string`                                  | The same, only on MariaDB                                                            |
 
+    Each `string` here has `minLength: 1`. The drivers take an empty text for none, and would then use a value from the environment, such as `PGDATABASE`, or their own default.
+
 29. An app whose model has a collection needs `databaseEngine`, `databaseHost`, `databaseName` and `databaseUser`. One that is absent gives `settings.missing`. `loadApp` gets these names as `required`, because `kernel` does not know the model.
 30. An app without a collection uses no database. Its settings for one are checked and have no effect. It needs no migration, as long as it has none: `checkHistory` compares a folder without a finished migration with a model without collections.
 31. If the step `schema` has a problem, no name is required.
@@ -136,16 +138,16 @@ Once it was applied, the app starts by itself.
 
 35. `runApp` prepares the app. With a problem, it reports and ends as in RFC 11 rule 35.
 36. For an app with a database, it then does this, in this order: `openDatabase`, `announce`, `fits` (RFC 19).
-37. `database.unavailable`, `database.busy` and `migration.not_applied` mean waiting. It tries again after 1 second, then after twice as long each time, up to 30 seconds. An open database stays open.
-38. Any other problem ends the process with a report and exit code 1, such as `migration.release_too_old` or `database.unsupported_server`: waiting cannot help.
+37. `migration.not_applied`, `database.unavailable`, `database.busy`, `database.too_slow`, `database.conflict` and `database.outcome_unknown` mean waiting. The last one can come from `announce`, which may be repeated: it writes the same row. It tries again after 1 second, then after twice as long each time, up to 30 seconds. An open database stays open.
+38. Any other problem ends the process with a report and exit code 1, such as `migration.release_too_old` or `database.unsupported_server`: waiting cannot help. The row of rule 36 is withdrawn before that, for 1 second at most.
 39. While it waits, no plugin is started, and it does not say that it is running.
-40. It writes the reason to standard error, once for each change of the code, with the word `waiting`. For an error of the server it adds the code of the server, such as `28P01` for a wrong password, and never its text.
+40. It writes the reason to standard error, once for each change of the code, with the word `waiting`. For an error of the server it adds the code of the server, such as `28P01` for a wrong password, and never its text. For a certificate that was not accepted it adds the code of Node.js, such as `SELF_SIGNED_CERT_IN_CHAIN`. Otherwise that would look like a server that is down.
 41. A signal while it waits ends the process with exit code 0 (RFC 11 rule 33). The row of rule 36 is withdrawn before that, for 1 second at most.
 42. When the database fits, the plugins start as in RFC 11.
 
-### While the app runs
+### While the process lives
 
-43. Every 15 seconds, `runApp` calls `announce` and `fits` again. `migration.release_too_old` asks for a stop. The problem stands in the report, and the exit code is 1.
+43. From the first `announce` that succeeded until the row is withdrawn, `runApp` calls `announce` every 15 seconds: also while it waits, while the plugins start and while they stop. Otherwise a slow start would look like a release that is gone, and `contract` would remove what it uses. No `announce` runs or begins once the row is being withdrawn. From rule 42 on, each is followed by `fits`, until a stop is asked for. `migration.release_too_old` asks for a stop. The problem stands in the report, and the exit code is 1.
 44. Any other answer changes nothing. A database that fails does not end the app (S-052.3).
 45. When the last plugin has stopped, or the stop is cut off, the row is withdrawn and the database closed. Both get the time that the stop has left (RFC 11 rules 18 and 23). What is not done then is broken off when the process ends, and is no problem: the row counts as gone after 60 seconds.
 46. `onState` (RFC 16 rule 51) writes one line to standard error: that the database no longer works, with its code, or that it works again.
@@ -154,11 +156,12 @@ Once it was applied, the app starts by itself.
 
 47. Before the plugins start, `runApp` writes a warning to standard error for each of these. It starts all the same:
     - `database.not_encrypted`: `databaseTls` is `false`, and the host is none of `localhost`, `127.0.0.1` and `::1`.
+    - `database.certificate_unused`: `databaseTls` is `false`, and there is a `databaseCa`. It has no effect.
     - `database.account_too_strong`: the account may change tables, or do things outside its database.
       - On PostgreSQL it may create something in the schema, owns a table there, also through a role, is a superuser, or is a member of `pg_read_server_files`, `pg_write_server_files` or `pg_execute_server_program`.
       - On MariaDB it has `ALTER`, `CREATE` or `DROP` for the database or one of its tables, or `SUPER` or `FILE`.
 
-48. If the question for the second warning fails, there is none. An app that runs its migrations with the account that it runs with gets this warning at each start: that is what S-057.6 asks for.
+48. If the question for `database.account_too_strong` fails, there is none. An app that runs its migrations with the account that it runs with gets this warning at each start: that is what S-057.6 asks for.
 
 ### What an author writes with
 
@@ -257,13 +260,14 @@ packages/core/runtime/src/
 
 ## Errors
 
-| Code                          | When               | `where`                            | `fix`                                                                               |
-| ----------------------------- | ------------------ | ---------------------------------- | ----------------------------------------------------------------------------------- |
-| `app.load_failed`             | Rules 14 and 16    | The file, from the app's folder    | By reason, as `plugin.load_failed`. For rule 16: export an action, or move the file |
-| `app.unexpected_file`         | Rule 13            | The file                           | Move it out of `actions/`                                                           |
-| `app.unsupported_folder`      | Rule 18            | The folder                         | This version of the framework does not read it. Take it out                         |
-| `database.not_encrypted`      | Rule 47, a warning | `settings["core"]["databaseTls"]`  | Take `databaseTls` away, or connect on the same computer                            |
-| `database.account_too_strong` | Rule 47, a warning | `settings["core"]["databaseUser"]` | Use an account with the rights of RFC 19 rules 52 and 53                            |
+| Code                          | When               | `where`                            | `fix`                                                                                  |
+| ----------------------------- | ------------------ | ---------------------------------- | -------------------------------------------------------------------------------------- |
+| `app.load_failed`             | Rules 14 and 16    | The file, from the app's folder    | By reason, as `plugin.load_failed`. For rule 16: export an action, or move the file    |
+| `app.unexpected_file`         | Rule 13            | The file                           | Move it out of `actions/`                                                              |
+| `app.unsupported_folder`      | Rule 18            | The folder                         | This version of the framework does not read it. Take it out                            |
+| `database.not_encrypted`      | Rule 47, a warning | `settings["core"]["databaseTls"]`  | Take `databaseTls` away, or connect on the same computer                               |
+| `database.certificate_unused` | Rule 47, a warning | `settings["core"]["databaseCa"]`   | Take `databaseTls` away, so that the certificate is checked, or take `databaseCa` away |
+| `database.account_too_strong` | Rule 47, a warning | `settings["core"]["databaseUser"]` | Use an account with the rights of RFC 19 rules 52 and 53                               |
 
 All other codes come from the RFC of their step, unchanged.
 
@@ -306,17 +310,17 @@ All other codes come from the RFC of their step, unchanged.
 
 Small apps in a temporary folder, as for RFC 9. A database only for rules 36 to 48, on both engines.
 
-| Rules    | Test                                                                                                                                                                                                                                                                                                            |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 to 5   | A mistake in a schema file, one in a plugin's code and one in an action's file: all three, in the order of the steps, and `notRun`. A wrong configuration: no file was written. `readModel` for an app whose code would write a file, and whose secret is absent                                                |
-| 6 to 10  | A plugin that was not chosen brings a collection. Mistakes in the files of the app and of two plugins                                                                                                                                                                                                           |
-| 11 to 18 | Two files in subfolders, one with two exports. A link, a `README.md`, a `.d.ts`, a file with only a type, an export that is a number, `process.exit(0)`. An empty `access/`, and one with a file                                                                                                                |
-| 19 to 26 | An action only in the code, only in the manifest, in both in another order. `mayWrite` for another package with the same key. A definition that changes its `run` afterwards                                                                                                                                    |
-| 27 to 34 | Each place of a value. No host with and without a collection. A wrong password reference with `only: []`. A plugin that asks its settings for `databaseHost`                                                                                                                                                    |
-| 35 to 42 | The app starts first, then the database, then the migration: it runs without a new start, and wrote each reason once. A signal at each of the three moments. A wrong password: the code, and no account                                                                                                         |
-| 43 to 46 | Contracting for a newer release while the app runs: it ends with 1. The database is stopped for a minute: the app goes on                                                                                                                                                                                       |
-| 47, 48   | An ordinary account, one that owns a table, one that owns it through a role, one that may only create, a superuser, a member of `pg_read_server_files` through another role, and on MariaDB one with `ALTER` for one table, with `CREATE` for everything, with all rights for another database, and with `FILE` |
-| 49, 50   | A plugin in a package of its own compiles against `sdk` alone                                                                                                                                                                                                                                                   |
+| Rules    | Test                                                                                                                                                                                                                                                                                                                                                                  |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 to 5   | A mistake in a schema file, one in a plugin's code and one in an action's file: all three, in the order of the steps, and `notRun`. A wrong configuration: no file was written. `readModel` for an app whose code would write a file, and whose secret is absent                                                                                                      |
+| 6 to 10  | A plugin that was not chosen brings a collection. Mistakes in the files of the app and of two plugins                                                                                                                                                                                                                                                                 |
+| 11 to 18 | Two files in subfolders, one with two exports. A link, a `README.md`, a `.d.ts`, a file with only a type, an export that is a number, `process.exit(0)`. An empty `access/`, and one with a file                                                                                                                                                                      |
+| 19 to 26 | An action only in the code, only in the manifest, in both in another order. `mayWrite` for another package with the same key. A definition that changes its `run` afterwards                                                                                                                                                                                          |
+| 27 to 34 | Each place of a value. No host with and without a collection. A wrong password reference with `only: []`. A plugin that asks its settings for `databaseHost`. An empty `databaseName`, `databaseHost` and `databaseUser`, with `PGDATABASE`, `PGHOST` and `PGUSER` set: refused                                                                                       |
+| 35 to 42 | The app starts first, then the database, then the migration: it runs without a new start, and wrote each reason once. A signal at each of the three moments. A wrong password: the code, and no account. A certificate that is not accepted: its code. A connection that breaks while `announce` saves: it goes on waiting. A release that is too old: no row is left |
+| 43 to 46 | Contracting for a newer release while the app runs: it ends with 1. Seven plugins that start slowly, longer together than a row counts: `contract` still sees the release. The database is stopped for a minute: the app goes on                                                                                                                                      |
+| 47, 48   | An ordinary account, one that owns a table, one that owns it through a role, one that may only create, a superuser, a member of `pg_read_server_files` through another role, and on MariaDB one with `ALTER` for one table, with `CREATE` for everything, with all rights for another database, and with `FILE`. A `databaseCa` beside `databaseTls: false`           |
+| 49, 50   | A plugin in a package of its own compiles against `sdk` alone                                                                                                                                                                                                                                                                                                         |
 
 **Tried so far:** the questions of rule 47 on PostgreSQL 16 and MariaDB 11.8, with eight and nine accounts. A right that an account on MariaDB has only through a role does not show.
 
