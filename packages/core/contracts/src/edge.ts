@@ -2,7 +2,7 @@
 import type { Actions } from "./action.ts";
 import type { ActionAnswer, ActionFailure } from "./answer.ts";
 import type { PluginContext } from "./capabilities.ts";
-import type { Page } from "./data/question.ts";
+import type { Page } from "./data/data.ts";
 import type { Described } from "./described.ts";
 
 export interface EdgeRequest {
