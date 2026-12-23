@@ -35,7 +35,10 @@ const steps: [name: string, step: () => Result | Promise<Result>][] = [
   ["commit messages", () => checkCommits(root)],
   ["pull request text", () => checkPullRequestText(process.env)],
   ["names", () => checkIdentity(root)],
-  ["lint", () => run(bin("biome"), ["ci", "--error-on-warnings"], "Most of this is fixed by: node --run fix")],
+  [
+    "lint",
+    () => run(bin("biome"), ["ci", "--error-on-warnings", "--colors=off"], "Most of this is fixed by: node --run fix"),
+  ],
   [
     "build",
     () => run(process.execPath, ["scripts/build.ts"], "Fix the errors above in packages/, then: node --run build"),
