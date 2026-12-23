@@ -2,6 +2,7 @@
 // reported at the start, with all the others.
 import type { ActionContext } from "../action-context.ts";
 import type { ReadAccess } from "../data-access.ts";
+import { noteDefinition } from "../noted.ts";
 
 /** What a before hook gets. It only reads. */
 export type BeforeContext = Pick<ActionContext, "now" | "settings" | "use"> & { readonly data: ReadAccess };
@@ -68,5 +69,6 @@ export type HookDefinition = { readonly id: string } & HookCode;
 export function defineHook(id: string, code: HookCode): HookDefinition {
   // Without running a getter. A hook with one is refused later.
   const entries = Object.getOwnPropertyDescriptors(Object(code) as object);
-  return Object.defineProperties({}, { ...entries, ...Object.getOwnPropertyDescriptors({ id }) }) as HookDefinition;
+  const hook = Object.defineProperties({}, { ...entries, ...Object.getOwnPropertyDescriptors({ id }) });
+  return noteDefinition("hook", id, hook as HookDefinition);
 }

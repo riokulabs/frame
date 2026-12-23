@@ -11,6 +11,7 @@ import { showError } from "../show-error.ts";
 import { shownPath } from "../shown.ts";
 import { comparePlugin, isPlainObject } from "./compare-plugin.ts";
 import { type HoldsSecret, knownSecrets, secretsUnknown } from "./holds-secret.ts";
+import { lostDefinitions } from "./lost-definitions.ts";
 
 interface Plugin {
   name: string;
@@ -103,13 +104,9 @@ const noPlugin: Reason = {
   message: "The code has no plugin as its default export, or one that is no plain object.",
   fix: "the plugin's author has to export it: export default { key: ... }. Its services, if any, are a plain object too.",
 };
-const noFunction = (name: string): Reason => ({
-  message: `"${name}" in the code is no function.`,
-  fix: "the plugin's author has to write it as a function, or leave it out.",
-});
-const noList = (name: string): Reason => ({
-  message: `"${name}" in the code is no list.`,
-  fix: "the plugin's author has to write it as a list of definitions, or leave it out.",
+const wrongKind = (name: string, kind: "function" | "list"): Reason => ({
+  message: `"${name}" in the code is no ${kind}.`,
+  fix: `the plugin's author has to write it as a ${kind === "list" ? "list of definitions" : kind}, or leave it out.`,
 });
 
 function ownError({ plugin, folder, file, fixes, holdsSecret }: Source, error: unknown): Reason {
@@ -174,11 +171,11 @@ function pluginIn({ default: given }: Module): Outcome<PluginCode> {
     (name) => given[name] !== undefined && typeof given[name] !== "function",
   );
   if (wrong !== undefined) {
-    return { reason: noFunction(wrong) };
+    return { reason: wrongKind(wrong, "function") };
   }
   const lists = ["actions", "hooks"] as const;
   const other = lists.find((name) => given[name] !== undefined && !Array.isArray(given[name]));
-  return other === undefined ? { value: given } : { reason: noList(other) };
+  return other === undefined ? { value: given } : { reason: wrongKind(other, "list") };
 }
 
 type Module = Readonly<Record<string, unknown>>;
@@ -252,9 +249,10 @@ export async function loadPlugins(
   milliseconds = 10_000,
 ): Promise<{ ok: true; code: ReadonlyMap<string, PluginCode> } | { ok: false; problems: LoadProblem[] }> {
   const code = new Map<string, PluginCode>();
+  const lost = lostDefinitions(holdsSecret);
   const problems: LoadProblem[] = [];
   for (const plugin of plugins.toSorted((a, b) => (a.name < b.name ? -1 : 1))) {
-    const loaded = await load(pluginSource(plugin, holdsSecret), milliseconds, pluginIn);
+    const loaded = await lost.watch(plugin, () => load(pluginSource(plugin, holdsSecret), milliseconds, pluginIn));
     if ("problem" in loaded) {
       problems.push(loaded.problem);
       continue;
@@ -262,6 +260,7 @@ export async function loadPlugins(
     problems.push(...comparePlugin({ ...plugin, code: loaded.value }));
     code.set(plugin.name, loaded.value);
   }
+  problems.push(...lost.problems());
   return problems.length === 0 ? { ok: true, code } : { ok: false, problems };
 }
 
