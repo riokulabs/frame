@@ -85,6 +85,10 @@ Acceptance criteria:
   knows `csat` and keeps its rule
 - Given `csat` was disabled and comes back, also in a newer version, when I plan, then the migration holds only the difference to what
   `csat` last stored, and its hidden records are used again. That their links count again is listed as a stricter rule
+- Given `csat` now comes from another package than in the last finished migration that knew it, also after it was disabled, when I
+  plan, then the migration names `csat` and both packages. Finishing needs one yes for this plugin, or fails with
+  `migration.confirm_package`: the new package gets all that the old one stored, also the fields that it added to other collections. The
+  yes holds for this package alone, and going back needs a new one. Another version of the same package needs none
 
 ## Limits
 
@@ -120,6 +124,7 @@ One migration serves both. Only the class of a change may differ, and the plan s
 - Removing an option or state, which needs a map from old to new (BEH-10).
 - Data upgrades with code (FND-14), and deleting the data of a disabled plugin, or finding personal
   data in it (EVO-08).
+- What a package states about the one that it replaces (FND-16).
 - The development database, which follows each change at once (DEV-06).
 
 ## Open questions
