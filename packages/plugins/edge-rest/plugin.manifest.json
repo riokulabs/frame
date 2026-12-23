@@ -2,6 +2,7 @@
   "format": 1,
   "key": "rest",
   "module": "./dist/index.js",
+  "answers": ["/api/v1"],
   "settings": {
     "type": "object",
     "properties": {
@@ -9,6 +10,7 @@
         "type": "array",
         "items": { "type": "string" },
         "default": [],
+        "onlyInConfig": true,
         "description": "Actions without an address, and <collection>.read for the reading of a collection."
       }
     },

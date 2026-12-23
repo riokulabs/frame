@@ -2,7 +2,7 @@ import { makeRunner, type RunnerOptions } from "@unpublished/actions";
 import { inWords, warningInWords } from "@unpublished/kernel";
 import { prepareApp } from "@unpublished/runtime";
 
-const prepared = await prepareApp(import.meta.dirname);
+const prepared = await prepareApp(import.meta.dirname, {}, { outside: false });
 if (!prepared.ok) {
   process.stderr.write(prepared.problems.map(inWords).join(""));
   process.exit(1);

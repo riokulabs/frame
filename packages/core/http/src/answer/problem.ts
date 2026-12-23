@@ -8,6 +8,8 @@ export const headersOfAll = { "x-content-type-options": "nosniff", "cache-contro
 /** What is shown beside the code and the message. A new property of a failure has to be decided here. */
 const shown: Readonly<Record<Exclude<keyof Failure, "code" | "message">, true>> = {
   fields: true,
+  faults: true,
+  more: true,
   hook: true,
   action: true,
 };
