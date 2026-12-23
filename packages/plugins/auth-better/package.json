@@ -1,0 +1,26 @@
+{
+  "name": "@unpublished/auth-better",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Makes and tests the passwords of an app with Better Auth.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "plugin.manifest.json"
+  ],
+  "dependencies": {
+    "@unpublished/sdk": "workspace:*",
+    "better-auth": "1.7.30",
+    "bun-types": "1.4.5"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12"
+  }
+}
