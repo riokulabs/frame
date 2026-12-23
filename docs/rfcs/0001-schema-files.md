@@ -125,7 +125,7 @@ A plugin ships files in the same format, in a folder `schema/` beside its manife
 }
 ```
 
-A second kind of file adds fields to someone else's collection:
+A second kind of file adds fields to someone else's collection. **This does not work yet:** the check refuses such a file.
 
 ```
 {

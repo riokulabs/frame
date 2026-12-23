@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "id": "col_customer",
+  "name": "customer",
+  "plural": "customers",
+  "scope": "workspace",
+  "title": "name",
+  "fields": [
+    { "id": "fld_cu_name", "name": "name", "type": "string", "max": 120, "required": true, "personal": true },
+    { "id": "fld_cu_email", "name": "email", "type": "string", "max": 200, "required": true, "personal": true }
+  ]
+}
