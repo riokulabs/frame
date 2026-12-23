@@ -7,7 +7,7 @@ test("RFC 16 rule 52: no other package gets a way to send a statement without a 
   const names = Object.keys(offered);
   assert.ok(names.includes("openDatabase"));
   assert.deepEqual(
-    names.filter((name) => ["poolOf", "openPool", "onServer", "releasesInUse"].includes(name)),
+    names.filter((name) => ["poolOf", "openPool", "inTransaction", "onServer", "releasesInUse"].includes(name)),
     [],
   );
 });
