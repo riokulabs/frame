@@ -109,8 +109,11 @@ Acceptance criteria:
   old and new values, their versions, and the events and jobs that would follow. Afterwards nothing is different, and her repeat key is not used up
 - Given the reply would fail, when she asks for a dry run, then she gets the same error
 - Given it would change something that she may not read, or an event or a job is about such a record or holds such a value, when she sees the
-  result, then this is left out, and the result says that there is more, and neither what nor how much. An event or a job shows its name and its
+  result, then this is left out. The result says that there may be more whenever the action, with all that it sets off, can touch something that she may not read,
+  whether it does or not. That goes by what the action and its hooks state and by her rights, never by the data. An event or a job shows its name and its
   record, and one that is about no record counts as something that she may not read
+- Given the action would let her read a ticket that she may not read now, such as by giving it to her, when she asks for a dry run, then nothing of that ticket is shown:
+  for a record that exists, her rights as it is now count
 - Given anything would follow outside the app, such as a mail, when she sees the result, then it says only that nothing outside was tried. It
   says so for every action, whether or not something would follow
 - Given the ticket changes after the dry run, when she does it with the version that she saw there, then it fails with `data.version_conflict`
@@ -134,6 +137,8 @@ Acceptance criteria:
 - **An action that takes longer** than its time fails with `action.too_slow`, nothing is saved, and the database no longer works on it.
 - **A repeat key** counts for one workspace, one caller and one action. S-043 says who is one caller, and what holds for a secret in the answer.
 - **The order of hooks:** a hook may say that it comes before or after another one. Otherwise their IDs decide.
+- **A refusal tells something:** whoever may run the transitions of a ticket and not read its state can find the state out by trying them, also in a dry run. The same holds for a field that a transition
+  needs and that is empty. An app that has to hide a state gives that person no right to its transitions.
 - **A dry run is no promise.** It does not find a collision that comes later, and running numbers may have a gap after it. It needs the same
   rights as the action, and counts like it for every limit.
 - **An event or job may arrive twice** (BEH-02), but never for something that was not saved.
