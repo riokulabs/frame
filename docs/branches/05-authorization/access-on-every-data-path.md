@@ -101,4 +101,4 @@ Every plugin that adds a data path must run it.
 
 ## Changing without reading
 
-Who may change a field can find out its value, also without the right to read it. A dry run shows whether a new value differs, and adding to a number meets its limits. To keep a value from somebody, withhold both rights (RFC 24).
+Who may change a field but not read it learns nothing by trying values: the same value counts as a change too, also in a dry run, and adding to a number needs the right to read it. A unique field is the exception: `data.conflict` says that somebody has this value. To keep such a value from somebody, withhold both rights (RFC 24).

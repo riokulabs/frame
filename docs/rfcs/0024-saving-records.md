@@ -54,7 +54,7 @@ async run(ctx, input) {
 
    Where the definition of the action declares the collection or field under `writes`, only the grant to write is left out (`declared` in RFC 22). Each bearer still has to be allowed to read a record that is changed, otherwise it is `data.not_found`. Every restriction holds, before and after.
 6. The parts of a condition about the record itself are answered in memory. Each part that asks about related records (`has` in RFC 21) is one statement for all records of the call at once. It ties them to the value that the relation has before, or will have after.
-7. For a new record, no other record points to it yet. So `some` from the other side is false without a statement.
+7. For a new record, no other record points to it yet. So `some` from the other side is false without a statement. Only a record that has an ID of its own and points to itself is looked at in memory.
 8. At the end of the action, the restrictions are tested once more on the final state of each record that was changed. So a second change in the same action cannot get around one. This gives `access.restricted`.
 9. The fields that are tested are those that were given, also where the value stays the same. Otherwise the answer would tell the value.
 
@@ -64,7 +64,9 @@ async run(ctx, input) {
 11. Not replacing are: a new record, `add`, and single links of S-054.2. A version that is sent with them counts all the same. A whole list of links needs `version` itself.
 12. `version` has to be equal to that of the record. `expectedEditVersion` has to be at least its `edit_version` and at most its `version`. Otherwise the change gives `data.version_conflict`.
 13. That error has the version of the record, and the names of the fields that changed since, as far as each bearer may read them. They come from the history. An entry that is not kept any more is missing from the list.
-14. In code, `update` and `ctx.run` need no version for a record that this action had locked before the code last read it: one of rule 1, or one that `get` read with `lock: true`. For any other, the code gives the version that `get` returned.
+14. In code, `update` and `ctx.run` need no version for a record that this action had locked before the code last read it: one of rule 1, or one that `get` read with `lock: true`. Step 9 counts as reading: code that never reads its target replaces values in it without a version, and that is meant. For any other record, the code gives the version that `get` returned.
+
+    An action of the model that the request itself named, such as `ticket.update`, is no such code. Whoever asked saw the record earlier, so the version has to be in the input, although step 9 has locked the record. Without it, rule 10 gives `data.version_required`.
 15. A change raises `version` by 1. It sets `edit_version` to the new `version` if a replacing change altered a value, or if rule 16 counts it as changed.
 16. If no value differs from the one that is there, nothing is written: no version, no `updated_at`, no history. But a given field that a bearer may not read, on the record before or after, always counts as changed, also with the same value: for `version` and `edit_version`, `updated_at`, the history, the hooks and the events. The history then has a row whose old and new value are the same. Otherwise somebody who may only change a salary could try numbers until nothing changes, and then know it. Values are compared in the form that the column gives back, so `12.5` equals `12.50`, and then by their plain form (RFC 13 rule 31).
 17. Several changes of one record by the same part of an action (rule 34) raise the version once, as long as no other part changed it in between.
@@ -84,7 +86,9 @@ async run(ctx, input) {
 
 26. Without an ID, `data` makes one with `newId` of the action. With one, it has to be of version 7, otherwise it is `input.invalid`.
 27. Each record has a row in `sys_record`, made with it. The row stays as long as anything of the record is kept: itself, its copy in the trash, or its history. So an ID is used once in a workspace, over all collections.
-28. An ID that has a row already gives `data.conflict`, which names `id` and nothing else. Only when the same caller made that record with the same content, and may still read it, the call succeeds: with its ID and the version of now, and without a change.
+28. An ID that has a row already gives `data.conflict`, which names `id` and nothing else. There is one exception: the request itself named the action of the model that creates, such as `ticket.create`, and the same caller made that record with the same content and may still read it. This counts as done. `repeated` is then true, and `actions` runs no hook, emits nothing and saves nothing but the answer for a repeat key. The answer has the ID and the version of now.
+
+    In code and in a called action it stays `data.conflict`. Otherwise the rest of that code would run a second time. Whoever wants to repeat such an action safely sends a repeat key.
 29. The same content means the same hash: the SHA-256 of the plain form of collection, ID and given values. It stands in `sys_made`, only for a record whose ID was given, for 30 days. So it goes before the values that it was made from. Removing values of the record for good (S-049.5) removes its row at once. If a given value is a secret, no row is written. Without a row, rule 28 gives `data.conflict`.
 30. A `number` gets the next one of its row in `sys_counter`, right before the record is written. The row stays locked until the action is saved. So a later number always belongs to a record that was saved later.
 31. A given ID and the first number of a workspace use `claim` (RFC 16 rule 70). If it says `"there"`, the transaction is undone and tried again as after a collision. If it says `"busy"`, the answer is `system.busy`.
@@ -96,7 +100,7 @@ async run(ctx, input) {
 34. `parts` holds who made the changes: the action itself, each action that it called, and each hook that changed something. Each has the name, its place in the list of the one that caused it, and who it ran as. The first one is the action itself. It ran as the asker, for a service or a member with the ID of the token that was used (S-061.5).
 35. Each run of changes to one record by one part, with no other part in between, gives one row in `sys_change`, with the version that came out. It goes from the values before the first change to those after the last.
 36. If nothing differs in the end, and no field counts as changed by rule 16, there is no row, although the version rose. Readers have to accept gaps in the versions anyway.
-37. `fields` names each changed field by owner and ID, with a hash of its values. `sys_change_values` holds for each the old and the new value, and a random salt of 128 bits. The hash is the SHA-256 of the plain form of salt, old and new value.
+37. `fields` names each changed field by owner and ID, with a hash of its values. `sys_change_values` holds for each the old and the new value, and a random salt of 128 bits. The hash is the SHA-256 of the plain form of salt, old and new value, as they stand in `sys_change_values`: a large one by its own SHA-256 (rule 49). So the hash can still be worked out when the large value is gone.
 38. So the values of one field can be removed later, and the entry still proves the others. The salt goes together with them. Without it, nobody can guess what the removed hash was made from.
 39. A field marked as added and removed links holds these two lists of IDs in place of old and new.
 40. A new record of an append-only collection has only the names of its fields in the history, without values, salt and hash: it is its own proof. Every other new record has them, with `null` as old.
@@ -117,7 +121,7 @@ async run(ctx, input) {
 
 ### Which record an event is about
 
-55. `ctx.emit(event, record)` takes the ID of a record of the event's collection. It is tested in step 11, with the bearers of the code that emitted it: they may read the record as it is at the end, or as it was before this action deleted it. Otherwise the action fails with `data.not_found`. Another kind of value gives `action.failed`.
+55. `ctx.emit(event, record)` takes the ID of a record of the event's collection. It is tested in step 11, with the bearers of the code that emitted it: they may read the record as it is at the end, or could as it was before this action. So an action that hands a ticket on, or deletes it, can still say so. Otherwise the action fails with `data.not_found`. Another kind of value gives `action.failed`.
 
 ### Large values
 
@@ -239,11 +243,13 @@ export interface Seen {
 }
 export type Got = Values & { readonly id: string; readonly version: number };
 export interface ReadCollection {
-  get(id: string): Promise<Got>; // the fields that each bearer may read; `data.not_found`. Reading another one by name throws `access.field_denied`
+  // Gives the fields that each bearer may read, or those of `select`. `data.not_found` if the record is not there for them.
+  // To name another field throws `access.field_denied`, in `select` and when the code reads it.
+  get(id: string, options?: { readonly select?: readonly string[] }): Promise<Got>;
   // `findOne` and lists: the RFC on finding records
 }
 export interface Collection extends ReadCollection {
-  get(id: string, options?: { readonly lock?: boolean }): Promise<Got>;
+  get(id: string, options?: { readonly select?: readonly string[]; readonly lock?: boolean }): Promise<Got>;
   create(values: Values & { readonly id?: string }): Promise<{ readonly id: string; readonly version: number }>;
   update(id: string, values: Values, seen?: Seen): Promise<{ readonly version: number }>;
   add(
@@ -263,6 +269,7 @@ export interface ChangePart {
   readonly name: string; // of an action or a hook
   readonly by: Asker; // RFC 23
   readonly causedBy?: number;
+  readonly asked?: true; // an action of the model that the request itself named: rules 14 and 28
 }
 export interface Save {
   // one try of one action
@@ -273,6 +280,7 @@ export interface Save {
 }
 export interface PartAccess {
   readonly data: DataAccess; // refuses what the definition does not name
+  readonly repeated: boolean; // after `create`: rule 28
   move(
     collection: Ref,
     id: string,
@@ -358,7 +366,7 @@ The `access` errors are those of RFC 22, `system.busy` that of RFC 23.
 - **RFC 16:** the function of `transaction` may throw `tryAgain()`. That counts as an error of its rule 18. A caller cannot make it look like an error of the server.
 - **RFC 19:** `fill` is built by rule 45.
 - **RFC 3:** `ctx.emit` in its example takes the ID of the ticket, and no data.
-- **RFC 23:** `emit` is `emit(event: string, record: string): void` (rule 55). Step 9 locks by rule 1. Rule 51 there compares values. A field that counts as changed by rule 16 here sets off its change hooks in that round as well, although the value is the same.
+- **RFC 23:** `emit` is `emit(event: string, record: string): void` (rule 55). Step 9 locks by rule 1. By its rule 49, `actions` says for an action of the model whether the request itself named it (rules 14 and 28 here). Rule 51 there compares values. A field that counts as changed by rule 16 here sets off its change hooks in that round as well, although the value is the same.
 
 ## What we did not choose, and why
 
@@ -386,20 +394,20 @@ The `access` errors are those of RFC 22, `system.busy` that of RFC 23.
 
 All of it on both databases, except where a rule speaks only of memory.
 
-| Rules    | Test                                                                                                                                                                                                                                                                                                                           |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1 to 4   | Two actions that lock the same two records, named in opposite order: no collision. `ticket.reply` of RFC 3, which calls `ticket.wait` without a version. A record is deleted while the second one waits                                                                                                                        |
-| 5 to 9   | A change into a team out of reach, with a taken `reference`: `access.denied`. Two changes, of which each alone meets a restriction. Generated conditions: the answer equals that of `whereOf` after writing                                                                                                                    |
-| 10 to 17 | Each kind of change without a version, with the right one, one lower and one higher. The same value. Twice in one action, with and without a hook in between. Two at the same moment: one is saved                                                                                                                             |
-| 18 to 25 | A closed ticket: change, transition out, transition of another field. Each pair of errors at once. `add` up to the limit and over it, from empty, by two at once. `add` to a field that Ana may change and not read, within the limits and over them: the same answer                                                          |
-| 5, 29    | A declared `add` to a customer that Ana may not read: `data.not_found`. A new record with a secret, sent twice: `data.conflict`. After 30 days no hash is left                                                                                                                                                                 |
-| 26 to 32 | The same new record twice, one after the other and at once; with another content; by somebody else; the ID of a hidden, a deleted and another collection's record: the same answer. 50 at once with numbers: each once                                                                                                         |
-| 33 to 42 | An action, a called one and a hook that change one ticket: three rows, three versions, the values join up. Each hash is worked out again. After removing one field, the others still fit                                                                                                                                       |
-| 43 to 46 | The process is killed at each statement: all of it or nothing. The record 501. A dry run: the same rows, and every table as before                                                                                                                                                                                             |
-| 16       | A field that Ana may change and not read, with the same value, another one and `null`, saved and as a dry run: the same answer each time, but for the number of the version. After it, another field with the `expectedEditVersion` from before: refused each time. The same as an administrator: no change for the same value |
-| 43, 55   | An event about the target, about a new, a deleted and a hidden record, one of another collection, and one from an action that changes nothing                                                                                                                                                                                  |
-| 51 to 54 | A function that fails twice with a collision. A key that is new, there and busy, and one after 24 hours. A hidden, a deleted and an unknown record beside one that is there: the places of the three                                                                                                                           |
-| 49, 50   | A text of 8,192 bytes and one more. The same long text again after another one: one row for it. The 101st                                                                                                                                                                                                                      |
+| Rules    | Test                                                                                                                                                                                                                                                                                                                                                                                 |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1 to 4   | Two actions that lock the same two records, named in opposite order: no collision. `ticket.reply` of RFC 3, which calls `ticket.wait` without a version. A record is deleted while the second one waits                                                                                                                                                                              |
+| 5 to 9   | A change into a team out of reach, with a taken `reference`: `access.denied`. Two changes, of which each alone meets a restriction. Generated conditions: the answer equals that of `whereOf` after writing                                                                                                                                                                          |
+| 10 to 17 | Each kind of change without a version, with the right one, one lower and one higher. The same value. Twice in one action, with and without a hook in between. Two at the same moment: one is saved. `ticket.update` from a request without a version: refused, and from code after step 9: saved                                                                                     |
+| 18 to 25 | A closed ticket: change, transition out, transition of another field. Each pair of errors at once. `add` up to the limit and over it, from empty, by two at once. `add` to a field that Ana may change and not read, within the limits and over them: the same answer                                                                                                                |
+| 5, 29    | A declared `add` to a customer that Ana may not read: `data.not_found`. A new record with a secret, sent twice: `data.conflict`. After 30 days no hash is left                                                                                                                                                                                                                       |
+| 26 to 32 | The same new record twice, one after the other and at once; with another content; by somebody else; the ID of a hidden, a deleted and another collection's record: the same answer. 50 at once with numbers: each once. A repeated `ticket.create` with a hook that makes a survey: one survey. The same ID in an action from code: `data.conflict`, and nothing else of it is saved |
+| 33 to 42 | An action, a called one and a hook that change one ticket: three rows, three versions, the values join up. Each hash is worked out again. After removing one field, the others still fit                                                                                                                                                                                             |
+| 43 to 46 | The process is killed at each statement: all of it or nothing. The record 501. A dry run: the same rows, and every table as before                                                                                                                                                                                                                                                   |
+| 16       | A field that Ana may change and not read, with the same value, another one and `null`, saved and as a dry run: the same answer each time, but for the number of the version. After it, another field with the `expectedEditVersion` from before: refused each time. The same as an administrator: no change for the same value                                                       |
+| 43, 55   | An event about the target, about one that the action moves out of reach, about a new, a deleted and a hidden record, one of another collection, and one from an action that changes nothing                                                                                                                                                                                          |
+| 51 to 54 | A function that fails twice with a collision. A key that is new, there and busy, and one after 24 hours. A hidden, a deleted and an unknown record beside one that is there: the places of the three                                                                                                                                                                                 |
+| 49, 50   | A text of 8,192 bytes and one more. The same long text again after another one: one row for it. The 101st                                                                                                                                                                                                                                                                            |
 
 **Tried so far,** on PostgreSQL 16 and MariaDB 11.8, the first two of the trials below. Both passed.
 
