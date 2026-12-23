@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test as testWithoutLimit } from "node:test";
-import type { LoadedApp, PluginCode, PluginContext, RunProblem } from "@unpublished/contracts";
-import { connect, startApp } from "@unpublished/kernel";
+import type { PluginCode, PluginContext, RunProblem } from "@unpublished/contracts";
+import { startApp } from "@unpublished/kernel";
+import { appOf, notStarted, notStopped, withoutPlaces } from "../support/running-apps.ts";
 
 declare module "@unpublished/contracts" {
   interface Capabilities {
@@ -21,21 +22,6 @@ const failure = (message: string) => () => {
   throw new Error(message);
 };
 
-/** Plugins in the order of their start. `mail`, if it has services, provides what the others need. */
-function appOf(plugins: Record<string, Partial<PluginCode>>): LoadedApp {
-  const names = Object.keys(plugins);
-  const code = new Map(names.map((name) => [name, { key: name, ...plugins[name] }]));
-  const capabilities = plugins.mail?.services ? [{ name: "run.notify", provider: "mail", version: "1.0.0" }] : [];
-  const needs = names.map((plugin) => ({ capability: "run.notify", plugin, range: "^1.0" }));
-  const resolution = { capabilities, needs };
-  return {
-    config: { app: "helpdesk", plugins: names },
-    resolution,
-    plugins: [...code].map(([name, own]) => ({ name, key: name, folder: `/app/${name}`, code: own })),
-    contextOf: connect(resolution, code, new Map()),
-    settingsMark: "",
-  };
-}
 const services = { "run.notify": { send: async (_: PluginContext, { text }: { text: string }) => ({ sent: text }) } };
 const send = async (ctx: PluginContext, text = "x") => (await ctx.use("run.notify").send({ text })).sent;
 
@@ -48,25 +34,6 @@ function logging(log: string[], name: string): Partial<PluginCode> {
   };
   return { start: step("start"), stop: step("stop") };
 }
-
-/** Without the places, which are tested with the texts of errors. */
-const withoutPlaces = (problems: RunProblem[]) =>
-  problems.map((problem) => ({ ...problem, where: problem.where.map((place) => place.split(":")[0]) }));
-
-const notStarted = (reason: string, fix: string): RunProblem => ({
-  code: "plugin.start_failed",
-  plugin: "survey",
-  message: `survey could not start.\n${reason}`,
-  where: ["survey"],
-  fix,
-});
-const notStopped = (plugin: string, reason: string, fix: string): RunProblem => ({
-  code: "plugin.stop_failed",
-  plugin,
-  message: `${plugin} could not stop.\n${reason}`,
-  where: [plugin],
-  fix,
-});
 
 test("S-014.1 starts one plugin after another, and stops them in reverse", async () => {
   const log: string[] = [];
