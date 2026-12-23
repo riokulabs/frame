@@ -9,10 +9,10 @@ Status: accepted
 One app serves many customers. None of them may ever see or change the data of another, whether the way there is a list, a search,
 a job at night or a plugin.
 
-A **workspace** is one customer with its own data. The example is the ticketing app of RFC 2 with the workspaces Acme and Birch.
+A **workspace** is one customer or group with its own data. The example is the ticketing app of RFC 2 with the workspaces Acme and Birch.
 S-028 says where their data is stored and what the people who run the platform can see.
 
-Follows TEN-01, TEN-02, TEN-05, TEN-09, CON-16 and RFC 2.
+Follows TEN-01, TEN-02, TEN-05, TEN-09, DAT-08, CON-16 and RFC 2.
 
 ## Stories
 
@@ -81,7 +81,9 @@ Acceptance criteria:
 
 ## Limits
 
-- **An ID** is unique only within its workspace.
+- **An ID** of a record is unique only within its workspace, and always of version 7 (DAT-08), so that both databases sort IDs alike. One from
+  outside that is not, in an action, a read, a filter or an import, fails with `input.invalid`. That tells nothing: no record has such an ID.
+  An import keeps a foreign ID in a field.
 - **Workspaces are flat:** none contains another.
 - **Global collections** belong to no workspace. They can be read from every workspace, by whoever a role there allows it (S-025). Only the system
   workspace of S-028 writes them. An action of such a collection that runs for any other workspace fails with `access.denied`, before

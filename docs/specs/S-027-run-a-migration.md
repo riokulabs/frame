@@ -32,8 +32,8 @@ Acceptance criteria:
 - Given tickets are read and written all the time, when I expand, then no request fails because of it
 - Given a long transaction holds `ticket`, when a step needs it, then the step gives up after 3 seconds, so that others go on, and
   tries again. After 10 tries it fails with `migration.blocked`
-- Given the database could do a step only by copying the table, when it runs, then it fails with `migration.too_slow`, and the
-  table is as before
+- Given the database could do a step only by copying the table, when it runs, then it fails with `migration.too_slow`, which
+  names the reason, and the table is as before
 - Given `priority` becomes required with a fill value, when I expand, then each ticket without a priority gets it, also a locked one,
   at most 1,000 in one transaction. A ticket with a priority keeps it
 - Given a ticket was filled, when I read its history, then it has an entry with the old and the new value and the cause `migration`,
@@ -119,7 +119,7 @@ Acceptance criteria:
 ## Both databases
 
 The results are the same. After a killed run, half a step may be left on one and not on the other. A Galera cluster stops all writes
-during a step: requests wait, and those that it rolled back are repeated. The design names how long. Until the test is done, a new index on a table that has records fails there with `migration.too_slow`.
+during a step: requests wait, and those that it rolled back are repeated. The design names how long. Until the test is done, a new index on a table that has records fails there with `migration.too_slow` too, and the error names the cluster as the reason.
 
 ## Not included
 

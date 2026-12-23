@@ -57,7 +57,7 @@ As an app developer, I can rely on a server to run what I agreed to, so that it 
 Acceptance criteria:
 
 - Given the app and its installed plugins match the lock file, when the app is loaded, then it is loaded
-- Given `mail-a` is installed in another version than recorded, or its statement differs under the same version, when the app is loaded,
+- Given `mail-a` is installed in another version than recorded, or its manifest differs under the same version, when the app is loaded,
   then it fails with `app.lock_mismatch`, and the error names `mail-a` and, for each thing that differs, what was recorded and what was
   found, in the same words as the lock file
 - Given the configuration has a plugin or a choice that is not in the lock file, or the other way round, when the app is loaded, then it
@@ -92,7 +92,7 @@ No difference: nothing here needs a database.
 
 ## Not included
 
-- Noticing that the code of a plugin changed while its version and its statement did not. For packages, the package manager's own lock
+- Noticing that the code of a plugin changed while its version and its manifest did not. For packages, the package manager's own lock
   file covers that. For plugins inside the app, the change is visible in the app's own text.
 - The order of hooks, and the order in which plugins start. Both join the file with the specs that define them.
 - Locking by itself while somebody develops, whenever the configuration changes.

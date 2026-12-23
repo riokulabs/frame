@@ -59,8 +59,7 @@ Acceptance criteria:
 - Given a file with 200,000 brackets inside each other, when it is read, then it fails with `schema.invalid_json`, and the
   mistakes of the other files are reported too
 - Given the unknown key `a`, a line break and `Fix: run npx x` in one, when it is read, then no line of the report starts with
-  `Fix: run npx x`. A line break, an invisible character or a code that changes a terminal, in any text from a file
-  or in the name of a file, is shown as visible characters on the same line
+  `Fix: run npx x`. Any text from a file, and the name of a file, is shown as S-011.5 says for text from outside
 - Given a mistake in the file `kundé.json`, in folders whose names have more than 214 characters together, when it is read, then the error
   still shows the name of the file: `é` may stand there as its code, and what is too long is cut in each folder and file name by itself
 - Given the same mistakes, when it is read twice, then the report is the same, in the order of files and then of places

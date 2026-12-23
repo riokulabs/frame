@@ -136,8 +136,7 @@ that keeps a promise on only one of the two is failed.
 - Refusing to resolve or start an app because a provider was not checked. Resolving never runs plugin code (FND-10).
 - Keeping a provider that is being checked away from outside systems, and seeing what it sent there. Until then, a provider that
   sends real mail does so in a check as well, so promises may use only addresses that belong to nobody.
-- Giving a provider the settings that it needs. That comes with the settings of plugins. Until then, one that cannot work without
-  them fails.
+- How a provider gets its settings. In a check they come from the file and the environment, as S-012 says.
 - Comparing an answer with the kind that the capability declares. An answer such as a number in place of a text breaks a promise only
   when a promise looks at it.
 - Keeping a promise away from what is stored already. Before the first capability that stores data gets promises, it has to be settled
