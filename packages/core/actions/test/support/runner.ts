@@ -8,7 +8,7 @@ import {
   makeRunner,
   type RunnerOptions,
 } from "@unpublished/actions";
-import { type ActionDefinition, allow, defineRole, type Settings } from "@unpublished/contracts";
+import { type ActionDefinition, allow, defineRole, type Grant, type Settings } from "@unpublished/contracts";
 import { collection, modelOf } from "../fixtures/helpdesk-model.ts";
 import { type MemoryOptions, memoryData, principalsIn } from "./memory-data.ts";
 
@@ -40,21 +40,26 @@ export const settings: Settings = { get: () => "hunter2" as never };
 export interface AppOptions extends Partial<Omit<MemoryOptions, "names">> {
   readonly definitions?: readonly ActionDefinition[];
   /** What the role `writer` may do beside each action from code. */
-  readonly rights?: readonly string[];
+  readonly rights?: readonly (string | Grant)[];
+  /** The rights of the role `later`, which nobody has unless `roles` or `more` says so. */
+  readonly later?: readonly Grant[];
   readonly roles?: Readonly<Record<string, readonly string[]>>;
   readonly more?: Partial<RunnerOptions>;
 }
 
 /** In workspace A, Ana has the role `writer`, which may do everything here. Tom has none. `robot` is for `runsAs`. */
-export function appOf({ definitions = [], rights = [], roles, more, ...memory }: AppOptions = {}) {
+export function appOf({ definitions = [], rights = [], later = [], roles, more, ...memory }: AppOptions = {}) {
   const made = makeCatalog(model, [{ owner: "app", definitions }]);
   assert.ok(made.ok, JSON.stringify(made));
-  const grants = ["note.create", ...rights, ...definitions.map(({ name }) => name)].map((right) => allow(right));
+  const grants = ["note.create", ...rights, ...definitions.map(({ name }) => name)].map((right) =>
+    typeof right === "string" ? allow(right) : right,
+  );
   const access = makeAccess({
     ...{ model, catalog: made.actions.catalog, plugins: [], shown: () => ({ and: [] }), holdsSecret: () => false },
     own: [
       { file: "access/roles.ts", name: "writer", value: defineRole("writer", { grants }) },
       { file: "access/roles.ts", name: "robot", value: defineRole("robot", { grants: [allow("note.create")] }) },
+      { file: "access/roles.ts", name: "later", value: defineRole("later", { grants: later }) },
     ],
   });
   assert.ok(access.ok, JSON.stringify(access));

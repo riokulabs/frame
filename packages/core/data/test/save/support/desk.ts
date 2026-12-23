@@ -79,6 +79,8 @@ const every = ["title", "priority", "reference", "team", "secret", "status", "cu
 const kinds = ["body", "count", "large", "rate", "share", "urgent", "day", "clock", "due", "fee", "shift", "visit"];
 const ofSupport: RuleFunction = ({ record }) => record.team.eq("support");
 const notClosed: RuleFunction = ({ record }) => record.title.ne("closed");
+const forKim: RuleFunction = ({ record }) => record.customer.name.eq("Kim");
+const reads = [allow("ticket.read", { fields: every }), allow("customer.read", { fields: ["name"] })];
 const roles = {
   writer: [
     ...[allow("ticket.create", { fields: every }), allow("ticket.read", { fields: every })],
@@ -91,9 +93,16 @@ const roles = {
   ],
   "of-support": [allow("ticket.create", { fields: every, where: ofSupport })],
   reader: [allow("ticket.read", { fields: every })],
+  "reader-of-support": [allow("ticket.read", { fields: ["title", "team"], where: ofSupport })],
+  worker: [...["ticket.close", "ticket.watch", "ticket.escalate", "ticket.pass"].map((name) => allow(name)), ...reads],
+  "closer-of-support": [allow("ticket.close", { where: ofSupport }), ...reads],
+  "closer-for-kim": [allow("ticket.close", { where: forKim }), ...reads],
 };
 const restriction = defineRestriction("ticket.create", {
   ...{ must: notClosed, message: "No ticket is called closed." },
+});
+const onlyOpen = defineRestriction("ticket.close", {
+  ...{ must: ({ record }) => record.title.ne("locked"), message: "A ticket that is called locked stays open." },
 });
 const creates = (collection: string): CatalogAction => ({
   ...{ name: `${collection}.create`, owner: "app", source: "collection", version: 1, summary: "Makes one", input: {} },
@@ -101,11 +110,25 @@ const creates = (collection: string): CatalogAction => ({
   ...{ restores: [], calls: [], emits: [], permissions: [`${collection}.create`], risk: "low" },
 });
 
+const onTicket = (name: string, more: Partial<CatalogAction>): CatalogAction => ({
+  ...{ ...creates("ticket"), name, source: "code", target: "id", permissions: [name] },
+  input: { id: { type: "id", settings: { collection: "ticket" }, required: true, nullable: false, notEmpty: false } },
+  ...more,
+});
+/** `ticket.watch` changes nothing. `ticket.escalate` changes tickets only through the action that it calls. */
+const catalog: readonly CatalogAction[] = [
+  ...model.collections.map(({ name }) => creates(name)),
+  onTicket("ticket.close", { changes: ["ticket.title"] }),
+  onTicket("ticket.watch", {}),
+  onTicket("ticket.escalate", { calls: ["ticket.close"] }),
+  onTicket("ticket.pass", { changes: ["ticket"], deletes: ["customer"] }),
+];
+
 function accessOf(): Access {
   const outcome = makeAccess({
     ...{
       model,
-      catalog: model.collections.map(({ name }) => creates(name)),
+      catalog,
       plugins: [],
       shown: () => ({ and: [] }),
       holdsSecret: () => false,
@@ -115,6 +138,7 @@ function accessOf(): Access {
         ...{ file: `access/${name}.ts`, name, value: defineRole(name, { grants }) },
       })),
       { file: "access/closed.ts", name: "closed", value: restriction },
+      { file: "access/open.ts", name: "open", value: onlyOpen },
     ],
   });
   assert.ok(outcome.ok, JSON.stringify(outcome));
@@ -133,7 +157,7 @@ export interface Acting {
 /** Begins the action `ticket.create`, asked by Ana with the role `writer`, unless something else is said. */
 export function begun(session: Session, tables: readonly Table[], { bearers, head, part, from = 100 }: Acting = {}) {
   let next = from;
-  const save = savesOf({ model, tables, access })(session, {
+  const save = savesOf({ model, tables, access, catalog })(session, {
     ...{ id: commitId, now, newId: () => idOf(next++), action: "ticket.create", cause: "request", caller: "member:1" },
     ...{ member: anaId, ...head },
   });
