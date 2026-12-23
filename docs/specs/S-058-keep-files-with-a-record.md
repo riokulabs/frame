@@ -76,8 +76,8 @@ Acceptance criteria:
   only where the field can be read, and shows only sizes
 - Given the same picture, when somebody asks for the original in any way, also through the history or an export, then they get it only if they may change this
   field of this article. Everybody else hears that there are only sizes, and nothing of what the original holds
-- Given Tom may read this article and make articles, but not change the picture of this one, when he copies it, then the copy has no picture, and the answer says
-  so. If an article needs one, then copying fails with `access.denied`. Whoever gets the original here gets it in the copy too
+- Given Tom may read this article and make articles, but not change the picture of this one, when he copies it, then the copy has no picture. The answer says
+  so, but only for a field that he may read. If an article needs one, then copying fails with `access.denied`. Whoever gets the original here gets it in the copy too
 - Given a release takes `"public": true` away, when the last server of the release before has ended, then no address from before is answered any more, and
   the rights to the field count for every file. If a later release makes the field public again, then each picture gets a new address
 - Given two workspaces store the same file, when that happens, then neither can notice it, and each has its own
@@ -129,7 +129,8 @@ Acceptance criteria:
 - **Finding:** a condition can ask whether a field has a file. Nobody can sort or group by it.
 - **The place where a photo was taken** stays in the original: for whoever may read the field, and for a public one only for whoever may change it. So
   `personal` should be true.
-- **Copying a record** copies the files whose original the person could fetch, and no others (S-058.3). Afterwards neither depends on the other.
+- **Copying a record** copies the files whose original the person could fetch, and no others (S-058.3). One that is still being checked comes along only if
+  the person could fetch its original once it is ready. It is ready or rejected in both when the check ends. Afterwards neither depends on the other.
 - **How much a workspace stores** can have a limit, which answers `limit.exceeded`.
 - **A storage on the disk of one computer** suits an app with one server. A server that finds another storage than the one of its database does
   not start, and reports `file.wrong_storage`.

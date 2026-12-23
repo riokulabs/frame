@@ -121,7 +121,7 @@ Each has its own result. They are never put into one number, or compared with ea
 
 ## Not included
 
-- The same app over HTTP, and beside one that is built on another framework.
+- The same app over HTTP, and beside one that is built on another framework: S-066.
 - Many requests at once, clusters, and larger data: the load tests of SHR-07 do that.
 - Drafts, which come later, and stopping a change that makes the framework slower.
 - Publishing a result.

@@ -10,7 +10,7 @@ import { checkLayout } from "./layout/layout.ts";
 import { checkOutsidePackages } from "./outside-packages/outside-packages.ts";
 import type { Result } from "./result.ts";
 import { isCode } from "./source.ts";
-import { checkHiddenTests, checkTestFiles, checkTestRun } from "./test-files/test-files.ts";
+import { checkGuards, checkHiddenTests, checkTestFiles, checkTestRun } from "./test-files/test-files.ts";
 
 const root = join(import.meta.dirname, "../..");
 
@@ -38,10 +38,11 @@ const readJson = (file: string) => JSON.parse(readFileSync(join(root, file), "ut
 
 export function testFiles(): Result {
   const files = repositoryFiles(root);
-  const { test, "test:container": containers }: Record<string, string> = readJson("package.json").scripts;
-  const { problems, note } = checkTestFiles(files, test ?? "", containers);
+  const { test = "", "test:container": containers = "" }: Record<string, string> = readJson("package.json").scripts;
+  const { problems, note } = checkTestFiles(files, test, containers);
+  const code = readFiles(root, files.filter(isCode));
   return {
-    problems: [...problems, ...checkHiddenTests(readFiles(root, files.filter(isCode)), `${test} ${containers}`)],
+    problems: [...problems, ...checkHiddenTests(code, `${test} ${containers}`), ...checkGuards(code, containers)],
     note,
   };
 }

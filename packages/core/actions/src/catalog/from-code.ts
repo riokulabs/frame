@@ -2,6 +2,7 @@
 import type { CatalogAction, Level } from "@unpublished/contracts";
 import type { Collection, Model } from "@unpublished/schema";
 import { isPlain } from "../plain-object.ts";
+import { isLevel, type RiskFunction } from "../risk.ts";
 import { chooseAnother, fieldNameForm, isFieldName, isReserved, type ReadField, readFields } from "./fields.ts";
 import { definitionPlace, inside, type Place } from "./place.ts";
 import { entriesOf, type Form, Report, readList, readObject } from "./read-object.ts";
@@ -25,7 +26,7 @@ export interface Draft {
   readonly summary: string;
   readonly input: ReadonlyMap<string, ReadField>;
   readonly output: ReadonlyMap<string, ReadField>;
-  readonly risk: Level | ((of: never) => unknown);
+  readonly risk: Level | RiskFunction;
   /** As in the definition. An entry with a mistake is undefined, so that each other one keeps its place. */
   readonly writes: readonly (string | undefined)[];
   readonly calls: readonly (string | undefined)[];
@@ -36,7 +37,6 @@ export interface Draft {
 const text = { expected: "a text", fits: (value: unknown): value is string => typeof value === "string" };
 const list: Form = { expected: "a list of texts", fits: Array.isArray };
 const fields: Form = { expected: "an object with fields", isNeeded: true, fits: isPlain };
-const levels: readonly unknown[] = ["low", "risky", "forbidden"];
 
 /** In the order in which problems are named (rule 28). */
 const entries = {
@@ -59,7 +59,7 @@ const entries = {
   risk: {
     expected: '"low", "risky", "forbidden", or a function that gives one of these',
     isNeeded: true,
-    fits: (value) => typeof value === "function" || levels.includes(value),
+    fits: (value) => typeof value === "function" || isLevel(value),
   },
   run: { expected: "a function", isNeeded: true, fits: (value) => typeof value === "function" },
   writes: list,

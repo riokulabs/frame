@@ -73,7 +73,8 @@ const containerOptions = (name: string, root: string, seconds: number) => [
 ];
 
 // The shell stays process 1. Linux ignores SIGKILL for that one, so a test that ends the test runner would pass.
-const command = ["sh", "-c", 'node --test --test-reporter=spec "$1"; exit $?', "sh"];
+// By its last word, in-container.ts knows that it is in such a container.
+const command = ["sh", "-c", 'node --test --test-reporter=spec "$1"; exit $?', "container-test"];
 
 async function runFile(program: string, root: string, file: string, seconds: number) {
   const name = `container-test-${randomUUID()}`;
@@ -163,7 +164,9 @@ export async function testInContainers(settings: Settings): Promise<boolean> {
   if (failed.length > 0) {
     report(`test:container FAILED: ${failed.join(", ")}`);
   } else {
-    report(`test:container passed${files.length === 0 ? ": none, no file ends in .container-test.ts" : ""}`);
+    report(
+      `test:container passed${files.length === 0 ? ": none, tests/ holds no file that ends in .container.ts" : ""}`,
+    );
   }
   return failed.length === 0;
 }

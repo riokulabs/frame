@@ -95,6 +95,7 @@ Acceptance criteria:
 - **What is stored** can change so: add a collection, field, index, option or state; rename
   a collection, field or state; add, change or drop a default; make a
   field required or optional, unique or not; change `min` or `max`; remove a collection, field or index.
+- **Components** can change in every way that S-064.5 names, also the type of a field in them.
 - **An option has no ID.** Another text for it is one option removed, which is refused, and one added.
 - **Rules** can all change: transitions, `initial`, effects and categories of states, `onDelete`, `personal`, `extendable`, `title` and
   `plural`. They hold from the start of the new release. Records keep the state they have when `initial` changes. A new `plural`
