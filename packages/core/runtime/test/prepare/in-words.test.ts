@@ -74,7 +74,7 @@ error schema.invalid_value
     loading: `error plugin.load_failed
   mail says: no
   Where: mail: ./index.js
-  Fix: if a package is missing, install it. Otherwise tell the plugin's author.
+  Fix: if a package is missing, install it. Otherwise correct the code if the plugin is yours, or tell its author.
 `,
     twoPlaces: `error schema.duplicate_id
   col_ticket is used twice: for "ticket" and for "ticket".
