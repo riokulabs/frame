@@ -44,9 +44,10 @@ Acceptance criteria:
 - Given only a part could be read, such as the bookings and not their customers, when the rest fails, then the whole answer fails
 - Given her roles or teams cannot be read because of the failure, when she asks for something, then she gets the same error, and neither
   `access.denied` nor an empty list
-- Given a server that lost its connection to the others still answers, when Ana reads from it, then she gets the same error, and not
-  what it knew before
-- Given Ana saved something and another server took over, when she asks for the newest state (DAT-09), then her change is in it
+- Given a server knows that it was cut off from the others, as one of a Galera cluster does, when Ana reads from it, then she gets the
+  same error, and not what it knew before. A main server that only lost its copy goes on as before
+- Given Ana saved something and another server took over, when she asks for the newest state (DAT-09), then her change is in it. This
+  too holds for each failure that the state of S-052.4 names as survived
 - Given a server is dead, or takes requests and never answers, when Ana sends one, then she has an answer within 10 seconds
 - Given the database of Hospital never answers and 200 requests wait for it, when a member of Acme works in another database, then it
   succeeds
@@ -87,8 +88,9 @@ Acceptance criteria:
 - **10 seconds for an answer** and **10 seconds until work goes on** are starting values. The first leaves room for 2 seconds to wait
   for a connection and 5 for the work. The time that another server needs to take over does not count.
 - **One test decides both:** under 200 requests per second, a server is killed, cut off from the network and made to hang, 20 times
-  each, on both databases with a second server and on three Galera nodes. It passes if nothing that was confirmed is missing, nothing is
-  there twice, and both times are kept each time. If not, the numbers change and not the criteria.
+  each, on both databases with a second server and on three Galera nodes, all set up so that a saved change survives the loss of one
+  server. It passes if nothing that was confirmed is missing, nothing is there twice, and both times are kept each time. If not, the
+  numbers change and not the criteria.
 - S-025.4 says what holds if somebody's teams cannot be loaded for another reason than a failing database.
 - If the server works and only too many requests wait, the answer is `system.busy`, and nothing is saved.
 - The lost disk of a single server is a matter for backups.
@@ -100,7 +102,7 @@ The answers are the same. A Galera cluster is meant with one server for all chan
 ## Not included
 
 - Starting without a database (S-014), a program that is killed (S-049), and how a repeat is made safe (S-043.4).
-- Setting up servers, taking over, backup and restore.
+- Setting up servers, taking over, keeping an old main server from being used after that, backup and restore.
 - Signing in, and how long somebody stays signed in while the database of all workspaces fails.
 - Failing file storage, search engines, caches and outside services.
 - Telling the operator by mail or phone.
