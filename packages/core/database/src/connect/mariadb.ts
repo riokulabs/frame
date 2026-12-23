@@ -1,12 +1,13 @@
 // The driver for MariaDB.
 import type { Socket } from "node:net";
 import { getCACertificates } from "node:tls";
-import { createConnection } from "mariadb";
+import { type ConnectionConfig, createConnection } from "mariadb";
 import type { DatabaseOptions, Line } from "./connect.ts";
 
-export async function openMariadb(options: DatabaseOptions, socket: Socket): Promise<Line> {
+/** What the driver is told. A test looks at it, because no result shows whether `pipelining` is off. */
+export function settingsOf(options: DatabaseOptions, socket: Socket) {
   const { host, port = 3306, name, user, password, tls } = options;
-  const connection = await createConnection({
+  return {
     ...{ host, port, database: name, user },
     password: password?.reveal() ?? "",
     // Without "ca", or with an empty one, the driver itself accepts a certificate that nobody trusts, from MariaDB 11.4
@@ -20,8 +21,12 @@ export async function openMariadb(options: DatabaseOptions, socket: Socket): Pro
     dateStrings: true,
     // connect.ts has the only time limit.
     connectTimeout: 0,
-    stream: (use) => use(undefined, socket.connect(port, host)),
-  });
+    stream: (use: (error: undefined, stream: Socket) => void) => use(undefined, socket.connect(port, host)),
+  } satisfies ConnectionConfig;
+}
+
+export async function openMariadb(options: DatabaseOptions, socket: Socket): Promise<Line> {
+  const connection = await createConnection(settingsOf(options, socket));
   // As in postgres.ts.
   connection.on("error", () => {});
   return {

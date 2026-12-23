@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { type AddressInfo, createServer, type Socket } from "node:net";
+import { type AddressInfo, createServer, Socket } from "node:net";
 import { type TestContext, test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { inspect } from "node:util";
 import { type DatabaseOptions, type Engine, openDatabase, openPool } from "../../src/connect/connect.ts";
+import { settingsOf } from "../../src/connect/mariadb.ts";
 import { connectionsTo, emptyDatabase, engines } from "../support/empty-database.ts";
 
 // PostgreSQL does not notice that its client is gone while it sleeps, and dropping the database waits 5 seconds at most.
@@ -193,5 +194,13 @@ if (engines.includes("postgres")) {
     await assert.rejects(openDatabase(options), { name: "DatabaseError", code: "database.unsupported_server" });
     await pause(100);
     assert.equal(await connectionsTo(options), 0);
+  });
+}
+
+if (engines.includes("mariadb")) {
+  test("the MariaDB driver sends one statement after another, and lets no server send us elsewhere", () => {
+    const options = { engine: "mariadb", host: "127.0.0.1", name: "helpdesk", user: "app" } as const;
+    const { pipelining, permitRedirect } = settingsOf(options, new Socket());
+    assert.deepEqual({ pipelining, permitRedirect }, { pipelining: false, permitRedirect: false });
   });
 }
