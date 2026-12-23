@@ -45,7 +45,7 @@ Acceptance criteria:
 - Given Ana's reply was saved and the answer got lost, when the same request comes again with its repeat key, then she gets the first answer. No
   code of the action and no hook runs again, so none can refuse now what is saved
 - Given the first try is still running, when the same comes again, then it waits for up to 2 seconds and gets that answer, or fails with
-  `request.in_progress`. It never runs beside the first
+  `request.in_progress`. The action never runs beside the first. If both arrive at once, before hooks of the second may run, and save nothing
 - Given the first try failed, for whatever reason, when it comes again, then it runs as if it were new
 - Given the same key with another input, when it is sent, then it fails with `request.key_reused`
 - Given Ana lost the right to reply, when she asks again, then it fails with `access.denied`. The first answer never shows her more of a
@@ -62,6 +62,9 @@ Acceptance criteria:
 
 - Given a hook refuses, when Ana replies, then it fails with `action.refused`, the ID of the hook and its message, and nothing is saved. If
   several would refuse, she gets the first in their order
+- Given Ana names a ticket or any other record that she may not read, when she sends the action or a dry run of it, then she gets the answer for an
+  ID that nobody has, and no hook runs. The same holds for an action that is called, with the rights of whoever calls it. While saving, this
+  is tested again
 - Given a hook has an error, takes too long, or makes the input invalid, when the action runs, then it fails with `action.hook_failed`, which names
   the hook. Why stands only in the report for the operator, without values from the input. A collision in the database is no such error: it is
   repeated as in S-051.1
@@ -100,8 +103,11 @@ Acceptance criteria:
 - Given Ana asks for a dry run of her reply, when she gets it, then she sees the records that would be added, changed and deleted, with
   old and new values, their versions, and the events and jobs that would follow. Afterwards nothing is different, and her repeat key is not used up
 - Given the reply would fail, when she asks for a dry run, then she gets the same error
-- Given it would change something that she may not read, when she sees the result, then it says that there is more, and neither what nor how much
-- Given a mail or a call to another system would follow, when she sees the result, then it says that nobody tried it
+- Given it would change something that she may not read, or an event or a job is about such a record or holds such a value, when she sees the
+  result, then this is left out, and the result says that there is more, and neither what nor how much. An event or a job shows its name and its
+  record, and one that is about no record counts as something that she may not read
+- Given anything would follow outside the app, such as a mail, when she sees the result, then it says only that nothing outside was tried. It
+  says so for every action, whether or not something would follow
 - Given the ticket changes after the dry run, when she does it with the version that she saw there, then it fails with `data.version_conflict`
 
 ## Limits
@@ -118,7 +124,7 @@ Acceptance criteria:
   | How long a repeat key counts                                | 24 hours                                          |
 
 - **If several errors apply,** the first of these comes: `action.unknown`, `access.denied` for the action, `input.invalid`,
-  `request.key_reused`, `request.in_progress`, those of before hooks, and then the order of S-049. After these come `action.refused` and `action.hook_failed` of the other hooks. An error of the code itself comes when it happens.
+  `request.key_reused`, `request.in_progress`, `data.not_found` for what the caller names, those of before hooks, and then the order of S-049. After these come `action.refused` and `action.hook_failed` of the other hooks. An error of the code itself comes when it happens.
 - **A repeat key** counts for one workspace, one caller and one action. S-043 says who is one caller, and what holds for a secret in the answer.
 - **The order of hooks:** a hook may say that it comes before or after another one. Otherwise their IDs decide.
 - **A dry run is no promise.** It does not find a collision that comes later, and running numbers may have a gap after it. It needs the same
@@ -126,7 +132,8 @@ Acceptance criteria:
 - **An event or job may arrive twice** (BEH-02), but never for something that was not saved.
 - **What this does not stop:** code that calls another system by itself while it runs, also in a dry run, or that keeps the whole program busy.
   Plugins are trusted code (FND-05).
-- **The message of a hook** is shown as text, with the name of its plugin.
+- **The message of a hook** is shown as text, with the name of its plugin. If its author puts a value into it that Ana may not read, she sees
+  it: a hook may read more than she does.
 
 ## Both databases
 
