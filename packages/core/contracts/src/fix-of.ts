@@ -6,6 +6,10 @@ const byNumber = "Give the number in `request` to whoever runs the app. They fin
 const fixes: ReadonlyMap<string, string> = new Map([
   ["access.denied", "Ask whoever manages the roles for the right to do this."],
   ["access.field_denied", "Leave out the fields in `fields`, or ask whoever manages the roles for the right to them."],
+  [
+    "access.field_not_readable",
+    "Leave out this field, or ask whoever manages the roles for the right to read it on every record.",
+  ],
   ["action.failed", byNumber],
   ["action.hook_failed", byNumber],
   ["action.not_available", "Do it without this part."],
