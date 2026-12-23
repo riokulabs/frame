@@ -270,7 +270,6 @@ export const register = defineAction("customer.register", {
 - **A wrong name in `input`.** `input.emial` is simply `undefined`. A check such as `if (input.emial === …)` then never refuses anything. TypeScript finds this, but Node.js runs the file without asking it. So let your editor or `tsc` look at your code.
 - **A wrong name of a collection.** With `ctx.data("custmer")` the action fails each time it runs and saves nothing, and the report names the collections there are. But nothing finds it earlier: neither TypeScript nor the check of the app. So run each action once after you write it.
 - **A wrong name in a function for `risk`.** `risk` can be a function, `({ input }) => …`. With a mistake in it, the answer can be `low` each time.
-- **An action without `export`,** in a file that exports another one, is not there.
 
 **An error of `ctx` ends the action also when you catch it.** So you cannot try whether a record is there and go on if it is not.
 
