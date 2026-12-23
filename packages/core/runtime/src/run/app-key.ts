@@ -1,10 +1,11 @@
 // The key that an app in development makes for itself and keeps (RFC 31 rule 12).
 import { randomBytes } from "node:crypto";
 import { constants } from "node:fs";
-import files, { chmod, type FileHandle, lstat, mkdir, rm, writeFile } from "node:fs/promises";
+import files, { chmod, type FileHandle, lstat, mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { Secret } from "@unpublished/contracts";
 import { shownPath } from "@unpublished/kernel";
+import { codeOf, withFile } from "../finished-file.ts";
 
 export interface KeyWarning {
   readonly code: "security.key_not_kept";
@@ -29,8 +30,6 @@ interface Found {
   readonly text: string;
   readonly state: string;
 }
-
-const codeOf = (error: unknown): string => String((error as NodeJS.ErrnoException).code ?? (error as Error).message);
 
 /** Undefined if there is no such file. A link is not followed, and nothing is waited for, such as the writer of a pipe. */
 async function read(path: string): Promise<Found | undefined> {
@@ -59,16 +58,9 @@ async function read(path: string): Promise<Found | undefined> {
   }
 }
 
-/** Gives `put` a finished file under a name of its own. So nobody ever reads half a text. */
-async function withFile(path: string, text: string, put: (finished: string) => Promise<void>): Promise<void> {
-  const finished = `${path}.${randomBytes(6).toString("hex")}.tmp`;
-  try {
-    await writeFile(finished, text, { flag: "wx", mode: 0o600, flush: true });
-    await put(finished);
-  } finally {
-    await rm(finished, { force: true });
-  }
-}
+/** Only the owner can read it, also before it has its last name. */
+const withKeyFile = (path: string, text: string, put: (finished: string) => Promise<void>) =>
+  withFile(path, { text, mode: 0o600 }, put);
 
 /** Only one of several processes can make the link. The others go on with what it links to. */
 async function linkOnce(from: string, to: string): Promise<void> {
@@ -85,7 +77,7 @@ async function ignoreAll(folder: string): Promise<void> {
   const path = join(folder, ".gitignore");
   const found = await read(path).catch(() => undefined);
   if (found?.text !== "*\n") {
-    await withFile(path, "*\n", (finished) => files.rename(finished, path));
+    await withKeyFile(path, "*\n", (finished) => files.rename(finished, path));
   }
 }
 
@@ -95,7 +87,7 @@ async function ignoreAll(folder: string): Promise<void> {
  */
 async function replace(path: string, { state }: Found): Promise<void> {
   const agreed = `${path}.${state}`;
-  await withFile(path, newKey(), (finished) => linkOnce(finished, agreed));
+  await withKeyFile(path, newKey(), (finished) => linkOnce(finished, agreed));
   const next = `${path}.${randomBytes(6).toString("hex")}.tmp`;
   try {
     await files.link(agreed, next);
@@ -126,7 +118,7 @@ async function keyIn(folder: string, path: string): Promise<string> {
       return key;
     }
     await (found === undefined
-      ? withFile(path, newKey(), (finished) => linkOnce(finished, path))
+      ? withKeyFile(path, newKey(), (finished) => linkOnce(finished, path))
       : replace(path, found));
   }
   throw new Error("something else changes it all the time");

@@ -11,5 +11,7 @@ export {
   prepareApp,
   readModel,
   type Step,
+  type TypesProblem,
 } from "./prepare/prepare.ts";
 export { runApp } from "./run/run.ts";
+export { writeTypes } from "./write-types.ts";
