@@ -237,7 +237,7 @@ The codes of RFC 8 to 11 come through unchanged.
 - **Repeat, two at once:** a run writes nothing itself. Two runs at the same time meet only where the provider does, such as at one port.
 - **A crash or Ctrl+C:** the process of a promise ends when it loses its connection to the run. One that computes without a pause does not notice that. When the run is killed at such a moment, the process
   goes on and uses a processor until someone ends it. So whoever ends a run from outside, such as a build server, has to end the processes that it started as well.
-- **The lock file (S-013)** has not seen what `config` holds. Its design has to say what a check does then.
+- **The lock file (S-013)** does not count for a run with `config`: that app is made up for the run (RFC 15 rule 25). `checkApp` loads the app as it is, so it needs a lock file that fits.
 
 ## What we did not choose, and why
 
@@ -269,4 +269,4 @@ Small packages in a temporary folder, with a limit of 300 ms. Most rules need no
 
 ## Changes
 
-None.
+- 2026-12-23, by RFC 15: what a check does about the lock file.
