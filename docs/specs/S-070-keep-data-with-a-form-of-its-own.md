@@ -92,6 +92,7 @@ Acceptance criteria:
 - **A secret** has no place here: no part is hidden in the history or in an answer. The check of the app warns about a part named like one, such as `password` or `token`.
 - **Text is text:** nothing in a value is run, followed or shown as HTML.
 - **Lists of records** leave the field out unless somebody asks for it by name.
+- **An index or `title`** cannot name such a field: that fails with `schema.invalid_value`.
 - **If several errors apply,** the order of S-049 holds.
 
 ## Both databases
