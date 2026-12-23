@@ -170,9 +170,10 @@ test(`${engine}: (S) S-052.2: a server that is gone is an error, and never an em
     const line = await breakable(t, options);
     assert.deepEqual(await line.database.read(acme, ask), answer);
     await assert.rejects(
-      line.database.read(acme, (session) => {
+      line.database.read(acme, async (session) => {
         line.cut();
-        return ask(session);
+        // The question itself fails, and not only the whole read around it.
+        await assert.rejects(ask(session), isSilent);
       }),
       isSilent,
     );
@@ -195,7 +196,7 @@ function isSilent(error: Error & { code?: string }): true {
 async function breakable(t: TestContext, options: Parameters<typeof openDatabase>[0]) {
   const sockets = new Set<Socket>();
   const server = createServer((near) => {
-    const far = connect(options.port, options.host);
+    const far = connect({ host: options.host, port: options.port ?? assert.fail() });
     for (const [from, to] of [
       [near, far],
       [far, near],
