@@ -1,6 +1,6 @@
 // Makes the model from files in which every name points to something (RFC 13 rules 64 to 70 and 77).
 import type { Json } from "@unpublished/contracts";
-import type { Collection, Field, FieldRef, IndexPart, Model, Ref } from "../model.ts";
+import type { Collection, Field, FieldRef, IndexPart, Model, Ref, Take } from "../model.ts";
 import { hashOf, plainForm } from "../version.ts";
 import {
   type CollectionFile,
@@ -8,6 +8,7 @@ import {
   member,
   type RelationContent,
   type StateFieldContent,
+  type TakeContent,
   type Targets,
 } from "./collection-file.ts";
 import { isSystemField } from "./references.ts";
@@ -82,17 +83,46 @@ function fieldFrom(field: FieldContent, owner: string, fields: Map<string, Ref>,
   } as Field;
 }
 
-function collectionFrom(file: CollectionFile, targets: Targets, pointedAtBy: readonly FieldRef[]): Collection {
+type Fields = ReadonlyMap<string, Ref>;
+
+/** `fieldsAt` gives the fields of the collection to which the relation with this name points. */
+function takeFrom(take: TakeContent, fields: Fields, fieldsAt: (relation: string) => Fields): Take {
+  const { id, thing, after, of } = take;
+  const own = (["during", "amount", "value"] as const).flatMap((key) => {
+    const name = take[key];
+    return name === undefined ? [] : [[key, named(fields, name)] as const];
+  });
+  return {
+    ...{ id, thing: named(fields, thing) },
+    ...Object.fromEntries(own),
+    ...(after === undefined ? {} : { after }),
+    ...(of === undefined ? {} : { of: named(fieldsAt(thing), of) }),
+  };
+}
+
+interface Around {
+  readonly targets: Targets;
+  readonly byName: ReadonlyMap<string, CollectionFile>;
+  readonly pointers: ReadonlyMap<string, readonly FieldRef[]>;
+}
+
+function collectionFrom(file: CollectionFile, { targets, byName, pointers }: Around): Collection {
   const { owner, content } = file;
   const { id, name, plural, scope, title, mode = "normal", extendable = mode === "normal", indexes = [] } = content;
   const fields = refsOf(owner, content.fields);
   const partOf = (part: string): IndexPart => (isSystemField(part) ? { system: part } : { field: named(fields, part) });
+  const fieldsAt = (relation: string) => {
+    const field = content.fields.find((one) => one.name === relation);
+    const thing = named(byName, field?.type === "relation" ? field.target : relation);
+    return refsOf(thing.owner, thing.content.fields);
+  };
   return {
     ...{ owner, id, name, plural, scope, mode, extendable },
     ...(title === undefined ? {} : { title: named(fields, title) }),
     fields: content.fields.map((field) => fieldFrom(field, owner, fields, targets)),
     indexes: indexes.map((index) => index.map(partOf)),
-    pointedAtBy,
+    ...(content.takes === undefined ? {} : { takes: content.takes.map((take) => takeFrom(take, fields, fieldsAt)) }),
+    pointedAtBy: pointers.get(name) ?? [],
   };
 }
 
@@ -113,9 +143,10 @@ function pointersIn(files: readonly CollectionFile[]): Map<string, FieldRef[]> {
 export function buildModel(files: readonly CollectionFile[], targets: Targets): Model {
   const sorted = files.toSorted((a, b) => (a.content.name < b.content.name ? -1 : 1));
   const pointers = pointersIn(sorted);
+  const byName = new Map(files.map((file) => [file.content.name, file]));
   const model = {
     format: 1,
-    collections: sorted.map((file) => collectionFrom(file, targets, pointers.get(file.content.name) ?? [])),
+    collections: sorted.map((file) => collectionFrom(file, { targets, byName, pointers })),
     core: [{ ...member, pointedAtBy: pointers.get(member.name) ?? [] }],
   } as const;
   return { ...model, hash: hashOf(plainForm(model as unknown as Json)) };
