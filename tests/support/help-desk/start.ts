@@ -8,7 +8,7 @@ import type { Asker, Failure } from "@unpublished/contracts";
 import { DataError } from "@unpublished/data";
 import rest from "@unpublished/edge-rest";
 import { openServer } from "@unpublished/http";
-import { type Kept, openHelpDesk, personOf, workspaceId } from "./help-desk.ts";
+import { type Kept, type OpenStore, openHelpDesk, personOf, workspaceId } from "./help-desk.ts";
 
 const root = join(import.meta.dirname, "../../..");
 
@@ -41,11 +41,11 @@ function failureOf(error: unknown): Failure | undefined {
 }
 
 /** In development, the server answers only this computer, and no page of another website. */
-export async function startHelpDesk(port: number): Promise<HelpDesk> {
+export async function startHelpDesk(port: number, openStore?: OpenStore): Promise<HelpDesk> {
   const clone = await mkdtemp(join(tmpdir(), "help-desk-"));
   const remove = () => rm(clone, { recursive: true });
   try {
-    const { kept, runner, actions, described, find } = await openHelpDesk(await copyOfApp(clone));
+    const { kept, runner, actions, described, find } = await openHelpDesk(await copyOfApp(clone), openStore);
     const { answer } = rest;
     if (answer === undefined) {
       throw new Error("The plugin for REST answers nothing.");
