@@ -230,3 +230,19 @@ test("a clash says what stands twice, and for what", () => {
     ]);
   }
 });
+
+test("S-021.3 a file that was copied without a change names the other file and all that has to be new", () => {
+  const textsOf = (files: Files) => {
+    const outcome = merge(files);
+    return outcome.ok ? [] : outcome.problems.map(({ message, fix }) => [message, fix]);
+  };
+  assert.deepEqual(textsOf(copied({})), [
+    [
+      'schema/a.json and schema/b.json have the same ID, col_a, and the same name, "a".',
+      "give the newer one an ID, a name and a plural of its own, and each of its fields a new ID.",
+    ],
+  ]);
+  assert.deepEqual(textsOf(copied({ name: "b", plural: "bs" })), [
+    ['col_a is used twice: for "a" and for "b".', "give the newer one a new ID."],
+  ]);
+});

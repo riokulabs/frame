@@ -223,6 +223,21 @@ test("S-057.4 no problem of access/ shows a secret, whether the file or a rule t
   }
 });
 
+test("S-057.4 no problem of actions/ shows a secret that is used as a name", async () => {
+  process.env.TEST_SECRET = "xyzzy";
+  try {
+    const definition = `{ name: "ticket." + process.env.TEST_SECRET, summary: "", input: {}, output: {}, risk: "low", run() {} }`;
+    const folder = await app({ ...withSecret({}, []), "actions/a.ts": `export const a = ${definition};` });
+    const { problems } = await failed(folder, { MAIL_PASSWORD: "xyzzy" });
+    assert.deepEqual(
+      problems.map(({ message }) => message),
+      ["The text of the problem is left out, because it contains a secret."],
+    );
+  } finally {
+    delete process.env.TEST_SECRET;
+  }
+});
+
 test("RFC 20 rule 5: readModel runs no file of access/, also not a broken one", async () => {
   const folder = await app({ "access/a.ts": "globalThis.accessRan = true; throw 7;", "access/README.md": "" });
   assert.equal((await readModel(folder)).ok, true);

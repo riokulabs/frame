@@ -77,9 +77,9 @@ error schema.invalid_value
   Fix: if a package is missing, install it. Otherwise correct the code if the plugin is yours, or tell its author.
 `,
     twoPlaces: `error schema.duplicate_id
-  col_ticket is used twice: for "ticket" and for "ticket".
+  schema/again.json and schema/ticket.json have the same ID, col_ticket, and the same name, "ticket".
   Where: schema/again.json: id, schema/ticket.json: id
-  Fix: give the newer one a new ID.
+  Fix: give the newer one an ID, a name and a plural of its own, and each of its fields a new ID.
 `,
   });
 });

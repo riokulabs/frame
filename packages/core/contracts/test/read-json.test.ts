@@ -99,8 +99,44 @@ const broken: [text: string, line: number, column: number][] = [
 
 test("RFC 9 rule 4: line and column of the first character with which it cannot be JSON any more", () => {
   for (const [text, line, column] of broken) {
-    assert.deepEqual(read(text), syntax(line, column), JSON.stringify(text));
+    const { mistake: _, ...found } = read(text) as Extract<JsonRead, { ok: false }>;
+    assert.deepEqual(found, syntax(line, column), JSON.stringify(text));
   }
+});
+
+test("a comment and a comma too many are named, each with its own place", () => {
+  const cases: [text: string, what?: "comment" | "comma", line?: number, column?: number][] = [
+    ["// a\n{}", "comment", 1, 1],
+    ['{"a": 1 // b\n}', "comment", 1, 9],
+    ['{"a": /* b */ 1}', "comment", 1, 7],
+    ['{\n/* b */"a": 1}', "comment", 2, 1],
+    ['{"a" /* b */: 1}', "comment", 1, 6],
+    ["[1,\n  // b\n]", "comment", 2, 3],
+    ["{} // a", "comment", 1, 4],
+    ['{\n  "a": 1,\n}', "comma", 2, 9],
+    ["[\n  1,\n\n]", "comma", 2, 4],
+    ["[1,,2]", "comma", 1, 4],
+    ["[,1]", "comma", 1, 2],
+    ['{"a": 1, , "b": 2}', "comma", 1, 10],
+    // Anything else is no such mistake, whatever stands around it.
+    ["[1,}"],
+    ['{"a": 1,]'],
+    ['{"a": ,}'],
+    ["{},"],
+    [","],
+    ["[1 / 2]"],
+    ["[tru//]"],
+    ["[1.//]"],
+    ['["\\u//"]'],
+    ['["a,\n]'],
+    ['["\\u,,"]'],
+    ["# a"],
+  ];
+  for (const [text, what, line, column] of cases) {
+    const result = read(text);
+    assert.deepEqual(result.ok || result.mistake, what && { what, line, column }, text);
+  }
+  assert.equal(read('{"a": "https://x", "b": ",}", "c": "/* d */", "e": ",]"}').ok, true);
 });
 
 test("RFC 9 rule 18: 20 levels are read, and the 21st is named", () => {

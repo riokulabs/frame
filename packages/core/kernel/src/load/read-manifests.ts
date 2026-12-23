@@ -33,7 +33,8 @@ async function readManifest(name: string, seenFrom: URL): Promise<ManifestRead> 
   }
   const json = readJson(read.bytes, maximumDepth);
   if (!json.ok) {
-    return { ok: false, reason: "not_json" };
+    const { mistake } = json;
+    return { ok: false, reason: "not_json", ...(mistake === undefined ? {} : { mistake }) };
   }
   return json.repeated.length > 0 ? { ok: false, reason: "name_twice" } : { ok: true, content: json.value, folder };
 }

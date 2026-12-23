@@ -165,6 +165,9 @@ test("RFC 23 rules 16 and 17: each wrong form is refused at its place, and no ge
   }
   const change = { on: "ticket.status", at: "change" };
   assert.deepEqual(placesOf(hook("csat.a", { ...change, runsAs: "watcher" })), ["csat: csat.a: runsAs"]);
+  // Also an action that an author wrote is among those that could be meant.
+  const [problem] = problemsOf(hook("app.a", { ...change, calls: ["ticket.repyl"] }));
+  assert.match(problem?.fix ?? "", /^write one of these: .*\bticket\.reply\b/);
   for (const nothing of [null, 5, [], () => {}]) {
     assert.deepEqual(placesOf({ owner: "app", hook: nothing }), ["app: hooks[0]"]);
   }

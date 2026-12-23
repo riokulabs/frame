@@ -21,12 +21,16 @@ const list = (plugins: readonly string[]) => plugins.map(safeText).join(", ");
 const pluginsOf = (entries: readonly { plugin: string }[]) => entries.map(({ plugin }) => plugin);
 
 /** A plugin whose manifest cannot be used (rule 14). */
-export function describeManifest(plugin: string, { line, names }: ManifestFault): ResolveProblem {
+export function describeManifest(plugin: string, { line, names, mistake }: ManifestFault): ResolveProblem {
   const shown = safeText(plugin);
+  const what = mistake?.what === "comment" ? "a comment. JSON has none" : "a comma too many";
   const wrong = {
     package: `${shown} is not among the installed packages.`,
     file: `${shown} has no plugin.manifest.json that can be read.`,
-    json: `The manifest of ${shown} is not valid JSON, or it has more than 20 levels.`,
+    json:
+      mistake === undefined
+        ? `The manifest of ${shown} is not valid JSON, or it has more than 20 levels.`
+        : `Line ${mistake.line} of the manifest of ${shown} has ${what}.`,
     twice: `The manifest of ${shown} has a name twice in one object.`,
     content: `The manifest of ${shown} is not an object.`,
     format: `The manifest of ${shown} does not have the format 1.`,
