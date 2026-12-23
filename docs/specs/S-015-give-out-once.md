@@ -12,7 +12,7 @@ Two people see that the last tent is free, and both say yes to a customer.
 To **allocate** is to give out a thing for a period, a number of equal things, or a value such as a seat. It is saved together with the
 booking, or neither is. A **hold** is an allocation that ends by itself. Examples: a tent, ten equal chairs, seat `A12`.
 
-Follows UCS-02, BEH-06, DAT-06, DAT-07, DAT-39, CON-07, CON-16, TEN-02, RFC 3 and S-022.
+Follows UCS-02, BEH-06, DAT-06, DAT-07, DAT-21, DAT-39, CON-07, CON-16, TEN-02, RFC 3, S-022 and S-025.
 
 ## Stories
 
@@ -29,6 +29,8 @@ Acceptance criteria:
   ends at 10:00
 - Given nine of the ten chairs are given out, when two requests ask for one each at once, then one gets it
 - Given seat `A12` is given out, or two chairs are left and I want three, when I ask, then it fails with the same code
+- Given seat `A12` is given out, when I ask for `a12`, then it is the same seat, and taken. With a space before or after, it fails with
+  `input.invalid`
 - Given an action books two tents and one is taken, when it runs, then neither is booked
 - Given my booking is cancelled or deleted, when somebody asks next, then the tent is free
 - Given my booking is moved to a period that is taken, when I save it, then it fails, and my old period is still mine
@@ -66,11 +68,13 @@ Acceptance criteria:
 - Given a hold without a time, when it is made, then it lasts 10 minutes. For more than 60 minutes it fails with `input.invalid`
 - Given my hold, when somebody else asks, also while I turn it into a booking, then it fails with `allocation.taken`, which does not say
   that it is a hold
-- Given a hold that is over or was ended, when somebody asks, then they get the tent at once. When I turn that hold into a booking, it
-  fails with `allocation.hold_expired`, also if the tent is free
+- Given a hold that is over or was ended, when somebody asks, then they get the tent at once. When I turn that hold into a booking, or
+  one for the second time, it fails with `allocation.hold_expired`, also if the tent is free
 - Given another member's hold that I may not see, when I turn it into a booking or end it, then I get `data.not_found`
 - Given I may see the holds of others (S-025), when I list them, then each is marked as a hold, with its member, thing and end. Turning
   one into a booking fails with `access.denied`. So does ending one, unless I have the right to that
+- Given my agent or my token makes a hold, when I look, then it is mine. Through a share link, nobody can hold: it fails with
+  `access.denied`
 - Given two servers whose clocks differ by five minutes, when a hold ends, then it ends for both at the same moment
 
 ## Limits
@@ -94,5 +98,6 @@ The same answers. If two requests collide in the database, the framework repeats
 ## Open questions
 
 - The result of Q-UCS-2.
-- UCS-02 does not say whether somebody may end another member's hold. Proposed: yes, with a right of its own (S-015.4). Otherwise nobody
-  can stop someone who holds everything.
+- UCS-02 does not say whose a hold is through a share link. Proposed: links cannot hold, since their users cannot be told apart.
+- Nor does it say whether somebody may end another member's hold. Proposed: yes, with a right of its own (S-015.4). Otherwise nobody can
+  stop someone who holds everything.
