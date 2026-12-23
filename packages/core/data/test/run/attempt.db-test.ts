@@ -127,6 +127,21 @@ test("RFC 16 rule 26: a signal that is aborted before it begins runs nothing", a
   await assert.rejects(attempt(acme, work, AbortSignal.abort(reason)), (error) => error === reason);
 });
 
+test("RFC 16 rule 26: after a signal the next statement does not run", async (t) => {
+  const { attempt, saved } = await desk(t);
+  const reason = new Error("too slow");
+  const stop = new AbortController();
+  const seen: unknown[] = [];
+  const work = async (given: Attempt) => {
+    await make(given, "broken screen");
+    stop.abort(reason);
+    await everythingAt(given.at).catch((error) => seen.push(error));
+  };
+  await assert.rejects(attempt(acme, work, stop.signal), (error) => error === reason);
+  assert.deepEqual(seen, [reason]);
+  assert.deepEqual(await saved(acme), nothing);
+});
+
 test("RFC 16 rule 26: a signal that is aborted meanwhile saves nothing, and nothing is tried again", async (t) => {
   const { attempt, saved } = await desk(t);
   const reason = new Error("too slow");

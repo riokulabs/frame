@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { inspect } from "node:util";
 import type { AccountStore } from "@unpublished/contracts";
+import { hashOf } from "@unpublished/schema";
 import type { Outcome, SignedIn } from "../../src/accounts/accounts.ts";
 import { WorkspaceError } from "../../src/find.ts";
 import { ana, ben, engine, newSecret, ofAna, ofBen, people, wayThatCanBeCut } from "./support/people.ts";
@@ -139,7 +140,7 @@ test(`${engine}: (S) rule 32: a store that the provider kept throws after its ca
   }
   assert.equal(await whoAsks(secret), undefined);
   assert.equal(await tables.userByAddress("eve@example.com"), undefined);
-  assert.deepEqual(await tables.userByAddress(ana), { id: anaId, passwordHash: `hash of ${ofAna}` });
+  assert.deepEqual(await tables.userByAddress(ana), { id: anaId, passwordHash: hashOf(ofAna) });
 });
 
 test(`${engine}: (S) rule 33: an error of the store counts, whatever the provider makes of it`, async (t) => {
