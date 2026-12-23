@@ -5,6 +5,7 @@ import { findPackageJSON } from "node:module";
 import { join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { type LoadProblem, type PluginCode, type PluginManifest, safeText } from "@unpublished/contracts";
+import { inWords } from "../in-words.ts";
 import { showError } from "../show-error.ts";
 import { comparePlugin, isPlainObject } from "./compare-plugin.ts";
 
@@ -31,9 +32,6 @@ const problemOf = ({ name, manifest }: Plugin, { message, fix, places = [] }: Re
   where: [manifest.module, ...places].map((place) => `${name}: ${place}`),
   fix,
 });
-
-const inWords = ({ code, message, where, fix }: LoadProblem): string =>
-  `error ${code}\n  ${message.replaceAll("\n", "\n  ")}\n  Where: ${where.join(", ")}\n  Fix: ${fix}\n`;
 
 const noPlugin: Reason = {
   message: "The code has no plugin as its default export, or one that is no plain object.",
@@ -119,6 +117,10 @@ async function refusalOf({ folder, manifest }: Plugin): Promise<Reason | undefin
 const isPlugin = (value: unknown): value is PluginCode =>
   isPlainObject(value) && (value.services === undefined || isPlainObject(value.services));
 
+let isListening = false;
+/** Whether code is being loaded. Then the loader reports an error that nobody caught, and names the plugin. */
+export const isLoadingCode = (): boolean => isListening;
+
 const oneTurn = () => new Promise((resolve) => setImmediate(resolve));
 
 /** Runs the code. Of all that goes wrong, the first counts. */
@@ -162,13 +164,16 @@ async function run(plugin: Plugin, milliseconds: number): Promise<Loaded> {
     fail(tooLong(milliseconds));
     limit.resolve();
   }, milliseconds);
-  process.on("uncaughtException", onError).on("unhandledRejection", onError).on("exit", onExit);
+  isListening = true;
+  process.on("uncaughtException", onError).on("unhandledRejection", onError);
+  process.prependListener("exit", onExit); // Before the one of `runApp`, which does not know the plugin.
   // An address, because a path may have a character such as # or % in it.
   const address = pathToFileURL(join(plugin.folder, plugin.manifest.module)).href;
   await Promise.race([import(address).then(onLoaded).catch(onError), limit.promise]);
   loading = false;
   clearTimeout(timer);
   await oneTurn(); // What the code left behind may still fail.
+  isListening = false;
   process.off("uncaughtException", onError).off("unhandledRejection", onError).off("exit", onExit);
   return code === undefined || reason !== undefined ? { reason: fail(noPlugin) } : { code };
 }

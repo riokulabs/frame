@@ -6,6 +6,12 @@ import { type Finished, withinTime } from "./time-limit.ts";
 
 export type Plugin = LoadedApp["plugins"][number];
 
+/** What a plugin is doing now. */
+export interface Step {
+  plugin: string;
+  doing: "start" | "stop";
+}
+
 export interface Started {
   isReady: boolean;
   problem?: RunProblem;
@@ -37,7 +43,7 @@ export async function startPlugin(
   }
   const problem = problemOf(name, finished, {
     code: "plugin.start_failed",
-    failed: `${safeText(name)} could not start.`,
+    failed: couldNotStart(name),
     late: `It was not ready in time: ${limitMs} milliseconds.`,
     cutOff: "It was not ready when the stop ended.",
     otherwise: ", or disable it.",
@@ -45,6 +51,7 @@ export async function startPlugin(
   return { isReady: false, problem };
 }
 
+const couldNotStart = (plugin: string) => `${safeText(plugin)} could not start.`;
 const wholeStopOver = "the time for the whole stop was over.";
 const couldNotStop = (plugin: string) => `${safeText(plugin)} could not stop.`;
 
@@ -77,6 +84,26 @@ export function notAsked({ name }: Plugin, slow: readonly string[]): RunProblem 
       slow.length === 0
         ? "ask only once, and wait for the end."
         : `find out what took the time in ${slow.map(safeText).join(", ")}.`,
+  };
+}
+
+/** Something other than `runApp` ended the process (rule 38). Without a step, nobody knows what it was. */
+export function endedProcess(step?: Step): RunProblem {
+  if (step === undefined) {
+    return {
+      code: "app.uncaught_error",
+      message: "Something in the app ended the process.",
+      where: [],
+      fix: "take process.exit() out of the code of the app and its plugins.",
+    };
+  }
+  const { plugin, doing } = step;
+  return {
+    code: doing === "start" ? "plugin.start_failed" : "plugin.stop_failed",
+    plugin,
+    message: `${doing === "start" ? couldNotStart(plugin) : couldNotStop(plugin)}\nIt ended the process.`,
+    where: [safeText(plugin)],
+    fix: `the plugin's author has to take process.exit() out of its ${doing}.`,
   };
 }
 
