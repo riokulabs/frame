@@ -4,7 +4,7 @@ import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { prepareApp } from "@unpublished/runtime";
-import { appWith, example } from "../support/example-app.ts";
+import { address, appWith, example, migrated } from "../support/example-app.ts";
 
 const contracts = join(import.meta.dirname, "../../../contracts");
 const imports = 'import { defineAction, defineHook } from "@unpublished/contracts";';
@@ -20,7 +20,7 @@ async function problemsOf(files: Readonly<Record<string, string>>, environment =
   });
   mkdirSync(join(folder, "node_modules/@unpublished"), { recursive: true });
   symlinkSync(contracts, join(folder, "node_modules/@unpublished/contracts"));
-  const outcome = await prepareApp(folder, environment);
+  const outcome = await prepareApp(await migrated(folder), { ...address, ...environment });
   return outcome.ok ? [] : outcome.problems;
 }
 const lost = (file: string, kind: "action" | "hook", name?: string) => ({

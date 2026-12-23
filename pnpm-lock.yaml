@@ -387,6 +387,9 @@ importers:
       '@unpublished/data':
         specifier: workspace:*
         version: link:../data
+      '@unpublished/database':
+        specifier: workspace:*
+        version: link:../database
       '@unpublished/kernel':
         specifier: workspace:*
         version: link:../kernel

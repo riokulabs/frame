@@ -7,7 +7,7 @@ import { prepareApp } from "@unpublished/runtime";
 import { appWith, example } from "../support/example-app.ts";
 
 test("S-022.1 the folder of an app without plugins gives the catalog of its schema", async () => {
-  const prepared = await prepareApp(await appWith(example), {});
+  const prepared = await prepareApp(await appWith(example), {}, { outside: false });
   assert.ok(prepared.ok, JSON.stringify(prepared));
   const { actions, app, warnings } = prepared.value;
   assert.deepEqual(
@@ -42,7 +42,7 @@ test("RFC 20 rule 5: all steps see the same configuration, because it is read on
     }
     return status;
   });
-  const prepared = await prepareApp(app, {});
+  const prepared = await prepareApp(app, {}, { outside: false });
   assert.ok(prepared.ok, JSON.stringify(prepared));
   assert.equal(existsSync(config), false);
 });
