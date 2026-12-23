@@ -155,9 +155,7 @@ function everyGrant(around: Around): readonly ReadGrant[] {
     const right = rightOf(name, name, around);
     const collection = right?.keys.includes("fields") === true ? right.collection : undefined;
     const fields = collection !== undefined && "fields" in collection ? collection.fields : [];
-    const names = fields.map((field) =>
-      field.owner === collection?.owner ? field.name : `${field.owner}.${field.name}`,
-    );
+    const names = fields.map((field) => field.name);
     return readRuleOf(new Map(names.length === 0 ? [] : [["fields", names]]), right, name, around) ?? [];
   });
 }

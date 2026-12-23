@@ -67,7 +67,14 @@ const { model: written, actions: made } = await prepared();
 const actions = {
   catalog: made.catalog.map((one) => (one.name.startsWith("kind.") ? { ...one, systemWorkspaceOnly: true } : one)),
 };
-const score: Field = { owner: "csat", id: "fld_score", name: "score", type: "integer", required: false, unique: false };
+const score: Field = {
+  owner: "csat",
+  id: "fld_score",
+  name: "csat_score",
+  type: "integer",
+  required: false,
+  unique: false,
+};
 const counter: Field = { owner: "app", id: "fld_counter", name: "counter", type: "number", unique: true };
 const priority: Field = {
   ...{ owner: "app", id: "fld_priority", name: "priority", type: "enum", options: ["low", "high"] },
@@ -139,7 +146,7 @@ test("RFC 37 rules 21 and 27, RFC 13 rule 65: a collection with each field, and 
         compares: equal,
       },
       // Nobody said whether these two are personal.
-      "csat.score": { type: "integer", settings: {}, ...perhaps, personal: true, compares: ordered, sorts: true },
+      csat_score: { type: "integer", settings: {}, ...perhaps, personal: true, compares: ordered, sorts: true },
       counter: { type: "number", settings: {}, ...always, personal: true, compares: ordered, sorts: true },
       priority: { type: "enum", settings: { options: ["low", "high"] }, ...always, ...plain, compares: equal },
       watchers: link("core.member", {
