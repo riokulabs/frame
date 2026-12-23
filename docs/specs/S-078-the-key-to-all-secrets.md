@@ -23,8 +23,9 @@ Acceptance criteria:
 - Given a new app, when its key is made, then the command says that a copy has to be kept, and not beside the database or its backups
 - Given I ask for the state, when I look, then I see the mark of each key that is still needed, since when it is in use, and for how many locked values. Until I have tried a copy, the state says so
 - Given I hold a copy, when I try it with a command, then I hear whether it opens what is locked, and nothing else changes than the day of the last try. Another key gives `security.wrong_key`
-- Given locked values and a key that does not open all of them, when a server starts, then it does not, with `security.wrong_key`, which has the marks of the keys that are missing. Otherwise it would lock new secrets with another key, and nobody would notice
+- Given the first server of an app started with a key, when another one starts with a different key, then it does not start, with `security.wrong_key`, also when nothing is locked yet. The error has the marks of the keys that are needed. The same holds whenever a key is missing that something still needs. Otherwise two servers would lock with two keys, and nobody would notice
 - Given a database cannot be reached at the start, so that nobody can tell, when the server runs, then it opens and locks nothing there before it has compared the key
+- Given only what is locked in the database of an isolated workspace needs another key, when a server starts, or that database comes back while it runs, then only that workspace is not served (S-014.2). Its people get `workspace.unavailable`, and the state says `security.wrong_key` with the mark
 
 ### S-078.2: Change it while people work
 
@@ -46,9 +47,10 @@ As an operator, I can see what a stranger may have read, so that I do not stop a
 
 Acceptance criteria:
 
-- Given I say that the old key was seen, when the change ends, then I get a list of all that was locked with it: workspace, plugin, name of the setting, and who can replace it. It has no value, and says that the new key does not help where somebody already has a copy of the database
-- Given somebody has the old key and a copy of the database that was made after the change ended, when they try, then nothing opens
-- Given Acme's password is on the list, when Olga or Ben looks at the settings that they may see, then it says that it should be replaced, and since when. It says nothing of other workspaces. Once a new one is saved, the hint is gone, and the entry in my list too
+- Given I say that the old key was seen, when the change ends, then I get a list of all that was locked with it, and who can replace it: each setting with its workspace and plugin, each receiver, and how many people use an authenticator app. It has no value, and says that the new key does not help where somebody already has a copy of the database
+- Given somebody has the old key and an exported copy of the database that was made after the change ended, when they try, then nothing opens
+- Given Olga uses an authenticator app, when the old key was seen, then she gets a mail, and hears at each sign-in that she has to set up the app again, until she has. Until then somebody else could make her codes
+- Given Acme's password is on the list, when Olga or Ben looks at the settings that they may see, then it says that it should be replaced, and since when. It says nothing of other workspaces. For a secret with which something comes in, it says to stop the old one first, because it would count for 24 more hours (S-048.1). Once a new one is saved, the hint is gone, and the entry in my list too
 - Given I did not know it at the time, when I say later that an old key was seen, then I get the same list, without what was replaced since then
 
 ### S-078.4: Go on when it is gone
@@ -59,7 +61,7 @@ Acceptance criteria:
 
 - Given the key is gone and I gave a new one, when a server starts, then it fails as in S-078.1. The error also names the command for a lost key
 - Given I use that command, when it runs, then it shows how many locked values of how many workspaces will be deleted, and asks as S-032.4 says. Before my yes, nothing is lost, and if the key is found, all is as before
-- Given I said yes, when the app starts, then all records, their history, and the passwords and tokens of people work. Anything that needs a deleted secret fails with `settings.not_set_up`, and no account of the operator steps in (S-048.1)
+- Given I said yes, when the app starts, then all records, their history, and the passwords and tokens of people work. Whoever used an authenticator app does not get in with the password alone: a proof that is gone never counts as one that was never asked for. Anything that needs a deleted secret fails with `settings.not_set_up`, and no account of the operator steps in (S-048.1)
 - Given this happened, when Olga or Ben looks at the settings that they may see, then each secret that is missing is named, so that they know what to type in
 - Given one of two keys is gone during a change, when I use the command, then only what is still locked with that one is deleted
 - Given a copy of the production database on a test server with a key of its own, when it starts, then the same holds: it cannot use the secrets of customers, and the command deletes them there
@@ -71,6 +73,8 @@ Acceptance criteria:
 - **Who may do this:** whoever has the settings and secrets of the app on its server, as in S-072. Nothing of this can be asked over the network.
 - **The history** says that the key was changed, was seen or was lost, when, from which mark to which, and "command line". Acme's history names only what is Acme's.
 - **If several errors apply:** those of S-032, then `security.unsafe_start`, `security.same_key`, `security.wrong_key`, `security.key_not_everywhere`.
+- **A copy of the server's files** can hold old rows for a while that the old key opens. That is one more reason to replace what is on the list.
+- **The mark** helps nobody as long as the key is random. So a command makes keys, and the guide says not to invent one.
 - **This does not protect** against somebody who controls a running server: they can read what the app reads.
 - **No time is promised** for a change. It says how much is done.
 
