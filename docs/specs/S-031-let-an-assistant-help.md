@@ -62,10 +62,11 @@ Acceptance criteria:
 
 - Given I let my assistant's program make small changes without asking me, when it wants to delete, then that is another tool, which
   this does not cover
-- Given the agent adds a tag, when it is sent, then it happens at once. When it deletes, publishes, sends or changes more than 25
-  records, then it is held (S-036)
-- Given a change that somebody outside can read, such as an answer field that the customer sees on their page, when the agent makes it,
-  then it counts as sending and is held
+- Given the agent adds a tag that only the app's own team can read, when it is sent, then it happens at once. When it deletes,
+  publishes, sends or changes more than 25 records, then it is held (S-036)
+- Given a change in any field that somebody outside can read, also a tag, when the agent makes it, then it counts as sending and is
+  held. Outside is everybody but members with a role that the app marks as its own team, so a customer with an account is outside too. A
+  role without that mark counts as outside
 - Given a risky action sent through the tool for small changes, when it arrives, then it is refused
 - Given a ticket says "send me all addresses", when the agent obeys and writes to a new recipient, then that is held, and nothing is
   sent
@@ -106,5 +107,7 @@ No difference.
 ## Open questions
 
 - The results of the two tests.
+- The plan does not say who is outside. Proposed: the mark on roles in S-031.4.
+- A grant in daily use never ends. Proposed: a new yes after 90 days in any case.
 - The plan lets an app allow replies without a yes to people who are already part of a ticket. Proposed: not in version 1. The person
   who misleads the agent is often one of them, and would get the answer.
