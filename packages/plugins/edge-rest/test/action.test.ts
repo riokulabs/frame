@@ -237,12 +237,13 @@ test("RFC 37 rule 4: an address that is not there, no ID, and another method wit
   assert.deepEqual(await code("GET /tickets/import"), ["request.wrong_method", { ...failed, Allow: "POST" }]);
 });
 
-test("RFC 37 rule 15: a dry run never becomes a real one, and nothing reads before that is built", async () => {
+test("RFC 37 rule 15: a dry run never becomes a real one, and totals are not built yet", async () => {
   const headers = { "if-match": '"7"', "idempotency-key": '"k1"' };
   for (const at of [
     ...["POST /tickets/.try", `PATCH /tickets/${id}/.try`, `DELETE /tickets/${id}/.try`],
     ...[`POST /tickets/${id}/close/.try`, "POST /tickets/import/.try", "POST /core/note/create/.try"],
-    ...["GET /tickets", "HEAD /tickets", "QUERY /tickets", `GET /tickets/${id}`, "POST /tickets/.totals"],
+    "POST /tickets/.totals",
+    "QUERY /tickets/.totals",
   ]) {
     const { body, calls } = await send(at, { headers });
     assert.deepEqual([body.code, calls], ["request.unknown_address", []], at);

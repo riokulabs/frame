@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { DescribedCollection, DescribedField } from "@unpublished/sdk";
-import { nextQuery, type QuestionFailure, simpleQuestion } from "../src/simple-question.ts";
+import type { DescribedCollection, DescribedField, Failure } from "@unpublished/sdk";
+import { nextQuery, simpleQuestion } from "../src/simple-question.ts";
 
 const eq = ["isEmpty", "eq", "in"];
 const order = ["lt", "lte", "gt", "gte"];
@@ -40,7 +40,7 @@ function questionOf(address: string) {
   assert.ok(read.ok, JSON.stringify(read));
   return read.question;
 }
-function failureOf(address: string): QuestionFailure {
+function failureOf(address: string): Failure {
   const read = ask(address);
   assert.ok(!read.ok, address);
   assert.equal(read.failure.code, "request.invalid");
@@ -233,10 +233,13 @@ test("RFC 37 rule 22: what `find` refuses has the names from the address", () =>
   assert.deepEqual(read.asInAddress({ code: "input.invalid", message: places.join(), faults, more: true }), {
     ...{ code: "request.invalid", ...expected, more: true },
   });
-  assert.deepEqual(read.asInAddress({ code: "input.invalid", fields: places }).fields, unique);
+  // Nobody said what they have to be, so there are no faults.
+  assert.deepEqual(read.asInAddress({ code: "input.invalid", fields: places }), {
+    ...{ code: "request.invalid", message, fields: unique },
+  });
   // Another code stays, and so does everything of a failure that names fields and no places.
-  assert.deepEqual(read.asInAddress({ code: "data.query_too_large", message: "limit", faults: [{ field: "limit" }] }), {
-    ...{ code: "data.query_too_large", fields: ["limit"], faults: [{ field: "limit" }] },
+  assert.deepEqual(read.asInAddress({ code: "data.query_too_large", message: "limit", fields: ["limit"] }), {
+    ...{ code: "data.query_too_large", fields: ["limit"] },
     message: "The question in the address cannot be used: limit",
   });
   const denied = { code: "access.field_not_readable", message: "You may not read size.", fields: ["size"] };
