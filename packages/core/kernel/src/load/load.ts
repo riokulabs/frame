@@ -50,6 +50,11 @@ export interface LoadOptions {
   config?: AppConfig;
   /** Runs the code of these plugins and of no other. Everything before that covers the whole app. */
   only?: readonly string[];
+  /**
+   * With `false`, no variable, no file of `APP_SETTINGS_FILE` and no reference is read, and a setting without a value is
+   * no problem (RFC 26 rule 18). Never for an app that starts: its plugins would not have their settings.
+   */
+  outside?: boolean;
 }
 interface UnlockedApp {
   ok: true;
@@ -142,7 +147,7 @@ export async function loadApp(
 ): Promise<{ ok: true; app: LoadedApp } | Failed> {
   const folder = absolutePath(appFolder); // Before the code of a plugin can change the current folder.
   forgetSecrets(); // Those of an app that was loaded before.
-  const { config: given, only, required = [] } = options;
+  const { config: given, only, required = [], outside = true } = options;
   const outcome = await readFor(appFolder, options);
   if (!outcome.ok) {
     return outcome;
@@ -150,7 +155,7 @@ export async function loadApp(
   const { lockProblem } = outcome;
   const { config, resolution, plugins } = outcome.app;
   const settled = await readSettings(
-    { ...config, core: { required, isForCheck: only !== undefined } },
+    { ...config, core: { required, isForCheck: only !== undefined }, outside },
     new Map(plugins.map(({ name, manifest }) => [name, manifest])),
     environment,
   );
