@@ -32,7 +32,11 @@ export function edgesOf(app: PreparedApp, open: OpenApp | undefined, report: (en
   const { principalsOf } = roleStore;
   const parts = partsOn(database, app, tablesFor(app, app.database.engine), { principalsOf, report });
   // Once for each edge: it may keep what it makes of this.
-  const described = new Map(edges.map(({ key }) => [key, describedFor(app, key)]));
+  const described = new Map(
+    app.app.plugins
+      .filter(({ key }) => edges.some((edge) => edge.key === key))
+      .map(({ key, name }) => [key, { name, described: describedFor(app, name) }]),
+  );
   return {
     edges,
     // The app has one workspace, whatever a request calls it.
@@ -46,26 +50,29 @@ export function edgesOf(app: PreparedApp, open: OpenApp | undefined, report: (en
       if (about === undefined) {
         throw new TypeError("This plugin answers no requests.");
       }
-      return contextFor(app, { ...parts, open }, { key, described: about, at });
+      return contextFor(app, { ...parts, open }, { ...about, at });
     },
   };
 }
 
-/** What everybody may read who may read the description. A secret among the settings only says that it is one. */
-function describedFor({ app, model, actions }: PreparedApp, key: string): Described {
-  return { ...describedOf(model, actions), settings: JSON.parse(JSON.stringify(app.contextOf(key).settings)) };
+/**
+ * What everybody may read who may read the description. A secret among the settings only says that it is one. `name` is
+ * that of the package. For the key of a plugin the app gives empty settings, and no error.
+ */
+function describedFor({ app, model, actions }: PreparedApp, name: string): Described {
+  return { ...describedOf(model, actions), settings: JSON.parse(JSON.stringify(app.contextOf(name).settings)) };
 }
 
 function contextFor(
   { app, actions }: PreparedApp,
   { runner, data, finder, open }: AppParts & { readonly open: OpenApp },
-  { key, described, at }: { readonly key: string; readonly described: Described; readonly at: At },
+  { name, described, at }: { readonly name: string; readonly described: Described; readonly at: At },
 ): GivenContext {
   const { workspaceId, asker } = at;
-  const own = app.contextOf(key);
+  const own = app.contextOf(name);
   return {
     ...{ settings: own.settings, actions, described, failureOf },
-    use: (name) => own.use(name),
+    use: (capability) => own.use(capability),
     run: (action, input, repeatKey) =>
       runner.runAction({
         ...{ workspaceId, asker, cause: "request", action, input },

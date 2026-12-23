@@ -33,7 +33,10 @@ export default { key: "spy", answer };`;
 
 const files = {
   ...example,
-  "app.config.json": { app: "helpdesk", plugins: ["@unpublished/edge-rest", "spy"] },
+  "app.config.json": {
+    ...{ app: "helpdesk", plugins: ["@unpublished/edge-rest", "spy"] },
+    settings: { rest: { off: ["team.read", "team.create"] } },
+  },
   "package.json": { type: "module" },
   ...restPlugin(),
   "node_modules/spy/package.json": { type: "module" },
@@ -52,7 +55,8 @@ const files = {
       return {};
     } });`,
   "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
-    const all = ["ticket.create", "ticket.read", "ticket.leak", "ticket.linger", "customer.create", "customer.read"];
+    const all = ["ticket.create", "ticket.read", "ticket.leak", "ticket.linger", "customer.create", "customer.read",
+      "team.create", "team.read"];
     export const agent = defineRole("agent", { grants: all.map((right) => allow(right)) });
     export const guest = defineRole("guest", { grants: [allow("ticket.create"), allow("ticket.read", {
       where: ({ record, principal }) => record.createdBy.eq(principal.member) })] });`,
@@ -165,6 +169,15 @@ test("a person opens a ticket and reads it over REST, and it says who opened it"
   ); // No question shows a customer yet.
   const list = await send("GET", "/api/v1/tickets?filter[status]=open", { as: ana });
   assert.deepEqual([list.status, list.json.records], [200, [one.json]]);
+});
+
+test("(S) RFC 36 rule 26: what the settings of REST switch off has no address, also for whoever may do it", async (t) => {
+  const { send, workspace, database } = await started(t);
+  await joined(database, workspace, ana, "agent");
+  assert.deepEqual((await send("GET", "/api/v1/teams", { as: ana })).status, 404);
+  const made = await send("POST", "/api/v1/teams", { as: ana, body: { name: "Night" } });
+  assert.deepEqual(made.status, 404);
+  assert.equal((await send("GET", "/api/v1/tickets", { as: ana })).status, 200);
 });
 
 test("a request that is refused leaves no row, and a role that was taken away counts with the next one", async (t) => {
