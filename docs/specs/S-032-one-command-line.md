@@ -30,7 +30,11 @@ Acceptance criteria:
   same order
 - Given there is no database, when I check, then the answer names the steps that were not checked. With the option for all steps, it
   ends with 1
-- Given code of a plugin that does not end, when the app is checked, then the check stops after 60 seconds, names the plugin and ends
+- Given a setting or secret that comes from outside the app (S-012) is absent or wrong on this computer, when I check, then that is no
+  problem, and the actions are checked all the same. The check does not read such values, and says that it did not check them. With the
+  option for all steps it reads them, and what is absent or wrong is a problem
+- Given a setting is wrong in the app's own configuration, when I check, then it is a problem on every computer
+- Given code of a plugin that does not end, when the app is checked, then the check stops after 60 seconds at the latest, names the plugin and ends
   with 1
 - Given any app, when it is checked, then the check itself has changed no file of the project and no database
 
@@ -93,6 +97,9 @@ Acceptance criteria:
 
 - A command ends with 0 for success, 1 for problems, 2 for wrong use and 3 for a missing yes or value (DEV-03). If several hold, the first
   of these counts: an unknown command or option, `cli.production_target`, a missing yes or value, a wrong name, `cli.busy`.
+- **Who has not signed in** where an action needs it hears only that, with 3, and not what the named person may do.
+- **The same answer everywhere** holds for a check without the option for all steps. With it, the values and the database of the computer
+  count too.
 - **Production** is what the settings outside the app call so. A target that does not say what it is counts as production. Whoever can
   change these settings can change that.
 - The 60 seconds of a check are a first value.
