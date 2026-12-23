@@ -1,5 +1,5 @@
 // Starts and stops one plugin (RFC 11 rules 7 to 11, 16 to 21).
-import { type LoadedApp, type PluginContext, type RunProblem, safeText } from "@unpublished/contracts";
+import { type LoadedApp, type PluginContext, type Resolution, type RunProblem, safeText } from "@unpublished/contracts";
 import type { ShownError } from "../show-error.ts";
 import type { StopClock } from "./stop-clock.ts";
 import { type Finished, withinTime } from "./time-limit.ts";
@@ -61,6 +61,24 @@ export async function startPlugin(
 }
 
 const couldNotStart = (plugin: string) => `${safeText(plugin)} could not start.`;
+
+/**
+ * A service can lack a method that others call, and only its provider can repair that. The report names the caller, so
+ * this adds each plugin that it uses. Which of them it was, the error does not say.
+ */
+export function orItsProvider(problem: RunProblem, plugin: string, { needs, capabilities }: Resolution): RunProblem {
+  const needed = new Set(needs.filter((need) => need.plugin === plugin).map(({ capability }) => capability));
+  const providers = capabilities
+    .filter(({ name, provider }) => needed.has(name) && provider !== plugin)
+    .map(({ name, provider }) => `${safeText(provider)} (${safeText(name)})`);
+  return providers.length === 0 || !/ is not a function$/mu.test(problem.message)
+    ? problem
+    : {
+        ...problem,
+        fix: `${problem.fix} If the function should come from another plugin, correct that one: ${providers.join(", ")}.`,
+      };
+}
+
 const wholeStopOver = "the time for the whole stop was over.";
 const couldNotStop = (plugin: string) => `${safeText(plugin)} could not stop.`;
 
