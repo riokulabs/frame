@@ -132,6 +132,7 @@ error contract.broken_promise
     promise its own and those after it, as they happened, then `contract.untested`. For an app, `problems` has those of rule 17 only. Capabilities are sorted by name, comparing with `<`.
 34. For an app the result is failed when one capability is, or with problems of rule 17. Otherwise it is untested when one is, and otherwise passed, also when nothing was needed.
 35. The report names the provider with its version and the version that it states, the package of the promises with its version, and the plugins that provided what the provider needs.
+    For an app, it also says how the app stands to its lock file, from the load of rule 17 (RFC 15 rule 25). That changes no result. When it does not fit, `showReport` says so directly behind the result, with the text of each difference.
 36. The report holds no time and no process number, so the same run gives the same report.
 37. "Expected" and "came" are `expected` and `actual` of an `AssertionError`, as `util.inspect` shows them, and its message. For any other error they are "no error" and its text (RFC 9 rule 47). It stands
     behind `<provider> says:` when it is the very error that a call gave, and otherwise behind `<package of the promises> says:`. One that nobody caught stands behind "while <promise> ran:". For
@@ -164,7 +165,7 @@ export function loadApp(appFolder: string, environment?: Environment, options?: 
 export function serviceOf<N extends CapabilityName>(app: LoadedApp, capability: N): Client<Capabilities[N]>;
 ```
 
-`LoadOutcome` is the result that `loadApp` has in RFC 9. With `only`, every check before loading except that of the lock file (RFC 15 rule 25) covers the whole app, and `plugins` of the result has the plugins in `only`. `LoadedApp` then has `only` too, so everybody
+`LoadOutcome` is the result that `loadApp` has in RFC 9. With `only`, every check before loading covers the whole app, a lock file that does not fit refuses nothing (RFC 15 rule 25), and `plugins` of the result has the plugins in `only`. `LoadedApp` then has `only` too, so everybody
 sees that it is not whole. `runApp` (RFC 11) passes neither of the two.
 
 In `testing`:
@@ -197,6 +198,7 @@ export interface AppReport {
   capabilities: CapabilityReport[]; // sorted by name
   notNeeded: { capability: string; plugin: string }[];
   problems: Problem[]; // of rule 17
+  lock: "fits" | "not compared" | LockProblem; // of rule 35, "not compared" with problems of rule 17
 }
 export interface RunOptions {
   onOutput?: (line: string) => void;
@@ -237,7 +239,7 @@ The codes of RFC 8 to 11 come through unchanged.
 - **Repeat, two at once:** a run writes nothing itself. Two runs at the same time meet only where the provider does, such as at one port.
 - **A crash or Ctrl+C:** the process of a promise ends when it loses its connection to the run. One that computes without a pause does not notice that. When the run is killed at such a moment, the process
   goes on and uses a processor until someone ends it. So whoever ends a run from outside, such as a build server, has to end the processes that it started as well.
-- **The lock file (S-013)** does not count for a check (RFC 15 rule 25), so that a new provider can be checked before it is locked.
+- **The lock file (S-013)** refuses no check, so that a new provider can be checked before it is locked. So a check can run code that nobody has read yet: RFC 15 says under "Security and tenancy" what follows from that. The report of an app says when it differs.
 
 ## What we did not choose, and why
 
@@ -265,7 +267,7 @@ Small packages in a temporary folder, with a limit of 300 ms. Most rules need no
 | S-010.1  | 1 to 12, 25, 31        | An older copy below the provider. Two packages that declare it. A name that stands twice in the file. A file that is not JSON in a package that nobody named. A promise without a call, and one that does not wait. No promises, and no package                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | S-010.2  | 15, 17 to 30, 35 to 39 | One provider for each fault: throws, answers with a function and hides that, waits, computes, ends the process while loading, in a call and after its promise. The same for the module of the promises, and one that imports a package that is not there: the provider is not named. A provider that fails to start: each promise is not run, and nothing is untested. The provider's own folder, without `exports`, and with promises of its own beside it: they count only when it is named. A setting of another plugin in the environment. An error of the promise itself. 100 MB without a line break. `process.send(null)`. A line that looks like a report. A provider that remembers, with both orders of promises |
 | S-010.3  | 2, 3, 13, 14, 19       | Pairs of versions as plain data, also `0.3.0` with `0.3.5` and `0.4.0`, and `1.1.0-beta.1` as provider and as package. An operation since 1.0.0 at 2.0.0, called and not called                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| S-010.4  | 16, 17, 21, 34         | The app of the example with each choice. One capability without promises. One that nobody needs. Two capabilities, so that one provider is left out while the other is checked. A plugin of the app that is no provider writes a file when it is loaded: there is none                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| S-010.4  | 16, 17, 21, 34, 35     | The app of the example with each choice. One capability without promises. One that nobody needs. Two capabilities, so that one provider is left out while the other is checked. A plugin of the app that is no provider writes a file when it is loaded: there is none. The same app without a lock file, and with one that records another version of the provider: the same result, and the report and its text say so                                                                                                                                                                                                                                                                                                   |
 
 ## Changes
 
