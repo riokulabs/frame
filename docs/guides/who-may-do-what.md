@@ -89,7 +89,7 @@ No file says yet what the two roles may do. The app is fine without one, but **w
 `access/roles.ts`:
 
 ```ts
-import { allow, defineRole, except } from "@unpublished/contracts";
+import { allow, defineRole, except } from "@unpublished/sdk";
 
 export const agent = defineRole("agent", {
   grants: [
@@ -161,7 +161,7 @@ A role can only allow. A restriction refuses, and no role can overrule it. This 
 `access/limits.ts`:
 
 ```ts
-import { defineRestriction } from "@unpublished/contracts";
+import { defineRestriction } from "@unpublished/sdk";
 
 export const keepUrgent = defineRestriction("ticket.delete", {
   must: ({ record }) => record.priority.ne("high"),
@@ -197,7 +197,7 @@ Write the name of the field wrong:
 `access/limits.ts`:
 
 ```ts
-import { defineRestriction } from "@unpublished/contracts";
+import { defineRestriction } from "@unpublished/sdk";
 
 export const keepUrgent = defineRestriction("ticket.delete", {
   must: ({ record }) => record.prio.ne("high"),
@@ -230,7 +230,7 @@ Put it right again:
 `access/limits.ts`:
 
 ```ts
-import { defineRestriction } from "@unpublished/contracts";
+import { defineRestriction } from "@unpublished/sdk";
 
 export const keepUrgent = defineRestriction("ticket.delete", {
   must: ({ record }) => record.priority.ne("high"),
