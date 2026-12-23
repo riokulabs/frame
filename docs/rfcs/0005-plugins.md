@@ -1,6 +1,6 @@
 # RFC 5: Plugins
 
-**Status:** Accepted on December 22, 2026, except fields that a plugin adds to another collection, which need a test (FND-13). **Builds on:** FND-04, FND-08, FND-10, FND-12, FND-13, FND-15. **Needs:** [RFC 1](./0001-schema-files.md), [3](./0003-actions.md) and [4](./0004-access-rules.md).
+**Status:** Accepted on December 22, 2026. Fields that a plugin adds to another collection stand in its table, 20 at most unless the app says more ([ADR 4](../decisions/adr/0004-added-fields-are-columns-with-a-limit.md)). **Builds on:** FND-04, FND-08, FND-10, FND-12, FND-13, FND-15. **Needs:** [RFC 1](./0001-schema-files.md), [3](./0003-actions.md) and [4](./0004-access-rules.md).
 
 A plugin is a finished npm package. It can add collections, fields and actions, and join in at fixed points. It never changes the core or another plugin.
 
