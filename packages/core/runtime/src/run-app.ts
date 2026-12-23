@@ -8,7 +8,7 @@ import {
   type RunProblem,
   safeText,
 } from "@unpublished/contracts";
-import { endedProcess, inWords, loadApp, startApp, uncaughtError } from "@unpublished/kernel";
+import { endedProcess, inWords, isLoadingCode, loadApp, startApp, uncaughtError } from "@unpublished/kernel";
 
 type Output = 1 | 2;
 const longestPause = 1_000; // Milliseconds. A reader that takes nothing for so long does not hold up the end.
@@ -54,8 +54,8 @@ export async function runApp(appFolder: string): Promise<never> {
   function onError(error: unknown): void {
     if (run !== undefined) {
       run.fail(error);
-    } else if (process.listenerCount("unhandledRejection") === 1) {
-      // While a plugin is being loaded, the loader listens too, and reports the error with the name of the plugin.
+    } else if (!isLoadingCode()) {
+      // Otherwise the loader reports it, with the name of the plugin.
       report([uncaughtError(error)]);
       end(1);
     }

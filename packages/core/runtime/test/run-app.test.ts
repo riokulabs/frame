@@ -50,6 +50,6 @@ for (const [name, failure] of [
     await lockApp(app);
     const { status, stdout, stderr } = run(app);
     assert.deepEqual([status, stdout], [1, ""]);
-    assert.match(stderr, /^error app\.uncaught_error\n {2}[^\n]*lost\?/u);
+    assert.match(stderr, /^error app\.uncaught_error\n[\s\S]* says: lost\?\n/u);
   });
 }

@@ -19,6 +19,8 @@ import { loadPlugins } from "./load-plugins.ts";
 import { checkConfig, readConfig } from "./read-config.ts";
 import { readManifests } from "./read-manifests.ts";
 
+export { isLoadingCode } from "./load-plugins.ts";
+
 interface Failed {
   ok: false;
   problems: (LoadProblem | ResolveProblem | LockProblem)[];
