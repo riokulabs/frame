@@ -58,6 +58,7 @@ export {
   tablesOf,
 } from "./tables/tables.ts";
 export { makeTestDatabase, type TestDatabase } from "./test-database.ts";
+export { tokenKeyOf } from "./tokens/tokens.ts";
 export {
   type CallOptions,
   DatabaseError,
