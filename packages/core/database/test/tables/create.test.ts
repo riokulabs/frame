@@ -39,8 +39,8 @@ test("RFC 17 rules 16 to 21: the statements of ticket on PostgreSQL", () => {
   CONSTRAINT "sys_pk_ticket" PRIMARY KEY ("workspace_id", "id"),
   CONSTRAINT "sys_uq_ticket" UNIQUE ("workspace_id", "number")
 )`,
-    `CREATE INDEX "sys_ix_ticket" ON "ticket" ("workspace_id", "team_id" NULLS FIRST, "status", "updated_at", "id")`,
-    `CREATE INDEX "sys_ix_ticket" ON "ticket" ("workspace_id", "requester_id", "created_at", "id")`,
+    `CREATE INDEX "sys_ix_ticket" ON "ticket" ("workspace_id", "team_id" NULLS FIRST, "status" NULLS FIRST, "updated_at", "id")`,
+    `CREATE INDEX "sys_ix_ticket" ON "ticket" ("workspace_id", "requester_id" NULLS FIRST, "created_at", "id")`,
     `CREATE INDEX "sys_ix_ticket" ON "ticket" ("workspace_id", "assignee_id" NULLS FIRST, "id")`,
     ...[
       ["requester_id", "customer"],

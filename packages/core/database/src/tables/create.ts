@@ -36,11 +36,17 @@ export function columnText(engine: Engine, { name, type, required, default: valu
   return `${quoted(engine, name)} ${type}${required ? " NOT NULL" : ""}${ofDefault}`;
 }
 
-/** PostgreSQL sorts empty values last. Then it would not use the index for a list in which they are lowest. */
+/**
+ * PostgreSQL sorts empty values last, and uses an index for a sorted list only if both say the same. So each field says
+ * it, also a required one: the index still fits when the field may be empty one day (rule 16). Of the columns of the
+ * framework, those that may be empty say it.
+ */
 export function createIndex(engine: Engine, { name, columns }: Table, key: Key, kind = "INDEX"): string {
-  const mayBeEmpty = new Set(columns.filter(({ required }) => !required).map((column) => column.name));
+  const emptyFirst = new Set(
+    columns.filter(({ field, required }) => field !== undefined || !required).map((column) => column.name),
+  );
   const parts = key.columns.map(
-    (column) => quoted(engine, column) + (engine === "postgres" && mayBeEmpty.has(column) ? " NULLS FIRST" : ""),
+    (column) => quoted(engine, column) + (engine === "postgres" && emptyFirst.has(column) ? " NULLS FIRST" : ""),
   );
   return `CREATE ${kind} ${quoted(engine, key.name)} ON ${quoted(engine, name)} (${parts.join(", ")})`;
 }
