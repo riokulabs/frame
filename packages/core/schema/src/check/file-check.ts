@@ -25,6 +25,13 @@ const repeatedKey = (file: string, place: JsonPlace, times: number): SchemaProbl
   fix: "keep one of them.",
 });
 
+interface Found {
+  position: number;
+  /** The key, if one is absent. */
+  absent: string | undefined;
+  problem: SchemaProblem;
+}
+
 export class FileCheck {
   readonly #file: string;
   readonly #content: FileContent;
@@ -32,7 +39,7 @@ export class FileCheck {
   readonly #positions = new Map<string, number[]>();
   /** Nothing is checked inside of these. */
   readonly #closed: Set<string>;
-  readonly #found: { position: number; problem: SchemaProblem }[] = [];
+  readonly #found: Found[] = [];
 
   constructor(file: string, content: FileContent) {
     this.#file = shownPath(file);
@@ -65,10 +72,10 @@ export class FileCheck {
   /** Reports each key that is absent. */
   need(place: JsonPlace, value: Readonly<Record<string, unknown>>, needed: Keys["needed"]): void {
     const absent = Object.keys(needed).filter((key) => !Object.hasOwn(value, key));
-    for (const key of absent.sort()) {
-      const position = this.#positions.get(keyOf(place))?.[0] ?? 0;
+    const position = this.#positions.get(keyOf(place))?.[0] ?? 0;
+    for (const key of absent) {
       const message = `"${key}" is missing. It has to be ${needed[key]}.`;
-      this.#add(position, "schema.missing_key", [place], message, `add "${key}".`);
+      this.#add(position, "schema.missing_key", [place], message, `add "${key}".`, key);
     }
   }
 
@@ -124,24 +131,36 @@ export class FileCheck {
       const positions = this.#positions.get(key) ?? [];
       if (positions.length > 1) {
         if (positions[1] === position) {
-          this.#found.push({ position, problem: repeatedKey(this.#file, place, positions.length) });
+          const problem = repeatedKey(this.#file, place, positions.length);
+          this.#found.push({ position, absent: undefined, problem });
         }
       } else if (!this.#closed.has(key) && isTooLarge(valueAt(content, place))) {
         const message = "This number is too large to be read.";
         this.#add(position, "schema.invalid_value", [place], message, "write a smaller one.");
       }
     }
-    return this.#found.sort((a, b) => a.position - b.position).map(({ problem }) => problem);
+    return this.#found.sort(inOrder).map(({ problem }) => problem);
   }
 
-  #add(position: number, code: SchemaCode, places: readonly JsonPlace[], message: string, fix: string): void {
+  #add(
+    position: number,
+    code: SchemaCode,
+    places: readonly JsonPlace[],
+    message: string,
+    fix: string,
+    absent?: string,
+  ): void {
     const where = places.map((place) => ({
       file: this.#file,
       ...(place.length === 0 ? {} : { place: placeText(place) }),
     }));
-    this.#found.push({ position, problem: { code, message, where, fix } });
+    this.#found.push({ position, absent, problem: { code, message, where, fix } });
   }
 }
+
+/** By the text, and absent keys of one object by their names. */
+const inOrder = (a: Found, b: Found) =>
+  a.position - b.position || Number((a.absent ?? "") > (b.absent ?? "")) - Number((a.absent ?? "") < (b.absent ?? ""));
 
 const valueAt = (content: unknown, place: JsonPlace) =>
   place.reduce((holder, part) => (holder as Record<string | number, unknown>)[part], content);
