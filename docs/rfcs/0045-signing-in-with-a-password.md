@@ -49,7 +49,7 @@ POST /.auth/finish     {"link": "q7Jm…", "password": "correct horse battery"}
 Set-Cookie: sign-in-3000=…; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax
 ```
 
-Ana is signed in, and a member of nothing: `GET /api/ticket` gives `workspace.not_found`. Once the operator has made her a member with a role, the same request gives her tickets.
+Ana is signed in, and a member of nothing: `GET /api/v1/tickets` gives `workspace.not_found`. Once the operator has made her a member with a role, the same request gives her tickets.
 
 ## Rules
 
@@ -89,7 +89,7 @@ Ana is signed in, and a member of nothing: `GET /api/ticket` gives `workspace.no
 ### Signing in and out
 
 19. `/.auth/sign-in` gives the same `auth.failed` for a wrong password and an unknown address. The provider computes a hash in both cases, so that they take equally long.
-20. Each success makes a new sign-in with a new secret. If the request brought the cookie of an older one, that one is deleted with it, in one short transaction. `/.auth/sign-out` deletes the row of the cookie that came with it and takes the cookie away. It succeeds also without one.
+20. Each success makes a new sign-in with a new secret. If the request brought the cookie of an older one, that one is deleted with it, in one short transaction. `/.auth/sign-out` deletes the row of the cookie that came with it and takes the cookie away. It succeeds also without one. If the cookie comes twice (RFC 36 rule 22), both do this for each of them, and nothing is refused: otherwise nobody could get out of that by signing in or out.
 
 ### The addresses
 
@@ -256,6 +256,7 @@ The codes with `auth.` give 401 or 403 by RFC 36 rule 35. `access.denied` comes 
 - **A secret that was there before:** signing in never uses it again (rule 20).
 - **Workspaces:** a sign-in names none. Each request looks for the member in its workspace, so being in one says nothing about another.
 - **A plugin:** nothing hands it a password, a secret or this store (rules 3, 32 and 38), except the one that the app chose for it. As everywhere, code in the same process could take more than it is given (FND-05).
+- **In development,** a browser sends the cookie to every program on this computer that is asked under the same name, whatever its port, for 30 days. Whoever runs a program there that they do not trust should sign out before.
 - **A crash** halfway leaves nothing half done: what belongs together is written in one transaction. If the answer of `/.auth/finish` is lost, the user exists, and signs in with the password.
 
 ## Not yet
@@ -316,4 +317,4 @@ On both databases, with a function in place of the mail:
 
 ## Changes
 
-None yet.
+- 2026-12-23, after the reviews: the address in the example, rule 20 for a cookie that comes twice, and the cookie in development.
