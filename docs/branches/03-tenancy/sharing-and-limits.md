@@ -53,11 +53,11 @@ Platform operators see usage counts through the system workspace. They do not se
 
 The core has one limits service with three kinds of limit (TEN-14). [S-056](../../specs/S-056-too-much-at-once.md) decides what a caller sees at a limit. Limits are defined in one catalog, and the Limits and fairness page holds the default values (SHR-02).
 
-| Kind        | Example                   | How it is counted               | Accuracy                                                 |
-| ----------- | ------------------------- | ------------------------------- | -------------------------------------------------------- |
-| Rate | Requests, AI calls | Token bucket | Each server counts by itself, so three servers allow up to three times as many. Exact with a shared driver |
-| Concurrency | Running queries, jobs     | Slots with leases               | Close to exact                                           |
-| Stock       | Records, storage, members | Usage counters updated by a job | Up to 60 seconds behind                                  |
+| Kind        | Example                   | How it is counted               | Accuracy                                                                                                   |
+| ----------- | ------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Rate        | Requests, AI calls        | Token bucket                    | Each server counts by itself, so three servers allow up to three times as many. Exact with a shared driver |
+| Concurrency | Running queries, jobs     | Slots with leases               | Close to exact                                                                                             |
+| Stock       | Records, storage, members | Usage counters updated by a job | Up to 60 seconds behind                                                                                    |
 
 - An action or plugin declares a limit name and unit. The deployment sets the values.
 - A plan is a named set of values in the control plane. A workspace can override single values, with an expiry date.

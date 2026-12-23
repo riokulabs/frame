@@ -72,8 +72,8 @@ The differ compares two IRs by ID, so it never guesses a rename and needs no dat
 | Instant     | Add optional field, change length limit            | One release                                             |
 | Name only   | Rename a field                                     | Only the model changes; the column keeps its first name |
 | Backfill    | Required field, new index, new stored field        | Add, fill, verify, enforce                              |
-| Convert | Text to number, single to multiple, make localized | Refused for now. The plan is a new column, see below |
-| Destructive | Remove a field or collection | Explicit confirmation, dropped a release later |
+| Convert     | Text to number, single to multiple, make localized | Refused for now. The plan is a new column, see below    |
+| Destructive | Remove a field or collection                       | Explicit confirmation, dropped a release later          |
 
 [S-023](../../specs/S-023-plan-a-migration.md) lists what a migration can do today. It refuses a change of type, and removing an option or a state.
 

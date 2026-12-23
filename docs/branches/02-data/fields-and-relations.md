@@ -68,7 +68,7 @@ Text is normalized to Unicode NFC on input. JSON key order is never promised. Nu
 | Shape                 | Storage                                                                                                |
 | --------------------- | ------------------------------------------------------------------------------------------------------ |
 | To-one                | `<field>_id` column with a composite foreign key on `(workspace_id, id)`                               |
-| To-many | One link table per relation |
+| To-many               | One link table per relation                                                                            |
 | Any-record            | Collection ID and record ID from a declared list of targets, with a foreign key to the record registry |
 | Link with data        | An ordinary collection named in `through`; queries cross it as one step                                |
 | Reference inside JSON | Copied to the reference index table, with a foreign key to the registry                                |

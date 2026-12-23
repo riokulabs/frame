@@ -54,30 +54,30 @@ Each included relation is one more query for the whole page, never one per recor
 
 ## Cost limits
 
-| Limit                                           | Default                                |
-| ----------------------------------------------- | -------------------------------------- |
-| Page size                                       | 25, at most 200                        |
-| Conditions and depth | 100 and 8, also in access rules |
-| Values in `in` | 1,000; 500 in access rules |
-| Relation hops in a condition                    | 2                                      |
-| Include depth                                   | 3                                      |
-| Estimated records returned, including relations | 10,000                                 |
-| Database time                                   | 5 seconds, 60 for jobs                 |
+| Limit                                           | Default                         |
+| ----------------------------------------------- | ------------------------------- |
+| Page size                                       | 25, at most 200                 |
+| Conditions and depth                            | 100 and 8, also in access rules |
+| Values in `in`                                  | 1,000; 500 in access rules      |
+| Relation hops in a condition                    | 2                               |
+| Include depth                                   | 3                               |
+| Estimated records returned, including relations | 10,000                          |
+| Database time                                   | 5 seconds, 60 for jobs          |
 
 The estimate multiplies limits before any SQL runs, so the answer is predictable. A refusal names the limit, the value and the part of the query. Refusing an unindexed filter or sort on very large collections is planned. A schema file cannot mark one yet. The limits catalog owns these numbers (SHR-02), and workspace budgets apply on top (SHR-01).
 
 ## Condition rules
 
-| Case                                     | Rule (DAT-21)                                |
-| ---------------------------------------- | -------------------------------------------- |
-| Null and missing                         | The same thing. An empty string is different |
-| eq null                                  | True when there is no value                  |
-| ne "x"                                   | Exact opposite of `eq`, so true for null     |
-| `lt`, `gt`, `contains` with null         | False                                        |
-| not | Always the exact opposite, except about a related record that the caller may not see (S-050.1) |
-| in \[\]                                  | False                                        |
-| `none` and `every` on no related records | True                                         |
-| Null when sorting                        | Lowest: first ascending, last descending     |
+| Case                                     | Rule (DAT-21)                                                                                  |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Null and missing                         | The same thing. An empty string is different                                                   |
+| eq null                                  | True when there is no value                                                                    |
+| ne "x"                                   | Exact opposite of `eq`, so true for null                                                       |
+| `lt`, `gt`, `contains` with null         | False                                                                                          |
+| not                                      | Always the exact opposite, except about a related record that the caller may not see (S-050.1) |
+| in \[\]                                  | False                                                                                          |
+| `none` and `every` on no related records | True                                                                                           |
+| Null when sorting                        | Lowest: first ascending, last descending                                                       |
 
 SQL has a third result, unknown. In both engines `NULL <> 'x'` is neither true nor false, while JavaScript says true. The compiler gives every test a definite answer: `IS DISTINCT FROM` on PostgreSQL and `NOT (a <=> b)` on MariaDB.
 
