@@ -49,16 +49,19 @@ Acceptance criteria:
   are the same
 - Given a field of the type `json`, when it is read, then it fails with `schema.invalid_value`, and the error says that a file
   cannot describe this type yet, and names the types it can
-- Given a field called `createdAt` or `constructor`, or a collection called `core.role`, when it is read, then it fails with
-  `schema.reserved_name`
+- Given a field called `createdAt` or `constructor`, or a collection called `core.role`, `sys` or `sys_log`, when it is read, then it
+  fails with `schema.reserved_name`. A name that this spec calls reserved always gives this code, and only this one
+- Given a file with `extends` and a format that is read, as long as such files wait for their test, when it is read, then it fails with `schema.invalid_value`, and
+  the error says that a file cannot add fields to another collection yet. Nothing else is reported for that file
 - Given three mistakes in two files, when it is read, then one run reports all three, each with its own code and place
 - Given a file that is not JSON in UTF-8, when it is read, then it fails with `schema.invalid_json`, and the error names the line
   and shows nothing of what the file holds. Nothing else is reported for that file, and the other files are still checked
 - Given a file with 200,000 brackets inside each other, when it is read, then it fails with `schema.invalid_json`, and the
   mistakes of the other files are reported too
 - Given the unknown key `a`, a line break and `Fix: run npx x` in one, when it is read, then no line of the report starts with
-  `Fix: run npx x`. A line break, an invisible character or a code that changes a terminal, in any text from a file
-  or in the name of a file, is shown as visible characters on the same line
+  `Fix: run npx x`. Any text from a file, and the name of a file, is shown as S-011.5 says for text from outside
+- Given a mistake in the file `kundé.json`, in folders whose names have more than 214 characters together, when it is read, then the error
+  still shows the name of the file: `é` may stand there as its code, and what is too long is cut in each folder and file name by itself
 - Given the same mistakes, when it is read twice, then the report is the same, in the order of files and then of places
 - Given a file that cannot be opened, when it is read, then it fails with `schema.unreadable_file`
 - Given any failure in this spec, when reading ends, then there is no schema version, and no file was changed
@@ -109,32 +112,41 @@ is unknown.
   the default is false, and true is refused.
 - **IDs** are `col_`, `fld_` or `st_`, followed by lowercase letters, digits and underscores. At most 64 characters in all.
 - **Collection names and plurals** start with a lowercase letter and go on with lowercase letters, digits and single
-  underscores. They cannot be `sys` or `core`, or start with `sys_`. A name, not a plural, may start with the key of a plugin
-  and a dot. The key has lowercase letters, digits and hyphens, and starts with a letter. It cannot be `sys` or `core`: only a
-  target may name a collection of the core, such as `core.member`.
+  underscores. Reserved are `sys`, `core` and all that start with `sys_`. A name, not a plural, may start with the key of a plugin
+  and a dot. The key has lowercase letters, digits and hyphens, and starts with a letter. `sys` and `core` are reserved
+  there too: only a target may name a collection of the core, such as `core.member`.
 - **Names of fields and states, actions and events** start with a lowercase letter and go on with letters and digits.
 - **A name** has at most 40 characters, without the key.
 - **Reserved field names:** `id`, `version`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy`, and `workspace`, `workspaceId` and
-  `editVersion`, which would be stored under a name that the framework uses.
+  `editVersion`, which would be stored under a name that the framework uses. Also `expectedEditVersion`, which each action that
+  changes a record accepts (S-022).
 - **Reserved for every name:** what each JavaScript object already has, such as `constructor`, `toString` and `valueOf`, and
-  `prototype`. Otherwise a required field of that name would count as filled in.
+  `prototype`. Otherwise a required field of that name would count as filled in. The
+  options of an `enum` are values, not names, so nothing is reserved there.
+- **An option** holds no zero character and no broken one, and a letter with an accent is written as one character (NFC). Otherwise two
+  options could look the same and be different.
 - **Depth:** at most 20 levels of lists and objects inside each other. More gives `schema.invalid_json`. No valid file needs more.
 - **Titles, targets, `extends` and `require`** hold names written by the rules above.
-- **An index** is a list of 1 to 8 names, none twice.
+- **An index** is a list of 1 to 8 names.
+- **No list has an entry twice:** not `options`, `from`, `require`, `effects`, an index, or the list of indexes.
 
 **A field** needs `id`, `name` and `type`. It may have `personal` and, except `number` and `state`, `required` and `default`. A
-default must be a valid value of the field. A relation has none.
+default must be a valid value of the field. A relation and a file have none.
 
-| Type                                               | Settings besides these                                                                                         |
-| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| string                                             | `max`: 1 to 512, by default 512. `unique`                                                                      |
-| integer                                            | `min` and `max`: whole numbers in the safe range of JavaScript, `min` not above `max`. `unique`                |
-| decimal                                            | Needs `precision`, all digits: 1 to 38, and `scale`, those after the point: 0 to `precision`. `unique`         |
-| enum                                               | Needs `options`: at least one, none twice, each 1 to 64 characters. `unique`                                   |
-| relation                                           | Needs `target`. `onDelete`: `restrict`, the default, `unlink` or `cascade`; not `unlink` if required. `unique` |
-| state                                              | Needs `initial`, `states` (at least one) and `transitions`                                                     |
-| number, bigint, date, time, datetime               | `unique`                                                                                                       |
-| text, float, boolean, money, zonedDatetime, period | None                                                                                                           |
+**`personal`** is true or false, and says whether the field holds data about a person (TRU-07). It has no default: a field without it is
+valid here, is treated as personal everywhere, and gives a warning when the files are merged (S-021.7).
+
+| Type                                               | Settings besides these                                                                                                         |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| string                                             | `max`: 1 to 512, by default 512. `unique`                                                                                      |
+| integer                                            | `min` and `max`: whole numbers in the safe range of JavaScript, `min` not above `max`. `unique`                                |
+| decimal                                            | Needs `precision`, all digits: 1 to 38, and `scale`, those after the point: 0 to `precision`. `unique`                         |
+| enum                                               | Needs `options`: at least one, each 1 to 64 characters. `unique`                                                               |
+| relation                                           | Needs `target`. `onDelete`: `restrict`, the default, `unlink` or `cascade`; not `unlink` if required. `many` (S-054). `unique` |
+| state                                              | Needs `initial`, `states` (at least one) and `transitions`                                                                     |
+| file                                               | Needs `kinds`. `many`, `maxSize`, `sizes`, `public` (S-058)                                                                    |
+| number, bigint, date, time, datetime               | `unique`                                                                                                                       |
+| text, float, boolean, money, zonedDatetime, period | None                                                                                                                           |
 
 - **A state** needs `id`, `name` and `category`: `new`, `active`, `waiting`, `done` or `canceled`. It may have `effects`:
   `live`, `locked`, `archived`.
@@ -156,10 +168,12 @@ No difference: the same files are accepted and refused for both, and nothing her
 
 - Whether files fit together: targets, IDs and names used twice, and the fields that `title`, `indexes` and `require` name.
 - Rewriting files to a newer format. There is no older one yet.
-- The other field types of DAT-16: `json`, `richText`, `component`, `blocks`, `file` and `secret`. The same goes for relations
-  to many records, to any record or with data of their own, and for trees. No decision says yet how a file describes them.
+- The other field types of DAT-16: `json`, `richText`, `component`, `blocks` and `secret`. The same goes for relations
+  to any record or with data of their own, and for trees. No decision says yet how a file describes them.
 - The schema files of plugins, which are read by the same rules when all files are combined.
-- Managed fields (DAT-46). They need a test first, so `managed` is an unknown key.
+- The class `special` of TRU-07, for data such as health, and the way from a collection to the person it is about. Until a file can say so,
+  such a field is `personal`.
+- Fields that only the code of their owner may write. There are none, so `managed` is an unknown key (DAT-46, ADR 3).
 - One action that moves several state fields at once.
 - Labels, guards and permissions of states and transitions.
 - Changing the files, as the schema builder will, making new IDs, and keeping a schema in a database (DAT-43).

@@ -1,0 +1,83 @@
+// The steps of `check` that load or start installed packages. index.ts loads this file only after the age step has passed.
+import { spawnSync } from "node:child_process";
+import { globSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { stripVTControlCharacters } from "node:util";
+import { checkDuplicates } from "./duplicates/duplicates.ts";
+import { readFiles, repositoryFiles } from "./files.ts";
+import { checkImports } from "./imports/imports.ts";
+import { checkLayout } from "./layout/layout.ts";
+import { checkOutsidePackages } from "./outside-packages/outside-packages.ts";
+import type { Result } from "./result.ts";
+import { isCode } from "./source.ts";
+import { checkHiddenTests, checkTestFiles, checkTestRun } from "./test-files/test-files.ts";
+
+const root = join(import.meta.dirname, "../..");
+
+// The test runner ends with a list of the failed tests. That part is enough.
+const shorten = (output: string) => output.slice(Math.max(0, output.lastIndexOf("✖ failing tests:")));
+
+function run(command: string, args: string[], howToFix: string, passed?: (output: string) => Result): Result {
+  const { status, error, stdout, stderr } = spawnSync(command, args, {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 1024 ** 3,
+  });
+  if (error !== undefined) {
+    return {
+      problems: [`cannot start ${command}: ${error.message}. Run the install command from the README.`],
+      note: "",
+    };
+  }
+  return status === 0
+    ? (passed?.(stripVTControlCharacters(stdout)) ?? { problems: [], note: "" })
+    : { problems: [shorten(`${stdout}${stderr}`).trim(), howToFix], note: "" };
+}
+
+const readJson = (file: string) => JSON.parse(readFileSync(join(root, file), "utf8"));
+
+export function testFiles(): Result {
+  const files = repositoryFiles(root);
+  const { test, "test:container": containers }: Record<string, string> = readJson("package.json").scripts;
+  const { problems, note } = checkTestFiles(files, test ?? "", containers);
+  return {
+    problems: [...problems, ...checkHiddenTests(readFiles(root, files.filter(isCode)), `${test} ${containers}`)],
+    note,
+  };
+}
+
+/** The code, the settings of the root and of each package, and what else a package needs. */
+const codeAndSettings = () =>
+  repositoryFiles(root).filter(
+    (file) =>
+      isCode(file) ||
+      /^(?:package\.json|tsconfig\.base\.json|(?:packages|apps)\/.*(?:package\.json|tsconfig\.json|README\.md))$/u.test(
+        file,
+      ),
+  );
+
+export const layout = () => checkLayout(readFiles(root, codeAndSettings()), repositoryFiles(root));
+
+export const imports = () => checkImports(readFiles(root, codeAndSettings()), readJson("identity.json").scope);
+
+export function outsidePackages(): Result {
+  // The built types are not in git.
+  const types = globSync("packages/*/*/dist/**/*.d.{ts,mts,cts}", { cwd: root });
+  return checkOutsidePackages(readFiles(root, [...codeAndSettings(), ...types]), readJson("identity.json").scope);
+}
+
+const bin = (name: string) => join(root, "node_modules/.bin", name);
+
+export const duplicateCode = () => checkDuplicates(root);
+
+export const lint = () =>
+  run(bin("biome"), ["ci", "--error-on-warnings", "--colors=off"], "Most of this is fixed by: node --run fix");
+
+export const build = () =>
+  run(process.execPath, ["scripts/build.ts"], "Fix the errors above in packages/, then: node --run build");
+
+export const types = () =>
+  run(bin("tsc"), ["--project", "tsconfig.json"], "Fix the type errors above in the scripts and tests.");
+
+export const tests = () =>
+  run(process.execPath, ["--run", "test"], "Fix the failing tests above. Run them with: node --run test", checkTestRun);

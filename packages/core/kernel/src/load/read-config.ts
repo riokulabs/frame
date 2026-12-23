@@ -1,0 +1,241 @@
+// Reads the configuration of an app without running anything (RFC 9 rules 1 to 18).
+import { readFile } from "node:fs/promises";
+import { isBuiltin } from "node:module";
+import { join, resolve } from "node:path";
+import { type AppConfig, type JsonPlace, type LoadProblem, readJson, safeText } from "@unpublished/contracts";
+import { closestName } from "../closest-name.ts";
+import { quoted, shownPath, shownSteps } from "../shown.ts";
+
+/** `settings` holds what is written there. Only that it is an object without repeated names is checked (RFC 10 rule 11). */
+export type ConfigRead =
+  { ok: true; config: AppConfig & { settings?: Record<string, unknown> } } | { ok: false; problems: LoadProblem[] };
+
+interface Expected {
+  what: string;
+  fix: string;
+  /** Then a text that does not fit is "another text". */
+  isText?: true;
+  fits(value: unknown): boolean;
+}
+
+const fileName = "app.config.json";
+const maximumDepth = 20;
+const packageName = /^(@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/;
+const forbiddenNames = ["__proto__", "constructor", "prototype"];
+
+/** RFC 9 rule 11. */
+export const isPackageName = (value: unknown): value is string =>
+  typeof value === "string" && value.length <= 214 && packageName.test(value) && !isBuiltin(value);
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const outerNames = new Map<string, Expected>([
+  [
+    "app",
+    {
+      what: "A text of 1 to 100 characters",
+      fix: "write the app's name.",
+      isText: true,
+      fits: (value) => typeof value === "string" && value.isWellFormed() && value !== "" && [...value].length <= 100,
+    },
+  ],
+  [
+    "plugins",
+    {
+      what: "A list of the names of packages",
+      fix: 'write a list, such as ["mail-a"].',
+      fits: (value) => Array.isArray(value),
+    },
+  ],
+  [
+    "providers",
+    {
+      what: "An object with the names of packages",
+      fix: 'write an object, such as { "comm.notify": "mail-a" }.',
+      fits: isObject,
+    },
+  ],
+  [
+    "settings",
+    {
+      what: "An object with the settings of each plugin",
+      fix: 'write an object, such as { "mail-a": { "port": 587 } }.',
+      fits: isObject,
+    },
+  ],
+  [
+    "$schema",
+    {
+      what: "A text",
+      fix: "write the path of the JSON Schema, or take it out.",
+      fits: (value) => typeof value === "string",
+    },
+  ],
+]);
+
+const aPackage: Expected = {
+  what: "The name of a package",
+  fix: 'write the name under which the package is installed, such as "mail-a". Paths, addresses and modules of Node.js are none.',
+  isText: true,
+  fits: isPackageName,
+};
+
+const required = [
+  ["app", "add it: a text of 1 to 100 characters."],
+  ["plugins", "add it: a list of the names of packages. It may be empty."],
+] as const;
+
+const shownPlace = ([outer, ...inner]: JsonPlace) => safeText(String(outer)) + shownSteps(inner);
+
+const problemAt = (place: JsonPlace, message: string, fix: string): LoadProblem => ({
+  code: "app.invalid_config",
+  plugins: [],
+  message,
+  where: [place.length === 0 ? fileName : `${fileName}: ${shownPlace(place)}`],
+  fix,
+});
+
+function kindOf(value: unknown, isTextExpected = false): string {
+  switch (typeof value) {
+    case "string":
+      return isTextExpected ? "another text" : "a text";
+    case "number":
+      return "a number";
+    case "boolean":
+      return "true or false";
+    default:
+      return value === null ? "null" : Array.isArray(value) ? "a list" : "an object";
+  }
+}
+
+function checkOuterName(name: string, config: Record<string, unknown>): LoadProblem | undefined {
+  const expected = outerNames.get(name);
+  if (expected !== undefined) {
+    return checkValue([name], config[name], expected);
+  }
+  const absent = [...outerNames.keys()].filter((known) => !Object.hasOwn(config, known));
+  const suggestion = closestName(name, absent);
+  const names = '"app", "plugins", "providers", "settings" and "$schema"';
+  return problemAt(
+    [name],
+    `${quoted(name)} is no name in an app's configuration.`,
+    suggestion === undefined ? `take it out. The names are ${names}.` : `write "${suggestion}", or take it out.`,
+  );
+}
+
+function checkValue(place: JsonPlace, value: unknown, { what, fix, isText, fits }: Expected): LoadProblem | undefined {
+  return fits(value) ? undefined : problemAt(place, `${what} belongs here. This is ${kindOf(value, isText)}.`, fix);
+}
+
+/** Checks one place, which is not repeated and lies in nothing that is wrong. */
+function checkPlace(place: JsonPlace, config: Record<string, unknown>): LoadProblem | undefined {
+  const [outer, inner] = place;
+  if (place.length === 1) {
+    return checkOuterName(String(outer), config);
+  }
+  if (inner === undefined || (outer !== "plugins" && outer !== "providers")) {
+    return undefined;
+  }
+  if (outer === "providers" && forbiddenNames.includes(String(inner))) {
+    return problemAt(place, `${quoted(String(inner))} cannot be the name of a capability.`, "take it out.");
+  }
+  return checkValue(place, (config[outer] as Record<string | number, unknown>)[inner], aPackage);
+}
+
+function checkPlaces(
+  config: Record<string, unknown>,
+  places: readonly JsonPlace[],
+  repeated: readonly JsonPlace[],
+): LoadProblem[] {
+  const keyOf = (place: JsonPlace) => JSON.stringify(place);
+  const repeatedKeys = new Set(repeated.map(keyOf));
+  const wrong = new Set<string>();
+  return places.flatMap((place) => {
+    // Nothing is checked inside what is wrong, and a repeated name is reported where it stands first.
+    if (place.some((_, index) => wrong.has(keyOf(place.slice(0, index + 1))))) {
+      return [];
+    }
+    const problem = repeatedKeys.has(keyOf(place))
+      ? problemAt(
+          place,
+          `${quoted(String(place.at(-1)))} stands more than once in the same object.`,
+          "keep one of them.",
+        )
+      : checkPlace(place, config);
+    if (problem === undefined) {
+      return [];
+    }
+    wrong.add(keyOf(place));
+    return [problem];
+  });
+}
+
+function notLoaded(path: string, message: string, fix: string, after = ""): ConfigRead {
+  return {
+    ok: false,
+    problems: [{ code: "app.config_not_loaded", plugins: [], message, where: [shownPath(path) + after], fix }],
+  };
+}
+
+/** Checks the content of the file at `path`, which is only named in problems. */
+export function checkConfig(bytes: Uint8Array, path: string): ConfigRead {
+  const json = readJson(bytes, maximumDepth);
+  if (!json.ok) {
+    switch (json.reason) {
+      case "encoding":
+        return notLoaded(path, "The file is not UTF-8.", "save it as UTF-8.");
+      case "syntax":
+        return notLoaded(
+          path,
+          "The file is not JSON.",
+          "repair it at this line and column.",
+          `:${json.line}:${json.column}`,
+        );
+      case "depth": {
+        const start = `from line ${json.line}, column ${json.column}`;
+        const message = `Lists and objects lie more than ${maximumDepth} levels inside each other, ${start}.`;
+        return { ok: false, problems: [problemAt([], message, "take levels out.")] };
+      }
+    }
+  }
+  const { value, places, repeated } = json;
+  if (!isObject(value)) {
+    const message = `The file has to hold an object. This is ${kindOf(value)}.`;
+    return { ok: false, problems: [problemAt([], message, 'write { "app": "my-app", "plugins": [] }.')] };
+  }
+  const problems = [
+    ...required
+      .filter(([name]) => !Object.hasOwn(value, name))
+      .map(([name, fix]) => problemAt([name], `The configuration has no "${name}".`, fix)),
+    ...checkPlaces(value, places, repeated),
+  ];
+  if (problems.length > 0) {
+    return { ok: false, problems };
+  }
+  const { $schema: _, ...config } = value;
+  return { ok: true, config: config as unknown as AppConfig };
+}
+
+export async function readConfig(appFolder: string): Promise<ConfigRead> {
+  const path = join(resolve(appFolder), fileName);
+  let bytes: Uint8Array;
+  try {
+    bytes = await readFile(path);
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    switch (code) {
+      case "ENOENT":
+        return notLoaded(path, "There is no such file.", "create it, or start in the app's folder.");
+      case "EISDIR":
+        return notLoaded(path, "This is a folder.", "put the file in its place.");
+      default:
+        return notLoaded(
+          path,
+          `The file cannot be opened (${code}).`,
+          "see to it that whoever starts the app may read it.",
+        );
+    }
+  }
+  return checkConfig(bytes, path);
+}
