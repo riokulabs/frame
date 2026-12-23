@@ -1,7 +1,17 @@
 // Runs each test file twice: against PostgreSQL and against MariaDB.
 import { call, fetchImage, indent } from "../containers/containers.ts";
 import { checkTestRun } from "../test-files/test-files.ts";
-import { type Engine, type Kind, kinds, type Server, type Started, start, stop } from "./servers.ts";
+import {
+  type Engine,
+  type Kind,
+  kinds,
+  makeDatabase,
+  type Running,
+  removeDatabase,
+  type Started,
+  start,
+  stop,
+} from "./servers.ts";
 
 export interface DatabaseCase {
   name: string;
@@ -9,6 +19,8 @@ export interface DatabaseCase {
   root: string;
   file: string;
   seconds: number;
+  /** How many of it run at once on each server. */
+  copies: number;
   /** What has to be found on each server. Undefined: it passes. */
   problems: Record<Engine, string | undefined>;
 }
@@ -42,7 +54,7 @@ interface FileRun {
 }
 
 /** Runs the file by itself, without the test runner, so that nothing of it goes on when it is stopped. */
-async function runFile(server: Server, root: string, file: string, seconds: number): Promise<FileRun> {
+async function runProcess(server: object, root: string, file: string, seconds: number): Promise<FileRun> {
   const { code, output } = await call(process.execPath, ["--test-reporter=spec", file], {
     cwd: root,
     // The other variable would tell the file that a test runner reads its report.
@@ -60,17 +72,37 @@ async function runFile(server: Server, root: string, file: string, seconds: numb
   return { problem: problems.length === 0 ? undefined : "no test ran in it", note, output };
 }
 
-type Report = Settings["report"];
+/** Runs the file with an empty database of its own, which is gone afterwards. */
+async function runFile(
+  { program }: Settings,
+  server: Running,
+  { root, file, seconds }: Pick<DatabaseCase, "root" | "file" | "seconds">,
+): Promise<FileRun & { engine: Engine }> {
+  const { engine } = server.kind;
+  const { name: database, problem } = await makeDatabase(program, server);
+  if (problem !== undefined) {
+    return { engine, problem: "its database could not be made", note: "", output: problem };
+  }
+  const run = await runProcess({ ...server.result, database }, root, file, seconds);
+  const left = await removeDatabase(program, server, database);
+  if (left === undefined) {
+    return { engine, ...run };
+  }
+  const problems = [run.problem, `its database ${database} is left`].filter((one) => one !== undefined);
+  return { engine, ...run, problem: problems.join("; "), output: `${run.output}\n${left}` };
+}
 
-async function runCase(servers: Server[], { name, root, file, seconds, problems }: DatabaseCase, report: Report) {
-  const runs = await Promise.all(servers.map((server) => runFile(server, root, file, seconds)));
+async function runCase(settings: Settings, servers: Running[], known: DatabaseCase): Promise<boolean> {
+  const { name, copies, problems } = known;
+  const { report } = settings;
+  const all = Array.from({ length: copies }, () => servers).flat();
+  const runs = await Promise.all(all.map((server) => runFile(settings, server, known)));
   let isRight = true;
-  for (const [index, { engine }] of servers.entries()) {
-    const run = runs[index];
-    if (run?.problem !== problems[engine]) {
+  for (const { engine, problem, output } of runs) {
+    if (problem !== problems[engine]) {
       isRight = false;
-      report(`FAILED ${name}: on ${engine} expected "${problems[engine]}", got "${run?.problem}"`);
-      report(indent(run?.output ?? ""));
+      report(`FAILED ${name}: on ${engine} expected "${problems[engine]}", got "${problem}"`);
+      report(indent(output));
     }
   }
   if (isRight) {
@@ -80,10 +112,9 @@ async function runCase(servers: Server[], { name, root, file, seconds, problems 
 }
 
 /** The file counts only when tests ran and passed on every server. */
-async function runTests(servers: Server[], { root, seconds, report }: Settings, file: string): Promise<boolean> {
-  const runs = await Promise.all(
-    servers.map(async (server) => ({ engine: server.engine, ...(await runFile(server, root, file, seconds)) })),
-  );
+async function runTests(settings: Settings, servers: Running[], file: string): Promise<boolean> {
+  const { root, seconds, report } = settings;
+  const runs = await Promise.all(servers.map((server) => runFile(settings, server, { root, file, seconds })));
   const wrong = runs.filter(({ problem }) => problem !== undefined);
   for (const { engine, problem, output } of wrong) {
     report(`FAILED ${file}: on ${engine} ${problem}`);
@@ -113,22 +144,23 @@ async function runBroken({ program, secondsToStart, report }: Settings, broken: 
 /** Gives the names of what failed. */
 async function runAll(settings: Settings, started: Started[]): Promise<string[]> {
   const { cases, files, broken, report } = settings;
-  const servers: Server[] = [];
+  const servers: Running[] = [];
   const failed: string[] = [];
-  for (const { engine, result } of started) {
+  for (const { result, ...rest } of started) {
     if ("problem" in result) {
+      const { engine } = rest.kind;
       report(`FAILED ${engine}: the server ${result.problem}`);
       report(indent(result.output));
       failed.push(engine);
     } else {
-      servers.push(result);
+      servers.push({ ...rest, result });
     }
   }
   if (failed.length > 0) {
     return failed;
   }
   for (const known of cases) {
-    if (!(await runCase(servers, known, report))) {
+    if (!(await runCase(settings, servers, known))) {
       failed.push(known.name);
     }
   }
@@ -138,7 +170,7 @@ async function runAll(settings: Settings, started: Started[]): Promise<string[]>
     }
   }
   for (const file of files) {
-    if (!(await runTests(servers, settings, file))) {
+    if (!(await runTests(settings, servers, file))) {
       failed.push(file);
     }
   }
