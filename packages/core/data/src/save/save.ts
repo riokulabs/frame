@@ -2,7 +2,7 @@
 import type { Asker, Principal } from "@unpublished/access";
 import type { DataAccess, Json, ReadAccess, RecordValues, Ref, Seen } from "@unpublished/contracts";
 
-export { DataError } from "../error.ts";
+export { DataError, notYet } from "../error.ts";
 export { savesOf } from "./begin.ts";
 
 /** The place in the database where something runs. `actions` only passes it on. */

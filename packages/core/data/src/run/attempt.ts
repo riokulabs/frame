@@ -1,0 +1,45 @@
+// Runs the functions of `actions` in the database, and never gives them the database itself (RFC 24 rule 51).
+import type { Database, Session } from "@unpublished/database";
+import { type At, type Attempt, notYet, type RecordStore, savesOf } from "../save/save.ts";
+
+/** Kept apart from `At`, so that whoever holds one cannot reach the session. */
+const sessions = new WeakMap<At, Session>();
+
+function atOf(session: Session): At {
+  const at = Object.freeze({ workspaceId: session.workspaceId });
+  sessions.set(at, session);
+  return at;
+}
+
+/** For this package alone. */
+export function sessionOf(at: At): Session {
+  const session = sessions.get(at);
+  if (session === undefined) {
+    throw new TypeError('This place in the database did not come from "attempt" or "at". Pass on the one they gave.');
+  }
+  return session;
+}
+
+/** `transaction` repeats after a collision (RFC 16 rules 14 to 19). Each try gets an attempt of its own. */
+export function makeRecordStore(
+  database: Database,
+  options: Parameters<typeof savesOf>[0],
+): Pick<RecordStore, "attempt" | "at"> {
+  const begin = savesOf(options);
+  const attemptOf = (session: Session): Attempt => ({
+    at: atOf(session),
+    begin: (head) => begin(session, head),
+    claimKey: async () => notYet("a request with a key"),
+    saveAnswer: async () => notYet("a request with a key"),
+  });
+  return {
+    attempt: (workspaceId, work, signal) =>
+      database.transaction(workspaceId, async (session) => {
+        signal.throwIfAborted();
+        const result = await work(attemptOf(session));
+        signal.throwIfAborted(); // Before the commit, so nothing is saved for somebody who no longer waits.
+        return result;
+      }),
+    at: (workspaceId, work) => database.read(workspaceId, (session) => work(atOf(session))),
+  };
+}

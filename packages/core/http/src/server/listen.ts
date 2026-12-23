@@ -1,6 +1,7 @@
 // Where the app listens, and what Node.js refuses of a request by itself (RFC 36 rules 1, 2, 4, 8 and 9; RFC 31 rule 11).
 import { once } from "node:events";
 import { createServer, type RequestListener, type Server } from "node:http";
+import type { Socket } from "node:net";
 
 /** In milliseconds, and in bytes. */
 const defaults = {
@@ -20,6 +21,8 @@ export interface ListenOptions {
   readonly inDevelopment: boolean;
   /** Also for a request that waits before it sends its body (`Expect: 100-continue`). Nobody has told it to go on then. */
   readonly answer: RequestListener;
+  /** For each connection, before its first request. */
+  readonly onConnection?: (socket: Socket) => void;
   /** What happens later, such as a connection that the system cannot accept. Without this, it would end the app. */
   readonly onError: (error: Error) => void;
   /** For tests. */
@@ -68,7 +71,7 @@ async function begin(server: Server, host: string, port: number): Promise<string
 }
 
 /** Takes nothing new, closes every connection, and waits for that. */
-export async function end(server: Server): Promise<void> {
+async function end(server: Server): Promise<void> {
   const closed = once(server, "close");
   server.close();
   server.closeAllConnections();
@@ -82,11 +85,13 @@ export async function listen({
   inDevelopment,
   answer,
   onError,
+  onConnection = () => {},
   limits,
 }: ListenOptions): Promise<Listening> {
   const servers: Server[] = [];
   for (const address of inDevelopment ? inDevelopmentBoth : [host]) {
     const server = createServer({ ...defaults, ...limits }, answer).on("checkContinue", answer);
+    server.on("connection", onConnection);
     const code = await begin(server, address, port);
     if (code === undefined) {
       servers.push(server.on("error", onError));

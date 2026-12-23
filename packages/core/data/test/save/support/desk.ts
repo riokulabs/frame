@@ -116,7 +116,7 @@ const onTicket = (name: string, more: Partial<CatalogAction>): CatalogAction => 
   ...more,
 });
 /** `ticket.watch` changes nothing. `ticket.escalate` changes tickets only through the action that it calls. */
-const catalog: readonly CatalogAction[] = [
+export const catalog: readonly CatalogAction[] = [
   ...model.collections.map(({ name }) => creates(name)),
   onTicket("ticket.close", { changes: ["ticket.title"] }),
   onTicket("ticket.watch", {}),
@@ -144,7 +144,7 @@ function accessOf(): Access {
   assert.ok(outcome.ok, JSON.stringify(outcome));
   return outcome.access;
 }
-const access = accessOf();
+export const access = accessOf();
 
 export interface Acting {
   readonly bearers?: readonly Principal[];

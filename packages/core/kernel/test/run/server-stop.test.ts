@@ -72,22 +72,51 @@ test("RFC 36 rule 37: a server that has finished at once holds up nothing", inTi
   assert.deepEqual(log, ["asked", "mail"]); // Nothing reaches it after the end.
 });
 
-test("RFC 36 rule 37: after 30 seconds the plugins are asked, whatever the server does", inTime, async (t) => {
-  const { run, log } = await runningWith(never, seconds(4));
-  const clock = testClock(t);
-  run.stop();
-  await clock.endsAfter(run.ended, 34_000);
-  assert.deepEqual(log, ["asked", "mail"]);
-  assert.deepEqual(await run.ended, [serverLate]);
-});
+test(
+  "RFC 36 rule 37: a second after the server breaks off at 30, the plugins are asked, whatever it does",
+  inTime,
+  async (t) => {
+    const { run, log } = await runningWith(never, seconds(4));
+    const clock = testClock(t);
+    run.stop();
+    await clock.endsAfter(run.ended, 35_000);
+    assert.deepEqual(log, ["asked", "mail"]);
+    assert.deepEqual(await run.ended, [serverLate]);
+  },
+);
 
-test("RFC 36 rule 37: a server that ends a little after its 30 seconds is no problem", inTime, async (t) => {
-  const { run } = await runningWith(seconds(31), seconds(4));
+test("RFC 36 rule 37: a server that ends a little after its time is no problem", inTime, async (t) => {
+  const { run } = await runningWith(seconds(32), seconds(4));
   const clock = testClock(t);
   run.stop();
-  await clock.endsAfter(run.ended, 34_000);
+  await clock.endsAfter(run.ended, 35_000);
   assert.deepEqual(await run.ended, []);
 });
+
+const breaksOff: [name: string, begin: (run: AppRun) => void, seconds: number, problems: RunProblem[]][] = [
+  ["30 seconds after a stop", (run) => run.stop(), 30, []],
+  ["3 seconds after an error", (run) => run.fail("x"), 3, [uncaught()]],
+];
+for (const [name, begin, count, problems] of breaksOff) {
+  test(
+    `RFC 36 rule 38: the app waits for a server that breaks off ${name}, also without a plugin`,
+    inTime,
+    async (t) => {
+      let isSent = false;
+      const run = startApp(appOf({ mail: {} }), {}, async () => {
+        await seconds(count)();
+        await turn(); // As long as an answer takes.
+        isSent = true;
+      });
+      await run.running;
+      const clock = testClock(t);
+      begin(run);
+      await clock.endsAfter(run.ended, count * 1000);
+      assert.equal(isSent, true);
+      assert.deepEqual(await run.ended, problems);
+    },
+  );
+}
 
 test("RFC 11 rule 18: the whole stop has 40 seconds, with the time of the server", inTime, async (t) => {
   const names = ["a", "b", "c", "d"];
@@ -104,26 +133,30 @@ test("RFC 11 rule 18: the whole stop has 40 seconds, with the time of the server
   ]);
 });
 
-test("RFC 36 rule 39: after an error that nobody caught, the server has 3 of the 5 seconds", inTime, async (t) => {
-  const { run, log } = await runningWith(never, never);
-  const clock = testClock(t);
-  run.fail("x");
-  assert.deepEqual(log, ["failed"]);
-  setTimeout(() => log.push("before 3 seconds"), 2_999);
-  await clock.endsAfter(run.ended, 5_000);
-  assert.deepEqual(log, ["failed", "before 3 seconds", "mail"]);
-  assert.deepEqual(await run.ended, [uncaught(), cutOff, serverLate]);
-});
+test(
+  "RFC 36 rule 39: after an error that nobody caught, the server has 4 of the 5 seconds, one of them to break off",
+  inTime,
+  async (t) => {
+    const { run, log } = await runningWith(never, never);
+    const clock = testClock(t);
+    run.fail("x");
+    assert.deepEqual(log, ["failed"]);
+    setTimeout(() => log.push("before 4 seconds"), 3_999);
+    await clock.endsAfter(run.ended, 5_000);
+    assert.deepEqual(log, ["failed", "before 4 seconds", "mail"]);
+    assert.deepEqual(await run.ended, [uncaught(), cutOff, serverLate]);
+  },
+);
 
 test("RFC 36 rule 39: errors while the server stops leave 5 seconds, and it is told once", inTime, async (t) => {
-  const { run, log } = await runningWith(never, seconds(1));
+  const { run, log } = await runningWith(never, seconds(0.5));
   const clock = testClock(t);
   run.stop();
   setTimeout(() => {
     run.fail("x");
     run.fail("y");
   }, 10_000);
-  await clock.endsAfter(run.ended, 14_000);
+  await clock.endsAfter(run.ended, 14_500);
   assert.deepEqual(log, ["asked", "failed", "mail"]);
   assert.deepEqual(await run.ended, [uncaught("\nWhile the app stopped, nobody caught 1 more."), serverLate]);
 });
@@ -145,7 +178,7 @@ test("RFC 36 rule 39: an error gives the server no more time than it had", inTim
   const clock = testClock(t);
   run.stop();
   setTimeout(() => run.fail("x"), 29_000);
-  await clock.endsAfter(run.ended, 31_000);
+  await clock.endsAfter(run.ended, 32_000);
 });
 
 const firsts: [first: string, begin: (run: AppRun) => void, told: string, problems: RunProblem[]][] = [
