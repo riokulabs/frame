@@ -262,7 +262,7 @@ export interface ReadCollection {
   // Gives the fields that each bearer may read, or those of `select`. `data.not_found` if the record is not there for them.
   // To name another field throws `access.field_denied`, in `select` and when the code reads it.
   get(id: string, options?: { readonly select?: readonly string[] }): Promise<Got>;
-  // `findOne` and lists: the RFC on finding records
+  // `find`, `findOne`, `exists` and `totals`: RFC 27
 }
 export interface Collection extends ReadCollection {
   get(id: string, options?: { readonly select?: readonly string[]; readonly lock?: boolean }): Promise<Got>;

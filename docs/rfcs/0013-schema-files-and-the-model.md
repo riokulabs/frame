@@ -64,7 +64,7 @@ error schema.duplicate_id
 17. A type that S-020 leaves out, such as `json`, gives `schema.invalid_value`, which says "not yet" and names the types there are.
 18. These names give `schema.reserved_name` and not another code:
     - for a collection or a plural: `sys`, `core`, and what starts with `sys_`; for a collection also a name with the key `sys` or `core`
-    - for a field: `id`, `version`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy`, `workspace`, `workspaceId`, `editVersion`, `expectedEditVersion`
+    - for a field: `restricted`, `id`, `version`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy`, `workspace`, `workspaceId`, `editVersion`, `expectedEditVersion`
     - for an action: `create`, `read`, `update`, `delete`, `restore`; for an event: `created`, `updated`, `deleted`, `restored`
     - for all of these and for a state: `constructor`, `hasOwnProperty`, `isPrototypeOf`, `propertyIsEnumerable`, `prototype`, `toLocaleString`, `toString`, `valueOf`
 
@@ -415,3 +415,4 @@ Expected results are written by hand and compared whole. Only reading needs a te
 - 2026-12-23, rule 90: the yes is also needed for what goes along with a record of somebody else. A plugin could keep a ticket through a second collection of its own.
 - 2026-12-23, the fix of `schema.manifest_mismatch` speaks to the author too.
 - 2026-12-23, rule 53: no warning for `state` and `number`. Nobody writes the name of a person there, and the warning hid the fields that matter.
+- 2026-12-23, by RFC 27: `restricted` is reserved in rule 18. An answer lists there which fields were left out.

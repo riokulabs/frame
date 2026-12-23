@@ -237,7 +237,7 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 | `access.needs_yes`     | Rule 19                               | If you want this, add the right to `mayUse["<package>"]`        |
 | `access.wide_child`    | Rule 24, a warning                    | Add `record.<relation>.isReadable()`                            |
 | `access.cannot_create` | Rule 25, a warning                    | Name the field, or give it a default                            |
-| `access.unused_action` | Rule 38, a warning | Give a role `can.run` for it, or remove the action |
+| `access.unused_action` | Rule 38, a warning | Give a role a grant for it, or remove the action |
 | The four of rule 36    | For a request                         | Ask for the right. `data.not_found` says nothing about a record |
 
 ## Security and tenancy

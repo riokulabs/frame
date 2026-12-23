@@ -75,8 +75,8 @@ not repeated.
 
 9. `read` and `transaction` take the ID of a workspace first. There is no way to reach records without one.
 10. If that is anything but an ID of version 7 in small letters, the call gives `workspace.missing`, and no connection is taken.
-11. The database that belongs to the workspace is looked up inside `database`. A caller neither learns nor chooses it. Until another RFC brings a list of workspaces, all are in the one that was opened.
-12. A caller writes only the name of a table. Where one connection serves several databases (TEN-13), `database` puts the name of the right one in front, after the checks of rules 52 to 68. A name of a database in the statement of a caller is refused.
+11. The database that belongs to the workspace is looked up inside `database`. A caller neither learns nor chooses it. It asks `placeOf` for that (RFC 35 rule 14). Without this option, all are in the one that was opened.
+12. A caller writes only the name of a table. Each connection belongs to one database (TEN-13), so none is ever put in front. A name of a database in the statement of a caller is refused.
 13. `session.workspaceId` is the workspace of the call. `database` does not add it to a statement: `data` does, for every read and write. Rule 52 refuses a statement without it.
 
 ### A transaction
@@ -157,14 +157,14 @@ not repeated.
 55. An insert is tied when each of its rows has the ID of the session as `workspace_id`. An update that sets `workspace_id` is refused.
 56. A statement consists only of the parts in this list. Everything else is refused, also what a later version of Kysely brings:
 
-    | Where                 | Allowed                                                                                                                                                                                                                                                                                         |
-    | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-    | `select`              | Tables and inner queries, each also under another name; inner and left joins; columns, `distinct`, `where`, `group by`, `having`, `order by` with `asc` or `desc`, on PostgreSQL also with `nulls first` or `nulls last` (RFC 17 rule 16), `limit`, `offset`; `union`, `intersect` and `except` |
-    | `insert`              | One table and rows of values                                                                                                                                                                                                                                                                    |
-    | `update`              | One table, `set` and `where`                                                                                                                                                                                                                                                                    |
-    | `delete`              | One table and `where`                                                                                                                                                                                                                                                                           |
-    | Conditions and values | Columns, values, brackets, `and`, `or`, `not`, the operators of rule 62, `case`, inner queries, and the `cast` of RFC 21 rule 29                                                                                                                                                                |
-    | Functions             | `count`, `sum`, `avg`, `min`, `max`, `coalesce`                                                                                                                                                                                                                                                 |
+    | Where                 | Allowed                                                                                                                                                                                                                                                                                                                                         |
+    | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+    | `select`              | Tables and inner queries, each also under another name; inner and left joins; columns, `distinct`, `where`, `group by`, `having`, `order by` with `asc` or `desc`, on PostgreSQL also with `nulls first` or `nulls last` (RFC 17 rule 16), `row_number` over a part and an order (RFC 27), `limit`, `offset`; `union`, `intersect` and `except` |
+    | `insert`              | One table and rows of values                                                                                                                                                                                                                                                                                                                    |
+    | `update`              | One table, `set` and `where`                                                                                                                                                                                                                                                                                                                    |
+    | `delete`              | One table and `where`                                                                                                                                                                                                                                                                                                                           |
+    | Conditions and values | Columns, values, brackets, `and`, `or`, `not`, the operators of rule 62, `case`, inner queries, and the `cast` of RFC 21 rule 29                                                                                                                                                                                                                |
+    | Functions             | `count`, `sum`, `avg`, `min`, `max`, `coalesce`                                                                                                                                                                                                                                                                                                 |
 
 57. So these are refused, among others: a change of a table, `with`, `merge`, `replace`, `returning`, `ignore`, `on conflict`, `on duplicate key update`, an insert from a query, free text, and any other function. The functions of rule 36 are known. An RFC that needs one more part adds it here, and
     says how it stays tied.
@@ -216,6 +216,7 @@ export interface DatabaseOptions {
   readonly max?: number;
   readonly keyOf?: (constraint: string, table: string) => KeyUse | undefined; // RFC 17 gives it
   readonly onState?: (state: { readonly works: boolean; readonly code?: string }) => void;
+  readonly placeOf?: PlaceOf; // RFC 35
   readonly signal?: AbortSignal;
 }
 export interface CallOptions {
@@ -358,8 +359,10 @@ connection, a server that hangs, rules 50 and 51, `strong` and rule 49 on a clus
 - 2026-12-23, before it is built: rules 60 to 68, and rules 12, 53 and 56 follow them. Reading Kysely 0.29.9 and trying rule 61 on both databases showed statements that look tied and are not.
 - 2026-12-23, by RFC 21: rule 40 also names `bigint` and `decimal`, and rule 56 allows the `cast` for them. As text, MariaDB compares them as a `double`: 12 of 2,000 conditions found wrong records.
 - 2026-12-23, by RFC 21: rule 69. The limit is from the protocols, and has to be tried on both databases.
+- 2026-12-23, by RFC 35 and ADR 5: rules 11 and 12, and `placeOf`. Each database has a pool of its own, also on MariaDB.
 - 2026-12-23, by RFC 23: `claim`, rules 68 and 70.
 - 2026-12-23, by RFC 24: `tryAgain` in rule 18. A new record whose ID somebody else saves at that moment has to begin again.
 - 2026-12-23, by RFC 25: `whole` and `fromOther`, rules 71 and 72. `data` has to keep a column that a newer release added.
 - 2026-12-23, rule 56 allows the place of empty values in an order, and rule 68 names `whole`.
+- 2026-12-23, by RFC 27: rule 56 allows `row_number`.
 - 2026-12-23, rules 42, 49 and 58: settings of a server that changed a result in a trial, two codes for an idle connection, and JSON that the two servers treat differently.

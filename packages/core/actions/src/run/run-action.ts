@@ -13,7 +13,7 @@ import {
   notAvailable,
   type OutputCheck,
 } from "./answer.ts";
-import { contextFor } from "./context.ts";
+import { type Context, type ContextError, contextFor, Undeclared } from "./context.ts";
 import type { RunnerOptions } from "./make-runner.ts";
 
 export interface ActionRequest {
@@ -200,21 +200,54 @@ async function perform(
   const { bearers, ...times } = run;
   const { workspaceId } = request;
   const { settings } = world.contextOf(action.owner, { workspaceId, bearers, data: part.data });
-  const { ctx, failureOf, isOfDatabase } = contextFor({ action, data: part.data, settings, ...times });
+  const late = (error: Error) => world.report({ action: action.name, error });
+  const { ctx, end } = contextFor({ action, data: part.data, settings, ...times, late });
   const code = world.run.get(action.name);
-  try {
-    const given =
-      action.source === "code"
-        ? await code?.(ctx, values as never)
-        : await ctx.data[action.creates[0] ?? ""]?.create(values);
-    // In here, because an output that is a proxy can throw as well.
-    return world.checkOutput(action, given);
-  } catch (error) {
-    if (isOfDatabase(error)) {
-      throw error;
-    }
-    throw new Ended(failureOf(error) ?? failed(world, action, error));
+  const { ran, first, running } = await untilItEnds(
+    () => (action.source === "code" ? code?.(ctx, values as never) : ctx.data[action.creates[0] ?? ""]?.create(values)),
+    end,
+  );
+  if (first !== undefined) {
+    throw failureOfContext(world, action, first);
   }
+  if ("error" in ran) {
+    throw new Ended(failed(world, action, ran.error));
+  }
+  if (running.length > 0) {
+    const text = `${action.name} ended while a call of ctx still ran: ${running.join(", ")}. Write await before each call.`;
+    throw new Ended(failed(world, action, new Error(text)));
+  }
+  try {
+    return world.checkOutput(action, ran.value);
+  } catch (error) {
+    throw new Ended(failed(world, action, error)); // An output that is a proxy can throw.
+  }
+}
+
+type Ran = { readonly value: unknown } | { readonly error: unknown };
+
+/** Nothing stands between the end of the code and that of its `ctx`: a call that still ran could end in between. */
+async function untilItEnds(
+  work: () => unknown,
+  end: Context["end"],
+): Promise<{ ran: Ran } & ReturnType<Context["end"]>> {
+  try {
+    const value = await work();
+    return { ...end(), ran: { value } };
+  } catch (error) {
+    return { ...end(), ran: { error } };
+  }
+}
+
+/** What ends the try. An error of the database goes to `data` as it is, because it may lead to another try. */
+function failureOfContext(world: World, action: CatalogAction, { error, failure: told }: ContextError): unknown {
+  if (told !== undefined) {
+    if (action.runsAs !== undefined) {
+      world.report({ action: action.name, error }); // The caller hears only a part of it.
+    }
+    return new Ended(told);
+  }
+  return error instanceof Undeclared ? new Ended(failed(world, action, error, "action.undeclared")) : error;
 }
 
 function outputOf(world: World, action: CatalogAction, checked: OutputCheck): Readonly<Record<string, unknown>> {
@@ -229,10 +262,15 @@ function outputOf(world: World, action: CatalogAction, checked: OutputCheck): Re
 }
 
 /** The caller gets a number and no text, and the report has both (rule 34). */
-function failed({ report }: World, { name }: CatalogAction, error: unknown): ActionFailure {
+function failed(
+  { report }: World,
+  { name }: CatalogAction,
+  error: unknown,
+  code: "action.failed" | "action.undeclared" = "action.failed",
+): ActionFailure {
   const number = String(randomInt(10 ** 11, 10 ** 12));
   report({ action: name, number, error });
-  return failure("action.failed", { number });
+  return failure(code, code === "action.failed" ? { number } : { action: name, number });
 }
 
 /** Something around the action failed. The report has the code of the database. */
