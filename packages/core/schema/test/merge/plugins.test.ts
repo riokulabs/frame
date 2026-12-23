@@ -20,7 +20,7 @@ const csat = pluginWith("csat", {
 const drafts = pluginWith(
   "drafts",
   { "schema/note.json": named("drafts.note", [to("fld_skip", "csat.survey")]) },
-  { mayHold: ["csat.survey"] },
+  { mayHold: ["csat.survey", "ticket"] },
 );
 const silent = pluginWith("silent", {}, { schema: undefined });
 

@@ -47,11 +47,12 @@ export const filesOfPlugins = (plugins: readonly PluginSchema[]): CollectionFile
 export function checkPlugins(files: readonly CollectionFile[], plugins: readonly PluginSchema[]): Found[] {
   const byOwner = Map.groupBy(files, ({ owner }) => owner);
   const targets = targetsIn(files);
+  const along = waysAlong(files);
   return [
     ...files.flatMap(wrongOwner),
     ...plugins.flatMap((plugin) => mismatches(plugin, byOwner.get(plugin.key) ?? [])),
     ...takenKeys(byOwner.get("app") ?? [], plugins),
-    ...plugins.flatMap((plugin) => holding(plugin, byOwner.get(plugin.key) ?? [], targets)),
+    ...plugins.flatMap((plugin) => holding(plugin, byOwner.get(plugin.key) ?? [], targets, along)),
     ...unknownHeld(plugins, targets),
   ];
 }
@@ -145,35 +146,98 @@ function takenKeys(files: readonly CollectionFile[], plugins: readonly PluginSch
   });
 }
 
-/** Each relation that would keep a record of somebody else from being deleted, without a yes of the app. */
-function holding({ name, mayHold = [] }: PluginSchema, files: readonly CollectionFile[], targets: Targets): Found[] {
-  return files.flatMap((file) =>
-    file.content.fields.flatMap((field, index): Found[] => {
-      if (field.type !== "relation" || (field.onDelete ?? "restrict") !== "restrict") {
-        return [];
-      }
-      const target = targets.get(field.target);
-      // Deleting a global record never asks who points to it.
-      const isFree = target === undefined || target.ref.owner === file.owner || target.scope === "global";
-      if (isFree || mayHold.includes(field.target)) {
-        return [];
-      }
-      const [from, held] = [shownValue(file.content.name), shownValue(field.target)];
-      const others = field.required === true ? '"cascade"' : '"cascade" or "unlink"';
-      return [
-        {
-          code: "schema.needs_yes",
-          where: [{ file, place: ["fields", index, "onDelete"] }],
-          message:
-            `${shownValue(field.name)} of ${from} would keep each record of ${held} that it points to from being ` +
-            `deleted, and the app does not let ${shownPath(name)} do that.`,
-          fix:
-            `if you want this, add ${held} to mayHold[${shownValue(name)}] in ${configPath}. ` +
-            `Otherwise tell the author of the plugin to write ${others}.`,
-        },
-      ];
-    }),
+/** For a collection, all that its records are deleted with, itself first. Each has the shortest way to it. */
+type Along = (name: string) => ReadonlyMap<string, readonly string[]>;
+
+function waysAlong(files: readonly CollectionFile[]): Along {
+  const next = new Map(
+    files.map(({ content: { name, fields } }) => [
+      name,
+      fields.flatMap((field) => (field.type === "relation" && field.onDelete === "cascade" ? [field.target] : [])),
+    ]),
   );
+  const known = new Map<string, ReadonlyMap<string, readonly string[]>>();
+  return (name) => {
+    const before = known.get(name);
+    if (before !== undefined) {
+      return before;
+    }
+    const ways = new Map<string, readonly string[]>([[name, [name]]]);
+    // The loop also reaches what is added to the map meanwhile.
+    for (const [from, way] of ways) {
+      for (const to of next.get(from) ?? []) {
+        if (!ways.has(to)) {
+          ways.set(to, [...way, to]);
+        }
+      }
+    }
+    known.set(name, ways);
+    return ways;
+  };
+}
+
+/** Something that keeps a record of the collection `held` from being deleted. */
+interface Hold {
+  readonly at: At;
+  readonly held: string;
+  readonly message: string;
+  readonly repair: string;
+}
+
+function holdsIn(file: CollectionFile, targets: Targets): Hold[] {
+  const from = file.content.name;
+  return file.content.fields.flatMap((field, index): Hold[] => {
+    if (field.type === "state") {
+      return field.states.flatMap(({ name, effects = [] }, position) => {
+        const effect = effects.indexOf("locked");
+        const at: At = { file, place: ["fields", index, "states", position, "effects", effect] };
+        const message = `A record of ${shownValue(from)} in the state ${shownValue(name)} is locked, so it cannot be deleted`;
+        return effect === -1 ? [] : [{ at, held: from, message, repair: 'take "locked" out' }];
+      });
+    }
+    // Deleting a global record never asks who points to it.
+    const isHold = field.type === "relation" && (field.onDelete ?? "restrict") === "restrict";
+    if (!isHold || (targets.get(field.target)?.scope ?? "global") === "global") {
+      return [];
+    }
+    const message =
+      `${shownValue(field.name)} of ${shownValue(from)} would keep each record of ${shownValue(field.target)} ` +
+      "that it points to from being deleted";
+    const repair = `write ${field.required === true ? '"cascade"' : '"cascade" or "unlink"'}`;
+    return [{ at: { file, place: ["fields", index, "onDelete"] }, held: field.target, message, repair }];
+  });
+}
+
+/** Each hold of a plugin on records of somebody else, also on those that `held` is deleted with, without a yes of the app. */
+function holding(
+  { name, key, mayHold = [] }: PluginSchema,
+  files: readonly CollectionFile[],
+  targets: Targets,
+  along: Along,
+): Found[] {
+  const ownerOf = (collection: string) => targets.get(collection)?.ref.owner;
+  const needsYes = (collection: string) =>
+    ownerOf(collection) !== undefined && ownerOf(collection) !== key && !mayHold.includes(collection);
+  return files
+    .flatMap((file) => holdsIn(file, targets))
+    .flatMap(({ at, held, message, repair }) =>
+      [...along(held)]
+        // What the app deletes together with its own records is for the app to know.
+        .filter(([other]) => other === held || (ownerOf(held) !== "app" && ownerOf(other) !== ownerOf(held)))
+        .filter(([other]) => needsYes(other))
+        .map(([other, way]): Found => {
+          const refused = `, and the app does not let ${shownPath(name)} do that.`;
+          const also =
+            `. That record is deleted together with its record of ${shownValue(other)}, so it would hold that one too` +
+            `${refused} This is the way: ${listOf(way)}.`;
+          return {
+            ...{ code: "schema.needs_yes", where: [at], message: message + (other === held ? refused : also) },
+            fix:
+              `if you want this, add ${shownValue(other)} to mayHold[${shownValue(name)}] in ${configPath}. ` +
+              `Otherwise tell the author of the plugin to ${repair}.`,
+          };
+        }),
+    );
 }
 
 /** The names in `mayHold` that are no collection. Those of a plugin that is not enabled do not get here. */
