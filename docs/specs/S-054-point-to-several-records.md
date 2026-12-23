@@ -46,8 +46,9 @@ Acceptance criteria:
   removing a device that she may read and that is not linked
 - Given a device that is hidden, deleted or was never there, when Ana adds or removes it, or sends it in a whole list, then it fails with `data.not_found`, whether it is
   linked or not, and nothing is saved
-- Given Ana sends the whole list, when she saves, then it replaces the links to all devices that she may read, and needs a version. Links to
-  hidden ones stay, and nothing in the answer tells how many
+- Given Ana sends the whole list, when she saves, then it replaces the links to all devices that she may read, and needs `version`. With
+  `expectedEditVersion` alone, it fails with `data.version_required`: that number does not rise when Tom adds a device, and the list would
+  remove it without a word. Links to hidden ones stay, and nothing in the answer tells how many
 - Given one request holds the same device twice, or the whole list together with one to add or remove, when it is sent, then it fails with
   `input.invalid`
 - Given a device is deleted while Ana adds it, when both are done, then no service has a link to a device that is gone
@@ -98,8 +99,9 @@ Acceptance criteria:
   device gets its links back also above it. Whoever
   comes to it learns how many links are hidden.
 - **Order:** links have none of their own. They come by the ID of the record that they point to.
+- **A whole list replaces a value for others too:** if Tom sends one, a name that Ana saves with `expectedEditVersion` 7 fails. Single links avoid that.
 - **How many come along** with a record is limited like all related records (S-050). The answer says whether there are more that one may
-  read.
+  read. Whoever got only a part of them adds or removes single links: a whole list removes what is not in it.
 - **A link has no direction to choose:** if service A points to B, then B does not point to A. A record may point to itself.
 - **A global target** (S-021.4) is possible. The relation then has no `onDelete`.
 - **A plugin** that adds such a relation to a collection of another owner waits for the test of FND-13, like every added field.
