@@ -28,7 +28,7 @@ How the mark is read, fixed before the first run:
 ## What was run
 
 - PostgreSQL 16.16 and MariaDB 11.8.10, one server each with one processor core and 2 GB, on a computer with 16 cores that did other work at the same time. Nothing here depends on speed. Node.js 24.18.
-- Each operator is one function that builds SQL from typed parts, and one that calculates in memory with whole numbers. The framework's part around it adds "a missing value is false", and makes `not` the opposite. It looks only at the first column of a value: one that is half missing, such as a point without a longitude, was not in the cases, and would be found neither by the operator nor by `not`.
+- Each operator is one function that builds SQL from typed parts, and one that calculates in memory with whole numbers. The framework's part around it adds "a missing value is false", and makes `not` the opposite. It looks only at the first column of a value: one that is half missing, such as a point without a longitude, was not in the cases. SQL then calculates with "unknown". For a box with latitudes from 0 to 10, a point at latitude 5 is found neither by the operator nor by `not`, but one at latitude 50 is found by `not`. So under `not`, a half-missing value can be let through.
 - 10,000 cases for each operator, with a fixed seed. Every case was asked as a filter on its row, once for the operator and once for `not`. In addition 100 arguments of each operator were asked as a filter over all 10,000 rows.
 
 ## Results
