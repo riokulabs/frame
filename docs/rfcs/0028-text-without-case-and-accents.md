@@ -49,7 +49,7 @@ Sorted by `name`, the list is `Äpfel`, `apple`, `Zebra`: `f` comes before the s
 7. A foreign key on `(workspace_id, id)` points to the record, with `ON DELETE CASCADE`. A folded form is made from the record and has no history, so nothing is lost with it.
 8. It has an index for `title`, if that is a `string`, and for each `string` that comes first in an index of the collection. The columns are `workspace_id`, the string and `id`, in the form of RFC 17 rule 16.
 9. A `text` has no folded form. Whoever looks for words in long texts needs the search (DAT-34).
-10. A column with a default has the folded default here. An older release that does not know the field then leaves the right value in both.
+10. No column here has a default, and neither has that of a `string` in the table of the collection (RFC 17 rule 9). So a text that an older release does not know is empty in both, and a search never says anything else than the record.
 
 ### Keeping it right
 
@@ -140,15 +140,15 @@ fold(task: { readonly workspaceId: string; readonly collection: Ref; readonly id
 
 ## How to test it
 
-| Rules    | Test                                                                                                                                                              |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 to 3   | `fold` itself has the tests of RFC 40. A name of 512 characters of which each has an accent is saved                                                              |
-| 4 to 10  | The statements for a collection with none, one and 31 texts, on both databases. A default of `Äpfel`                                                              |
-| 11 to 14 | After 1,000 generated changes, also with two at once and with some undone: each row equals what `fold` gives for the record                                       |
-| 15, 16   | A first `string` for 10,000 records while an older release adds more. One of those is changed by the newer release before contracting: its row is there and whole |
-| 18 to 20 | Each operator on both databases and in memory: the same records. A lone accent                                                                                    |
-| 21, 24   | `Zebra`, `apple`, `Äpfel`, an empty one, `Apple`: in both directions, in pages of one. The same with a `unique` text that has `X1`, `x1` and an empty one         |
-| 26       | A hidden customer with the name that is looked for: not found, also not by the order                                                                              |
+| Rules    | Test                                                                                                                                                                                                                                                                |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 to 3   | `fold` itself has the tests of RFC 40. A name of 512 characters of which each has an accent is saved                                                                                                                                                                |
+| 4 to 10  | The statements for a collection with none, one and 31 texts, on both databases. A release from before two migrations, neither contracted, of which the second one adds a text with a default or gives the first one a default: its records are empty in both tables |
+| 11 to 14 | After 1,000 generated changes, also with two at once and with some undone: each row equals what `fold` gives for the record                                                                                                                                         |
+| 15, 16   | A first `string` for 10,000 records while an older release adds more. One of those is changed by the newer release before contracting: its row is there and whole                                                                                                   |
+| 18 to 20 | Each operator on both databases and in memory: the same records. A lone accent                                                                                                                                                                                      |
+| 21, 24   | `Zebra`, `apple`, `Äpfel`, an empty one, `Apple`: in both directions, in pages of one. The same with a `unique` text that has `X1`, `x1` and an empty one                                                                                                           |
+| 26       | A hidden customer with the name that is looked for: not found, also not by the order                                                                                                                                                                                |
 
 **Tried with `fold` as it is built:** over all characters of Unicode, none gets longer, and folding twice changes nothing. In 400,000 random texts, the folded form of a part was always a part of the folded form of the whole, so `icontains` finds what `contains` finds. One exception is known: where a stray accent sign stands inside a Korean syllable, its first half alone is not found.
 
@@ -164,4 +164,4 @@ Without `nulls first`, which RFC 27 rule 22 asks for, PostgreSQL did not read th
 
 ## Changes
 
-None.
+- 2026-12-23, rule 10: no default in either table. A record of an older release had the default, but no folded form.
