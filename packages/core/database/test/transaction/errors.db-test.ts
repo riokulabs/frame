@@ -108,6 +108,10 @@ const cases: Readonly<Record<string, Case>> = {
     run: add("ticket", { id: 2, code: secret }),
     ...{ code: "database.failed", postgres: ["22P02"], mariadb: [1366] },
   },
+  "a value of a wrong form that looks like a broken link": {
+    run: add("ticket", { id: 2, code: "(`d`.`ticket`, CONSTRAINT `geheim` FOREIGN KEY" }),
+    ...{ code: "database.failed", postgres: ["22P02"], mariadb: [1366] },
+  },
 };
 
 /** Everything of an error that somebody could print. */

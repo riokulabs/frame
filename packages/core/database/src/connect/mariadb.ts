@@ -50,6 +50,10 @@ export function refusalInMariadb(error: unknown, statement: string): Refusal | u
     const [, table] = /^(?:insert into|update|delete from) `([^`]*)`/i.exec(statement) ?? [];
     return { code, constraint, table };
   }
+  // The text of any other error can hold a value that looks like this.
+  if (code !== 1451 && code !== 1452) {
+    return { code };
+  }
   const [, table, constraint] = /\(`[^`]*`\.`([^`]*)`, CONSTRAINT `([^`]*)` FOREIGN KEY/.exec(text) ?? [];
   return { code, constraint, table };
 }
