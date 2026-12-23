@@ -43,6 +43,12 @@
       "path": "../../core/http"
     },
     {
+      "path": "../../core/calls"
+    },
+    {
+      "path": "../../core/mail"
+    },
+    {
       "path": "../../core/runtime"
     }
   ]
