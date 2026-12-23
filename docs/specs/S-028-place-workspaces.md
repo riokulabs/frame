@@ -25,8 +25,10 @@ As an app developer, I can keep the data of one customer in a separate database,
 
 Acceptance criteria:
 
-- Given Hospital is created as isolated, when its members work, then all its records, history and jobs are in its own
-  database, and none are in the shared one
+- Given Hospital is created as isolated, when its members work, then its records, history, jobs, waiting events, search and saved
+  results of repeated requests are in its own database, and none are in the shared one
+- Given a member of Hospital attaches an X-ray, when it is stored, then it lies in a file storage that belongs to Hospital alone, with
+  an account of its own. Without such a storage, creating Hospital fails with `workspace.storage_missing`
 - Given the same app and plugins, when they run for Acme and for Hospital, then every action gives the same result, with no change
   to code or configuration of a plugin
 - Given the database of Hospital cannot be reached, when a member of Acme works, then it succeeds. A member of Hospital gets
@@ -42,9 +44,14 @@ confidential things.
 Acceptance criteria:
 
 - Given a member of the system workspace who is not a member of Acme, when they list the workspaces, then they see that Acme exists,
-  its state and where it is stored, but no record of it
+  its state, and the names of its database and server. They see no record of it, and no account, password or full connection
+  address
 - Given the same person, when they ask for a ticket of Acme, then the answer equals the one for a workspace that does not exist
-- Given the same person, when they add themselves as a member of Acme, then it fails with `access.denied`
+- Given two members of the system workspace, neither with a right inside Acme, when one adds themselves or the other to Acme, then it
+  fails with `access.denied`: only a member of Acme with the right to do so can add someone
+- Given someone creates a workspace without naming its first owner, when it is sent, then it fails with `workspace.owner_missing`. The
+  creator does not become a member. If the named owner is a member of the system workspace, it fails with
+  `workspace.invalid_owner`
 - Given a member of Acme with the right to do so adds that person, when an owner of Acme looks at its members, then they see that person
 - Given a member of Acme without a membership in the system workspace, when they create or list workspaces, then it fails with
   `access.denied`
@@ -57,12 +64,20 @@ As an app developer with one single company, I get one workspace by itself, so t
 Acceptance criteria:
 
 - Given a new app without any setting for workspaces, when it starts, then there is one workspace, and no request has to name it
+- Given that app, when code runs for no request, job or event and reads records, then it fails with `workspace.missing`, as it would
+  with many: the mistake shows before the second customer comes
 - Given that app has data, when I allow more workspaces and create a second, then the records of the first are as before, with the
   same IDs
+- Given more workspaces are allowed, also before the second exists, when a request names none, then the answer equals the one for a
+  workspace that does not exist. There is no default any more
+- Given more workspaces are allowed, when an owner of the first one lists or creates workspaces, then it fails with `access.denied`.
+  Only a person whom I name while allowing it, with access to the server, becomes a member of the system workspace
 
 ## Limits
 
-- **Isolated** separates the data, not the running app: processes, plugins and shared sign-in stay common.
+- **Isolated** separates the data, not the running app. Common to all stay the processes, plugins, logs, global collections, the list
+  of workspaces, and with shared sign-in also names, addresses and passwords of users.
+- **While the database of an isolated workspace is down,** anyone at its address may learn that it exists.
 - **What this does not stop:** a person with the account of a database can read it.
 - No target yet for the number of workspaces.
 
@@ -77,6 +92,7 @@ The results are the same on PostgreSQL, MariaDB and a Galera cluster.
 - Spreading workspaces over many databases, and choosing the database (TEN-04, TEN-08).
 - Limits, prices and fairness (TEN-14), and organizations that group workspaces (TEN-05).
 - Working while the control plane is down.
+- Sign-in. Its spec has to keep the people who run the platform from taking over a member's account.
 
 ## Open questions
 
