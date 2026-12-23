@@ -1,4 +1,4 @@
-// The text of a statement that was checked, and its values as a driver takes them (RFC 16 rules 38 to 41).
+// The text of a statement that was checked, and its values as a driver takes them (RFC 16 rules 38 to 41 and 69).
 import {
   createQueryId,
   MysqlQueryCompiler,
@@ -13,12 +13,19 @@ import type { Engine } from "../connect/connect.ts";
 import { asParameter, sqlOf } from "./values.ts";
 
 const compilers = { postgres: PostgresQueryCompiler, mariadb: MysqlQueryCompiler };
+/** In one statement. Both servers take at most 65,535. */
+export const maximumValues = 60_000;
 
 export function toSql(statement: RootOperationNode, engine: Engine) {
   const queryId = createQueryId();
   // What `stored` gave becomes a part of the statement only here, after the check.
   const tree = new ValuesFor(engine).transformNode(statement, queryId);
   const { sql, parameters } = new compilers[engine]().compileQuery(tree, queryId);
+  if (parameters.length > maximumValues) {
+    throw new TypeError(
+      `A statement has at most ${maximumValues} values, and this one has ${parameters.length}. It was not sent to the database.`,
+    );
+  }
   return { sql, parameters: parameters.map(asParameter) };
 }
 

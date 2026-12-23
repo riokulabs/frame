@@ -98,3 +98,12 @@ test("RFC 36 rules 10 and 14: an empty variable is refused, and does not count a
     assert.deepEqual(problems, [["settings.invalid_value", `environment: ${variable}`]]);
   }
 });
+
+test("RFC 45 rule 4: nobody can sign up unless the setting says so", async () => {
+  await accepts("signUp", "APP__CORE__SIGN_UP", true);
+  const absent = await load({});
+  assert.equal(absent.ok && absent.app.core.get("signUp"), false);
+  for (const wrong of ["yes", "TRUE", "1"]) {
+    await refuses("signUp", "APP__CORE__SIGN_UP", wrong, "write true or false.");
+  }
+});

@@ -230,7 +230,7 @@ for (const engine of engines) {
     });
     assert.equal(count, 3);
     assert.deepEqual(
-      sent.filter((text) => !/^(?:BEGIN|START|SET|COMMIT)/.test(text)),
+      sent.filter((text) => !/^(?:BEGIN|START|SET|SELECT pg_catalog\.set_config|COMMIT)/.test(text)),
       [
         {
           postgres: 'select "id" from "ticket" where "workspace_id" = $1',

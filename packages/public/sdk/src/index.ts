@@ -1,10 +1,13 @@
 // What the code of an app or a plugin is written with (RFC 20 rule 50). A name that only the framework needs is left out.
 
 // Of the app, what an edge hears and says; of a request, what it gets and answers. And the records of a collection.
+// For whoever signs people in: what it offers, and what it gets.
 export type {
+  AccountStore,
   ActionAnswer,
   ActionFailure,
   Actions,
+  AuthProvider,
   CatalogAction,
   CatalogField,
   Checked,
@@ -21,6 +24,7 @@ export type {
   FoundRecord,
   Got,
   Page,
+  PasswordCall,
   Question,
   ReadAccess,
   ReadCollection,

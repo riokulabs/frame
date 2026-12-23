@@ -1,5 +1,5 @@
 // The settings of the framework itself, which stand under the key `core` beside those of the plugins (RFC 20 rules 27 to 33).
-// Those for requests: RFC 36 rules 10 and 14.
+// Those for requests: RFC 36 rules 10 and 14. `signUp`: RFC 45 rule 4.
 import { shownSteps } from "../shown.ts";
 import type { KnownPlugin } from "./check-given.ts";
 import type { Given } from "./check-places.ts";
@@ -44,6 +44,7 @@ const properties: Statement["properties"] = {
   bodyLimit: { type: "integer", minimum: 1, maximum: 16 * megabyte, default: megabyte },
   workspaceHost: { type: "string", maxLength: 253, form: workspaceHost },
   workspaceHeader: { type: "boolean", default: false },
+  signUp: { type: "boolean", default: false },
 };
 
 /** No package has this name, so nothing takes the framework for a plugin. */
