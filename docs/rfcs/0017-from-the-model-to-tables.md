@@ -68,8 +68,8 @@ CREATE INDEX "sys_ix_ticket_17926293fb" ON "ticket" ("workspace_id", "team_id" N
 
     | Sorted by                                                                | Upwards           | Downwards         |
     | ------------------------------------------------------------------------ | ----------------- | ----------------- |
-    | A field that is not unique                                               | `asc nulls first` | `desc nulls last` |
-    | A unique field, such as a `number`, and `id`, `created_at`, `updated_at` | `asc`             | `desc`            |
+    | Any other field, also a unique one behind another field                  | `asc nulls first` | `desc nulls last` |
+    | A unique field in first place, and `id`, `created_at`, `updated_at`      | `asc`             | `desc`            |
 
     Empty values are lowest, and no key can give that order for a unique field that may be empty. So such a list is read in two statements: one for the records without a value, by their ID, and one for the others.
 17. Each relation gets a foreign key on `(workspace_id, <column>)` to `(workspace_id, id)`, always with `RESTRICT`. So a row cannot point into another workspace, even when the code has a fault.
@@ -198,4 +198,4 @@ Expected tables are written by hand and compared whole. Rules 12, 15 to 17 and 2
 
 - 2026-12-23, before it is built: rule 2 also names a relation with `many` and a file. Otherwise a table would lack the field without a word.
 - 2026-12-23, rule 16: `NULLS FIRST` also for a required field. After a field became required or optional, a list would have sorted the whole workspace.
-- 2026-12-23, rule 16 says which list names the place of empty values. With the same words everywhere, a list by a unique field or by `updated_at` would have sorted everything.
+- 2026-12-23, rule 16 says which list names the place of empty values. With the same words everywhere, a list by a unique field or by `updated_at` would have sorted everything. By RFC 27, a unique field leaves it out only in first place.
