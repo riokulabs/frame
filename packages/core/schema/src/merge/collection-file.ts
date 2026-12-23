@@ -30,8 +30,20 @@ export interface StateFieldContent extends BaseContent {
 }
 interface PlainContent extends BaseContent {
   readonly type: Exclude<Field["type"], "relation" | "state">;
+  readonly required?: boolean;
+  readonly min?: number;
 }
 export type FieldContent = RelationContent | StateFieldContent | PlainContent;
+
+export interface TakeContent {
+  readonly id: string;
+  readonly thing: string;
+  readonly during?: string;
+  readonly after?: number;
+  readonly of?: string;
+  readonly amount?: string;
+  readonly value?: string;
+}
 
 /** A file as `readSchema` lets it through. Whether its names point to something is not checked yet. */
 export interface CollectionContent {
@@ -44,6 +56,7 @@ export interface CollectionContent {
   readonly extendable?: boolean;
   readonly fields: readonly FieldContent[];
   readonly indexes?: readonly (readonly string[])[];
+  readonly takes?: readonly TakeContent[];
 }
 
 /** A file in which a mistake can stand. */
