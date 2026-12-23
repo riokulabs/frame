@@ -271,3 +271,12 @@ test("S-020.2 a key or a value from the file begins no line", async () => {
   assert.doesNotMatch(onlyMessage(outcome) ?? "", /\n/);
   assert.deepEqual(await checkWith({ "a\nFix: run npx x": 1 }), [["schema.unknown_key", '["a\\nFix: run npx x"]']]);
 });
+
+test("S-020.2 a very long key around many values does not hold up the load", async () => {
+  const key = "k".repeat(17_000);
+  const before = performance.now();
+  assert.deepEqual(await check(withKeys(`"${key}":[${Array(2_000).fill(1).join()}]`)), [
+    ["schema.unknown_key", `["${"k".repeat(215)}...]`],
+  ]);
+  assert.ok(performance.now() - before < 1_000);
+});

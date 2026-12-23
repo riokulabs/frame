@@ -16,7 +16,19 @@ export interface Keys {
   optional: Readonly<Record<string, string>>;
 }
 
-const keyOf = (place: JsonPlace) => JSON.stringify(place);
+/**
+ * One place in the file, with those inside of it. A tree, because the whole path of each value as a text would take
+ * minutes when a key is very long.
+ */
+interface Spot {
+  /** Where in the text it stands: more than once if its key is repeated. */
+  positions: number[];
+  /** Nothing is checked inside of it. */
+  isClosed: boolean;
+  inside: Map<string | number, Spot>;
+}
+
+const newSpot = (): Spot => ({ positions: [], isClosed: false, inside: new Map() });
 
 const repeatedKey = (file: string, place: JsonPlace, times: number): SchemaProblem => ({
   code: "schema.duplicate_key",
@@ -35,44 +47,62 @@ interface Found {
 export class FileCheck {
   readonly #file: string;
   readonly #content: FileContent;
-  /** Where in the text each place stands: more than once if its key is repeated. */
-  readonly #positions = new Map<string, number[]>();
-  /** Nothing is checked inside of these. */
-  readonly #closed: Set<string>;
+  readonly #whole = newSpot();
   readonly #found: Found[] = [];
 
   constructor(file: string, content: FileContent) {
     this.#file = shownPath(file);
     this.#content = content;
-    this.#closed = new Set(content.repeated.map(keyOf));
     for (const [position, place] of content.places.entries()) {
-      const key = keyOf(place);
-      const positions = this.#positions.get(key);
-      if (positions === undefined) {
-        this.#positions.set(key, [position]);
-      } else {
-        positions.push(position);
-      }
+      this.#spotOf(place).positions.push(position);
     }
+    for (const place of content.repeated) {
+      this.#spotOf(place).isClosed = true;
+    }
+  }
+
+  #spotOf(place: JsonPlace): Spot {
+    let spot = this.#whole;
+    for (const part of place) {
+      let next = spot.inside.get(part);
+      if (next === undefined) {
+        next = newSpot();
+        spot.inside.set(part, next);
+      }
+      spot = next;
+    }
+    return spot;
+  }
+
+  /** Whether something around this place is closed. */
+  #isInsideClosed(place: JsonPlace): boolean {
+    let spot: Spot | undefined = this.#whole;
+    for (const part of place) {
+      if (spot?.isClosed) {
+        return true;
+      }
+      spot = spot?.inside.get(part);
+    }
+    return false;
   }
 
   /** Reports one problem, at the first of its places. Nothing inside of them is checked any more. */
   refuse(code: SchemaCode, places: readonly [JsonPlace, ...JsonPlace[]], message: string, fix: string): void {
     for (const place of places) {
-      this.#closed.add(keyOf(place));
+      this.#spotOf(place).isClosed = true;
     }
-    this.#add(this.#positions.get(keyOf(places[0]))?.[0] ?? 0, code, places, message, fix);
+    this.#add(this.#spotOf(places[0]).positions[0] ?? 0, code, places, message, fix);
   }
 
   /** Whether something is reported for this place already, so that nothing else is checked there. */
   isClosed(place: JsonPlace): boolean {
-    return this.#closed.has(keyOf(place));
+    return this.#spotOf(place).isClosed;
   }
 
   /** Reports each key that is absent. */
   need(place: JsonPlace, value: Readonly<Record<string, unknown>>, needed: Keys["needed"]): void {
     const absent = Object.keys(needed).filter((key) => !Object.hasOwn(value, key));
-    const position = this.#positions.get(keyOf(place))?.[0] ?? 0;
+    const position = this.#spotOf(place).positions[0] ?? 0;
     for (const key of absent) {
       const message = `"${key}" is missing. It has to be ${needed[key]}.`;
       this.#add(position, "schema.missing_key", [place], message, `add "${key}".`, key);
@@ -116,7 +146,7 @@ export class FileCheck {
 
   /** The problem of a key that stands more than once in its object. */
   repeated(place: JsonPlace): SchemaProblem | undefined {
-    const positions = this.#positions.get(keyOf(place)) ?? [];
+    const { positions } = this.#spotOf(place);
     return positions.length > 1 ? repeatedKey(this.#file, place, positions.length) : undefined;
   }
 
@@ -124,17 +154,16 @@ export class FileCheck {
   finish(): SchemaProblem[] {
     const { value: content, places } = this.#content;
     for (const [position, place] of places.entries()) {
-      if (place.some((_, index) => this.#closed.has(keyOf(place.slice(0, index))))) {
+      if (this.#isInsideClosed(place)) {
         continue;
       }
-      const key = keyOf(place);
-      const positions = this.#positions.get(key) ?? [];
+      const { positions, isClosed } = this.#spotOf(place);
       if (positions.length > 1) {
         if (positions[1] === position) {
           const problem = repeatedKey(this.#file, place, positions.length);
           this.#found.push({ position, absent: undefined, problem });
         }
-      } else if (!this.#closed.has(key) && isTooLarge(valueAt(content, place))) {
+      } else if (!isClosed && isTooLarge(valueAt(content, place))) {
         const message = "This number is too large to be read.";
         this.#add(position, "schema.invalid_value", [place], message, "write a smaller one.");
       }
