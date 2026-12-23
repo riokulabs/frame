@@ -266,7 +266,7 @@ export interface ActionFailure {
   readonly fields?: readonly string[]; // of the caller's own input
   readonly hook?: string;
   readonly action?: string;
-  readonly number?: string; // rule 34
+  readonly request: string; // RFC 30 rule 3. For rule 34 it is the number there
 }
 export interface Runner {
   runAction(request: ActionRequest): Promise<ActionAnswer>;
@@ -382,6 +382,7 @@ A small `data` in memory is enough for most of it. Rules 26 to 41 and 45 run on 
 
 ## Changes
 
+- 2026-12-23, by RFC 30: `ActionFailure` has `request` in place of `number`. The text of rule 34 never reaches the log.
 - 2026-12-23, rules 35 and 39: the key of a job counts as long as the job is kept.
 - 2026-12-23, by RFC 34: `ctx.round`, `ctx.divide`, `rounds` of a hook, and two codes that reach the caller.
 - 2026-12-23, by RFC 26: rule 40 also looks for the answer after `database.outcome_unknown`, and a service has no token on the command line.
