@@ -142,6 +142,8 @@ MariaDB 11.8.10, three Galera nodes, 1.33 CPUs and 5 GB each, 8 claimers on each
 
 **Reported beside it: the order of the versions of one record.** 56 times on PostgreSQL and 108 times on MariaDB, two versions of one record had their positions in the wrong order. The relay sorts each batch by the ID, and the ID was made before the transaction waited for the record. So whoever waited has the older ID and the newer version. S-060 promises the order of the versions.
 
+Tried once more on MariaDB 11.8, for 5 minutes and with the changed relay: the ID was made after the transaction had the lock on the record. Of 297,700 confirmed commits, none was in the wrong order; at the rate of the first run it would have been about 49. No event was missing or there twice. 2,307 further transactions got no connection, because the computer was busy. All IDs came from one computer and so from one clock. With several app servers, the order would also depend on how well their clocks agree, and that was not tried.
+
 ### Q-BEH-3: lanes correct on PostgreSQL, the rest not run yet
 
 100 workspaces, a backlog of 1,000,000 jobs, 10 minutes, a kill every 20 seconds. Times of this run are left out.
