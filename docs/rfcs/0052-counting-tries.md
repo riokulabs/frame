@@ -66,13 +66,13 @@ An app for offices, where many people share one network address, raises the numb
 
 8. `/.auth/sign-in` counts for `account` and `network`, or, from a browser that is known for this address, for `browser` alone. If one limit is reached, the answer is `limit.exceeded`, and no password is tested. That comes after `input.invalid`, and is the same for an address without an account.
 9. If the password is right, the own rows are deleted. Those of earlier failures stay. If the process dies meanwhile, the try counts as a failure.
-10. Each success, also that of `/.auth/finish`, gives the browser a second cookie: `__Host-known` in production and `known-<port>` in development, with the attributes of the cookie of the sign-in, for 90 days. Its value is 16 random bytes, the time when it ends, and an HMAC over both and the address, with a key for the purpose `known-browser`. It says that somebody was signed in here with this address. It is no sign-in, and opens nothing.
-11. A browser is known for an address if that HMAC is right and the time has not come. `browser` counts by the random bytes. A cookie that is wrong, too old, for another address or there twice counts as none. A browser has one, that of the last person who signed in. Signing out leaves it.
+10. Each success, also that of `/.auth/finish`, gives the browser a second cookie: `__Host-known` in production and `known-<port>` in development, with the attributes of the cookie of the sign-in, for 90 days. Its value has 56 bytes, in base64url: 16 random ones, 8 with the time when it ends, in milliseconds and with the highest byte first, and an HMAC with SHA-256 of 32. The HMAC is over these 24 bytes, then the 32 of the SHA-256 of what stands in `hash` of `sys_user_password`, and then the address in UTF-8. Only the last part has no fixed length, so two different contents never give the same bytes. Its key has the purpose `known-browser`. The cookie says that somebody was signed in here with this address and the password of now. It is no sign-in, and opens nothing.
+11. A browser is known for an address if that HMAC is right and the time has not come. So with a new password, every older cookie of this kind counts for nothing, and only the browser that chose the password is known. Whoever has many of them knows the password already. `browser` counts by the random bytes. A cookie that is wrong, too old, for another address or there twice counts as none. A browser has one, that of the last person who signed in. Signing out leaves it.
 
 ### Mails and signing up
 
 12. `/.auth/sign-up` counts for `sign-ups`. At the limit, the answer is `limit.exceeded`, whatever the address. `access.denied` (RFC 45 rule 4) and `input.invalid` come before it, and are not counted.
-13. After that it counts for `sign-up` and for `taken`, whether the address has a user or not. For a free address, `sign-up` decides whether a link is written and a mail is sent, and for one with a user `taken` decides about its mail. At the limit nothing is written, so the last link stays good, and no mail goes out. The answer is the same as always.
+13. After that it counts for `sign-up` and for `taken`, whether the address has a user or not. `sign-up` decides whether a link is written, for a taken address too (RFC 45 rule 12), so both take equally long. A free address then gets its mail. One with a user gets its own if `taken` allows it. At the limit of `sign-up` nothing is written, so the last link stays good, and no mail goes out. The answer is the same as always.
 14. `/.auth/new-password` counts for `network`, with `limit.exceeded` at the limit, and then for `new-password` as in rule 13.
 
 ### Passwords
@@ -81,12 +81,12 @@ An app for offices, where many people share one network address, raises the numb
     - It stands in the list of rule 16.
     - It is one text of at most 8 characters again and again, such as `passwordpassword` or `111111111111111`. The last time may be cut off.
     - It holds the part of the address before the `@`, or the name of the app (`mailName` or `app`), if that has at least 4 characters, and fewer than 8 characters beside it.
-16. The list is a file in the package `control-plane`: all passwords with at least 15 characters from the ten million leaked ones that Mark Burnett published, as SecLists (MIT) has them. A script in the repo makes it from there, and the file names the commit. It is read once at the start. Nothing is asked of another service (RFC 31 rule 23).
+16. The list is a file in the package `control-plane`: all passwords with at least 15 characters from the ten million leaked ones that Mark Burnett published, as SecLists (MIT) has them, without those that have an `@`: they can be the addresses of real people. A script in the repo makes it from there, and the file names the commit. It is read once at the start. Nothing is asked of another service (RFC 31 rule 23).
 17. The length comes first (RFC 45 rule 17), then a look whether the link counts and for which address, then this. The link is used only after that, so it still works after a refusal. The message says why, and never repeats the password. A password that somebody has already is not tested.
 
 ### Work
 
-18. A process computes at most 3 hashes of passwords at the same time, because Node.js has 4 threads for this and for everything else of the kind. At most 60 more wait. The next one gets `system.busy`, and its own rows of rule 3 are deleted.
+18. A process computes at most 3 hashes of passwords at the same time, because Node.js has 4 threads for this and for everything else of the kind. At most 60 more wait, and the one that waited longest is next. Of these 63 places, one address has at most 3 and one sender at most 10, those of `/.auth/finish` included. Whoever gets no place gets `system.busy`, and its own rows of rule 3 are deleted. A place is asked for only after the counts of rule 8, or after the look at the link. So whoever is at a limit takes none. A known browser needs one like any other.
 
 ### Open for production
 
@@ -106,6 +106,8 @@ CREATE INDEX ON "sys_try" ("about", "ends_at");
 CREATE INDEX ON "sys_try" ("ends_at");
 ```
 
+The HMAC of rule 10 has these bytes, before the address: 16 random, 8 of the time, 32 of the hash.
+
 The account of the app may read, add and delete in it, and not change. When an app goes from one workspace to many (RFC 45 rule 40), it is not copied.
 
 ```ts
@@ -124,7 +126,7 @@ export interface Limit {
 /** Rule 3, for all of them. If one is reached, none of its rows stays. */
 export function tryOnce(limits: readonly Limit[]): Promise<{ readonly undo: () => Promise<void> } | "reached">;
 
-// Accounts of RFC 45: `askToSignUp`, `askForNewPassword` and `signIn` also get `from`, and `finish` gives `known` too
+// Accounts of RFC 45: `askToSignUp`, `askForNewPassword` and `signIn` and `finish` also get `from`, and the last two give `known` too
 export interface From {
   readonly sender: string;
   /** The value of the cookie of rule 10, if there is exactly one. */
@@ -155,7 +157,8 @@ scripts/                                   common-passwords.ts
 - **Keeping somebody out on purpose:** ten wrong passwords every 15 minutes close an account for passwords. Its owner still gets in from a known browser, and with a new password by mail. Whoever also uses up the five mails of an hour keeps a person out who has no known browser. The last link they got stays good.
 - **Many at the same moment:** never more than the limit get through. If more ask at once than are allowed, all of them can be refused, also somebody with the right password. They try again.
 - **Many network addresses:** the count for the account holds, whatever the sender is. One password for many accounts from many senders is not noticed. Rule 15 is against that.
-- **A stolen cookie of rule 10** gives ten more tries in 15 minutes for one address, and nothing else.
+- **A stolen cookie of rule 10** gives ten more tries in 15 minutes for one address, until its password changes, and nothing else. Whoever knew the old password and kept a thousand of them has no try more for the new one.
+- **Filling all places of rule 18** takes more than six senders for each process, with accounts of their own and right passwords. Then others hear `system.busy`. Whoever is signed in already notices nothing. In an office with one network address, the eleventh person at the same moment is asked to try again.
 - **A sender that is made up** counts only from a proxy that is named (RFC 47 rule 6). If a proxy is not named, everybody shares its count, and RFC 47 rule 9 warns of it.
 - **`core.appKey` is replaced:** all counts begin again, and no browser is known.
 - **Galera:** a row that another server just added can be missing for a moment, so a few more get through. It is no way around the limit.
@@ -174,6 +177,7 @@ scripts/                                   common-passwords.ts
 | Counting in the memory of each process         | With four servers, there are four times as many tries, and a new start forgets them                               |
 | One row with a number for each thing           | Everybody who guesses waits for its lock. And a number does not know which of ten tries are older than 15 minutes |
 | Writing only after a failure                   | In a trial, 40 of 40 tries at the same moment got through                                                         |
+| No share for one person or sender in rule 18   | Somebody with one account can keep everybody else from signing in, with the right password                        |
 | A table of known browsers                      | One more table, to clean up and to copy. The HMAC says the same                                                   |
 | Deleting the failures after a success          | A guesser with an account of their own would begin again each time for `network`                                  |
 | Asking a service whether a password was leaked | The app would tell somebody else about its users' passwords, even if only a part of a hash                        |
@@ -186,11 +190,11 @@ On both databases:
 - **At the limit:** each count of rule 2 with its last try that passes and the first that does not, and again after its time. The time is that of the database.
 - **At the same moment:** 40 tries for one account from two processes. At most 10 passwords are tested. The test leaves out the second counting of rule 3 to show that it can fail.
 - **With and without an account:** the refusals of sign-in, sign-up and new password compared whole.
-- **A known browser:** gets in while the account is closed. With the cookie for another address, one byte changed, one that ended, and two of them: it does not.
+- **A known browser:** gets in while the account is closed. With the cookie for another address, one byte changed, one that ended, two of them, and one from before a new password: it does not. `5ana@…` with one end and `ana@…` with another never share an HMAC.
 - **Senders:** two addresses of one IPv6 network of 64 bits share a count, and two networks do not.
 - **Mails:** the fifth and the sixth. After the sixth, the fifth link works. An address with a user: one mail in an hour, and its own five for a new password are untouched.
 - **Passwords:** each point of rule 15, just inside and just outside, with capital letters. After a refusal, the link still works. The password is looked for in every answer, log and table.
-- **Work:** the 64th hash at once is `system.busy`, and its try does not count.
+- **Work:** the 64th hash at once is `system.busy`, and its try does not count. So is the fourth for one address and the eleventh from one sender, with right passwords and from known browsers. Beside somebody who asks for more all the time, another person gets in.
 - **Private things:** no address and no sender in `sys_try`.
 - **Production:** the whole way, from signing up to signing out, over a proxy with `https`.
 
@@ -199,6 +203,8 @@ On both databases:
 - 60 times 40 tries at the same moment with rule 3: at most 9 got through on PostgreSQL and at most 6 on MariaDB, and at times none. Without writing first, all 40 did, each time. No statement failed.
 - One after another: exactly 10 of 15.
 - With 300,000 rows, the four statements took 2.1 and 2.2 ms, the middle of 100, and 4.2 and 4.1 ms at most in 99 of them.
+
+- The places of rule 18, in a model with 100 ms for each hash. People from elsewhere signed in 290 times in a minute, while others kept 70 tries open for each sender. Without a share, 2 of the 290 got in, whether one sender did it or seven. With 3 and 10, none was refused with up to five senders, and nobody waited longer than 2.1 seconds. With six, 209 were refused. With 15 for each sender it broke at four.
 
 **Not tried:** Galera, the cleaning of rule 6, the cookie in a browser, how many passwords the list has, and the limit of 3 hashes.
 
