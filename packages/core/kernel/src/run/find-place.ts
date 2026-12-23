@@ -2,7 +2,15 @@
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { shownPath } from "../shown.ts";
+
+export interface FoundPlace {
+  /** Its real path. */
+  readonly file: string;
+  /** The real path of the first of the folders that has it. */
+  readonly folder: string;
+  readonly line: number;
+  readonly column: number;
+}
 
 const lineBreak = /\r\n|[\n\r\u2028\u2029]/;
 
@@ -10,11 +18,11 @@ const lineBreak = /\r\n|[\n\r\u2028\u2029]/;
 const pathOf = (address: string) => (address.startsWith("file:") ? fileURLToPath(new URL(address)) : address);
 
 /** A folder that is gone does not keep the others from being looked at. */
-function isBelow(file: string, folder: string): boolean {
+function realFolder(folder: string): string[] {
   try {
-    return file.startsWith(realpathSync(folder) + sep);
+    return [realpathSync(folder)];
   } catch {
-    return false;
+    return [];
   }
 }
 
@@ -24,10 +32,10 @@ function hasPosition(file: string, line: number, column: number): boolean {
 }
 
 /**
- * `place` is an address or a path with a line and a column. Gives the path that was found with the two numbers, or
- * undefined if it is no such place in a file below one of `folders`.
+ * `place` is an address or a path with a line and a column. Gives what was found, or undefined if it is no such place in
+ * a file below one of `folders`.
  */
-export function findPlace(place: string, folders: readonly string[]): string | undefined {
+export function findPlace(place: string, folders: readonly string[]): FoundPlace | undefined {
   const [, address = "", ...numbers] = /^(.+):(\d+):(\d+)$/.exec(place) ?? [];
   const [line = 0, column = 0] = numbers.map(Number);
   try {
@@ -36,9 +44,9 @@ export function findPlace(place: string, folders: readonly string[]): string | u
       return undefined;
     }
     const file = realpathSync(path);
-    const isFound =
-      folders.some((folder) => isBelow(file, folder)) && statSync(file).isFile() && hasPosition(file, line, column);
-    return isFound ? `${shownPath(file)}:${line}:${column}` : undefined;
+    const folder = folders.flatMap(realFolder).find((real) => file.startsWith(real + sep));
+    const isFound = folder !== undefined && statSync(file).isFile() && hasPosition(file, line, column);
+    return isFound ? { file, folder, line, column } : undefined;
   } catch {
     return undefined; // It cannot be found out.
   }

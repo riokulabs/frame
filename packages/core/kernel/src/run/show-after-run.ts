@@ -1,6 +1,7 @@
 // What a report shows of an error once the app has run: nothing that the error says (RFC 11 rules 41 to 43).
 import type { LoadedApp } from "@unpublished/contracts";
 import { attempt, errorsOf, placeOf, type ShownError, secretPlace, unknownPlace } from "../show-error.ts";
+import { shownPath } from "../shown.ts";
 import { findPlace } from "./find-place.ts";
 import { isOwnCode } from "./own-codes.ts";
 
@@ -15,7 +16,8 @@ export function showAfterRun(app: LoadedApp, thrown: unknown): ShownError {
     if (found === undefined) {
       return unknownPlace;
     }
-    return app.holdsSecret(found) ? secretPlace : found;
+    const shown = `${shownPath(found.file)}:${found.line}:${found.column}`;
+    return app.holdsSecret(shown) ? secretPlace : shown;
   };
   const errors = errorsOf(thrown);
   const codes = errors.flatMap((error, index) => {

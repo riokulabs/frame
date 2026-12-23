@@ -39,6 +39,9 @@ export const standingThere = (names: readonly string[]): string =>
 const mostCauses = 3;
 // A line of an old message can stand among the places. The pattern below would search a very long one for seconds.
 const longestLine = 5000;
+/** Of a stack and of a message that is looked for in it. Code can make them as long as it likes. */
+const mostOfStack = 100_000;
+const longestMessage = 10_000;
 const secretText = "The text of the error is left out, because it contains a secret.";
 export const secretPlace = "The place is left out, because it contains a secret.";
 export const unknownPlace = "The place is not known.";
@@ -60,12 +63,14 @@ function framesOf({ stack, message }: Error): string[] {
   if (typeof stack !== "string") {
     return [];
   }
-  const start = typeof message === "string" ? stack.indexOf(message) : -1;
+  const isShort = typeof message === "string" && message.length <= longestMessage;
+  const start = isShort ? stack.slice(0, mostOfStack).indexOf(message) : -1;
   if (start !== -1) {
-    return stack.slice(start + message.length).split("\n");
+    const end = start + message.length;
+    return stack.slice(end, end + mostOfStack).split("\n");
   }
-  // The message was changed after the stack was written, so only the end of the stack is sure.
-  const lines = stack.split("\n");
+  // The message is very long, or was changed after the stack was written. So only the end of the stack is sure.
+  const lines = stack.slice(-mostOfStack).split("\n");
   return lines.slice(lines.findLastIndex((line) => !line.startsWith("    at ")) + 1);
 }
 
@@ -75,17 +80,19 @@ function fileAbove({ stack }: Error): string | undefined {
   return first.length <= longestLine && /^file:.+:\d+$/.test(first) ? first : undefined;
 }
 
-/** The first place outside Node.js, as the stack has it. */
-export const placeOf = (error: Error): string | undefined =>
-  attempt(
-    () =>
-      framesOf(error)
-        .filter((line) => line.length <= longestLine)
-        .map((line) => /^ {4}at (?:.*? \((.+:\d+:\d+)\)|(?:async )?([^(].*:\d+:\d+))$/.exec(line))
-        .map((found) => found?.[1] ?? found?.[2])
-        .find((found) => found !== undefined && !found.startsWith("node:")) ?? fileAbove(error),
-    undefined,
-  );
+/** The first places outside Node.js, as the stack has them. */
+export const placesOf = (error: Error, most: number): string[] =>
+  attempt(() => {
+    const places = framesOf(error)
+      .filter((line) => line.length <= longestLine)
+      .map((line) => /^ {4}at (?:.*? \((.+:\d+:\d+)\)|(?:async )?([^(].*:\d+:\d+))$/.exec(line))
+      .flatMap((found) => found?.[1] ?? found?.[2] ?? [])
+      .filter((found) => !found.startsWith("node:"));
+    const above = places.length === 0 ? fileAbove(error) : undefined;
+    return above === undefined ? places.slice(0, most) : [above];
+  }, []);
+
+export const placeOf = (error: Error): string | undefined => placesOf(error, 1)[0];
 
 /** What was thrown, if it is an error, and its causes. */
 export function errorsOf(thrown: unknown): Error[] {
