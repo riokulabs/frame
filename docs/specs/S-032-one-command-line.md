@@ -70,7 +70,7 @@ Acceptance criteria:
 - Given a target marked as production, or one that does not say what it is, when I load test data into it or reset it, then it fails
   with `cli.production_target`, whatever the options
 - Given I run an action from the command line, when it runs, then I name the person or program for which it runs, and what they may not
-  do fails with `access.denied`. On a production target I also have to sign in as that one
+  do fails with `access.denied`. On a production target, or one that does not say what it is, I also have to sign in as that one
 - Given such an action ran for Olga, when I read the history, then it says "command line, for Olga", and never only Olga
 - Given such an action is risky, when it is sent, then it is held as for an agent (S-036). Neither a name nor a saved sign-in is a yes
 
