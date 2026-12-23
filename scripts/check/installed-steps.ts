@@ -38,9 +38,12 @@ const readJson = (file: string) => JSON.parse(readFileSync(join(root, file), "ut
 
 export function testFiles(): Result {
   const files = repositoryFiles(root);
-  const script: string = readJson("package.json").scripts.test;
-  const { problems, note } = checkTestFiles(files, script);
-  return { problems: [...problems, ...checkHiddenTests(readFiles(root, files.filter(isCode)), script)], note };
+  const { test, "test:container": containers }: Record<string, string> = readJson("package.json").scripts;
+  const { problems, note } = checkTestFiles(files, test ?? "", containers);
+  return {
+    problems: [...problems, ...checkHiddenTests(readFiles(root, files.filter(isCode)), `${test} ${containers}`)],
+    note,
+  };
 }
 
 /** The code, the settings of the root and of each package, and what else a package needs. */

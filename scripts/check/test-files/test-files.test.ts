@@ -55,6 +55,22 @@ test("refuses a test that needs a database while no command runs it", () => {
   assert.match(problems[0] ?? "", /read\.db-test\.ts: .*Add "test:db"/);
 });
 
+const containers = 'node run.ts "packages/*/*/test/**/*.container-test.ts"';
+
+test("knows the tests that run in containers, and says that check leaves them out", () => {
+  const files = ["tests/a.test.ts", "packages/core/data/test/deep/b.container-test.ts"];
+  assert.deepEqual(checkTestFiles(files, script, containers), {
+    problems: [],
+    note: "1 test files, and 1 that only test:container runs",
+  });
+  for (const file of ["tests/b.container-test.ts", "packages/core/data/src/b.container-test.ts"]) {
+    const { problems } = checkTestFiles(["tests/a.test.ts", file], script, containers);
+    assert.match(problems.join("\n"), /^\S+\/b\.container-test\.ts: no test run reads this file/);
+  }
+  const text = 'import { test } from "node:test";\n';
+  assert.deepEqual(checkHiddenTests({ [files[1] ?? ""]: text }, `${script} ${containers}`), []);
+});
+
 test("follows the patterns of the test script", () => {
   const { problems } = checkTestFiles(["tests/a.test.ts", "scripts/b.test.ts"], 'node --test "tests/**/*.test.ts"');
   assert.equal(problems.length, 1);
