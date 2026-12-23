@@ -291,12 +291,18 @@ importers:
 
   packages/core/runtime:
     dependencies:
+      '@unpublished/actions':
+        specifier: workspace:*
+        version: link:../actions
       '@unpublished/contracts':
         specifier: workspace:*
         version: link:../contracts
       '@unpublished/kernel':
         specifier: workspace:*
         version: link:../kernel
+      '@unpublished/schema':
+        specifier: workspace:*
+        version: link:../schema
     devDependencies:
       '@types/node':
         specifier: 26.6.12
