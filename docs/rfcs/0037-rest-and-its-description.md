@@ -126,12 +126,7 @@ Fix: Take the change back, or accept it with "api accept --allow-breaking".
 
 ### The description
 
-<<<<<<< HEAD
-27. `describe`, a function of the edge, gets the actions and collections once at the start, and gives documents and the names of what it offers. Nothing in them comes from a record, a setting other than `off`, a role or a workspace. So everybody gets the same bytes, and no code of the edge runs when somebody asks. A problem that `describe` gives is shown as every text of a plugin is: without a secret, on one line, and cut when it is long.
-=======
-
-27. `describe`, a function of the edge, gets the actions and collections once at the start, and gives documents and the names of what it offers. Nothing in them comes from a record, a setting other than `off`, a role or a workspace. An action comes without `runsAs`, because that names a role. Its `permissions` stay: they name only rights to actions. So everybody gets the same bytes, and no code of the edge runs when somebody asks.
-> > > > > > > origin/main
+27. `describe`, a function of the edge, gets the actions and collections once at the start, and gives documents and the names of what it offers. Nothing in them comes from a record, a setting other than `off`, a role or a workspace. An action comes without `runsAs`, because that names a role. Its `permissions` stay: they name only rights to actions. So everybody gets the same bytes, and no code of the edge runs when somebody asks. A problem that `describe` gives is shown as every text of a plugin is: without a secret, on one line, and cut when it is long.
 28. `http` answers for these documents, at the address of the edge and their name. After the checks of RFC 36 rule 12, the asker needs the right `core.description.read`. Without it, the answer is `access.denied`. It is a right like `core.state.read` (RFC 30 rule 42), but it counts in each workspace. `runtime` passes `http` the function that tests it.
 29. With `core.allowOpenDescription` (RFC 31 rule 20), a `GET` for a document is answered right after step 4 of RFC 36 rule 12. Neither a sign-in nor the workspace is looked at, so an address with a workspace that does not exist gives the same.
 30. `openapi.json` is OpenAPI 3.2. `openapi-3.1.json` is the same without `QUERY`, which 3.1 cannot describe, for tools that do not know 3.2.
