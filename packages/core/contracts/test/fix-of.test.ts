@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { fixOf } from "@unpublished/contracts";
 
 /** Their message says all that there is to say. */
-const withoutFix = ["access.restricted", "action.forbidden"];
+const withoutFix = ["access.restricted", "action.forbidden", "action.refused"];
 /** What developers and operators read, in a list of problems, the log or the database. No caller gets one. */
 const forNoCaller = [
   ...["access.cannot_create", "access.invalid_rule", "access.needs_yes", "access.wide_child"],
