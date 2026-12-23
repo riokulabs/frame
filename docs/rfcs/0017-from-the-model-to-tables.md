@@ -50,15 +50,17 @@ CREATE INDEX "sys_ix_ticket_17926293fb" ON "ticket" ("workspace_id", "team_id" N
    | `relation`                    | `uuid`                                          | `uuid`                                      |
    | any other                     | as in RFC 16 rule 38                            | as in RFC 16 rule 38                        |
 
+   A column of a `state` holds the ID of the state, such as `st_open`, and never its name. So a state can be renamed without a change to any record. An `enum` holds the text of the option.
+
 7. Each text column compares by its characters: `COLLATE "C"` on PostgreSQL, `utf8mb4_nopad_bin` on MariaDB. That holds for `sys_` tables too.
 8. A `required` field, a `number` and a `state` are `NOT NULL`. In a required `period`, only the start is.
-9. A column has the default of its field, and a `state` that of its `initial`. A `text`, and a field with several columns, have none. This is only a net for an older release: `data` always sends every value.
+9. A column has the default of its field, and a `state` that of its `initial`. A `text`, and a field with several columns, have none. This is only a net for an older release: `data` always sends every value. The default of a `datetime` is written without its `Z` on MariaDB, which refuses the table otherwise.
 10. The primary key is `(workspace_id, id)`.
 11. The row of a member who leaves stays, with the state `removed` and without `user_id`. Otherwise nobody with a ticket could leave.
 
 ### Indexes and foreign keys
 
-12. An index starts with `workspace_id` and ends with `id`. An `id` that is there already is not added again.
+12. An index starts with `workspace_id` and ends with `id`. An `id` that is there already is not added again. Indexes that come out with the same columns are one: `["team"]` and `["team", "id"]` give one index.
 13. A `unique` field and a `number` get a unique index on `workspace_id` and their column, with nothing behind.
 14. Each relation gets an index on its column, unless another index of the table starts with `workspace_id` and that column. So no database makes one by itself.
 15. A table has at most 63 indexes beside its primary key, because MariaDB takes no more. More gives `database.too_many_indexes`, on both databases.
@@ -71,7 +73,13 @@ CREATE INDEX "sys_ix_ticket_17926293fb" ON "ticket" ("workspace_id", "team_id" N
 22. `keyOf` finds a `uq` or `fk` by its name, and gives its collection and the fields of its columns.
 23. For a primary key it gives the collection and no field. MariaDB calls each of them `PRIMARY`, so that name is found by the table.
 24. A default that is text stands in the statement itself. In it, each `'` and each `\` is doubled, and on PostgreSQL it is written as `E'…'`. Otherwise a text from a schema file could end the value and add SQL of its own.
-25. One function writes such a text, also for RFC 19.
+25. One function writes such a text, also for RFC 19. It counts on the `sql_mode` of RFC 16 rule 42: with `NO_BACKSLASH_ESCAPES`, a doubled `\` would stay two.
+
+### What does not depend on the server
+
+26. On MariaDB each table is created with `ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin`. With another engine as the server's default, the foreign keys of rule 17 would be ignored without an error.
+27. The columns of a table weigh at most 7,900: a `string`, `text`, `enum` or `state` 41, a `zonedDatetime` 56, any other field 24. More gives `database.row_too_large`, on both databases. Otherwise MariaDB creates the table and later refuses some of its records. That
+    leaves room for 192 fields with text.
 
 ## Tables and types
 
@@ -139,10 +147,11 @@ packages/core/database/src/
 | --------------------------------- | ----------------------------------- | ---------------------------------------------------- |
 | `database.unsupported_collection` | Rule 2                              | Give the collection the scope `workspace`            |
 | `database.too_many_indexes`       | Rule 15, with the number of indexes | Remove relations or indexes, or split the collection |
+| `database.row_too_large`          | Rule 27, with the weight            | Move fields to a collection of their own             |
 
 ## Security and tenancy
 
-- **What keeps workspaces apart here:** the foreign keys of rule 17. They hold for whoever writes, also past the framework.
+- **What keeps workspaces apart here:** the foreign keys of rule 17. They hold for whoever writes, also past the framework. On MariaDB each connection of the app switches their check on (RFC 16 rule 42), because a server can have it off. On PostgreSQL only a superuser can switch it off, and nothing here looks for that.
 - **Names from a schema file** reach SQL only quoted (rule 20). RFC 13 allows letters, digits, underscores and, in a key, hyphens. A default can be any text, so rule 24 holds for it.
 - **Two at once, a repeat, a crash:** nothing here writes. RFC 19 runs the statements.
 
@@ -158,17 +167,19 @@ packages/core/database/src/
 
 Expected tables are written by hand and compared whole. Rules 12, 15 to 17 and 21 also run on both databases.
 
-| Rules    | Test                                                                                                                                                                               |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 to 11  | `ticket` and `csat__survey` of RFC 2, and one collection with every type                                                                                                           |
-| 12 to 16 | 63 indexes, created on MariaDB, and 64. A list sorted by an optional field reads its index, up and down                                                                            |
-| 17       | A message of one workspace that points to a ticket of another, written past the framework: refused                                                                                 |
-| 18, 19   | Collections named `order` and like an index, and one of 63 characters. Generated: two different indexes never share a name                                                         |
-| 21       | Two collections that point to each other, and one that points to itself                                                                                                            |
-| 22, 23   | One key of each kind, `PRIMARY` with its table, and a name that nobody knows                                                                                                       |
-| 24, 25   | Defaults with `\`, `'`, `\'`, a line break, and one that tries to add a column, on both databases: the table has its columns and no more, and a new record gets the text as it was |
+| Rules    | Test                                                                                                                                                                                                                          |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 to 11  | `ticket` and `csat__survey` of RFC 2, and one collection with every type, each with a default where it may have one, created on both databases. A renamed state: the same column and default                                  |
+| 12 to 16 | `["team"]` beside `["team", "id"]`. 63 indexes, created on MariaDB, and 64. A list sorted by an optional field reads its index, up and down                                                                                   |
+| 17       | A message of one workspace that points to a ticket of another, written past the framework: refused                                                                                                                            |
+| 18, 19   | Collections named `order` and like an index, and one of 63 characters. Generated: two different indexes never share a name                                                                                                    |
+| 21       | Two collections that point to each other, and one that points to itself                                                                                                                                                       |
+| 22, 23   | One key of each kind, `PRIMARY` with its table, and a name that nobody knows                                                                                                                                                  |
+| 26       | On a MariaDB server started with `default_storage_engine=Aria`, `innodb_default_row_format=compact`, an empty `sql_mode` and `foreign_key_checks=0`: a message that points to nobody is refused, and a `string` has its index |
+| 27       | 192 fields with text, and 109 beside 141 others: a record with 40 bytes in each is saved on both databases. 193 are refused                                                                                                   |
+| 24, 25   | Defaults with `\`, `'`, `\'`, a line break, and one that tries to add a column, on both databases: the table has its columns and no more, and a new record gets the text as it was                                            |
 
-**Tried so far,** on small tables: the statements for tables, names, the order of IDs and foreign keys on PostgreSQL 16 and MariaDB 11.8, rule 16 on PostgreSQL, rule 15 on MariaDB, and rule 24 on MariaDB and on PostgreSQL's build for Node.js.
+**Tried so far,** on small tables: the statements for tables, names, the order of IDs and foreign keys on PostgreSQL 16 and MariaDB 11.8, rule 16 on PostgreSQL, rules 15, 26 and 27 on MariaDB, and rule 24 on MariaDB and on PostgreSQL's build for Node.js.
 
 ## Left out
 

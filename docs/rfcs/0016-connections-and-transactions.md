@@ -132,7 +132,7 @@ not repeated.
 39. An empty column is `null` in every form.
 40. A value of the form `datetime`, `localDatetime` or `json` is written through `stored(form, value)`. An object as a value that did not come from it throws a `TypeError`.
 41. `-0` is stored as 0.
-42. The result does not depend on the settings of the server, the account or the computer. Every statement runs with the time zone UTC, and on MariaDB also with `utf8mb4` and a strict `sql_mode`, also when a program between app and server, such as PgBouncer, shares the connections. On PostgreSQL the `search_path` is `public`. Nothing is taken from environment variables or files of the computer, and an absent password means none.
+42. The result does not depend on the settings of the server, the account or the computer. Every statement runs with the time zone UTC, and on MariaDB also with `utf8mb4`, `foreign_key_checks=1` and the `sql_mode` `STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION`, also when a program between app and server, such as PgBouncer, shares the connections. On PostgreSQL the `search_path` is `public`. Nothing is taken from environment variables or files of the computer, and an absent password means none.
 
 ### Errors
 
@@ -316,4 +316,4 @@ connection, a server that hangs, rules 50 and 51, `strong` and rule 49 on a clus
 
 ## Changes
 
-None.
+- 2026-12-23, by RFC 17: rule 42 names the `sql_mode` and switches `foreign_key_checks` on. On a MariaDB server that has it off, a record that points to nobody was saved.
