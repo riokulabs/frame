@@ -6,17 +6,17 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { checkHiddenTests, checkTestFiles, checkTestRun } from "./test-files.ts";
 
-const script = 'node --test "tests/**/*.test.ts" "packages/*/test/**/*.test.ts" "scripts/**/*.test.ts"';
+const script = 'node --test "tests/**/*.test.ts" "packages/*/*/test/**/*.test.ts" "scripts/**/*.test.ts"';
 
 const root = join(import.meta.dirname, "../..");
 
 test("accepts code and tests in the folders that are checked", () => {
   const files = [
     "README.md",
-    "packages/data/package.json",
-    "packages/data/src/index.ts",
-    "packages/data/test/deep/read.test.ts",
-    "packages/data/test/rows.ts",
+    "packages/core/data/package.json",
+    "packages/core/data/src/index.ts",
+    "packages/core/data/test/deep/read.test.ts",
+    "packages/core/data/test/rows.ts",
     "scripts/build.ts",
     "scripts/check/node-version.js",
     "tests/packages.test.ts",
@@ -28,11 +28,11 @@ const misplaced = [
   "tests/packages.spec.ts",
   "tests/packages.test.js",
   "tests/packages.tests.ts",
-  "packages/data/test/read-test.ts",
-  "packages/data/src/read.test.ts",
-  "packages/data/tests/read.test.ts",
-  "packages/data/test/read.spec.mts",
-  "packages/data/test/helpers/rows.test.json",
+  "packages/core/data/test/read-test.ts",
+  "packages/core/data/src/read.test.ts",
+  "packages/core/data/tests/read.test.ts",
+  "packages/core/data/test/read.spec.mts",
+  "packages/core/data/test/helpers/rows.test.json",
   "docs/example.spec.md",
   "read.test.ts",
   "tests/Read.Test.ts",
@@ -49,6 +49,12 @@ for (const file of misplaced) {
   });
 }
 
+test("refuses a test that needs a database while no command runs it", () => {
+  const { problems } = checkTestFiles(["tests/a.test.ts", "packages/core/data/test/read.db-test.ts"], script);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0] ?? "", /read\.db-test\.ts: .*Add "test:db"/);
+});
+
 test("follows the patterns of the test script", () => {
   const { problems } = checkTestFiles(["tests/a.test.ts", "scripts/b.test.ts"], 'node --test "tests/**/*.test.ts"');
   assert.equal(problems.length, 1);
@@ -57,7 +63,7 @@ test("follows the patterns of the test script", () => {
 
 test("refuses code in a folder that the compiler does not read", () => {
   assert.match(
-    checkTestFiles(["tests/a.test.ts", "packages/data/bench/a.ts"], script).problems.join("\n"),
+    checkTestFiles(["tests/a.test.ts", "packages/core/data/bench/a.ts"], script).problems.join("\n"),
     /bench\/a\.ts: the type check does not read/,
   );
 });
@@ -80,9 +86,9 @@ for (const text of [
   'const { ["test"]: check } = await import("node:test");',
 ]) {
   test(`refuses a file that does not run and has: ${text}`, () => {
-    const problems = checkHiddenTests({ "packages/data/test/limits.ts": `\n${text}\n` }, script);
+    const problems = checkHiddenTests({ "packages/core/data/test/limits.ts": `\n${text}\n` }, script);
     assert.equal(problems.length, 1);
-    assert.match(problems[0] ?? "", /^packages\/data\/test\/limits\.ts:2: .*End its name in "\.test\.ts"/);
+    assert.match(problems[0] ?? "", /^packages\/core\/data\/test\/limits\.ts:2: .*End its name in "\.test\.ts"/);
   });
 }
 
@@ -95,8 +101,8 @@ test("accepts a helper that cannot define a test, and any import in a test file"
     'const { mock } = await import("node:test");',
     'export type Test = typeof import("node:test");',
   ];
-  const files = Object.fromEntries(helpers.map((text, index) => [`packages/data/test/helper${index}.ts`, text]));
-  const testFile = { "packages/data/test/limits.test.ts": 'import { test } from "node:test";' };
+  const files = Object.fromEntries(helpers.map((text, index) => [`packages/core/data/test/helper${index}.ts`, text]));
+  const testFile = { "packages/core/data/test/limits.test.ts": 'import { test } from "node:test";' };
   assert.deepEqual(checkHiddenTests({ ...files, ...testFile }, script), []);
 });
 
@@ -113,7 +119,7 @@ test("fails when no test ran, or when the report cannot be read", () => {
   assert.match(checkTestRun("").problems.join("\n"), /No test ran/);
 });
 
-for (const file of ["packages/data/test/a.test.ts", "tests/a.test.ts", "scripts/check/a.test.ts"]) {
+for (const file of ["packages/core/data/test/a.test.ts", "tests/a.test.ts", "scripts/check/a.test.ts"]) {
   test(`the type check finds a type error in ${file}`, (context) => {
     const folder = mkdtempSync(join(tmpdir(), "types-"));
     context.after(() => rmSync(folder, { recursive: true }));

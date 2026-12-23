@@ -142,8 +142,16 @@ function importsOf(file: string, source: SourceFile): Import[] {
   ];
 }
 
-/** `files` has the text of each file under its path in the repository. Files that are not code are passed over. */
-export function readImports(files: Record<string, string>): Import[] {
+/** What `from` names in `file`, as a path in the repository, or undefined when it is no path. */
+export function relativeTarget(file: string, from: string): string | undefined {
+  // As Node.js reads it: "%2e" is a dot too.
+  return /^(?:[./\\]|file:)/iu.test(from)
+    ? decodeURIComponent(new URL(from, `file:///${file}`).pathname).slice(1)
+    : undefined;
+}
+
+/** Parses every code file in `files`, and collects what `read` finds in each. */
+function readCode<Found>(files: Record<string, string>, read: (file: string, source: SourceFile) => Found[]): Found[] {
   const names = Object.keys(files).filter(isCode);
   if (names.length === 0) {
     return [];
@@ -166,9 +174,30 @@ export function readImports(files: Record<string, string>): Import[] {
       if (source === undefined) {
         throw new Error(`${name}: the compiler cannot read this file, so its imports are unknown.`);
       }
-      return importsOf(name, source);
+      return read(name, source);
     });
   } finally {
     api.close();
   }
 }
+
+/** `files` has the text of each file under its path in the repository. Files that are not code are passed over. */
+export const readImports = (files: Record<string, string>): Import[] => readCode(files, importsOf);
+
+/** The statements that do more than pass on names: all but `export { a } from "..."` and the empty `export {}`. */
+export const readOwnCode = (files: Record<string, string>): Pick<Import, "file" | "line">[] =>
+  readCode(files, (file, source) =>
+    source.statements.flatMap((node) => {
+      const line = source.getLineAndCharacterOfPosition(node.end).line + 1;
+      if (!isExportDeclaration(node)) {
+        return [{ file, line }];
+      }
+      const { exportClause, moduleSpecifier } = node;
+      if (moduleSpecifier !== undefined) {
+        // Without a clause it is `export * from`, and what gets out is written nowhere.
+        return exportClause === undefined ? [{ file, line }] : [];
+      }
+      const isEmpty = exportClause !== undefined && isNamedExports(exportClause) && exportClause.elements.length === 0;
+      return isEmpty ? [] : [{ file, line }];
+    }),
+  );

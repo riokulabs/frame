@@ -4,15 +4,15 @@ import { checkOutsidePackages } from "./outside-packages.ts";
 
 const root = { "package.json": JSON.stringify({ devDependencies: { semver: "7.7.1" } }) };
 const listed = (field: string, name = "semver") => ({
-  "packages/kernel/package.json": JSON.stringify({ [field]: { [name]: "7.7.1" } }),
+  "packages/plugins/mail/package.json": JSON.stringify({ [field]: { [name]: "7.7.1" } }),
 });
-const built = (text = "export {};") => ({ "packages/kernel/dist/index.d.ts": text });
-const src = (text: string) => ({ "packages/kernel/src/a.ts": text });
-const inTest = (text: string) => ({ "packages/kernel/test/a.test.ts": text });
+const built = (text = "export {};") => ({ "packages/plugins/mail/dist/index.d.ts": text });
+const src = (text: string) => ({ "packages/plugins/mail/src/a.ts": text });
+const inTest = (text: string) => ({ "packages/plugins/mail/test/a.test.ts": text });
 const value = 'import { satisfies } from "semver";';
 const typeOnly = 'import type { SemVer } from "semver";';
 const check = (...parts: Record<string, string>[]) =>
-  checkOutsidePackages(Object.assign({ "packages/kernel/package.json": "{}" }, root, built(), ...parts), "@kite")
+  checkOutsidePackages(Object.assign({ "packages/plugins/mail/package.json": "{}" }, root, built(), ...parts), "@kite")
     .problems;
 
 const passes: Record<string, Record<string, string>[]> = {
@@ -49,52 +49,61 @@ test("accepts what the package itself lists, and what is no outside package", ()
   }
 });
 
-const missing = 'Add "semver": "7.7.1" to "dependencies" in packages/kernel/package.json';
-const missingInTest = 'Add "semver": "7.7.1" to "devDependencies" in packages/kernel/package.json';
+const missing = 'Add "semver": "7.7.1" to "dependencies" in packages/plugins/mail/package.json';
+const missingInTest = 'Add "semver": "7.7.1" to "devDependencies" in packages/plugins/mail/package.json';
 const fails: Record<string, [parts: Record<string, string>[], place: string, fix: string]> = {
-  "src, only in the root": [[src(`export {};\n${value}`)], "packages/kernel/src/a.ts:2: ", missing],
-  "src, only in devDependencies": [[src(value), listed("devDependencies")], "packages/kernel/src/a.ts:1: ", missing],
-  "src, only in optionalDependencies": [
-    [src(value), listed("optionalDependencies")],
-    "packages/kernel/src/a.ts:1: ",
+  "src, only in the root": [[src(`export {};\n${value}`)], "packages/plugins/mail/src/a.ts:2: ", missing],
+  "src, only in devDependencies": [
+    [src(value), listed("devDependencies")],
+    "packages/plugins/mail/src/a.ts:1: ",
     missing,
   ],
-  "a test, only in the root": [[inTest(value)], "packages/kernel/test/a.test.ts:1: ", missingInTest],
-  "a type in src, only in the root": [[src(typeOnly)], "packages/kernel/src/a.ts:1: ", missing],
+  "a file in src with test in its name, only in devDependencies": [
+    [{ "packages/plugins/mail/src/latest.ts": value }, listed("devDependencies")],
+    "packages/plugins/mail/src/latest.ts:1: ",
+    missing,
+  ],
+  "src, only in optionalDependencies": [
+    [src(value), listed("optionalDependencies")],
+    "packages/plugins/mail/src/a.ts:1: ",
+    missing,
+  ],
+  "a test, only in the root": [[inTest(value)], "packages/plugins/mail/test/a.test.ts:1: ", missingInTest],
+  "a type in src, only in the root": [[src(typeOnly)], "packages/plugins/mail/src/a.ts:1: ", missing],
   "a type in src, in devDependencies, and a published type names it": [
     [src(typeOnly), listed("devDependencies"), built('export declare const a: import("semver").SemVer;')],
-    "packages/kernel/src/a.ts:1: ",
+    "packages/plugins/mail/src/a.ts:1: ",
     missing,
   ],
   "a name that starts like a listed one": [
     [src('import "semver-extra";'), listed("dependencies")],
-    "packages/kernel/src/a.ts:1: ",
-    'Add "semver-extra": "<version>" to "dependencies" in packages/kernel/package.json',
+    "packages/plugins/mail/src/a.ts:1: ",
+    'Add "semver-extra": "<version>" to "dependencies" in packages/plugins/mail/package.json',
   ],
   // The import itself stays when only the names in it are types.
   "types in a list, in devDependencies": [
     [src('import { type SemVer } from "semver";'), listed("devDependencies")],
-    "packages/kernel/src/a.ts:1: ",
+    "packages/plugins/mail/src/a.ts:1: ",
     missing,
   ],
   "import() of a value, in devDependencies": [
     [src('await import("semver");'), listed("devDependencies")],
-    "packages/kernel/src/a.ts:1: ",
+    "packages/plugins/mail/src/a.ts:1: ",
     missing,
   ],
   "a published type, with the reason": [
     [src(typeOnly), listed("devDependencies"), built(typeOnly)],
-    "packages/kernel/src/a.ts:1: ",
+    "packages/plugins/mail/src/a.ts:1: ",
     '"devDependencies" is not enough, because the types that this package publishes name it.',
   ],
   "a way out of a listed package": [
     [src('import "semver/%2e./typescript";'), listed("dependencies")],
-    "packages/kernel/src/a.ts:1: ",
+    "packages/plugins/mail/src/a.ts:1: ",
     'Remove the ".."',
   ],
   "a way out of our own package": [
     [src('import "@kite/contracts/../data";')],
-    "packages/kernel/src/a.ts:1: ",
+    "packages/plugins/mail/src/a.ts:1: ",
     'Remove the ".."',
   ],
 };
@@ -125,6 +134,55 @@ test("reads every form of import", () => {
 test("fails when a package is not built, because its published types are then unknown", () => {
   const files = { ...root, ...listed("dependencies"), ...src(value) };
   assert.deepEqual(checkOutsidePackages(files, "@kite").problems, [
-    "packages/kernel/dist has no types, so nobody can tell what this package publishes. Run: node --run build",
+    "packages/plugins/mail/dist has no types, so nobody can tell what this package publishes. Run: node --run build",
   ]);
+});
+
+const inPackage = (folder: string, name: string, field = "dependencies") => {
+  const files = {
+    ...root,
+    [`${folder}/package.json`]: JSON.stringify({ [field]: { [name]: "1.0.0" } }),
+    [`${folder}/dist/index.d.ts`]: "export {};",
+    [`${folder}/${field === "dependencies" ? "src/a.ts" : "test/a.test.ts"}`]: `import "${name}";`,
+  };
+  return checkOutsidePackages(files, "@kite").problems;
+};
+
+test("a package of core or public may use only what the table names for it", () => {
+  assert.deepEqual(inPackage("packages/core/kernel", "semver"), []);
+  assert.deepEqual(inPackage("packages/core/kernel", "@types/node", "devDependencies"), []);
+  for (const folder of ["packages/core/data", "packages/public/sdk"]) {
+    for (const field of ["dependencies", "devDependencies"]) {
+      const found = inPackage(folder, "semver", field);
+      assert.equal(found.length, 2, found.join("\n"));
+      assert.ok(
+        found[0]?.startsWith(`${folder}/package.json, ${field}: ${folder} may not use "semver" (outside table rule)`),
+      );
+      assert.match(found[1] ?? "", /a(?:\.test)?\.ts:1: .* may not use "semver" \(outside table rule\)/);
+    }
+  }
+  assert.deepEqual(inPackage("packages/plugins/mail", "nodemailer"), []);
+});
+
+test("no package but database may use a database driver, and database only one that the table names", () => {
+  for (const name of ["pg", "pg-pool", "mysql2", "mariadb", "better-sqlite3"]) {
+    for (const folder of ["packages/plugins/mail", "packages/capabilities/notify", "apps/shop", "packages/core/data"]) {
+      assert.match(
+        inPackage(folder, name)[1] ?? "",
+        /a\.ts:1: .* \((?:driver|outside table) rule\)/,
+        `${folder}: ${name}`,
+      );
+    }
+  }
+  assert.match(inPackage("packages/core/database", "pg")[0] ?? "", /\(outside table rule\)/);
+  const sqlite = (folder: string) =>
+    checkOutsidePackages(
+      { ...root, [`${folder}/dist/index.d.ts`]: "export {};", [`${folder}/src/a.ts`]: 'import "node:sqlite";' },
+      "@kite",
+    ).problems;
+  assert.match(
+    sqlite("packages/plugins/mail").join("\n"),
+    /^packages\/plugins\/mail\/src\/a\.ts:1: .*"node:sqlite" \(driver rule\)/,
+  );
+  assert.deepEqual(sqlite("packages/core/database"), []);
 });

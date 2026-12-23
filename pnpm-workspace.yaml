@@ -1,5 +1,5 @@
 packages:
-  - packages/*
+  - packages/*/*
 
 # No version younger than 7 days (in minutes), and no install scripts. scripts/check/package-age.ts
 # checks these lines and every version in the lock file.

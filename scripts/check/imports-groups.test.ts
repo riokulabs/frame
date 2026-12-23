@@ -1,0 +1,126 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { checkImports } from "./imports.ts";
+import { corePackages, manifest, tsconfig, workspace } from "./imports-example.ts";
+
+const example = {
+  "packages/public/sdk": { imports: ["contracts"], references: ["../../core/contracts"] },
+  "packages/capabilities/notify": {
+    imports: ["sdk"],
+    references: ["../../public/sdk"],
+  },
+  "packages/capabilities/files": { imports: [], references: [] },
+  "packages/plugins/mail": {
+    imports: ["sdk", "notify"],
+    references: ["../../public/sdk", "../../capabilities/notify"],
+  },
+  "packages/plugins/drafts": { imports: [], references: [] },
+  "apps/shop": {
+    imports: ["sdk", "notify", "mail"],
+    references: ["../../packages/public/sdk", "../../packages/capabilities/notify", "../../packages/plugins/mail"],
+  },
+};
+const settings = (folder: string, references: string[]) =>
+  tsconfig([], {
+    references: references.map((path) => ({ path })),
+    ...(folder === "apps/shop" ? { extends: "../../tsconfig.base.json" } : {}),
+  });
+const files: Record<string, string> = {
+  ...corePackages({ contracts: [], kernel: ["contracts"] }),
+  "packages/public/testing/package.json": manifest(),
+  ...Object.fromEntries(
+    Object.entries(example).flatMap(([folder, { imports, references }]) => [
+      [`${folder}/package.json`, manifest({ dependencies: workspace(imports) })],
+      [`${folder}/tsconfig.json`, settings(folder, references)],
+      [`${folder}/src/a.ts`, imports.map((name) => `import "@kite/${name}";\n`).join("")],
+    ]),
+  ),
+};
+/** What is wrong with the example after `changes`, apart from `testing`, which the table does not name yet. */
+const problems = (changes: Record<string, string> = {}) =>
+  checkImports({ ...files, ...changes }, "@kite").problems.filter(
+    (problem) => !problem.startsWith("packages/public/testing: the import table does not name this package"),
+  );
+
+test("accepts what each group may import", () => {
+  assert.deepEqual(problems(), []);
+});
+
+for (const [folder, other] of [
+  ["packages/core/kernel", "sdk"],
+  ["packages/core/kernel", "mail"],
+  ["packages/public/sdk", "kernel"],
+  ["packages/public/sdk", "notify"],
+  ["packages/capabilities/notify", "contracts"],
+  ["packages/capabilities/notify", "files"],
+  ["packages/capabilities/notify", "testing"],
+  ["packages/capabilities/notify", "mail"],
+  ["packages/plugins/mail", "contracts"],
+  ["packages/plugins/mail", "drafts"],
+  ["packages/plugins/mail", "testing"],
+  ["apps/shop", "kernel"],
+  ["apps/shop", "testing"],
+] as const) {
+  test(`${folder} may not import ${other}`, () => {
+    const found = problems({ [`${folder}/src/b.ts`]: `import "@kite/${other}";` });
+    assert.equal(found.length, 1, found.join("\n"));
+    const start = `${folder}/src/b.ts:1: ${folder.split("/").at(-1)} may not import ${other} (import rule)`;
+    assert.ok(found[0]?.startsWith(start), found[0]);
+  });
+}
+
+for (const folder of ["packages/core/kernel", "packages/public/sdk", "packages/capabilities/notify", "apps/shop"]) {
+  test(`the tests of ${folder} may use testing, listed under devDependencies`, () => {
+    const listed = (field: string) => {
+      const own = JSON.parse(files[`${folder}/package.json`] ?? "");
+      const others = { ...own[field], ...workspace(["testing"]) };
+      return { [`${folder}/package.json`]: JSON.stringify({ ...own, [field]: others }) };
+    };
+    const inTest = { [`${folder}/test/a.test.ts`]: 'import "@kite/testing";' };
+    assert.deepEqual(problems({ ...inTest, ...listed("devDependencies") }), []);
+    assert.match(problems(listed("dependencies"))[0] ?? "", /package\.json, dependencies: .* may not import testing/);
+  });
+}
+
+test("refuses a relative path into another group", () => {
+  assert.match(
+    problems({ "packages/plugins/mail/src/b.ts": 'import "../../../core/kernel/src/index.ts";' }).join("\n"),
+    /^packages\/plugins\/mail\/src\/b\.ts:1: mail may not import kernel/,
+  );
+});
+
+test("outside core and public, the references follow the dependencies", () => {
+  assert.deepEqual(
+    problems({ "packages/plugins/mail/tsconfig.json": tsconfig([]) }).map((problem) => problem.split(" (")[0]),
+    [
+      'packages/plugins/mail/tsconfig.json: add { "path": "../../public/sdk" } to "references"',
+      'packages/plugins/mail/tsconfig.json: add { "path": "../../capabilities/notify" } to "references"',
+    ],
+  );
+});
+
+test("refuses the same name in two groups", () => {
+  assert.match(
+    problems({ "packages/plugins/kernel/package.json": manifest() }).join("\n"),
+    /^packages\/plugins\/kernel: packages\/core\/kernel has the same name \(import rule\)/,
+  );
+});
+
+test("tests/ may use every package, but only what its exports offer", () => {
+  const inTests = (text: string) => problems({ "tests/leak.test.ts": text });
+  assert.deepEqual(
+    inTests('import "@kite/kernel";\nimport "@kite/mail";\nawait import(name);\nimport "./rows.ts";'),
+    [],
+  );
+  assert.match(
+    inTests('import "@kite/kernel/dist/secret.js";').join("\n"),
+    /^tests\/leak\.test\.ts:1: .*\(deep import rule\)/,
+  );
+  for (const path of [
+    "../packages/core/kernel/src/a.ts",
+    "../apps/shop/src/a.ts",
+    "../node_modules/@kite/kernel/dist/a.js",
+  ]) {
+    assert.match(inTests(`import "${path}";`).join("\n"), /^tests\/leak\.test\.ts:1: .*\(relative path rule\)/);
+  }
+});

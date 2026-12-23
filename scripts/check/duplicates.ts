@@ -2,10 +2,11 @@
 // limit of 8 lines, because jscpd reports only copies that are longer than it.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { readFiles, repositoryFiles } from "./files.ts";
+import { packagesOnDisk } from "./packages.ts";
 import type { Result } from "./result.ts";
 import { isCode } from "./source.ts";
 
@@ -80,7 +81,7 @@ const passedOver = (folder: string) => [
   "**/*.test.ts",
   "**/*.generated.ts",
   "./tests/**",
-  ...readdirSync(join(folder, "packages")).map((name) => `./packages/${name}/test/**`),
+  ...packagesOnDisk(folder).map((item) => `./${item.folder}/test/**`),
 ];
 
 export function checkDuplicates(folder: string): Result {

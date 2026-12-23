@@ -10,7 +10,7 @@
   },
   "scripts": {
     "build": "node scripts/check/node-version.js && node scripts/build.ts",
-    "test": "node scripts/check/node-version.js && node --test \"tests/**/*.test.ts\" \"packages/*/test/**/*.test.ts\" \"scripts/**/*.test.ts\"",
+    "test": "node scripts/check/node-version.js && node --test \"tests/**/*.test.ts\" \"packages/*/*/test/**/*.test.ts\" \"scripts/**/*.test.ts\"",
     "check": "node scripts/check/node-version.js && node scripts/check/index.ts",
     "test:check": "node scripts/check/node-version.js && node scripts/check/exit-code.ts",
     "fix": "biome check --write"

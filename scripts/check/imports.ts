@@ -1,8 +1,10 @@
-// Which core package may import which. The same table decides the dependencies in package.json and the references in
-// tsconfig.json, so that the build order always fits.
+// Which of our packages may import which. For core and public, a table says it. The same table decides the dependencies
+// in package.json and the references in tsconfig.json, so that the build order always fits. Elsewhere, the group says it.
 import { posix } from "node:path";
+import { checkPackageSettings, checkSharedSettings, sharedSettings } from "./package-settings.ts";
+import { type Package, packageOf, packagesOf } from "./packages.ts";
 import type { Result } from "./result.ts";
-import { type Import, readImports } from "./source.ts";
+import { type Import, readImports, relativeTarget } from "./source.ts";
 
 const table: Record<string, string[]> = {
   contracts: [],
@@ -29,8 +31,36 @@ const table: Record<string, string[]> = {
     "control-plane",
     "http",
   ],
+  sdk: ["contracts"],
 };
 const tablePlace = "The table is in scripts/check/imports.ts.";
+
+const hasTable = ({ group }: Package) => group === "core" || group === "public";
+
+/** What the other groups may import, and the same in words. */
+const groupRules: Record<string, { allows: (other: Package) => boolean; text: string }> = {
+  capabilities: { allows: ({ name }) => name === "sdk", text: "sdk" },
+  plugins: {
+    allows: ({ group, name }) => name === "sdk" || group === "capabilities",
+    text: "sdk, all in capabilities",
+  },
+  apps: {
+    allows: ({ group, name }) => ["sdk", "client"].includes(name) || group === "capabilities" || group === "plugins",
+    text: "sdk, client, all in capabilities and plugins",
+  },
+};
+
+function mayImport(importer: Package, other: Package | undefined, inTest: boolean): boolean {
+  if (other === undefined) {
+    return false;
+  }
+  if (inTest && other.name === "testing") {
+    return true;
+  }
+  return hasTable(importer)
+    ? table[importer.name]?.includes(other.name) === true
+    : groupRules[importer.group]?.allows(other) === true;
+}
 
 // The files that may load a package whose name is known only while the code runs, such as one that loads plugins.
 const computedImports: string[] = [];
@@ -39,20 +69,6 @@ const computedImports: string[] = [];
 const oneVersion = String.raw`(?:[~^]|[<>]=?|=)?(?:\d+|[xX*])(?:\.(?:\d+|[xX*])){0,2}(?:-[\w.-]+)?(?:\+[\w.-]+)?`;
 const versionRange = new RegExp(String.raw`^${oneVersion}(?:(?: | - | \|\| )${oneVersion})*$`, "u");
 
-// What a package's tsconfig.json may hold. Many settings let the compiler find files that no import names, so this is a
-// list of what may stand there. A setting that is needed is added here, with a reason, in a pull request of its own.
-const sharedSettings = "tsconfig.base.json";
-const packageKeys = ["extends", "compilerOptions", "include", "references"];
-const packageOptions = ["composite", "rootDir", "outDir", "tsBuildInfoFile", "lib", "types"];
-const typePackages = ["node"];
-// Never in the shared file either, not even for files of the same package: the built code keeps such a name, so nobody who
-// installs the package could load it.
-const mappings = ["paths", "rootDirs", "typeRoots", "baseUrl"];
-const settingsRule = "(package settings rule)";
-const settingsFix =
-  "It could lead to another package. Import that package by its name, if the table allows it. " +
-  "The list of what may stand here is in scripts/check/imports.ts.";
-
 const dependencyFields = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"] as const;
 
 interface Manifest extends Partial<Record<(typeof dependencyFields)[number], Record<string, string>>> {
@@ -60,9 +76,16 @@ interface Manifest extends Partial<Record<(typeof dependencyFields)[number], Rec
   imports?: unknown;
 }
 
-const forbidden = (importer: string, imported: string) =>
-  `${importer} may not import ${imported} (import rule). It may import: ${table[importer]?.join(", ") || "none of our packages"}. ` +
-  `Move the code to a package that may. ${tablePlace}`;
+const forbidden = (importer: Package, imported: string) =>
+  `${importer.name} may not import ${imported} (import rule). It may import: ` +
+  `${(hasTable(importer) ? table[importer.name]?.join(", ") : groupRules[importer.group]?.text) || "none of our packages"}. ` +
+  `Move the code to a package that may. ${hasTable(importer) ? tablePlace : "The rules are in scripts/check/imports.ts."}`;
+
+interface Known extends Package {
+  manifest: Manifest;
+}
+/** Our packages, by the name behind the scope. */
+type Packages = Map<string, Known>;
 
 /** `files` has the text of each file under its path in the repository. `scope` is the npm scope of our packages. */
 export function checkImports(files: Record<string, string>, scope: string): Result {
@@ -75,66 +98,70 @@ export function checkImports(files: Record<string, string>, scope: string): Resu
       return {};
     }
   };
-  const folders = [...new Set(Object.keys(files).flatMap((file) => /^packages\/([^/]+)\//u.exec(file)?.[1] ?? []))];
-  const manifests = new Map(folders.map((name) => [name, json(`packages/${name}/package.json`) as Manifest]));
+  const packages: Packages = new Map();
+  for (const item of packagesOf(Object.keys(files))) {
+    const same = packages.get(item.name);
+    if (same === undefined) {
+      packages.set(item.name, { ...item, manifest: json(`${item.folder}/package.json`) });
+    } else {
+      problems.push(`${item.folder}: ${same.folder} has the same name (import rule). Give one of them another name.`);
+    }
+  }
 
   // Every package finds what the root lists.
   problems.push(...checkNames("package.json", json("package.json"), scope));
-  // Every package takes over the shared settings, so a mapping there would hold in all of them.
-  problems.push(
-    ...checkSettings(
-      sharedSettings,
-      json(sharedSettings),
-      (key) => key === "compilerOptions",
-      (option) => !mappings.includes(option),
-    ),
-  );
-  for (const [name, manifest] of manifests) {
-    const allowed = table[name];
-    if (allowed === undefined) {
+  problems.push(...checkSharedSettings(json(sharedSettings)));
+  for (const item of packages.values()) {
+    if (hasTable(item) && table[item.name] === undefined) {
       problems.push(
-        `packages/${name}: the import table does not name this package (import rule). Add it with what it may import, ` +
+        `${item.folder}: the import table does not name this package (import rule). Add it with what it may import, ` +
           `in a pull request of its own. ${tablePlace}`,
       );
       continue;
     }
-    const tsconfig = json(`packages/${name}/tsconfig.json`);
+    const tsconfig = json(`${item.folder}/tsconfig.json`);
     problems.push(
-      ...checkManifest(name, manifest, scope),
-      ...checkReferences(name, allowed, tsconfig.references),
-      ...checkPackageSettings(`packages/${name}/tsconfig.json`, tsconfig),
+      ...checkManifest(item, packages, scope),
+      ...checkReferences(item, packages, scope, tsconfig.references),
+      ...checkPackageSettings(item.folder, tsconfig),
     );
   }
 
   const imports = readImports(
-    Object.fromEntries(Object.entries(files).filter(([file]) => /^packages\/[^/]+\//u.test(file))),
+    Object.fromEntries(Object.entries(files).filter(([file]) => packageOf(file) !== undefined || inTests(file))),
   );
   for (const item of imports) {
-    const problem = checkImport(item, manifests, scope);
+    const problem = inTests(item.file) ? checkTestsImport(item, packages, scope) : checkImport(item, packages, scope);
     if (problem !== undefined) {
       problems.push(`${item.file}:${item.line}: ${problem}`);
     }
   }
-  return { problems, note: `${imports.length} imports in ${folders.length} packages` };
+  return { problems, note: `${imports.length} imports in ${packages.size} packages` };
 }
 
-function checkManifest(name: string, manifest: Manifest, scope: string): string[] {
-  const place = `packages/${name}/package.json`;
+function checkManifest(item: Known, packages: Packages, scope: string): string[] {
+  const { folder, manifest } = item;
+  const place = `${folder}/package.json`;
   const problems: string[] = [];
   if (manifest.imports !== undefined) {
     problems.push(
       `${place}: remove "imports" (import rule). It gives packages other names, which this check cannot follow.`,
     );
   }
-  const isForbidden = (dependency: string) =>
-    dependency.startsWith(`${scope}/`) && !table[name]?.includes(dependency.slice(scope.length + 1));
   for (const field of dependencyFields) {
-    for (const dependency of Object.keys(manifest[field] ?? {}).filter(isForbidden)) {
-      problems.push(`${place}, ${field}: ${forbidden(name, dependency.slice(scope.length + 1))}`);
+    for (const name of ourNames(manifest[field], scope)) {
+      if (!mayImport(item, packages.get(name), field === "devDependencies")) {
+        problems.push(`${place}, ${field}: ${forbidden(item, name)}`);
+      }
     }
   }
   return [...problems, ...checkNames(place, manifest, scope)];
 }
+
+const ourNames = (dependencies: Record<string, string> | undefined, scope: string) =>
+  Object.keys(dependencies ?? {})
+    .filter((dependency) => dependency.startsWith(`${scope}/`))
+    .map((dependency) => dependency.slice(scope.length + 1));
 
 /** Each dependency must be the package that its key names. */
 function checkNames(place: string, manifest: Manifest, scope: string): string[] {
@@ -153,59 +180,35 @@ function checkNames(place: string, manifest: Manifest, scope: string): string[] 
   return problems;
 }
 
-function checkReferences(name: string, allowed: string[], references: unknown): string[] {
-  const place = `packages/${name}/tsconfig.json`;
+function checkReferences(item: Known, packages: Packages, scope: string, references: unknown): string[] {
+  const place = `${item.folder}/tsconfig.json`;
   const found = (Array.isArray(references) ? references : []).map((entry) => String(entry?.path));
-  const needed = allowed.map((other) => `../${other}`);
+  const names = hasTable(item) ? (table[item.name] ?? []) : ourNames(item.manifest.dependencies, scope);
+  const needed = names.map((name) =>
+    posix.relative(item.folder, packages.get(name)?.folder ?? `packages/core/${name}`),
+  );
+  const reason =
+    item.group === "core"
+      ? tablePlace
+      : `They are the packages of ours in "dependencies" of ${item.folder}/package.json.`;
   return [
     ...needed
       .filter((path) => !found.includes(path))
-      .map((path) => `${place}: add { "path": "${path}" } to "references" (reference rule). ${tablePlace}`),
+      .map((path) => `${place}: add { "path": "${path}" } to "references" (reference rule). ${reason}`),
     ...found
       .filter((path, index) => !needed.includes(path) || found.indexOf(path) !== index)
-      .map((path) => `${place}: remove { "path": "${path}" } from "references" (reference rule). ${tablePlace}`),
+      .map((path) => `${place}: remove { "path": "${path}" } from "references" (reference rule). ${reason}`),
   ];
 }
 
-function checkPackageSettings(place: string, tsconfig: Record<string, unknown>): string[] {
-  const needed = { extends: `../../${sharedSettings}`, include: ["src"] };
-  return [
-    ...Object.entries(needed)
-      .map(([key, value]) => [key, JSON.stringify(value)] as const)
-      .filter(([key, value]) => JSON.stringify(tsconfig[key]) !== value)
-      .map(([key, value]) => `${place}: "${key}" must be ${value} ${settingsRule}. ${settingsFix}`),
-    ...checkSettings(
-      place,
-      tsconfig,
-      (key) => packageKeys.includes(key),
-      (option) => packageOptions.includes(option),
-    ),
-  ];
-}
-
-function checkSettings(
-  place: string,
-  tsconfig: Record<string, unknown>,
-  mayHaveKey: (key: string) => boolean,
-  mayHaveOption: (option: string) => boolean,
-): string[] {
-  const options = (tsconfig.compilerOptions ?? {}) as { types?: string[] };
-  const names = [
-    ...Object.keys(tsconfig).filter((key) => !mayHaveKey(key)),
-    ...Object.keys(options).filter((option) => !mayHaveOption(option)),
-  ];
-  const types = (options.types ?? []).filter((name) => !typePackages.includes(name));
-  return [
-    ...names.map((name) => `${place}: remove "${name}" ${settingsRule}. ${settingsFix}`),
-    ...types.map((name) => `${place}: remove "${name}" from "types" ${settingsRule}. ${settingsFix}`),
-  ];
-}
-
-function checkImport({ file, from }: Import, manifests: Map<string, Manifest>, scope: string): string | undefined {
-  const importer = file.split("/")[1] ?? "";
-  if (table[importer] === undefined) {
+function checkImport(item: Import, packages: Packages, scope: string): string | undefined {
+  const { file, from } = item;
+  const own = packageOf(file);
+  const importer = own === undefined ? undefined : packages.get(own.name);
+  if (own === undefined || importer?.folder !== own.folder || (hasTable(own) && table[own.name] === undefined)) {
     return undefined; // Reported once, for the whole package.
   }
+  const inTest = file.startsWith(`${own.folder}/test/`);
   if (from === undefined) {
     return computedImports.includes(file)
       ? undefined
@@ -213,38 +216,63 @@ function checkImport({ file, from }: Import, manifests: Map<string, Manifest>, s
           "name is known only while the code runs, add the file to computedImports in scripts/check/imports.ts, in a pull " +
           "request of its own.";
   }
-  if (/^(?:[./\\]|file:)/iu.test(from)) {
-    // As Node.js reads it: "%2e" is a dot too.
-    const target = decodeURIComponent(new URL(from, `file:///${file}`).pathname).slice(1);
-    const [, folder = ""] = /^packages\/([^/]+)/u.exec(target) ?? [];
-    if (folder === importer && !target.includes("/node_modules/")) {
+  const target = relativeTarget(file, from);
+  if (target !== undefined) {
+    const other = packageOf(target);
+    if (other?.folder === own.folder && !target.includes("/node_modules/")) {
       return undefined;
     }
-    return manifests.has(folder) && folder !== importer && !table[importer].includes(folder)
-      ? forbidden(importer, folder)
-      : `"${from}" leaves ${posix.join("packages", importer)} (relative path rule). Import another package by its name.`;
+    return other !== undefined &&
+      other.folder !== own.folder &&
+      packages.has(other.name) &&
+      !mayImport(own, other, inTest)
+      ? forbidden(own, other.name)
+      : `"${from}" leaves ${own.folder} (relative path rule). Import another package by its name.`;
   }
-  if (!from.startsWith(`${scope}/`)) {
-    return undefined;
-  }
-  const [, imported = "", ...rest] = from.split("/");
-  if (imported !== importer && !table[importer].includes(imported)) {
+  return from.startsWith(`${scope}/`) ? checkOurImport(from, importer, inTest, packages) : undefined;
+}
+
+/** `from` is the name of one of our packages, perhaps with a path behind it. */
+function checkOurImport(from: string, importer: Known, inTest: boolean, packages: Packages): string | undefined {
+  const [scope = "", imported = ""] = from.split("/");
+  const other = packages.get(imported);
+  const isOwn = imported === importer.name;
+  if (other === undefined || (!isOwn && !mayImport(importer, other, inTest))) {
     return forbidden(importer, imported);
   }
-  const name = `${scope}/${imported}`;
-  const offered = Object.keys((manifests.get(imported)?.exports ?? {}) as object);
-  if (!offered.includes([".", ...rest].join("/"))) {
-    return (
-      `"${from}" is not in the "exports" of packages/${imported}/package.json (deep import rule). ` +
-      `Import what the package offers: ${offered.map((path) => posix.join(name, path)).join(", ") || "nothing yet"}.`
-    );
+  const deep = checkOffered(from, other);
+  if (deep !== undefined) {
+    return deep;
   }
-  const manifest = manifests.get(importer);
-  const inTest = file.startsWith(`packages/${importer}/test/`);
-  const listed =
-    manifest?.dependencies?.[name] !== undefined || (inTest && manifest?.devDependencies?.[name] !== undefined);
-  return imported === importer || listed
+  const name = `${scope}/${imported}`;
+  const { dependencies, devDependencies } = importer.manifest;
+  return isOwn || dependencies?.[name] !== undefined || (inTest && devDependencies?.[name] !== undefined)
     ? undefined
-    : `packages/${importer}/package.json does not list "${name}" (dependency rule). Add "${name}": "workspace:*" to ` +
+    : `${importer.folder}/package.json does not list "${name}" (dependency rule). Add "${name}": "workspace:*" to ` +
         `"dependencies"${inTest ? ' or "devDependencies"' : ""}, then run the install command from the README.`;
+}
+
+/** Whether `other` offers the path behind its name in `from`. */
+function checkOffered(from: string, other: Known): string | undefined {
+  const [scope = "", imported = "", ...rest] = from.split("/");
+  const offered = Object.keys((other.manifest.exports ?? {}) as object);
+  const names = offered.map((path) => posix.join(scope, imported, path));
+  return offered.includes([".", ...rest].join("/"))
+    ? undefined
+    : `"${from}" is not in the "exports" of ${other.folder}/package.json (deep import rule). ` +
+        `Import what the package offers: ${names.join(", ") || "nothing yet"}.`;
+}
+
+const inTests = (file: string) => file.startsWith("tests/");
+
+/** The tests over several packages may use each of them, in the way that somebody who installs it can. */
+function checkTestsImport({ file, from = "" }: Import, packages: Packages, scope: string): string | undefined {
+  const target = relativeTarget(file, from);
+  if (target !== undefined) {
+    return /^(?:packages|apps)\/|(?:^|\/)node_modules\//u.test(target)
+      ? `"${from}" goes into a package (relative path rule). Import the package by its name.`
+      : undefined;
+  }
+  const other = from.startsWith(`${scope}/`) ? packages.get(from.split("/")[1] ?? "") : undefined;
+  return other === undefined ? undefined : checkOffered(from, other);
 }

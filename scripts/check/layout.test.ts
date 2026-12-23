@@ -1,0 +1,128 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { checkLayout } from "./layout.ts";
+
+const kernel = "packages/core/kernel";
+const manifest = (...entries: string[]) =>
+  JSON.stringify({ exports: Object.fromEntries(entries.map((entry) => [entry, "./dist/index.js"])) });
+
+/** A package that follows every rule, with files in folders one and two deep. */
+const good = {
+  "packages/tsconfig.json": "{}",
+  [`${kernel}/package.json`]: manifest("."),
+  [`${kernel}/tsconfig.json`]: "{}",
+  [`${kernel}/src/index.ts`]:
+    '// What others may use.\nexport { load } from "./load/load.ts";\nexport type { App } from "./app.ts";\n',
+  [`${kernel}/src/app.ts`]: "export interface App { name: string }\n",
+  [`${kernel}/src/load/load.ts`]:
+    'import { read } from "./read/read.ts";\nimport "../app.ts";\nexport const load = read;\n',
+  [`${kernel}/src/load/read/read.ts`]: 'import "../load.ts";\nimport "../../run/run.ts";\nimport "./lines.ts";\n',
+  [`${kernel}/src/load/read/lines.ts`]: "export {};\n",
+  [`${kernel}/src/run/run.ts`]: "export {};\n",
+  [`${kernel}/src/run/start-order.ts`]: "export {};\n",
+  [`${kernel}/test/app.types.test.ts`]: "",
+  [`${kernel}/test/load/read/lines.test.ts`]: 'import "../../../src/load/read/lines.ts";\n',
+  [`${kernel}/test/load/fixtures/broken/other.test.ts`]: "",
+  [`${kernel}/test/load/a-broken-file.test.ts`]: "",
+  [`${kernel}/test/support/rows.ts`]: "",
+};
+
+test("accepts a package that follows every rule", () => {
+  assert.deepEqual(checkLayout(good), { problems: [], note: "1 packages" });
+});
+
+const src = (path: string, text = "export {};\n") => ({ [`${kernel}/src/${path}`]: text });
+
+const refused: Record<string, [changes: Record<string, string>, expected: RegExp]> = {
+  "a package outside the groups": [
+    { "packages/kernel/src/index.ts": "", "packages/kernel/package.json": "{}" },
+    /^packages\/kernel: .*packages\/core\/, packages\/public\/, packages\/capabilities\/, packages\/plugins\/.*\(group rule\)/,
+  ],
+  "a folder named after a kind": [
+    src("helpers/helpers.ts"),
+    /^packages\/core\/kernel\/src\/helpers\/helpers\.ts: "helpers" .*\(subject rule\)/,
+  ],
+  "a file named after a kind": [src("run/types.ts"), /src\/run\/types\.ts: "types" .*\(subject rule\)/],
+  "a folder three deep": [src("load/read/deep/deep.ts"), /deep\.ts: .*two folders.*\(depth rule\)/],
+  "a folder without its door": [
+    src("settings/secret.ts"),
+    /^packages\/core\/kernel\/src\/settings: .*settings\/settings\.ts.*\(door rule\)/,
+  ],
+  "an import past the door": [
+    src("app.ts", 'export {};\nimport "./run/start-order.ts";\n'),
+    /src\/app\.ts:2: .*Import "\.\/run\/run\.ts".*\(door rule\)/,
+  ],
+  "an import past the door of another folder": [
+    src("run/start-order.ts", 'import "../load/%72ead/read.ts";\n'),
+    /start-order\.ts:1: .*Import "\.\.\/load\/load\.ts".*\(door rule\)/,
+  ],
+  "an import of an inner door, past the outer one": [
+    src("app.ts", 'import "./load/read/load.ts";\n'),
+    /src\/app\.ts:1: .*Import "\.\/load\/load\.ts".*\(door rule\)/,
+  ],
+  "an index.ts in an inner folder": [src("run/index.ts"), /src\/run\/index\.ts: .*\(index rule\)/],
+  "code in index.ts": [
+    src("index.ts", 'export { a } from "./app.ts";\nexport const b = 1;\n'),
+    /src\/index\.ts:2: .*\(index rule\)/,
+  ],
+  "an import and a separate export in index.ts": [
+    src("index.ts", 'import { a } from "./app.ts";\n'),
+    /src\/index\.ts:1: .*\(index rule\)/,
+  ],
+  "a name of its own in index.ts": [src("index.ts", "export { a };\n"), /src\/index\.ts:1: .*\(index rule\)/],
+  "a second entry": [
+    { [`${kernel}/package.json`]: manifest(".", "./inner") },
+    /^packages\/core\/kernel\/package\.json: .*"\.\/inner".*\(entry rule\)/,
+  ],
+  "a test folder that src does not have": [
+    { [`${kernel}/test/lines/lines.test.ts`]: "" },
+    /^packages\/core\/kernel\/test\/lines\/lines\.test\.ts: .*src\/lines\/.*\(test path rule\)/,
+  ],
+  "a test folder named after a kind": [
+    { [`${kernel}/test/helpers.ts`]: "" },
+    /^packages\/core\/kernel\/test\/helpers\.ts: "helpers" .*\(subject rule\)/,
+  ],
+  "everything of a package, passed on without names": [
+    src("index.ts", 'export * from "./app.ts";\n'),
+    /src\/index\.ts:1: .*\(index rule\)/,
+  ],
+};
+
+for (const [name, [changes, expected]] of Object.entries(refused)) {
+  test(`refuses ${name}`, () => {
+    const { problems } = checkLayout({ ...good, ...changes });
+    assert.equal(problems.length, 1, problems.join("\n"));
+    assert.match(problems[0] ?? "", expected);
+  });
+}
+
+const missing = (files: Record<string, string>) =>
+  checkLayout(files).problems.map((problem) => problem.split(" (")[0] ?? problem);
+
+test("names each part of a package that is missing", () => {
+  assert.deepEqual(missing({ [`${kernel}/src/app.ts`]: "" }), [
+    `${kernel}: package.json is missing`,
+    `${kernel}: tsconfig.json is missing`,
+    `${kernel}: src/index.ts is missing`,
+    `${kernel}: test/ is missing`,
+    `${kernel}/package.json: "exports" needs the entry "."`,
+  ]);
+});
+
+const sdk = "packages/public/sdk";
+const files = (folder: string, index: string) => ({
+  [`${folder}/package.json`]: manifest("."),
+  [`${folder}/tsconfig.json`]: "{}",
+  [`${folder}/src/index.ts`]: index,
+});
+
+test("outside the core, a package needs a README.md, and before its first code no test", () => {
+  assert.deepEqual(missing(files(sdk, "export {};\n")), [`${sdk}: README.md is missing`]);
+  assert.deepEqual(missing(files(kernel, "export {};\n")), []);
+});
+
+test("sdk names what it passes on from contracts too", () => {
+  const passedOn = (text: string) => missing({ ...files(sdk, text), [`${sdk}/README.md`]: "" });
+  assert.deepEqual(passedOn('export { a } from "@kite/contracts";\n'), []);
+  assert.equal(passedOn('export * from "@kite/contracts";\n').length, 1);
+});

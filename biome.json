@@ -2,5 +2,19 @@
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   "formatter": { "useEditorconfig": true, "lineWidth": 120 },
-  "linter": { "rules": { "preset": "recommended", "correctness": { "useImportExtensions": "error" } } }
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "complexity": { "noExcessiveLinesPerFunction": { "level": "error", "options": { "maxLines": 60 } } },
+      "correctness": { "useImportExtensions": "error" },
+      "style": {
+        "noDefaultExport": "error",
+        "noEnum": "error",
+        "noExcessiveLinesPerFile": { "level": "error", "options": { "maxLines": 300 } },
+        "noNonNullAssertion": "error",
+        "useFilenamingConvention": { "level": "error", "options": { "filenameCases": ["kebab-case"] } }
+      },
+      "suspicious": { "noExplicitAny": "error", "noImportCycles": "error" }
+    }
+  }
 }

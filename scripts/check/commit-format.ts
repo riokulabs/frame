@@ -1,8 +1,7 @@
 // Refuses a commit or a pull request title that is not a Conventional Commit. Merging uses the title and the text of the
 // pull request as the commit on main, and a changelog is made from those.
-import { readdirSync } from "node:fs";
-import { join } from "node:path";
 import { readCommits, readPullRequest } from "./attribution.ts";
+import { packagesOnDisk } from "./packages.ts";
 import type { Result } from "./result.ts";
 
 const types = ["feat", "fix", "docs", "test", "build", "ci", "refactor", "revert"];
@@ -61,12 +60,7 @@ export function formatProblems(message: string, scopes: string[], numberCounts =
     .map((problem) => `"${subject}": ${problem}`);
 }
 
-const scopesOf = (folder: string) => [
-  ...readdirSync(join(folder, "packages"), { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map(({ name }) => name),
-  ...otherScopes,
-];
+const scopesOf = (folder: string) => [...packagesOnDisk(folder).map(({ name }) => name), ...otherScopes];
 
 export function checkCommitFormat(folder: string): Result {
   const scopes = scopesOf(folder);

@@ -11,7 +11,7 @@ const files = {
   "identity.json": JSON.stringify(before),
   "README.md": "# Blue Kite\n\nStart it with `kite-run`. Blue Kites are something else, and so is kite-runner.\n",
   "package.json": '{\n  "name": "@kite/root"\n}\n',
-  "packages/tail/package.json": '{\n  "name": "@kite/tail"\n}\n',
+  "packages/core/tail/package.json": '{\n  "name": "@kite/tail"\n}\n',
 };
 
 function repository(context: TestContext) {
@@ -57,7 +57,7 @@ test("lists every place that shows the old product name", (context) => {
 test("lists every place that shows the old scope", (context) => {
   const { folder, rename } = repository(context);
   rename({ scope: "@wind" });
-  assert.deepEqual([...new Set(places(folder))].sort(), ["package.json:2:", "packages/tail/package.json:2:"]);
+  assert.deepEqual([...new Set(places(folder))].sort(), ["package.json:2:", "packages/core/tail/package.json:2:"]);
 });
 
 test("lists every place that shows the old command", (context) => {
@@ -84,8 +84,8 @@ test("accepts a new name that contains the old one, and finds an old one that co
 
 test("refuses a package whose name does not follow its folder", (context) => {
   const { folder, write } = repository(context);
-  write("packages/tail/package.json", '{\n  "name": "@other/tail"\n}\n');
-  assert.deepEqual(places(folder), ["packages/tail/package.json:2:"]);
+  write("packages/core/tail/package.json", '{\n  "name": "@other/tail"\n}\n');
+  assert.deepEqual(places(folder), ["packages/core/tail/package.json:2:"]);
 });
 
 test("refuses an incomplete identity.json", (context) => {

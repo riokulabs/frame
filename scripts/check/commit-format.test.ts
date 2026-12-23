@@ -65,7 +65,7 @@ test("refuses any other form, with one message that shows the line and what to w
 function project(context: TestContext) {
   const folder = mkdtempSync(join(tmpdir(), "commit-format-"));
   context.after(() => rmSync(folder, { recursive: true }));
-  mkdirSync(join(folder, "packages/schema"), { recursive: true });
+  mkdirSync(join(folder, "packages/core/schema"), { recursive: true });
   const git = (...args: string[]) =>
     execFileSync(
       "git",

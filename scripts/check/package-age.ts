@@ -35,7 +35,7 @@ const known: Record<string, RegExp> = {
     `      ${key(name)}:`,
     `        specifier: ${text}`,
     `        version: ${key(`(?:${name}@)?${version}${peers}`)}`,
-    String.raw`        version: link:(?:\.\.\/|packages\/)[\w-]+`,
+    String.raw`        version: link:(?:\.\./|\.\./\.\./(?:packages/)?[\w-]+/|packages/[\w-]+/|apps/)[\w-]+`,
   ),
   "packages:": lines(
     String.raw`    resolution: \{integrity: sha\d+-[\w+/]+=*\}`,
@@ -180,7 +180,7 @@ export function checkSettings(workspace: string, npmrc: string): string[] {
   }
   // Any other setting could switch the rule off or name another registry, so only these lines may be in the file.
   const allowed =
-    /^(?:|#.*|packages:| {2}- packages\/\*|minimumReleaseAge: \d+|minimumReleaseAgeStrict: true|ignoreScripts: true|engineStrict: true)$/u;
+    /^(?:|#.*|packages:| {2}- (?:packages\/\*|apps)\/\*|minimumReleaseAge: \d+|minimumReleaseAgeStrict: true|ignoreScripts: true|engineStrict: true)$/u;
   const other = workspace.split("\n").findIndex((line) => !allowed.test(line) || otherLineBreak.test(line));
   if (other !== -1) {
     problems.push(

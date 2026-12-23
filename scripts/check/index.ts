@@ -33,6 +33,7 @@ const steps: [name: string, step: () => Result | Promise<Result>][] = [
 type InstalledSteps = typeof import("./installed-steps.ts");
 const installedSteps: [name: string, step: (installed: InstalledSteps) => Result][] = [
   ["test files", (installed) => installed.testFiles()],
+  ["layout", (installed) => installed.layout()],
   ["imports", (installed) => installed.imports()],
   ["duplicate code", (installed) => installed.duplicateCode()],
   ["lint", (installed) => installed.lint()],

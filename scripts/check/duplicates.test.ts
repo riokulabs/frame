@@ -29,28 +29,40 @@ function check(context: TestContext, files: Record<string, string>, accepted: ob
 }
 
 // So much other code that a few copies stay under 2 percent of it.
-const other = { "packages/data/src/other.ts": lines("other", 2000) };
-const twice = (text: string) => ({ ...other, "packages/data/src/a.ts": text, "packages/http/src/b.ts": text });
+const other = { "packages/core/data/src/other.ts": lines("other", 2000) };
+const twice = (text: string) => ({
+  ...other,
+  "packages/core/data/src/a.ts": text,
+  "packages/core/http/src/b.ts": text,
+});
 
 test("refuses a copy of exactly 8 lines and 70 tokens in two packages, and names both places", (context) => {
   const problems = check(context, twice(smallest));
   assert.equal(problems.length, 1);
   assert.match(
     problems[0] ?? "",
-    /^packages\/data\/src\/a\.ts:1-8 and packages\/http\/src\/b\.ts:1-8: .* 8 lines and 70 tokens \(duplicate code rule\)/,
+    /^packages\/core\/data\/src\/a\.ts:1-8 and packages\/core\/http\/src\/b\.ts:1-8: .* 8 lines and 70 tokens \(duplicate code rule\)/,
   );
 });
 
 test("refuses a copy in one file", (context) => {
   const text = `${lines("copy", 9)}between();\n${lines("copy", 9)}`;
-  const problems = check(context, { ...other, "packages/data/src/a.ts": text });
+  const problems = check(context, { ...other, "packages/core/data/src/a.ts": text });
   assert.equal(problems.length, 1);
-  assert.match(problems[0] ?? "", /^packages\/data\/src\/a\.ts:1-9 and packages\/data\/src\/a\.ts:11-19: /);
+  assert.match(problems[0] ?? "", /^packages\/core\/data\/src\/a\.ts:1-9 and packages\/core\/data\/src\/a\.ts:11-19: /);
 });
 
 test("refuses a copy in a folder that is only named like one for tests", (context) => {
-  for (const folder of ["packages/http/src/tests", "packages/http/src/test", "packages/http/src/packages/a/test"]) {
-    const problems = check(context, { ...twice(smallest), "packages/http/src/b.ts": "", [`${folder}/b.ts`]: smallest });
+  for (const folder of [
+    "packages/core/http/src/tests",
+    "packages/core/http/src/test",
+    "packages/core/http/src/packages/a/test",
+  ]) {
+    const problems = check(context, {
+      ...twice(smallest),
+      "packages/core/http/src/b.ts": "",
+      [`${folder}/b.ts`]: smallest,
+    });
     assert.equal(problems.length, 1, folder);
     assert.ok(problems[0]?.includes(`${folder}/b.ts:1-8`), folder);
   }
@@ -61,12 +73,16 @@ test("accepts a copy that is too small, in a test or in a generated file", (cont
   const cases = {
     "8 lines, 69 tokens": twice(`${lines("copy", 7)}end(a, b)\n`),
     "7 lines, more than 70 tokens": twice(`${lines("copy", 6)}${long}`),
-    "a test": { ...twice(smallest), "packages/http/src/b.ts": "", "packages/http/test/b.test.ts": smallest },
-    "a helper of tests": { ...twice(smallest), "packages/http/src/b.ts": "", "packages/http/test/b.ts": smallest },
+    "a test": { ...twice(smallest), "packages/core/http/src/b.ts": "", "packages/core/http/test/b.test.ts": smallest },
+    "a helper of tests": {
+      ...twice(smallest),
+      "packages/core/http/src/b.ts": "",
+      "packages/core/http/test/b.ts": smallest,
+    },
     "a generated file": {
       ...twice(smallest),
-      "packages/http/src/b.ts": "",
-      "packages/http/src/b.generated.ts": smallest,
+      "packages/core/http/src/b.ts": "",
+      "packages/core/http/src/b.generated.ts": smallest,
     },
   };
   for (const [name, files] of Object.entries(cases)) {
@@ -81,17 +97,17 @@ test("a comment cannot hide a copy", (context) => {
   assert.deepEqual(
     problems.map((problem) => problem.split(" (")[0]),
     [
-      "packages/data/src/a.ts:1: remove this comment",
-      "packages/data/src/a.ts:10: remove this comment",
-      "packages/http/src/b.ts:1: remove this comment",
-      "packages/http/src/b.ts:10: remove this comment",
+      "packages/core/data/src/a.ts:1: remove this comment",
+      "packages/core/data/src/a.ts:10: remove this comment",
+      "packages/core/http/src/b.ts:1: remove this comment",
+      "packages/core/http/src/b.ts:10: remove this comment",
     ],
   );
 });
 
 test("a file named .ignore cannot hide a copy", (context) => {
-  const problems = check(context, { ...twice(smallest), "packages/http/.ignore": "src/b.ts\n" });
-  assert.match(problems.join("\n"), /^packages\/http\/\.ignore: remove this file \(duplicate code rule\)/);
+  const problems = check(context, { ...twice(smallest), "packages/core/http/.ignore": "src/b.ts\n" });
+  assert.match(problems.join("\n"), /^packages\/core\/http\/\.ignore: remove this file \(duplicate code rule\)/);
 });
 
 /** Takes the entry out of the message, as a person would, and adds a reason. */
@@ -104,22 +120,22 @@ test("accepts a copy with a reason, and still refuses a second one", (context) =
   const accepted = accept(check(context, files)[0]);
   assert.deepEqual(check(context, files, [accepted]), []);
 
-  const again = check(context, { ...files, "packages/data/src/c.ts": smallest }, [accepted]);
+  const again = check(context, { ...files, "packages/core/data/src/c.ts": smallest }, [accepted]);
   assert.equal(again.length, 1);
-  assert.match(again[0] ?? "", /packages\/data\/src\/c\.ts:1-8/);
+  assert.match(again[0] ?? "", /packages\/core\/data\/src\/c\.ts:1-8/);
 
   const another = lines("another", 9);
   const second = check(
     context,
     {
       ...other,
-      "packages/data/src/a.ts": `${smallest}one();\n${another}`,
-      "packages/http/src/b.ts": `${smallest}two();\n${another}`,
+      "packages/core/data/src/a.ts": `${smallest}one();\n${another}`,
+      "packages/core/http/src/b.ts": `${smallest}two();\n${another}`,
     },
     [accepted],
   );
   assert.equal(second.length, 1);
-  assert.match(second[0] ?? "", /a\.ts:9-18 and packages\/http\/src\/b\.ts:9-18/);
+  assert.match(second[0] ?? "", /a\.ts:9-18 and packages\/core\/http\/src\/b\.ts:9-18/);
 });
 
 test("one entry accepts one copy, also between the same two files", () => {
@@ -158,8 +174,8 @@ test("refuses an accepted copy without a reason", (context) => {
 test("refuses more than 2 percent of copies, also when each is accepted, and does not count tests", (context) => {
   const files = {
     ...twice(smallest),
-    "packages/data/src/other.ts": lines("other", 100),
-    "packages/data/test/rows.test.ts": lines("rows", 2000),
+    "packages/core/data/src/other.ts": lines("other", 100),
+    "packages/core/data/test/rows.test.ts": lines("rows", 2000),
   };
   const [copy, total, ...rest] = check(context, files);
   assert.deepEqual(rest, []);

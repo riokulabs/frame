@@ -46,7 +46,7 @@ export function checkIdentity(folder: string): Result {
       problems.push(`README.md:1: the title must be "# ${names.product}", as in identity.json.`);
     }
     for (const file of files) {
-      const directory = /^packages\/([^/]+)\/package\.json$/u.exec(file)?.[1];
+      const directory = /^packages\/[^/]+\/([^/]+)\/package\.json$/u.exec(file)?.[1];
       const expected = `${names.scope}/${directory}`;
       if (directory !== undefined && JSON.parse(read(file)).name !== expected) {
         const line =

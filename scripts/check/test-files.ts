@@ -3,8 +3,8 @@ import { matchesGlob } from "node:path";
 import type { Result } from "./result.ts";
 import { isCode, readImports } from "./source.ts";
 
-// The same folders as in tsconfig.json and packages/*/tsconfig.json.
-const typeChecked = /^(?:packages\/[^/]+\/(?:src|test)|scripts|tests)\//u;
+// The same folders as in tsconfig.json and packages/*/*/tsconfig.json.
+const typeChecked = /^(?:packages\/[^/]+\/[^/]+\/(?:src|test)|scripts|tests)\//u;
 const looksLikeTest = /\.(?:tests?|spec)\.[^/]*$|[/_-](?:tests?|spec)\.[cm]?[jt]sx?$/iu;
 
 // What a file can define a test with.
@@ -46,10 +46,15 @@ export function checkTestFiles(files: string[], script: string): Result {
   for (const file of files) {
     if (runs(file)) {
       tests += 1;
+    } else if (file.endsWith(".db-test.ts")) {
+      problems.push(
+        `${file}: no command runs the tests that need a database yet. Add "test:db" and its job in CI first, in a pull ` +
+          "request of its own.",
+      );
     } else if (looksLikeTest.test(file)) {
       problems.push(
         `${file}: no test run reads this file. End its name in ".test.ts" and put it in tests/, scripts/ or ` +
-          "packages/<name>/test/. A file that is not a test needs another name.",
+          "packages/<group>/<name>/test/. A file that is not a test needs another name.",
       );
     } else if (isCode(file) && !typeChecked.test(file)) {
       problems.push(

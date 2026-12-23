@@ -193,40 +193,40 @@ importers:
         version: 26.6.12
       '@unpublished/access':
         specifier: workspace:*
-        version: link:packages/access
+        version: link:packages/core/access
       '@unpublished/actions':
         specifier: workspace:*
-        version: link:packages/actions
+        version: link:packages/core/actions
       '@unpublished/conditions':
         specifier: workspace:*
-        version: link:packages/conditions
+        version: link:packages/core/conditions
       '@unpublished/contracts':
         specifier: workspace:*
-        version: link:packages/contracts
+        version: link:packages/core/contracts
       '@unpublished/control-plane':
         specifier: workspace:*
-        version: link:packages/control-plane
+        version: link:packages/core/control-plane
       '@unpublished/data':
         specifier: workspace:*
-        version: link:packages/data
+        version: link:packages/core/data
       '@unpublished/database':
         specifier: workspace:*
-        version: link:packages/database
+        version: link:packages/core/database
       '@unpublished/http':
         specifier: workspace:*
-        version: link:packages/http
+        version: link:packages/core/http
       '@unpublished/jobs':
         specifier: workspace:*
-        version: link:packages/jobs
+        version: link:packages/core/jobs
       '@unpublished/kernel':
         specifier: workspace:*
-        version: link:packages/kernel
+        version: link:packages/core/kernel
       '@unpublished/runtime':
         specifier: workspace:*
-        version: link:packages/runtime
+        version: link:packages/core/runtime
       '@unpublished/schema':
         specifier: workspace:*
-        version: link:packages/schema
+        version: link:packages/core/schema
       jscpd:
         specifier: 5.4.3
         version: 5.4.3
@@ -234,29 +234,29 @@ importers:
         specifier: 7.0.2
         version: 7.0.2
 
-  packages/access: {}
+  packages/core/access: {}
 
-  packages/actions: {}
+  packages/core/actions: {}
 
-  packages/conditions: {}
+  packages/core/conditions: {}
 
-  packages/contracts: {}
+  packages/core/contracts: {}
 
-  packages/control-plane: {}
+  packages/core/control-plane: {}
 
-  packages/data: {}
+  packages/core/data: {}
 
-  packages/database: {}
+  packages/core/database: {}
 
-  packages/http: {}
+  packages/core/http: {}
 
-  packages/jobs: {}
+  packages/core/jobs: {}
 
-  packages/kernel: {}
+  packages/core/kernel: {}
 
-  packages/runtime: {}
+  packages/core/runtime: {}
 
-  packages/schema: {}
+  packages/core/schema: {}
 
 packages:
 

@@ -207,12 +207,24 @@ importers:
     dependencies:
       '@scope/own':
         specifier: workspace:*
-        version: link:packages/own
+        version: link:packages/core/own
       view:
         specifier: ^19.0.0 || ^20.0.0
         version: 19.1.0(core@19.1.0)
 
-  packages/own: {}
+  packages/core/own: {}
+
+  packages/plugins/mail:
+    dependencies:
+      '@scope/own':
+        specifier: workspace:*
+        version: link:../../core/own
+
+  apps/shop:
+    dependencies:
+      '@scope/own':
+        specifier: workspace:*
+        version: link:../../packages/core/own
 
 packages:
 
