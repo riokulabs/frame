@@ -1,6 +1,7 @@
 // The catalog of actions: what each one accepts, returns and does (RFC 14).
 import { type ActionProblem, type Actions, safeText } from "@unpublished/contracts";
 import type { Model } from "@unpublished/schema";
+import { inputChecker } from "../input/input.ts";
 import { checkAllowed } from "./check-allowed.ts";
 import { checkEffects } from "./check-effects.ts";
 import { checkNames } from "./check-names.ts";
@@ -16,7 +17,7 @@ export function makeCatalog(
   model: Model,
   authors: readonly Author[],
 ):
-  | { readonly ok: true; readonly actions: Pick<Actions, "catalog"> }
+  | { readonly ok: true; readonly actions: Pick<Actions, "catalog" | "checkInput"> }
   | { readonly ok: false; readonly problems: readonly ActionProblem[] } {
   refuseSameOwner(authors);
   const drafts = authors.flatMap((author) => author.definitions.map((_, index) => readDefinition(author, index)));
@@ -33,7 +34,7 @@ export function makeCatalog(
   const catalog = [...actionsFromSchema(model), ...fromCode]
     .map((action) => withConsequences(model, action))
     .sort((a, b) => (a.name < b.name ? -1 : 1));
-  return { ok: true, actions: freeze({ catalog }) };
+  return { ok: true, actions: freeze({ catalog, checkInput: inputChecker(catalog) }) };
 }
 
 /** That is a mistake of the caller and not of an author. */
