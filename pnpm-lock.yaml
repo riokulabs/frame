@@ -434,10 +434,16 @@ importers:
       '@unpublished/kernel':
         specifier: workspace:*
         version: link:../../core/kernel
+      semver:
+        specifier: 7.8.6
+        version: 7.8.6
     devDependencies:
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
+      '@types/semver':
+        specifier: 7.8.0
+        version: 7.8.0
 
 packages:
 

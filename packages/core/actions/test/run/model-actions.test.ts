@@ -130,7 +130,10 @@ test("what data refuses reaches the caller as it is, and nothing is saved", asyn
   await refused({}, { code: "data.version_required", message: "Say which version you saw." });
   await refused(
     { version: 2 },
-    { code: "data.version_conflict", message: "It has version 3 now.", fields: ["subject"] },
+    {
+      ...{ code: "data.version_conflict", message: "The record changed after you read it." },
+      current: { version: 3, changed: [] },
+    },
   );
   const refuse = () => new DataError("access.denied", "You may not change this.", ["resolution"]);
   const denied = { code: "access.denied", message: "You may not change this.", fields: ["resolution"] };

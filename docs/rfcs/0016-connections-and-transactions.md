@@ -132,7 +132,7 @@ not repeated.
 39. An empty column is `null` in every form.
 40. A value of the form `datetime`, `localDatetime`, `json`, `bigint` or `decimal` is written through `stored(form, value)`. An object as a value that did not come from it throws a `TypeError`.
 41. `-0` is stored as 0.
-42. The result does not depend on the settings of the server, the account or the computer. Every statement runs with the time zone UTC, and on MariaDB also with `utf8mb4`, `foreign_key_checks=1` and the `sql_mode` `STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION,NO_ZERO_DATE,NO_ZERO_IN_DATE`, also when a program between app and server, such as PgBouncer, shares the connections. On PostgreSQL the `search_path` is `public`, `DateStyle` is `ISO` and `extra_float_digits` is 1. On MariaDB `sql_select_limit` is 18446744073709551615, the highest number. With other values, a time could not be read, a `float` came back changed, and only some of the rows came, the last two without an error. No time goes to a driver or comes from it as a `Date`: that of MariaDB, 3.5.5, uses the time zone of the computer for it, whatever its option `timezone` says, and was hours off. Nothing is taken from environment variables or files of the computer, and an absent password means none.
+42. The result does not depend on the settings of the server, the account or the computer. Every statement runs with the time zone UTC, and on MariaDB also with `utf8mb4`, `foreign_key_checks=1`, `unique_checks=1` and the `sql_mode` `STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION,NO_ZERO_DATE,NO_ZERO_IN_DATE`, also when a program between app and server, such as PgBouncer, shares the connections. On PostgreSQL the `search_path` is `public, pg_temp`, because a temporary table would otherwise be found before one in `public`. `DateStyle` is `ISO`, `extra_float_digits` is 1 and `client_encoding` is `UTF8`. On MariaDB `sql_select_limit` is 18446744073709551615, the highest number. With other values, a time could not be read, a `float` came back changed, and only some of the rows came, the last two without an error. No time goes to a driver or comes from it as a `Date`: that of MariaDB, 3.5.5, uses the time zone of the computer for it, whatever its option `timezone` says, and was hours off. Nothing is taken from environment variables or files of the computer, and an absent password means none.
 
 ### Errors
 
@@ -179,7 +179,7 @@ not repeated.
     - `between` takes the next `and` as its own if its second value is missing, and with it the tie behind it. The builder does not write that, but a tree made by hand can.
     - `?` and its relatives are read as the place of a value.
 63. An `or` stands directly in brackets, or beside another `or`. An `and` stands in brackets too, except beside another `and` and as the whole of a `where`, `on` or `having`. Kysely writes both as they stand in its tree, so without brackets the text could mean something else than what was checked.
-    For the same reason, the second half of a `union`, `intersect` or `except` is refused if it has an `order by`, a `limit`, an `offset` or another of these three of its own. Kysely writes no brackets around it, so they would count for the whole. Whoever needs that puts it into an inner query.
+    For the same reason, the second half of a `union`, `intersect` or `except` is refused if it has an `order by`, a `limit`, an `offset` or another of these three of its own. Kysely writes no brackets around it, so they would count for the whole. Whoever needs that puts it into an inner query, or into brackets of its own (`parens`): those are written, and then the half is allowed.
 64. Each name in a statement, also one that a query gives, matches `^[a-z][a-z0-9_-]*$` and has at most 63 characters. PostgreSQL cuts longer ones, and some MariaDB servers do not tell capitals apart. Then two names that differ here are one for the server.
 65. An inner query in `from` or a join needs no tie of its own, but each table in it does. Another table can be tied to it only if the inner query selects `workspace_id` as the plain column of a tied table, by name and under no other. That holds for each half of a `union`, `intersect` or `except`, and through each further inner query. In each half it stands at the same place, and no half has a `*`: a server joins the halves by place, and takes the names from the first.
 66. The text of a statement holds no value, except `null`, `true` and `false`. Any other value that is marked as immediate is refused. The builder does so for texts, but a tree made by hand can have one. Kysely does not protect a `\` in it, and with that a value ends its quotes on MariaDB. The builder writes an empty `and` as `1 = 1`, which is refused too: whoever has an empty list writes `true` or `false`.
@@ -279,8 +279,8 @@ export function stored<F extends keyof Forms>(form: F, value: Forms[F] | null): 
 ```
 packages/core/database/src/
   index.ts
-  connect/      connect.ts  postgres.ts  mariadb.ts  values.ts
-  transaction/  transaction.ts  session.ts  tied.ts  errors.ts
+  connect/      connect.ts  postgres.ts  mariadb.ts
+  transaction/  transaction.ts  session.ts  tied.ts  errors.ts  values.ts
 ```
 
 ## Errors
@@ -369,3 +369,5 @@ connection, a server that hangs, rules 50 and 51, `strong` and rule 49 on a clus
 - 2026-12-23, rules 42, 49 and 58: settings of a server that changed a result in a trial, two codes for an idle connection, and JSON that the two servers treat differently.
 - 2026-12-23, rule 34: on MariaDB, a statement with a list of IDs names the primary key. In a trial on MariaDB 11.8, one with 500 IDs stood still behind rows that it had not asked for, up to about 2,000 rows in the table.
 - 2026-12-23, rules 52, 56 and 63: what follows a refused statement, that a join has an `on`, and brackets around the half of a `union`. Found while the check of ties was built.
+- 2026-12-23, rule 42: `client_encoding`, `unique_checks` and `pg_temp`. No setting of the account decides how text is read, whether doubles are found and which table is meant.
+- 2026-12-23, rule 63: a half in brackets of its own is allowed.

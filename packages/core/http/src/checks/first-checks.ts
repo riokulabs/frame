@@ -1,6 +1,13 @@
 // The checks before an edge gets a request, in their order (RFC 36 rule 12). The first that does not pass gives the answer.
 import type { Failure } from "@unpublished/contracts";
-import { asksWhetherReady, headersOfAll, type OwnAnswer, problemOf, readyAnswer } from "../answer/answer.ts";
+import {
+  asksWhetherReady,
+  headersOfAll,
+  type LinkBase,
+  type OwnAnswer,
+  problemOf,
+  readyAnswer,
+} from "../answer/answer.ts";
 import { type RawRequest, type ReadRequest, readRequest } from "../request/request.ts";
 import type { Link, Visitor } from "../try-out/try-out.ts";
 import type { Sites } from "./cross-site.ts";
@@ -12,8 +19,8 @@ export interface EdgeAddresses {
   /** Such as `/api/ping`. None begins with another one (rule 24). */
   readonly answers: readonly string[];
 }
-export interface FirstChecks<Asker> {
-  readonly edges: readonly EdgeAddresses[];
+export interface FirstChecks<Asker, Edge extends EdgeAddresses> {
+  readonly edges: readonly Edge[];
   readonly workspaces: "one" | "many";
   readonly signInCookies: readonly string[];
   readonly sites: Sites;
@@ -23,18 +30,20 @@ export interface FirstChecks<Asker> {
   readonly tryOut?: { readonly visitorOf: (request: ReadRequest) => Visitor; readonly link: Pick<Link, "answer"> };
 }
 /** A request that passed every check. */
-export interface Passed<Asker> {
-  readonly edge: string;
+export interface Passed<Asker, Edge extends EdgeAddresses = EdgeAddresses> {
+  readonly edge: Edge;
   readonly request: ReadRequest;
   /** What stands behind the address of the edge. */
   readonly path: readonly string[];
+  /** What its links begin with. */
+  readonly base: LinkBase;
   readonly workspaceId: string;
   readonly asker: Asker;
   /** For the answer: what a page of another address needs to read it. */
   readonly headers: Readonly<Record<string, string>>;
 }
-export type Checked<Asker> =
-  { readonly passed: Passed<Asker> } | { readonly passed?: undefined; readonly answer: OwnAnswer };
+export type Checked<Asker, Edge extends EdgeAddresses = EdgeAddresses> =
+  { readonly passed: Passed<Asker, Edge> } | { readonly passed?: undefined; readonly answer: OwnAnswer };
 
 /** What the server knows of this moment. */
 export interface Moment {
@@ -43,12 +52,12 @@ export interface Moment {
   readonly isReady: boolean;
 }
 
-export function makeFirstChecks<Asker>(options: FirstChecks<Asker>) {
+export function makeFirstChecks<Asker, Edge extends EdgeAddresses>(options: FirstChecks<Asker, Edge>) {
   const { workspaces, signInCookies, sites, whoAsks, meantWorkspace } = options;
   const edgeAt = edgeFinder(options.edges);
   const early = earlyChecks(options);
 
-  return async (raw: RawRequest, moment: Moment): Promise<Checked<Asker>> => {
+  return async (raw: RawRequest, moment: Moment): Promise<Checked<Asker, Edge>> => {
     const begun = early(raw, moment);
     if (begun.answer !== undefined) {
       return { answer: begun.answer };
@@ -59,7 +68,8 @@ export function makeFirstChecks<Asker>(options: FirstChecks<Asker>) {
       answer: withHeaders(problemOf(failure, { request: moment.number }), headers),
     });
 
-    const found = edgeAt(splitWorkspace(request.path, workspaces).rest);
+    const { name: workspace, rest } = splitWorkspace(request.path, workspaces);
+    const found = edgeAt(rest);
     const refusal: Failure | undefined =
       found === undefined ? { code: "request.unknown_address" } : sites.check(request);
     if (refusal !== undefined && !maybeStranger) {
@@ -79,7 +89,9 @@ export function makeFirstChecks<Asker>(options: FirstChecks<Asker>) {
       return failed({ code: meant.code });
     }
     const { workspaceId, asker } = meant;
-    return { passed: { ...found, request, workspaceId, asker, headers } };
+    const { edge, parts, path } = found;
+    const base = { edge: parts, ...(workspace === undefined ? {} : { workspace }) };
+    return { passed: { edge, path, base, request, workspaceId, asker, headers } };
   };
 }
 
@@ -93,7 +105,7 @@ type Begun =
     };
 
 /** Steps 1 to 3, and whether the app runs at all (rule 3). */
-function earlyChecks<Asker>({ sites, tryOut }: FirstChecks<Asker>) {
+function earlyChecks({ sites, tryOut }: Pick<FirstChecks<unknown, EdgeAddresses>, "sites" | "tryOut">) {
   return (raw: RawRequest, { number, isReady }: Moment): Begun => {
     const ready = { answer: readyAnswer(isReady) };
     if (asksWhetherReady(raw)) {
@@ -133,12 +145,10 @@ const withHeaders = (answer: OwnAnswer, headers: OwnAnswer["headers"]): OwnAnswe
 });
 
 /** Whole parts are compared: `/api/pinger` is not below `/api/ping`. */
-function edgeFinder(edges: readonly EdgeAddresses[]) {
-  const all = edges.flatMap(({ key, answers }) =>
-    answers.map((address) => ({ key, parts: address.slice(1).split("/") })),
-  );
+function edgeFinder<Edge extends EdgeAddresses>(edges: readonly Edge[]) {
+  const all = edges.flatMap((edge) => edge.answers.map((address) => ({ edge, parts: address.slice(1).split("/") })));
   return (path: readonly string[]) => {
-    const edge = all.find(({ parts }) => parts.every((part, index) => path[index] === part));
-    return edge && { edge: edge.key, path: path.slice(edge.parts.length) };
+    const found = all.find(({ parts }) => parts.every((part, index) => path[index] === part));
+    return found && { ...found, path: path.slice(found.parts.length) };
   };
 }

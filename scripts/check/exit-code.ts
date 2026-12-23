@@ -1,6 +1,7 @@
 // Proves that `check` fails when a step fails. It runs the whole check on copies of the repository: one as it is, one
 // with a failure in the first step, one with a failure in the last, and one with a lock file that is refused. CI runs this outside `check`, because a check
 // that always passes would hide its own mistake. Nothing in `check` starts this file, so a copy does not start more.
+// Each copy runs every step, but has only a few of the test files. All of them run in `check` itself.
 import { execFileSync, spawn } from "node:child_process";
 import {
   cpSync,
@@ -10,6 +11,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -21,10 +23,19 @@ import { repositoryFiles } from "./files.ts";
 const root = join(import.meta.dirname, "../..");
 const person = ["-c", "user.name=Ada", "-c", "user.email=ada@example.invalid", "-c", "commit.gpgsign=false"];
 
-/** Copies the history, the files as they are now, and the installed tools. */
+/** Leaves out the test files, except the smallest of each package, of scripts/ and of tests/: `layout` wants one in each. */
+function withFewTests(files: string[]): string[] {
+  const isTest = (file: string) => file.endsWith(".test.ts");
+  const size = (file: string) => statSync(join(root, file)).size;
+  const places = Object.groupBy(files.filter(isTest), (file) => /^(?:packages\/[^/]+\/)?[^/]+/u.exec(file)?.[0] ?? "");
+  const kept = Object.values(places).map((tests = []) => tests.toSorted((a, b) => size(a) - size(b))[0]);
+  return files.filter((file) => !isTest(file) || kept.includes(file));
+}
+
+/** Copies the history, the files as they are now with a few of the tests, and the installed tools. */
 function copyRepository(folder: string) {
   execFileSync("git", ["clone", "--quiet", "--no-checkout", root, folder], { stdio: "pipe" });
-  for (const file of repositoryFiles(root)) {
+  for (const file of withFewTests(repositoryFiles(root))) {
     mkdirSync(dirname(join(folder, file)), { recursive: true });
     cpSync(join(root, file), join(folder, file));
   }

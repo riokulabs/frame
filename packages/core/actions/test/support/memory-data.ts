@@ -54,7 +54,10 @@ export interface MemoryOptions {
   readonly shows?: (readers: readonly Principal[], values: RecordValues) => boolean;
   /** Whether these may read this field of it. */
   readonly showsField?: (readers: readonly Principal[], field: string) => boolean;
-  /** Records that are there before the action. Without this list, only what the action made can be read. */
+  /**
+   * Records that are there before the action, each version of one behind the version before it. Without this list, only
+   * what the action made can be read.
+   */
   readonly there?: readonly Kept[];
   /** What each transition sets, such as `{ "task.close": { status: "closed" } }`. */
   readonly moves?: Readonly<Record<string, RecordValues>>;
@@ -114,7 +117,7 @@ function saveIn(
 ): Save {
   const { names, refuse = () => undefined, moves = {} } = options;
   const records: Kept[] = [];
-  const { get, changed, holds } = readingFrom(options, records);
+  const { get, changed, holds, changedSince } = readingFrom(options, records);
   let hasPart = false;
   return {
     part: (part, bearers) => {
@@ -134,7 +137,8 @@ function saveIn(
         const { collection, id, transition, values, seen } = one;
         asked.push({ ...one, part });
         const { version, ...before } = await get(bearers, { collection, id });
-        const error = refuse(bearers, values) ?? wrongVersion(version, seen);
+        const error =
+          refuse(bearers, values) ?? wrongVersion(version, seen, (since) => changedSince(bearers, one, since));
         if (error !== undefined) {
           throw error;
         }
@@ -201,19 +205,41 @@ function readingFrom(options: MemoryOptions, records: readonly Kept[]) {
       }));
   const isThere = ({ collection, id, readers }: NamedRecord) =>
     (there ?? []).some((one) => one.collection === collection && one.id === id && shows(readers, one));
-  return { get, changed, holds: options.holds ?? isThere };
+  /** The names of the fields that got another value in a later version than this one (RFC 24 rule 13). */
+  const changedSince = (
+    readers: readonly Principal[],
+    { collection, id }: Pick<Kept, "collection" | "id">,
+    since: number,
+  ) => {
+    const versions = (there ?? []).filter((one) => one.collection === collection && one.id === id);
+    const names = versions.flatMap((one, index) => {
+      const [before, after] = [versions[index - 1], fieldsFor(readers, one)];
+      const isLater = before !== undefined && (one.version ?? 1) > since;
+      return isLater ? Object.keys(after).filter((field) => after[field] !== before[field]) : [];
+    });
+    return [...new Set(names)];
+  };
+  return { get, changed, changedSince, holds: options.holds ?? isThere };
 }
 
 /** What the database says when another transaction is in the way. */
 export const collision = () => Object.assign(new Error("collision"), { code: "database.conflict" });
 /** Rules 10 and 12 of RFC 24, as if each version had replaced a value. */
-function wrongVersion(version: number, seen: Seen | undefined): Error | undefined {
+function wrongVersion(
+  version: number,
+  seen: Seen | undefined,
+  changedSince: (version: number) => readonly string[],
+): Error | undefined {
   if (seen === undefined) {
     return new DataError("data.version_required", "Say which version you saw.");
   }
-  return (seen.version ?? seen.expectedEditVersion) === version
+  const sent = seen.version ?? seen.expectedEditVersion ?? 0;
+  return sent === version
     ? undefined
-    : new DataError("data.version_conflict", `It has version ${version} now.`, ["subject"]);
+    : new DataError("data.version_conflict", "The record changed after you read it.", [], {
+        version,
+        changed: changedSince(sent),
+      });
 }
 const noSuchField = () => new DataError("input.invalid", "There is no such field.", ["workspaceId"]);
 const notHere = (): never => {

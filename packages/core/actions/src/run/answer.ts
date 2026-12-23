@@ -49,11 +49,23 @@ export function failureOfDatabase(error: unknown): ActionFailure | undefined {
     : undefined;
 }
 
-/** With `runsAs` the code may know more than the caller, who then gets only the code and the name of the action. */
-export function failureOfData({ code, message, fields }: DataError, { name, runsAs }: CatalogAction): ActionFailure {
-  return runsAs === undefined
-    ? { ok: false, code, message, ...(fields.length === 0 ? {} : { fields }) }
-    : { ok: false, code, message: "A part of the action was refused.", action: name };
+/**
+ * With `runsAs` the code may know more than the caller, who then gets only the code and the name of the action. Code can
+ * change any record, so only an action of the model says which version its target has now (RFC 24 rule 13).
+ */
+export function failureOfData(
+  { code, message, fields, current }: DataError,
+  { name, runsAs, source }: CatalogAction,
+): ActionFailure {
+  if (runsAs !== undefined) {
+    return { ok: false, code, message: "A part of the action was refused.", action: name };
+  }
+  const isOfTarget = code === "data.version_conflict" && source !== "code";
+  return {
+    ...{ ok: false, code, message },
+    ...(fields.length === 0 ? {} : { fields }),
+    ...(isOfTarget && current !== undefined ? { current } : {}),
+  };
 }
 
 export type OutputCheck =

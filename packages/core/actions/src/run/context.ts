@@ -129,8 +129,8 @@ function watching(action: CatalogAction, late: Around["late"]): Watch {
 const never = <T>(): Promise<T> => new Promise(() => {});
 
 /** Code can change an error that it catches. */
-const copyOf = ({ code, message, fields, stack }: DataError) =>
-  Object.assign(new DataError(code, message, [...fields]), { stack });
+const copyOf = ({ code, message, fields, current, stack }: DataError) =>
+  Object.assign(new DataError(code, message, [...fields], structuredClone(current)), { stack });
 
 /** A wrong value is the caller's only where no code stands in between (rule 34). */
 const toldOf = (error: DataError, action: CatalogAction): Pick<ContextError, "failure"> =>

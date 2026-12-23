@@ -1,8 +1,8 @@
 // The order of the first checks, through a real server (RFC 36 rules 3, 5, 6, 12, 21 and 22; RFC 31 rule 15).
 import assert from "node:assert/strict";
 import { Server } from "node:net";
-import { type TestContext, test } from "node:test";
-import { failure, type Heard, open, unavailable } from "../support/app.ts";
+import { test } from "node:test";
+import { failure, type Heard, open, ping, running, unavailable } from "../support/app.ts";
 
 const forAll = { "x-content-type-options": "nosniff", "cache-control": "no-store" };
 const text = { ...forAll, "content-type": "text/plain; charset=utf-8" };
@@ -14,17 +14,8 @@ const ownPage = "Sec-Fetch-Site: same-origin";
 const foreignPage = "Sec-Fetch-Site: cross-site";
 const codeOf = (heard: Heard) => failure(heard).body.code;
 
-async function running(
-  t: TestContext,
-  ...given: Parameters<typeof open> extends [unknown, ...infer More] ? More : never
-) {
-  const app = await open(t, ...given);
-  app.server.running();
-  return app;
-}
-
 test("RFC 36 rule 12: of all checks that do not pass, the earliest answers", async (t) => {
-  const { ask, calls } = await running(t);
+  const { ask, calls, asked } = await running(t);
   const twoHosts = "Host: b";
   const steps: [line: string, headers: string[], code: string, called: string[]][] = [
     ["POST /w/none/nothing", [twoHosts, cookie("x"), foreignPage], "request.invalid", []],
@@ -43,8 +34,8 @@ test("RFC 36 rule 12: of all checks that do not pass, the earliest answers", asy
 
   calls.length = 0;
   const { status, body } = await ask("POST /w/acme/api/ping/a%20b", [cookie("ada"), ownPage]);
-  const passed = { edge: "ping", path: ["a b"], workspaceId: "ws-acme", asker: "member of ada" };
-  assert.deepEqual([status, JSON.parse(body), calls], [200, passed, ["whoAsks", "find", "edge"]]);
+  assert.deepEqual([status, JSON.parse(body), calls], [200, ["a b"], ["whoAsks", "find"]]);
+  assert.deepEqual(asked, [{ edge: "ping", workspaceId: "ws-acme", asker: "member of ada" }]);
 });
 
 test("RFC 36 rules 3 and 5: until the app runs, and after its stop, it says only that it is not ready", async (t) => {
@@ -117,6 +108,18 @@ test("RFC 36 rules 20 and 22: a sign-in that is there twice, or beside a token, 
   assert.equal((await ask("POST /w/acme/api/ping", ["Authorization: Bearer ada"])).status, 200);
 });
 
+test("RFC 36 rule 22: only the cookies that hold a sign-in are given to whoever looks it up", async (t) => {
+  const given: unknown[] = [];
+  const whoAsks = async (credentials: object) => {
+    given.push(credentials);
+    return { kind: "user", user: "ada" } as const;
+  };
+  const { ask } = await running(t, { whoAsks });
+  await ask("GET /w/acme/api/ping", ["Cookie: a=1; s=ada; S=2; b=3"]);
+  await ask("GET /w/acme/api/ping", ["Cookie: a=1", "Authorization: Bearer t"]);
+  assert.deepEqual(given, [{ cookies: { s: "ada" } }, { cookies: {}, bearer: "t" }]);
+});
+
 test("RFC 36 rule 21: a browser that asks first is answered before every later check", async (t) => {
   const { ask, calls } = await running(t);
   const question = ["Access-Control-Request-Method: POST"];
@@ -169,7 +172,7 @@ test("an error of the server after it listens does not end the app", async (t) =
 
 test("after its stop, nothing stays open, also if it is asked twice", { timeout: 5_000 }, async (t) => {
   const never = new Promise<never>(() => {});
-  const { ask, server, port } = await running(t, { answerOf: () => never });
+  const { ask, server, port } = await running(t, { edges: [ping(() => never)] });
   const unanswered = ask("GET /w/acme/api/ping", [cookie("ada")]);
   assert.deepEqual(await ask("GET /.ready"), ready);
   await Promise.all([server.stop(), server.stop()]);
@@ -179,7 +182,7 @@ test("after its stop, nothing stays open, also if it is asked twice", { timeout:
 });
 
 test("RFC 31 rules 13 to 17: in development, a stranger hears only whether the server is ready", async (t) => {
-  const { ask, port, server, calls } = await open(t, { inDevelopment: true });
+  const { ask, port, server, asked } = await open(t, { inDevelopment: true });
   const link = /\/\.try\/[\w-]+$/m.exec(server.window ?? "")?.[0] ?? assert.fail();
   assert.deepEqual(await ask("GET /w/acme/api/ping", [cookie("ada")]), notReady);
   server.running();
@@ -206,7 +209,7 @@ test("RFC 31 rules 13 to 17: in development, a stranger hears only whether the s
   for (const [line, headers, host] of strangers) {
     assert.deepEqual(await ask(line, headers, host), ready, `${line} ${headers}`);
   }
-  assert.ok(!calls.includes("edge"));
+  assert.deepEqual(asked, []);
   // Only its browser may ask first, and hears what it hears in production (RFC 36 rule 21).
   for (const origin of ["https://bad.example", "null"]) {
     const question = ["Access-Control-Request-Method: POST", `Origin: ${origin}`];

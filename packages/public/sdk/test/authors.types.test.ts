@@ -36,6 +36,16 @@ export default definePlugin({
   },
 });
 `,
+  "auth.ts": `
+import { type AccountStore, type AuthProvider, definePlugin, type PasswordCall } from "@unpublished/sdk";
+
+const known = (store: AccountStore, { address }: PasswordCall) => store.userByAddress(address);
+export const auth: AuthProvider = {
+  signUp: async (_ctx, call) => ((await known(call.store, call)) === undefined ? "a secret" : undefined),
+  signIn: async (_ctx, call) => (await known(call.store, call))?.passwordHash,
+};
+export default definePlugin({ key: "auth", provides: { "core.auth": "1.0.0" }, services: { "core.auth": auth } });
+`,
   "survey.ts": `
 import { defineAction, definePlugin, string, target } from "@unpublished/sdk";
 import type {} from "./notify.ts";
@@ -53,7 +63,8 @@ export const invite = defineAction("survey.answer.invite", {
 export default definePlugin({ key: "survey", requires: { "comm.notify": "^1.0" }, actions: [invite] });
 `,
   "edge.ts": `
-import { type Described, type DescribedField, definePlugin, type Description, type Question } from "@unpublished/sdk";
+import { type Described, type DescribedField, definePlugin, type Description } from "@unpublished/sdk";
+import type { FoundRecord, Page, Question } from "@unpublished/sdk";
 
 const open = ([, field]: [string, DescribedField]) => !field.personal;
 export const first = (from: string): Question => ({ from, limit: 1 });
@@ -61,7 +72,15 @@ export function describe({ collections }: Described): Description {
   const fields = collections.flatMap((one) => Object.entries(one.fields).filter(open));
   return { ok: true, offers: [], documents: { "fields.json": JSON.stringify(fields) }, routes: [] };
 }
-export default definePlugin({ key: "list", describe });
+const idOf = ({ id }: FoundRecord) => id;
+export default definePlugin({
+  key: "list",
+  describe,
+  async answer(ctx, { path }) {
+    const page: Page = await ctx.find(first(path[0] ?? ""));
+    return { status: 200, body: JSON.stringify(page.records.map(idOf)) };
+  },
+});
 `,
   // The example of RFC 36, cut into functions that others can use. So each type of a request and its answer has a name.
   "ping.ts": `
@@ -134,13 +153,15 @@ const mistakes = [
     (name) => `import { ${name} } from "@unpublished/sdk";`,
   ),
   // `Asker`: an edge does not see who asks.
-  ...["LoadedApp", "AppConfig", "PluginManifest", "Promises", "LockFile", "Asker"].map(
+  ...["LoadedApp", "AppConfig", "PluginManifest", "Promises", "LockFile", "Asker", "PasswordCheck"].map(
     (name) => `import type { ${name} } from "@unpublished/sdk";`,
   ),
   'export const a = (ctx: PluginContext) => ctx.use("comm.notifi");',
   'export const b = (ctx: PluginContext) => ctx.use("comm.notify").send({ to: "a" });',
   'export const c = (ctx: PluginContext) => ctx.use("comm.notify").send(mail).then(({ id }) => id.nothing);',
   'export const d = definePlugin({ key: "d", services: { "comm.notify": {} } });',
+  // Only the framework calls whoever signs people in.
+  'export const h = (ctx: PluginContext) => ctx.use("core.auth");',
   // An edge gets neither who asks nor the workspace, and its answer has a status.
   "export const e = (ctx: EdgeContext) => ctx.principal;",
   "export const f = (ctx: EdgeContext) => ctx.workspace;",
@@ -174,7 +195,7 @@ function compile(names: readonly string[]): Promise<string[]> {
   });
 }
 
-test("the code of an app, two plugins with a capability and two edges compile against `sdk` alone", async () => {
+test("the code of an app, two plugins with a capability, one that signs people in and two edges compile against `sdk` alone", async () => {
   assert.deepEqual(await compile(Object.keys(files)), []);
   const types = await Promise.all(
     Object.keys(files).map((name) => readFile(join(folder, "dist", name.replace(".ts", ".d.ts")), "utf8")),
