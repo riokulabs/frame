@@ -1,12 +1,20 @@
 // Schema files, merging them, and the resulting model.
 export { type CheckOutcome, checkModel } from "./check/check.ts";
 export {
+  type AnyCollection,
   type ConditionFault,
   type ConditionOptions,
   type ConditionRead,
+  collectionIn,
+  comparedIn,
+  entriesOf,
+  itemsOf,
+  nameIn,
   paramsOf,
+  placeIn,
   readCondition,
   readStored,
+  relationsOf,
 } from "./conditions/conditions.ts";
 export {
   fieldsWeight,

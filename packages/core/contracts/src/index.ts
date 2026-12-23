@@ -55,6 +55,16 @@ export {
 export type { AppCode, AppConfig, AppPlugins, LoadCode, LoadedApp, LoadProblem, SettingsCode } from "./app.ts";
 export type { Capabilities, CapabilityName, Client, Json, PluginContext, Service } from "./capabilities.ts";
 export type {
+  FoundRecord,
+  GroupPart,
+  Page,
+  Question,
+  Total,
+  Totals,
+  TotalsQuestion,
+  Unavailable,
+} from "./data/data.ts";
+export type {
   Collection,
   DataAccess,
   Got,
