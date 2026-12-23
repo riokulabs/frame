@@ -85,9 +85,9 @@ Order within a record follows `version`. Order across a workspace comes from the
 
 **Delete** saves a full revision, removes the live rows and marks the registry entry as trashed. Queries then need no hidden filter, and unique values become free. Restore runs the normal write sequence and fails with `data.conflict` if a unique value is taken. Emptying the trash or erasing personal data also removes the revisions.
 
-**Merge** is planned. It keeps one record and turns the other into an alias. Links move in batches. Aliases always point to the final record. Reads and writes through the old ID reach the survivor and are authorized against it. There is no automatic undo, but the old revision is kept.
+**Merge** keeps one record and turns the other into an alias ([S-068](../../specs/S-068-one-record-under-several-names.md)). It is off unless the collection allows it, and needs a right of its own. Links move in batches. Aliases always point to the final record. Reads and writes through the old ID reach the survivor and are authorized against it. There is no automatic undo, but the old revision is kept.
 
-**External IDs** are planned as well. They are stored once per workspace, source, type and value, with a unique key. They move with a merge. An ID can be marked as unlinked on purpose, so a sync does not create the record again.
+**External IDs** are what S-068 calls outside IDs ([S-068.5](../../specs/S-068-one-record-under-several-names.md)). They are stored once per workspace, source, type and value, with a unique key. They move with a merge. The ID of a deleted record stays taken, so a sync does not create the record again.
 
 ## Depends on
 

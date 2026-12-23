@@ -65,7 +65,7 @@ A new index is `building`, then `ready`. Writes maintain it at once while a job 
 
 ## Changing the schema
 
-The differ compares two IRs by ID, so it never guesses a rename and needs no database (DAT-27). It writes one pending migration, which is sealed before merge (DEV-06).
+The differ compares two IRs by ID, so it never guesses a rename and needs no database (DAT-27). It writes one unfinished migration, which is finished before merge ([S-023.2](../../specs/S-023-plan-a-migration.md), DEV-06).
 
 | Class       | Examples                                           | Handling                                                |
 | ----------- | -------------------------------------------------- | ------------------------------------------------------- |

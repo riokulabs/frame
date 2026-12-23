@@ -61,7 +61,7 @@ Installing a plugin stays a deploy with either source, because a plugin brings c
 
 The builder sends typed operations such as `addField` and `renameField` to a `SchemaWriter`:
 
-1. **Filesystem writer, for local development.** It writes the JSON, updates one pending migration and the types, applies them to the development database and reloads. The pending migration is sealed before merge and records the hash of the schema it starts from.
+1. **Filesystem writer, for local development.** It writes the JSON, updates one pending migration and the types, applies them to the development database and reloads. The migration is finished before merge and records the hash of the schema it starts from.
 2. **Git writer, for hosted use.** It comes after version 1. It commits to a branch and opens a pull request. CI tests it and a normal deploy applies it.
 
 Each save carries the hash of the file it was based on and is rejected if that file has changed. Each loss of data needs a yes of its own ([S-023.3](../../specs/S-023-plan-a-migration.md)). CI replays every migration on an empty database and fails if the result differs from the schema files.
