@@ -72,6 +72,9 @@ function differenceOf(before: string, after: string): string {
 
 const lockOf = (app: string) => readFile(join(app, "plugins.lock.json"), "utf8").catch(() => "");
 
+/** It runs until a signal, so tests/guide.container.ts runs it. */
+const untilStopped = "node run.ts\n";
+
 /** The page shows nothing that differs on each computer, such as a time or the path of a folder. So all is compared. */
 test("each command of the page gives what the page shows", async (t) => {
   const { clone, app } = await emptyApp();
@@ -83,6 +86,8 @@ test("each command of the page gives what the page shows", async (t) => {
     if (file !== undefined) {
       await mkdir(dirname(join(app, file)), { recursive: true });
       await writeFile(join(app, file), content);
+    } else if (content === untilStopped) {
+      assert.equal(index, blocks.length - 2); // Nothing but its output comes after it.
     } else if (language === "sh" && index > 0) {
       const next = blocks[index + 1];
       const shown = next?.language === "text" ? next.content : undefined;
