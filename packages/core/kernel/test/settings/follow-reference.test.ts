@@ -72,8 +72,9 @@ test("RFC 10 rule 43: a reference is shown in the safe form", async () => {
 
 test("RFC 10 rules 28 and 31: two pipes that nobody writes to take the time of one", { skip: noPipes }, async () => {
   const start = performance.now();
-  const problems = await follow(`file:${pipe()}`, {}, `file:${pipe()}`, 300);
-  assert.ok(performance.now() - start < 580);
+  // One after the other would take 4 seconds. The distance lets a slow machine pass.
+  const problems = await follow(`file:${pipe()}`, {}, `file:${pipe()}`, 2000);
+  assert.ok(performance.now() - start < 3500);
   assert.deepEqual(
     problems.map((problem) => typeof problem === "object" && problem.message),
     [
@@ -98,8 +99,8 @@ test("RFC 10 rule 28: only the reference that wins is followed, and none beside 
 
 test("RFC 10 rule 28: beside a broken file no reference is even opened", { skip: noPipes }, async () => {
   const start = performance.now();
-  const problems = await follow(`file:${pipe()}`, { APP_SETTINGS_FILE: "broken" }, undefined, 1000);
-  assert.ok(performance.now() - start < 800);
+  const problems = await follow(`file:${pipe()}`, { APP_SETTINGS_FILE: "broken" });
+  assert.ok(performance.now() - start < 5000, "an opened pipe takes 10 seconds");
   assert.equal(problems.length, 1);
 });
 
