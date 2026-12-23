@@ -56,7 +56,7 @@ The server ends, and has written nothing.
 
    "Go on" means that the rules of RFC 19 follow.
 
-10. A server looks with the first `fits`, before `announce` writes the row of its process. So one that is refused has written nothing. After that, `fits` follows each `announce`, as RFC 20 rule 43 says.
+10. A server reads `sys_form` before `announce` writes the row of its process. So one that is refused has written nothing. The whole `fits` comes after `announce`, as RFC 19 rule 39 says, and reads `sys_form` once more.
 11. `migration.unknown_version` ends a server, as `migration.release_too_old` does (RFC 20 rule 38). For an isolated database, both make only its workspace unavailable (RFC 35 rule 27).
 12. `database reset` does not look at the form. It removes `sys_form` last. If it is stopped before that, the next `expand` finds no journal and makes all tables.
 
