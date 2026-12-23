@@ -64,7 +64,7 @@ function checkTarget({ name = "", input, report }: Draft, collections: Collectio
   }
 }
 
-const idSettings = ["collection", "target"];
+const idSettings = ["collection", "target", "asRole"];
 const collectionPlace = (place: Place) => inside(place, "collection", idSettings);
 
 /** The collections of IDs, and the state fields of an output (rule 8). */
@@ -91,10 +91,14 @@ function checkFields({ input, output, report }: Draft, collections: Collections)
   }
 }
 
-/** Rule 11. */
+/** Rule 11, and rule 13 of RFC 23. */
 function checkRole(draft: Draft): void {
-  const { runsAs, author, report } = draft;
+  const { runsAs, author, report, input } = draft;
   if (runsAs === undefined) {
+    for (const { place } of [...input.values()].filter(({ field }) => field.settings.asRole === true)) {
+      const what = "looks up the record with the role of the action, which has no role of its own";
+      report.refuse(inside(place, "asRole", idSettings), what, "take asRole out, or write runsAs");
+    }
     return;
   }
   const at = entryPlace(draft, "runsAs");

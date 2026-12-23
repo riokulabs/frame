@@ -66,14 +66,14 @@ const stateField: Form = {
   isNeeded: true,
   fits: (value) => typeof value === "string" && /^.+\.[^.]+$/s.test(value),
 };
-const target: Form = { expected: "true, or leave it out", fits: (value) => value === true };
+const onlyTrue: Form = { expected: "true, or leave it out", fits: (value) => value === true };
 /** It is checked after the limits, because it depends on them. */
 const anyDefault: Form = { expected: "a value of this field", fits: () => true };
 
 /** The settings of each type, on each side. */
 function settingForms(side: Side, type: string): Forms | undefined {
   if (type === "id") {
-    return { collection, ...(side === "input" ? { target } : {}), required: trueOrFalse };
+    return { collection, ...(side === "input" ? { target: onlyTrue, asRole: onlyTrue } : {}), required: trueOrFalse };
   }
   if (isLimited(type)) {
     return { ...limits[type], required: trueOrFalse, ...(side === "input" ? { default: anyDefault } : {}) };
