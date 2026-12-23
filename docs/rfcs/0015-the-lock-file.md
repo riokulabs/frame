@@ -82,7 +82,8 @@ Locking the app says the same lines, and writes the file. In the review, each of
 9. In `capabilities`, in `plugins`, and in each object of a manifest, names are sorted, comparing with `<`. That holds for names such as `10` and `__proto__` too, which a JavaScript object would move or lose.
 10. Lists keep their order.
 11. Each character outside the range from space to `~` is written as `\u` and four hexadecimal digits. Nothing is cut. So no text can begin a line of its own or hide one.
-12. A number is written as JavaScript writes it.
+12. A number is written as JavaScript writes it. One that is too large for JavaScript, such as `1e400`, is written as `1e999`, and below zero as `-1e999`. That is JSON, and it is read as the same value again. Two numbers
+    that JavaScript reads as the same, such as 9007199254740992 and 9007199254740993, are the same here.
 
 ### Locking
 
@@ -92,7 +93,7 @@ Locking the app says the same lines, and writes the file. In the review, each of
 16. If the file there is the same as the new text, apart from `\r\n` in place of `\n`, it is left alone.
 17. Otherwise the text is written to a new file beside it, named `plugins.lock.json.<8 random hexadecimal digits>.tmp`, and brought to the disk (`fsync`). Then that file takes the name of the old one.
 18. If a step of rule 17 fails, the result is `app.lock_not_written` with the reason, the old file is unchanged, and the new one is removed if that is possible.
-19. The result says whether it wrote, and which differences there are between the old file and the new one (rules 32 to 37).
+19. The result says whether it wrote, and which differences there are between the old file and the new one (rules 32 to 38).
 20. Without an old file, or with one that rule 27 refuses, there is nothing to compare. The result says which of the two it was, and has no differences.
 
 ### Comparing
@@ -107,25 +108,28 @@ Locking the app says the same lines, and writes the file. In the review, each of
 ### A file that cannot be used
 
 27. The file gives one `app.lock_invalid`, for the first of these that applies:
-    1. It cannot be opened, is not UTF-8 or is not JSON, or lists and objects lie more than 23 levels inside each other. The error has the reason, and for JSON the line and the column (RFC 9 rule 4).
+    1. It is no ordinary file (a pipe would never end), cannot be opened, is not UTF-8 or is not JSON, or lists and objects lie more than 23 levels inside each other. The error has the reason, and for JSON the line and the column (RFC 9 rule 4).
     2. It holds no object.
     3. `format` stands there once and is a whole number above 1.
-    4. A name stands twice in one object. The error has the place of each.
+    4. A name stands twice in one object. The error has the place of each such name once, in the form of rule 37, in the order in which the second one stands in the file.
     5. It does not have the form of rules 2 to 6: a name is absent or unknown, or a value is of another kind. The error has the first such place.
 28. For line 3, the error says that the framework is too old for the file. For all others, it says to lock the app again.
 29. 23 levels are the 20 of a manifest and the three around it, so every manifest that can be read can also be locked.
 30. No `app.lock_invalid` shows a value from the file.
-31. When there is a format 2, the framework reads 1 and 2 and writes 2 (EVO-12).
+31. When there is a format 2, the framework reads 1 and 2 and writes 2 (EVO-12). Every later format stays an object with `format` in it, within 23 levels, so that an older framework still finds line 3.
 
 ### What a difference says
 
-32. Differences are sorted: capabilities before plugins, then by name, then in the order of the file.
+32. Differences are sorted: capabilities before plugins, then by name, then by place. In a capability and a plugin, places follow rules 3 and 4, names in a manifest are compared with `<`, and entries of a list go by number.
+    At one place, what is gone comes first, then what is new, then the order of a list.
 33. A capability or a plugin that only one side has gives one difference, whatever stands in it.
-34. Otherwise there is one for each value that is not the same. An object or a list that only one side has gives one for each value in it. An empty one counts as a value.
-35. Two lists with nothing but texts, none twice, are compared by what they hold: one difference for each text that only one side has. If the others stand in another order, that gives one more. A list of texts that only one side has is compared with an empty one, unless it is empty itself.
+34. Otherwise there is one for each value that is not the same: a text, a number, `true`, `false`, `null`, or an object or a list that is empty. Where one side has an object
+    or a list, and the other something of another kind or nothing, what the file holds there is gone, and what the app has is new, each value by itself.
+35. Two lists with nothing but texts, none twice, are compared by what they hold: one difference for each text that is gone, in the order of the file, then one for each that is new, in the order of the app. If the others
+    stand in another order, that gives one more. If one side has no such list, or an empty one, each text of the other is gone or new in this way.
 36. Other lists are compared entry by entry.
 37. The text of a difference is the one of this table. `N` is the capability, `P` the package, `X` the place as in RFC 9 rule 17, seen from the capability, or for a plugin from its manifest. Texts are shown as in RFC 8
-    rules 38 and 39, values always in their safe form.
+    rules 38 and 39, values always in their safe form, which for a number is that of rule 12.
 
     | Difference                         | Text                                                               |
     | ---------------------------------- | ------------------------------------------------------------------ |
@@ -139,9 +143,12 @@ Locking the app says the same lines, and writes the file. In the review, each of
 
     The version of a plugin has the place `version`. A version that is `null` is shown as `none`.
 
+38. A text that the safe form would cut is shown from 10 characters before the first one in which it differs from the other side, or from its start if there are fewer, with `...` in front if something is left out. In a list, the
+    other side is the text there that begins like it for the longest. Without another side, it is shown from its start.
+
 ### Where it lives
 
-38. The types and codes are in `contracts`, `lockApp` and the comparison in `kernel`.
+39. The types and codes are in `contracts`, `lockApp` and the comparison in `kernel`.
 
 ## Tables and types
 
@@ -200,6 +207,7 @@ The problems of `loadApp` get `LockProblem` too.
 - **A stranger's app** can be locked without running anything of it.
 - **What a plugin wants more** stands in the file as the plugin says it, never only as a checksum. Rule 11 keeps a manifest from hiding a line or writing one of its own. A manifest is a promise, and nothing here checks that the
   code keeps it (TRU-09).
+- **Much at once:** nothing limits how much a plugin states, so one line that matters can stand behind thousands. And of a new plugin, the run names only the version. The file has a line for each fact, and the review of the file is what counts.
 - **Secrets:** no value of a setting is written or shown. A manifest is public with its package, so what its author wrote there is no secret.
 - **Changed code** under the same version and with the same manifest is not noticed. For packages, the package manager's own lock file does that.
 - **A crash while writing** leaves the whole old file or the whole new one. The unfinished file of rule 17 may stay. It is never read and can be deleted.
@@ -228,12 +236,12 @@ The problems of `loadApp` get `LockProblem` too.
 
 `lockApp` and `loadApp` on small apps in a temporary folder. Each plugin writes a file when it is loaded. The expected lock file is written by hand.
 
-| Criteria | Rules              | Test                                                                                                                                                                                                                                                                                                                                                                                                           |
-| -------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| S-013.1  | 1 to 12, 19, 20    | The example, whole. Another provider: only lines of `comm.notify` differ. A `survey` with three statements more. The same app in another folder, with its plugins listed in another order: the same text. A manifest with the names `10`, `9` and `__proto__`, a line break, U+202E, an empty list and 20 levels. A `package.json` without a version. `git merge-file` with a change in each of two neighbours |
-| S-013.2  | 13 to 18, 26       | `loadApp` with and without a file: the folder is unchanged. A wrong configuration, an app that does not resolve, a bad key: the old file is unchanged, no plugin ran. A folder without the right to write. The step that renames fails: old file whole, no new one left. The file with `\r\n`: left alone. A newer format: left alone                                                                          |
-| S-013.3  | 21 to 25, 32 to 37 | Each line of the table in rule 37. A provider changed by hand. A choice that changes nothing, added and taken away. Three differences in one run. The same facts with another layout: loaded. With `config`: no file needed. A mismatch and a wrong setting: only the first                                                                                                                                    |
-| S-013.3  | 27 to 31           | Each line of rule 27, and two of them at once. The marks of a merge that was not finished. Two providers. A name twice inside a manifest. A folder with the name of the file                                                                                                                                                                                                                                   |
+| Criteria | Rules              | Test                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| -------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S-013.1  | 1 to 12, 19, 20    | The example, whole. Another provider: only lines of `comm.notify` differ. A `survey` with three statements more. The same app in another folder, with its plugins listed in another order: the same text. A manifest with the names `10`, `9` and `__proto__`, a line break, U+202E, an empty list, `1e400`, `-1e400` and 20 levels: locked, and then loaded. A `package.json` without a version. `git merge-file` with a change in each of two neighbours                                        |
+| S-013.2  | 13 to 18, 26       | `loadApp` with and without a file: the folder is unchanged. A wrong configuration, an app that does not resolve, a bad key: the old file is unchanged, no plugin ran. A folder without the right to write. The step that renames fails: old file whole, no new one left. The file with `\r\n`: left alone. A newer format: left alone                                                                                                                                                             |
+| S-013.3  | 21 to 25, 32 to 38 | Each line of the table in rule 37. A provider changed by hand. A choice that changes nothing, added and taken away. Three differences in one run. `true` that becomes a list, a text that becomes an object, and back. `["a", "b"]` that becomes `["c", "b"]`. A text of 300 characters, and one in a list, that changes at its end; one with characters outside ASCII. The same facts with another layout: loaded. With `config`: no file needed. A mismatch and a wrong setting: only the first |
+| S-013.3  | 27 to 31           | Each line of rule 27, and two of them at once. The marks of a merge that was not finished. Two providers. A name twice inside a manifest. A folder with the name of the file, and a pipe                                                                                                                                                                                                                                                                                                          |
 
 ## Changes
 
