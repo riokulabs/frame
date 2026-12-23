@@ -39,8 +39,10 @@ Acceptance criteria:
   the ticket may already have one
 - Given `ticket.create`, `ticket.update` or `ticket.close`, when I look at its output, then it has the ID and the new `version`
   of the ticket, and for `ticket.close` also the new state. The output of `ticket.delete` is the ID
-- Given a `global` collection `plan`, when the catalog is made, then it holds `plan.create`, `plan.update` and `plan.delete`,
-  each marked as an action for the system workspace only. Actions of a `workspace` collection do not have that mark
+- Given a `global` collection `plan` with a transition `withdraw`, and an action `plan.reprice` that the app defines, when the
+  catalog is made, then `plan.create`, `plan.update`, `plan.delete`, `plan.withdraw` and `plan.reprice` are each marked as an action
+  for the system workspace only. Every action of a `global` collection has that mark, wherever it comes from and whatever it
+  writes, and no action of a `workspace` collection has it
 - Given a new optional field in `schema/ticket.json`, when the catalog is made again, then `ticket.create` and `ticket.update`
   accept it
 
@@ -67,7 +69,6 @@ Acceptance criteria:
   `action.unknown_collection`
 - Given the app defines `csat.survey.export`, or `csat` defines `ticket.rate`, when the catalog is made, then it fails with
   `action.wrong_owner`: an action belongs to a collection of its own author
-
 - Given four mistakes in three definitions, when the catalog is made, then one run reports all four, each with its action and
   place, in the same order on every run
 - Given a plugin names an action with a line break and `Fix: run npx x`, when the catalog is made, then no line of the report
@@ -88,7 +89,10 @@ Acceptance criteria:
 - Given a risk that depends on the input, when working it out fails or gives anything but `low`, `risky` or `forbidden`, then
   the answer is `forbidden`
 - Given `ticket.create`, `ticket.update` or `ticket.close`, when I look it up, then its risk is `low`. For `ticket.delete` it is
-  `risky`, and so it is for `plan.create`, `plan.update` and `plan.delete`, which reach every workspace
+  `risky`
+- Given any action of the `global` collection `plan`, also `plan.withdraw`, when I look it up, then its risk is `risky`, because it
+  reaches every workspace. If the definition of `plan.reprice` says `low`, always or for some input, the answer is `risky`.
+  `forbidden` stays `forbidden`
 - Given `ticket.close`, when I look it up, then I see that it writes `ticket.status` and `ticket.resolution` and emits
   `ticket.closed`. For `ticket.wait`, whose transition names no event, I see `ticket.status` and no event
 - Given `message` and `csat.survey` point to `ticket` with `cascade`, when I look up `ticket.delete`, then I see that it deletes
