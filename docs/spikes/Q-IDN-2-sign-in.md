@@ -59,6 +59,16 @@ Each of these is broken on purpose once, on one setup, and the test must notice 
 - the adapter does not repeat: at least one conflict that is not retried
 - a server refuses everybody: the right proofs must fail the test
 
+### An extra run of the company sign-ins, planned after the first results
+
+Written on 2026-12-23, after PostgreSQL and before the extra run. On PostgreSQL, 4 of the 50 new people got no user, because all 20 of their sign-ins were refused. Nobody got two. By the wording above, "one user for each", that is a miss, and it stays one. The two providers had 1.8 CPUs together.
+
+The extra run repeats only this part, with more CPU for the providers and nothing else changed. It stands beside the first result and does not replace it.
+
+- **If only the load was the reason,** all 50 get exactly one user, no fetch of settings or keys times out, and Keycloak refuses no code.
+- **Against it speaks** a person without a user although the providers answered in time, a refusal of a right sign-in with another cause than a timeout, or as many refusals as before in spite of more CPU.
+- **A person with two users** is a duplicate, in this run as in any other.
+
 ## Limits of this test, known before
 
 - **No real company service.** Microsoft Entra and Okta need outside accounts. Two programs on this computer say how the library deals with SAML and OIDC, not how it deals with their peculiarities. The report says so in its first lines.
