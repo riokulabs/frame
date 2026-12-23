@@ -38,6 +38,9 @@
       "path": "core/schema"
     },
     {
+      "path": "plugins/auth-better"
+    },
+    {
       "path": "plugins/edge-rest"
     },
     {
