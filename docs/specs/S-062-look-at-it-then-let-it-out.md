@@ -31,7 +31,7 @@ Acceptance criteria:
 - Given somebody changes the public version directly, without a draft, when they do so, then they need the right to publish
 - Given Tim may publish the `title` of pages of team Blue and nothing else, when a draft also changes the price, or belongs to another team, and he publishes it, agrees
   to it or sets a time, then it fails with `access.denied`, which names the fields that he may read. So nobody lets out what they may not publish
-- Given a page is taken offline, when somebody does so, then they need the right to publish all its fields
+- Given a public page is taken offline or deleted, when somebody does so, directly or with a set, then they need the right to publish all its fields. For deleting, they need the right to that as well
 - Given Ben may not publish pages, when he gives a role that may, then it fails with `access.not_held` (S-042.1)
 - Given a release turns on drafts for `page`, when it runs, then every page is public as before. Roles that could change pages can write drafts and publish
   them, but only the same fields of the same pages as before. Roles that could only read see no drafts, and the plan of the migration names both
@@ -66,7 +66,8 @@ Acceptance criteria:
 - Given a set that passes the check, when Eva sets Friday, 8:00, then it becomes public within a minute after that, and never before. The time counts in
   the zone that she named, or that of the workspace
 - Given a time in the past, or one that the clock skips or shows twice on that day, when she sets it, then it fails with `input.invalid`
-- Given the time has come, when the set goes out, then it is checked again, with Eva's rights of that moment (S-026.3, S-035.4). If anything stands in the way,
+- Given the time has come, when the set goes out, then it is checked again, with the rights that Eva has at that
+  moment (S-026.3, S-035.4). If somebody else moved the time, theirs count and no longer Eva's. If anything stands in the way,
   then nothing is published, it is not tried again by itself, and Eva and everybody who may publish the set find it in their list with the reason
 - Given another set is being published just then, when the time has come, then this one waits for up to an hour, and after that it has failed in the same way
 - Given somebody changes a draft of the set before Friday, or adds one or takes one out, when they save, then they hear that it had a time. The time is taken away, and Eva finds that in
@@ -84,7 +85,9 @@ Acceptance criteria:
 - Given Web says nothing about drafts, when it reads pages, then it gets only what is public, also when its role may read drafts
 - Given it asks for drafts, or for the pages as a certain set will make them, when it may read them, then it gets them, and each says whether it is a draft, and in
   which language. If it may read no drafts, it fails with `access.denied`
-- Given a change of a page that does not say where it belongs, when it is sent, then it becomes a draft, and the answer says so
+- Given a change of a page that does not say where it belongs, when it is sent, then it becomes a draft, and the answer says so. A deletion is such a change: the page stays public until the
+  deletion is published. So a program from before that changes a price every night writes into the draft that a colleague has open, and nothing of it becomes public until somebody
+  publishes. The check of S-043.5 says this
 - Given an app in which `page` had no drafts, when a release turns them on, then the check of S-043.5 names it as a change that can break a program
 - Given a draft is saved, when Sync reads the feed (S-060), then it gets an event only if it may read that draft, and the event says that it is a draft. If not,
   nothing tells that one is missing
