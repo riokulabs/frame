@@ -13,5 +13,9 @@
   },
   "files": [
     "dist"
-  ]
+  ],
+  "dependencies": {
+    "@unpublished/contracts": "workspace:*",
+    "@unpublished/schema": "workspace:*"
+  }
 }

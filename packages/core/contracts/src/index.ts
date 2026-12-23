@@ -1,4 +1,16 @@
 // Shared types, error codes and the interfaces of core capabilities.
+export type {
+  ActionCodeName,
+  ActionProblem,
+  Actions,
+  CatalogAction,
+  CatalogField,
+  Checked,
+  Fault,
+  Kinds,
+  Level,
+  Refusal,
+} from "./action.ts";
 export type { AppConfig, AppPlugins, LoadCode, LoadedApp, LoadProblem } from "./app.ts";
 export type { Capabilities, CapabilityName, Client, Json, PluginContext, Service } from "./capabilities.ts";
 export type { ManifestRead, PluginCode, PluginManifest } from "./plugin.ts";

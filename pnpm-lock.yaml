@@ -236,7 +236,14 @@ importers:
 
   packages/core/access: {}
 
-  packages/core/actions: {}
+  packages/core/actions:
+    dependencies:
+      '@unpublished/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@unpublished/schema':
+        specifier: workspace:*
+        version: link:../schema
 
   packages/core/conditions: {}
 
