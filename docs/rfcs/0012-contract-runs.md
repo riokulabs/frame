@@ -70,29 +70,34 @@ error contract.broken_promise
 ### Declaring promises
 
 1. The package that declares a capability has the file `capability.manifest.json` beside its `package.json`. Its names are `format` (1), `capability`, `operations`, `promises` and
-   `module`, and no others.
-2. `operations` names every operation of the capability, and `promises` every promise. Each has the version since which it holds: `x.y.z`, not above the version of the package.
+   `module`, and no others. It is read as RFC 9 rule 49 says, so a name that stands twice and more than 20 levels are refused.
+2. `operations` names every operation of the capability, and `promises` every promise. Each has the version since which it holds: `x.y.z`, not above `base` (rule 13) of the version of the package.
 3. The version of the package is the version at which the capability is declared.
 4. A promise's name matches `^[a-z][a-z0-9-]*$` and has at most 40 characters.
 5. `promises` and `module` may be absent together: then there are no promises. `module` is a path as in RFC 9 rule 22, and its file meets RFC 9 rule 28.
 6. The default export of the module is a plain object with exactly the names in `promises`. Each is a function that takes the service and returns a promise.
-7. A break of rules 1 to 6 gives `contract.invalid_promises`, which names the package that declares.
+7. A break of rules 1 to 6 gives `contract.invalid_promises`, which names the package that declares. So does a module that throws while it is loaded, imports a package that is not there, ends the process,
+   or is not loaded within 10 seconds, measured from outside. No further promise runs then.
 
 ### Which promises count
 
 8. Every run has a folder: the app's, or the one in which an author works on a plugin.
 9. The package that declares the capability is looked for among those that the folder's `package.json` names under `dependencies`, `devDependencies`, `peerDependencies` or `optionalDependencies`, each
-   found as in RFC 8 rule 10.
-10. Who starts the run can name the package instead. It is found from the same folder.
+   found as in RFC 8 rule 10, and the folder's own package. A file in which `capability` cannot be read counts only when its package is named for the run. Otherwise it is passed over, and a
+   `contract.untested` for want of a package names it.
+10. Who starts the run can name the package instead. It is found from the same folder. A name that is the `name` in the folder's own `package.json` always means the folder itself, here and for the
+    provider in rule 15.
 11. So a copy that the provider brings never counts, and neither does a file of promises in the provider's own package, unless it is named.
 12. Several packages that declare the capability give `contract.invalid_promises`, which names them. The fix is to name one for the run.
-13. An operation or promise since `S` applies to a provider that states `V` when `semver.satisfies(base(V), "^" + S)`. `base(V)` is `V` without what follows a hyphen.
-14. If `S` is higher than `base(V)`, the report says that it belongs to a later version. Otherwise it belongs to an earlier one. Neither changes the result.
+13. A promise since `S` applies to a provider that states `V` when `semver.satisfies(base(V), "^" + S)`, so a new major version writes its promises anew. An operation applies when `base(V)` is not below
+    `S`: the file names only operations that are still there. `base(V)` is `V` without what follows a hyphen.
+14. If `S` is higher than `base(V)`, the report says that it belongs to a later version. Otherwise, which only a promise can, it belongs to an earlier one. Neither
+    changes the result.
 
 ### Before anything runs
 
 15. `checkProvider` makes an app of the provider and of the plugins that are named for its needs. The provider is chosen for the capability, and the others for theirs. Its settings come from
-    the file and the environment (RFC 10).
+    the file and the environment (RFC 10). There, the keys of plugins that are not in this app, and variables that start with the `APP__<KEY>__` of none of its plugins, are passed over.
 16. `checkApp` takes the app of the folder. It checks the settled provider of each capability that a plugin needs. The others it lists as not needed.
 17. The app is loaded without code first: `loadApp` with an empty `only`. Its problems are the result "failed", and no code of any plugin has run.
 18. In `checkProvider`, a manifest without the capability gives `contract.not_provided` in place of rule 17.
@@ -103,8 +108,9 @@ error contract.broken_promise
 
 20. The promises that apply run one after another, in the order of the file, each in a new process that `testing` starts.
 21. There, the whole app is loaded up to its settings, but only the code of the provider, and of the providers of its needs in turn, is loaded and started (RFC 11). Then the module with
-    the promises is loaded.
-22. A promise gets an object with one method for each operation in `operations`. A method calls the provider's service. If the service lacks it, the promise that the method gives is rejected.
+    the promises is loaded. The resolution stays that of the whole app. RFC 9 rule 37 and RFC 8 rule 50 hold only for the plugins whose code is loaded. A call to another is rejected with
+    `plugin.not_running`.
+22. A promise gets an object with one method for each operation in `operations`. A method tells the run of the call, and then calls the provider's service. So the call counts even when it ends the process. If the service lacks it, the promise that the method gives is rejected.
 23. An answer that is not plain data (RFC 8 rule 4) breaks the promise, whatever the promise does with it. So do `NaN` and an infinite number, which JSON does not have. The promise gets a copy of the answer.
 24. A promise is **broken** when it throws or is rejected, when rule 23 says so, when an error that nobody caught happens while it runs, when it has not ended after 10 seconds, or when
     the process ends while it runs.
@@ -113,21 +119,26 @@ error contract.broken_promise
 27. After each promise the plugins are stopped (RFC 11). An answer that comes then counts for nothing.
 28. A broken promise gives one `contract.broken_promise` and the next one runs.
 29. A problem while loading or starting is reported with its own code, such as `plugin.load_failed` or `plugin.start_failed`. No further promise runs, and the one that was to run is not named as broken.
-30. A process that ends by itself, or takes longer than 20 seconds for each plugin and 10 more, before its promise begins gives `plugin.load_failed`. One that does so after its promise ended,
-    or takes longer than 45 seconds then, gives `plugin.stop_failed`. So does a problem while stopping, once for each plugin, and the next promise runs.
-31. An operation that applies and that no promise of the run called is untested.
+30. A process that ends by itself, or takes longer than 20 seconds for each plugin and 10 more, before its plugins are ready gives `plugin.load_failed`. After that and until the promise begins, rule 7 holds. One that does so after its promise ended,
+    or takes longer than 45 seconds then, gives `plugin.stop_failed`. So does a problem while stopping, once for each plugin, and the next promise runs. A problem that
+    equals an earlier one of the same capability is left out.
+31. A promise that applies and never began is **not run**: after a problem of rules 7, 17, 18, 19 or 29. Otherwise an operation that applies and that no promise called is untested. With a promise that is
+    not run, such an operation is not run either, and neither counts as untested. When `V` or the file of promises cannot be read, both lists are empty.
 
 ### The result
 
 32. For one capability the result is **failed** with any problem other than `contract.untested`. Otherwise it is **untested** when rule 19 holds or a promise or an operation is untested. Otherwise it is **passed**.
-33. Whatever is untested gives one `contract.untested` for the capability, which names each promise and operation.
+33. Whatever is untested gives one `contract.untested` for the capability, which names each promise and operation. The problems of a capability stand in this order: those before anything runs, then for each
+    promise its own and those after it, as they happened, then `contract.untested`. For an app, `problems` has those of rule 17 only. Capabilities are sorted by name, comparing with `<`.
 34. For an app the result is failed when one capability is, or with problems of rule 17. Otherwise it is untested when one is, and otherwise passed, also when nothing was needed.
 35. The report names the provider with its version and the version that it states, the package of the promises with its version, and the plugins that provided what the provider needs.
 36. The report holds no time and no process number, so the same run gives the same report.
-37. "Expected" and "came" are `expected` and `actual` of an `AssertionError`, as `util.inspect` shows them, and its message. For any other error they are "no error" and its text (RFC 9 rule 47). For
+37. "Expected" and "came" are `expected` and `actual` of an `AssertionError`, as `util.inspect` shows them, and its message. For any other error they are "no error" and its text (RFC 9 rule 47). It stands
+    behind `<provider> says:` when it is the very error that a call gave, and otherwise behind `<package of the promises> says:`. One that nobody caught stands behind "while <promise> ran:". For
     the other cases of rule 24 they say what happened.
 38. Every text from a plugin, a promise or a manifest is shown as in RFC 9 rules 45 and 46.
 39. What the processes print is no part of the report. Each line of it is given on, in the form of rule 38, behind `output of <provider>: `. By default it goes to standard error.
+    A line of more than 16 KiB is given on in pieces of that size, so that output without a line break does not fill the memory. A message on the connection that is not the run's own is passed over.
 40. A command that starts a run ends with exit code 0 for "passed" only.
 
 ### Where it lives
@@ -146,14 +157,15 @@ In `kernel`, for `loadApp` (RFC 9 and 10) and for whoever calls a service from o
 
 ```ts
 export interface LoadOptions {
-  config?: AppConfig; // in place of the file
-  only?: readonly string[]; // load the code of these plugins only
+  config?: AppConfig; // in place of the file, for rules 10 and 15
+  only?: readonly string[]; // load the code of these plugins only, for rule 21
 }
 export function loadApp(appFolder: string, environment?: Environment, options?: LoadOptions): Promise<LoadOutcome>;
 export function serviceOf<N extends CapabilityName>(app: LoadedApp, capability: N): Client<Capabilities[N]>;
 ```
 
-`LoadOutcome` is the result that `loadApp` has in RFC 9. With `only`, every check before loading covers the whole app, and `plugins` of the result has the plugins in `only`.
+`LoadOutcome` is the result that `loadApp` has in RFC 9. With `only`, every check before loading covers the whole app, and `plugins` of the result has the plugins in `only`. `LoadedApp` then has `only` too, so everybody
+sees that it is not whole. `runApp` (RFC 11) passes neither of the two.
 
 In `testing`:
 
@@ -172,10 +184,10 @@ export type Result = "passed" | "failed" | "untested";
 export interface CapabilityReport {
   capability: string;
   result: Result;
-  provider: { plugin: string; version: string; states?: string };
+  provider: { plugin: string; version?: string; states?: string }; // no version: it was not found
   declaredBy?: { package: string; version: string };
-  promises: { name: string; since: string; state: "kept" | "broken" | "untested" | "later" | "earlier" }[];
-  operations: { name: string; since: string; state: "called" | "untested" | "later" | "earlier" }[];
+  promises: { name: string; since: string; state: "kept" | "broken" | "untested" | "not run" | "later" | "earlier" }[];
+  operations: { name: string; since: string; state: "called" | "untested" | "not run" | "later" }[];
   used: { capability: string; plugin: string }[];
   problems: Problem[];
 }
@@ -222,7 +234,9 @@ The codes of RFC 8 to 11 come through unchanged.
 - **Secrets:** the run has the provider's settings. A report can hold what the provider puts into an error or an answer. Look at it before you show it to others.
 - **Workspaces:** there are none in a run. The first capability that stores data has to say in which one a promise works.
 - **Repeat, two at once:** a run writes nothing itself. Two runs at the same time meet only where the provider does, such as at one port.
-- **A crash or Ctrl+C:** the process of a promise ends when it loses its connection to the run.
+- **A crash or Ctrl+C:** the process of a promise ends when it loses its connection to the run. One that computes without a pause does not notice that. When the run is killed at such a moment, the process
+  goes on and uses a processor until someone ends it. So whoever ends a run from outside, such as a build server, has to end the processes that it started as well.
+- **The lock file (S-013)** has not seen what `config` holds. Its design has to say what a check does then.
 
 ## What we did not choose, and why
 
@@ -245,12 +259,12 @@ The codes of RFC 8 to 11 come through unchanged.
 
 Small packages in a temporary folder, with a limit of 300 ms. Most rules need no process: which promises apply, the result, and the text of a report are functions of plain data.
 
-| Criteria | Rules                  | Test                                                                                                                                                                                                                                              |
-| -------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| S-010.1  | 1 to 12, 25, 31        | An older copy below the provider. Two packages that declare it. A promise without a call, and one that does not wait. No promises, and no package                                                                                                 |
-| S-010.2  | 15, 17 to 30, 35 to 39 | One provider for each fault: throws, answers with a function and hides that, waits, computes, ends the process while loading, in a promise and after it. A line that looks like a report. A provider that remembers, with both orders of promises |
-| S-010.3  | 2, 3, 13, 14, 19       | Pairs of versions as plain data, also `0.3.0` with `0.3.5` and `0.4.0`, and `1.1.0-beta.1`                                                                                                                                                        |
-| S-010.4  | 16, 17, 21, 34         | The app of the example with each choice. One capability without promises. One that nobody needs. A plugin of the app that is no provider writes a file when it is loaded: there is none                                                           |
+| Criteria | Rules                  | Test                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| -------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| S-010.1  | 1 to 12, 25, 31        | An older copy below the provider. Two packages that declare it. A name that stands twice in the file. A file that is not JSON in a package that nobody named. A promise without a call, and one that does not wait. No promises, and no package                                                                                                                                                                                                                                                                                                                                                                                                  |
+| S-010.2  | 15, 17 to 30, 35 to 39 | One provider for each fault: throws, answers with a function and hides that, waits, computes, ends the process while loading, in a call and after its promise. The same for the module of the promises, and one that imports a package that is not there: the provider is not named. A provider that fails to start: each promise is not run, and nothing is untested. The provider's own folder, without `exports`. A setting of another plugin in the environment. An error of the promise itself. 100 MB without a line break. `process.send(null)`. A line that looks like a report. A provider that remembers, with both orders of promises |
+| S-010.3  | 2, 3, 13, 14, 19       | Pairs of versions as plain data, also `0.3.0` with `0.3.5` and `0.4.0`, and `1.1.0-beta.1` as provider and as package. An operation since 1.0.0 at 2.0.0, called and not called                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| S-010.4  | 16, 17, 21, 34         | The app of the example with each choice. One capability without promises. One that nobody needs. Two capabilities, so that one provider is left out while the other is checked. A plugin of the app that is no provider writes a file when it is loaded: there is none                                                                                                                                                                                                                                                                                                                                                                           |
 
 ## Changes
 
