@@ -43,7 +43,7 @@ A plugin may add to a collection, never alter or remove. FND-13 still needs a te
 - Its API name starts with the plugin's `key`, such as `seo_title`.
 - The plugin may add indexes on its own fields. An index on a field of another owner is refused. So are a state field, and a relation that deletes the record or keeps another one from being deleted.
 - The owner may close a collection with `"extendable": false`. The default is open. Append-only and security collections are closed.
-- The starting limit is 100 added fields per collection. Beyond that, use a separate collection with a one-to-one relation.
+- At most 20 added fields per collection, from all plugins together. The application can raise that for one collection, to 100 at most ([ADR 4](../../decisions/adr/0004-added-fields-are-columns-with-a-limit.md)). Beyond that, use a separate collection with a one-to-one relation.
 
 Hiding an added field, or giving it another name, is not possible yet. Fields that a workspace adds at run time are a separate feature (DAT-14).
 
