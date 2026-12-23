@@ -49,7 +49,7 @@ Acceptance criteria:
 - Given a message of ticket B, when Ana lists messages, and her grant follows the ticket, then it is not there
 - Given a Red ticket has a customer whom Ana may not see, when she reads the ticket, then the customer is marked as unavailable, as a
   deleted one would be. When she saves the ticket with that mark, the link stays
-- Given Ana may read `billingNotes` on no ticket, or on some only, when she filters, sorts, searches or groups by it, or asks for its
+- Given Ana may not read `billingNotes` on every ticket that she may read, when she filters, sorts, searches or groups by it, or asks for its
   sum, smallest or largest value, then it fails with `access.field_not_readable`: the order alone would tell
 - Given a Red ticket has a customer whom Ana may not see, when she filters tickets by the name of the customer, then it is never
   found that way. When she sorts by it, the name counts as empty
@@ -80,6 +80,15 @@ Acceptance criteria:
 - Given Ana may run `ticket.merge`, when she sends a Red ticket and the ID of ticket B, then the answer is the one for an ID that nobody
   has, and nothing is saved. The code of an action reads with the rights of the person, and what it writes covers only new
   records and those that the person may read. An action that runs with a system role (S-022) uses the rights of that role
+- Given `message` goes along with a deleted ticket (`cascade`), when Ana deletes a Red ticket, then she needs the right to delete tickets
+  like this one, and a grant to delete messages, whatever its condition. With both, all its messages go, also those that she may not
+  read. Without the second, it fails with `access.denied` for every ticket, with or without messages, and names only the collection
+- Given the collection that goes along is append-only or belongs to a plugin, when she deletes the ticket, then the right to delete the
+  ticket is enough (DAT-47)
+- Given a restriction on deleting messages that one of them does not meet, when Ana deletes the ticket, then it fails with
+  `access.restricted`, which names the collection and not the message, and nothing is deleted
+- Given tickets lose their team when it is deleted (`unlink`), when someone who may delete team Red does so, then it succeeds, also for
+  tickets that they may not read or change. The answer does not say that there are such tickets
 
 ### S-025.4: Close when a value is missing
 
