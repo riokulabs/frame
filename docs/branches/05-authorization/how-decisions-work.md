@@ -8,15 +8,15 @@ A decision combines every matching grant, then removes whatever a restriction fo
 | ---- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | 1    | The session or token is valid for this audience and workspace | 401, or 404 for the workspace                                                       |
 | 2    | The member and workspace are active                           | 403                                                                                 |
-| 3    | The sign-in is recent and strong enough                       | auth.step\_up\_required                                                             |
-| 4    | The token's scopes cover the action                           | 403 with the missing scopes                                                         |
-| 5    | At least one grant names the action                           | 403                                                                                 |
+| 3    | The token's scopes cover the action                           | 403 with the missing scopes                                                         |
+| 4    | At least one grant names the action                           | 403                                                                                 |
+| 5    | The sign-in is recent and strong enough                       | auth.step\_up\_required                                                             |
 | 6    | A grant's condition matches the record                        | 404 if it cannot be read, otherwise 403                                             |
 | 7    | Every restriction passes                                      | 404 if the record cannot be read, otherwise 403 with the message of the restriction |
 | 8    | Every changed field is covered                                | 422 naming the field                                                                |
 | 9    | The new record state is allowed                               | 403                                                                                 |
 
-Steps 1 to 5 need no record, so they run before any data is read. Steps 6 and 7 are part of the SQL. For a delegated request, steps 5 to 9 must pass for both the subject and the actor.
+Steps 1 to 5 need no record, so they run before any data is read. Nobody is asked for a second proof for something that they may not do ([S-042](../../specs/S-042-hand-out-and-explain-access.md), "Limits"). Steps 6 and 7 are part of the SQL. For a delegated request, steps 5 to 9 must pass for both the subject and the actor.
 
 ## Examples
 
