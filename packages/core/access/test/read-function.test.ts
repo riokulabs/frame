@@ -10,7 +10,7 @@ import {
   readRule,
   related,
 } from "@unpublished/contracts";
-import { check, problemsOf } from "./support/desk.ts";
+import { ana, check, problemsOf } from "./support/desk.ts";
 
 type Given = { readonly record: RuleRecord; readonly principal: Record<string, unknown> };
 
@@ -232,37 +232,26 @@ test("RFC 22 rule 16: 100 comparisons are allowed and 101 are not", () => {
 });
 
 test("RFC 22 rules 6 and 10: a grant keeps its conditions, before and after", () => {
-  const byTitle = {
-    kind: "access",
-    condition: { field: { owner: "app", id: "fld_title" }, op: "eq", value: "x", form: "text" },
-  };
-  const all = { kind: "access", condition: { and: [] } };
+  const title = { owner: "app", id: "fld_title" };
+  const byTitle = { field: title, op: "eq", value: "x", form: "text" };
+  const empty = { field: title, op: "isEmpty", form: "text" };
+  const all = { and: [] };
   const none = new Set<string>();
-  const empty = {
-    kind: "access",
-    condition: { field: { owner: "app", id: "fld_title" }, op: "isEmpty", form: "text" },
-  };
+  const fields = new Set(["app.fld_title", "app.fld_billingNotes", "app.fld_team", "app.fld_lead"]);
   const where = ({ record }: Given) => is(record, "title");
   const after = ({ record }: Given) => record.title.isEmpty();
-  const grants = [
-    allow("ticket.read", { where } as never),
-    allow("ticket.close", { where } as never),
-    allow("ticket.close", { where, check: after } as never),
-    allow("ticket.close", { check: after } as never),
-    allow("ticket.update"),
-    allow("ticket.delete"),
-    allow("report.send"),
+  const cases: [grant: Parameters<typeof allow>, part: unknown][] = [
+    [["ticket.read", { where } as never], { before: byTitle, fields }],
+    [["ticket.create", { where } as never], { before: byTitle, fields }],
+    [["ticket.close", { where } as never], { before: byTitle, after: byTitle, fields: none }],
+    [["ticket.close", { where, check: after } as never], { before: byTitle, after: empty, fields: none }],
+    [["ticket.close", { check: after } as never], { before: all, after: empty, fields: none }],
+    [["ticket.update"], { before: all, after: all, fields }],
+    [["ticket.delete"], { before: all, fields: none }],
+    [["report.send"], { before: all, fields: none }],
   ];
-  const outcome = check({ "a.ts agent": defineRole("agent", { grants }) });
-  const ticket = { owner: "app", id: "col_ticket" };
-  const fields = new Set(["app.fld_title", "app.fld_billingNotes", "app.fld_team", "app.fld_lead"]);
-  assert.deepEqual(outcome.ok && outcome.access.roles.get("agent"), [
-    { right: "ticket.read", collection: ticket, before: byTitle, fields },
-    { right: "ticket.close", collection: ticket, before: byTitle, after: byTitle, fields: none },
-    { right: "ticket.close", collection: ticket, before: byTitle, after: empty, fields: none },
-    { right: "ticket.close", collection: ticket, before: all, after: empty, fields: none },
-    { right: "ticket.update", collection: ticket, before: all, after: all, fields },
-    { right: "ticket.delete", collection: ticket, before: all, fields: none },
-    { right: "report.send", before: all, fields: none },
-  ]);
+  for (const [grant, part] of cases) {
+    const outcome = check({ "a.ts agent": defineRole("agent", { grants: [allow(...grant)] }) });
+    assert.deepEqual(outcome.ok && outcome.access.ruleOf([ana("agent")], grant[0]).sides, [{ parts: [part] }]);
+  }
 });

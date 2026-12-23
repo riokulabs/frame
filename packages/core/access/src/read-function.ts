@@ -87,14 +87,15 @@ function checkParts({ condition, unused, repeated, foreign }: RuleRead, place: s
 }
 
 /** Without a session nobody knows the member, so the comparison is then unknown and lets nobody through. */
-const params = { member: { type: "id", list: false } } as const;
+/** What a condition may ask of whoever asks, by the name of the param. */
+export const knownParams = { member: { type: "id", list: false } } as const;
 
 function checkCondition(
   written: unknown,
   place: string,
   { model, collection, report }: About & { readonly collection: Ref },
 ): Checked | undefined {
-  const outcome = readCondition(model, collection, written, { kind: "access", params });
+  const outcome = readCondition(model, collection, written, { kind: "access", params: knownParams });
   if (outcome.ok) {
     return outcome.checked;
   }

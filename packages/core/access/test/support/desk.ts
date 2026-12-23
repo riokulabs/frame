@@ -1,7 +1,8 @@
 // An app with a few collections and actions, and a short way to check its rules. The names of the files say in which
 // order they stand. Nothing here comes from a schema file, because none can add a field to somebody else's collection yet.
-import { type AccessProblem, makeAccess } from "@unpublished/access";
-import type { CatalogAction } from "@unpublished/contracts";
+import { type Access, type AccessProblem, makeAccess, type Principal } from "@unpublished/access";
+import type { Item, Loaded } from "@unpublished/conditions";
+import { type CatalogAction, defineRole } from "@unpublished/contracts";
 import type { Collection, Field, Model } from "@unpublished/schema";
 
 const text = (name: string, owner = "app"): Field => ({
@@ -79,3 +80,33 @@ export const check = (values: Readonly<Record<string, unknown>>, more: Partial<O
   });
 export const problemsOf = (outcome: ReturnType<typeof makeAccess>): readonly AccessProblem[] =>
   outcome.ok ? [] : outcome.problems;
+
+const id = (last: string) => `0197f0c2-0000-7000-8000-0000000000${last}`;
+/** The IDs of two members and two teams. */
+export const ids = { ana: id("a1"), ben: id("b1"), red: id("0c"), blue: id("0b") };
+const member =
+  (who: string) =>
+  (...roles: string[]): Principal => ({ kind: "member", member: who, roles });
+export const ana = member(ids.ana);
+export const ben = member(ids.ben);
+
+/** The rules of an app, by the name of each role its grants. */
+export function accessOf(roles: Readonly<Record<string, readonly unknown[]>>): Access {
+  const outcome = check(
+    Object.fromEntries(
+      Object.entries(roles).map(([name, grants]) => [`a.ts ${name}`, defineRole(name, { grants: grants as never })]),
+    ),
+  );
+  if (!outcome.ok) {
+    throw new Error(JSON.stringify(outcome.problems));
+  }
+  return outcome.access;
+}
+
+/** A ticket, by the name of each field. One that is not named is empty. */
+export const ticket = (values: Readonly<Record<string, Item>> = {}): Loaded => ({
+  value: (field) => ("id" in field ? (values[field.id.replace("fld_", "")] ?? null) : null),
+  has: () => {
+    throw new RangeError("not here");
+  },
+});
