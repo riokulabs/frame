@@ -4,6 +4,8 @@ import { once } from "node:events";
 import { createServer, IncomingMessage, type ServerResponse } from "node:http";
 import { type AddressInfo, connect, Socket } from "node:net";
 import { type TestContext, test } from "node:test";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { type Body, bodyOf } from "../../src/request/body.ts";
 
 const limits = { bytes: 1000, milliseconds: 5000 };
@@ -233,16 +235,18 @@ test("RFC 36 rule 30: an edge that asks and does not wait cannot end the process
 
 test("RFC 36 rule 10: a body in tiny pieces keeps none of the large ones that they were cut from", async () => {
   const request = new IncomingMessage(new Socket());
-  const body = bodyOf(request, { bytes: 1_048_576, milliseconds: 20_000 }).bytes();
-  const before = process.memoryUsage().arrayBuffers;
-  for (let count = 0; count < 4000; count += 1) {
-    request.push(Buffer.allocUnsafeSlow(100_000).fill("x", 0, 1).subarray(0, 1));
-    if (count % 100 === 0) {
-      await new Promise((go) => setImmediate(go));
-    }
-  }
-  const kept = process.memoryUsage().arrayBuffers - before;
+  const body = bodyOf(request, limits).bytes();
+  const large = Array.from({ length: 1000 }, () => {
+    const piece = Buffer.allocUnsafeSlow(10_000).fill("x", 0, 1).subarray(0, 1);
+    request.push(piece);
+    return new WeakRef(piece.buffer);
+  });
+  await new Promise((go) => setImmediate(go));
+  // Not left to Node.js, which cleans up when it likes. The size of the memory would still change after this.
+  setFlagsFromString("--expose-gc");
+  runInNewContext("gc")();
+  const kept = large.filter((one) => one.deref() !== undefined).length;
   request.push(null);
-  assert.equal(Buffer.from(await body).toString(), "x".repeat(4000));
-  assert.ok(kept < 200_000_000, `${kept} bytes were kept`); // All of them have 400,000,000.
+  assert.equal(Buffer.from(await body).toString(), "x".repeat(1000));
+  assert.ok(kept < 10, `${kept} of 1000 were kept`); // The stream may still hold the last ones.
 });
