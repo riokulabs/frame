@@ -79,6 +79,8 @@ Acceptance criteria:
   `auth.token_ended`. Whoever stopped it sees what was ended, and what had been saved before, as far as they may read it. That stays. The same holds when an account is removed, when an agent is stopped, and when a
   secret is replaced and the old one ends at once by choice: then for the work that the old one began
 - Given a token reaches its end by itself, or its old secret does after a replacement, when work that it began still runs, then that goes on, within the rights of today
+- Given a token has ended by itself, or an old secret of it no longer counts, for whatever reason, when somebody who may stop the token says that it was stolen, then the work that it or that old secret began
+  and that still waits or runs ends in the same way, and they see the same list. Stopping a token that has ended already is no error
 - Given the app cannot look up a token, or whether its person is still a user, because the place where that is stored cannot be reached, when the token is used, then the request fails with
   `system.busy`, also on a server that checked it a moment ago. It is never treated as one without a token. Work for later waits until it can be looked up. An account for a service has no person behind it, so for it only
   the token and the account count
@@ -113,7 +115,8 @@ As an owner, I can rely on it that a token does not outlive the reason for it, s
 Acceptance criteria:
 
 - Given Acme lets its staff in only through the service of the company (S-045), when Ana last signed in to Acme more than 30 days ago in a way that Acme accepts, then her tokens and agents for Acme
-  fail with `auth.sign_in_needed`. After she has signed in, the same ones work again. She gets a mail 7 days and 1 day before. If the service reports that she left, they fail at once (S-045.3)
+  fail with `auth.sign_in_needed`. After she has signed in, the same ones work again. Until then, the accounts for services whose secret she may know are marked as if she
+  had left (S-042.4). She gets a mail 7 days and 1 day before. If the service reports that she left, they fail at once (S-045.3)
 - Given Acme begins to allow only this way, when Ana has tokens already, then the 30 days count from that day
 - Given an account for a service, when the same holds, then it works on: nobody signs in for it
 - Given an agent whose access is renewed with a secret that counts once, when that secret comes a second time, then both the old and the new one end, with everything that was made from them: two have it. The next request fails
@@ -128,6 +131,7 @@ Acceptance criteria:
 - **Order of errors:** a suspended person comes before an ended token: `auth.principal_inactive`, then `auth.token_ended`, `auth.sign_in_needed`, then
   what S-042 says. If something cannot be looked up, `system.busy` comes before all of them.
 - **Work that others do because of a saved change,** such as that of a plugin or a receiver, is not work of the token, and goes on. Signing out or closing a sign-in ends no work either.
+- **A stolen renewal secret** is noticed when its agent comes back. If the agent never does, nobody notices the thief until somebody stops the agent.
 - **A program that renews from two places at once** can look like a theft. It has to renew in one place.
 - `auth.token_ended` and `auth.sign_in_needed` are given only to somebody who sent the right secret. They say nothing about when or why.
 - Whoever has the secret can use it. The app cannot tell them from the program.
