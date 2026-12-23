@@ -95,8 +95,9 @@ test(
       "d.js": 'setImmediate(() => { throw new Error("later"); }); export const x = 1;',
       "e.js": "await new Promise(() => {});",
       "f.js": "export const x = 1;",
+      "g.js": "export const x = 1;}",
     });
-    const { stdout } = await inProcess(app, ["a.js", "b.js", "c.js", "d.js", "e.js", "f.js"], 300);
+    const { stdout } = await inProcess(app, ["a.js", "b.js", "c.js", "d.js", "e.js", "f.js", "g.js"], 300);
     const problems = (JSON.parse(stdout) as LoadProblem[]).map((problem) => ({
       ...problem,
       where: problem.where.slice(0, 1), // Without the places of the error.
@@ -104,13 +105,18 @@ test(
     }));
     assert.deepEqual(problems, [
       own("a.js", "thrown"),
-      own("b.js", "Cannot find package 'not-installed'\nThis error holds more, which is left out here."),
+      own("b.js", "Cannot find package 'not-installed'"),
       own("c.js", "rejected"),
       own("d.js", "later"),
       failed(
         "e.js",
         "The code was not loaded within 300 milliseconds.",
         "move work and waiting out of the code that runs on loading.",
+      ),
+      failed(
+        "g.js",
+        "the error says: Unexpected token '}'\nNode.js does not say here in which file and line this is.",
+        `run this file with node, which names the file and the line: ${app}/g.js.`,
       ),
     ]);
   },
