@@ -24,7 +24,7 @@ As an app developer, I write each rule once and hear about its mistakes before t
 
 Acceptance criteria:
 
-- Given a new collection that no role names, when anyone reads or changes it, also a plugin with its own role, then it fails with
+- Given a new collection that no role names, when anyone reads or changes it, also a plugin with its system role, then it fails with
   `access.denied`
 - Given a role names an action, field or attribute that does not exist, or a condition that the database cannot check, when the app
   is checked, then it fails with `access.invalid_rule`. One run reports all such mistakes, each with its role and place
@@ -32,7 +32,7 @@ Acceptance criteria:
   gives the warning `access.wide_child`, and names the role and both collections
 - Given a role may create tickets, but not set a required field that has no default, when the app is checked, then it gives the
   warning `access.cannot_create`
-- Given a hook of a plugin reads tickets, and the plugin's own role has no grant for it, when Ana's action starts the hook, then the
+- Given a hook of a plugin reads tickets, and the system role of the plugin has no grant for it, when Ana's action starts the hook, then the
   read fails with `access.denied`, although Ana may read them
 
 ### S-025.2: Get the same answer everywhere

@@ -71,7 +71,7 @@ Acceptance criteria:
   and `csat` may both have `surveys`
 - Given the app has the plural `csat` and the plugin `csat` is enabled, when they are merged, then it fails with
   `schema.duplicate_name`: both would get the same address. The same holds for a collection of the app with the name `csat`:
-  `csat.survey` could then be its field `survey` or the collection of the plugin. If only the plugin is taken out, it succeeds
+  `csat.survey` could then be its field `survey` or the collection of the plugin. If only the plugin is disabled, it succeeds
 - Given `ticket` has a relation `team` and an integer `teamId`, when it is merged, then it fails with `schema.duplicate_name`:
   both would be stored as `team_id`. The same holds for a field `csatSkip` of the app beside `skip` that `csat` adds
 - Given three clashes in different files, when they are merged, then one run reports all three, in the same order on every run

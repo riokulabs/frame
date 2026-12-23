@@ -152,6 +152,8 @@ Acceptance criteria:
 - Given `"internl": true`, when it is checked, then it is refused with `input.invalid`, and the error names `internl`
 - Given `priority` is `urgent` in the input of `ticket.create`, when it is checked, then it is refused with `input.invalid`, and
   the error names the field and the values it may have
+- Given an ID of a record that has the form of an ID but is not of version 7, when the input of any action is checked, then it is refused with
+  `input.invalid`, which names the field, before any record is read (S-024)
 - Given `status` in the input of `ticket.update`, when it is checked, then it is refused with `input.invalid`: a state changes only
   through a transition
 - Given `version` 7 in the input of `ticket.update`, `ticket.delete` or `ticket.close`, when it is checked, then it passes. The

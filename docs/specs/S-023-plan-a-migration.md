@@ -58,10 +58,10 @@ As an app developer, I get one migration for my work, however often I save, so t
 Acceptance criteria:
 
 - Given I planned ten times, when I look, then there is one unfinished migration, with the difference to the last finished one
-- Given an unfinished migration, when the project is checked before merging, then the check fails with `migration.unfinished`
+- Given an unfinished migration, when the project is checked before a branch goes in, then the check fails with `migration.unfinished`
 - Given the model differs from the last finished migration, and nothing is planned, when the project is checked, then it fails with
   `migration.missing`
-- Given two branches each finished a migration from the same model, when both are merged and the project is checked, then it fails
+- Given two branches each finished a migration from the same model, when both are in and the project is checked, then it fails
   with `migration.wrong_start`, and names both
 
 ### S-023.3: Lose data only after a yes
@@ -75,12 +75,13 @@ Acceptance criteria:
 - Given I confirmed the loss of `resolution`, and then also remove `priority`, when I finish, then it fails for `priority` alone
 - Given a new version of `csat` removes one of its fields, when I finish, then my yes is needed as for my own
 - Given the relation `team` changes to `cascade`, or a field is no longer `personal`, also one that had no mark and now has `false` (S-021), when I finish, then my yes is needed too: records
-  can now be deleted along with others, or are no longer found when a person's data must be erased
+  can now be deleted along with others, or are no longer found when a person's data must be erased. Without it, the same
+  `migration.confirm_loss` names the change
 - Given a removed collection, when I finish, then one yes for the collection covers its fields
-- Given I take `csat` out of the app, when I plan, then no record is removed: they stay, hidden. The migration lists that their links
+- Given I disable `csat` (S-011), when I plan, then no record is removed: they stay, hidden. The migration lists that their links
   no longer keep other records from being deleted. In the new release, a ticket with a hidden survey can be deleted. The old one still
   knows `csat` and keeps its rule
-- Given `csat` was taken out and comes back, also in a newer version, when I plan, then the migration holds only the difference to what
+- Given `csat` was disabled and comes back, also in a newer version, when I plan, then the migration holds only the difference to what
   `csat` last stored, and its hidden records are used again. That their links count again is listed as a stricter rule
 
 ## Limits
@@ -112,7 +113,7 @@ One migration serves both. Only the class of a change may differ, and the plan s
 - Changing a type, one to several, digits, or where a collection belongs (DAT-27). It needs a conversion in both directions while
   two releases run, and gets its own spec.
 - Removing an option or state, which needs a map from old to new (BEH-10).
-- Data upgrades with code (FND-14), and deleting the data of a plugin that was taken out, or finding personal
+- Data upgrades with code (FND-14), and deleting the data of a disabled plugin, or finding personal
   data in it (EVO-08).
 - The development database, which follows each change at once (DEV-06).
 
