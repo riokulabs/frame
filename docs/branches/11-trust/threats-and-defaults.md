@@ -19,7 +19,7 @@ Every write through the data package is audited. Raw SQL run by a database admin
 
 ## Trust boundaries
 
-1. **Edge to action.** All input is validated here. Edges can only run actions and ask questions (CON-01).
+1. **Edge to action.** All input is validated here. Edges can only run actions (CON-01).
 2. **Action to data.** The access plan is applied here. Nothing above this line may build SQL.
 3. **Workspace to workspace.** The boundary is the key, and also the database in isolated mode.
 4. **System workspace to tenant data.** Only membership in that workspace gives access ([S-028.2](../../specs/S-028-place-workspaces.md)). A support grant that expires is planned.
