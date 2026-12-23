@@ -91,6 +91,19 @@ test("two settings that name the same pipe both get the whole text", { skip: noP
   assert.deepEqual(await following, ["abc", "abc"]);
 });
 
+test("RFC 10 rule 37: a plugin cannot change a secret that another one shares with it", async () => {
+  const both = new Map(["a", "b"].map((key) => [`@kite/${key}`, manifestWith(key, { first: secret })]));
+  const settings = { a: { first: "env:SHARED" }, b: { first: "env:SHARED" } };
+  const outcome = await readSettings({ settings }, both, { SHARED: "right" });
+  assert(outcome.ok);
+  const [a, b] = ["@kite/a", "@kite/b"].map(
+    (name) => outcome.chosen.get(name)?.get("first")?.value as { reveal(): string },
+  );
+  // An assignment fails anyway, because the prototype is frozen.
+  assert.throws(() => Object.defineProperty(a ?? {}, "reveal", { value: () => "wrong" }), TypeError);
+  assert.equal(b?.reveal(), "right");
+});
+
 test("RFC 10 rule 28: only the reference that wins is followed, and none beside a broken file", async () => {
   const config = { a: { first: "env:LOSES" } };
   assert.deepEqual(await placesOf({ plugins, config, environment: { APP__A__FIRST: "env:WINS", WINS: "x" } }), []);

@@ -36,4 +36,5 @@ class HiddenText implements Secret {
 Object.freeze(HiddenText.prototype);
 Object.freeze(HiddenText);
 
-export const createSecret = (text: string): Secret => new HiddenText(text);
+/** Frozen, because two plugins with one reference get the same one (rule 37). */
+export const createSecret = (text: string): Secret => Object.freeze(new HiddenText(text));
