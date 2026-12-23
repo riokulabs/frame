@@ -4,6 +4,7 @@ import type { Secret } from "@unpublished/contracts";
 import type { Ref } from "@unpublished/schema";
 import { type Calls, callsOf, DatabaseError, refused, unavailable } from "../transaction/transaction.ts";
 import { openMariadb, refusalInMariadb } from "./mariadb.ts";
+import { placesFor } from "./places.ts";
 import { openPostgres, refusalInPostgres } from "./postgres.ts";
 
 export type { Forms } from "@unpublished/contracts";
@@ -187,28 +188,6 @@ async function connect(options: DatabaseOptions, signal: AbortSignal | undefined
   }
 }
 
-/** Lets `free` callers in at a time. The others wait, and go in as they came. */
-function placesFor(free: number) {
-  const turns: (() => void)[] = [];
-  return {
-    async take() {
-      if (free > 0) {
-        free -= 1;
-      } else {
-        await new Promise<void>((resolve) => turns.push(resolve));
-      }
-    },
-    give() {
-      const next = turns.shift();
-      if (next === undefined) {
-        free += 1;
-      } else {
-        next();
-      }
-    },
-  };
-}
-
 /** What a pool holds. */
 interface Held {
   readonly idle: Connection[];
@@ -285,8 +264,24 @@ export async function openPool(options: DatabaseOptions): Promise<Pool> {
   };
 }
 
+const pools = new WeakMap<Database, Pool>();
+
 /** Opens the database, or throws (RFC 16, rule 1). */
 export async function openDatabase(options: DatabaseOptions): Promise<Database> {
   const pool = await openPool(options);
-  return { engine: options.engine, close: pool.close, ...callsOf(options.engine, pool) };
+  const database = { engine: options.engine, close: pool.close, ...callsOf(options.engine, pool) };
+  pools.set(database, pool);
+  return database;
+}
+
+/**
+ * Only for the tables of the framework that belong to no workspace, and only inside this package: `index.ts` does not
+ * offer it. Nothing checks the workspace of a statement that is sent like this, so no table with records may stand in one.
+ */
+export function poolOf(database: Database): Pool {
+  const pool = pools.get(database);
+  if (pool === undefined) {
+    throw new TypeError("This database does not come from openDatabase.");
+  }
+  return pool;
 }
