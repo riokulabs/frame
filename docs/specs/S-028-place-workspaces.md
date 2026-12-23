@@ -2,6 +2,9 @@
 
 Status: accepted
 
+**Waits for a test:** one pool of connections for many isolated databases on MariaDB (TEN-13). Nobody builds isolated workspaces on
+MariaDB before.
+
 ## Purpose
 
 Most customers share a database. One demands its own, and nobody wants a second version of the app for it. The people who keep the

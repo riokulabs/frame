@@ -140,7 +140,7 @@ On PostgreSQL, this is what runs:
 ### Accounts and text
 
 52. `app` names the account of the app. After a step that makes a table of RFC 17, also `sys_member`, the run gives it the rights to read, add, change and delete there, and no other.
-53. The same account gets the right to read in `sys_migration` and `sys_migration_lease`, and all four rights in `sys_process`.
+53. The same account gets the right to read in `sys_migration` and `sys_migration_lease`, and all four rights in `sys_process`. For the tables of workspaces, RFC 35 rule 40 holds.
 54. Without `app`, the run and the app use the same account, and no right is given.
 55. If a right cannot be given, the run gives `migration.not_allowed`. A run never creates an account. On MariaDB, the connection that gives rights adds `NO_AUTO_CREATE_USER` to its `sql_mode` before that. Without it, an account that is not there would be created by giving it rights, and without a password.
 56. A default that is text is written as in RFC 17 rule 24.
@@ -301,4 +301,4 @@ A lost connection gives the error of RFC 16. After it, the run can be started ag
 - 2026-12-23, before it is built: rule 24 waits 1 second instead of 3, because everybody else who uses the table waits as long. That was measured on both databases. Rule 15 gives its table a name that nobody has.
 - 2026-12-23, rule 63: `public` is refused. In a trial on PostgreSQL 17, `GRANT ... TO "public"` gave an account without any right all tickets.
 - 2026-12-23, by RFC 25: rule 49 also takes the trash, one workspace at a time.
-- 2026-12-23, by RFC 35: rule 37, and a new isolated database begins with the last migration that was contracted in the shared one.
+- 2026-12-23, by RFC 35: rules 37 and 53, and a new isolated database begins with the last migration that was contracted in the shared one.

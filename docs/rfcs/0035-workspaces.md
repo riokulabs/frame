@@ -46,15 +46,15 @@ The code in the last line does not know where Hospital is. If the database of Ho
 6. With `one`, `runApp` makes a shared workspace with the name `default` once the database fits, and before the plugins start. If several processes start at the same moment, there is one workspace.
 7. With `one`, a request that names no workspace means this one. Code that runs for no request, job or event still gets `workspace.missing` (RFC 16 rule 10).
 8. With `many`, there is no default: a request that names none gets the same answer as one that names a workspace which does not exist.
-9. The first `migrate expand` with `many` makes the directory in the control database, copies the row of `default` with its ID, and only then deletes the old one. If it is stopped between the two, the next one goes on. No record changes.
+9. The first `migrate expand` with `many` makes the directory in the control database, copies the row of `default` with its ID, and only then deletes the old one. If it is stopped between the two, the next one goes on. No record changes. Processes that still run with `one` answer `workspace.not_found` within 60 seconds after that, so the guide says to stop them first. An app with `many` that finds no `sys_directory` in the control database, or still a row in that of `databaseName`, waits with `migration.not_applied` (RFC 20 rule 37).
 10. If an app with `one` finds local rows and no row in its directory, it ends with `workspace.list_elsewhere`: it was switched to `many` before. Otherwise it would make a second default beside the first.
 
 ### Finding one
 
 11. `find` takes an ID or a name. If there is no such workspace, or its state is not `active`, the answer is `workspace.not_found`, the same for both.
 12. A process keeps what it found. After 15 seconds it still uses it and asks again in the background, after 60 seconds it asks first. A name that was not found is kept for 5 seconds, 10,000 of them at most, the oldest go first.
-13. If the directory cannot be read, what is younger than 60 seconds still counts. Everything else is `workspace.unavailable`.
-14. `database` asks for the place of a workspace through the option `placeOf`. Its type stands in `contracts`, because `database` does not know `control-plane`. Without the option, all workspaces are in the database that was opened, and rule 16 does not hold.
+13. If the directory cannot be read, what is younger than 60 seconds still counts. Everything else is `workspace.unavailable`. If it is asked afresh (rule 16), nothing that was kept counts.
+14. `database` asks for the place of a workspace through the option `placeOf`. Its type stands in `contracts`, because `database` does not know `control-plane`. Without the option, all workspaces are in the database that was opened, and rule 16 does not hold. `runApp` always gives it. If the database has a local row, `openDatabase` without it throws a `TypeError`: otherwise a forgotten option would put the records of an isolated workspace into the shared database.
 
 ### The local row
 
@@ -66,8 +66,8 @@ The code in the last line does not know where Hospital is. If the database of Ho
 
 18. `create` does these steps, and each one can be repeated:
     1. A row in the directory with a new ID, the state `provisioning` and `epoch` 1
-    2. If isolated: the database, with its rights (rules 22 and 23)
-    3. If isolated: all migrations (rule 28)
+    2. If isolated: the database, with its rights (rules 22 and 23), and in it as the first table `sys_workspace` with the local row, `provisioning`, and its home (rule 34)
+    3. If isolated: all migrations (rule 30)
     4. The local row, `active`
     5. The state `active` in the directory
 
@@ -82,16 +82,30 @@ The code in the last line does not know where Hospital is. If the database of Ho
 24. An app with a field for files cannot have an isolated workspace yet: `create` gives `workspace.storage_missing` before step 1. The RFC on keeping files gives it a storage of its own.
 25. `database` has a pool for each isolated database, on both engines (ADR 5). It opens with the first call and closes when nobody used it for 60 seconds. It has at most 5 connections.
 26. All these pools of a process have at most 50 connections together, beside `max` of the shared one. If all are open, an idle one of another pool is closed. If none is idle, rule 5 of RFC 16 holds.
-27. When a pool opens, `database` asks `fits` (RFC 19) for this database, and again every 15 seconds while it is open. If it does not fit, or cannot be reached, each call for this workspace gives `workspace.unavailable`. The app goes on for all others, also when it starts. The report has the reason, once for each change. When the database fits again, the next call works.
-28. `migrate expand` and `migrate contract` do the shared database first, then the isolated ones, one after another by their ID. If one of them fails, the others are still done. The result names each one that failed, by the ID of its workspace, and the command fails. If the shared one fails, no other is begun.
+27. When a pool opens, `database` asks `fits` (RFC 19) for this database, and again every 15 seconds while it is open. If it does not fit, or cannot be reached, each call for this workspace gives `workspace.unavailable`. The app goes on for all others, also when it starts. The report has the reason, once for each change. Until the next question the last answer counts, so when the database fits again, calls work within 15 seconds. A pool that was closed asks at once.
+28. `migrate expand` and `migrate contract` do the shared database first, then the isolated ones that are `active` in the directory, one after another by their ID. If one of them fails, the others are still done. The result names each one that failed, by the ID of its workspace, and the command fails. If the shared one fails, no other is begun. For `contract`, `migration.too_early` is no failure, in no database: it goes on with the next one. The command gives this error only if nothing was contracted anywhere. One that is `provisioning` is left out, because `create` brings it up to date.
 29. Each isolated database has a journal and a lease of its own. The rows of running processes (RFC 19 rule 37) stand only in the shared one. `contract` looks there, for every database.
 30. A new isolated database gets what the shared one has. The first run makes the tables of the last migration that was contracted there (RFC 19 rule 61) and writes all up to it as finished. The later ones are then expanded. So no older release that still runs meets a stricter rule there, and nobody waits 24 hours. If the files have another state than that database, it gives `migration.not_applied` or `migration.release_too_old` before step 1.
-31. `database reset` also deletes the isolated databases of this directory. It says how many before it asks.
+31. `database reset` also deletes the isolated databases of this directory whose home fits (rule 35), and those in which there is no table yet. It says how many before it asks, and names each one that it leaves, by the ID of its workspace. After the tables of the shared database it removes those of the directory, still under the lease.
 
 ### Members
 
 32. `addMember` writes one row into `sys_member`, `active` and of the kind `person`, in the database of the workspace. It gives the ID of the member. If the user has a row there already, it gives the ID of that one and changes nothing.
 33. Only the kit of RFC 33 calls it for now. How a person gets in, their roles and the history of that are up to the RFC on signing in (S-059).
+
+### To which app a database belongs
+
+34. The local row of an isolated workspace has its **home**: the name of the control database, as the server gives it on the connection of the directory. It is never taken from the settings or from the directory itself. Two databases on one server cannot have the same name, so a copy of a directory beside the real one always has another.
+35. When a pool for an isolated database opens (rule 27), and before `create`, `migrate` or `database reset` changes one, the home is compared with that name. If it differs or is absent, the database belongs to another app, or to the one from which this directory was copied. It is not touched: calls get `workspace.unavailable`, the report says that it belongs to another directory, and a command leaves it alone and names it. For `migrate`, that is no failure. `create` that goes on with such a row (rule 20) gives `workspace.other_home`.
+36. The control database has one row in `sys_directory_home`: its own name and that of the shared database, both as the server gives them. The first `migrate expand` with `many` writes it, together with the first row of the directory.
+37. At each start and before each command, both names are compared with those of now. If its own name is the same and that of the shared database is not, the app or the command ends with `workspace.other_app`, and nothing has changed: two apps name the same control database. If its own name differs, this is a copy or was renamed. It goes on, and rule 35 keeps it from the databases that are not its own.
+38. A real control database that was renamed has to get its old name back. The command of S-086.3 will write a new home. An app that moves to another server with the names it had needs nothing.
+
+### Reaching the directory
+
+39. `control-plane` reads and changes the directory only through functions of `database` with a name, because a session refuses a table without `workspace_id` (RFC 16 rules 36 and 52). They take values, and never a statement or the name of a table. The same holds for making and deleting the database of a workspace.
+40. The account of the app gets the rights to read, add and change in `sys_directory` and `sys_workspace`, and to read `sys_directory_home`. It may delete in none of them. In an isolated database it only reads the local row, which `create` writes with `admin`.
+41. `openControlPlane` takes `makeDatabase`, for tests alone: a function that makes the database of an isolated workspace in place of rule 22, and gives its name. The kit of RFC 33 passes `makeTestDatabase`, so what a killed run leaves behind has a name with `check_` and is removed by its rule 5. No setting reaches this option.
 
 ## Tables and types
 
@@ -105,16 +119,22 @@ CREATE TABLE "sys_directory" (
   "state"      varchar(16) COLLATE "C"  NOT NULL,   -- 'provisioning' or 'active'
   "epoch"      bigint                   NOT NULL,
   "created_at" timestamptz(3)           NOT NULL,
-  CONSTRAINT "sys_uq_directory_name" UNIQUE ("name")
+  UNIQUE ("name")                                   -- named by RFC 17 rules 18 and 19
+);
+CREATE TABLE "sys_directory_home" (
+  "one"       smallint                 NOT NULL PRIMARY KEY, -- always 1
+  "directory" varchar(64) COLLATE "C"  NOT NULL,
+  "shared"    varchar(64) COLLATE "C"  NOT NULL
 );
 CREATE TABLE "sys_workspace" (
   "workspace_id" uuid                     NOT NULL PRIMARY KEY,
   "state"        varchar(16) COLLATE "C"  NOT NULL,
-  "epoch"        bigint                   NOT NULL
+  "epoch"        bigint                   NOT NULL,
+  "home"         varchar(64) COLLATE "C"             -- rule 34. Absent: in the shared database
 );
 ```
 
-`migrate expand` makes both before the first table of a collection, as RFC 19 does with its own.
+`migrate expand` makes them before the first table of a collection, as RFC 19 does with its own. `sys_directory_home` exists only with `many`.
 
 In `contracts`:
 
@@ -125,6 +145,38 @@ export interface Place {
 }
 export type PlaceOf = (workspaceId: string, fresh: boolean) => Promise<Place | undefined>; // rule 14
 ```
+
+In `database`:
+
+```ts
+export interface DirectoryRow {
+  readonly id: string;
+  readonly name: string;
+  readonly database?: string; // absent: the shared one
+  readonly state: "provisioning" | "active";
+  readonly epoch: number;
+}
+export interface Directory {
+  /** Its own name, as the server gives it: the home of rule 34. */
+  readonly home: string;
+  find(by: { readonly id: string } | { readonly name: string }): Promise<DirectoryRow | undefined>;
+  list(): Promise<readonly DirectoryRow[]>; // by ID
+  add(row: DirectoryRow): Promise<"added" | "there">; // by name
+  activate(id: string): Promise<void>;
+  close(): Promise<void>;
+}
+export function openDirectory(options: DatabaseOptions): Promise<Directory>;
+export function makeWorkspaceDatabase(
+  admin: Omit<DatabaseOptions, "name">,
+  what: { readonly workspaceId: string; readonly home: string; readonly app: AppAccount },
+): Promise<string>; // its name. Steps 2 of rule 18, may be repeated
+export function removeWorkspaceDatabase(
+  admin: Omit<DatabaseOptions, "name">,
+  what: { readonly database: string; readonly home: string },
+): Promise<"removed" | "other_home">;
+```
+
+`AppAccount` is `app` of RFC 19 rule 52.
 
 In `control-plane`:
 
@@ -156,15 +208,17 @@ export function addMember(database: Database, workspaceId: string, userId?: stri
 
 ## Errors
 
-| Code                        | When               | What the caller can do                     |
-| --------------------------- | ------------------ | ------------------------------------------ |
-| `workspace.not_found`       | Rules 8, 11 and 16 | Look at the name                           |
-| `workspace.unavailable`     | Rules 13 and 27    | Try again later. The report has the reason |
-| `workspace.invalid_name`    | Rule 4             | Choose another name                        |
-| `workspace.exists`          | Rule 20            | Choose another name                        |
-| `workspace.only_one`        | Rule 21            | Set `workspaces` to `many`                 |
-| `workspace.list_elsewhere`  | Rule 10            | Set `workspaces` back to `many`            |
-| `workspace.storage_missing` | Rule 24            | Create it as shared                        |
+| Code                        | When                | What the caller can do                                 |
+| --------------------------- | ------------------- | ------------------------------------------------------ |
+| `workspace.not_found`       | Rules 8, 11 and 16  | Look at the name                                       |
+| `workspace.unavailable`     | Rules 13, 27 and 35 | Try again later. The report has the reason             |
+| `workspace.invalid_name`    | Rule 4              | Choose another name                                    |
+| `workspace.exists`          | Rule 20             | Choose another name                                    |
+| `workspace.only_one`        | Rule 21             | Set `workspaces` to `many`                             |
+| `workspace.list_elsewhere`  | Rule 10             | Set `workspaces` back to `many`                        |
+| `workspace.storage_missing` | Rule 24             | Create it as shared                                    |
+| `workspace.other_app`       | Rule 37             | Name a control database of its own                     |
+| `workspace.other_home`      | Rule 35             | Choose another name, or go on in the app that began it |
 
 Rule 18 also passes on the codes of RFC 19, such as `migration.running` when somebody else creates the same one. No text to a caller names a database, a server or an account.
 
@@ -172,36 +226,42 @@ Rule 18 also passes on the codes of RFC 19, such as `migration.running` when som
 
 - **What keeps workspaces apart:** in the shared database, RFC 16 rule 52 and the keys. In an isolated one also the connection itself, which belongs to that database alone.
 - **What isolated does not mean:** the account of the app can read every database. Whoever has its password reads all. Processes, memory and logs are common too.
+- **A copy beside the real app** reads, changes and deletes no isolated database of the real one, also in development and with a reset (rules 34 to 37). That keeps S-086 for these databases. The shared database and the question which of two is the real app are up to the RFC on S-086.
 - **Who may create one:** nobody through a request. `create` has no action and no command yet. Both come with signing in, because each new workspace needs a first owner who does not run the platform (S-028.2).
 - **Finding out names:** a wrong name and one that is not ready give the same answer. While the database of an isolated workspace is down, its name can be found out (S-028).
 - **Two at once, a repeat, a crash:** rules 6, 9, 18 and 20.
 
 ## What we did not choose, and why
 
-| Alternative                                      | Why not                                                                                                                                  |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| One pool for each MariaDB server                 | ADR 5: one forgotten name of a database would reach another customer, and its speed was never measured                                   |
-| No local row                                     | A process with an old entry could write into a database that a workspace has left. The price is one short statement for each transaction |
-| A server of its own for an isolated workspace    | The directory would need addresses and secrets. The table can get them later without a change to any record                              |
-| Creating databases with the account of the app   | A fault in the app could then make and delete databases                                                                                  |
-| `migrate` stops at the first database that fails | One broken customer would hold up the update of all others                                                                               |
+| Alternative                                                     | Why not                                                                                                                                  |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| One pool for each MariaDB server                                | ADR 5: one forgotten name of a database would reach another customer, and its speed was never measured                                   |
+| No local row                                                    | A process with an old entry could write into a database that a workspace has left. The price is one short statement for each transaction |
+| An ID of the app in the directory and in each isolated database | A copy of the directory has the same ID, so it would say nothing                                                                         |
+| A server of its own for an isolated workspace                   | The directory would need addresses and secrets. The table can get them later without a change to any record                              |
+| Creating databases with the account of the app                  | A fault in the app could then make and delete databases                                                                                  |
+| `migrate` stops at the first database that fails                | One broken customer would hold up the update of all others                                                                               |
 
 ## How to test it
 
 On both databases.
 
-| Rules    | Test                                                                                                                                                       |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 to 5   | Each wrong setting and name. The statements of a run of all tests: none names the directory and another table                                              |
-| 6, 7     | Ten processes start an empty app at the same moment: one workspace                                                                                         |
-| 8 to 10  | From `one` to `many`, stopped between the two steps, and back: the same IDs, and the error of rule 10                                                      |
-| 11 to 14 | With a clock of the test: 14, 16, 59 and 61 seconds, with and without a directory that answers. 10,001 wrong names                                         |
-| 15 to 17 | A local row that is absent, has another `epoch`, or is not `active`: no record is written, and `placeOf` was asked twice                                   |
-| 18 to 21 | Stopped after each step, then again: one workspace, open only at the end. Two at once                                                                      |
-| 22 to 26 | Hospital works, and the shared database has no row of it. Another account cannot connect. 12 isolated workspaces at once, with 50 connections at most      |
-| 27       | The database of Hospital is away, too old, and too new: Acme works, also after a new start. When it is back, Hospital works without one                    |
-| 28 to 30 | Three isolated databases, the second one locked: the third one is done, and the result names the second. An old process keeps all of them from contracting |
-| 32       | The same user twice: one member                                                                                                                            |
+| Rules    | Test                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 to 5   | Each wrong setting and name. The statements of a run of all tests: none names the directory and another table                                                                                                                                                                                                                                                                                                                                                          |
+| 6, 7     | Ten processes start an empty app at the same moment: one workspace                                                                                                                                                                                                                                                                                                                                                                                                     |
+| 8 to 10  | From `one` to `many`, stopped between the two steps, and back: the same IDs, and the error of rule 10                                                                                                                                                                                                                                                                                                                                                                  |
+| 11 to 14 | With a clock of the test: 14, 16, 59 and 61 seconds, with and without a directory that answers. 10,001 wrong names                                                                                                                                                                                                                                                                                                                                                     |
+| 15 to 17 | A local row that is absent, has another `epoch`, or is not `active`: no record is written, and `placeOf` was asked twice                                                                                                                                                                                                                                                                                                                                               |
+| 18 to 21 | Stopped after each step, then again: one workspace, open only at the end. Two at once                                                                                                                                                                                                                                                                                                                                                                                  |
+| 22 to 26 | Hospital works, and the shared database has no row of it. Another account cannot connect. 12 isolated workspaces at once, with 50 connections at most                                                                                                                                                                                                                                                                                                                  |
+| 27       | The database of Hospital is away, too old, and too new: Acme works, also after a new start. When it is back, Hospital works without one                                                                                                                                                                                                                                                                                                                                |
+| 28 to 30 | Three isolated databases, the second one locked: the third one is done, and the result names the second. An old process keeps all of them from contracting                                                                                                                                                                                                                                                                                                             |
+| 28       | `contract` when nothing is ready in the shared one, but in Hospital: Hospital is done, and the command succeeds. `create` stopped after steps 1, 2 and 3, then `migrate expand`: it succeeds, and `create` ends well                                                                                                                                                                                                                                                   |
+| 9, 14    | `many` without `migrate expand`: it waits, and starts after it. A local row, and `openDatabase` without `placeOf`                                                                                                                                                                                                                                                                                                                                                      |
+| 34 to 38 | A dump of both databases beside the real ones, on the same server. With the copy: start and write to Hospital, `migrate contract`, `database reset`. The real Hospital is the same as before, byte for byte in a dump. A new isolated workspace of the copy works, and its reset deletes that one. Two apps that name one control database: start, `migrate` and reset end with `workspace.other_app`. Both databases on another server with the same names: all works |
+| 39, 40   | As the account of the app: delete from each of the three tables, and change the home: refused                                                                                                                                                                                                                                                                                                                                                                          |
+| 32       | The same user twice: one member                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 The leak test of RFC 33 runs with shared, with isolated and with both kinds of workspaces. So does the exit test of the stage.
 
@@ -210,7 +270,7 @@ The leak test of RFC 33 runs with shared, with isolated and with both kinds of w
 ## Left out
 
 - The system workspace and its members, creating by an action or a command, the first owner, and global collections: with signing in.
-- Other states than `active`, moving, exporting and deleting (TEN-06, TEN-10, S-040). `epoch` and `state` are there for them.
+- Other states than `active`, moving, exporting and deleting (TEN-06, TEN-10, S-040). `epoch` and `state` are there for them. That RFC also has to say what happens to a transaction that read the local row before it changed, and to `read`, which does not look at it (rule 17).
 - Several shared databases, other servers and regions (TEN-04, TEN-08, TRU-11). Migrations in waves (OPS-10).
 - Files, jobs and the feed of an isolated workspace: each with its own RFC.
 - Working while the directory is away for longer than rule 13 says.
@@ -218,10 +278,10 @@ The leak test of RFC 33 runs with shared, with isolated and with both kinds of w
 ## Changes to other RFCs
 
 - **RFC 16:** rules 11 and 12, `placeOf` in `DatabaseOptions`.
-- **RFC 19:** `expand` can be told with which migration a new database begins (rule 30). The rows of processes for `contract` come from the shared database (rule 29).
+- **RFC 19:** the rights of rule 40, in its rule 53. `expand` can be told with which migration a new database begins (rule 30). The rows of processes for `contract` come from the shared database (rule 29).
 - **RFC 20:** the settings of rule 1, and rule 6 after the database fits.
 - **RFC 26:** rules 28 and 31. **RFC 33:** `workspace({ isolated })` makes one through `create`, and rule 45 runs in all three modes. Both follow in the pull request of whichever is merged last.
 
 ## Changes
 
-None.
+- 2026-12-23, after the reviews: rules 34 to 41 are new, and 9, 13, 14, 18, 27, 28 and 31 say more. A copy of the directory on the same server could have changed and deleted the real isolated databases.

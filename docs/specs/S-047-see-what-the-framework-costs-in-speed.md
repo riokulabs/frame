@@ -2,8 +2,9 @@
 
 Status: accepted
 
-**One part waits for a test:** a second language (DAT-22). Nobody
-builds this part before. The rest can be measured once the stage Data is done.
+**Two parts wait for a test:** a second language (DAT-22), and on
+MariaDB workspaces with a database of their own (TEN-13). Nobody
+builds these parts before. The rest can be measured once the stage Data is done.
 
 ## Purpose
 
