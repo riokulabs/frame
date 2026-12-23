@@ -242,6 +242,7 @@ The place of a value is `app.config.json: settings["<key>"]["<name>"]`, `<path o
 - **It stops mistakes, not attacks** (FND-05). A plugin can read the whole environment, and can put a revealed secret into its own error or log.
 - **A secret typed into the wrong place:** without `env:` or `file:` it is refused and not shown. `env:` followed by the secret itself is shown as a name, if it is written like one.
 - **A secret inside an ordinary setting,** such as `smtp://app:<password>@mail`, is not noticed. The guide for authors says: an address that can hold a password is a secret setting.
+- **Another package with the same key** gets the settings of the one before, also its secrets, because `settings` goes by the key. Whoever replaces a plugin gives it a new password.
 - **The mark** is no secret, but someone who sees it can try out settings that have few possible values. The design that shows it decides who sees it.
 - **A network drive that hangs** can still keep the process from ending: the system then does not return from opening the file.
 - **Workspaces:** the operator's values belong to the app. A setting that its plugin opens can have another value in each workspace, and rules 45 to 51 keep these apart. A plugin that puts such a value into a variable of its own can still mix them up (FND-05).

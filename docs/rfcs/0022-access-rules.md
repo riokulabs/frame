@@ -55,6 +55,8 @@ With `allow("message.read")` instead, checking the app warns: `agent` can read a
 ### What an app writes
 
 1. Each export of a file in `access/` is one attribute, role or restriction. The files are loaded as those of `actions/` (RFC 20 rules 11 to 14, 16 and 17), and an export that is something else gives `access.invalid_rule`.
+
+   Nothing is lost without a word: if `defineRole`, `defineRestriction` or `defineAttribute` makes something while a file of `access/` is loaded, and no file there exports it, that file gives `access.invalid_rule`. The fix says to export it or to take it out. It counts also when a shared file outside `access/` made it. A shared file that offers a choice exports functions which make them.
 2. The name of a role matches `^[a-z][a-z0-9-]*$`, that of an attribute `^[a-z][a-zA-Z0-9]*$`. Both have at most 40 characters. No name comes twice, and no attribute is called `member`. `owner` and `public` are no names for a role: later designs give them a meaning.
 3. A grant names a right: `<collection>.read`, or an action of the catalog (RFC 14). There is no sign for "all".
 4. A restriction names a right too. It has `must`, a condition, and `message`, a text of 1 to 200 characters.
@@ -89,7 +91,7 @@ With `allow("message.read")` instead, checking the app warns: `agent` can read a
 17. The manifest may have `runsAs`, with `role`, which is `<key>.system`, and `grants`. The hooks, jobs and subscriptions of the plugin run with it (FND-20), and so does an action whose `runsAs` names it.
 18. A grant there is the name of a right, or an object with `right`, and `where`, `check` and `fields` in the written form of RFC 21. `except` is `{ "except": [...] }`. `{ "attribute": "teams" }` is no value there: a system role is no member.
 19. A right that belongs to a collection or an action of somebody else needs a yes of the app: `mayUse` in `app.config.json`, in the form of `mayWrite` (RFC 14 rules 55 and 56), such as `"mayUse": { "@example/csat": ["ticket.read"] }`. Without it, checking gives `access.needs_yes`.
-    A condition on a right of its own needs no yes, also when it looks into a collection of somebody else, such as `ticket` for reading `csat.survey`. The manifest shows it.
+    A condition needs a yes as well. For each collection of somebody else, `core.member` included, of which `where` or `check` compares a field, `<collection>.read` stands in `mayUse`, also if the right itself is the plugin's own. Otherwise a plugin that reads only the surveys whose ticket is unpaid would know which tickets are unpaid. It counts at every depth, from the other side, and under `not`, `some`, `every` and `none`. So does the question whether a related record of somebody else exists at all. Comparing a relation of its own collection by itself needs none, and neither does `isReadable()`: it says only what the plugin's own rights say. `access.needs_yes` names the grant, the place in the condition and the collection.
     A yes covers the right as a whole: every record, every field, and later versions of the plugin. `where` and `fields` in the manifest say what the plugin asks for today, and a later version may ask for more without a new question.
 
 20. A plugin without `runsAs` may do nothing in a hook, not even with its own collections.
@@ -287,5 +289,6 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 ## Changes
 
 - 2026-12-23, rules 21 and 24: what `runsAs` of a plugin's action may name, and the warning also for a role that may not read the parent at all.
+- 2026-12-23, rules 1 and 19: a restriction that is made and not exported is a mistake, because what it protects would be open. A condition of a plugin that looks at records of others needs a yes for reading them.
 - 2026-12-23, rules 19, 24 and 28: the role of a plugin counts only for a system role. The warning leaves out relations to a member, because they would hide the ones that count.
 - 2026-12-23, by RFC 21 rules 32 to 38: rule 12 has amounts of money. One that names no currency gives `access.invalid_rule`.

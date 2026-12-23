@@ -1,6 +1,6 @@
 # Worked example: closing a ticket
 
-Ana, a support agent, closes ticket 1042. Two hours later the customer gets a survey, and the next day the score appears on the ticket. This page follows every step and names the RFC behind it.
+Ana, a support agent, closes ticket 1042. Two hours later the customer gets a survey, and the next day their score is saved in the survey. This page follows every step and names the RFC behind it.
 
 _Closing a ticket, step by step: ana gets her answer at once, and the survey follows later_
 
@@ -60,7 +60,7 @@ REST turns this into a call of `ticket.close`. An AI agent using MCP would reach
 
 ## 3. One transaction
 
-This is the SQL of an early trial, shortened only in its values. We ran it on both databases. The tables have changed since: `sys_idempotency` is now `sys_request_key` ([RFC 23](./0023-running-an-action.md)), and `sys_commit`, `sys_change`, `sys_change_payload` and `sys_outbox` are as in [RFC 24](./0024-saving-records.md). The order of the steps is the same:
+This is the SQL of an early trial, shortened only in its values. We ran it on both databases. The tables have changed since: `sys_idempotency` is now `sys_request_key` ([RFC 23](./0023-running-an-action.md)), and `sys_commit`, `sys_change`, `sys_change_payload` and `sys_outbox` are as in [RFC 24](./0024-saving-records.md). The condition on the team is no longer a list of IDs: it asks for a seat of the member in that team, inside the same statement ([RFC 4](./0004-access-rules.md)). The order of the steps is the same:
 
 ```
 BEGIN ISOLATION LEVEL READ COMMITTED;

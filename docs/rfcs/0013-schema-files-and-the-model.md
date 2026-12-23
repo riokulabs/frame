@@ -179,6 +179,12 @@ error schema.duplicate_id
 89. Until a release can store them, it refuses `"many": true` and the type `file` with `schema.invalid_value`, which says "not yet", as in rule 17.
 90. A relation of a plugin's own collection to one of another owner (the app, another plugin or the core, such as `core.member`) may have `restrict` only if the app says so in `app.config.json`: `"mayHold": { "@example/csat": ["ticket"] }`, in the form of `mayWrite` (RFC 14 rules 55 and 56). Without it, `schema.needs_yes` stands at `onDelete`, also when `onDelete` is absent, because `restrict` is the default. Otherwise a plugin could keep the app from deleting its own tickets. A name in `mayHold` that is no collection gives `schema.unknown_collection` there. `PluginSchema` gets the list as `mayHold`.
 
+    A record that is deleted together with a ticket could hold the ticket as well. A collection **goes along** with each collection to which it has a relation with `cascade`, and with all that this one goes along with. If a collection of a plugin goes along with one of another owner, the same yes for that one is needed for two things:
+    - a relation of any plugin with `restrict` to a collection that goes along. An example is `csat.hold` to `csat.survey`, where a survey is deleted with its ticket. The yes is that of the plugin with this relation, and `schema.needs_yes` stands at its `onDelete`.
+    - a state with the effect `locked` in a collection that goes along, because a locked record cannot be deleted (RFC 25 rule 6). `schema.needs_yes` stands at that effect.
+
+    Each error names the collection for which the yes is missing, and the way to it. The app itself needs none.
+
 ## Tables and types
 
 No tables. In `schema`:
@@ -406,6 +412,7 @@ Expected results are written by hand and compared whole. Only reading needs a te
 - 2026-12-23: rules 77 to 89, relations to several records (S-054) and files (S-058). How they are stored, and what a migration does with them, follows as an addition to RFC 17 and 18, before a release takes them.
 - 2026-12-23, rule 85: `many` and `required` do not go together for files either. S-058.1 decides it, so that links and files follow one rule.
 - 2026-12-23, by RFC 25: rule 90. S-021 left it open for the design of deleting.
+- 2026-12-23, rule 90: the yes is also needed for what goes along with a record of somebody else. A plugin could keep a ticket through a second collection of its own.
 - 2026-12-23, the fix of `schema.manifest_mismatch` speaks to the author too.
 - 2026-12-23, rule 53: no warning for `state` and `number`. Nobody writes the name of a person there, and the warning hid the fields that matter.
 - 2026-12-23, by RFC 27: `restricted` is reserved in rule 18. An answer lists there which fields were left out.

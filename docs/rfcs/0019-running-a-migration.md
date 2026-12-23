@@ -89,21 +89,21 @@ On PostgreSQL, this is what runs:
 ### Running
 
 14. `expand` and `contract` use an account that may change tables. It can be another one than that of the app. Its connections go straight to the server: a pooler that shares them between transactions loses their settings.
-15. A run first makes a small table with an index, changes it, and drops it. Its name is `sys_try_` and 10 random hexadecimal digits. A table that was there before is never touched: if the name is taken, the run takes another one. If that is refused, or it does not own a table that it has to change, it gives `migration.not_allowed`.
-16. A run has the only lease of the database. It ends 60 seconds after it was last renewed, and is renewed every 15 seconds on a connection of its own.
+15. A run first makes a small table with an index, changes it, and drops it. Its name is `sys_try_` and 10 random hexadecimal digits. A table that was there before is never touched: if the name is taken, the run takes another one. If that is refused, or it does not own a table that it has to change, it gives `migration.not_allowed`. After that and before the lease, it makes the three tables of the journal that are missing. If another run makes one at the same moment, PostgreSQL answers with `23505`: that counts as made. A journal without a line counts as none (rule 29), because a run can end before it has the lease.
+16. A run has the only lease of the database. It ends 60 seconds after it was last renewed, and is renewed every 15 seconds on a connection of its own. If that connection breaks, it is opened again until the 60 seconds are over. Giving the lease back ends its time and keeps the row, so that `holder` never counts from the beginning again.
 17. While another run has the lease, a run gives `migration.running`.
-18. Before each step, and before each batch of filling, the run checks that it still has the lease. Without it, it stops.
+18. Before each step, and before each batch of filling, the run checks that it still has the lease, for at least 30 more seconds. Without it, it stops. It asks this on the connection that then does the step, and the server closes that connection once it was idle for 20 seconds (`idle_session_timeout` and `idle_in_transaction_session_timeout` on PostgreSQL, `wait_timeout` on MariaDB). So a run that slept between the question and the step can no longer do the step when another one has the lease. After a pause, it opens a new connection and asks again.
 19. After it took over a lease that had run out, a run waits until the server shows no change of a table that the old one began.
 20. For each step: write that it started, look what is there, do what is missing, write that it finished. No engine can do all of this at once.
 21. A finished step does not run again.
 22. An index that PostgreSQL left behind as invalid is dropped before it is built again.
-23. A table or column that a step would add, that is there, and for which the journal has no start, gives `migration.unknown_table`. Tables that no migration needs are not looked at.
+23. A table or column that a step would add, that is there, and for which the journal has no start, gives `migration.unknown_table`. In the first run, all tables are looked for before the first one is made. Tables that no migration needs are not looked at.
 24. A step waits 1 second for a table. It is tried 20 times, with a pause of 2 seconds that doubles up to 30. Then it gives `migration.blocked`.
 25. A step that keeps nobody waiting, such as building an index on PostgreSQL, is tried once and waits up to 4 minutes.
 26. The time limits for statements (RFC 16 rules 27 and 47) do not hold here.
 27. A run gives `migration.changed` or `migration.wrong_start` before its first step, as in RFC 18 rules 8 and 9. That also holds when the hash in the journal is in no file, while a file has not run yet.
 28. `expand` gives `migration.too_large` before its first step when columns or indexes of earlier migrations, not contracted yet, are what makes it too large.
-29. In a database without a journal, or with one whose first run did not end (rule 61), `expand` creates the tables of the last model and of its `hidden` collections, these without foreign keys. It writes every migration down as expanded and contracted.
+29. In a database without a journal, with one that has no line, or with one whose first run did not end (rule 61), `expand` creates all tables that `tablesOf` gives for the last model, also those of the framework, such as `sys_member`, and those of its `hidden` collections, these without foreign keys. It writes every migration down as expanded and contracted.
 30. A `signal` that is aborted stops the run after the step that is running, and gives back the lease.
 
 ### Filling
@@ -315,5 +315,6 @@ A lost connection gives the error of RFC 16. After it, the run can be started ag
 - 2026-12-23, by RFC 35: rules 37 and 53, and a new isolated database begins with the last migration that was contracted in the shared one.
 - 2026-12-23, rule 63: `public` is refused. In a trial on PostgreSQL 17, `GRANT ... TO "public"` gave an account without any right all tickets.
 - 2026-12-23, by RFC 25: rule 49 also takes the trash, one workspace at a time.
+- 2026-12-23, rules 15, 16, 18, 23 and 29: when the journal is made, how the lease is given back and opened again, and that a run which slept cannot do a step of another. Two first runs at once failed on PostgreSQL in a trial.
 - 2026-12-23, rules 9, 64 and 65: a unique field is a constraint on PostgreSQL, and `DROP INDEX` refuses to drop its index.
 - 2026-12-23, by RFC 26: `resetDatabase`. Rule 65 speaks of the end of `contract`.
