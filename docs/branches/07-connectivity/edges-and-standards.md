@@ -11,7 +11,7 @@ An **edge** is an optional package that exposes actions over one protocol. An ap
 
 ## Edge contract
 
-An edge does four things: identify the principal, decode the request into action input, run the action, and encode the result or error. It cannot reach the `data` package, so no protocol can skip access rules. It imports only the SDK and contracts, and reaches plugins through the action catalog.
+An edge does three things: decode the request into action input, run the action, and encode the result or error. Who asks, and for which workspace, is settled before the edge is called, and the edge cannot choose another ([RFC 36](../../rfcs/0036-answering-requests.md)). It cannot reach the `data` package, so no protocol can skip access rules. It imports only the SDK and contracts, and reaches plugins through the action catalog.
 
 - Shared HTTP hosting, authentication, limits and tracing live in one package used by every edge.
 - Edges can share a process or be deployed and scaled separately.

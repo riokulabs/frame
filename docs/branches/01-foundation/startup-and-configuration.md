@@ -6,7 +6,7 @@ A process either starts completely or exits with one clear error. It never runs 
 
 The same steps run in every role (FND-02, FND-11). [S-014](../../specs/S-014-start-and-stop-plugins.md) lists them in order under "Limits", with what happens when one fails. In short: everything that can be checked without a network or a database is checked first, then the app waits for its databases, and then the plugins start one after another.
 
-- The health listener opens early. It says no until the app is running ([S-055.2](../../specs/S-055-replace-a-server-while-people-work.md)).
+- The server listens once the database fits, and before the first plugin starts ([RFC 36](../../rfcs/0036-answering-requests.md)). It says no until the app is running ([S-055.2](../../specs/S-055-replace-a-server-while-people-work.md)).
 - Web and worker accept the schema version they were built for and the one beside it, while the change is still in its expand stage (OPS-01).
 - The database of an isolated workspace never holds up the start. If it is down or too far behind, only that workspace is unavailable.
 - `start` must not require an outside service to be up. A search engine that is down makes that capability degraded, not the process dead.
@@ -30,7 +30,7 @@ At the hard limit, the process exits and names what was still running. A second 
 
 ## Request defaults
 
-Fastify ships with [no request, connection or handler timeout](https://fastify.dev/docs/latest/Reference/Server/). We set safe values: 120 seconds to receive a request and 30 seconds for a handler. An edge may raise them for one route, such as a stream or upload.
+Fastify ships with [no request, connection or handler timeout](https://fastify.dev/docs/latest/Reference/Server/). We set safe values: 10 seconds for everything before the body, 10 seconds for the body and 30 seconds for the answer ([RFC 36](../../rfcs/0036-answering-requests.md)). Longer times for a stream or an upload are planned.
 
 ## Two kinds of setting
 
@@ -41,7 +41,7 @@ Fastify ships with [no request, connection or handler timeout](https://fastify.d
 | Differs between environments | Never                                                         | Yes                                    |
 | Changing it                  | Pull request and build                                        | Restart                                |
 
-There are no named environments with their own behavior. `APP_ENV` is only a label for logs. This removes the "works in staging" class of fault (FND-07).
+The setting `core.environment` is `development`, `test` or `production`. Only with `development`, and with a database that comes from the same place, an app runs in development. In every other case it runs in production, and an unsafe one does not start ([RFC 31](../../rfcs/0031-a-safe-start.md)). It only comes from outside the app. There is no other named environment with its own behavior, which removes the "works in staging" class of fault (FND-07).
 
 Values are applied in this order, and later ones win: plugin default, `app.config.json`, mounted file, environment variable.
 

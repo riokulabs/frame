@@ -17,9 +17,10 @@ All reads use one typed query document, checked for cost before it runs. Conditi
   "include": { "assignee": { "select": ["name"] },
                "comments": { "limit": 5, "sort": ["-createdAt"] } },
   "sort": ["-updatedAt"],
-  "page": { "limit": 25, "after": "<cursor>" },
+  "limit": 25,
+  "after": "<cursor>",
   "count": "capped",
-  "consistency": "eventual"
+  "strong": false
 }
 ```
 
@@ -27,7 +28,7 @@ People write field names. Stored conditions keep field IDs, so renames are safe 
 
 ## Paging and counts
 
-Paging uses cursors. The sort always ends with the record ID, so order is total. A cursor is signed and works only for its own query, person and workspace. It is not a snapshot: a record edited while someone pages can appear twice or not at all.
+Paging uses cursors. The sort always ends with the record ID, so order is total. A cursor is encrypted and works only for its own query, person and workspace ([RFC 27](../../rfcs/0027-finding-records.md)). It does not run out. It is not a snapshot: a record edited while someone pages can appear twice or not at all.
 
 Offset paging is allowed up to 10,000 rows for page-number screens.
 
@@ -46,11 +47,11 @@ Each included relation is one more query for the whole page, never one per recor
 ## Aggregates
 
 ```
-{ "from": "order", "groupBy": [{ "field": "paidAt", "bucket": "month", "zone": "Europe/Berlin" }, "currency"],
-  "aggregates": { "total": { "sum": "amount" }, "orders": { "count": "*" } } }
+{ "from": "order", "groupBy": [{ "field": "paidAt", "by": "month", "zone": "Europe/Berlin" }, "amount.currency"],
+  "totals": { "total": { "sum": "amount" }, "orders": { "count": "*" } } }
 ```
 
-`count`, `countDistinct`, `sum`, `avg`, `min` and `max` are available, with up to three group fields and 1,000 groups. The framework calculates bucket limits and sends them to SQL as UTC times (DAT-39). Money must be grouped by currency. A `float` has no sum or average, because the engines could differ. A field the caller cannot always read is rejected in filters, sorts and groups, because results would reveal its value.
+`count`, `countDistinct`, `sum`, `avg`, `min` and `max` are available, with up to three group fields and 1,000 groups. The framework calculates bucket limits and sends them to SQL as UTC times (DAT-39). Money must be grouped by currency, or the filter names one currency. A `float` has no sum or average, because the engines could differ. A field the caller cannot always read is rejected in filters, sorts and groups, because results would reveal its value.
 
 ## Cost limits
 

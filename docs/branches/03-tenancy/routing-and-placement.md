@@ -1,6 +1,6 @@
 # Routing, placement and connections
 
-A request finds its workspace once, then uses a cached route to one database (TEN-07, TEN-08, TEN-09). Losing the control plane stops administration and shared sign-in at once. Work in known workspaces continues, with a 15 minute limit where it depends on shared identities.
+A request finds its workspace once, then uses a cached route to one database (TEN-07, TEN-08, TEN-09). Losing the control plane stops administration and shared sign-in at once, and work in a workspace after 60 seconds. Working on for longer is planned.
 
 ## Finding the workspace
 
@@ -17,11 +17,11 @@ An application enables one or more resolvers.
 - No match gives the same "not found" response as a workspace the caller cannot see.
 - Custom domains need a DNS ownership check before they become active.
 - A renamed slug redirects for 90 days and cannot be reused in that time. Stored references use the workspace ID, never the slug.
-- The host name is trusted from proxy headers only when the proxy is on a configured list.
+- Only `Host` names a workspace. `X-Forwarded-Host` and `Forwarded` count for nothing, so a proxy has to pass `Host` on as it came ([RFC 36](../../rfcs/0036-answering-requests.md)).
 
 ## Placement map
 
-The directory is an explicit table: workspace, short code, region, placement, state, epoch and schema version. The short code never changes, and search uses it to tag words. A placement is a named database with its engine, server, region, storage bucket, capacity limits and accepted modes. A workspace can only use a placement in its own region (TRU-11). The placement interface sits in the contracts package, so the data package does not import the control plane.
+The directory is an explicit table. Today it holds the ID and the name of a workspace, whether it is isolated, its database, its state and an epoch ([RFC 35](../../rfcs/0035-workspaces.md)). Planned: a short code, a region, a placement and the schema version. The short code never changes, and search uses it to tag words. A placement is a named database with its engine, server, region, storage bucket, capacity limits and accepted modes. A workspace can only use a placement in its own region (TRU-11). The placement interface sits in the contracts package, so the data package does not import the control plane.
 
 We do not use a hash to choose the database. A table can move one workspace without moving others, and it can place by region, plan or size. New shared workspaces go to the open placement with the most free capacity. An operator can close a placement to new workspaces without affecting existing ones.
 
@@ -38,6 +38,8 @@ The control plane also holds plans, plugin activation, branding, schema proposal
 - An entry that is out of date cannot cause a wrong write, because the local row in the data database rejects it. The process then refreshes and retries once.
 
 ## Control plane outage
+
+Today, a process goes on with an entry that is younger than 60 seconds. Every other workspace gives `workspace.unavailable`, and there is no snapshot ([RFC 35](../../rfcs/0035-workspaces.md)). The table shows what is planned.
 
 | Function                                   | Behavior during the outage                                                                                               |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |

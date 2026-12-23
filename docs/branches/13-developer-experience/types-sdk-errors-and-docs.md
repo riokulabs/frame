@@ -51,7 +51,7 @@ Each package has a catalog file. An error that is not listed cannot be thrown th
 
 A Problem Details reply uses the page address as its `type` (CON-02). Every code has the form area.reason, so its first part says where to look (CON-16). RFC 6 and the page Edges and standards list them. Codes are never reused for another meaning.
 
-Development errors include a code excerpt and, where safe, a command that applies the fix. Production replies omit internal names. A record that is missing and one that is forbidden give the same reply, and only the server log knows the difference. All replies include a trace ID.
+Development errors include a code excerpt and, where safe, a command that applies the fix. Production replies omit internal names. A record that is missing and one that is forbidden give the same reply, and only the server log knows the difference. Every failure has the number of its request.
 
 ## Debugging
 

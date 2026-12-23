@@ -18,7 +18,7 @@ Isolated mode separates data, not compute. Tenants still share processes and plu
 
 ## Control plane and system workspace
 
-The control plane is logically separate: it has its own tables, migration journal and connection name, and no query joins across it. With many tenants it uses its own database. A single-tenant application may keep it in the same physical database. It stores the workspace directory: placement, status and schema version. It also stores global identities.
+The control plane is logically separate: it has its own tables, migration journal and connection name, and no query joins across it. With many tenants it uses its own database. A single-tenant application may keep it in the same physical database. It stores the workspace directory: where each workspace is, and its state. The schema version and global identities are planned.
 
 It is administered through a reserved **system workspace**. Platform operators are ordinary users with a membership there, so operator access uses the same roles, sessions and audit log as everything else.
 
@@ -26,6 +26,6 @@ A system membership grants platform actions such as creating a workspace or runn
 
 ## Operating many databases
 
-- **Migrations** run on a canary workspace first, then across the fleet, with the version tracked per database.
+- **Migrations** run on the shared database first, then on the isolated ones, one after another. If one of those fails, the others are still done ([RFC 35](../../rfcs/0035-workspaces.md)). Each database has its own journal. A canary workspace that goes first is planned.
 - **Connections** multiply by replicas and databases. Pools open on demand and evict idle entries. Each database has a pool of its own, on both engines (TEN-13). On PostgreSQL, PgBouncer sits in front of large fleets.
 - **Moves** between placements copy, verify and switch. Version 1 accepts a short read-only window.

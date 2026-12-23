@@ -4,6 +4,8 @@ The core reports through OpenTelemetry, puts the workspace ID in traces and logs
 
 ## Traces
 
+Traces are planned. Today, the number of the request connects an answer with its entries in the log ([RFC 30](../../rfcs/0030-what-a-running-app-shows.md)).
+
 One request, job or agent call makes one trace. A job links to the trace that created it, so a slow webhook can be followed back to the edit that caused it.
 
 | Span           | Important attributes                                             |
@@ -27,9 +29,9 @@ Our own metrics use the neutral prefix `fw`. It does not depend on the product n
 | Metric                    | Type      | Labels           |
 | ------------------------- | --------- | ---------------- |
 | fw.action.duration        | Histogram | Action, result   |
-| fw.db.pool.wait           | Histogram | Placement        |
-| fw.db.transaction.retries | Counter   | Engine, reason   |
-| fw.job.oldest\_age        | Gauge     | Queue            |
+| fw.db.pool.wait           | Histogram | None             |
+| fw.db.transaction.retries | Counter   | None             |
+| fw.job.oldest\_age        | Gauge     | None             |
 | fw.job.duration           | Histogram | Job type, result |
 | fw.job.leases\_lost       | Counter   | Queue            |
 | fw.timer.stale            | Counter   | None             |
@@ -57,13 +59,13 @@ No metric ever names a workspace, a person or a record ([S-057.3](../../specs/S-
 
 ## Logs
 
-Logs are one JSON object per line on standard output. The platform handles files and rotation. Each line has a time, level, stable event code, message, trace ID, role, version, and the workspace and principal IDs when known.
+Logs are one JSON object per line on standard output. The platform handles files and rotation. Each line has a time, a level, a stable event code and the release, and, when known, the number of the request and the IDs of the workspace and the caller ([RFC 30](../../rfcs/0030-what-a-running-app-shows.md)). It has no free text.
 
 Redaction works by permission, not by search (OPS-07):
 
 - Code logs named fields from a declared list. An undeclared field is dropped in production and is an error in development.
 - Record content, request bodies, query values, cookies and authorization headers are never on the list.
-- Fields marked secret or personal in the schema have a type that prints as `[redacted]`, even inside an error. A field with no class counts as personal (TRU-07).
+- There is no type for text. A secret fits no type, so it is left out, and the text of an error is never written. A field with no class counts as personal (TRU-07).
 - A pattern scan for tokens and card numbers is a last check. It is not the main defense.
 - IP addresses are shortened by default. The audit log keeps full ones where policy requires it.
 
