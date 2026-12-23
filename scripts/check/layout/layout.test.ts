@@ -224,3 +224,14 @@ test("refuses a file beside the packages", () => {
     assert.ok(problems[0]?.startsWith(`${path}: `), problems[0]);
   }
 });
+
+test("refuses a second package.json inside a package, which could make its .ts files CommonJS", () => {
+  const plugin = "apps/shop/plugins/mail";
+  const own = [...Object.keys(good), "package.json", "apps/shop/package.json", `${plugin}/package.json`];
+  assert.deepEqual(layoutOf(good, own).problems, []);
+  for (const folder of [`${kernel}/src/load`, `${kernel}/test`, `${kernel}/test/fixtures/a`, `${plugin}/src`]) {
+    const { problems } = layoutOf(good, [...own, `${folder}/package.json`]);
+    assert.equal(problems.length, 1, problems.join("\n"));
+    assert.ok(problems[0]?.startsWith(`${folder}/package.json: a package has one package.json`), problems[0]);
+  }
+});

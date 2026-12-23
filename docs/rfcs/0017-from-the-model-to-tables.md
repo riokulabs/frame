@@ -1,0 +1,172 @@
+# RFC 17: From the model to tables
+
+Status: draft
+
+Stories: S-024.1 (a link into another workspace). It is the base of S-023 and S-027
+
+Decisions used: DAT-01, DAT-08, DAT-16, DAT-21, DAT-45, TEN-02, CON-16
+
+Decisions added or changed: none
+
+## Summary
+
+`tablesOf` turns the model (RFC 13) into tables, and `createStatements` turns these into SQL for PostgreSQL or MariaDB. RFC 2 shows the result for one example; the rules are here. Where the two differ, this RFC counts.
+
+RFC 18 and 19 say how a table changes later. The tables for history, events and jobs come with the RFC that first writes them.
+
+## Example
+
+```ts
+const built = tablesOf("postgres", model);
+if (built.ok) console.log(createStatements("postgres", built.tables).join(";\n"));
+```
+
+The index `team, status, updatedAt` of `ticket` becomes this on PostgreSQL. The digits come from the content of the index, so its name never clashes:
+
+```sql
+CREATE INDEX "sys_ix_ticket_17926293fb" ON "ticket" ("workspace_id", "team_id" NULLS FIRST, "status", "updated_at", "id");
+```
+
+## Rules
+
+### From the model to tables
+
+1. `tablesOf` gives one table for each collection, and `sys_member`. It runs no SQL.
+2. A collection with `scope: global` gives `database.unsupported_collection`, which says "not yet". So does a relation to one.
+3. Tables and columns have the names of RFC 13 rules 58 to 61. A collection or field that was renamed keeps its first one, which comes in as `names`.
+4. The columns are `workspace_id`, `id`, `version`, `edit_version`, `created_at`, `created_by`, `updated_at` and `updated_by`, then those of the fields as they stand in the model.
+5. `created_by` and `updated_by` may be empty and have no foreign key: a system role is no member.
+6. Fields have these types. Several types are several columns, in the order of RFC 13 rule 60:
+
+   | Field                         | PostgreSQL                                      | MariaDB                                     |
+   | ----------------------------- | ----------------------------------------------- | ------------------------------------------- |
+   | `string`                      | `varchar(512)`                                  | `varchar(512)`                              |
+   | `text`                        | `text`                                          | `mediumtext`                                |
+   | `enum`, `state`               | `varchar(64)`                                   | `varchar(64)`                               |
+   | `integer`, `bigint`, `number` | `bigint`                                        | `bigint`                                    |
+   | `money`                       | `numeric(19,4)`, `char(3)`                      | `decimal(19,4)`, `char(3)`                  |
+   | `period`                      | `timestamptz(3)`, `timestamptz(3)`              | `datetime(3)`, `datetime(3)`                |
+   | `zonedDatetime`               | `timestamp(3)`, `varchar(64)`, `timestamptz(3)` | `datetime(3)`, `varchar(64)`, `datetime(3)` |
+   | `relation`                    | `uuid`                                          | `uuid`                                      |
+   | any other                     | as in RFC 16 rule 38                            | as in RFC 16 rule 38                        |
+
+7. Each text column compares by its characters: `COLLATE "C"` on PostgreSQL, `utf8mb4_nopad_bin` on MariaDB. That holds for `sys_` tables too.
+8. A `required` field, a `number` and a `state` are `NOT NULL`. In a required `period`, only the start is.
+9. A column has the default of its field, and a `state` that of its `initial`. A `text`, and a field with several columns, have none. This is only a net for an older release: `data` always sends every value.
+10. The primary key is `(workspace_id, id)`.
+11. The row of a member who leaves stays, with the state `removed` and without `user_id`. Otherwise nobody with a ticket could leave.
+
+### Indexes and foreign keys
+
+12. An index starts with `workspace_id` and ends with `id`. An `id` that is there already is not added again.
+13. A `unique` field and a `number` get a unique index on `workspace_id` and their column, with nothing behind.
+14. Each relation gets an index on its column, unless another index of the table starts with `workspace_id` and that column. So no database makes one by itself.
+15. On PostgreSQL, each column of an index that may be empty is `NULLS FIRST`. Without it, PostgreSQL does not use the index for a list in which empty values are lowest (DAT-21).
+16. Each relation gets a foreign key on `(workspace_id, <column>)` to `(workspace_id, id)`, always with `RESTRICT`. So a row cannot point into another workspace, even when the code has a fault.
+17. The name of an index or key is `sys_<kind>_<table>_<hash>`. The kind is `pk`, `ix`, `uq` or `fk`. The table is cut to 40 characters.
+18. The hash is the first 10 hexadecimal digits of the SHA-256 of `JSON.stringify([kind, table, ...columns])`, with the whole name of the table.
+19. Every name in SQL is quoted (DAT-45).
+20. `createStatements` gives the tables first, then all foreign keys. So two collections can point to each other.
+
+## Tables and types
+
+`sys_member` on PostgreSQL. RFC 13 calls it `core.member`:
+
+```sql
+CREATE TABLE "sys_member" (
+  "workspace_id" uuid           NOT NULL,
+  "id"           uuid           NOT NULL,
+  "version"      bigint         NOT NULL,
+  "edit_version" bigint         NOT NULL,
+  "created_at"   timestamptz(3) NOT NULL,
+  "created_by"   uuid,
+  "updated_at"   timestamptz(3) NOT NULL,
+  "updated_by"   uuid,
+  "user_id"      uuid,                             -- absent for an agent, and after leaving
+  "kind"         varchar(16) COLLATE "C" NOT NULL, -- 'person' or 'agent'
+  "state"        varchar(16) COLLATE "C" NOT NULL, -- 'active' or 'removed'
+  CONSTRAINT "sys_pk_sys_member_c4af15e185" PRIMARY KEY ("workspace_id", "id"),
+  CONSTRAINT "sys_uq_sys_member_d5ec8e19d4" UNIQUE ("workspace_id", "user_id")
+);
+```
+
+```ts
+export interface Table {
+  readonly name: string;
+  readonly collection: Ref;
+  readonly columns: readonly Column[];
+  readonly keys: readonly Key[];
+}
+export interface Column {
+  readonly name: string;
+  readonly field?: Ref; // absent for a column of the framework
+  readonly form: keyof Forms;
+  readonly type: string; // as this engine writes it, with its collation
+  readonly required: boolean;
+  readonly default?: string | number | boolean;
+}
+export interface Key {
+  readonly name: string;
+  readonly kind: "pk" | "ix" | "uq" | "fk";
+  readonly columns: readonly string[];
+  readonly target?: string; // the table that a foreign key points to
+}
+export type StoredNames = (collection: Ref, field?: Ref) => string | undefined; // the first name of what was renamed
+export type TablesOutcome =
+  | { readonly ok: true; readonly tables: readonly Table[] }
+  | { readonly ok: false; readonly problems: readonly DatabaseProblem[] };
+
+export function tablesOf(engine: Engine, model: Model, names?: StoredNames): TablesOutcome;
+export function createStatements(engine: Engine, tables: readonly Table[]): readonly string[];
+export function keyOf(tables: readonly Table[]): (name: string) => KeyUse | undefined;
+```
+
+`Ref` and `Model` are those of RFC 13. `Engine`, `Forms` and `KeyUse` are those of RFC 16, and `keyOf` gives what its `openDatabase` takes. `DatabaseProblem` has `code`, `message`, `where` and `fix`, as in RFC 13.
+
+```
+packages/core/database/src/
+  tables/  tables.ts  columns.ts  keys.ts  names.ts  create.ts
+```
+
+## Errors
+
+| Code                              | When   | What the caller can do                    |
+| --------------------------------- | ------ | ----------------------------------------- |
+| `database.unsupported_collection` | Rule 2 | Give the collection the scope `workspace` |
+
+## Security and tenancy
+
+- **What keeps workspaces apart here:** the foreign keys of rule 16. They hold for whoever writes, also past the framework.
+- **Names from a schema file** reach SQL only quoted (rule 19). RFC 13 allows letters, digits, underscores and, in a key, hyphens.
+- **Two at once, a repeat, a crash:** nothing here writes. RFC 19 runs the statements.
+
+## What we did not choose, and why
+
+| Alternative                                             | Why not                                                                                                                 |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Names of indexes left to the server                     | On PostgreSQL, an index and a table share their names. A collection `ticket_requester` could be created on MariaDB only |
+| An index for a relation only where a developer lists it | MariaDB makes one anyway, so the tables would differ, and on PostgreSQL deleting a member would read every ticket       |
+| A last part in the name that counts up                  | The same index would get another name in another app, and a run could not tell whether it is there                      |
+
+## How to test it
+
+Expected tables are written by hand and compared whole. Rules 12, 15, 16 and 20 also run on both databases.
+
+| Rules    | Test                                                                                                                       |
+| -------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 1 to 11  | `ticket` and `csat__survey` of RFC 2, and one collection with every type                                                   |
+| 12 to 15 | A list sorted by an optional field reads its index, up and down                                                            |
+| 16       | A message of one workspace that points to a ticket of another, written past the framework: refused                         |
+| 17, 18   | Collections named `order` and like an index, and one of 63 characters. Generated: two different indexes never share a name |
+| 20       | Two collections that point to each other, and one that points to itself                                                    |
+
+**Tried so far,** on small tables: the statements for tables, names, the order of IDs and foreign keys on PostgreSQL 16 and MariaDB 11.8, and rule 15 on PostgreSQL.
+
+## Left out
+
+- Fields that a plugin adds to a collection of another owner (FND-13).
+- Global collections, and tables with drafts or languages.
+
+## Changes
+
+None.

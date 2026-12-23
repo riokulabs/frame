@@ -79,7 +79,7 @@ Per-record sharing ships as a first-party plugin, so applications that do not us
 ## Building with it
 
 - Defining an action creates its permission automatically. That permission covers the writes the action declares (BEH-19).
-- An action without a permission fails the build unless it is explicitly marked public.
+- So every action has a permission. Access without signing in is a grant of the role `public`.
 - `access explain` shows which grant or restriction decided a result, and why.
 - The API reports allowed actions and fields, so clients can hide what a user cannot do.
 - Test helpers assert access for a role in one line.

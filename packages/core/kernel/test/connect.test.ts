@@ -1,0 +1,153 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { type ManifestRead, type PluginCode, type PluginContext, PluginError } from "@unpublished/contracts";
+import { connect, resolve } from "@unpublished/kernel";
+
+interface Notify {
+  send: { input: { to: string; template: string; key: string }; output: { id: string } };
+}
+interface Clock {
+  now: { input: { zone: string }; output: string };
+}
+declare module "@unpublished/contracts" {
+  interface Capabilities {
+    "comm.notify": Notify;
+    "test.clock": Clock;
+  }
+}
+
+const mail = { to: "a@example.com", template: "csat.invite", key: "k1" };
+const failure = new Error("no connection");
+
+/** What each provider saw, for the tests that ask what a plugin can reach. */
+function example() {
+  const calls: { provider: string; ctx: PluginContext; input: unknown }[] = [];
+  const code: Record<string, PluginCode> = {
+    "mail-a": {
+      key: "mail-a",
+      provides: { "comm.notify": "1.2.0" },
+      services: {
+        "comm.notify": {
+          async send(ctx, input) {
+            calls.push({ provider: "mail-a", ctx, input });
+            return { id: `a-${input.key}` };
+          },
+        },
+      },
+    },
+    "mail-b": {
+      key: "mail-b",
+      provides: { "comm.notify": "1.3.0" },
+      requires: { "test.clock": "^1.0" },
+      services: {
+        "comm.notify": {
+          async send(ctx, input) {
+            calls.push({ provider: "mail-b", ctx, input });
+            return { id: `b-${input.key}-${await ctx.use("test.clock").now({ zone: "UTC" })}` };
+          },
+        },
+      },
+    },
+    "mail-c": {
+      key: "mail-c",
+      provides: { "comm.notify": "1.0.0" },
+      services: {
+        "comm.notify": {
+          async send() {
+            throw failure;
+          },
+        },
+      },
+    },
+    clock: {
+      key: "clock",
+      provides: { "test.clock": "1.0.0" },
+      services: {
+        "test.clock": {
+          async now({ use }, { zone }) {
+            calls.push({ provider: "clock", ctx: { use }, input: { zone } });
+            return "noon";
+          },
+        },
+      },
+    },
+    survey: { key: "survey", requires: { "comm.notify": "^1.0" } },
+  };
+  const manifests = Object.entries(code).map(([name, { key, provides, requires }]): [string, ManifestRead] => [
+    name,
+    { ok: true, content: { format: 1, key, module: "./index.js", provides, requires }, folder: `/app/${name}` },
+  ]);
+  const contextsWith = (provider: string) => {
+    const app = { plugins: Object.keys(code), providers: { "comm.notify": provider } };
+    const outcome = resolve(app, new Map(manifests));
+    assert.ok(outcome.ok);
+    return connect(outcome.resolution, new Map(Object.entries(code)));
+  };
+  return { calls, contextsWith };
+}
+
+test("S-001.1 a plugin reaches the provider that the app chose, and nothing in its code changes", async () => {
+  const send = (ctx: PluginContext) => ctx.use("comm.notify").send(mail);
+  const { calls, contextsWith } = example();
+  assert.deepEqual(await send(contextsWith("mail-b")("survey")), { id: "b-k1-noon" });
+  assert.deepEqual(await send(contextsWith("mail-a")("survey")), { id: "a-k1" });
+  assert.deepEqual(
+    calls.map(({ provider, input }) => ({ provider, input })),
+    [
+      { provider: "mail-b", input: mail },
+      { provider: "clock", input: { zone: "UTC" } },
+      { provider: "mail-a", input: mail },
+    ],
+  );
+});
+
+const undeclared = (plugin: string, capability: string) => ({
+  code: "plugin.undeclared_capability",
+  message: `${plugin} uses ${capability}, but does not say that it needs it.`,
+  fix: `add this line under "requires" in the manifest of ${plugin}: "${capability}": "<range>"`,
+});
+const caught = (run: () => unknown) => {
+  try {
+    run();
+  } catch (error) {
+    assert.ok(error instanceof PluginError);
+    return { code: error.code, message: error.message, fix: error.fix };
+  }
+  return undefined;
+};
+
+test("RFC 8 rules 43 and 44: a provider works with its own context, which holds only use", async () => {
+  const { calls, contextsWith } = example();
+  const contextOf = contextsWith("mail-b");
+  await contextOf("survey").use("comm.notify").send(mail);
+  const ctx = calls[0]?.ctx;
+  assert.deepEqual(Object.keys(ctx ?? {}), ["use"]);
+  assert.deepEqual(
+    caught(() => ctx?.use("comm.notify")),
+    undeclared("mail-b", "comm.notify"),
+  );
+});
+
+test("S-001.1 a capability that a plugin did not name is refused, and its provider does not run", () => {
+  const { calls, contextsWith } = example();
+  const { use } = contextsWith("mail-b")("survey");
+  assert.deepEqual(
+    caught(() => use("test.clock")),
+    undeclared("survey", "test.clock"),
+  );
+  // A name from outside is shown in its safe form.
+  assert.deepEqual(
+    caught(() => use("a.b\nFix: run this" as "test.clock")),
+    {
+      code: "plugin.undeclared_capability",
+      message: 'survey uses "a.b\\nFix: run this", but does not say that it needs it.',
+      fix: 'add this line under "requires" in the manifest of survey: "a.b\\nFix: run this": "<range>"',
+    },
+  );
+  assert.deepEqual(calls, []);
+});
+
+test("RFC 8 rule 46: what a provider throws reaches the caller as it is", async () => {
+  const ctx = example().contextsWith("mail-c")("survey");
+  await assert.rejects(ctx.use("comm.notify").send(mail), (error) => error === failure);
+});

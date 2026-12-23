@@ -5,9 +5,12 @@ import {
   isCallExpression,
   isExportAssignment,
   isExportDeclaration,
+  isExportSpecifier,
   isExternalModuleReference,
+  isIdentifier,
   isImportDeclaration,
   isImportEqualsDeclaration,
+  isImportSpecifier,
   isMetaProperty,
   isNamedExports,
   isNamedImports,
@@ -23,7 +26,7 @@ export const isCode = (file: string) => /\.[cm]?[jt]sx?$/u.test(file);
 export interface Import {
   file: string;
   line: number;
-  /** The text between the quotes, or undefined for an import() that takes anything else than a plain text. */
+  /** The text between the quotes, or undefined for an import() that the parser gives no text for. */
   from: string | undefined;
   /** The names of the values that it takes: "default" for the default, "*" for everything. Types are left out. */
   takes: string[];
@@ -88,10 +91,26 @@ function takenBy(specifier: Node): string[] {
   return ["*"];
 }
 
-/** The calls of import() that the parser gives no text for, such as `import(name)` and `import("a" as string)`. */
-function otherImportCalls(source: SourceFile): Node[] {
+/** What `process` has that loads any module. */
+export const processLoaders = ["getBuiltinModule", "mainModule"];
+
+/**
+ * The loader of `process` that this names, as a name in code or as a whole text: how the text is used cannot be followed.
+ * Where a loader is imported, the import itself is found.
+ */
+const processLoaderIn = (node: Node) =>
+  (isIdentifier(node) && !isImportSpecifier(node.parent) && !isExportSpecifier(node.parent)) ||
+  isStringLiteralLikeNode(node)
+    ? processLoaders.find((name) => name === node.text)
+    : undefined;
+
+/**
+ * What loads a module and is no import for the parser: import() without a plain text, such as `import(name)` and
+ * `import("a" as string)`, and the loaders of `process`.
+ */
+function otherLoads(source: SourceFile): (Pick<Import, "from" | "takes"> & { end: number })[] {
   const known = new Set(source.imports.map(({ end }) => end));
-  const found: Node[] = [];
+  const found: (Pick<Import, "from" | "takes"> & { end: number })[] = [];
   const visit = (node: Node) => {
     // `import.source()` and `import.defer()` are calls too.
     if (
@@ -100,8 +119,12 @@ function otherImportCalls(source: SourceFile): Node[] {
     ) {
       const [taken] = node.arguments;
       if (taken === undefined || !known.has(taken.end)) {
-        found.push(node);
+        found.push({ end: node.end, from: undefined, takes: ["*"] });
       }
+    }
+    const loader = processLoaderIn(node);
+    if (loader !== undefined) {
+      found.push({ end: node.end, from: "node:process", takes: [loader] });
     }
     node.forEachChild(visit);
   };
@@ -119,13 +142,7 @@ function importsOf(file: string, source: SourceFile): Import[] {
       takes: takenBy(node),
       typeOnly: isTypeOnly(node),
     })),
-    ...otherImportCalls(source).map(({ end }) => ({
-      file,
-      line: at(end),
-      from: undefined,
-      takes: ["*"],
-      typeOnly: false,
-    })),
+    ...otherLoads(source).map(({ end, ...load }) => ({ file, line: at(end), ...load, typeOnly: false })),
     ...source.referencedFiles.map(({ pos, fileName }) => ({
       file,
       line: at(pos),
@@ -140,7 +157,7 @@ function importsOf(file: string, source: SourceFile): Import[] {
       takes: [],
       typeOnly: true,
     })),
-  ];
+  ].sort((a, b) => a.line - b.line);
 }
 
 /** What `from` names in `file`, as a path in the repository, or undefined when it is no path. */

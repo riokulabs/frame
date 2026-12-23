@@ -4,7 +4,7 @@ import { readCommits, readPullRequest } from "../attribution/attribution.ts";
 import { packagesOnDisk } from "../packages.ts";
 import type { Result } from "../result.ts";
 
-const types = ["feat", "fix", "docs", "test", "build", "ci", "refactor", "revert"];
+export const types = ["feat", "fix", "docs", "test", "build", "ci", "refactor", "revert"];
 const otherScopes = ["specs", "rfcs", "decisions", "spikes", "checks", "deps"];
 const maximumLength = 72;
 
@@ -60,7 +60,8 @@ export function formatProblems(message: string, scopes: string[], numberCounts =
     .map((problem) => `"${subject}": ${problem}`);
 }
 
-const scopesOf = (folder: string) => [...packagesOnDisk(folder).map(({ name }) => name), ...otherScopes];
+/** The scopes that a subject may name: every package, and a few fixed ones. */
+export const scopesOf = (folder: string) => [...packagesOnDisk(folder).map(({ name }) => name), ...otherScopes];
 
 export function checkCommitFormat(folder: string): Result {
   const scopes = scopesOf(folder);

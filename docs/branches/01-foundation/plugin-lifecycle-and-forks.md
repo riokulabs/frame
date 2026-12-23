@@ -6,22 +6,22 @@ Which plugins run, and which one supplies each capability, is decided at build t
 
 Authors write `definePlugin`. The build turns it into `plugin.manifest.json` inside the published package. Tools and agents read that file without running plugin code (FND-10).
 
-| Field                    | Meaning                                                                                                                                                                               |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| key                      | Short permanent namespace, such as `drafts`. Owns tables, actions and settings                                                                                                        |
-| `name`, `version`        | npm package and its version                                                                                                                                                           |
-| provides                 | Capability and the exact contract version met. May list two majors                                                                                                                    |
-| `requires`, `optional`   | Capability and accepted range                                                                                                                                                         |
-| adopts                   | In a fork: the original package and versions whose data it takes over                                                                                                                 |
-| `schema`, `extends`      | Own collections, and fields added to others                                                                                                                                           |
-| `hooks`, `contributes`   | Hooks and entries for other extension points                                                                                                                                          |
-| `actions`, `permissions` | What it can do and what callers need                                                                                                                                                  |
-| settings                 | JSON Schema for its configuration                                                                                                                                                     |
-| admin                    | Ready-built UI files with hash and size, slots, `ui.sdk` range and called hosts (EXP-04)                                                                                              |
-| dataUpgrades             | Named data steps and the schema versions they start from                                                                                                                              |
-| uses                     | Outside hosts, secrets by name, raw SQL, system context, access attributes supplied, native modules, personal data kept outside collections. Checked, but no sandbox (FND-05, TRU-09) |
-| telemetry                | Log fields and metrics it emits, so undeclared ones can be dropped                                                                                                                    |
-| guidance                 | Notes for AI agents, used only from locked packages                                                                                                                                   |
+| Field                  | Meaning                                                                                                                                                                               |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| key                    | Short permanent namespace, such as `drafts`. Owns tables, actions and settings                                                                                                        |
+| `name`, `version`      | npm package and its version                                                                                                                                                           |
+| provides               | Capability and the exact contract version met. May list two majors                                                                                                                    |
+| `requires`, `optional` | Capability and accepted range                                                                                                                                                         |
+| adopts                 | In a fork: the original package and versions whose data it takes over                                                                                                                 |
+| `schema`, `extends`    | Own collections, and fields added to others                                                                                                                                           |
+| `hooks`, `contributes` | Hooks and entries for other extension points                                                                                                                                          |
+| actions                | What it can do. Each action brings its own permission                                                                                                                                 |
+| settings               | JSON Schema for its configuration                                                                                                                                                     |
+| admin                  | Ready-built UI files with hash and size, slots, `ui.sdk` range and called hosts (EXP-04)                                                                                              |
+| dataUpgrades           | Named data steps and the schema versions they start from                                                                                                                              |
+| uses                   | Outside hosts, secrets by name, raw SQL, system context, access attributes supplied, native modules, personal data kept outside collections. Checked, but no sandbox (FND-05, TRU-09) |
+| telemetry              | Log fields and metrics it emits, so undeclared ones can be dropped                                                                                                                    |
+| guidance               | Notes for AI agents, used only from locked packages                                                                                                                                   |
 
 One more field, runsAs, names the plugin’s system role and its grants. Its hooks, subscriptions and jobs run with that role (FND-20). The tool shows the grants when the plugin is added, and again when an update widens them. The list of subscriptions is in subscribes. The prefix of a capability names the owner of the contract, not its provider. `core.auth` is defined by the core and supplied by a plugin (IDN-03).
 
@@ -37,7 +37,7 @@ The resolver (`fw resolve` here) runs these steps and writes `plugins.lock.json`
 6. For `optional`, absent is fine. Present but out of range is an error, because silently ignoring it hides a fault.
 7. Sort plugins so that providers come before users. A cycle is an error that prints the path.
 8. Break ties by `key`, so the result is always the same.
-9. Order hooks and write the lock file, including a hash of each manifest.
+9. Order hooks and write the lock file, including the whole manifest of each plugin.
 
 The package manager has already chosen package versions, so no search or backtracking is needed. Nothing is installed automatically. A missing capability is an error that lists known providers.
 
