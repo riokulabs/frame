@@ -11,6 +11,7 @@ import {
   type RuleFunction,
   readRule,
   related,
+  watchRules,
 } from "@unpublished/contracts";
 import { agent, leadsOnly, teams } from "./support/support.ts";
 
@@ -121,4 +122,18 @@ test("RFC 22 rule 11: related and field of something else throw nothing, and mak
     const about = readRule(() => related(any, "task.ticket").some((task) => task.status.eq("open")));
     assert.deepEqual([about.condition, about.foreign], [undefined, [{ relation: "task.ticket", some: isOpen }]]);
   }
+});
+
+test("RFC 22 rule 1: what is made between the start and the end of watching is noted, and nothing else", () => {
+  const role = (name: string) => defineRole(name, { grants: [] });
+  role("before");
+  const [stop, other] = [watchRules(), watchRules()];
+  const first = role("first");
+  assert.deepEqual(other(), [first]);
+  const rule = { must: () => undefined as never, message: "" };
+  const made = [first, defineRestriction("a.read", rule), defineAttribute("a", { from: "a", where: rule.must })];
+  const noted = stop();
+  role("after");
+  assert.deepEqual(noted, made);
+  assert.ok(noted.every((one, at) => one === made[at]));
 });

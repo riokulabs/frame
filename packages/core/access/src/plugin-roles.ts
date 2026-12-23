@@ -1,8 +1,8 @@
 // The role that a plugin asks for in its manifest, and the roles that actions run as (RFC 22 rules 17 to 21).
 import { type CatalogAction, safeText, safeValue } from "@unpublished/contracts";
 import type { Model } from "@unpublished/schema";
-import type { Report } from "./read-function.ts";
 import { checkKeys, entriesOf, type ReadGrant, type Right, readRuleOf, rightOf } from "./read-rules.ts";
+import type { Report } from "./report.ts";
 
 export interface AskingPlugin {
   readonly key: string;
@@ -83,15 +83,16 @@ function checkYes(
 export function checkActionRoles(
   catalog: readonly CatalogAction[],
   { roles, pluginRoles }: { readonly roles: ReadonlySet<string>; readonly pluginRoles: ReadonlySet<string> },
-  reportFor: (action: string) => Report,
+  reportFor: (action: CatalogAction) => Report,
 ): void {
-  for (const { name, owner, runsAs } of catalog) {
+  for (const action of catalog) {
+    const { owner, runsAs } = action;
     const isOfApp = owner === "app";
     if (runsAs !== undefined && !(isOfApp ? roles.has(runsAs) : runsAs === roleOf(owner) && pluginRoles.has(runsAs))) {
       const fix = isOfApp
         ? "write the name of a role in access/."
         : `write ${safeValue(roleOf(owner))}, and add "runsAs" to the manifest of the plugin.`;
-      reportFor(name)("runsAs", `There is no role ${safeValue(runsAs)} for this action.`, fix);
+      reportFor(action)("runsAs", `There is no role ${safeValue(runsAs)} for this action.`, fix);
     }
   }
 }

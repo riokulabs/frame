@@ -15,6 +15,7 @@
     "dist"
   ],
   "dependencies": {
+    "@unpublished/access": "workspace:*",
     "@unpublished/actions": "workspace:*",
     "@unpublished/contracts": "workspace:*",
     "@unpublished/kernel": "workspace:*",

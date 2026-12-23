@@ -48,7 +48,7 @@ export function appOf({ definitions = [], rights = [], roles, more, ...memory }:
   assert.ok(made.ok, JSON.stringify(made));
   const grants = ["note.create", ...rights, ...definitions.map(({ name }) => name)].map((right) => allow(right));
   const access = makeAccess({
-    ...{ model, catalog: made.actions.catalog, plugins: [], shown: () => ({ and: [] }) },
+    ...{ model, catalog: made.actions.catalog, plugins: [], shown: () => ({ and: [] }), holdsSecret: () => false },
     own: [
       { file: "access/roles.ts", name: "writer", value: defineRole("writer", { grants }) },
       { file: "access/roles.ts", name: "robot", value: defineRole("robot", { grants: [allow("note.create")] }) },

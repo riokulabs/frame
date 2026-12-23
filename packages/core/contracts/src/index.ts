@@ -1,5 +1,6 @@
 // Shared types, error codes and the interfaces of core capabilities.
 export {
+  type AccessRule,
   type Attribute,
   type AttributeRule,
   type AttributeValue,
@@ -26,6 +27,7 @@ export {
   type RuleRecord,
   readRule,
   related,
+  watchRules,
 } from "./access/access.ts";
 export type {
   ActionCodeName,
@@ -98,4 +100,5 @@ export type { Resolution, ResolveCode, ResolveOutcome, ResolveProblem } from "./
 export type { AppRun, RunCode, RunProblem } from "./run.ts";
 export { safeText, safeValue } from "./safe-text.ts";
 export type { Secret, Settings, SettingValue } from "./settings.ts";
+export { someText } from "./some-text.ts";
 export { numberText, writeJson } from "./write-json.ts";
