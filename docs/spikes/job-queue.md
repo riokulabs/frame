@@ -58,10 +58,12 @@ It follows the design of BEH-11 and BEH-12 and is not tuned to pass:
 
 ### Q-SHR-4
 
+- **The queue** is Redis 7 as long as no image of Valkey is on the test computer. The trial uses only lists and simple keys, which both have. The report names the one that ran.
 - **Two runs,** on PostgreSQL 16 and MariaDB 11.8, because the mark names no database. Each lasts 2 hours after 5 minutes of warm-up.
 - **7 days of simulated volume:** 500 jobs a second for 7 days are 302,400,000 completed rows. They are there from the start, with completion times spread evenly over the last 7 days. What gets older than 7 days is deleted all the time, about 500 rows a second.
 - **Relay p95:** from the writing of the outbox row until Valkey has the job. It is calculated for each of the 24 periods of 5 minutes, and "stays" means that none of them reaches 1 second.
-- **Table size is stable:** the size of the outbox with its indexes, on the disk, grows by 5% at most from the 30th minute to the end. The number of rows is reported beside it.
+- **Table size is stable:** the size of the outbox with its indexes, on the disk, grows from the 30th minute to the end by at most a quarter of what the rows that were added in this time take. A share of the whole table would be no test: the new rows are only about 1% of it, so it would pass even if no space were ever used again. The number of rows is reported beside it.
+- **Cleaning on PostgreSQL:** the outbox has its own setting, to clean after 1,000,000 dead rows. The default waits for a fifth of the table, here 60 million, and two hours make about 11 million. So with the default the result is known without a run: no space is used again in that time. The setting belongs to the table and needs no special rights.
 - **Erase:** after the 2 hours the workers stop for 60 seconds, so that about 30,000 jobs are in the queue. Then all data in Valkey is deleted. The relay notices that a mark it had left there is gone, and sends every outbox row again that is not completed.
 - **Every unfinished job completes:** within 10 minutes each job that was ever confirmed to a client is completed.
 
