@@ -278,8 +278,5 @@ The test that decides is generated: random conditions of both kinds over random 
 - 2026-12-23, rules 5, 10 and 13, from a trial of 143 wrong questions: an empty text in a search found everything, and a fault told the names of other collections.
 - 2026-12-23, by FR-483: `isAmount` on a checked comparison.
 - 2026-12-23, rule 10: a condition that is too large hides its other faults. Rule 27: what a table behind a global one is tied to. Rule 36: the form of a currency.
-  <<<<<<< HEAD
 - 2026-12-23, by RFC 28, rule 4: `ieq`, `icontains` and `istartsWith`.
-  \=======
 - 2026-12-23, the type `Plain`: `whenEmpty`. Rule 13 had the case of an empty text, and the type had no place for it.
-> > > > > > > origin/main
