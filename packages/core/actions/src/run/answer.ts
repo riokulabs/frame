@@ -1,7 +1,7 @@
 // What the caller hears of an action (RFC 23 rules 29, 34, 42 and 43).
 import type { ActionFailure, CatalogAction, CatalogField, ReadAccess } from "@unpublished/contracts";
 import { type Change, DataError } from "@unpublished/data";
-import { splitName } from "../catalog/from-code.ts";
+import { splitName } from "../catalog/catalog.ts";
 import { inputChecker } from "../input/input.ts";
 import { isPlain } from "../plain-object.ts";
 
