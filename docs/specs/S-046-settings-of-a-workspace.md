@@ -42,7 +42,7 @@ As an administrator, I can change a value of my workspace, so that I need nobody
 Acceptance criteria:
 
 - Given Ben has the right to the settings of `mail-a`, when he changes `signature`, then the next mail of Acme has it, on every server
-  and without a new start. Birch's does not
+  and without a new start. Birch's does not. Mails with which one can sign in are the exception (S-048)
 - Given he lacks that right, when he reads or changes them, then it fails with `access.denied`. No right to records includes it
 - Given two wrong values, when he saves, then `settings.invalid_value` names both, and nothing is saved. A text that starts with `env:`
   or `file:` is always wrong: it would read what is the operator's
@@ -51,7 +51,8 @@ Acceptance criteria:
   `maxPerHour` together with a wrong `signature` gives `settings.operator_only`
 - Given two people change a setting at the same moment, when both save, then the second fails with `data.version_conflict`
 - Given the operator gave `maxPerHour` a value, when `mail-a` runs for Acme, then it counts. That holds for every setting that is not
-  open, and nobody has to share it
+  open and no part of an account, and nobody has to share it. An address or a secret of the operator never counts beside one of Acme's,
+  open or not (S-048)
 - Given Acme has no value for an open setting, when `mail-a` runs for it, then the operator's counts if the operator shared that
   setting, otherwise the plugin's default. Ben sees which, and never the operator's value
 - Given Acme uses the operator's account, when Ben sets `sender`, then it fails with `settings.own_account_needed`. On that account, a
