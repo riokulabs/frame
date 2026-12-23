@@ -90,11 +90,11 @@ Other specs name these. Each rests as a whole on a test without a good result, s
 
 A stage is done without these parts of its specs. Some other specs name the stage beside a story, such as [S-046](./S-046-settings-of-a-workspace.md).
 
-| Story | Part | Comes in |
-| --- | --- | --- |
-| S-014.2 | Waiting for the database at the start, a database that is too new, and one isolated workspace that cannot be served | Data |
-| S-024.1, S-042.2, S-042.4, S-051.1, S-051.2, S-052.3 | What holds for jobs, for the events that start them, and for mail | APIs and sign-in |
-| S-025.2, S-042.4 | Exports and changes of many records, which run as jobs | APIs and sign-in |
-| S-027.1 | The change of a filled record in the feed of the workspace | APIs and sign-in |
-| S-051.2 | Pressing "Send" twice in a page or a client of the framework | APIs and sign-in |
-| S-052.3 | The address at which a tool asks whether the app should be started again | APIs and sign-in |
+| Story                                                | Part                                                                                                                | Comes in         |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| S-014.2                                              | Waiting for the database at the start, a database that is too new, and one isolated workspace that cannot be served | Data             |
+| S-024.1, S-042.2, S-042.4, S-051.1, S-051.2, S-052.3 | What holds for jobs, for the events that start them, and for mail                                                   | APIs and sign-in |
+| S-025.2, S-042.4                                     | Exports and changes of many records, which run as jobs                                                              | APIs and sign-in |
+| S-027.1                                              | The change of a filled record in the feed of the workspace                                                          | APIs and sign-in |
+| S-051.2                                              | Pressing "Send" twice in a page or a client of the framework                                                        | APIs and sign-in |
+| S-052.3                                              | The address at which a tool asks whether the app should be started again                                            | APIs and sign-in |
