@@ -70,20 +70,42 @@ function allIn(kind: OneSided, place: JsonPlace, value: unknown): Change[] {
     return namesOf(value).flatMap((name) => allIn(kind, [...place, name], value[name]));
   }
   if (Array.isArray(value) && value.length > 0) {
-    return isTextSet(value)
-      ? value.map((text) => inList(kind, place, text, []))
-      : value.flatMap((entry, index) => allIn(kind, [...place, index], entry));
+    const list: readonly unknown[] = value;
+    return isTextSet(list)
+      ? list.map((text) => inList(kind, place, text, []))
+      : list.flatMap((entry, index) => allIn(kind, [...place, index], entry));
   }
   return value === undefined ? [] : [oneSided(kind, place, value, `is ${kind}: ${shown(value)}`)];
+}
+
+/**
+ * The two of `sorted` between which `text` belongs. One of them begins like it for the longest, so that a list of
+ * thousands of long texts is not compared each with each.
+ */
+function neighbours(text: string, sorted: readonly string[]): string[] {
+  let [low, high] = [0, sorted.length];
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if ((sorted[middle] ?? "") < text) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+  return sorted.slice(Math.max(0, low - 1), low + 1);
 }
 
 function changesInTexts(place: JsonPlace, recorded: readonly string[], found: readonly string[]): Change[] {
   const [before, now] = [new Set(recorded), new Set(found)];
   const stayed = found.filter((text) => before.has(text));
   const isInOrder = recorded.filter((text) => now.has(text)).every((text, index) => text === stayed[index]);
+  // By their UTF-16 units, as `<` and `sameStart` compare them.
+  const [sortedBefore, sortedNow] = [[...recorded].sort(), [...found].sort()];
+  const gone = recorded.filter((text) => !now.has(text));
+  const added = found.filter((text) => !before.has(text));
   return [
-    ...recorded.filter((text) => !now.has(text)).map((text) => inList("gone", place, text, found)),
-    ...found.filter((text) => !before.has(text)).map((text) => inList("new", place, text, recorded)),
+    ...gone.map((text) => inList("gone", place, text, neighbours(text, sortedNow))),
+    ...added.map((text) => inList("new", place, text, neighbours(text, sortedBefore))),
     ...(isInOrder ? [] : [{ place, kind: "order", said: "has another order" } satisfies Change]),
   ];
 }
@@ -127,7 +149,9 @@ type Plugin = LockFile["plugins"][string];
 type Pair<T> = { name: string } & ({ recorded: T; found: T | undefined } | { recorded: undefined; found: T });
 
 const inPairs = <T>(recorded: Readonly<Record<string, T>>, found: Readonly<Record<string, T>>): Pair<T>[] =>
-  namesOf(recorded, found).map((name) => ({ name, recorded: ownValue(recorded, name), found: ownValue(found, name) }) as Pair<T>);
+  namesOf(recorded, found).map(
+    (name) => ({ name, recorded: ownValue(recorded, name), found: ownValue(found, name) }) as Pair<T>,
+  );
 
 function compareCapability({ name, recorded, found }: Pair<Capability>): LockDifference[] {
   const [of, shownName] = [{ capability: name }, safeText(name)];
