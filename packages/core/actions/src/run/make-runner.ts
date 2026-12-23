@@ -11,8 +11,9 @@ import type { At, RecordStore } from "@unpublished/data";
 import type { Model } from "@unpublished/schema";
 import { type ActionAnswer, type ActionFailure, outputChecker } from "./answer.ts";
 import { checkHooks, type HookProblem, type RestingHook } from "./hook-order.ts";
+import type { ActionRequest } from "./perform.ts";
 import type { GivenHook } from "./read-hook.ts";
-import { type ActionRequest, dryRun, runAction } from "./run-action.ts";
+import { dryRun, runAction } from "./run-action.ts";
 
 /** For whom and where the code of a plugin runs. */
 export interface PluginRun {

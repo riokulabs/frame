@@ -36,28 +36,44 @@ export interface MemoryOptions {
   readonly shows?: (readers: readonly Principal[], values: RecordValues) => boolean;
   /** Whether each of these may read this record, and it is there. */
   readonly holds?: (record: NamedRecord) => boolean;
+  /** How many tries end in a collision, once their work is done. */
+  readonly collisions?: number;
 }
 
 export function memoryData(options: MemoryOptions): Memory {
-  const { names, refuse = () => undefined, shows = () => true, holds = () => false } = options;
+  const { names, refuse = () => undefined, shows = () => true, holds = () => false, collisions = 0 } = options;
   const saved: Saved[] = [];
   const memory: Memory = {
     saved,
     begun: 0,
     at: (workspaceId, work) => work({ workspaceId }),
     missing: async (_, named) => named.flatMap((record, index) => (holds(record) ? [] : [index])),
+    // Once, and then again 3 times at most (RFC 16 rule 19).
     attempt: async (workspaceId, work, signal) => {
-      signal.throwIfAborted();
-      memory.begun += 1;
-      const written: Saved[] = [];
-      const answer = await work({
-        at: { workspaceId },
-        claimKey: notHere,
-        saveAnswer: notHere,
-        begin: (head) => saveIn({ workspaceId, head, written }),
-      } satisfies Attempt);
-      saved.push(...written); // Only here, so everything that throws leaves nothing.
-      return answer;
+      for (let tried = 1; ; tried += 1) {
+        signal.throwIfAborted();
+        memory.begun += 1;
+        const written: Saved[] = [];
+        try {
+          const answer = await work({
+            at: { workspaceId },
+            claimKey: notHere,
+            saveAnswer: notHere,
+            begin: (head) => saveIn({ workspaceId, head, written }),
+          } satisfies Attempt);
+          signal.throwIfAborted();
+          if (tried <= collisions) {
+            throw collision();
+          }
+          saved.push(...written); // Only here, so everything that throws leaves nothing.
+          return answer;
+        } catch (error) {
+          const isCollision = error instanceof Error && "code" in error && error.code === "database.conflict";
+          if (!isCollision || tried > 3) {
+            throw error;
+          }
+        }
+      }
     },
   };
   const saveIn = ({ workspaceId, head, written }: Pick<Saved, "workspaceId" | "head"> & { written: Saved[] }): Save => {
@@ -99,6 +115,8 @@ export function memoryData(options: MemoryOptions): Memory {
 const changeOf = ({ collection, id, ...after }: Saved["records"][number]): Change => ({
   ...{ collection: { owner: "app", id: `col_${collection}` }, id, kind: "create", version: 1, after },
 });
+/** What the database says when another transaction is in the way. */
+export const collision = () => Object.assign(new Error("collision"), { code: "database.conflict" });
 const noSuchField = () => new DataError("input.invalid", "There is no such field.", ["workspaceId"]);
 const notHere = (): never => {
   throw new Error("The data in memory cannot do this.");

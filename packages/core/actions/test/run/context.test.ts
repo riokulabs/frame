@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { type ActionContext, defineAction, string } from "@unpublished/contracts";
 import { DataError } from "@unpublished/data";
-import { type AppOptions, appOf } from "../support/runner.ts";
+import { type AppOptions, appOf, settings } from "../support/runner.ts";
 
 type Code = (ctx: ActionContext, input: { title?: string }) => Promise<unknown>;
 const actionOf = (run: Code, more: object = {}) =>
@@ -29,6 +29,16 @@ const deniedFor = (title: string) => (_: unknown, values: object) =>
 const forgotten =
   'note.odd ended while a call of ctx still ran: ctx.data("note").create. Write await before each call.';
 const closed = "note.odd has ended, so its ctx is closed. Write await before each call.";
+
+/** Whether it ends within the next turn. An error counts too. */
+const settles = (work: Promise<unknown>) =>
+  Promise.race([
+    work.then(
+      () => true,
+      () => true,
+    ),
+    nextTurn(false),
+  ]);
 
 test("the first error of ctx is the answer, also when the code caught it (rule 29)", async () => {
   const hiding: Code = async (ctx) => {
@@ -93,6 +103,24 @@ test("a call without await fails the action, and never the whole app (rule 31)",
   }
 });
 
+test("a function of the code that nobody waits for does not end the app (rule 31)", async () => {
+  for (const title of ["good", "bad"]) {
+    let hasGoneOn = false;
+    const add = async (ctx: ActionContext) => {
+      await ctx.data("note").create({ title });
+      hasGoneOn = true;
+    };
+    const forgets: Code = async (ctx) => {
+      add(ctx);
+      return {};
+    };
+    const { answer, app } = await refused(forgets, { refuse: deniedFor("bad") });
+    assert.equal(answer.code, "action.failed");
+    await nextTurn();
+    assert.deepEqual([hasGoneOn, texts(app)], [false, [forgotten]]);
+  }
+});
+
 test("a ctx that was kept is closed once the code has ended (rule 31)", async () => {
   const kept: ActionContext[] = [];
   const keep =
@@ -116,27 +144,33 @@ test("a ctx that was kept is closed once the code has ended (rule 31)", async ()
   });
   assert.equal((await app.run("note.odd", {})).ok, true);
   assert.equal(kept.length, 2);
+  const all = () => [...texts(failing), ...texts(app)].filter((text) => text === closed).length;
+  /** Uses `ctx` too late. The report has it, so a change is not lost without a word. */
+  const late = async (use: () => unknown) => {
+    const before = all();
+    const given = use();
+    assert.equal(all(), before + 1, String(use));
+    return given;
+  };
   for (const ctx of kept) {
-    const uses = [
-      () => ctx.now,
-      () => ctx.settings,
-      () => ctx.data("note"),
-      () => ctx.newId(),
-      () => ctx.use("mail" as never),
-      () => ctx.emit("note.added", ""),
-    ];
-    for (const use of uses) {
-      assert.throws(use, new Error(closed), String(use));
+    // An error would end the app here, because nobody may be waiting.
+    assert.match(String(await late(() => ctx.now)), /^2/);
+    assert.equal(await late(() => ctx.settings), settings);
+    assert.match(String(await late(() => ctx.newId())), /^[0-9a-f-]{36}$/);
+    assert.equal(await late(() => ctx.emit("note.added", "")), undefined);
+    for (const name of ["note", "no such name"]) {
+      let note: ReturnType<ActionContext["data"]> | undefined;
+      await late(() => {
+        note = ctx.data(name);
+      });
+      await late(() =>
+        settles(note?.create({ title: "late" }) ?? assert.fail()).then((ends) => assert.equal(ends, false)),
+      );
     }
-    await assert.rejects(ctx.run("note.create", {}), new Error(closed));
+    await late(() => settles(ctx.run("note.create", {})).then((ends) => assert.equal(ends, false)));
   }
   const [note] = collections as [ReturnType<ActionContext["data"]>];
-  await assert.rejects(note.create({ title: "late" }), new Error(closed));
-  // Nobody waits for this one. The report has it all the same, so the change is not lost without a word.
-  const before = app.reports.length;
-  note.create({ title: "late" });
-  await nextTurn();
-  assert.deepEqual(texts(app).slice(before), [closed]);
+  await late(() => settles(note.create({ title: "late" })).then((ends) => assert.equal(ends, false)));
   assert.equal(app.data.saved.length, 1);
   assert.deepEqual(app.data.saved[0]?.records, []);
 });

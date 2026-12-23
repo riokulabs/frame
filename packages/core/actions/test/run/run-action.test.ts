@@ -226,3 +226,12 @@ test("RFC 23 rule 17: no runner is made for an app with a wrong hook, with one t
     new TypeError("The function of note.add is missing."),
   );
 });
+
+test("whoever asks stays the same, also when the request changes while the action runs", async () => {
+  const asker = { kind: "member", member: "ana" };
+  const { run, data } = appOf({ definitions: [addNote] });
+  const answer = run("note.add", { title: "a" }, { asker: asker as typeof ana });
+  asker.member = "tom";
+  assert.equal((await answer).ok, true);
+  assert.deepEqual([data.saved[0]?.part.by, data.saved[0]?.head.member], [ana, "ana"]);
+});

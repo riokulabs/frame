@@ -1,78 +1,44 @@
 // The path of a request (RFC 23 rule 7). The first step that fails is the answer.
-import { randomInt, randomUUIDv7 } from "node:crypto";
-import type { Asker, Principal } from "@unpublished/access";
-import { type CatalogAction, type Checked, type Json, safeValue } from "@unpublished/contracts";
-import type { Attempt, NamedRecord, PartAccess } from "@unpublished/data";
+import { randomUUIDv7 } from "node:crypto";
+import type { Principal } from "@unpublished/access";
+import type { CatalogAction, Checked, Json } from "@unpublished/contracts";
+import type { Attempt, NamedRecord } from "@unpublished/data";
 import { hashOf, plainForm } from "@unpublished/schema";
-import {
-  type ActionAnswer,
-  type ActionFailure,
-  cutFor,
-  failure,
-  failureOfDatabase,
-  notAvailable,
-  type OutputCheck,
-} from "./answer.ts";
-import { type Context, type ContextError, contextFor, Undeclared } from "./context.ts";
-import type { RunnerOptions } from "./make-runner.ts";
-import { Hidden, loadNamed, missingFrom, type Name, namesIn, readBy } from "./names.ts";
+import { type ActionAnswer, type ActionFailure, cutFor, failure, failureOfDatabase, notAvailable } from "./answer.ts";
+import { Hidden, loadNamed, missingFrom, namesIn, readBy } from "./names.ts";
+import { type ActionRequest, type Call, Ended, failed, outputOf, perform, type World, within } from "./perform.ts";
 
-export interface ActionRequest {
-  readonly workspaceId: string;
-  readonly asker: Asker;
-  readonly action: string;
-  readonly input: unknown;
-  readonly key?: string;
-  readonly cause: "request" | "job" | "import" | "command";
-}
-
-interface World extends RunnerOptions {
-  readonly byName: ReadonlyMap<string, CatalogAction>;
-  readonly collections: readonly string[];
-  readonly checkOutput: (action: CatalogAction, given: unknown) => OutputCheck;
-}
-
-/** What stays the same in each try. */
-interface Call {
-  readonly world: World;
-  readonly request: ActionRequest;
-  readonly action: CatalogAction;
-  readonly values: Checked["values"];
-  /** The records that the input names. */
-  readonly names: readonly Name[];
-  readonly makeId: () => string;
-}
-
-/** Ends the request, and undoes the transaction if there is one. `answer` is what the caller hears. */
-class Ended extends Error {
-  readonly answer: ActionFailure;
-
-  constructor(answer: ActionFailure) {
-    super(answer.code);
-    this.answer = answer;
-  }
-}
-
+/** For steps 5 to 11, all tries together (rule 10). */
 const mostMs = 5_000;
 
+/** Nobody can change it while the action runs. The input is copied when it is checked. */
+const ownCopy = <R extends Omit<ActionRequest, "key">>(given: R): R => ({
+  ...given,
+  asker: structuredClone(given.asker),
+});
+
 export async function runAction(world: World, given: ActionRequest): Promise<ActionAnswer> {
-  const request = { ...given }; // Nobody can change it while the action runs.
+  const request = ownCopy(given);
   const makeId = world.newIds?.(request.workspaceId) ?? (() => randomUUIDv7());
   const action = find(world, request.action);
   if (action === undefined) {
     return failure("action.unknown");
   }
+  let time: AbortSignal | undefined;
   try {
     const { asking, values } = await checkedFor(world, request, action);
+    const signal = AbortSignal.timeout(mostMs);
+    time = signal;
     const later = request.key === undefined ? notBuilt(action, values) : notAvailable("a request with a key");
     const names = namesIn(action, values);
-    const missing = (records: readonly NamedRecord[]) => missingFrom(world.data, request.workspaceId, names, records);
+    const missing = (records: readonly NamedRecord[]) =>
+      within(signal, () => missingFrom(world.data, request.workspaceId, names, records));
     const refused = later ?? (await missing(readBy(names, action, asking))) ?? tooRisky(world, request, action, values);
     if (refused !== undefined) {
       return refused;
     }
-    const tryOnce = tries({ world, request, action, values, names, makeId });
-    const answer = world.data.attempt(request.workspaceId, tryOnce, AbortSignal.timeout(mostMs));
+    const tryOnce = tries({ world, request, action, values, names, makeId }, signal);
+    const answer = world.data.attempt(request.workspaceId, tryOnce, signal);
     return await answer.catch(async (error: unknown) => {
       if (error instanceof Hidden) {
         return (await missing(error.records)) ?? failure("data.not_found"); // `load` does not say which one it was.
@@ -80,13 +46,16 @@ export async function runAction(world: World, given: ActionRequest): Promise<Act
       throw error;
     });
   } catch (error) {
+    if (time?.aborted && error === time.reason) {
+      return failure("action.too_slow"); // `data` throws this reason too.
+    }
     return error instanceof Ended ? error.answer : outside(world, action, error);
   }
 }
 
 /** Refuses, but first says what is wrong with the request, like `runAction`. */
 export async function dryRun(world: World, given: Omit<ActionRequest, "key">): Promise<ActionFailure> {
-  const request = { ...given };
+  const request = ownCopy(given);
   const action = find(world, request.action);
   if (action === undefined) {
     return failure("action.unknown");
@@ -167,7 +136,7 @@ const notApproved = (message: string): ActionFailure => ({ ok: false, code: "app
  * The function for each try. Time and IDs are the same in all of them (rule 27), and so is the input: each gets a copy of
  * its own, because code may change it.
  */
-function tries({ makeId, names, ...call }: Call): (attempt: Attempt) => Promise<ActionAnswer> {
+function tries({ makeId, names, ...call }: Call, signal: AbortSignal): (attempt: Attempt) => Promise<ActionAnswer> {
   const { world, request, action } = call;
   const { asker, cause } = request;
   const [id, now] = [makeId(), (world.now?.() ?? new Date()).toISOString()];
@@ -192,101 +161,18 @@ function tries({ makeId, names, ...call }: Call): (attempt: Attempt) => Promise<
       action.runsAs === undefined ? asking : [{ kind: "system", roles: [action.runsAs] }];
     const asked = action.source === "code" ? {} : ({ asked: true } as const);
     const part = save.part({ name: action.name, by: asker, ...asked }, bearers);
-    const checked = await perform({ ...call, values: structuredClone(call.values) }, part, { bearers, now, newId });
+    const checked = await perform({ ...call, values: structuredClone(call.values) }, part, {
+      bearers,
+      now,
+      newId,
+      signal,
+    });
     const output = outputOf(world, action, checked);
     if (!part.repeated) {
       await save.end([]);
     }
     return { ok: true, ...cutFor(action, output, save.changed(asking)), repeated: part.repeated };
   };
-}
-
-interface Run {
-  readonly bearers: readonly Principal[];
-  readonly now: string;
-  readonly newId: () => string;
-}
-
-/** Step 10. Only a new record gets here from the model: everything else names one. */
-async function perform(
-  { world, request, action, values }: Omit<Call, "makeId" | "names">,
-  part: PartAccess,
-  run: Run,
-): Promise<OutputCheck> {
-  const { bearers, ...times } = run;
-  const { settings } = world.contextOf(action.owner, { workspaceId: request.workspaceId, bearers, data: part.data });
-  const late = (error: Error) => world.report({ action: action.name, error });
-  const { collections } = world;
-  const { ctx, end } = contextFor({ action, data: part.data, collections, settings, ...times, late });
-  const code = world.run.get(action.name);
-  const { ran, first, running } = await untilItEnds(
-    () => (action.source === "code" ? code?.(ctx, values as never) : ctx.data(action.creates[0] ?? "").create(values)),
-    end,
-  );
-  if (first !== undefined) {
-    throw failureOfContext(world, action, first);
-  }
-  if ("error" in ran) {
-    throw new Ended(failed(world, action, ran.error));
-  }
-  if (running.length > 0) {
-    const text = `${action.name} ended while a call of ctx still ran: ${running.join(", ")}. Write await before each call.`;
-    throw new Ended(failed(world, action, new Error(text)));
-  }
-  try {
-    return world.checkOutput(action, ran.value);
-  } catch (error) {
-    throw new Ended(failed(world, action, error)); // An output that is a proxy can throw.
-  }
-}
-
-type Ran = { readonly value: unknown } | { readonly error: unknown };
-
-/** Nothing stands between the end of the code and that of its `ctx`: a call that still ran could end in between. */
-async function untilItEnds(
-  work: () => unknown,
-  end: Context["end"],
-): Promise<{ ran: Ran } & ReturnType<Context["end"]>> {
-  try {
-    const value = await work();
-    return { ...end(), ran: { value } };
-  } catch (error) {
-    return { ...end(), ran: { error } };
-  }
-}
-
-/** What ends the try. An error of the database goes to `data` as it is, because it may lead to another try. */
-function failureOfContext(world: World, action: CatalogAction, { error, failure: told }: ContextError): unknown {
-  if (told !== undefined) {
-    if (action.runsAs !== undefined) {
-      world.report({ action: action.name, error }); // The caller hears only a part of it.
-    }
-    return new Ended(told);
-  }
-  return error instanceof Undeclared ? new Ended(failed(world, action, error, "action.undeclared")) : error;
-}
-
-function outputOf(world: World, action: CatalogAction, checked: OutputCheck): Readonly<Record<string, unknown>> {
-  if (!checked.ok) {
-    throw new Ended(failed(world, action, new Error(checked.wrong.join("\n"))));
-  }
-  if (checked.extra.length > 0) {
-    const names = checked.extra.map(safeValue).join(", ");
-    world.report({ action: action.name, error: new Error(`These are no fields of the output: ${names}.`) });
-  }
-  return checked.values;
-}
-
-/** The caller gets a number and no text, and the report has both (rule 34). */
-function failed(
-  { report }: World,
-  { name }: CatalogAction,
-  error: unknown,
-  code: "action.failed" | "action.undeclared" = "action.failed",
-): ActionFailure {
-  const number = String(randomInt(10 ** 11, 10 ** 12));
-  report({ action: name, number, error });
-  return failure(code, code === "action.failed" ? { number } : { action: name, number });
 }
 
 /** Something around the action failed. The report has the code of the database. */

@@ -1,0 +1,149 @@
+// Runs the code of an action once, inside a transaction (step 10 of RFC 23), and says what ends it.
+import { randomInt } from "node:crypto";
+import type { Asker, Principal } from "@unpublished/access";
+import { type CatalogAction, type Checked, safeValue } from "@unpublished/contracts";
+import type { PartAccess } from "@unpublished/data";
+import { type ActionFailure, failure, type OutputCheck } from "./answer.ts";
+import { type Context, type ContextError, contextFor, Undeclared } from "./context.ts";
+import type { RunnerOptions } from "./make-runner.ts";
+import type { Name } from "./names.ts";
+
+export interface ActionRequest {
+  readonly workspaceId: string;
+  readonly asker: Asker;
+  readonly action: string;
+  readonly input: unknown;
+  readonly key?: string;
+  readonly cause: "request" | "job" | "import" | "command";
+}
+
+export interface World extends RunnerOptions {
+  readonly byName: ReadonlyMap<string, CatalogAction>;
+  readonly collections: readonly string[];
+  readonly checkOutput: (action: CatalogAction, given: unknown) => OutputCheck;
+}
+
+/** What stays the same in each try. */
+export interface Call {
+  /** The records that the input names. */
+  readonly names: readonly Name[];
+  readonly world: World;
+  readonly request: ActionRequest;
+  readonly action: CatalogAction;
+  readonly values: Checked["values"];
+  readonly makeId: () => string;
+}
+
+/** Ends the request, and undoes the transaction if there is one. `answer` is what the caller hears. */
+export class Ended extends Error {
+  readonly answer: ActionFailure;
+
+  constructor(answer: ActionFailure) {
+    super(answer.code);
+    this.answer = answer;
+  }
+}
+
+export interface Run {
+  readonly bearers: readonly Principal[];
+  readonly now: string;
+  readonly newId: () => string;
+  /** Aborted when the time of the action is over. */
+  readonly signal: AbortSignal;
+}
+
+/** Step 10. Only a new record gets here from the model: everything else names one. */
+export async function perform(
+  { world, request, action, values }: Omit<Call, "makeId" | "names">,
+  part: PartAccess,
+  run: Run,
+): Promise<OutputCheck> {
+  const { bearers, signal, ...times } = run;
+  const { workspaceId } = request;
+  const { collections } = world;
+  const { settings } = world.contextOf(action.owner, { workspaceId, bearers, data: part.data });
+  const late = (error: Error) => world.report({ action: action.name, error });
+  const { ctx, end } = contextFor({ action, data: part.data, collections, settings, ...times, late });
+  const code = world.run.get(action.name);
+  const work = () =>
+    action.source === "code" ? code?.(ctx, values as never) : ctx.data(action.creates[0] ?? "").create(values);
+  // When the time is over, `end` closes `ctx`, so the code can change nothing more.
+  const { ran, first, running } = await within(signal, () => closing(work, end), end);
+  if (first !== undefined) {
+    throw failureOfContext(world, action, first);
+  }
+  if ("error" in ran) {
+    throw new Ended(failed(world, action, ran.error));
+  }
+  if (running.length > 0) {
+    const text = `${action.name} ended while a call of ctx still ran: ${running.join(", ")}. Write await before each call.`;
+    throw new Ended(failed(world, action, new Error(text)));
+  }
+  try {
+    return world.checkOutput(action, ran.value);
+  } catch (error) {
+    throw new Ended(failed(world, action, error)); // An output that is a proxy can throw.
+  }
+}
+
+type Ran = { readonly value: unknown } | { readonly error: unknown };
+
+/** Waits for `work`, but fails with the reason of `signal` once that says so, and first calls `stop`. */
+export async function within<T>(signal: AbortSignal, work: () => Promise<T>, stop: () => void = () => {}): Promise<T> {
+  signal.throwIfAborted(); // It says so only once, and that may have been before.
+  const over = Promise.withResolvers<never>();
+  const end = () => {
+    stop();
+    over.reject(signal.reason);
+  };
+  signal.addEventListener("abort", end, { once: true });
+  try {
+    return await Promise.race([work(), over.promise]);
+  } finally {
+    signal.removeEventListener("abort", end);
+  }
+}
+
+/** Nothing stands between the end of the code and that of its `ctx`: a call that still ran could end in between. */
+async function closing(work: () => unknown, end: Context["end"]): Promise<{ ran: Ran } & ReturnType<Context["end"]>> {
+  try {
+    const value = await work();
+    return { ...end(), ran: { value } };
+  } catch (error) {
+    return { ...end(), ran: { error } };
+  }
+}
+
+/** What ends the try. An error of the database goes to `data` as it is, because it may lead to another try. */
+function failureOfContext(world: World, action: CatalogAction, { error, failure: told }: ContextError): unknown {
+  if (told !== undefined) {
+    if (action.runsAs !== undefined) {
+      world.report({ action: action.name, error }); // The caller hears only a part of it.
+    }
+    return new Ended(told);
+  }
+  return error instanceof Undeclared ? new Ended(failed(world, action, error, "action.undeclared")) : error;
+}
+
+export function outputOf(world: World, action: CatalogAction, checked: OutputCheck): Readonly<Record<string, unknown>> {
+  if (!checked.ok) {
+    throw new Ended(failed(world, action, new Error(checked.wrong.join("\n"))));
+  }
+  if (checked.extra.length > 0) {
+    const names = checked.extra.map(safeValue).join(", ");
+    world.report({ action: action.name, error: new Error(`These are no fields of the output: ${names}.`) });
+  }
+  return checked.values;
+}
+
+/** The caller gets a number and no text, and the report has both (rule 34). */
+export function failed(
+  { report }: World,
+  { name }: CatalogAction,
+  error: unknown,
+  code: "action.failed" | "action.undeclared" = "action.failed",
+): ActionFailure {
+  const number = String(randomInt(10 ** 11, 10 ** 12));
+  report({ action: name, number, error });
+  return failure(code, code === "action.failed" ? { number } : { action: name, number });
+}
