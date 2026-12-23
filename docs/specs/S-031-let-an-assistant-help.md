@@ -115,7 +115,7 @@ Acceptance criteria:
 - **If several answers apply,** the order of S-051 holds, and the limits below come together with those of S-056. An action is held only if no
   error up to `data.not_found` in that order applies. What the member may not do is never held.
 - **The same failing request:** after 5 times, the whole grant is paused until the hour ends, with `limit.exceeded` (AIN-08). The same means
-  the same action with the same input. Requests with other IDs count only for the limits above. They tell nothing, because a hidden
+  the same action with the same input. Requests with other IDs count only for the limits below. They tell nothing, because a hidden
   record looks like one that does not exist.
 - For each grant: 600 requests and 100 changed records in an hour, however few requests change them, 10,000 records read in a day, 4
   requests at once (AIN-08).
