@@ -115,6 +115,7 @@ export type { Described, DescribedCollection, DescribedField, Description } from
 export type { JsonMistake } from "./json-text.ts";
 export type { LockCode, LockDifference, LockFile, LockOutcome, LockProblem } from "./lock.ts";
 export type { FieldRef, Form, Forms, Ref, SystemField } from "./model.ts";
+export { type Defined, watchDefinitions } from "./noted.ts";
 export { definePlugin, type ManifestHook, type ManifestRead, type PluginCode, type PluginManifest } from "./plugin.ts";
 export { PluginError } from "./plugin-error.ts";
 export type { Promises } from "./promises.ts";

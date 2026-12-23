@@ -2,6 +2,7 @@
 // every mistake of all definitions at once.
 import type { Kinds, Level } from "./action.ts";
 import type { ActionContext } from "./action-context.ts";
+import { noteDefinition } from "./noted.ts";
 
 /** `Filled`: the value is always there, because the field is required or has a default. */
 export interface Shape<K extends keyof Kinds = keyof Kinds, Filled extends boolean = boolean> {
@@ -38,7 +39,7 @@ export function defineAction<const I extends Shapes, const O extends Shapes>(
   name: string,
   code: ActionCode<I, O>,
 ): ActionDefinition {
-  return copyWith(code, { name }) as unknown as ActionDefinition;
+  return noteDefinition("action", name, copyWith(code, { name }) as unknown as ActionDefinition);
 }
 
 /** Copies the entries of `given` without running a getter, which `makeCatalog` then refuses. `own` wins. */

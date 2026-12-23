@@ -52,7 +52,7 @@ export function isPlainObject(value: unknown): value is Readonly<Record<string, 
 }
 
 /** The entries that count: its own, and none with the value undefined. */
-function entriesOf(value: unknown): Map<string, unknown> {
+export function entriesOf(value: unknown): Map<string, unknown> {
   if (!isPlainObject(value)) {
     return new Map();
   }
@@ -177,7 +177,7 @@ const storedValue = (holder: object, name: string | number): unknown =>
   attempt<unknown>(() => Object.getOwnPropertyDescriptor(holder, name)?.value, undefined);
 
 /** What stands in a list, or nothing for what is no list. */
-function storedList(list: unknown): unknown[] {
+export function storedList(list: unknown): unknown[] {
   if (!attempt(() => Array.isArray(list), false)) {
     return [];
   }

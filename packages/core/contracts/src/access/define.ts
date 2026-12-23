@@ -1,5 +1,6 @@
 // How an app writes roles, restrictions and attributes (RFC 22 rules 1 to 8). Nothing here checks anything or throws:
 // `makeAccess` reports every mistake of all of them at once. So each keeps what it was given as it is, in `written`.
+import { makeNotes } from "../noted.ts";
 import type { RuleFunction } from "./where.ts";
 
 /** All fields but these. */
@@ -49,25 +50,12 @@ export interface Attribute {
 }
 
 export type AccessRule = Role | Restriction | Attribute;
-const watchers = new Set<AccessRule[]>();
+const { watch, noted } = makeNotes<AccessRule>();
 /**
  * Notes each rule that is made from now on, until the function that it gives is called. So whoever loads the files of an
  * app finds one that no file exports: a restriction that is lost without a word leaves open what it should protect.
  */
-export function watchRules(): () => readonly AccessRule[] {
-  const made: AccessRule[] = [];
-  watchers.add(made);
-  return () => {
-    watchers.delete(made);
-    return made;
-  };
-}
-function noted<T extends AccessRule>(rule: T): T {
-  for (const made of watchers) {
-    made.push(rule);
-  }
-  return rule;
-}
+export const watchRules = watch;
 
 export const defineRole = (name: string, written: RoleRule): Role => noted({ kind: "role", name, written });
 

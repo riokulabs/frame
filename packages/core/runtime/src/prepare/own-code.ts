@@ -2,7 +2,14 @@
 // rule 1, RFC 23 rule 19).
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { type AccessRule, type AppCode, type LoadProblem, watchRules } from "@unpublished/contracts";
+import {
+  type AccessRule,
+  type AppCode,
+  type Defined,
+  type LoadProblem,
+  watchDefinitions,
+  watchRules,
+} from "@unpublished/contracts";
 import { loadFiles, shownPath } from "@unpublished/kernel";
 
 interface Export {
@@ -21,6 +28,10 @@ export interface OwnCode {
   readonly access: readonly Export[];
   /** Each role, restriction and attribute that was made while the file was loaded, exported or not. */
   readonly made: readonly { readonly file: string; readonly rule: AccessRule }[];
+  /** The same for each action and hook. */
+  readonly defined: readonly (Defined & { readonly file: string })[];
+  /** All that a file exports, in whichever folder. */
+  readonly exported: ReadonlySet<unknown>;
 }
 
 const isCode = (name: string) => /\.(?:ts|js|mjs)$/u.test(name) && !name.endsWith(".d.ts");
@@ -130,11 +141,13 @@ export async function readOwnCode(
   }
   const exports: Export[] = [];
   const made: OwnCode["made"][number][] = [];
+  const defined: OwnCode["defined"][number][] = [];
   // Also after a problem, so that one run gives them all. Watched in each folder: any file can import one of `access/`.
   for (const file of files) {
-    const stop = watchRules();
+    const [stop, stopDefinitions] = [watchRules(), watchDefinitions()];
     const loaded = await loadFiles(folder, [file]);
     made.push(...stop().map((rule) => ({ file, rule })));
+    defined.push(...stopDefinitions().map((one) => ({ ...one, file })));
     problems.push(...(loaded.ok ? [] : loaded.problems));
     exports.push(...(loaded.ok ? loaded.exports : []));
   }
@@ -148,7 +161,8 @@ export async function readOwnCode(
     places: actions.map(({ file }) => file),
     exports: actions.map(({ name }) => name),
     hooks: from("hooks").map(({ file, value }) => ({ place: file, hook: value })),
-    ...{ access: from("access"), made },
+    ...{ access: from("access"), made, defined },
+    exported: new Set(exports.map(({ value }) => value)),
   };
   return { ok: true, code };
 }

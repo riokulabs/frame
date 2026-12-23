@@ -42,10 +42,11 @@ export interface OwnedHook {
 /** The step `actions`. */
 export function catalogOf(
   model: Model,
-  { definitions, places, exports, hooks: ownHooks }: OwnCode,
+  own: OwnCode,
   { config, plugins }: ReadApp,
   loaded: Pick<LoadedApp, "plugins" | "holdsSecret">,
 ): { ok: true; value: Catalog } | { ok: false; problems: readonly (ActionProblem | LoadProblem | HookProblem)[] } {
+  const { definitions, places, exports, hooks: ownHooks } = own;
   const codeOf = new Map(loaded.plugins.map(({ name, code }) => [name, code]));
   const authors: Author[] = [
     { owner: "app", definitions: definitions.map(readOnce), places, exports },
@@ -55,8 +56,9 @@ export function catalogOf(
     })),
   ];
   const made = makeCatalog(model, authors, loaded.holdsSecret);
-  if (!made.ok) {
-    return made;
+  const lost = lostIn(own, loaded.holdsSecret);
+  if (!made.ok || lost.length > 0) {
+    return { ok: false, problems: [...(made.ok ? [] : made.problems), ...lost] };
   }
   const hooks: OwnedHook[] = [
     ...ownHooks.map(({ place, hook }) => ({ owner: "app", place, hook: readOnce(hook) })),
@@ -78,6 +80,26 @@ export function catalogOf(
   const all = authors.flatMap((author) => author.definitions as readonly ActionDefinition[]);
   const run = new Map(all.map(({ name, run }) => [name, run]));
   return { ok: true, value: { actions: made.actions, run, hooks, resting: checked.resting } };
+}
+
+/** What was defined and no file exports has no effect. Nobody would notice that (RFC 20 rule 15). */
+function lostIn(
+  { defined, exported }: OwnCode,
+  holdsSecret: LoadedApp["holdsSecret"],
+): (ActionProblem | HookProblem)[] {
+  return defined
+    .filter(({ definition }) => !exported.has(definition))
+    .map(({ kind, name, file }) => {
+      const shown = typeof name === "string" && !holdsSecret(name) ? [name] : [];
+      const problem = {
+        message: `This file defines the ${[kind, ...shown.map(safeValue)].join(" ")}, and no file in ${kind}s/ exports it.`,
+        where: [safeText(file)],
+        fix: `export it from a file in ${kind}s/, or take it out. What several of them share is a plain object or a function, and no finished definition.`,
+      };
+      return kind === "hook"
+        ? { code: "action.invalid_hook", ...problem }
+        : { code: "action.invalid_definition", actions: shown, ...problem };
+    });
 }
 
 /** Runs no code of the plugin: a getter counts as nothing. */
