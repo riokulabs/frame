@@ -54,7 +54,7 @@ test("RFC 36 rule 10: a body may be allowed to have up to 16 MB, and not one byt
   const [name, variable] = ["bodyLimit", "APP__CORE__BODY_LIMIT"];
   await accepts(name, variable, 1);
   await accepts(name, variable, 16_777_216);
-  for (const wrong of [0, 16_777_217, 1.5]) {
+  for (const wrong of [0, -1, 16_777_217, 1.5, "1MB"]) {
     await refuses(name, variable, wrong, "write a whole number from 1 to 16777216.");
   }
 });
@@ -74,7 +74,7 @@ test("RFC 36 rule 14: the host of a workspace is a star for its name, and then a
   const wrong = [
     ...["*", "*.", "a.*.com", "**.com", "*.*.com", "*.example.com:8080", "example.com", "*example.com"],
     ...["https://*.example.com", "*.example.com/", "*.example.com.", "*..com", "*.-a.com", "*.a-.com", "*.a_b.com"],
-    ...["*.Example.com", "*.bücher.example", " *.example.com", "*.example.com\n", `*.${label}a`],
+    ...["*.Example.com", "*.bücher.example", " *.example.com", "*.example.com ", "*.example.com\n", `*.${label}a`],
     `*.${Array.from({ length: 4 }, () => label).join(".")}`,
   ];
   const fix =
@@ -86,5 +86,15 @@ test("RFC 36 rule 14: the host of a workspace is a star for its name, and then a
 
 test("RFC 36 rule 14: the header is only looked at when the setting says so", async () => {
   await accepts("workspaceHeader", "APP__CORE__WORKSPACE_HEADER", true);
-  await refuses("workspaceHeader", "APP__CORE__WORKSPACE_HEADER", "yes", "write true or false.");
+  for (const wrong of ["yes", "TRUE", "1"]) {
+    await refuses("workspaceHeader", "APP__CORE__WORKSPACE_HEADER", wrong, "write true or false.");
+  }
+});
+
+test("RFC 36 rules 10 and 14: an empty variable is refused, and does not count as absent", async () => {
+  for (const variable of ["APP__CORE__BODY_LIMIT", "APP__CORE__WORKSPACE_HOST", "APP__CORE__WORKSPACE_HEADER"]) {
+    const loaded = await load({}, { [variable]: "" });
+    const problems = loaded.ok ? [] : loaded.problems.map(({ code, where }) => [code, ...where]);
+    assert.deepEqual(problems, [["settings.invalid_value", `environment: ${variable}`]]);
+  }
 });
