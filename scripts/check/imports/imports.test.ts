@@ -20,9 +20,9 @@ const refusedPairs = pairs
   .filter(({ from, to }) => !mayImport[from]?.includes(to))
   .map(({ from, to }) => `${folderOf(from)}/src/${to}.ts:1: ${from} may not import ${to} (import rule)`);
 
-test("of all 182 pairs of packages, 66 may import and 116 may not", () => {
-  assert.equal(pairs.length, 182);
-  assert.equal(refusedPairs.length, 116);
+test("of all 240 pairs of packages, 68 may import and 172 may not", () => {
+  assert.equal(pairs.length, 240);
+  assert.equal(refusedPairs.length, 172);
   assert.deepEqual(
     problems(pairFiles)
       .map((problem) => problem.split(". ")[0])
@@ -40,7 +40,7 @@ test("listing a forbidden package in package.json does not allow its import", ()
   );
   const found = problems({ ...pairFiles, ...listAll }).map((problem) => problem.split(". ")[0] ?? "");
   assert.deepEqual(found.filter((problem) => problem.includes("/src/")).sort(), refusedPairs.sort());
-  assert.equal(found.filter((problem) => problem.includes("package.json, dependencies: ")).length, 116);
+  assert.equal(found.filter((problem) => problem.includes("package.json, dependencies: ")).length, 172);
 });
 
 test("a forbidden import says what is allowed and what to do", () => {
