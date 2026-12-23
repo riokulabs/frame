@@ -217,4 +217,14 @@ for (const engine of engines) {
       await assert.rejects(call, { code: "database.unavailable" });
     }
   });
+
+  test(`${engine}: RFC 16 rule 22: no call for an account stands inside another one on the same database`, async (t) => {
+    const { accounts, others } = await prepare(t, engine);
+    await accounts.transaction(async (rows) => {
+      await assert.rejects(accounts.userByAddress(ana), TypeError);
+      assert.equal(await others.userByAddress(ana), undefined);
+      await rows.addUser(ana);
+    });
+    assert.ok(await accounts.userByAddress(ana));
+  });
 }

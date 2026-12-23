@@ -106,12 +106,22 @@ test(`${engine}: RFC 27 rule 12: of two records with the same ID, only that of t
 
 test(`${engine}: RFC 27 rule 43: in a transaction, the list has what was saved in it`, async (t) => {
   const { database, find, save } = await desk(t, { agent: [reads(["title"])] });
-  await database.transaction(acme, async (session) => {
+  const [saved, seen] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  const inside = database.transaction(acme, async (session) => {
     await save(session, [[1, { title: "new" }]]);
     assert.deepEqual(titles((await find([member("agent")], {}, { at: session })).records), ["new"]);
-    assert.deepEqual((await find([member("agent")])).records, []);
     await assert.rejects(find([member("agent")], {}, { at: session, workspace: birch }), TypeError);
+    saved.resolve();
+    await seen.promise;
   });
+  try {
+    await Promise.race([saved.promise, inside]);
+    // Asked from outside, while the transaction is still open.
+    assert.deepEqual((await find([member("agent")])).records, []);
+  } finally {
+    seen.resolve();
+    await inside;
+  }
 });
 
 test(`${engine}: S-052.2: a database that fails gives an error, and never an empty list`, async (t) => {
