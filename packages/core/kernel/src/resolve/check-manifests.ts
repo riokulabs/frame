@@ -7,32 +7,53 @@ export interface Declared {
   requires: Record<string, unknown>;
 }
 
+/** What makes a manifest unusable. The lines are those of rule 14, in its order. */
+export interface ManifestFault {
+  line: "package" | "file" | "json" | "twice" | "content" | "format" | "provides" | "requires" | "names";
+  /** Those that break rule 2, each once. */
+  names: string[];
+}
+
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Rule 2. */
-const isCapabilityName = (name: string) => name.length <= 100 && /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/.test(name);
+export const isCapabilityName = (name: string) =>
+  name.length <= 100 && /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/.test(name);
 
-function declaredIn(read: ManifestRead | undefined): Declared | undefined {
-  if (read?.ok !== true || !isObject(read.content) || read.content.format !== 1) {
-    return undefined;
+const reasons = { package_not_found: "package", no_manifest: "file", not_json: "json", name_twice: "twice" } as const;
+
+/** The capabilities of a plugin, or the first line of rule 14 that applies. */
+function declaredIn(read: ManifestRead | undefined): Declared | ManifestFault {
+  const fault = (line: ManifestFault["line"], names: string[] = []): ManifestFault => ({ line, names });
+  if (read?.ok !== true) {
+    return fault(read === undefined ? "package" : reasons[read.reason]);
   }
-  const { provides = {}, requires = {} } = read.content;
-  return isObject(provides) &&
-    isObject(requires) &&
-    [...Object.keys(provides), ...Object.keys(requires)].every(isCapabilityName)
-    ? { provides, requires }
-    : undefined;
+  if (!isObject(read.content)) {
+    return fault("content");
+  }
+  const { format, provides = {}, requires = {} } = read.content;
+  if (format !== 1) {
+    return fault("format");
+  }
+  if (!isObject(provides)) {
+    return fault("provides");
+  }
+  if (!isObject(requires)) {
+    return fault("requires");
+  }
+  const names = new Set([...Object.keys(provides), ...Object.keys(requires)].filter((name) => !isCapabilityName(name)));
+  return names.size === 0 ? { provides, requires } : fault("names", [...names].sort());
 }
 
 /** `plugins` holds each name once. Both results keep its order. */
 export function checkManifests(plugins: readonly string[], manifests: ReadonlyMap<string, ManifestRead>) {
   const usable = new Map<string, Declared>();
-  const unusable: string[] = [];
+  const unusable = new Map<string, ManifestFault>();
   for (const plugin of plugins) {
     const declared = declaredIn(manifests.get(plugin));
-    if (declared === undefined) {
-      unusable.push(plugin);
+    if ("line" in declared) {
+      unusable.set(plugin, declared);
     } else {
       usable.set(plugin, declared);
     }
