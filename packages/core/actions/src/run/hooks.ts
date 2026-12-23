@@ -43,6 +43,7 @@ export interface Before {
   readonly readAs: (bearers: readonly Principal[]) => ReadAccess;
   /** Whether one of these is out of reach for its readers. */
   readonly isMissing: (records: readonly NamedRecord[]) => Promise<boolean>;
+  /** Only inside the transaction, which can be tried again. */
   readonly once?: Once;
 }
 
@@ -109,7 +110,7 @@ async function after(around: Before, hook: Hook, given: Given): Promise<Prepared
   // In a later try this is step 9, and there the action ends (rule 21).
   const reaching = await passingOver(around, isOfBefore ? { ...hook, optional: false } : hook, async () => {
     if (own.length > 0 && (await around.isMissing(recordsOf(own, action, asking)))) {
-      throw faultOf(outOfReach(own));
+      throw new HookFailed(outOfReach(own));
     }
     return { values, brought };
   });
@@ -126,8 +127,15 @@ export const failedToReach = (world: World, action: CatalogAction, brought: Brou
   failed(world, { name: action.name, hook: brought.hook.id }, outOfReach([brought]), "action.hook_failed");
 
 /** The fault of a hook. Any other error is none, such as one of the database (rule 25). */
-class HookFailed extends Error {}
-const faultOf = (error: unknown) => new HookFailed("", { cause: error });
+class HookFailed extends Error {
+  /** Nothing more can be saved, so an optional hook cannot be passed over either. */
+  readonly isFinal: boolean;
+
+  constructor(cause: unknown, isFinal = false) {
+    super("", { cause });
+    this.isFinal = isFinal;
+  }
+}
 
 /** Undefined if an optional hook failed (rule 24). */
 async function passingOver<T>(
@@ -141,7 +149,7 @@ async function passingOver<T>(
     if (!(error instanceof HookFailed)) {
       throw error;
     }
-    if (!optional) {
+    if (!optional || error.isFinal) {
       throw new Ended(failed(world, { name, hook: id }, error.cause, "action.hook_failed"));
     }
     world.report({ action: name, hook: id, error: error.cause });
@@ -158,12 +166,12 @@ async function changedBy(around: Before, hook: Hook, given: Given): Promise<Valu
   const call: BeforeCall = { input: structuredClone(given.values), refuse };
   const work = () => hook.run(ctx as never, call as never);
   const outcome = await within(AbortSignal.any([signal, limit]), () => closing(work, end), end).catch(
-    (error: unknown) => {
+    (reason: unknown) => {
       if (signal.aborted) {
-        throw error; // The time of the whole action.
+        throw reason; // The time of the whole action.
       }
-      const { first } = end();
-      return { first, running: [], ran: { error: new Error(`${hook.id} took longer than ${mostMs / 1000} seconds.`) } };
+      const error = new Error(`${hook.id} took longer than ${mostMs / 1000} seconds.`);
+      return { ...end(), ran: { error, isLate: true } };
     },
   );
   const { first, running, ran } = outcome;
@@ -174,17 +182,21 @@ async function changedBy(around: Before, hook: Hook, given: Given): Promise<Valu
   if (message !== undefined) {
     throw new Ended(refused("action.refused", message, { hook: hook.id }));
   }
+  if ("isLate" in ran) {
+    // A call that still runs inside the transaction would go on beside the action (rule 24).
+    throw new HookFailed(ran.error, around.once !== undefined && running.length > 0);
+  }
   if (running.length > 0) {
     const text = `${hook.id} ended while a call of ctx still ran: ${running.join(", ")}. Write await before each call.`;
     throw new Ended(failed(world, { name: action.name, hook: hook.id }, new Error(text)));
   }
   if (wrong !== undefined || "error" in ran) {
-    throw faultOf(wrong ?? ("error" in ran ? ran.error : undefined));
+    throw new HookFailed(wrong ?? ("error" in ran ? ran.error : undefined));
   }
   try {
     return newInput(world, action, hook, given, ran.value);
   } catch (error) {
-    throw faultOf(error); // A proxy can throw as well.
+    throw new HookFailed(error); // A proxy can throw as well.
   }
 }
 

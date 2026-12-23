@@ -4,7 +4,7 @@ import { mock, test } from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import type { ActionContext } from "@unpublished/contracts";
 import { DataError } from "@unpublished/data";
-import { type Code, hidden, hook, open, outcomeOf, sent } from "../support/before-hooks.ts";
+import { type Code, hidden, hook, open, outcomeOf, sent, shows, there } from "../support/before-hooks.ts";
 import { appOf } from "../support/runner.ts";
 
 test.afterEach(() => mock.restoreAll());
@@ -71,6 +71,22 @@ test("rule 24: a hook has 2 seconds, and what it does later has no effect", asyn
       ["app.a", "app.a has ended, so its ctx is closed. Write await before each call."], // `data`, and then `get`.
     ]);
   }
+});
+
+test("rule 24: before the transaction, an optional hook out of time is passed over also while it still reads", async () => {
+  const time = new AbortController();
+  mock.method(AbortSignal, "timeout", (ms: number) => (ms === 2_000 ? time.signal : new AbortController().signal));
+  const { data } = appOf({ there, shows });
+  const read: typeof data.read = () => () => ({ get: () => new Promise(() => {}) });
+  const reads: Code = async (ctx) => {
+    const reading = ctx.data("note").get(open);
+    time.abort(new DOMException("The time is over.", "TimeoutError"));
+    await reading;
+  };
+  const more = { data: { ...data, read, missing: async () => [] } };
+  const { answer, reports } = await outcomeOf([hook("app.a", reads, { optional: true })], { more });
+  assert.deepEqual(["ok" in answer && answer.ok, data.saved.length], [true, 1]);
+  assert.deepEqual(reports, [["app.a", "app.a took longer than 2 seconds."]]);
 });
 
 test("rule 10: the 5 seconds of the action also end a hook, and then it is no fault of the hook", async () => {

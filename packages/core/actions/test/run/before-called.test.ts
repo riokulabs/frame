@@ -1,6 +1,7 @@
 // The hooks before an action that another one calls, in its transaction (RFC 23 rules 14, 23, 29, 32 and 33).
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { type ActionContext, allow, defineAction, id, string } from "@unpublished/contracts";
 import { type Code, hidden, hook, open, other, shows, there } from "../support/before-hooks.ts";
 import { collision } from "../support/memory-data.ts";
@@ -118,6 +119,50 @@ test("rules 21 and 33: in the next try, an ID that a hook brought in has to be r
   const bringing: Code = (_, { input }) => ({ input: { ...input, from: other } });
   const { code, titles } = await outcomeOf(bringing, { holds, collisions: 1, optional: true });
   assert.deepEqual([code, titles, looks], ["action.hook_failed", [], 2]);
+});
+
+test("rule 24: an optional hook out of time is passed over, but not while its read still runs in the transaction", async (t) => {
+  t.after(() => mock.restoreAll());
+  for (const isReading of [true, false]) {
+    const limits = new Map<number, AbortController>();
+    mock.method(AbortSignal, "timeout", (ms: number) => {
+      const time = new AbortController();
+      limits.set(ms, time);
+      return time.signal;
+    });
+    const waits = Promise.withResolvers<never>();
+    const slow: Code = async (ctx) => {
+      const read = ctx.data("note").get(open);
+      await (isReading ? undefined : read);
+      limits.get(2_000)?.abort(new DOMException("The time is over.", "TimeoutError"));
+      await (isReading ? read : waits.promise);
+    };
+    const { data } = appOf({ there, shows });
+    const attempt: typeof data.attempt = (workspaceId, work, signal) =>
+      data.attempt(
+        workspaceId,
+        (one) =>
+          work({
+            ...one,
+            begin: (head) => {
+              const save = one.begin(head);
+              const get = () => waits.promise;
+              const part: typeof save.part = (about, bearers) =>
+                about.name === "note.inner" && isReading && !limits.get(2_000)?.signal.aborted
+                  ? { ...save.part(about, bearers), data: (name) => ({ ...save.part(about, bearers).data(name), get }) }
+                  : save.part(about, bearers);
+              return { ...save, part };
+            },
+          }),
+        signal,
+      );
+    const hooks = [hook("app.a", slow, { on: "note.inner", optional: true })];
+    const { answer, code, texts } = await outcomeOf(slow, { more: { hooks, data: { ...data, attempt } } });
+    await nextTurn();
+    assert.equal(isReading ? code : "ok" in answer && answer.ok, isReading ? "action.hook_failed" : true);
+    assert.equal(data.saved.length, isReading ? 0 : 1);
+    assert.deepEqual(texts, [["note.inner", "app.a", "app.a took longer than 2 seconds."]]);
+  }
 });
 
 test("rule 25: a collision in a hook leads to another try, also if the hook caught it or is optional", async () => {
