@@ -112,7 +112,7 @@ async run(ctx, input) {
 39. A field marked as added and removed links holds these two lists of IDs in place of old and new.
 40. A new record of an append-only collection has only the names of its fields in the history, without values, salt and hash: it is its own proof. Every other new record has them, with `null` as old.
 41. A type of field that holds a secret gives `{ "secret": true }` in place of values and hash. No type does so yet.
-42. No action, hook or plugin reaches the `sys_` tables: they are no collections, and `ctx.data` has no entry for them.
+42. No action, hook or plugin reaches the `sys_` tables: they are no collections, and `ctx.data` has no entry for them. In `Table` (RFC 17) the collection of each is `core` and its own name, so that `keyOf` can name it.
 
 ### Events and limits
 
@@ -174,7 +174,7 @@ CREATE INDEX ON "sys_record" ("workspace_id", "leads_to" NULLS FIRST, "id");
 
 CREATE TABLE "sys_counter" (
   "workspace_id" uuid                      NOT NULL,
-  "field"        varchar(190) COLLATE "C"  NOT NULL, -- owner and ID of the collection and the field
+  "field"        varchar(300) COLLATE "C"  NOT NULL, -- owner and ID of the collection and the field
   "last"         bigint                    NOT NULL,
   PRIMARY KEY ("workspace_id", "field")
 );
@@ -252,12 +252,12 @@ None has a foreign key. They are **not split by month**, unlike in RFC 2: that n
 In `contracts`:
 
 ```ts
-export type Values = Readonly<Record<string, unknown>>;
+export type RecordValues = Readonly<Record<string, unknown>>;
 export interface Seen {
   readonly version?: number;
   readonly expectedEditVersion?: number;
 }
-export type Got = Values & { readonly id: string; readonly version: number };
+export type Got = RecordValues & { readonly id: string; readonly version: number };
 export interface ReadCollection {
   // Gives the fields that each bearer may read, or those of `select`. `data.not_found` if the record is not there for them.
   // To name another field throws `access.field_denied`, in `select` and when the code reads it.
@@ -266,8 +266,8 @@ export interface ReadCollection {
 }
 export interface Collection extends ReadCollection {
   get(id: string, options?: { readonly select?: readonly string[]; readonly lock?: boolean }): Promise<Got>;
-  create(values: Values & { readonly id?: string }): Promise<{ readonly id: string; readonly version: number }>;
-  update(id: string, values: Values, seen?: Seen): Promise<{ readonly version: number }>;
+  create(values: RecordValues & { readonly id?: string }): Promise<{ readonly id: string; readonly version: number }>;
+  update(id: string, values: RecordValues, seen?: Seen): Promise<{ readonly version: number }>;
   add(
     id: string,
     amounts: Readonly<Record<string, number | string>>,
@@ -301,7 +301,7 @@ export interface PartAccess {
     collection: Ref,
     id: string,
     transition: string,
-    values: Values,
+    values: RecordValues,
     seen?: Seen,
   ): Promise<{ readonly version: number }>;
 }
@@ -338,6 +338,7 @@ export function makeRecordStore(options: {
   readonly model: Model;
   readonly tables: readonly Table[];
   readonly access: Access;
+  readonly migrations: History["finished"]; // RFC 18, for RFC 25 rule 27
 }): RecordStore;
 ```
 
@@ -448,3 +449,4 @@ All of it on both databases, except where a rule speaks only of memory.
 
 - 2026-12-23, rule 24: a sum that does not fit gives `action.failed`, as S-017.2 has it.
 - 2026-12-23, rule 52: the row of a job has no end of 24 hours, as in RFC 23.
+- 2026-12-23, `sys_counter.field` is longer, because it holds two owners and two IDs. `Values` is `RecordValues`, because RFC 14 has the first name. `makeRecordStore` gets the migrations.
