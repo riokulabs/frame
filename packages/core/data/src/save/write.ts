@@ -3,20 +3,17 @@
 import type { Forms } from "@unpublished/contracts";
 import { DatabaseError, type Session, stored, systemNames, type Table } from "@unpublished/database";
 import type { SystemField } from "@unpublished/schema";
+import { DataError } from "../error.ts";
 import type { Filled } from "./content.ts";
-import { DataError } from "./error.ts";
+import { tableIn } from "./places.ts";
 import type { NewRecord } from "./rights.ts";
 
 /** Each statement comes after the one before it: the row in `sys_record` decides who has the ID. */
 export async function writeNew(session: Session, tables: readonly Table[], record: NewRecord): Promise<void> {
   const { collection, id, system, filled } = record;
-  const { owner, id: ownId } = collection;
-  const table = tables.find((one) => one.collection.owner === owner && one.collection.id === ownId);
-  if (table === undefined) {
-    throw new TypeError("The model and the tables are not of the same app.");
-  }
+  const table = tableIn(tables, collection);
   const workspace = { workspace_id: session.workspaceId };
-  const entry = { ...workspace, id, collection: `${owner}.${ownId}`, state: "live" };
+  const entry = { ...workspace, id, collection: `${collection.owner}.${collection.id}`, state: "live" };
   await session.run(session.build.insertInto("sys_record").values(entry)).catch((error: unknown) => {
     throw isTaken(error) ? idTaken() : error;
   });

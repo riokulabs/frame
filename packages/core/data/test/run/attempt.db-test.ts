@@ -3,12 +3,12 @@ import { type TestContext, test } from "node:test";
 import { tryAgain } from "@unpublished/database";
 import { makeRecordStore, sessionOf } from "../../src/run/run.ts";
 import type { At, Attempt, CommitHead } from "../../src/save/save.ts";
-import { access, acme, ana, anaId, birch, commitId, idOf, member, model, now } from "../save/support/desk.ts";
+import { access, acme, ana, anaId, birch, catalog, commitId, idOf, member, model, now } from "../save/support/desk.ts";
 import { databaseFor } from "../support/database.ts";
 
 async function desk(t: TestContext) {
   const { database, tables } = await databaseFor(t, model);
-  const store = makeRecordStore(database, { model, tables, access });
+  const store = makeRecordStore(database, { model, tables, access, catalog });
   return { ...store, saved: (workspaceId: string) => store.at(workspaceId, everythingAt) };
 }
 /** The titles of the tickets, and how many actions the history has. */

@@ -3,7 +3,7 @@
 // (RFC 24 rules 20, 22, 23 and 26).
 import { type RecordValues, safeText } from "@unpublished/contracts";
 import { type Collection, checkValue, entriesOf, type Field, nameIn } from "@unpublished/schema";
-import { DataError, notYet } from "./error.ts";
+import { DataError, notYet } from "../error.ts";
 
 type OfType<T extends Field["type"]> = Extract<Field, { type: T }>;
 type ValueField = Exclude<Field, OfType<"relation" | "file" | "number" | "state">>;

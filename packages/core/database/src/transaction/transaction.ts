@@ -1,14 +1,14 @@
 // Transactions and their statements (RFC 16): what the rest of the package may use from this folder. From connect/ it
 // takes only types, because connect/ needs this file: no circle.
 import { checkValue } from "@unpublished/schema";
-import type { Connection, Engine, Pool } from "../connect/connect.ts";
+import type { Connection, Engine, Line, Pool } from "../connect/connect.ts";
 import { DatabaseError } from "./errors.ts";
-import { repeat, runOnce, type Transaction } from "./repeat.ts";
+import { repeat, runOnce, type Transaction, type Work } from "./repeat.ts";
 import { makeSession, type Session } from "./session.ts";
 
 export { forbiddenPart } from "./allowed.ts";
 export { DatabaseError, type Refusal, refused, unavailable } from "./errors.ts";
-export { tryAgain } from "./repeat.ts";
+export { tryAgain, type Work } from "./repeat.ts";
 export type { Row, Session, Shape } from "./session.ts";
 export { checkedStatement } from "./tied.ts";
 export { maximumValues } from "./to-sql.ts";
@@ -54,15 +54,27 @@ export function callsOf(engine: Engine, pool: Pool): Calls {
           "No workspace was named, or not by its ID. Run this code for a request, a job or an event.",
         );
       }
-      return repeat(() =>
-        pool.use(async (connection) => {
-          const transaction = await begin(connection, beginnings[engine][kind]);
-          return runOnce(transaction, (work) => run(makeSession(engine, workspaceId, transaction.query, work)));
-        }),
-      );
+      return inTransaction(engine, pool, kind, (query, work) => run(makeSession(engine, workspaceId, query, work)));
     };
   return { read: call("read"), transaction: call("transaction") };
 }
+
+/**
+ * One transaction, begun again after a conflict. Inside this package only: nothing here looks for the workspace in a
+ * statement, so whoever calls it does that, or reaches only tables that belong to none.
+ */
+export const inTransaction = <T>(
+  engine: Engine,
+  pool: Pool,
+  kind: keyof Calls,
+  run: (query: Line["query"], work: Work) => Promise<T>,
+): Promise<T> =>
+  repeat(() =>
+    pool.use(async (connection) => {
+      const transaction = await begin(connection, beginnings[engine][kind]);
+      return runOnce(transaction, (work) => run(transaction.query, work));
+    }),
+  );
 
 async function begin(connection: Connection, statements: readonly string[]): Promise<Transaction> {
   let hasEnded = false;
