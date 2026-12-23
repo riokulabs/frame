@@ -2,6 +2,7 @@
 import type { Checked } from "@unpublished/conditions";
 import { type CatalogAction, type Ref, safeText, safeValue } from "@unpublished/contracts";
 import type { Collection, CoreCollection, Model, SystemField } from "@unpublished/schema";
+import type { Attributes } from "./expand.ts";
 import { type Report, readFunction } from "./read-function.ts";
 
 /** One grant of a role. */
@@ -17,9 +18,10 @@ export interface ReadGrant {
   readonly fields: ReadonlySet<string>;
 }
 
-interface Around {
+export interface Around {
   readonly model: Model;
   readonly catalog: readonly CatalogAction[];
+  readonly attributes: Attributes;
   readonly report: Report;
 }
 type AnyCollection = Collection | CoreCollection;
@@ -59,7 +61,12 @@ export function readGrants(written: unknown, around: Around): readonly ReadGrant
 }
 
 /** Each key has to be one that counts, and to have a value: a forgotten one would leave a grant for every record. */
-function checkKeys(given: ReadonlyMap<string, unknown>, known: readonly string[], place: string, report: Report) {
+export function checkKeys(
+  given: ReadonlyMap<string, unknown>,
+  known: readonly string[],
+  place: string,
+  report: Report,
+) {
   for (const [key, value] of given) {
     const at = place === "" ? safeText(key) : `${place}.${safeText(key)}`;
     if (!known.includes(key)) {
@@ -78,15 +85,7 @@ function readGrant(given: unknown, place: string, around: Around): ReadGrant | u
     return report(place, "This is no grant.", 'write `allow("<right>")`.') as undefined;
   }
   checkKeys(grant, ["right", "written"], place, report);
-  const right = rightOf(grant.get("right"), around);
-  if (right === undefined) {
-    const message = `No collection and no action gives the right ${safeValue(grant.get("right"))}.`;
-    report(
-      `${place}.right`,
-      message,
-      'write "<collection>.read" or the name of one action. There is no sign for "all".',
-    );
-  }
+  const right = rightOf(grant.get("right"), `${place}.right`, around);
   const written = grant.get("written");
   const rule = written === undefined ? new Map<string, unknown>() : entriesOf(written);
   if (rule === undefined) {
@@ -106,7 +105,7 @@ function readRuleOf(
   rule: ReadonlyMap<string, unknown>,
   right: Right | undefined,
   place: string,
-  { model, report }: Around,
+  { model, attributes, report }: Around,
 ): ReadGrant | undefined {
   /** Whether there is something to read. It is read even if the right is wrong, so that all mistakes show at once. */
   const has = (key: RuleKey) => {
@@ -122,7 +121,7 @@ function readRuleOf(
   };
   const conditionIn = (key: "where" | "check") =>
     has(key)
-      ? readFunction(rule.get(key), `${place}.${key}`, { model, collection: right?.collection, report })
+      ? readFunction(rule.get(key), `${place}.${key}`, { model, collection: right?.collection, attributes, report })
       : everyRecord;
   const before = conditionIn("where");
   const check = conditionIn("check");
@@ -148,6 +147,9 @@ function readRuleOf(
   };
 }
 
+export const collectionNamed = (model: Model, name: unknown) =>
+  [...model.collections, ...model.core].find((one): one is AnyCollection => one.name === name);
+
 /** The keys of the table in rule 6. */
 const ofCollection: Readonly<Record<string, readonly RuleKey[]>> = {
   create: ["where", "fields"],
@@ -156,12 +158,20 @@ const ofCollection: Readonly<Record<string, readonly RuleKey[]>> = {
 };
 const reading = /^(?<name>.+)\.read$/u;
 
-function rightOf(name: unknown, { model, catalog }: Around): Right | undefined {
+export function rightOf(name: unknown, place: string, around: Around): Right | undefined {
+  const right = findRight(name, around);
+  if (right === undefined) {
+    const fix = 'write "<collection>.read" or the name of one action. There is no sign for "all".';
+    around.report(place, `No collection and no action gives the right ${safeValue(name)}.`, fix);
+  }
+  return right;
+}
+
+function findRight(name: unknown, { model, catalog }: Around): Right | undefined {
   if (typeof name !== "string") {
     return undefined;
   }
-  const find = (collection: unknown) =>
-    [...model.collections, ...model.core].find((one): one is AnyCollection => one.name === collection);
+  const find = (collection: unknown) => collectionNamed(model, collection);
   const read = find(reading.exec(name)?.groups?.name);
   if (read !== undefined) {
     return { name, collection: read, isReading: true, keys: ["where", "fields"] };

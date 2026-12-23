@@ -197,9 +197,9 @@ test("RFC 22 rules 13, 14 and 23: a mistake in a condition has its place in it",
       ({ record, principal }) =>
         record.team.in(principal.teams).or(record.team.isReadable(), record.team.eq(principal.owner)),
       [
-        [".or[0].value", "There is no principal.teams. Only `principal.member` can be used yet."],
+        [".or[0].value", "There is no principal.teams."],
         [".or[1]", readable],
-        [".or[2].value", "There is no principal.owner. Only `principal.member` can be used yet."],
+        [".or[2].value", "There is no principal.owner."],
       ],
     ],
     [({ record }) => record.team.isReadable(), [["", readable]]],

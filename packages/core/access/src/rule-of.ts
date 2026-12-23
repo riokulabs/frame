@@ -3,6 +3,7 @@ import { type Params, type Plain, plainOf } from "@unpublished/conditions";
 import type { Ref } from "@unpublished/contracts";
 import { paramsOf } from "@unpublished/schema";
 import { knownParams } from "./read-function.ts";
+import type { ReadRestriction } from "./read-restriction.ts";
 import type { ReadGrant } from "./read-rules.ts";
 
 interface Person {
@@ -46,13 +47,17 @@ export interface Rule {
 }
 export type RuleOf = (principals: readonly Principal[], right: string) => Rule;
 
-type Roles = ReadonlyMap<string, readonly ReadGrant[]>;
+interface Written {
+  readonly roles: ReadonlyMap<string, readonly ReadGrant[]>;
+  readonly restrictions: readonly ReadRestriction[];
+  readonly shown: (collection: Ref) => Plain;
+}
 
-export function rulesOf(roles: Roles, shown: (collection: Ref) => Plain): RuleOf {
+export function rulesOf({ roles, restrictions, shown }: Written): RuleOf {
   // Once for all requests. A copy, because freezing would reach what the caller gave.
   const plainIn = (condition: ReadGrant["before"]) =>
     frozen(JSON.parse(JSON.stringify(plainOf(condition, shown))) as Plain);
-  const plain = new Map(
+  const granted = new Map(
     [...roles].map(([name, grants]) => [
       name,
       grants.map(({ right, before, after, fields }) => ({
@@ -61,28 +66,31 @@ export function rulesOf(roles: Roles, shown: (collection: Ref) => Plain): RuleOf
       })),
     ]),
   );
+  const restricted = restrictions.map(({ right, must, message }) => ({ right, must: plainIn(must), message }));
   return (principals, right) => {
-    const members: Record<string, string> = {};
-    const sides = principals.map((principal, index): Side => {
-      const { roles: names, member } = askerOf(principal);
-      // Each has a name of its own for its member, so that nobody passes with the ID of another one (rule 28).
-      const name = index === 0 ? "member" : `member${index + 1}`;
-      if (member !== undefined) {
-        members[name] = member;
-      }
-      const grants = names.flatMap((role) => plain.get(role) ?? []);
-      return {
-        parts: joined(grants.filter((grant) => grant.right === right).map(({ part }) => part)).map(naming(name)),
-      };
+    // Each has a name of its own for its member, so that nobody passes with the ID of another one (rule 28).
+    // `Array.from` also visits a hole in the list, which is then somebody who may do nothing.
+    const asking = Array.from(principals, (principal, index) => ({
+      ...askerOf(principal),
+      param: index === 0 ? "member" : `member${index + 1}`,
+    }));
+    const sides = asking.map(({ roles: names, param }): Side => {
+      const grants = names.flatMap((role) => granted.get(role) ?? []).filter((grant) => grant.right === right);
+      return { parts: joined(grants.map(({ part }) => part)).map(naming(param)) };
     });
+    const must = restricted
+      .filter((one) => one.right === right)
+      .flatMap((one) => asking.map(({ param }): Must => ({ must: renamed(one.must, param), message: one.message })));
     const never = sides.length === 0 || sides.some(({ parts }) => parts.length === 0);
-    const known = Object.fromEntries(Object.keys(members).map((name) => [name, knownParams.member]));
+    const all = [
+      ...sides.map(({ parts }) => ({ or: parts.map(({ before }) => before) })),
+      ...must.map((one) => one.must),
+    ];
+    const members = asking.flatMap(({ param, member }) => (member === undefined ? [] : [[param, member] as const]));
+    const known = Object.fromEntries(members.map(([param]) => [param, knownParams.member]));
     return frozen({
-      never,
-      sides,
-      must: [],
-      where: never ? { or: [] } : { and: sides.map(({ parts }) => ({ or: parts.map(({ before }) => before) })) },
-      params: paramsOf(known, "access", members).params,
+      ...{ never, sides, must, where: never ? { or: [] } : { and: all } },
+      params: paramsOf(known, "access", Object.fromEntries(members)).params,
     });
   };
 }

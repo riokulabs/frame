@@ -1,7 +1,7 @@
 // The roles of an app, and every mistake in them, in one run (RFC 22 rules 1 to 3, 6, 8, 9 and 23).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allow, defineAttribute, defineRestriction, defineRole, except } from "@unpublished/contracts";
+import { allow, defineRole, except } from "@unpublished/contracts";
 import { ana, check, collection, modelWith, problemsOf, ticketFields } from "./support/desk.ts";
 
 const roleWith = (...grants: unknown[]) => defineRole("agent", { grants: grants as never });
@@ -196,27 +196,13 @@ test("RFC 22 rule 8: which fields a grant covers, before and after the owner and
 });
 
 test("RFC 22: what is not built yet is refused, and never left out", () => {
-  const values = {
-    "a.ts leadsOnly": defineRestriction("ticket.read", { must: isSet as never, message: "Only the lead" }),
-    "a.ts teams": defineAttribute("teams", { from: "team", where: isSet as never }),
-  };
   const plugins = [
     { key: "mail", package: "@kite/mail", mayUse: [], runsAs: { role: "mail.system", grants: [] } },
     { key: "chat", package: "@kite/chat", mayUse: [], runsAs: null },
     { key: "csat", package: "@kite/csat", mayUse: [] },
   ];
   const noRole = "A plugin cannot have a role of its own yet, so its hooks and jobs may do nothing.";
-  assert.deepEqual(problemsOf(check(values, { plugins })), [
-    problem(
-      "access/a.ts: leadsOnly",
-      "A restriction cannot be used yet, so nothing would be held back by it.",
-      "take it out until it can.",
-    ),
-    problem(
-      "access/a.ts: teams",
-      "An attribute cannot be used yet, so no rule can ask for it.",
-      "take it out until it can.",
-    ),
+  assert.deepEqual(problemsOf(check({}, { plugins })), [
     problem("@kite/mail: plugin.manifest.json: runsAs", noRole, "take the plugin out until it can."),
     problem("@kite/chat: plugin.manifest.json: runsAs", noRole, "take the plugin out until it can."),
   ]);
