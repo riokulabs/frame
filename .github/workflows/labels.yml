@@ -42,7 +42,7 @@ jobs:
             "contracts", "conditions", "schema", "kernel", "database", "access",
             "data", "actions", "jobs", "control-plane", "http", "runtime",
           ];
-          const otherScopes = ["specs", "rfcs", "decisions", "spikes", "checks", "deps"];
+          const otherScopes = ["specs", "rfcs", "decisions", "spikes", "checks", "deps", "testing"];
           const isOwn = (label) => [...kinds.values(), "breaking"].includes(label) || label.startsWith("area:");
 
           function labelsFor(title) {
