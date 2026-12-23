@@ -24,14 +24,21 @@ const packages = Object.keys(mayImport);
 
 const manifest = (fields: object = {}) => JSON.stringify({ exports: { ".": "./dist/index.js" }, ...fields });
 const workspace = (names: string[]) => Object.fromEntries(names.map((name) => [`@kite/${name}`, "workspace:*"]));
-const references = (names: string[]) => JSON.stringify({ references: names.map((name) => ({ path: `../${name}` })) });
+const tsconfig = (names: string[], changes: object = {}) =>
+  JSON.stringify({
+    extends: "../../tsconfig.base.json",
+    compilerOptions: { composite: true, rootDir: "src", outDir: "dist", tsBuildInfoFile: "dist/.tsbuildinfo" },
+    include: ["src"],
+    references: names.map((name) => ({ path: `../${name}` })),
+    ...changes,
+  });
 
 /** Twelve packages that follow every rule and list all they may import, with `changes` on top. */
 const repository = (changes: Record<string, string> = {}) => ({
   ...Object.fromEntries(
     Object.entries(mayImport).flatMap(([name, others]) => [
       [`packages/${name}/package.json`, manifest({ dependencies: workspace(others) })],
-      [`packages/${name}/tsconfig.json`, references(others)],
+      [`packages/${name}/tsconfig.json`, tsconfig(others)],
     ]),
   ),
   ...changes,
@@ -236,13 +243,74 @@ test("refuses a package that the table does not name", () => {
   );
 });
 
+const ofHttp = (changes: object) => ({ "packages/http/tsconfig.json": tsconfig(["contracts", "kernel"], changes) });
+const base = (settings: object) => ({ "tsconfig.base.json": JSON.stringify(settings) });
+
+for (const [name, changes, message] of [
+  ["paths to the source", { compilerOptions: { paths: { "#rows": ["../data/src/index.ts"] } } }, 'remove "paths"'],
+  ["paths to the types", { compilerOptions: { paths: { "#rows": ["../data/dist/index.d.ts"] } } }, 'remove "paths"'],
+  [
+    "paths under an allowed name",
+    { compilerOptions: { paths: { "@kite/kernel": ["../data/dist/index.d.ts"] } } },
+    'remove "paths"',
+  ],
+  ["paths inside the package", { compilerOptions: { paths: { "#rows": ["./src/rows.ts"] } } }, 'remove "paths"'],
+  ["rootDirs", { compilerOptions: { rootDirs: ["src", "../data/dist"] } }, 'remove "rootDirs"'],
+  ["typeRoots", { compilerOptions: { typeRoots: ["../data/dist"] } }, 'remove "typeRoots"'],
+  ["baseUrl", { compilerOptions: { baseUrl: "../data" } }, 'remove "baseUrl"'],
+  ["a setting that no package has", { compilerOptions: { strict: false } }, 'remove "strict"'],
+  [
+    "a path in types",
+    { compilerOptions: { types: ["node", "../data/dist/index.d.ts"] } },
+    'remove "../data/dist/index.d.ts" from "types"',
+  ],
+  [
+    "a second file in extends",
+    { extends: ["../../tsconfig.base.json", "./more.json"] },
+    '"extends" must be "../../tsconfig.base.json"',
+  ],
+  ["another file in extends", { extends: "../data/tsconfig.json" }, '"extends" must be "../../tsconfig.base.json"'],
+  ["no extends", { extends: undefined }, '"extends" must be "../../tsconfig.base.json"'],
+  ["another folder in include", { include: ["src", "../data/src"] }, '"include" must be ["src"]'],
+  ["no include", { include: undefined }, '"include" must be ["src"]'],
+  ["files", { files: ["../data/src/index.ts"] }, 'remove "files"'],
+] as const) {
+  test(`refuses in the tsconfig.json of a package: ${name}`, () => {
+    const found = onlyProblem(ofHttp(changes));
+    assert.ok(found.startsWith(`packages/http/tsconfig.json: ${message} (package settings rule)`), found);
+  });
+}
+
+for (const [name, settings, message] of [
+  ["paths", { compilerOptions: { paths: { "#rows": ["./packages/data/src/index.ts"] } } }, 'remove "paths"'],
+  ["rootDirs", { compilerOptions: { rootDirs: ["packages/data/dist"] } }, 'remove "rootDirs"'],
+  ["typeRoots", { compilerOptions: { typeRoots: ["packages/data/dist"] } }, 'remove "typeRoots"'],
+  ["baseUrl", { compilerOptions: { baseUrl: "packages" } }, 'remove "baseUrl"'],
+  [
+    "a path in types",
+    { compilerOptions: { types: ["./packages/data/dist/index.d.ts"] } },
+    'remove "./packages/data/dist/index.d.ts" from "types"',
+  ],
+  ["extends", { extends: "./more.json" }, 'remove "extends"'],
+] as const) {
+  test(`refuses in the shared tsconfig.base.json: ${name}`, () => {
+    const found = onlyProblem(base(settings));
+    assert.ok(found.startsWith(`tsconfig.base.json: ${message} (package settings rule)`), found);
+  });
+}
+
+test('accepts "types" for Node.js, and other settings in the shared file', () => {
+  assert.deepEqual(problems(ofHttp({ compilerOptions: { lib: ["es2024"], types: ["node"] } })), []);
+  assert.deepEqual(problems(base({ compilerOptions: { strict: true, types: [] } })), []);
+});
+
 test("refuses a missing reference and one too many", () => {
   assert.match(
-    onlyProblem({ "packages/http/tsconfig.json": references(["contracts"]) }),
+    onlyProblem({ "packages/http/tsconfig.json": tsconfig(["contracts"]) }),
     /^packages\/http\/tsconfig\.json: add \{ "path": "\.\.\/kernel" \}/,
   );
   assert.match(
-    onlyProblem({ "packages/http/tsconfig.json": references(["contracts", "kernel", "data"]) }),
+    onlyProblem({ "packages/http/tsconfig.json": tsconfig(["contracts", "kernel", "data"]) }),
     /^packages\/http\/tsconfig\.json: remove \{ "path": "\.\.\/data" \}/,
   );
 });
