@@ -86,7 +86,7 @@ not repeated.
 16. If a statement failed, the transaction is undone, even if the function caught the error. Otherwise PostgreSQL would answer the commit without an error and save nothing, and MariaDB would save the other half.
     If the function then returns, the call throws the first error. If it throws another one, the caller gets that one.
 17. After a failed statement, each further one in that transaction gives the same error, without reaching the server.
-18. The function runs again from its start after one of these errors, also when it caught it, and also when it comes while saving: `40001`, `40P01` and `55P03` on PostgreSQL; 1213, 1205 and 1020 on MariaDB.
+18. The function runs again from its start after one of these errors, also when it caught it, and also when it comes while saving: `40001`, `40P01` and `55P03` on PostgreSQL; 1213, 1205 and 1020 on MariaDB. It also runs again when it throws what `tryAgain()` gives.
 19. It is repeated 3 times at most, after a random pause of up to 50, 100 and 200 milliseconds. Then the call gives `database.conflict`.
 20. A connection that breaks before saving began gives `database.unavailable`. So does `transaction` on a server that allows only reading. Nothing was saved.
 21. While saving, a broken connection, or an error that is not in rule 18, gives `database.outcome_unknown`. It is not repeated.
@@ -251,6 +251,7 @@ export interface KeyUse {
 }
 
 export function openDatabase(options: DatabaseOptions): Promise<Database>;
+export function tryAgain(): Error; // rule 18
 export function stored<F extends keyof Forms>(form: F, value: Forms[F] | null): Expression<unknown>;
 ```
 
@@ -340,3 +341,4 @@ connection, a server that hangs, rules 50 and 51, `strong` and rule 49 on a clus
 - 2026-12-23, by RFC 21: rule 40 also names `bigint` and `decimal`, and rule 56 allows the `cast` for them. As text, MariaDB compares them as a `double`: 12 of 2,000 conditions found wrong records.
 - 2026-12-23, by RFC 21: rule 69. The limit is from the protocols, and has to be tried on both databases.
 - 2026-12-23, by RFC 23: `claim`, rules 68 and 70.
+- 2026-12-23, by RFC 24: `tryAgain` in rule 18. A new record whose ID somebody else saves at that moment has to begin again.

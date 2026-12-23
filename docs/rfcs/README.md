@@ -33,6 +33,7 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 21](./0021-conditions.md): Conditions                                      | How does one say which records fit, and get the same answer everywhere?      |
 | [RFC 22](./0022-access-rules.md): Access rules                                  | Who may see and change what, and how does one rule answer it everywhere?     |
 | [RFC 23](./0023-running-an-action.md): Running an action                        | What happens from a request to its answer, and who may join in?              |
+| [RFC 24](./0024-saving-records.md): Saving records                              | How is a record changed, and what is kept of it?                             |
 
 ## The example app
 

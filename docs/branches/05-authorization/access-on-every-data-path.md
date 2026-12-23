@@ -98,3 +98,7 @@ Every plugin that adds a data path must run it.
 - Connectivity: webhooks and live updates send little by default.
 - Experience: forms must show restricted fields as locked, not empty.
 - Shared rules: totals and exports count toward workspace limits.
+
+## Changing without reading
+
+Who may change a field can find out its value, also without the right to read it. A dry run shows whether a new value differs, and adding to a number meets its limits. To keep a value from somebody, withhold both rights (RFC 24).

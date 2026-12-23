@@ -65,7 +65,7 @@ export default definePlugin({
     event: "ticket.closed",
     delay: ({ settings }) => ({ hours: settings.delayHours }),
     async run(ctx, event) {
-      const ticket = await ctx.data.ticket.get(event.data.id, { select: ["status", "requester"] });
+      const ticket = await ctx.data.ticket.get(event.record, { select: ["status", "requester"] });
       if (ticket.status !== "closed") return;
       await ctx.use("comm.notify").send({
         to: ticket.requester, template: "csat.invite", key: ctx.job.id,

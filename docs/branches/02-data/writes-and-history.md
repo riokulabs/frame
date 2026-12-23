@@ -63,10 +63,10 @@ A stored rollup is not updated in the child's transaction, because every child w
 
 One action produces one commit. Each changed record adds two rows (DAT-24):
 
-- The **envelope** lasts: time, principal, action, cause, depth, change set, record, version, changed field IDs and a salted hash of the payload.
-- The **payload** can be removed: old and new values by field ID, plus the salt.
+- The **envelope** lasts: time, principal, action, cause, depth, change set, record, version, changed field IDs, each with a salted hash of its values.
+- The **payload** can be removed: old and new values by field ID, each with its salt. So the values of one field can go, and the others keep their proof.
 
-Erasing a payload leaves the envelope and its audit seal valid. Secrets appear only as "changed". Values over 8 KB become a link to the revision. Append-only records have no payload, since the record is its own evidence.
+Erasing a payload leaves the envelope and its audit seal valid. Secrets appear only as "changed". A value over 8 KB is kept once in a row of its own, at most 100 for each field of a record. Append-only records have no payload, since the record is its own evidence.
 
 The size depends on the change, so measure it before you plan storage.
 
@@ -77,7 +77,7 @@ The size depends on the change, so measure it before you plan storage.
 | Restorable revisions | 90 days or 100 per record, whichever is less |
 | Trash                | 30 days                                      |
 
-Commit rows are partitioned by month on their UUIDv7 ID, which contains the time. Dropping old months is far cheaper than deleting rows. MariaDB [does not allow foreign keys on partitioned tables](https://mariadb.com/docs/server/server-usage/partitioning-tables/partitioning-limitations), so these tables have none on either engine.
+The rows are not split by month, because the app's account may not change tables (RFC 19). A job removes old ones in small steps. These tables have no foreign keys.
 
 Order within a record follows `version`. Order across a workspace comes from the feed position, assigned after commit (CON-09).
 
@@ -103,4 +103,4 @@ Order within a record follows `version`. Order across a workspace comes from the
 - TRU-02, TRU-08: audit reads envelopes; erasure removes payloads.
 - BEH-05: rules receive diffs, cause and depth.
 - CON-02: needs codes for stale, conflict, busy and merged records.
-- OPS-01: retention, partitions and recounts are scheduled work.
+- OPS-01: retention and recounts are scheduled work.

@@ -34,7 +34,7 @@ export const reply = defineAction("ticket.reply", {
     if (!input.internal && ticket.status === "open") {
       await ctx.run("ticket.wait", { id: input.ticket });
     }
-    ctx.emit("ticket.replied", { ticket: input.ticket, message: message.id, internal: input.internal });
+    ctx.emit("ticket.replied", input.ticket);
     return { message: message.id };
   },
 });
