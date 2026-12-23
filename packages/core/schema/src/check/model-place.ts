@@ -6,6 +6,7 @@ const known: readonly unknown[] = [
   ...["fields", "indexes", "pointedAtBy", "collection", "field", "system"],
   ...["type", "required", "personal", "default", "unique", "min", "max", "precision", "scale", "options"],
   ...["target", "many", "global", "onDelete", "initial", "states", "transitions", "category", "effects"],
+  ...["takes", "thing", "during", "after", "of", "amount", "value"],
   ...["action", "from", "to", "require", "event", "kinds", "maxSize", "sizes", "public", "width", "height"],
 ];
 

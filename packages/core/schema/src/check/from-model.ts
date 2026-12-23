@@ -8,9 +8,11 @@ import type { FileCheck, Keys } from "./file-check.ts";
 import { hasForm } from "./names.ts";
 
 type Content = Readonly<Record<string, unknown>>;
-type Names = ReadonlyMap<unknown, unknown>;
+export type Names = ReadonlyMap<unknown, unknown>;
 /** The name of the collection with this reference. Reports one that cannot stand there. */
 export type TargetName = (place: JsonPlace, ref: unknown, isGlobal: boolean) => string;
+/** The names of the fields of the collection with this reference, by their IDs. */
+export type FieldsAt = (ref: unknown) => Names;
 
 const flag = "true or false";
 const ownerForm = '"app" or the key of a plugin';
@@ -29,7 +31,7 @@ const ofCollection = keysWith(
     indexes: "a list of indexes",
     pointedAtBy: "a list of the relations that point to the collection",
   },
-  ["id", "name", "plural", "scope", "title", "fields"],
+  ["id", "name", "plural", "scope", "title", "fields", "takes"],
 );
 const ofState = keysWith({ effects: "a list of effects" }, ["id", "name", "category"]);
 const ofTransition = keysWith({ require: "a list of fields" }, ["action", "from", "to", "event"]);
@@ -81,20 +83,24 @@ const namesIn = (list: unknown, nameOf: (entry: Content, index: number) => unkno
     (Array.isArray(list) ? list : []).flatMap((entry, at) => (isObject(entry) ? [[entry.id, nameOf(entry, at)]] : [])),
   );
 
+/** A wrong name is reported where it stands, and not where something points to it. */
+export const fieldNamesOf = ({ fields }: Content): Names =>
+  namesIn(fields, ({ name }, index) => (hasForm("field", name) ? name : `unnamed${index}`));
+
 /** What the file would hold. It reports to `file` what no file could show. */
-export function contentFrom(file: FileCheck, value: Content, targetName: TargetName): Content {
+export function contentFrom(file: FileCheck, value: Content, targetName: TargetName, fieldsAt: FieldsAt): Content {
   const { owner, pointedAtBy: _, ...content } = known(file, [], value, ofCollection);
   if (owner !== undefined && typeof owner !== "string") {
     refuseForm(file, ["owner"], owner, ownerForm);
   }
-  // A wrong name is reported where it stands, and not where something points to it.
-  const names = namesIn(content.fields, ({ name }, index) => (hasForm("field", name) ? name : `unnamed${index}`));
+  const names = fieldNamesOf(content);
   const nameAt = (place: JsonPlace) => (ref: unknown) => fieldName(file, place, ref, names);
   const parts = (place: JsonPlace) => each((part, at) => partName(file, [...place, at], part, names));
   return [
     ["title", nameAt(["title"])] as const,
     ["fields", each((field, at) => fieldFrom(file, ["fields", at], field, { names, targetName }))] as const,
     ["indexes", each((index, at) => parts(["indexes", at])(index))] as const,
+    ["takes", each(takeFrom(content.fields, names, fieldsAt))] as const,
   ].reduce((all: Content, [key, change]) => withChange(all, key, change), { format: 1, ...content });
 }
 
@@ -132,6 +138,20 @@ function partName(file: FileCheck, place: JsonPlace, part: unknown, names: Names
     'an object with "field", or with "system" and the name of a field that every record has',
   );
   return JSON.stringify(place);
+}
+
+/** What points to no field stays as it is, and is then no name of one. */
+function takeFrom(fields: unknown, names: Names, fieldsAt: FieldsAt): (take: unknown) => unknown {
+  const targets = namesIn(fields, ({ target }) => target);
+  const nameIn = (all: Names) => (ref: unknown) => (isRef(ref) && all.has(ref.id) ? all.get(ref.id) : ref);
+  return (take) => {
+    if (!isObject(take)) {
+      return take;
+    }
+    const thing = isRef(take.thing) ? targets.get(take.thing.id) : undefined;
+    const own = ["thing", "during", "amount", "value"].reduce((all, key) => withChange(all, key, nameIn(names)), take);
+    return withChange(own, "of", nameIn(fieldsAt(thing)));
+  };
 }
 
 interface Around {

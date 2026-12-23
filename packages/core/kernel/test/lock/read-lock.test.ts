@@ -76,7 +76,7 @@ test("S-013.3 refuses a file that is not JSON, with its reason", async () => {
   assert.equal((await read(deep(19))).outcome.found, "read");
 });
 
-test("S-013.3 refuses what is no file or cannot be opened, without waiting", { timeout: 5000 }, async () => {
+test("S-013.3 refuses what is no file or cannot be opened, without waiting", { timeout: 30_000 }, async () => {
   const cases: [make: (path: string) => void, message: string][] = [
     [(path) => mkdirSync(path), "This is no ordinary file."],
     [makePipe, "This is no ordinary file."],

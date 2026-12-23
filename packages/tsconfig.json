@@ -41,6 +41,9 @@
       "path": "plugins/edge-rest"
     },
     {
+      "path": "public/sdk"
+    },
+    {
       "path": "public/testing"
     }
   ]

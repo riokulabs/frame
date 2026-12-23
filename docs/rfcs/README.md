@@ -67,7 +67,7 @@ You write four schema files, one role file, one action and one configuration fil
 }
 ```
 
-`@scope` and `fw` stand in for the final package and command names. There is no package `sdk` yet: what the examples import from `@scope/sdk`, such as `defineAction`, is in `@unpublished/contracts` today. What already works, step by step: [A first app with plugins](../guides/first-app.md), [Describe your data](../guides/describe-your-data.md) and [Say who may do what](../guides/who-may-do-what.md).
+`@scope` and `fw` stand in for the final package and command names. What the examples import from `@scope/sdk`, such as `defineAction`, is in `@unpublished/sdk`. What already works, step by step: [A first app with plugins](../guides/first-app.md), [Describe your data](../guides/describe-your-data.md), [Say who may do what](../guides/who-may-do-what.md), [Write and run an action](../guides/write-an-action.md) and [Write a plugin and say what it may do](../guides/plugin-rights.md).
 
 ## What was tested
 

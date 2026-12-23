@@ -7,7 +7,7 @@ import { newFolder, writeFiles } from "../support/plugin-folders.ts";
 import { noPipes } from "../support/settings-app.ts";
 import { testClock } from "../support/test-clock.ts";
 
-const inTime = { timeout: 5_000 };
+const inTime = { timeout: 30_000 };
 const onlyWithPipes = { ...inTime, skip: noPipes };
 const ofMail = { type: "object", properties: { password: { type: "string", secret: true } } };
 

@@ -11,7 +11,7 @@ import {
 import type { Engine } from "../connect/connect.ts";
 import { columnsOf, memberColumns, type StoredNames } from "./columns.ts";
 import { indexCount, keysOf, memberKeys, type Table } from "./keys.ts";
-import { savingTables } from "./system.ts";
+import { accessTables, savingTables } from "./system.ts";
 
 export type { Column, StoredNames } from "./columns.ts";
 export { addForeignKey, columnText, createIndex, createStatements, listed, literal, quoted } from "./create.ts";
@@ -47,7 +47,7 @@ const otherWeight = 24;
 export const columnsWeight = (fields: readonly Field[]): number =>
   fields.reduce((sum, { type }) => sum + (weights[type] ?? otherWeight), 0);
 
-/** One table for each collection, `sys_member`, and those that saving needs. `names` gives the first name of what was renamed. */
+/** One table for each collection, `sys_member`, and those that saving and access need. `names` gives the first name of what was renamed. */
 export function tablesOf(engine: Engine, model: Model, names: StoredNames = () => undefined): TablesOutcome {
   const refText = ({ owner, id }: Ref) => JSON.stringify([owner, id]);
   const tableNames = new Map(model.core.map((core): [string, string] => [refText(core), member]));
@@ -77,7 +77,10 @@ export function tablesOf(engine: Engine, model: Model, names: StoredNames = () =
   };
   return problems.length > 0
     ? { ok: false, problems }
-    : { ok: true, tables: [...built.map((one) => one.table), members, ...savingTables(engine)] };
+    : {
+        ok: true,
+        tables: [...built.map((one) => one.table), members, ...savingTables(engine), ...accessTables(engine, member)],
+      };
 }
 
 function tooManyIn({ name }: Collection, { keys }: Table): DatabaseProblem[] {

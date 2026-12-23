@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "key": "reminder",
+  "module": "./index.ts",
+  "schema": ["reminder.note"],
+  "actions": ["reminder.note.leave"],
+  "runsAs": {
+    "role": "reminder.system",
+    "grants": [{ "right": "ticket.read", "fields": ["priority", "resolution"] }]
+  }
+}

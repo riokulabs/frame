@@ -1,5 +1,5 @@
 // The code of a plugin against its manifest, once the code is loaded (RFC 9 rules 35 to 39, RFC 20 rule 21, RFC 23
-// rule 19).
+// rule 19, RFC 36 rule 25).
 import { type LoadProblem, type PluginManifest, safeText, safeValue, someText } from "@unpublished/contracts";
 import { quoted } from "../shown.ts";
 
@@ -26,9 +26,12 @@ const secretText = "The text of the problem is left out, because it contains a s
 
 const manifestFile = "plugin.manifest.json";
 
-const codeFields = ["actions", "hooks", "key", "provides", "requires", "services", "start", "stop"];
+/** What only a plugin with `answers` in its manifest has. */
+const edgeFields = ["answer", "describe"];
+const codeFields = [...edgeFields, "actions", "hooks", "key", "provides", "requires", "services", "start", "stop"];
 const manifestFields = [
   "actions",
+  "answers",
   "format",
   "hooks",
   "key",
@@ -227,6 +230,25 @@ function checkActions(code: object, manifest: object, plugin: string, report: Re
   return inOrder(inOne).map((name) => onOneSide({ field: "actions", name }, inCode.has(name), plugin, report));
 }
 
+/** `answers` and the function `answer` belong together. `describe` tells more about them, and may be absent. */
+function checkAnswer(code: object, manifest: object, plugin: string, report: Report): LoadProblem[] {
+  const inCode = entriesOf(code);
+  const hasAnswers = entriesOf(manifest).has("answers");
+  return edgeFields.flatMap((name) => {
+    const found = inCode.get(name);
+    if (found === undefined ? !(hasAnswers && name === "answer") : hasAnswers && typeof found === "function") {
+      return [];
+    }
+    const message = hasAnswers
+      ? `The manifest of ${plugin} names addresses in "answers", but its code has no function "${name}".`
+      : `The code of ${plugin} has "${name}", and its manifest names no address in "answers".`;
+    const repair = hasAnswers
+      ? `write "${name}" in its code as a function, or take "answers" out`
+      : `add "answers" to ${manifestFile}, or take "${name}" out of its code`;
+    return report(name, message, repair, []);
+  });
+}
+
 /** The texts of a list as one, each once, or nothing for an empty list. */
 function textsIn(list: unknown): string | undefined {
   const texts = inOrder(storedList(list).filter((text) => typeof text === "string"));
@@ -273,7 +295,7 @@ export function comparePlugin(
     someText(given, holdsSecret)
       ? leftOut
       : problem(`${plugin}: ${place}`, message, typeof repair === "string" ? ifYours(repair) : repair.fix);
-  const found = [differences, checkServices, checkFields, checkActions, checkHooks].flatMap((check) =>
+  const found = [differences, checkServices, checkFields, checkActions, checkHooks, checkAnswer].flatMap((check) =>
     check(code, manifest, plugin, report),
   );
   return [...new Set(found)];
