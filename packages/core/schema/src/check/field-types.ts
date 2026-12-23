@@ -105,3 +105,6 @@ export const fieldTypes: ReadonlyMap<unknown, FieldType> = new Map<unknown, Fiel
 
 /** Types that are planned, but that a file cannot describe yet. */
 export const laterTypes: readonly unknown[] = ["json", "richText", "component", "blocks", "file", "secret"];
+
+/** Settings that are planned, by the type that will have them. */
+export const laterSettings: ReadonlyMap<unknown, readonly string[]> = new Map([["relation", ["many"]]]);

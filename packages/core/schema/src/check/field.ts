@@ -1,7 +1,7 @@
 // Checks one field of a collection (RFC 13 rules 14 to 17, 21, 22, 24 and 28).
 import type { JsonPlace } from "@unpublished/contracts";
 import { listOf, shownValue } from "../shown.ts";
-import { fieldTypes, laterTypes, option, type Setting } from "./field-types.ts";
+import { fieldTypes, laterSettings, laterTypes, option, type Setting } from "./field-types.ts";
 import type { FileCheck } from "./file-check.ts";
 import { checkId, checkName, formOf, idFormOf } from "./names.ts";
 
@@ -55,6 +55,13 @@ function checkSettings(file: FileCheck, { place, value }: FieldEntry, mode: Mode
   }
   const settings = { ...type.needed, ...type.optional };
   const keys = { needed: { ...needed, ...wordsOf(type.needed) }, optional: wordsOf(type.optional) };
+  for (const key of laterSettings.get(value.type) ?? []) {
+    const at = [...place, key];
+    if (Object.hasOwn(value, key) && !file.isClosed(at)) {
+      const message = `${shownValue(key)} is not yet a key that a file can describe.`;
+      file.refuse("schema.unknown_key", [at], message, "take it out.");
+    }
+  }
   const usable = new Set<string>();
   for (const key of file.keysOf(place, value, keys)) {
     const setting = settings[key];

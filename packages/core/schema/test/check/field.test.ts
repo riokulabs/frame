@@ -132,6 +132,19 @@ test("RFC 13 rule 17: says 'not yet' only for a type that is planned", async () 
   assert.doesNotMatch(message, /not yet/);
 });
 
+test("S-020.2 says 'not yet' for a relation to many records, and for no other key or type", async () => {
+  for (const many of [true, false, "x"]) {
+    const text = fileWith({ type: "relation", target: "customer", many });
+    assert.deepEqual(await checkText(text), [[unknown, '["many"]']]);
+    assert.match(await messageOf(text), /^"many" is not yet a key that a file can describe\./);
+  }
+  assert.doesNotMatch(
+    await messageOf(fileWith({ type: "relation", target: "customer", mani: true })),
+    /not yet|"many"/,
+  );
+  assert.doesNotMatch(await messageOf(fileWith({ type: "string", many: true })), /not yet/);
+});
+
 test("RFC 13 rule 16: of a field without a known type, only id, name and type are checked", async () => {
   const wrong = { name: "A", requird: 1, required: "yes", max: 0 };
   assert.deepEqual(await checkText(fileWith({ ...wrong, type: "json" })), [
