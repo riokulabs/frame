@@ -56,11 +56,11 @@ conformance: failed
   mariadb 11.8.10   tried
   galera            not tried
 
-error conformance.different
+error conformance.different: the author's tests
   overdue.list gives different answers.
   Test: overdue.test.ts, "a rental is late on the day after", call 2
   Sent: {}
-  postgres 16.15: { "rentals": ["<id 1>"] }
+  postgres 16.15: { "rentals": ["019b8d62-7a80-7001-8001-000000000001"] }
   mariadb 11.8.10: { "rentals": [] }
   Where: overdue: actions["overdue.list"]
   Fix: compare the texts in the same way on both, or say which database the plugin supports.
@@ -73,7 +73,7 @@ error conformance.different
 1. A **setup** is a database server that tests may use. The file that `APP_TEST_SETUPS_FILE` names lists them, as JSON of the form `TestSetup` below. The kit starts no server.
 2. The server itself says what it is: `postgres` or `mariadb` with its version, or `galera` when it is a MariaDB whose cluster has at least three members. A server of another kind than its `engine`, or of a version that RFC 16 refuses, gives the code of RFC 16.
 3. The database that a setup names has to be empty: without a table, a view or a routine. Otherwise the run gives `conformance.not_empty`, and nothing was written. So nobody points it at a database that is in use by mistake.
-4. The kit makes its own databases beside that one. Their names are `test_` and 16 random hexadecimal digits. The first table in each is `sys_test`, with the time at which it was made. Everything else happens in these databases only.
+4. The kit makes its own databases beside that one. Their names are `check_` and 16 random hexadecimal digits. Not `test_`: some MariaDB servers give every account all rights on such names. The first table in each is `sys_test`, with the time at which it was made, by the clock of the server and not by that of rule 11. Everything else happens in these databases only.
 5. A run removes its databases at its end. Before it begins, it also removes those with such a name whose `sys_test` is older than 24 hours. One without that table is never touched.
 6. Without a setup, `testApp` throws `test.no_setup`, and both tests of this RFC give "untested" with that code.
 
@@ -84,7 +84,7 @@ error conformance.different
 9. One call of `testApp` is one database. It uses the setup whose place in the list is in `APP_TEST_SETUP`, and otherwise the first.
 10. `openApp` in `runtime` puts the parts of an app together, for `runApp` and for this kit. The kit gives it a database, a clock, a source of IDs, and who the members are. There is no other difference to a running app: access rules, hooks, transactions and history are the real ones.
 11. The clock stands still until the test sets it. It begins at `2026-01-05T09:00:00.000Z`. `ctx.now` and every time that the framework stores come from it.
-12. An ID that the framework makes comes from the clock, the number of the workspace, the number of the request in this workspace, and a counter in this request. It is of version 7. So two runs give the same IDs, also when two requests run at once, and what happens in Birch does not change the IDs of Acme.
+12. An ID that the framework makes comes from the clock, the number of the workspace, the number of the request in this workspace, and a counter in this request. It is of version 7. So two runs give the same IDs, also when two requests run at once, and what happens in Birch does not change the IDs of Acme. The number of a request is given when it is called, not when it ends.
 13. `workspace()` makes a new workspace, in the same way as the app does. Each test takes its own, and none is emptied.
 14. `member({ roles })` gives a client of a new member with these roles. A role that the app does not have gives `test.unknown_role`. `system` is a client with the role `test.all`, which only this kit has: it may do everything that a role can allow, and each restriction holds for it.
 15. `run(action, input)` of a client is one request (RFC 23). It gives the output. A refusal is thrown as `ActionError` with the code, the message and the fields. `tryRun` gives the answer of RFC 23 instead.
@@ -94,7 +94,7 @@ error conformance.different
 
 17. Before the code of the app is loaded, the kit closes the ways to the network: connections and datagrams of `node:net`, `node:dgram` and all that rests on them, such as `fetch`, and looking up a name. Only the address of the setup stays open.
 18. Whoever tries gets an error with the code `test.outside_call`. It names no address. In the tests of this RFC, the report names the plugin when the place of the error shows it.
-19. Both tests also start their processes with `--permission`, so that the code starts no other program and no worker. That gives `ERR_ACCESS_DENIED`, which counts as a try of rule 18.
+19. Both tests also start their processes with `--permission`, so that the code starts no other program and no worker. That gives `ERR_ACCESS_DENIED`, which counts as a try of rule 18. Files and native add-ons stay allowed, with `--allow-fs-read=*`, `--allow-fs-write=*` and `--allow-addons`, because a plugin may need them.
 20. This stops mistakes. Code that wants to get around it can (FND-05).
 
 ### Samples
@@ -102,17 +102,17 @@ error conformance.different
 21. `samples.ts` or `samples.js` in the folder of the tests has the samples as its default export: for the name of an action, a function. It gets a new workspace, makes there what the action needs, and gives `input`, and `as` when a certain member has to ask. Without `as`, `system` asks.
 22. A plugin can bring samples for its own actions: `samples` in its manifest is a path as in RFC 9 rule 22. One of the app for the same action wins.
 23. A name that no action has, or another value than a function, gives `test.invalid_samples`.
-24. An action without a sample gets an input that is made from its definition: a valid value for each setting that is required, and for an ID a new record of that collection. For a record, each required relation gets a new record too. If that goes round in a circle, there is no input.
-25. An action was **tried** when it succeeded with its input once, in the workspace for which the input was made. Otherwise the report names it, with the code of its answer or "no input".
+24. An action without a sample gets an input that is made from its definition: a valid value for each setting, and for an ID a new record of that collection. If that is refused, it gets one more with only the settings that are required. In a record made this way, every field has a value, also one that is not required, and no number is 0. If required relations go round in a circle, there is no input.
+25. An action was **tried** when it succeeded with its input once, in the workspace for which the input was made. One with the risk `forbidden` was tried when it was refused for that. One that gives `action.unknown` is not offered, and is not counted. Every other one is named in the report, with the code of its answer or "no input".
 
 ### The conformance test
 
 26. `checkConformance` runs three parts on every setup: the author's tests, the rare values, and two at once. In a setup, one process runs after another. Setups run at the same time.
 27. **The author's tests** are the files that end in `.test.ts` or `.test.js` in the given folder, without `node_modules`. Each runs in a process of its own with a time limit of 60 seconds. A test that fails on a setup gives `conformance.test_failed`, which names the test and the setups.
-28. Each call of a client is written down: the file, the name of the test, the number of the call in this test, what was sent and what came. At the end of a file, so is what each of its workspaces holds: every row of the collections, of the links and of the history. An error is an answer: its code, fields and message.
+28. Each call of a client is written down: the file, the name of the test, the number of the call in this test, what was sent and what came. At the end of a test, so is what each of its workspaces holds: every row of the collections, of the links and of the history. An error is an answer: its code, fields and message. If a test had two calls under way at the same moment, nothing of it is written down: who wins may differ, and what has to hold is what the test itself says.
 29. What was written down on one setup is compared with every other, by file, test and number. The first difference in a test gives `conformance.different`, and the rest of this test is not compared: it only follows from the first.
 30. Before comparing, each ID that did not come from rule 12 gets the number of its first appearance, as `<id 1>`. A value of a field of the type `number` counts by its order in the workspace, because a repeated transaction leaves gaps. The versions of the servers, and the time that something took, are never written down.
-31. If a call differs, that test runs once more on each setup, in a new database. If a setup then disagrees with itself, the call counts as "untested", with the reason "answers differently each time".
+31. What differed is made again twice on each setup, from its beginning and in new databases: the test, the rare values of the collection, or the action of rule 33. If a setup then disagrees with itself, it counts as "untested", with the reason "answers differently each time".
 32. **The rare values:** for each collection, `system` saves one record for each value in the table below for each field, reads it, and asks for it with each comparison that RFC 21 has for the type. It sorts by the field in both directions, in pages of two, and asks for each total of RFC 27. All go through hooks and rules like every other call. A refusal is an answer.
 
     | Type                | Values                                                                                                                                                                                                             |
@@ -127,29 +127,31 @@ error conformance.different
     | Each optional field | Also no value                                                                                                                                                                                                      |
     | Each field          | Three records with the same value                                                                                                                                                                                  |
 
-33. **Two at once:** for each action that writes, its input is made in a new workspace, and two requests with it start together, 10 times. The same is done one after the other, in both orders. The answers and what is stored must be those of one of the two orders. A request that ends with `system.busy` counts as one that never ran.
-34. A call without an answer after 10 seconds gives `conformance.no_answer`, and its process is ended with SIGKILL, as in RFC 12 rule 26. So does a process that ends by itself. The next process goes on with what is left.
-35. The result is **failed** with any of `conformance.different`, `conformance.test_failed`, `conformance.no_answer`, `conformance.not_empty`, `test.outside_call` or a problem of rule 7. Otherwise it is **untested** when one of the two databases was not tried, or an action was not. Otherwise it is **passed**. That Galera was not tried is only said.
-36. A plugin that cannot run on one of the two says so with `databases` in its manifest, such as `["postgres"]`. Then an app with it that uses the other gets `plugin.unsupported_database` from `prepareApp`. The conformance test passes over the setups that a plugin of the app does not support, and the report names them with the plugin. If none is left, the result is untested.
+33. **Two at once:** for each action that writes, two requests A and B with the same input start together in a new workspace, 10 times. In other new workspaces, A runs before B, and B before A. A and B keep their number of rule 12 in all of them, so their IDs are the same whoever comes first. The answers and what is stored must be those of one of the two orders. If one of them ends with `system.busy`, they must be those of the other one alone. Which of them it was is not compared between setups.
+34. A call without an answer after 10 seconds gives `conformance.no_answer`, and its process is ended with SIGKILL, as in RFC 12 rule 26. So does a process that ends by itself. All else is still tried: the file of the tests runs again without the tests that this happened in, and what it writes down then is what counts. The other parts go on with the next collection or action in a new process. What had no answer on one setup is not compared with the others.
+35. The result is **failed** with any problem of the report, but for those that only say "untested". Otherwise it is **untested** when a database was not tried that all plugins of the app support, or an action was not. Otherwise it is **passed**. That Galera was not tried is only said.
+36. A plugin that cannot run on one of the two says so with `databases` in its manifest, such as `["postgres"]`. Then an app with it that uses the other gets `plugin.unsupported_database` from `prepareApp`. The conformance test passes over the setups that a plugin of the app does not support, the report names them with the plugin, and the result counts for the others alone. If none is left, the result is untested.
 
 ### The leak test
 
-37. `checkLeaks` makes two databases on one setup. Both have the workspaces Acme and Birch and the same global records. In the **full** one, Birch has three records of each collection, and each action was tried there once. In the **empty** one, Birch has nothing.
-38. Every request of Acme is made in both, with the same input. One that holds IDs of Birch is made from the full one. The answers must be the same. If not, Acme can tell what Birch has: `leak.found`. So a title, a number of tickets, a text of an error and a `data.conflict` are all found in the same way, and nobody has to know in advance what a leak looks like.
-39. After each request, what Birch holds and the global records must be as before, in both databases. Otherwise it is `leak.found` too.
+37. `checkLeaks` makes two databases on one setup, with the same global records. In the **full** one are the workspaces Acme and Birch. Birch has three records of each collection, made as in rule 24 with other values than those of Acme, and each action was tried there once. In the **empty** one, Birch is not there at all. Each database has a process of its own. In that of the full one, the requests of Birch run first. So what a plugin keeps in memory is found too.
+38. Every request of Acme is made in both, with the same input. One that holds something of Birch is made from the full one. The answers must be the same, compared as they are: rule 30 does not hold here, because a number that rises with the records of Birch is a leak. If they differ, Acme can tell what Birch has: `leak.found`. So a title, a number of tickets, a text of an error and a `data.conflict` are all found in the same way, and nobody has to know in advance what a leak looks like. What differed is made again as in rule 31, with two databases of each kind.
+39. After each request, every row of Birch in every table with a `workspace_id`, and the global records, must be as before. Otherwise it is `leak.found` too.
 40. The requests are, for each **way** to a record:
 
-    | Way                                 | Requests                                                                                                                                                                                           |
-    | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-    | An action                           | With its input made in Acme. Then once for each ID in this input, with the ID that Birch has in its place. Then with the whole input of Birch. For creating, also with the ID of a record of Birch |
-    | `get`, from RFC 24                  | For each collection a record of Acme, one of Birch, and an ID that nobody has                                                                                                                      |
-    | `find` and `totals`, with their RFC | For each collection all; for each relation those that point to a record of Birch; for each total the total                                                                                         |
-    | History, with its RFC               | For a record of Acme, of Birch, and for a person                                                                                                                                                   |
+    | Way                                 | Requests                                                                                                                                                                                                                                                                                        |
+    | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+    | An action                           | With an input made in Acme. Then once for each setting that takes an ID, also one that the input leaves out, with an ID that Birch has for it. Then once for each text, with the text of Birch's input. Then with the whole input of Birch. For creating, also with the ID of a record of Birch |
+    | `get`, from RFC 24                  | For each collection a record of Acme, one of Birch, and an ID that nobody has                                                                                                                                                                                                                   |
+    | `find` and `totals`, with their RFC | For each collection all; for each relation those that point to a record of Birch; for each total the total                                                                                                                                                                                      |
+    | History, with its RFC               | For a record of Acme, of Birch, and for a person                                                                                                                                                                                                                                                |
+
+    Each of these requests has an input that was made for it alone and that nobody used before, in Acme and in Birch. Otherwise the second one only hears that the ticket is closed already.
 
     Events, files and search come with their RFC. An RFC that adds a way to a record adds a row here. A test compares the ways of this table with what `openApp` offers.
 41. Everything is done twice: Acme against Birch, and with the names exchanged.
 42. In each round, the requests are made by `system`, and then again by a member with all roles of the app. An action whose sample has `as` is also made by that member.
-43. An action that was not tried (rule 25) gives `leak.untested`, and the result is **failed**: nothing is left out in silence. So does an action that answers differently each time (rule 31), and one of rule 34.
+43. An action that was not tried (rule 25), one that answers differently each time, and one without an answer (rule 34) give `leak.untested`. The result is **failed** with any problem, also with this one: nothing is left out in silence. Otherwise it is **passed**. Without a setup it is **untested**.
 44. The report says how many collections, relations, actions and requests were tried, and names for each leak the way, the action or collection, its owner, and what was sent. It shows no value of Birch, only that the answers differ and at which place.
 45. The leak test runs for shared workspaces. The RFC on isolated workspaces adds a run for those and for both together.
 
@@ -162,7 +164,7 @@ error conformance.different
 ### Each release
 
 49. A release of the framework needs "passed" from `checkConformance` and `checkLeaks` for the example app, on the oldest and newest supported version of both databases and on a cluster of three. "Untested" is not enough, and there the cluster counts.
-50. `comparedThings` is the list of what is compared. The documentation of a release has it, with the setups. For each entry, a test puts one mistake into one setup, and the run has to fail and name this entry:
+50. `comparedThings` is the list of what is compared. The documentation of a release has it, with the setups. A `conformance.different` names its entry. For the rare values that is the entry of the call that differs, for a refusal on one side only "Errors", and in a unique field "Unique values". For rows it is "What is stored". For each entry, a test puts one mistake into one setup, and the run has to fail and name this entry:
 
     | Entry              | The mistake                                        |
     | ------------------ | -------------------------------------------------- |
@@ -239,6 +241,7 @@ export interface TestProblem {
   readonly message: string;
   readonly where: readonly string[];
   readonly fix: string;
+  readonly thing?: string; // rule 50: one of `comparedThings`
 }
 export interface TestReport {
   readonly result: "passed" | "failed" | "untested"; // RFC 12
@@ -293,7 +296,7 @@ export function openApp(app: PreparedApp, options: OpenOptions): Promise<OpenApp
 
 - **A database in use:** rules 3 to 5. Both the empty database and the name with the table have to fit before anything is written or removed.
 - **`test.all`** exists only in an app that `testApp` prepared. `runApp` gives no roles to `prepareApp`, and rule 52 keeps the kit out of a running app.
-- **What the leak test does not see:** how long an answer takes, SQL that a plugin runs under a condition that no sample meets, and what goes to a log.
+- **What the leak test does not see:** how long an answer takes, SQL that a plugin runs under a condition that no input meets, what goes to a log, and what a plugin mixes up only when Acme and Birch ask at the same moment.
 - **Repeat, retry, two at once:** two runs share no database. A killed run leaves databases that the next run after 24 hours removes.
 - **Passwords** of the setups stand in a file outside the repository, like that of RFC 10 rule 12.
 
@@ -307,15 +310,15 @@ export function openApp(app: PreparedApp, options: OpenOptions): Promise<OpenApp
 
 ## How to test it
 
-| Rules    | Cases                                                                                                                                                                        |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 to 6   | A database with one table, one view: nothing written. A run that was killed, looked at after 23 and after 25 hours. A database called `test_…` without `sys_test` stays      |
-| 7 to 16  | The example. An app with and without `migrations/`. Two requests at once, twice: the same IDs. A restriction that also stops `system`                                        |
-| 17 to 20 | `net`, `tls`, `http`, `http2`, `fetch`, `WebSocket`, a datagram, `dns.lookup`, `resolve4`, another program and a worker: refused each. The database: reached                 |
-| 21 to 25 | An action without a sample that succeeds, and one that needs one. Two collections that require each other                                                                    |
-| 26 to 36 | The ten mistakes of rule 50. An action with a random answer: untested. One that ends the process: failed, and the next one is tried. A plugin for PostgreSQL only. One setup |
-| 37 to 45 | One plugin for each leak: a title, a count over all workspaces, an ID that is refused differently, a ticket of Birch closed without an answer, a global record changed       |
-| 46 to 48 | Two runs, compared as text. A password and a secret in an answer                                                                                                             |
+| Rules    | Cases                                                                                                                                                                                                                                                                                                                                                                  |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 to 6   | A database with one table, one view: nothing written. A run that was killed, looked at after 23 and after 25 hours. A database called `check_…` without `sys_test` stays                                                                                                                                                                                               |
+| 7 to 16  | The example. An app with and without `migrations/`. Two requests at once, twice: the same IDs. A restriction that also stops `system`. A plugin that writes a file, and one with a native add-on                                                                                                                                                                       |
+| 17 to 20 | `net`, `tls`, `http`, `http2`, `fetch`, `WebSocket`, a datagram, `dns.lookup`, `resolve4`, another program and a worker: refused each. The database: reached                                                                                                                                                                                                           |
+| 21 to 25 | An action without a sample that succeeds, and one that needs one. Two collections that require each other                                                                                                                                                                                                                                                              |
+| 26 to 36 | The ten mistakes of rule 50. An action that answers with a random number: untested. A file with three tests, and the second hangs: the third runs. Two times `rental.create` with a unique name at once: passed. Two at once in an author's test. One that ends the process: failed, and the next one is tried. A plugin for PostgreSQL only. One setup                |
+| 37 to 45 | One plugin for each leak: a title, a count over all workspaces, an ID that is refused differently, also in a setting that is not required, a sum of a field that is not required, a number that counts over all workspaces, a title kept in a variable of the module, the names of all workspaces, a ticket of Birch closed without an answer, a global record changed |
+| 46 to 48 | Two runs, compared as text. A password and a secret in an answer                                                                                                                                                                                                                                                                                                       |
 
 Tried on Node.js 26.15.1: a guard on `Socket.prototype.connect` and on the datagrams stops `net`, `tls`, `http`, `http2`, `fetch` and `WebSocket`, and lets the one address through. Names need a guard of their own, before the first import. `--permission` stops other programs and workers.
 
