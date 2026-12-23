@@ -1,41 +1,31 @@
 // Settles one provider for each capability, from the manifests alone (RFC 8 rules 13 to 28).
-import type { AppPlugins, ManifestRead, Resolution, ResolveOutcome, ResolveProblem } from "@unpublished/contracts";
+import type {
+  AppPlugins,
+  ManifestRead,
+  Resolution,
+  ResolveCode,
+  ResolveOutcome,
+  ResolveProblem,
+} from "@unpublished/contracts";
 import semver from "semver";
 import { checkManifests, type Declared } from "./check-manifests.ts";
+import { type Capability, describeManifest, describeProblem } from "./describe-problem.ts";
 
-/** What is reported so far. The rest of a ResolveProblem says how to fix it. */
-export type CapabilityProblem = Pick<ResolveProblem, "code" | "capability" | "plugin" | "chosen" | "invalid">;
-
-export type SettleOutcome =
-  Extract<ResolveOutcome, { ok: true }> | { ok: false; problems: readonly CapabilityProblem[] };
-
-interface Capability {
-  offers: { plugin: string; version: string }[];
-  needs: { plugin: string; range: string }[];
-  chosen: string | undefined;
-  /** What rules 20 and 21 refuse. It stands neither in `offers` nor in `needs`. */
-  invalid: ResolveProblem["invalid"];
-}
-
-export function resolve(app: AppPlugins, manifests: ReadonlyMap<string, ManifestRead>): SettleOutcome {
+export function resolve(app: AppPlugins, manifests: ReadonlyMap<string, ManifestRead>): ResolveOutcome {
   // sort() compares as "<" does (rule 28).
   const { usable, unusable } = checkManifests([...new Set(app.plugins)].sort(), manifests);
-  if (unusable.length > 0) {
-    return {
-      ok: false,
-      problems: unusable.map((plugin) => ({ code: "plugin.invalid_manifest", plugin, invalid: [] })),
-    };
+  if (unusable.size > 0) {
+    return { ok: false, problems: [...unusable].map(([plugin, fault]) => describeManifest(plugin, fault)) };
   }
   const resolution: Resolution = { capabilities: [], needs: [] };
-  const problems: CapabilityProblem[] = [];
+  const problems: ResolveProblem[] = [];
   for (const [name, capability] of collectCapabilities(app, usable)) {
-    const { chosen, needs, invalid } = capability;
     const settled = settle(capability);
     if (typeof settled === "string") {
-      problems.push({ code: settled, capability: name, ...(chosen === undefined ? {} : { chosen }), invalid });
+      problems.push(describeProblem(settled, name, capability, (plugin) => usable.has(plugin)));
     } else {
       resolution.capabilities.push({ name, provider: settled.plugin, version: settled.version });
-      resolution.needs.push(...needs.map((need) => ({ capability: name, ...need })));
+      resolution.needs.push(...capability.needs.map((need) => ({ capability: name, ...need })));
     }
   }
   return problems.length === 0 ? { ok: true, resolution } : { ok: false, problems };
@@ -75,7 +65,7 @@ function collectCapabilities(
 }
 
 /** The provider, or the first line of rule 25 that applies. */
-function settle({ offers, needs, chosen, invalid }: Capability): Capability["offers"][number] | ResolveProblem["code"] {
+function settle({ offers, needs, chosen, invalid }: Capability): Capability["offers"][number] | ResolveCode {
   if (invalid.length > 0) {
     return "plugin.invalid_manifest";
   }

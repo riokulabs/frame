@@ -1,0 +1,150 @@
+// What a problem says, and how to repair it (RFC 8 rules 29 to 40 and its table of errors).
+import { type ResolveCode, type ResolveProblem, safeText, safeValue } from "@unpublished/contracts";
+import semver from "semver";
+import { isCapabilityName, type ManifestFault } from "./check-manifests.ts";
+
+/** What the manifests and the app say about one capability. */
+export interface Capability {
+  offers: { plugin: string; version: string }[];
+  needs: ResolveProblem["needs"];
+  chosen: string | undefined;
+  /** What rules 20 and 21 refuse. It stands neither in `offers` nor in `needs`. */
+  invalid: ResolveProblem["invalid"];
+}
+
+type Texts = Pick<ResolveProblem, "message" | "where" | "fix">;
+
+const list = (plugins: readonly string[]) => plugins.map(safeText).join(", ");
+const pluginsOf = (entries: readonly { plugin: string }[]) => entries.map(({ plugin }) => plugin);
+
+/** A plugin whose manifest cannot be used (rule 14). */
+export function describeManifest(plugin: string, { line, names }: ManifestFault): ResolveProblem {
+  const shown = safeText(plugin);
+  const wrong = {
+    package: `${shown} is not among the installed packages.`,
+    file: `${shown} has no plugin.manifest.json that can be read.`,
+    json: `The manifest of ${shown} is not valid JSON, or it has more than 20 levels.`,
+    twice: `The manifest of ${shown} has a name twice in one object.`,
+    content: `The manifest of ${shown} is not an object.`,
+    format: `The manifest of ${shown} does not have the format 1.`,
+    provides: `"provides" in the manifest of ${shown} is not an object.`,
+    requires: `"requires" in the manifest of ${shown} is not an object.`,
+    names: `The manifest of ${shown} has names that no capability can have: ${names.map(safeValue).join(", ")}.`,
+  };
+  return {
+    code: "plugin.invalid_manifest",
+    plugin,
+    providers: [],
+    needs: [],
+    invalid: [],
+    solvedBy: [],
+    message: wrong[line],
+    where: [line === "package" ? "app: plugins" : `${shown}: plugin.manifest.json`],
+    fix: line === "package" ? `install ${shown}, or take it out of the plugins.` : `correct the manifest of ${shown}.`,
+  };
+}
+
+/** A capability that `code` is reported for. */
+export function describeProblem(
+  code: ResolveCode,
+  name: string,
+  { offers, needs, chosen, invalid }: Capability,
+  isEnabled: (plugin: string) => boolean,
+): ResolveProblem {
+  const providers = offers.map(({ plugin, version }) => ({
+    plugin,
+    version,
+    misfits: pluginsOf(needs.filter(({ range }) => !semver.satisfies(version, range))),
+  }));
+  const fitting = pluginsOf(providers.filter(({ misfits }) => misfits.length === 0));
+  const problem = {
+    code,
+    capability: name,
+    ...(chosen === undefined ? {} : { chosen }),
+    providers,
+    needs,
+    invalid,
+    solvedBy: code === "plugin.incompatible_capability" ? fitting : [],
+  };
+  return { ...problem, ...textsOf(problem, name, isEnabled) };
+}
+
+function textsOf(
+  problem: Omit<ResolveProblem, keyof Texts>,
+  name: string,
+  isEnabled: (plugin: string) => boolean,
+): Texts {
+  const { chosen = "", providers, needs, invalid } = problem;
+  const capability = isCapabilityName(name) ? name : safeValue(name);
+  const place = (plugin: string, field: string) => `${safeText(plugin)}: ${field}[${safeValue(name)}]`;
+  const where = [`app: providers[${safeValue(name)}]`];
+  const message = (wrong: string) => [wrong, describeProviders(providers), describeNeeds(needs)].join("\n");
+  const choose = "choose one of the providers.";
+  switch (problem.code) {
+    case "plugin.invalid_manifest":
+      return {
+        message: invalid.map((value) => describeInvalid(value, capability)).join("\n"),
+        where: invalid.map(({ plugin, field }) => place(plugin, field)),
+        fix: fixInvalid(invalid),
+      };
+    case "plugin.invalid_choice": {
+      const wrong = isEnabled(chosen) ? "does not provide it" : "is not enabled";
+      const enable = `there is no plugin to choose, so enable one that provides ${capability}.`;
+      return {
+        message: message(`${safeText(chosen)} is chosen for ${capability}, but ${wrong}.`),
+        where,
+        fix: providers.length === 0 ? enable : choose,
+      };
+    }
+    case "plugin.missing_capability": {
+      const users = list(pluginsOf(needs));
+      return {
+        message: message(`${capability} has no provider.`),
+        where: needs.map(({ plugin }) => place(plugin, "requires")),
+        fix: `enable a plugin that provides ${capability}, or disable those that need it: ${users}.`,
+      };
+    }
+    case "plugin.several_providers":
+      return {
+        message: message(`${capability} has ${providers.length} providers, and none is chosen.`),
+        where,
+        fix: choose,
+      };
+    case "plugin.incompatible_capability": {
+      const settled = providers.filter(({ plugin }) => problem.chosen === undefined || plugin === chosen);
+      const misfits = settled.flatMap((provider) => provider.misfits);
+      const provider = list(pluginsOf(settled));
+      const change = `one must change: the provider ${provider}, or what it does not fit: ${list(misfits)}.`;
+      return {
+        message: message(`${capability} comes from ${provider}, which does not fit every need.`),
+        where: misfits.map((plugin) => place(plugin, "requires")),
+        fix: problem.solvedBy.length > 0 ? `choose one of these: ${list(problem.solvedBy)}.` : change,
+      };
+    }
+  }
+}
+
+function describeProviders(providers: ResolveProblem["providers"]): string {
+  const shown = providers.map(({ plugin, version, misfits }) => {
+    const unfit = misfits.length === 0 ? "" : ` (does not fit ${list(misfits)})`;
+    return `${safeText(plugin)} ${safeText(version)}${unfit}`;
+  });
+  return shown.length === 0 ? "No enabled plugin provides it." : `Providers: ${shown.join(", ")}`;
+}
+
+function describeNeeds(needs: ResolveProblem["needs"]): string {
+  const shown = needs.map(({ plugin, range }) => `${safeText(plugin)} ${safeText(range)}`);
+  return shown.length === 0 ? "No plugin needs it." : `Needed by: ${shown.join(", ")}`;
+}
+
+const describeInvalid = ({ plugin, field, value }: ResolveProblem["invalid"][number], capability: string) =>
+  field === "provides"
+    ? `${safeText(plugin)} provides ${capability} in the version ${safeValue(value)}, which is not an exact version.`
+    : `${safeText(plugin)} needs ${capability} in the range ${safeValue(value)}, which is not a range of versions.`;
+
+function fixInvalid(invalid: ResolveProblem["invalid"]): string {
+  const has = (field: string) => invalid.some((value) => value.field === field);
+  const version = has("provides") ? ['an exact version such as 1.2.0 under "provides"'] : [];
+  const range = has("requires") ? ['a range such as ^1.0 under "requires"'] : [];
+  return `write ${[...version, ...range].join(", and ")}.`;
+}
