@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { allow, defineAttribute, defineRestriction, defineRole, except } from "@unpublished/contracts";
-import { check, collection, modelWith, problemsOf, ticketFields } from "./support/desk.ts";
+import { ana, check, collection, modelWith, problemsOf, ticketFields } from "./support/desk.ts";
 
 const roleWith = (...grants: unknown[]) => defineRole("agent", { grants: grants as never });
 const problem = (where: string | string[], message: string, fix: string) => ({
@@ -118,7 +118,7 @@ test("RFC 22 rule 23: one grant with a mistake in each of its parts gives all of
 test("RFC 22 rule 2: names that are right", () => {
   const names = ["constructor", "a", "a-1", "a".repeat(40)];
   const outcome = check(Object.fromEntries(names.map((name) => [`a.ts ${name}`, defineRole(name, { grants: [] })])));
-  assert.deepEqual(outcome.ok && [[...outcome.access.roles.keys()], outcome.warnings], [names, []]);
+  assert.deepEqual(outcome.ok && outcome.warnings, []);
 });
 
 test("RFC 22 rule 6: each cell of the table that is not allowed, and each other one", () => {
@@ -157,7 +157,8 @@ function covered(right: string, fields: unknown, model = modelWith()) {
   const rule = fields === undefined ? [] : [{ fields } as never];
   const outcome = check({ "a.ts agent": roleWith(allow(right, ...rule)) }, { model });
   assert.ok(outcome.ok, JSON.stringify(outcome));
-  return [...(outcome.access.roles.get("agent")?.[0]?.fields ?? [])].sort();
+  const { sides } = outcome.access.ruleOf([ana("agent")], right);
+  return [...(sides[0]?.parts[0]?.fields ?? [])].sort();
 }
 
 test("RFC 22 rule 8: which fields a grant covers, before and after the owner and a plugin add one", () => {

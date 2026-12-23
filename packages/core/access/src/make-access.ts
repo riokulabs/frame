@@ -4,6 +4,7 @@ import { type CatalogAction, type Ref, safeText, safeValue } from "@unpublished/
 import type { Model } from "@unpublished/schema";
 import type { Report } from "./read-function.ts";
 import { entriesOf, type ReadGrant, readGrants } from "./read-rules.ts";
+import { type RuleOf, rulesOf } from "./rule-of.ts";
 
 export interface AccessProblem {
   readonly code: "access.invalid_rule" | "access.needs_yes" | "access.wide_child" | "access.cannot_create";
@@ -28,7 +29,8 @@ export interface AccessOptions {
 }
 
 export interface Access {
-  readonly roles: ReadonlyMap<string, readonly ReadGrant[]>;
+  /** Always gives a rule. One that fits nothing says `never`. */
+  readonly ruleOf: RuleOf;
 }
 export type AccessRead =
   | { readonly ok: true; readonly access: Access; readonly warnings: readonly AccessProblem[] }
@@ -43,7 +45,7 @@ const kinds: Readonly<Record<string, readonly string[]>> = {
   attribute: ["kind", "name", "written"],
 };
 
-export function makeAccess({ model, catalog, own, plugins }: AccessOptions): AccessRead {
+export function makeAccess({ model, catalog, own, plugins, shown }: AccessOptions): AccessRead {
   const problems: AccessProblem[] = [];
   const roles = new Map<string, readonly ReadGrant[]>();
   /** Where each name of a role stands. */
@@ -75,7 +77,9 @@ export function makeAccess({ model, catalog, own, plugins }: AccessOptions): Acc
     const report = reporting(problems, `${safeText(plugin.package)}: plugin.manifest.json`);
     report("runsAs", message, "take the plugin out until it can.");
   }
-  return problems.length > 0 ? { ok: false, problems } : { ok: true, access: { roles }, warnings: [] };
+  return problems.length > 0
+    ? { ok: false, problems }
+    : { ok: true, access: { ruleOf: rulesOf(roles, shown) }, warnings: [] };
 }
 
 const reporting =
