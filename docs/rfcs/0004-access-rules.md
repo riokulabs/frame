@@ -2,6 +2,8 @@
 
 **Status:** Accepted on December 22, 2026. **Builds on:** AUT-01, AUT-02, AUT-06, DAT-21. **Needs:** [RFC 1](./0001-schema-files.md) and [3](./0003-actions.md).
 
+[RFC 22](./0022-access-rules.md) has the exact rules. Where the two differ, RFC 22 counts.
+
 Roles are written once and compiled into every query. A record that someone may not see never leaves the database.
 
 ## A role
@@ -9,12 +11,12 @@ Roles are written once and compiled into every query. A record that someone may 
 Default roles live in Git. Administrators can add their own in the workspace. This is `access/roles.ts`:
 
 ```
-import { allow, defineAttribute, defineRestriction, defineRole, except } from "@scope/sdk";
+import { allow, defineAttribute, defineRestriction, defineRole, except, related } from "@scope/sdk";
 
-// The teams that the current member belongs to. Loaded once per request.
+// The teams that the current member belongs to. A seat is one member in one team.
 export const teams = defineAttribute("teams", {
   from: "team",
-  where: ({ record, principal }) => record.members.has(principal.member),
+  where: ({ record, principal }) => related(record, "seat.team").some((seat) => seat.member.eq(principal.member)),
 });
 
 export const agent = defineRole("agent", {
@@ -60,10 +62,12 @@ Ana is in one team. When she lists tickets, this is the condition that is added:
 ```
 WHERE ticket.workspace_id = $1
   AND ticket.team_id IS NOT NULL
-  AND ticket.team_id = ANY ($2)      -- Ana's teams
+  AND EXISTS (                       -- Ana has a seat in this team
+    SELECT 1 FROM seat s
+    WHERE s.workspace_id = ticket.workspace_id AND s.team_id = ticket.team_id AND s.member_id = $2)
 ```
 
-`IS NOT NULL` was added by the compiler. A missing value never passes an access rule, even in a negated one such as "team is not Blue".
+This is shortened. The teams are read in the same statement as the tickets, so nothing is loaded before. `IS NOT NULL` was added by the compiler. A missing value never passes an access rule, even in a negated one such as "team is not Blue".
 
 Messages have no team of their own, so the rule follows the relation:
 
@@ -72,7 +76,9 @@ WHERE message.workspace_id = $1
   AND EXISTS (
     SELECT 1 FROM ticket t
     WHERE t.workspace_id = message.workspace_id AND t.id = message.ticket_id
-      AND t.team_id IS NOT NULL AND t.team_id = ANY ($2))
+      AND t.team_id IS NOT NULL AND EXISTS (
+        SELECT 1 FROM seat s
+        WHERE s.workspace_id = t.workspace_id AND s.team_id = t.team_id AND s.member_id = $2))
 ```
 
 ## A leak we made while writing this

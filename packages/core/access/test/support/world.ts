@@ -71,7 +71,9 @@ export type World = Readonly<Record<string, readonly Row[]>>;
 export function loaded(world: World, row: Row, params: Params): Loaded {
   const valueIn = (from: Row, { id }: Ref) => from[id.replace("fld_", "")];
   return {
-    value: (field) => ("id" in field ? valueIn(row, field) : field.system === "id" ? row["id"] : undefined) ?? null,
+    value: (field) =>
+      ("id" in field ? valueIn(row, field) : "system" in field && field.system === "id" ? row["id"] : undefined) ??
+      null,
     has: (way, condition) => {
       const related =
         "to" in way

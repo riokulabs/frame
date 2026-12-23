@@ -107,10 +107,10 @@ const noFunction = (name: string): Reason => ({
   message: `"${name}" in the code is no function.`,
   fix: "the plugin's author has to write it as a function, or leave it out.",
 });
-const noList: Reason = {
-  message: '"actions" in the code is no list.',
+const noList = (name: string): Reason => ({
+  message: `"${name}" in the code is no list.`,
   fix: "the plugin's author has to write it as a list of definitions, or leave it out.",
-};
+});
 
 function ownError({ plugin, folder, file, fixes, holdsSecret }: Source, error: unknown): Reason {
   if (holdsSecret === undefined) {
@@ -176,7 +176,9 @@ function pluginIn({ default: given }: Module): Outcome<PluginCode> {
   if (wrong !== undefined) {
     return { reason: noFunction(wrong) };
   }
-  return given.actions !== undefined && !Array.isArray(given.actions) ? { reason: noList } : { value: given };
+  const lists = ["actions", "hooks"] as const;
+  const other = lists.find((name) => given[name] !== undefined && !Array.isArray(given[name]));
+  return other === undefined ? { value: given } : { reason: noList(other) };
 }
 
 type Module = Readonly<Record<string, unknown>>;
@@ -263,13 +265,13 @@ export async function loadPlugins(
   return problems.length === 0 ? { ok: true, code } : { ok: false, problems };
 }
 
-const noExport: Reason = {
+const empty = (file: string): Reason => ({
   message: "The file exports nothing.",
-  fix: "export an action, or move the file out of actions.",
-};
+  fix: `export ${file.startsWith("hooks/") ? "a hook" : "an action"}, or move the file out of ${file.split("/")[0]}.`,
+});
 function exportsOf(file: string, module: Module): Outcome<{ file: string; value: unknown }[]> {
   const names = Object.keys(module);
-  return names.length === 0 ? { reason: noExport } : { value: names.map((name) => ({ file, value: module[name] })) };
+  return names.length === 0 ? { reason: empty(file) } : { value: names.map((name) => ({ file, value: module[name] })) };
 }
 
 /**

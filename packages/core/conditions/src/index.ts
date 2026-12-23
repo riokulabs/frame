@@ -1,5 +1,6 @@
 // The condition format, its limits and evaluation in memory.
 export {
+  type Amount,
   type Checked,
   type CheckedCondition,
   type Condition,
@@ -13,4 +14,4 @@ export {
   type Way,
 } from "./condition.ts";
 export { holds, type Loaded } from "./holds.ts";
-export { needsOf, type Opposite, type Plain, plainOf } from "./plain.ts";
+export { loadedPart, needsOf, type Opposite, type Plain, plainOf } from "./plain.ts";

@@ -85,6 +85,13 @@ const wrong: [author: Author, code: string, where: string[], message: string, fi
     "keep one of them.",
   ],
   [
+    byApp({ input: { a: id("customer", { asRole: true }) } }),
+    "invalid_definition",
+    ["app: ticket.test: input.a.asRole"],
+    "input.a.asRole looks up the record with the role of the action, which has no role of its own.",
+    "take asRole out, or write runsAs.",
+  ],
+  [
     byApp({ output: { a: state("ticket.subject") } }),
     "invalid_definition",
     ["app: ticket.test: output.a.field"],
@@ -102,8 +109,14 @@ test("S-022.2 one problem for each code, whole", () => {
 test("S-022.2 allows what lies closest to these mistakes", () => {
   const survey = { name: "csat.survey.export", runsAs: "csat.system", input: { a: target("csat.survey") } };
   const own = { runsAs: "support-lead", input: { a: target("ticket"), b: id("customer"), c: id("core.member") } };
+  const asRole = { asRole: true } as const;
+  const looksUp = {
+    name: "ticket.look",
+    runsAs: "robot",
+    input: { a: target("ticket", asRole), b: id("plan", asRole) },
+  };
   const events = { name: "ticket.closed", output: { a: state("ticket.status"), b: state("plan.status") } };
-  assert.deepEqual(refused(byCsat(survey), byApp(own, events, { name: "ticket.reads" })), []);
+  assert.deepEqual(refused(byCsat(survey), byApp(own, looksUp, events, { name: "ticket.reads" })), []);
 });
 
 test("S-022.2 and RFC 14 rules 20 and 21: names that are taken or reserved", () => {
