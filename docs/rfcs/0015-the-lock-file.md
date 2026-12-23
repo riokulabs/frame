@@ -154,7 +154,7 @@ Locking the app says the same lines, and writes the file. In the review, each of
     | `fields` has another text, or `where` or `check` has another value | `P: may do something else: ticket.update, X was <value>, is <value>`      |
     | One of them is new                                                 | `P: may do less: ticket.update, X is new: <value>`                        |
 
-    A right that is new gives `P: may do more: ticket.close is new`. These lines stand first among those of the plugin. No yes is asked again when a right gets wider, so this is where somebody can see it.
+    A right that is new gives `P: may do more: ticket.close is new`. An entry that is new in `writes`, `calls` or `emits` of an action (RFC 20 rule 20) or a hook that both sides have gives `P: may do more: csat.close now has ticket.subject under writes`, and one that is gone `P: may do less: csat.close no longer has ticket.subject under writes`. These lines stand first among those of the plugin. No yes is asked again when a right gets wider, so this is where somebody can see it.
 
     The version of a plugin has the place `version`. A version that is `null` is shown as `none`.
 
