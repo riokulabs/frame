@@ -1,10 +1,10 @@
 # RFC 18: Planning a migration
 
-Status: accepted
+Status: draft
 
 Stories: S-023.1 to S-023.3, without the fields that a plugin adds to a collection of another owner
 
-Decisions used: DAT-02, DAT-05, DAT-27, DAT-45, FND-14, EVO-08, CON-16
+Decisions used: DAT-02, DAT-05, DAT-27, DAT-45, FND-14, FND-16, EVO-08, CON-16
 
 Decisions added or changed: none
 
@@ -17,11 +17,13 @@ A migration is a file in the app. It lists what changes between two models (RFC 
 The next release adds `dueAt` to `ticket`, renames `subject` to `title`, makes `team` required and removes `resolution`:
 
 ```ts
-const planned = await planMigration("/srv/helpdesk", model);
+const planned = await planMigration("/srv/helpdesk", model, packages);
 // changes: add dueAt, rename subject, require team, remove resolution
 await finishMigration("/srv/helpdesk", { slug: "due-dates" });
 // migration.confirm_loss: app, ticket, resolution
-await planMigration("/srv/helpdesk", model, { confirm: [{ collection: ticket, field: resolution, change: "remove" }] });
+await planMigration("/srv/helpdesk", model, packages, {
+  confirm: [{ collection: ticket, field: resolution, change: "remove" }],
+});
 await finishMigration("/srv/helpdesk", { slug: "due-dates" }); // migrations/20261222103000-due-dates.json
 ```
 
@@ -31,7 +33,7 @@ await finishMigration("/srv/helpdesk", { slug: "due-dates" }); // migrations/202
 
 1. A finished migration is `migrations/<UTC time>-<slug>.json` in the folder of the app. The time has 14 digits. The slug has 1 to 40 small letters, digits and hyphens.
 2. The unfinished one is `migrations/next.json`. So there is one at most.
-3. A file holds `format`, which is 1, `after`, `changes`, `model`, `hidden`, and once it is finished `hash`, in this order. It is written as in RFC 15 rules 8 to 11.
+3. A file holds `format`, which is 1, `after`, `changes`, `adopted`, `packages`, `model`, `hidden`, and once it is finished `hash`, in this order. It is written as in RFC 15 rules 8 to 11.
 4. `after` is the `hash` of the migration before it, and `null` for the first. The order of the migrations follows from it, never from the names of the files.
 5. `model` is the whole model after the migration. `hidden` holds the collections of disabled plugins, as they were last stored.
 6. `hash` is made as in RFC 13 rule 31 from the content without `hash`.
@@ -63,6 +65,17 @@ await finishMigration("/srv/helpdesk", { slug: "due-dates" }); // migrations/202
 26. A fill value that S-023 does not allow gives `migration.invalid_fill`.
 27. `checkHistory` gives `migration.unfinished` when `next.json` is there, and `migration.missing` when it is not and the model differs from the last finished one. It also gives the problems of rules 8 and 9.
 
+### Whose data it is
+
+28. `packages` gives the name of the package for each key of a plugin that has a collection in `model` or `hidden`. The model itself does not have it (RFC 13 rule 70).
+29. When a key has another package than in the last finished migration, that is a difference. It stands in `adopted`, also when nothing else changed: the key, the old package and the new one.
+30. `finishMigration` gives `migration.confirm_package`, which names both, until there is a yes for it. This is also the way for a fork (FND-16). Without it, any package with the key of a disabled plugin would get its records.
+
+### A file from somebody else
+
+31. Reading checks more than the hash, because whoever writes a file can calculate that too. `model` and `hidden` keep the rules of RFC 13, and `changes` and `adopted` lead from the migration before to this one. Otherwise it gives `migration.invalid_file`.
+32. A finished file in which a loss or another package has no yes gives the error of rule 23 or 30.
+
 ## Tables and types
 
 No tables.
@@ -85,10 +98,18 @@ export interface Change extends ChangeRef {
   readonly confirmed?: true;
   readonly fill?: Json;
 }
+export interface Adopted {
+  readonly key: string;
+  readonly from: string;
+  readonly to: string;
+  readonly confirmed?: true;
+}
 export interface Migration {
   readonly format: 1;
   readonly after: string | null;
   readonly changes: readonly Change[];
+  readonly adopted: readonly Adopted[];
+  readonly packages: Readonly<Record<string, string>>; // the key of a plugin and its package
   readonly model: Model;
   readonly hidden: readonly Collection[];
   readonly hash?: string;
@@ -99,6 +120,7 @@ export interface History {
 }
 export interface Answers {
   readonly confirm?: readonly ChangeRef[];
+  readonly adopt?: readonly { readonly key: string; readonly to: string }[];
   readonly fill?: readonly { readonly collection: Ref; readonly field: Ref; readonly value: Json }[];
 }
 export type Outcome<T> =
@@ -108,13 +130,18 @@ export function readHistory(folder: string): Promise<Outcome<{ readonly history:
 export function planMigration(
   folder: string,
   model: Model,
+  packages: Readonly<Record<string, string>>,
   answers?: Answers,
 ): Promise<Outcome<{ readonly migration?: Migration }>>;
 export function finishMigration(
   folder: string,
   options: { readonly slug: string },
 ): Promise<Outcome<{ readonly file: string }>>;
-export function checkHistory(folder: string, model: Model): Promise<readonly MigrationProblem[]>;
+export function checkHistory(
+  folder: string,
+  model: Model,
+  packages: Readonly<Record<string, string>>,
+): Promise<readonly MigrationProblem[]>;
 export function storedNames(history: History): StoredNames;
 ```
 
@@ -127,23 +154,25 @@ packages/core/database/src/
 
 ## Errors
 
-| Code                           | When                    | What the person can do                                      |
-| ------------------------------ | ----------------------- | ----------------------------------------------------------- |
-| `migration.unsupported_change` | Rules 12 and 21         | Take the change back, or add a new field                    |
-| `migration.too_large`          | Rule 22, RFC 19 rule 28 | Contract first. Or remove now, and add in a later migration |
-| `migration.name_in_use`        | Rule 14                 | Choose another name. It says who had it                     |
-| `migration.confirm_loss`       | Rule 23                 | Say yes to this change, or take it back                     |
-| `migration.unknown_change`     | Rule 25                 | Say yes to one of the changes that it lists                 |
-| `migration.invalid_fill`       | Rule 26                 | Give a value that the field allows, or none                 |
-| `migration.unfinished`         | Rule 27                 | Finish it                                                   |
-| `migration.missing`            | Rule 27                 | Plan and finish                                             |
-| `migration.wrong_start`        | Rule 8, RFC 19 rule 27  | Take one of the two files away and plan again               |
-| `migration.changed`            | Rule 9, RFC 19 rule 27  | Bring the file back from Git, or plan and finish again      |
+| Code                           | When                    | What the person can do                                                                |
+| ------------------------------ | ----------------------- | ------------------------------------------------------------------------------------- |
+| `migration.unsupported_change` | Rules 12 and 21         | Take the change back, or add a new field                                              |
+| `migration.too_large`          | Rule 22, RFC 19 rule 28 | Contract first. Or remove now, and add in a later migration                           |
+| `migration.name_in_use`        | Rule 14                 | Choose another name. It says who had it                                               |
+| `migration.confirm_loss`       | Rule 23                 | Say yes to this change, or take it back                                               |
+| `migration.unknown_change`     | Rule 25                 | Say yes to one of the changes that it lists                                           |
+| `migration.invalid_fill`       | Rule 26                 | Give a value that the field allows, or none                                           |
+| `migration.unfinished`         | Rule 27                 | Finish it                                                                             |
+| `migration.missing`            | Rule 27                 | Plan and finish                                                                       |
+| `migration.wrong_start`        | Rule 8, RFC 19 rule 27  | Take one of the two files away and plan again                                         |
+| `migration.confirm_package`    | Rule 30                 | Say yes, if this package may have the records of the other one. Otherwise take it out |
+| `migration.invalid_file`       | Rule 31, RFC 19 rule 57 | Plan and finish again. It names the place                                             |
+| `migration.changed`            | Rule 9, RFC 19 rule 27  | Bring the file back from Git, or plan and finish again                                |
 
 ## Security and tenancy
 
 - **Who may do this:** whoever can change the files of the app. There is no sign-in.
-- **A plugin** brings a model, never SQL. What it removes needs the yes of the app developer.
+- **A plugin** brings a model, never SQL. Rules 28 to 30 keep another package with its key away from its records. What it removes needs the yes of the app developer.
 - **Text of a plugin** in a plan follows RFC 8 rules 38 and 39.
 - **A hash is no signature.** It shows a mistake, not an attack: whoever changes a file can calculate it again.
 - **A crash:** rule 7. **Two branches at once:** rule 8.
@@ -158,10 +187,16 @@ packages/core/database/src/
 
 ## How to test it
 
-| Rules   | Test                                                                                                                                          |
-| ------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 to 27 | Files in a temporary folder. The example, each line of "What is stored" and one of each refused change. Model A, then B, then A again, then C |
-| 11      | Generated: two models that differ at random. The changes, applied to the first, give the second                                               |
+| Rules    | Test                                                                                                                                                 |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 to 27  | Files in a temporary folder. The example, each line of "What is stored" and one of each refused change. Model A, then B, then A again, then C        |
+| 11       | Generated: two models that differ at random. The changes, applied to the first, give the second                                                      |
+| 28 to 30 | `csat` is disabled, and another package with that key comes: no plan without a yes. The same with an enabled plugin, and with the same package again |
+| 31, 32   | Files with a right hash: a name with a quotation mark, a removal without a yes, one that is missing in `changes`                                     |
+
+## Open questions
+
+- **Rule 31** needs a function in `schema` that checks a finished model. RFC 13 has only `mergeSchema`, which makes one. Proposal: RFC 13 gets `checkModel(value)`.
 
 ## Left out
 
