@@ -36,6 +36,7 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 24](./0024-saving-records.md): Saving records                                  | How is a record changed, and what is kept of it?                             |
 | [RFC 25](./0025-deleting-restoring-and-history.md): Deleting, restoring and history | How is a record deleted and brought back, and who can see what happened?     |
 | [RFC 26](./0026-the-command-line.md): The command line                              | Which commands are there, and how does a program use them?                   |
+| [RFC 27](./0027-finding-records.md): Finding records                                | How does one find records, and learn nothing of the hidden ones?             |
 
 ## The example app
 
