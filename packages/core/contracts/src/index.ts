@@ -39,7 +39,7 @@ export type {
   Level,
   Refusal,
 } from "./action.ts";
-export type { AppConfig, AppPlugins, LoadCode, LoadedApp, LoadProblem, SettingsCode } from "./app.ts";
+export type { AppCode, AppConfig, AppPlugins, LoadCode, LoadedApp, LoadProblem, SettingsCode } from "./app.ts";
 export type { Capabilities, CapabilityName, Client, Json, PluginContext, Service } from "./capabilities.ts";
 export {
   type ActionCode,

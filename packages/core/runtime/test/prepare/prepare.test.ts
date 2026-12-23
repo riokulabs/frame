@@ -36,7 +36,7 @@ test("RFC 20 rules 1 to 3: every step that can run gives its problems, and the o
 
   assert.deepEqual(
     await outcome({ "app.config.json": { app: "helpdesk", plugins: "mail" }, "schema/ticket.json": "{" }),
-    [["app.invalid_config"], ["schema", "plugins", "actions"]],
+    [["app.invalid_config"], ["schema", "plugins", "code", "actions"]],
   );
   const both = {
     "app.config.json": { app: "helpdesk", plugins: ["mail"] },
