@@ -32,6 +32,8 @@ An **output** is every error, also in the answer to a request, every report, eve
    | The log while the app works                                       | The same. Not the message                                                                                         |
    | An answer to a request                                            | Nothing. A code of the framework and the number of the log entry                                                  |
 
+   In development, one extra line in the window in which the app was started shows the message (RFC 11 rules 46 and 47). It stands in no log and no answer, and is left out if it holds a secret.
+
    Once the app runs, the `code` of an error is shown only if it is one of the framework's own (S-014): a word that a customer typed can look like a code. The part of the framework that talks to a database turns what the driver says into a code of its own (RFC 16). Further properties of the error, such as `detail` of a database driver, are never shown.
 
 7. **A page or a mail** shows text from outside as text, never as HTML.
