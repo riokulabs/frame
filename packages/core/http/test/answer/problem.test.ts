@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Failure } from "@unpublished/contracts";
+import { type Failure, fixOf } from "@unpublished/contracts";
 import { problemOf } from "../../src/answer/answer.ts";
 
 const request = "0af7651916cd43dd8448eb211c80319c";
@@ -16,13 +16,16 @@ function problem(failure: Failure, everyActionHadKey?: boolean) {
     request,
     ...(everyActionHadKey === undefined ? {} : { everyActionHadKey }),
   });
-  return { ...answer, body: JSON.parse(String(body)) };
+  const { fix, ...others } = JSON.parse(String(body));
+  assert.equal(fix, fixOf(others.code));
+  return { ...answer, fix, body: others };
 }
 
 test("RFC 36: the example, whole", () => {
   assert.deepEqual(problem({ code: "auth.required", message: "Sign in first." }), {
     status: 401,
     headers: { ...forAll, "www-authenticate": "Bearer" },
+    fix: "Sign in, or send a token.",
     body: { title: "Sign in first.", status: 401, code: "auth.required", request, retry: false },
   });
 });
@@ -80,10 +83,12 @@ test("RFC 36 rule 35: of a code that a caller may not see, nothing is shown", ()
       current: { version: 9, changed: ["ada"] },
       hook: "ada",
       action: "ada",
+      fix: "ada",
     };
     assert.deepEqual(problem(failure, true), {
       status: 500,
       headers: forAll,
+      fix: "Give the number in `request` to whoever runs the app. They find the reason with it.",
       body: {
         title: "Something went wrong in the app.",
         status: 500,
@@ -93,6 +98,14 @@ test("RFC 36 rule 35: of a code that a caller may not see, nothing is shown", ()
       },
     });
   }
+});
+
+test("RFC 23 rule 55: the fix is that of the code, and never what an edge writes", () => {
+  assert.equal(
+    problem({ code: "data.not_found", fix: "ada" }).fix,
+    "Check the ID, and whether you may see the record.",
+  );
+  assert.equal(problem({ code: "action.refused", message: "No.", fix: "ada" }).fix, undefined);
 });
 
 test("RFC 36 rules 33 and 36: whether the same request can work later, and when", () => {

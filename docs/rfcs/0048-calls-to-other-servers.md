@@ -69,7 +69,7 @@ If the job is tried again, the shop sees the same key and gives the money back o
 
 ### Naming a server
 
-1. `servers` in `app.config.json` names the servers of the app, and `servers` in the manifest those of a plugin. It is plain data, so `check` and the lock file show it before any code runs. RFC 9 rules 5 and 39 get this name. It takes the place of `uses.hosts` in RFC 5.
+1. `servers` in `app.config.json` names the servers of the app, and `servers` in the manifest those of a plugin. It is plain data, so `check` shows it before any code runs. The lock file shows the list of each plugin, with its manifest. That of the app is reviewed in `app.config.json` itself. RFC 9 rules 5 and 39 get this name. It takes the place of `uses.hosts` in RFC 5.
 2. A name matches `^[a-z][a-zA-Z0-9]*$` and has at most 30 characters. There are at most 50 in each list. An entry has these parts, and each may be absent:
 
    | Part       | What it is                                                                                                                       |
@@ -86,7 +86,7 @@ If the job is tried again, the shop sees the same key and gives the money back o
 
 ### Where a call is possible
 
-7. `ctx.call(name, request)` exists in the code of actions, hooks and jobs, and in a service that one of them calls. The names are those of the app in its own code, and those of the plugin in that of a plugin.
+7. `ctx.call(name, request)` exists in the code of actions, hooks and jobs, and in a service that one of them calls. The names are those of the app in its own code, and those of the plugin in that of a plugin. A service gets its `ctx.call` from whoever called it, as it gets its `data` (RFC 23 rule 53). So it can call where its caller can, and nowhere else. If no action, hook or job called it, such as at the start of a plugin, it is `call.not_here`.
 8. A before hook and a job list in `servers` what they call. A name in this list that nobody described gives `call.unknown_server` at the start and in `check`. A call to a name that is not in the list fails with the same code. A service needs no list: it can call each server of its own plugin.
 9. A call goes out from a job, and from a before hook of the action that was started first. A before hook of an action that another one calls gets `call.not_here`, because records are locked by then. RFC 23 rule 24 says what follows.
 10. In the code of an action, an inside hook or a change hook, a call fails with `call.not_here`. The whole action then fails with this code, also if the code catches it (RFC 23 rule 29). It is a mistake of the code, so the caller gets a number, as in RFC 23 rule 34.
@@ -290,4 +290,4 @@ Only `call.not_here` of rule 10 reaches the caller of an action. The others reac
 
 ## Changes
 
-None yet.
+- 2026-12-23, rule 1: which list the lock file shows. Rule 7: a service can call where its caller can.

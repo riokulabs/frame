@@ -4,6 +4,8 @@ export interface ActionFailure {
   readonly ok: false;
   readonly code: string;
   readonly message: string;
+  /** What the caller can do: `fixOf(code)`, whoever gives the failure. */
+  readonly fix?: string;
   /** Of the caller's own input. */
   readonly fields?: readonly string[];
   /** With `input.invalid`: what each field had to be. Never the value that came. `field` is empty for the whole input. */
