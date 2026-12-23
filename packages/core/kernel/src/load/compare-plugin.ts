@@ -1,6 +1,6 @@
 // The code of a plugin against its manifest, once the code is loaded (RFC 9 rules 35 to 39, RFC 20 rule 21, RFC 23
 // rule 19).
-import { type LoadProblem, type PluginManifest, safeText, safeValue } from "@unpublished/contracts";
+import { type LoadProblem, type PluginManifest, safeText, safeValue, someText } from "@unpublished/contracts";
 import { quoted } from "../shown.ts";
 
 export interface PluginToCompare {
@@ -11,8 +11,18 @@ export interface PluginToCompare {
   manifest: object;
 }
 
-/** `repair` is what the author has to do. Most plugins are first written by whoever writes the app. */
-type Report = (place: string, message: string, repair: string) => LoadProblem;
+/**
+ * `repair` is what the author has to do. Most plugins are first written by whoever writes the app. With `fix`, that is
+ * the whole text. `given` is what the texts show, as the plugin has it.
+ */
+type Report = (
+  place: string,
+  message: string,
+  repair: string | { readonly fix: string },
+  given: readonly unknown[],
+) => LoadProblem;
+
+const secretText = "The text of the problem is left out, because it contains a secret.";
 
 const manifestFile = "plugin.manifest.json";
 
@@ -105,7 +115,7 @@ function difference(entry: Entry, code: unknown, manifest: unknown, plugin: stri
   };
   const message = `The code of ${plugin} has ${show(code)} at ${place}, and its manifest has ${show(manifest)}.`;
   const same = `write the same at ${place} in its code and in ${manifestFile}`;
-  return [report(place, message, repairOf(entry, code, manifest) ?? same)];
+  return [report(place, message, repairOf(entry, code, manifest) ?? same, [entry.name, code, manifest])];
 }
 
 function differences(code: object, manifest: object, plugin: string, report: Report): LoadProblem[] {
@@ -141,7 +151,7 @@ function checkServices(code: object, manifest: object, plugin: string, report: R
     ...extra.map((name) => {
       const message = `The code of ${plugin} has a service for ${safeText(name)}, and its manifest does not provide this capability.`;
       const repair = `add ${quoted(name)}: "<version>" to "provides" in ${manifestFile} and in its code, or take the service out`;
-      return report(placeOf("services", name), message, repair);
+      return report(placeOf("services", name), message, repair, [name]);
     }),
     ...unusable.map((name) => {
       const found = services.has(name)
@@ -149,7 +159,7 @@ function checkServices(code: object, manifest: object, plugin: string, report: R
         : "its code has no service for it";
       const message = `The manifest of ${plugin} provides ${safeText(name)}, but ${found}.`;
       const repair = `write the service in its code as a plain object with its methods, no instance of a class, or take ${quoted(name)} out of "provides"`;
-      return report(placeOf("provides", name), message, repair);
+      return report(placeOf("provides", name), message, repair, [name]);
     }),
   ];
 }
@@ -160,14 +170,16 @@ function checkFields(code: object, manifest: object, plugin: string, report: Rep
     (field) => !(manifestFields.includes(field) || inCode.includes(field)),
   );
   return [
-    ...inCode.map(safeText).map((field) => {
+    ...inCode.map((name) => {
+      const field = safeText(name);
       const message = `The code of ${plugin} has the field ${field}, which no plugin has. It would have no effect.`;
-      return report(field, message, `take ${field} out of its code`);
+      return report(field, message, `take ${field} out of its code`, [name]);
     }),
-    ...inManifest.map(safeText).map((field) => {
+    ...inManifest.map((name) => {
+      const field = safeText(name);
       const message = `The manifest of ${plugin} has the field ${field}, which this version of the framework does not know.`;
       const fix = `use a version of the framework that knows the field, or, if the plugin is yours, take ${field} out of ${manifestFile}. Otherwise tell its author.`;
-      return { ...report(field, message, ""), fix };
+      return report(field, message, { fix }, [name]);
     }),
   ];
 }
@@ -205,7 +217,7 @@ function onOneSide({ field, name }: Required<Entry>, isInCode: boolean, plugin: 
   const message = isInCode
     ? `The code of ${plugin} has the ${what} ${safeText(name)}, and its manifest does not name it.`
     : `The manifest of ${plugin} names the ${what} ${safeText(name)}, and its code does not have it.`;
-  return report(placeOf(field, name), message, repair);
+  return report(placeOf(field, name), message, repair, [name]);
 }
 
 function checkActions(code: object, manifest: object, plugin: string, report: Report): LoadProblem[] {
@@ -230,9 +242,10 @@ function checkHooks(code: object, manifest: object, plugin: string, report: Repo
     if (ours === undefined || theirs === undefined) {
       return [onOneSide({ field: "hooks", name }, ours !== undefined, plugin, report)];
     }
+    const ofHook: Report = (place, message, repair, given) => report(place, message, repair, [name, ...given]);
     const compare = (entry: string, read: (value: unknown) => unknown) => {
       const place = { field: `${placeOf("hooks", name)}.${entry}` };
-      return difference(place, read(storedValue(ours, entry)), read(storedValue(theirs, entry)), plugin, report);
+      return difference(place, read(storedValue(ours, entry)), read(storedValue(theirs, entry)), plugin, ofHook);
     };
     return [
       ...["on", "at"].flatMap((entry) => compare(entry, (value) => value)),
@@ -241,17 +254,27 @@ function checkHooks(code: object, manifest: object, plugin: string, report: Repo
   });
 }
 
-/** Every difference, by rule and then by name. It never throws, whatever the code holds. */
-export function comparePlugin({ name, code, manifest }: PluginToCompare): LoadProblem[] {
+/**
+ * Every difference, by rule and then by name. It never throws, whatever the code holds. Those that would show a secret
+ * are one problem without its text (RFC 11 rule 44).
+ */
+export function comparePlugin(
+  { name, code, manifest }: PluginToCompare,
+  holdsSecret: (text: string) => boolean,
+): LoadProblem[] {
   const plugin = safeText(name);
-  const report: Report = (place, message, repair) => ({
-    code: "plugin.manifest_mismatch",
-    plugins: [name],
-    message,
-    where: [`${plugin}: ${place}`],
-    fix: `if the plugin is yours, ${repair}. Otherwise tell its author.`,
+  const ifYours = (repair: string) => `if the plugin is yours, ${repair}. Otherwise tell its author.`;
+  const problem = (where: string, message: string, fix: string): LoadProblem => ({
+    ...{ code: "plugin.manifest_mismatch", plugins: [name], message, where: [where], fix },
   });
-  return [differences, checkServices, checkFields, checkActions, checkHooks].flatMap((check) =>
+  const leftOut = problem(plugin, secretText, ifYours("take the secret out of it. Then the problem is shown"));
+  const report: Report = (place, message, repair, given) =>
+    // Before anything is cut: half a secret would not be found.
+    someText(given, holdsSecret)
+      ? leftOut
+      : problem(`${plugin}: ${place}`, message, typeof repair === "string" ? ifYours(repair) : repair.fix);
+  const found = [differences, checkServices, checkFields, checkActions, checkHooks].flatMap((check) =>
     check(code, manifest, plugin, report),
   );
+  return [...new Set(found)];
 }
