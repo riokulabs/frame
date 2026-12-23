@@ -128,6 +128,20 @@ test("S-022.3 in a global collection low becomes risky, and forbidden stays", ()
   assert.deepEqual(riskOf("plan.create", { name: "Gold" }), answer("risky"));
   assert.deepEqual(riskOf("ticket.delete", { id: some }), answer("risky"));
   assert.deepEqual(riskOf("ticket.wait", { id: some }), answer("low"));
+  assert.deepEqual(riskOf("plan.restore", { id: some }), answer("risky"));
+  assert.deepEqual(riskOf("ticket.restore", { id: some }), answer("low"));
+});
+
+test("S-049.3 restoring takes no version", () => {
+  const { riskOf } = actionsOf();
+  for (const version of ["version", "expectedEditVersion"]) {
+    const outcome = riskOf("ticket.restore", { id: some, [version]: 7 });
+    assert.ok(!outcome.ok && outcome.code === "input.invalid", version);
+    assert.deepEqual(
+      outcome.faults.map((fault) => fault.field),
+      [version],
+    );
+  }
 });
 
 test("RFC 14 rule 12: a later change of the definition does not change the level", () => {
