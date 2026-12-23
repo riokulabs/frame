@@ -7,8 +7,11 @@ import { forbidden, hasTable, mayImport, mayList, table, tablePlace } from "./im
 import { checkCommonJsFiles, checkLoader, checkType, isCommonJs } from "./module-loader.ts";
 import { checkPackageSettings, checkSharedSettings, sharedSettings } from "./package-settings.ts";
 
-// The files that may load a package whose name is known only while the code runs, such as one that loads plugins.
-const computedImports: string[] = [];
+// The files that may load a package whose name is known only while the code runs. Every other rule holds for them too.
+// Such a file must not hand on a way to load any name. No check sees that, so whoever reviews it has to look.
+export const computedImports = [
+  "packages/core/kernel/src/load/load-plugins.ts", // Loads the code of the plugins that an app enables (RFC 9).
+];
 
 // "1.2.3", "^1.2", ">=1 <2", "1.x || 2.0.0-beta.1". Anything else, such as a path or an address, can name another package.
 const oneVersion = String.raw`(?:[~^]|[<>]=?|=)?(?:\d+|[xX*])(?:\.(?:\d+|[xX*])){0,2}(?:-[\w.-]+)?(?:\+[\w.-]+)?`;
