@@ -1,7 +1,17 @@
 // Runs the whole check on a small repository, with stand-ins for the installed programs that write a file when they run.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
@@ -16,6 +26,8 @@ interface Settings {
   lockFile?: string | undefined;
   /** The day on which every package was published, or undefined for a registry that does not answer. */
   published?: string | undefined;
+  /** What pnpm noted about its last install. Left out, it is the same as the lock file. */
+  record?: string;
   workspace?: string;
   typescript?: boolean;
   message?: string;
@@ -26,6 +38,7 @@ function runCheck(context: TestContext, settings: Settings) {
   const {
     lockFile,
     published,
+    record = settings.lockFile ?? lock(integrity),
     workspace,
     typescript = false,
     message = "feat: a",
@@ -50,6 +63,7 @@ function runCheck(context: TestContext, settings: Settings) {
     ...(workspace === undefined ? {} : { "pnpm-workspace.yaml": workspace }),
     "node_modules/registry.mjs": `const time = { "1.0.0": "${published}", "12.29.0": "${published}" };
 globalThis.fetch = async () => { ${answer}; };\n`,
+    "node_modules/.pnpm/lock.yaml": record,
     "node_modules/.bin/biome": program,
     "node_modules/.bin/git": program,
     "node_modules/.bin/jscpd": program,
@@ -127,6 +141,58 @@ for (const [name, [settings, reason]] of Object.entries(stops)) {
     );
   });
 }
+
+test("packages that are not those of the lock file stop the check before one of them runs", (context) => {
+  const record = lock("resolution: {integrity: sha512-BBBB==}");
+  const { status, output, ran } = runCheck(context, { record, typescript: true });
+  assert.equal(status, 1);
+  assert.equal(ran, false);
+  assert.match(output, /^ok {4} package age /mu);
+  assert.match(output, /^FAILED installed versions .*\n.*Run the install command from the README\.$/mu);
+  for (const step of later) {
+    assert.ok(output.includes(`\nnot run ${step}\n`), output);
+  }
+  assert.ok(
+    output.endsWith(
+      "\ncheck FAILED: installed versions. The steps after it did not run, because they start installed packages.\n",
+    ),
+    output,
+  );
+});
+
+test("a refused lock file is the only reason given when the packages differ as well", (context) => {
+  const lockFile = lock("resolution: {tarball: https://example.invalid/a.tgz}");
+  const { output, ran } = runCheck(context, { lockFile, record: lock(integrity) });
+  assert.equal(ran, false);
+  assert.match(output, /^not run installed versions$/mu);
+  assert.match(output, /\ncheck FAILED: package age\. /u);
+});
+
+test("no script starts a program called node that a package brought", (context) => {
+  const folder = mkdtempSync(join(tmpdir(), "stand-in-"));
+  context.after(() => rmSync(folder, { recursive: true }));
+  cpSync(join(root, "package.json"), join(folder, "package.json"));
+  const bin = join(folder, "node_modules/.bin");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, "node"), "#!/bin/sh\necho stand-in\n", { mode: 0o755 });
+  const scripts: Record<string, string> = JSON.parse(readFileSync(join(folder, "package.json"), "utf8")).scripts;
+  // It starts the installed Biome itself.
+  const names = Object.keys(scripts).filter((name) => name !== "fix");
+  assert.ok(names.includes("check"));
+  // Once as `node --run` does it, and once with a second folder in front, as other runners do it.
+  for (const PATH of [process.env.PATH, `${bin}${delimiter}/nowhere${delimiter}${process.env.PATH}`]) {
+    for (const name of names) {
+      const { stdout, stderr } = spawnSync(process.execPath, ["--run", name], {
+        cwd: folder,
+        encoding: "utf8",
+        env: { ...process.env, PATH },
+      });
+      assert.equal(stdout, "", name);
+      // The real one ran, and looked for the first file of the script.
+      assert.match(stderr, /Cannot find module .*node-version\.js/u, name);
+    }
+  }
+});
 
 test("any other failure stops nothing, before and after the package age: every step runs", (context) => {
   const { status, output, ran } = runCheck(context, { typescript: true, message: "A wrong message" });
