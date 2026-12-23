@@ -1,6 +1,6 @@
 // What deleting and restoring ask of the rules (RFC 25 rules 13, 22 and 30): which fields their conditions use, and who
 // may do something with every record.
-import type { CheckedCondition } from "@unpublished/conditions";
+import { type CheckedCondition, loadedPart } from "@unpublished/conditions";
 import type { FieldRef, Ref } from "@unpublished/contracts";
 import { isAlways } from "./everywhere.ts";
 import type { ReadCondition } from "./read-function.ts";
@@ -38,7 +38,8 @@ function fieldsOf(condition: CheckedCondition, collection: Ref): string[] {
       "to" in relation ? keyOf(collection, relation.to) : keyOf(relation.from.collection, relation.from.field);
     return [link, ...Object.values(parts).flatMap((one) => fieldsOf(one, related))];
   }
-  return "system" in condition.field ? [] : [keyOf(collection, condition.field)];
+  const field = loadedPart(condition.field);
+  return "system" in field ? [] : [keyOf(collection, field)];
 }
 
 export const whollyIn =

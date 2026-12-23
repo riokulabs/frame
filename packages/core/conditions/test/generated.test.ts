@@ -1,8 +1,10 @@
-// Random conditions about random records, answered by `holds` and by the rules read directly (RFC 21 rules 12 to 15).
+// Random conditions about random records, answered by `holds` and by the rules read directly (RFC 21 rules 12 to 15,
+// 34 and 35).
 // Nothing here uses the code under test to work out an answer: otherwise both would have the same mistake.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  type Amount,
   type CheckedCondition,
   checkedParams,
   holds,
@@ -72,7 +74,43 @@ function operatorsFor(form: Form): Operator[] {
   ];
 }
 
+const currencies = ["EUR", "USD", "KWD"];
+const fee = app("fld_fee");
+const amountFrom = (random: Random): Amount => ({
+  amount: `${random(random(orders.decimal ?? []))}`,
+  currency: random(currencies),
+});
+
+/** About an amount, or only about its currency. */
+function amountComparisonFrom(random: Random, kind: Kind, params: ParamValues): Comparison {
+  if (random([true, false, false])) {
+    const field = { currencyOf: fee };
+    return random([
+      { field, op: "eq", form: "text", value: random(currencies) },
+      { field, op: "in", form: "text", value: random([[], [random(currencies)], [random(currencies), "EUR"]]) },
+    ] as const);
+  }
+  const about = { field: fee, form: "decimal", isAmount: true } as const;
+  const op = random(["isEmpty", "lt", "lte", "gt", "gte"] as const);
+  return op === "isEmpty"
+    ? { ...about, op }
+    : { ...about, op, value: valueFrom(random, kind, params, amountFrom(random)) };
+}
+
+/** The value itself, or for access perhaps a param that stands for it or has none. */
+function valueFrom(random: Random, kind: Kind, params: ParamValues, value: Item | readonly Item[]) {
+  if (kind === "filter" || random([true, false])) {
+    return value;
+  }
+  const param = `param${Object.keys(params).length}`;
+  params[param] = random([value, value, undefined]);
+  return { param };
+}
+
 function comparisonFrom(random: Random, kind: Kind, params: ParamValues): Comparison {
+  if (random([true, false, false, false])) {
+    return amountComparisonFrom(random, kind, params);
+  }
   const form = random(drawn);
   const op = random(operatorsFor(form));
   const field = app(`fld_${form}`);
@@ -81,12 +119,7 @@ function comparisonFrom(random: Random, kind: Kind, params: ParamValues): Compar
   }
   const item = () => random(random(orders[form] ?? []));
   const value = op === "in" ? random([[], [item()], [item(), item()]]) : item();
-  if (kind === "filter" || random([true, false])) {
-    return { field, op, form, value };
-  }
-  const param = `param${Object.keys(params).length}`;
-  params[param] = random([value, value, undefined]);
-  return { field, op, form, value: { param } };
+  return { field, op, form, value: valueFrom(random, kind, params, value) };
 }
 
 function conditionFrom(random: Random, kind: Kind, params: ParamValues, levels: number): CheckedCondition {
@@ -107,7 +140,8 @@ function caseFrom(random: Random): Case {
   const params: ParamValues = {};
   const condition = conditionFrom(random, kind, params, 3);
   const values = forms.map((form) => [`fld_${form}`, random([null, random(random(orders[form] ?? []))])]);
-  return { kind, condition, record: Object.fromEntries(values), params };
+  const record = { ...Object.fromEntries(values), fld_fee: random([null, amountFrom(random), amountFrom(random)]) };
+  return { kind, condition, record, params };
 }
 
 /** Rule 14, and for a filter its two values. */
@@ -131,8 +165,11 @@ function truthOf(one: Case, condition: CheckedCondition, seen: Set<string>): Tru
   return compared(one, condition, seen);
 }
 
-function compared({ kind, record, params }: Case, { form, op, value }: Comparison, seen: Set<string>): Truth {
-  const own = record[`fld_${form}`] ?? null;
+function compared(one: Case, { field, form, op, value, isAmount }: Comparison, seen: Set<string>): Truth {
+  const { kind, record, params } = one;
+  const amount = record.fld_fee as Amount | null;
+  const isAboutCurrency = "currencyOf" in field;
+  const own = isAboutCurrency ? (amount?.currency ?? null) : isAmount ? amount : (record[`fld_${form}`] ?? null);
   if (op === "isEmpty") {
     return own === null;
   }
@@ -143,7 +180,17 @@ function compared({ kind, record, params }: Case, { form, op, value }: Compariso
   if (own === null || other === undefined) {
     return kind === "filter" ? false : "unknown";
   }
-  const [a, b] = [placeOf(form, own), placeOf(form, other)];
+  if (isAboutCurrency) {
+    seen.add(`the currency ${op}`);
+    return op === "eq" ? own === other : (other as readonly Item[]).includes(own);
+  }
+  if (isAmount && (own as Amount).currency !== (other as Amount).currency) {
+    seen.add(`another currency for ${kind}`);
+    return "unknown"; // Rule 34, for both kinds.
+  }
+  const [a, b] = isAmount
+    ? [placeOf(form, (own as Amount).amount), placeOf(form, (other as Amount).amount)]
+    : [placeOf(form, own), placeOf(form, other)];
   const characters = [...`${own}`];
   const wanted = [...`${other}`];
   const standsAt = (at: number) => wanted.every((character, index) => characters[at + index] === character);
@@ -167,7 +214,7 @@ function operatorsIn(plain: Plain): string[] {
   return "op" in plain ? [plain.op] : [];
 }
 
-test("RFC 21 rules 12 to 15: 3,000 random conditions give the answer of the rules read directly", () => {
+test("RFC 21 rules 12 to 15, 34 and 35: 3,000 random conditions give the answer of the rules read directly", () => {
   const random = randomFrom(20261223);
   const seen = new Set<string>();
   for (let count = 0; count < 3000; count += 1) {
@@ -191,6 +238,7 @@ test("RFC 21 rules 12 to 15: 3,000 random conditions give the answer of the rule
     ...comparisons,
     ...[...comparisons, ...opposites].map((op) => `plain ${op}`),
     ...["not unknown", "not true", "not false", "a param without a value"],
+    ...["the currency eq", "the currency in", "another currency for filter", "another currency for access"],
     ...["filter true", "filter false", "access true", "access false"],
   ];
   assert.deepEqual(
