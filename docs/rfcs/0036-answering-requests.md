@@ -130,7 +130,7 @@ WWW-Authenticate: Bearer
 ### Edges
 
 24. `answers` in the manifest lists 1 to 10 addresses, each of 1 to 4 parts of `a-z`, `0-9` and `-`. A wrong one, or one whose first part is `w`, gives `plugin.invalid_manifest`. If the address of one plugin is that of another, or begins with all its parts, both give `plugin.address_taken`, which names the two. Whole parts are compared: `/webhooks` is allowed, and `/api/pinger` stands beside `/api/ping`. A check finds this too.
-25. A plugin with `answers` has the function `answer`, and one without has none. Otherwise it is `plugin.manifest_mismatch`.
+25. A plugin with `answers` has the function `answer`, and one without has none. One without has no `describe` either. Otherwise it is `plugin.manifest_mismatch`.
 26. `answer` gets a context for this request alone. `run`, `dryRun` and the questions of RFC 27 work for the asker and the workspace of steps 6 and 7, with the cause `request`. The edge learns neither from the context. There is no way to name another.
 27. `request.path` has the parts after the address of the edge, each decoded. `request.query` is the list of names and values in their order, so one that stands twice is seen. `request.headers` has neither `cookie` nor `authorization` nor `x-workspace`.
 28. `request.signal` is aborted when the other side is gone, or by rule 38. An action that runs then is not stopped: it ends within its 5 seconds.
