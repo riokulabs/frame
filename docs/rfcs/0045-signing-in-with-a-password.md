@@ -22,7 +22,7 @@ This is the first part: one realm, passwords, and only in development. Rule 1 ke
 {
   "plugins": ["@scope/auth-better", "@scope/edge-rest"],
   "providers": { "core.auth": "@scope/auth-better" },
-  "core": { "signUp": true }
+  "settings": { "core": { "signUp": true } }
 }
 ```
 
@@ -56,13 +56,13 @@ Ana is signed in, and a member of nothing: `GET /api/ticket` gives `workspace.no
 ### When it is there
 
 1. The addresses of rule 21 exist only in development. In production each of them gives `request.unknown_address`, and no cookie of a sign-in counts. The RFC that adds the list under "Before anybody else can reach it" removes this rule.
-2. They also need a provider that `providers` names for `core.auth`. If a plugin provides it and `providers` does not name it, the app does not start: `plugin.not_chosen`. So no plugin gets this place by only being installed. An app without any provider for it starts, and nobody can sign in with a password.
+2. They also need a provider that `providers` names for `core.auth`. If one or more plugins provide it and `providers` names none, the app does not start: `plugin.not_chosen`. For this capability it takes the place of `plugin.several_providers`, and RFC 8 rule 24 does not hold. So no plugin gets this place by only being installed. An app without any provider for it starts, and nobody can sign in with a password.
 3. A plugin with `core.auth` under `requires` gives `plugin.invalid_manifest`, and `ctx.use("core.auth")` therefore `plugin.undeclared_capability`. Only the framework calls the provider.
 4. `core.signUp` is a new setting, `true` or `false`, by default `false`. With `false`, `/.auth/sign-up` gives `access.denied` for every address. Links that were sent before still work.
 
 ### Addresses
 
-5. An address is made small with `toLowerCase()` before anything else, and is only kept and compared like that.
+5. An address is tested by rule 6 as it came. Only then it is made small with `toLowerCase()`, and it is kept and compared like that. In the other order, the sign for Kelvin would become an ordinary `k`, and so another address.
 6. It has at most 254 characters and matches `^(?!\.)(?!.*\.\.)[A-Za-z0-9_'+.-]*[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$`. Otherwise it is `input.invalid`. That is what the library takes. An address with other letters, such as `é`, is refused for now, and never taken for one without the accent.
 
 ### Links
@@ -133,7 +133,9 @@ Ana is signed in, and a member of nothing: `GET /api/ticket` gives `workspace.no
 ### Who can reach it
 
 38. The four tables stand in the database of the directory (RFC 35 rule 2) and are reached only through functions of `database` with a name, as RFC 35 rule 39 says. No collection, question, grant or `ctx.data` can name them.
-39. `userOf(address)` of `control-plane` gives the ID of a user. Only code of the operator can call it, to make somebody a member. No action, edge or plugin gets it.
+39. The account of the app (RFC 19 rule 52) gets these rights: read and add in all four tables, change in `sys_user_password` and `sys_link`, and delete in `sys_sign_in` and `sys_link`. A user is never deleted by it.
+40. When an app goes from one workspace to many, the first `migrate expand` copies the four tables into the control database together with the row of `default`, and deletes the old ones after that (RFC 35 rule 9). The IDs stay, so each member still belongs to their user, and sign-ins go on.
+41. `userOf(address)` of `control-plane` gives the ID of a user. Only code of the operator can call it, to make somebody a member. No action, edge or plugin gets it.
 
 ## Tables and types
 
@@ -196,7 +198,7 @@ export interface Accounts {
   signIn(address: string, password: string, older?: string): Promise<Outcome<SignedIn>>;
   signOut(secret: string): Promise<void>;
   whoAsks(secret: string): Promise<{ readonly user: string } | undefined>;
-  userOf(address: string): Promise<string | undefined>; // rule 39
+  userOf(address: string): Promise<string | undefined>; // rule 41
 }
 export interface SignedIn {
   readonly user: string;
@@ -289,6 +291,8 @@ On both databases, with a function in place of the mail:
 - **Secrets:** a password, a link and a secret that occur nowhere else are looked for in every table, log, report, error and answer.
 - **The library:** each other call of the adapter throws. The two functions make only the five.
 - **Reach:** a plugin that requires `core.auth`, one that provides it without being chosen, and each of the four tables named in a collection, a question and a grant.
+- **The account of the app** with these rights alone signs somebody up, in and out. With one of them less, a test fails.
+- **From one to many:** Ana signs in as before, is the same member, and her cookie still counts.
 - **Production:** each address gives `request.unknown_address`, and a cookie of a sign-in gives `auth.required`.
 
 **Tried so far,** with Better Auth 1.7.30 on Node.js 26.15.1, PostgreSQL 16.16 and MariaDB 11.8.10:
