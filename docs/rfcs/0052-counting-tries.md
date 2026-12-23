@@ -106,8 +106,6 @@ CREATE INDEX ON "sys_try" ("about", "ends_at");
 CREATE INDEX ON "sys_try" ("ends_at");
 ```
 
-The HMAC of rule 10 has these bytes, before the address: 16 random, 8 of the time, 32 of the hash.
-
 The account of the app may read, add and delete in it, and not change. When an app goes from one workspace to many (RFC 45 rule 40), it is not copied.
 
 ```ts
@@ -158,7 +156,7 @@ scripts/                                   common-passwords.ts
 - **Many at the same moment:** never more than the limit get through. If more ask at once than are allowed, all of them can be refused, also somebody with the right password. They try again.
 - **Many network addresses:** the count for the account holds, whatever the sender is. One password for many accounts from many senders is not noticed. Rule 15 is against that.
 - **A stolen cookie of rule 10** gives ten more tries in 15 minutes for one address, until its password changes, and nothing else. Whoever knew the old password and kept a thousand of them has no try more for the new one.
-- **Filling all places of rule 18** takes more than six senders for each process, with accounts of their own and right passwords. Then others hear `system.busy`. Whoever is signed in already notices nothing. In an office with one network address, the eleventh person at the same moment is asked to try again.
+- **Filling all places of rule 18** takes six senders or more for each process, with accounts of their own and right passwords. Then others hear `system.busy`. Whoever is signed in already notices nothing. In an office with one network address, the eleventh person at the same moment is asked to try again.
 - **A sender that is made up** counts only from a proxy that is named (RFC 47 rule 6). If a proxy is not named, everybody shares its count, and RFC 47 rule 9 warns of it.
 - **`core.appKey` is replaced:** all counts begin again, and no browser is known.
 - **Galera:** a row that another server just added can be missing for a moment, so a few more get through. It is no way around the limit.
