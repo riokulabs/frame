@@ -1,6 +1,6 @@
 # RFC 16: Connections and transactions
 
-Status: draft
+Status: accepted
 
 Stories: S-024.1 (code without a workspace). It is the base of S-027 and S-028
 
@@ -16,7 +16,7 @@ RFC 17 turns the model into tables, RFC 18 and 19 change them. Nothing here depe
 
 ## Example
 
-`data` closes a ticket. No app or plugin sees this code:
+`data` closes a ticket. No app or plugin sees this code. It is shortened: a real change also raises `version`.
 
 ```ts
 const db = await openDatabase({
@@ -25,7 +25,7 @@ const db = await openDatabase({
   name: "helpdesk",
   user: "app",
   password,
-  tables,
+  keyOf: keyOf(tables),
 });
 
 const closed = await db.transaction(workspaceId, async (session) => {
@@ -61,11 +61,11 @@ not repeated.
 
 ### Opening and closing
 
-1. `openDatabase` connects once before it answers. If that fails, it gives `database.unavailable`.
+1. `openDatabase` connects once before it answers. If that fails or takes longer than 5 seconds, it gives `database.unavailable`. When its `signal` is aborted before that, it throws the reason of the signal.
 2. A server other than PostgreSQL from 16 or MariaDB from 11.8 gives `database.unsupported_server`. So does a PostgreSQL database whose encoding is not UTF-8.
 3. The connection is encrypted and the certificate checked, unless `tls` is `false`.
 4. A pool holds at most `max` connections, 10 if it is absent.
-5. A call that gets no connection within 2 seconds gives `database.busy`.
+5. A call that gets no connection within 2 seconds gives `database.busy` if all are in use, and `database.unavailable` if the server cannot be reached.
 6. A connection that breaks before its transaction began is replaced by another one, within the 2 seconds of rule 5. The caller does not notice.
 7. After `close` was called, each new call gives `database.unavailable`.
 8. `close` waits for the calls that run. When its `signal` is aborted, it breaks their connections instead.
@@ -81,12 +81,12 @@ not repeated.
 ### A transaction
 
 14. `transaction` runs its function in one transaction, at READ COMMITTED. If the function returns, it is saved. If it throws, all is undone, and the caller gets what was thrown.
-15. `read` runs its function in a transaction that cannot write. An attempt to write there gives `database.failed`.
+15. `read` runs its function in a transaction at READ COMMITTED that cannot write. So each statement sees what was saved before it began, on both databases. An attempt to write there gives `database.failed`.
 16. If a statement failed, the transaction is undone, even if the function caught the error. Otherwise PostgreSQL would answer the commit without an error and save nothing, and MariaDB would save the other half.
 17. After a failed statement, each further one in that transaction gives the same error, without reaching the server.
 18. The function runs again from its start after one of these errors, also when it comes while saving: `40001`, `40P01` and `55P03` on PostgreSQL; 1213, 1205 and 1020 on MariaDB.
 19. It is repeated 3 times at most, after a random pause of up to 50, 100 and 200 milliseconds. Then the call gives `database.conflict`.
-20. A connection that breaks before saving began gives `database.unavailable`. Nothing was saved.
+20. A connection that breaks before saving began gives `database.unavailable`. So does `transaction` on a server that allows only reading. Nothing was saved.
 21. While saving, a broken connection, or an error that is not in rule 18, gives `database.outcome_unknown`. It is not repeated.
 22. A `read` or `transaction` inside the function of another on the same database throws a `TypeError`. It would wait for a second connection while holding the first.
 23. The statements of a session run one after another, in the order of the calls.
@@ -112,31 +112,32 @@ not repeated.
 37. `rows` gets the form of each column that it returns. A column without a form, or a form without a column, throws a `TypeError`.
 38. A value has the same form on both databases:
 
-    | Form            | In JavaScript                                              | PostgreSQL         | MariaDB                 |
-    | --------------- | ---------------------------------------------------------- | ------------------ | ----------------------- |
-    | `id`            | Text, small letters                                        | `uuid`             | `uuid`                  |
-    | `text`          | Text                                                       | `varchar`, `text`  | `varchar`, `mediumtext` |
-    | `integer`       | Number. One outside the safe range gives `database.failed` | `bigint`           | `bigint`                |
-    | `bigint`        | Text                                                       | `bigint`           | `bigint`                |
-    | `decimal`       | Text, with all digits of the column: `12.50`               | `numeric(p,s)`     | `decimal(p,s)`          |
-    | `float`         | Number                                                     | `double precision` | `double`                |
-    | `boolean`       | `true` or `false`                                          | `boolean`          | `boolean`               |
-    | `date`          | `2026-12-22`                                               | `date`             | `date`                  |
-    | `time`          | `10:00:00`                                                 | `time(0)`          | `time(0)`               |
-    | `datetime`      | `2026-12-22T10:00:00.000Z`, always with three digits       | `timestamptz(3)`   | `datetime(3)`           |
-    | `localDatetime` | `2026-12-22T10:00:00`                                      | `timestamp(3)`     | `datetime(3)`           |
-    | `json`          | A JSON value                                               | `jsonb`            | `json`                  |
+    | Form            | In JavaScript                                                | PostgreSQL         | MariaDB                 |
+    | --------------- | ------------------------------------------------------------ | ------------------ | ----------------------- |
+    | `id`            | Text, small letters                                          | `uuid`             | `uuid`                  |
+    | `text`          | Text                                                         | `varchar`, `text`  | `varchar`, `mediumtext` |
+    | `integer`       | Number. One outside the safe range gives `database.failed`   | `bigint`           | `bigint`                |
+    | `bigint`        | Text                                                         | `bigint`           | `bigint`                |
+    | `decimal`       | Text, with all digits of the column: `12.50`                 | `numeric(p,s)`     | `decimal(p,s)`          |
+    | `float`         | Number                                                       | `double precision` | `double`                |
+    | `boolean`       | `true` or `false`                                            | `boolean`          | `boolean`               |
+    | `date`          | `2026-12-22`                                                 | `date`             | `date`                  |
+    | `time`          | `10:00:00`                                                   | `time(0)`          | `time(0)`               |
+    | `datetime`      | `2026-12-22T10:00:00.000Z`, always with three digits         | `timestamptz(3)`   | `datetime(3)`           |
+    | `localDatetime` | `2026-12-22T10:00:00`                                        | `timestamp(3)`     | `datetime(3)`           |
+    | `json`          | A JSON value. The order of the names in an object may change | `jsonb`            | `json`                  |
 
 39. An empty column is `null` in every form.
 40. A value of the form `datetime`, `localDatetime` or `json` is written through `stored(form, value)`. An object as a value that did not come from it throws a `TypeError`.
 41. `-0` is stored as 0.
-42. The result does not depend on the settings of the server, the account or the computer. Each connection sets its time zone to UTC, and on MariaDB also its character set and a strict `sql_mode`.
+42. The result does not depend on the settings of the server, the account or the computer. Every statement runs with the time zone UTC, and on MariaDB also with `utf8mb4` and a strict `sql_mode`, also when a program between app and server, such as PgBouncer, shares the connections.
 
 ### Errors
 
 43. An error of `database` is a `DatabaseError`. Its `message` never holds text of the server, an address, an account or a value.
-44. Its `cause` holds the code of the server, the name of the constraint and the statement with placeholders. The text of the server is left out, because it repeats values of records.
-45. `database.unique` and `database.reference` name the collection and its fields by owner and ID. `keyOf` finds them through the name of the constraint.
+44. Its `cause` holds the code of the server, the name of the constraint and the statement with placeholders. The text of the server is left out, because it repeats values of records. That is the exception in ADR 2 rule 24.
+45. `database.unique` and `database.reference` name the collection and its fields by owner and ID. `keyOf` finds them through the name of the constraint. Without `keyOf`, or when it does not know the name, both are absent.
+46. An `id` that the workspace has already in this table gives `database.unique` with the collection and no field. On MariaDB the server calls every primary key `PRIMARY`, so there the table comes from the statement.
 
 ## Tables and types
 
@@ -153,7 +154,7 @@ export interface DatabaseOptions {
   readonly password?: Secret; // RFC 10
   readonly tls?: false | { readonly ca: string }; // absent: the certificates that Node.js trusts
   readonly max?: number;
-  readonly keyOf?: (name: string) => KeyUse | undefined; // which fields a constraint is about, RFC 17
+  readonly keyOf?: (constraint: string, table: string) => KeyUse | undefined; // RFC 17 gives it
   readonly signal?: AbortSignal;
 }
 export interface CallOptions {
@@ -202,7 +203,7 @@ export function openDatabase(options: DatabaseOptions): Promise<Database>;
 export function stored<F extends keyof Forms>(form: F, value: Forms[F] | null): Expression<unknown>;
 ```
 
-`Ref` is that of RFC 13, `Json` that of RFC 8, `Compilable` and `Expression` those of Kysely. `DatabaseError` has `code` and `cause`, and for rule 45 `collection` and `fields`.
+`Ref` is that of RFC 13, `Json` that of RFC 8, `Compilable` and `Expression` those of Kysely. `DatabaseError` has `code` and `cause`, and for rules 45 and 46 `collection` and `fields`.
 
 ```
 packages/core/database/src/
@@ -215,12 +216,12 @@ packages/core/database/src/
 
 | Code                          | When                                                                                      | What the caller can do                                        |
 | ----------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `database.unavailable`        | Rules 1, 7 and 20. Also inside `transaction`, a server that allows only reading           | Answer "try later". Nothing was saved                         |
+| `database.unavailable`        | Rules 1, 5, 7 and 20                                                                      | Answer "try later". Nothing was saved                         |
 | `database.busy`               | Rule 5                                                                                    | The same                                                      |
 | `database.conflict`           | Rule 19                                                                                   | The same                                                      |
 | `database.too_slow`           | Rule 27                                                                                   | Ask for less. Nothing was saved                               |
 | `database.outcome_unknown`    | Rule 21                                                                                   | Look up the saved result of the request before doing it again |
-| `database.unique`             | Another record of the workspace has this value                                            | Name the field to the person                                  |
+| `database.unique`             | Another record of the workspace has this value or this ID                                 | Name the field to the person                                  |
 | `database.reference`          | The target does not exist in this workspace, or something still points to what is deleted | The caller knows which of the two it did                      |
 | `database.failed`             | Any other error of the server: a fault in our code                                        | Report it                                                     |
 | `database.unsupported_server` | Rule 2                                                                                    | Install one of the versions that the message names            |
@@ -252,7 +253,7 @@ All of it needs both databases.
 
 | Rules    | Test                                                                                                                                                                  |
 | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 5, 6     | A full pool, and a pool whose server was restarted                                                                                                                    |
+| 1, 5, 6  | An address that never answers. A full pool, a pool whose server was restarted, and one whose server is gone                                                           |
 | 10       | `undefined`, `null`, empty, a list, an object with `toString`, an ID of version 4, capitals                                                                           |
 | 16, 17   | A unique value twice; the function catches the error and returns. Nothing is saved, on both                                                                           |
 | 18, 19   | Two transactions that block each other: both are saved in the end. One that is blocked each time: `database.conflict` after 4 tries                                   |
@@ -260,9 +261,9 @@ All of it needs both databases.
 | 22 to 26 | One case each                                                                                                                                                         |
 | 32       | An update that changes nothing: the same number on both                                                                                                               |
 | 37 to 42 | One table of values with the edges of each form, written and read on both, with the server and the computer in another time zone, and with an empty `sql_mode` before |
-| 43, 44   | For each error: neither a password, a host nor a value of a record appears when the whole error is printed                                                            |
+| 43 to 46 | A taken ID on both. For each error: neither a password, a host nor a value of a record appears when the whole error is printed                                        |
 
-**Tried so far,** on small tables: the settings of a session and the order of IDs on PostgreSQL 16 and MariaDB 11.8; rule 16 on PostgreSQL; the builder of rule 30 and the types of rule 37 without a database. **Not tried:** a broken
+**Tried so far,** on small tables: the settings of a session and the order of IDs on PostgreSQL 16 and MariaDB 11.8; rule 16 on PostgreSQL; the name `PRIMARY` on MariaDB 11.8; the builder of rule 30 and the types of rule 37 without a database. **Not tried:** a broken
 connection, `strong` on a cluster, and rules 16 and 32 on MariaDB.
 
 ## Left out
