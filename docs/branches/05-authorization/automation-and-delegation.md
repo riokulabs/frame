@@ -37,9 +37,9 @@ A person can assign a role only when they have `role.assign` in that scope and h
 - the same or a looser condition. The new grant may only repeat that condition, or add parts to it with "and";
 - the same or more fields.
 
-Anything the test cannot prove is refused, and the message names the grant. An owner always passes.
+Anything the test cannot prove is refused, and the message names the grant. An owner always passes. [S-042.1](../../specs/S-042-hand-out-and-explain-access.md) has the exact rules.
 
-The same test applies to creating roles, tokens, service accounts, automations, share links and directory mappings. All of them are ways to pass on access.
+The same test applies to creating roles, tokens, service accounts, automations, share links and directory mappings. All of them are ways to pass on access. Only a person can do any of this: an agent, a token or a service account is refused, whatever its person may do ([S-042.2](../../specs/S-042-hand-out-and-explain-access.md)).
 
 Removing access also needs `role.assign`. A person cannot change their own roles, except to leave, and cannot manage anyone who holds more than they do.
 
@@ -69,14 +69,14 @@ The plugin adds campaigns, reminders and evidence files. By default, unanswered 
 
 ## Explain and simulate
 
-`access explain` uses the real evaluator with tracing on, not a second implementation.
+`access explain` uses the real evaluator with tracing on, not a second implementation. [S-042.3](../../specs/S-042-hand-out-and-explain-access.md) decides who sees what.
 
 | Caller                       | Sees                                                                                  |
 | ---------------------------- | ------------------------------------------------------------------------------------- |
 | Anyone, about themselves     | Allowed or not, the action and a general reason                                       |
 | A holder of `access.explain` | Roles, grants, conditions and restrictions, only for members and records they can see |
 
-`access simulate` compares a proposed change with the current rules before it is saved. It takes a sample of members, record types and actions, and lists what would open or close. It also runs in CI, where a pull request that widens a default role must be approved. Simulation never runs effects.
+`access simulate` is planned. It compares a proposed change with the current rules before it is saved. It takes a sample of members, record types and actions, and lists what would open or close. It also runs in CI, where a pull request that widens a default role must be approved. Simulation never runs effects.
 
 ## Limits for plugins
 
