@@ -52,13 +52,14 @@ The words `some`, `every` and `none` ask about related records:
 3. A relation is a relation field of the collection, such as `customer`: at most one related record, and only `some`. From the other side it is the whole name of a collection, a dot and its field: `task.ticket` stands for all tasks that point to this ticket.
 4. These comparisons exist:
 
-   | `op`                       | For                                                                                                                    |
-   | -------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-   | `isEmpty`, without `value` | Every field                                                                                                            |
-   | `eq`                       | Every type but `text`, `float`, `money`, `period` and `zonedDatetime`                                                  |
-   | `in`, with a list          | The same, but not `boolean`                                                                                            |
-   | `lt`, `lte`, `gt`, `gte`   | `string`, `integer`, `number`, `bigint`, `decimal`, `float`, `date`, `time`, `datetime`, and `money` by rules 32 to 38 |
-   | `contains`, `startsWith`   | `string`, `text`                                                                                                       |
+   | `op`                              | For                                                                                                                    |
+   | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+   | `isEmpty`, without `value`        | Every field                                                                                                            |
+   | `eq`                              | Every type but `text`, `float`, `money`, `period` and `zonedDatetime`                                                  |
+   | `in`, with a list                 | The same, but not `boolean`                                                                                            |
+   | `lt`, `lte`, `gt`, `gte`          | `string`, `integer`, `number`, `bigint`, `decimal`, `float`, `date`, `time`, `datetime`, and `money` by rules 32 to 38 |
+   | `ieq`, `icontains`, `istartsWith` | `string`, only in the kind `filter`: without regard to case and accents (RFC 28)                                       |
+   | `contains`, `startsWith`          | `string`, `text`                                                                                                       |
 
    `id`, `createdBy`, `updatedBy` and a relation are compared with an ID, and only by `isEmpty`, `eq` and `in`. `version` counts as `integer`, `createdAt` and `updatedAt` as `datetime`.
 5. A value has the form of RFC 14 rule 45. It is never `null`. A question can also have a time such as "now", which is worked out before (RFC 27 rule 3). For `contains` and `startsWith`, an empty text is a fault: it would fit every record that has a value. A text is brought into the form NFC, and one with the character U+0000 is refused, because PostgreSQL takes none.
@@ -120,7 +121,19 @@ export type Kind = "filter" | "access";
 export type Param = { readonly param: string };
 export type Amount = { readonly amount: string; readonly currency: string }; // rule 32
 export type Item = string | number | boolean | Amount;
-export type Operator = "isEmpty" | "eq" | "in" | "lt" | "lte" | "gt" | "gte" | "contains" | "startsWith";
+export type Operator =
+  | "isEmpty"
+  | "eq"
+  | "in"
+  | "lt"
+  | "lte"
+  | "gt"
+  | "gte"
+  | "contains"
+  | "startsWith"
+  | "ieq"
+  | "icontains"
+  | "istartsWith";
 export type Part = Ref | { readonly system: SystemField } | { readonly currencyOf: Ref }; // rule 36
 export type Way = { readonly to: Ref } | { readonly from: FieldRef }; // `customer`, or `task.ticket`
 
@@ -250,7 +263,6 @@ The test that decides is generated: random conditions of both kinds over random 
 
 ## Left out
 
-- Comparing without regard to case and accents, which needs the folded copies of DAT-21, and times such as "today". Both come with finding records.
 - Comparing `period` and `zonedDatetime` by more than `isEmpty`, and converting between currencies.
 - Asking for the number of related records, and for the category of a state.
 - Relations to several records (S-054) and files (S-058). Until a design brings them, a condition that names such a field gives a fault, also with `isEmpty` and from the other side.
@@ -265,3 +277,4 @@ The test that decides is generated: random conditions of both kinds over random 
 - 2026-12-23, rules 5, 10 and 13, from a trial of 143 wrong questions: an empty text in a search found everything, and a fault told the names of other collections.
 - 2026-12-23, by FR-483: `isAmount` on a checked comparison.
 - 2026-12-23, rule 10: a condition that is too large hides its other faults. Rule 27: what a table behind a global one is tied to. Rule 36: the form of a currency.
+- 2026-12-23, by RFC 28, rule 4: `ieq`, `icontains` and `istartsWith`.

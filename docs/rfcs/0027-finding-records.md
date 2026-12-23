@@ -2,7 +2,7 @@
 
 Status: accepted
 
-Stories: S-050.1 to S-050.5, without case and accents
+Stories: S-050.1 to S-050.5. Case and accents are in RFC 28
 
 Decisions used: DAT-08, DAT-09, DAT-11, DAT-16, DAT-20, DAT-21, DAT-38, DAT-39, AUT-02
 
@@ -14,7 +14,7 @@ A question is one piece of JSON: which records, in which order, how many, and wh
 
 A list goes on by a mark, not by a page number. The mark is encrypted, because it holds a value of the last record.
 
-Comparing and sorting without case and accents needs a second form of each text in the database. That is the next RFC. Until then, nobody can sort by a `string`.
+Comparing and sorting without case and accents needs a second form of each text in the database. That is RFC 28, and a list sorted by a `string` goes by that form.
 
 ## Example
 
@@ -103,7 +103,7 @@ A related record is reached in three ways, one for each part of the question:
 ### Order and pages
 
 16. After the fields of `sort` comes the ID, in the direction of the last one. Without `sort`, it is the ID alone, the oldest first.
-17. An empty value is lowest. A related record that is hidden or not there counts as empty. Sorting by a `string` is `input.invalid` until the folded forms of the RFC on text without case are there. Otherwise lists and marks would change once more.
+17. An empty value is lowest. A related record that is hidden or not there counts as empty. A `string` goes by its folded form (RFC 28 rule 21). Until that is built, sorting by one is `input.invalid`.
 18. An `enum` and a `state` go by the order in the schema. One that the model does not have comes after all others, and is given as it stands: a newer release may have it (S-027.2).
 19. `more` says whether another record follows. For that, one more than `limit` is read.
 20. `next` is the mark for the page after this one. It stands there only if `more` is true.
@@ -112,7 +112,7 @@ A related record is reached in three ways, one for each part of the question:
 
     On PostgreSQL, each field in the order names the place of empty values by rule 17: `asc nulls first` or `desc nulls last`. That holds in every place, in both statements, and for a field of a related record, also a unique one such as `customer.number`. Two kinds name none, because the index would not be used otherwise (RFC 17 rule 16): `id`, `createdAt` and `updatedAt` of the collection itself, which are never empty, and its own unique field if it stands first. In the statement for those with a value, this unique field stands alone, without later fields and without the ID, because no two records have the same. In every other order, the ID stands last. So two tickets of one customer both come, once each.
 23. A mark holds the values of the last record for the fields of `sort`, and its ID. It is encrypted with AES-256-GCM, with 12 random bytes for each. Bound to it, as further data, are the workspace, the asker (RFC 23 rule 36), the question as it was sent, without `after`, `offset`, `limit` and `count`, and the number of the order's rules.
-24. If a mark cannot be decrypted with exactly that, the answer is `data.page_mark_invalid`. So a changed mark, one of another person, and one of another question need no further check. The number of rule 23 rises when the order of RFC 21 rule 18 or of the options of a sorted field changes: it is a hash of both. So is a mark with more than 65,536 characters, before anything decrypts it.
+24. If a mark cannot be decrypted with exactly that, the answer is `data.page_mark_invalid`. So a changed mark, one of another person, and one of another question need no further check. The number of rule 23 rises when the order of RFC 21 rule 18, that of the options of a sorted field, or the number of the folded forms (RFC 28 rule 3) changes: it is a hash of these. So is a mark with more than 65,536 characters, before anything decrypts it.
 25. Each workspace has a key of its own for marks. It comes from `core.appKey`, a new secret of at least 32 bytes, through HKDF: first with the purpose `page-mark` in `runtime`, then with the ID of the workspace in `data`. HKDF is always used with SHA-256, an empty salt, the purpose or the ID in UTF-8 as `info`, and 32 bytes as the result. `core.appKey` goes in as the bytes of its text in UTF-8, also if the text looks like hexadecimal or base64. For the key `0123456789abcdef0123456789abcdef` and the purpose `page-mark`, the result begins with `dc75a010`. One key for all would, after some billions of marks, use the same 12 bytes twice. A mark for a page begins with the mark of the key that it was made with (S-078): the first 4 bytes, as 8 hexadecimal digits, that HKDF gives from `core.appKey` for the purpose `key-mark`, and a point. A server that has two keys, because one is being changed, reads both and writes with the newer one. Once the old one is gone, rule 24 holds. `core.appKey` never leaves `runtime`, and is not used for anything directly. An app with a collection needs it in production. The RFC on a safe start says what holds in development.
 
 ### Counts
@@ -141,7 +141,7 @@ A related record is reached in three ways, one for each part of the question:
 
 ### Limits and time
 
-41. `contains` is allowed only beside another comparison that narrows the list by an index. That is `eq`, `in`, `startsWith` or one of `lt` to `gte` with a field that comes first in an index, or `eq` and `in` with an ID or a relation. It has to stand under `and` alone, from the top. Otherwise it is `data.query_too_large`, which says so. The access rules do not count for that.
+41. `contains` is allowed only beside another comparison that narrows the list by an index. That is `eq`, `in`, `startsWith` or one of `lt` to `gte` with a field that comes first in an index, `ieq` or `istartsWith` with a field that has an index by RFC 28 rule 8, or `eq` and `in` with an ID or a relation. It has to stand under `and` alone, from the top. Otherwise it is `data.query_too_large`, which says so. The access rules do not count for that.
 42. A question has 5 seconds in the database for all its statements, and 60 in a job. Each statement gets what is left as `statementMs`. After that, it is `data.query_too_slow`.
 43. All statements of a question run in one `read` (RFC 16), or in the transaction of the action that asks. `strong` is that of RFC 16 rule 29.
 44. If a statement would have more than 60,000 values, RFC 22 rule 39 says what happens.
@@ -291,7 +291,6 @@ The codes of the database become those of RFC 23: `workspace.unavailable`, `syst
 
 ## Left out
 
-- Case and accents: comparing, sorting, and unique names without them. The next RFC.
 - Links of a relation with `many`, and links to any record: they come with their saving.
 - Conditions from plugins (FND-19), search by relevance (DAT-34), drafts and languages (S-026, S-044), and deleted records.
 - Secrets: no type of field holds one yet (RFC 24 rule 41). When one does, it can stand in no question (S-050).
@@ -348,3 +347,4 @@ The form of rule 21 is from Q-DAT-10. What was asked, each with 100,000 tickets 
 - 2026-12-23, rules 1, 3, 7 and 25, and `FoundRecord`: what building showed. Two packages use HKDF and have to do it alike.
 - 2026-12-23, rules 1, 5, 8, 24, 40 and 46: what two reviews of the code showed.
 - 2026-12-23, rule 11: `sort`, `groupBy` and `totals` are named as well.
+- 2026-12-23, by RFC 28, rules 17, 24 and 41: a list can be sorted by a `string`.
