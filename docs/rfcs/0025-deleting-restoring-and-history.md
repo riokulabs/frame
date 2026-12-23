@@ -73,7 +73,7 @@ Ticket 1041 belongs to team Blue. It has two messages and three tasks, and one o
 23. What comes back is this record, and each one of the same deletion that it took along, directly or through others. Rules 10 to 12 hold for them, and rules 13 and 14 for the links, with `restore` in place of `delete`.
 24. Each comes back with its ID, its values, its number and its state. Its version is one higher than in the trash, and `edit_version` is the same number. So no old copy fits. A state that the model does not have gives `migration.unknown_state`, as in RFC 24 rule 18.
 25. A link from `sys_trash_link` comes back if its record is not deleted, no entry of its history since then names this field, and the field has no mark (rule 36) from then or later. That raises the version and `edit_version` of that record, also if it is locked.
-26. If a relation of a record that comes back points to one that is gone, it is emptied, and the entry of rule 28 names it. If it is required, the answer is `data.conflict`, which names the field. A unique value that is taken gives the same.
+26. If a relation of a record that comes back points to one that is gone, it is emptied, and the entry of rule 28 names it. If it is required, the answer is `data.conflict`, which names the field. A unique value that is taken gives the same. A thing that somebody else has by now gives `allocation.taken` (RFC 40 rule 23).
 27. The record may be older than the model, or newer. Each value in `values` and `columns` goes to the field that it belongs to, one in `columns` through `fromOther` (RFC 16 rule 72). If the model has no such field, the migrations of this release say what became of it. If they removed it, the value is left out. If they do not know it, it comes from a newer release, and restoring fails with `migration.release_too_old`: nothing is changed, and a server of that release can do it. A new field gets its default or the value with which its migration filled the others. A required one without either gives `data.conflict`, which names it.
 28. The history has an entry of the kind `restore` for each record that comes back, and one of the kind `update` for each link. The rows in the trash go.
 
@@ -281,3 +281,4 @@ What was asked of rules 3 and 4: PostgreSQL lets somebody add a record that poin
 - 2026-12-23, by RFC 26: rules 31 and 35, an entry has its `cause`. Without it, nobody could see that an action came from the command line (S-032.4).
 - 2026-12-23, rules 16 and 27: how a value of an unknown column is read, kept and given back. Rule 22: whoever may not read the record hears nothing else about it.
 - 2026-12-23, rule 29: who sees that a role or a token was given (RFC 38 and 39).
+- 2026-12-23, by RFC 40: `allocation.taken`, in rule 26.

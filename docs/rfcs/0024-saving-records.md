@@ -55,7 +55,7 @@ async run(ctx, input) {
    Where the definition of the action declares the collection or field under `writes`, only the grant to write is left out (`declared` in RFC 22). Each bearer still has to be allowed to read a record that is changed, otherwise it is `data.not_found`. Every restriction holds, before and after.
 6. The parts of a condition about the record itself are answered in memory. Each part that asks about related records (`has` in RFC 21) is one statement for all records of the call at once. It ties them to the value that the relation has before, or will have after.
 7. For a new record, no other record points to it yet. So `some` from the other side is false without a statement. Only a record that has an ID of its own and points to itself is looked at in memory.
-8. At the end of the action, the restrictions are tested once more on the final state of each record that was changed. So a second change in the same action cannot get around one. This gives `access.restricted`.
+8. At the end of the action, the restrictions are tested once more on the final state of each record that was changed. So a second change in the same action cannot get around one. This gives `access.restricted`. Right after that, RFC 40 rule 14 gives out what the changed records take, or refuses it. The history is written after both.
 9. The fields that are tested are those that were given, also where the value stays the same. Otherwise the answer would tell the value.
 
 ### Versions
@@ -170,6 +170,7 @@ CREATE TABLE "sys_record" (
   "collection"   varchar(190) COLLATE "C"  NOT NULL, -- owner and ID
   "state"        varchar(16)  COLLATE "C"  NOT NULL, -- 'live', 'deleted', 'merged' or 'gone'
   "leads_to"     uuid,                               -- after a merge (S-068)
+  "turn"         bigint                    NOT NULL DEFAULT 0, -- RFC 40 rule 17
   PRIMARY KEY ("workspace_id", "id")
 );
 CREATE INDEX ON "sys_record" ("workspace_id", "leads_to" NULLS FIRST, "id");
@@ -468,3 +469,4 @@ All of it on both databases, except where a rule speaks only of memory.
 - 2026-12-23, rule 37: an example.
 - 2026-12-23, `ctx.data("ticket")` in place of `ctx.data.ticket`, before the first app is written. See "What we did not choose".
 - 2026-12-23, rules 37 and 49: each value says what kind it is. A value that looked like the name of a large one had the same hash as that one. Rule 42: what code may do with `core.member`.
+- 2026-12-23, by RFC 40: rule 8, and `turn` in `sys_record`. RFC 40 has the table `sys_taken`.
