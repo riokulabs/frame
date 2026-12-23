@@ -80,6 +80,7 @@ The parts of a spec that come in another stage stand [at the end](#parts-that-co
 | [S-086](./S-086-try-something-with-real-data.md)              | Trying something with the real data, without anybody outside hearing of it |                                                                                       |
 | [S-088](./S-088-change-the-records-in-a-migration.md)         | Giving old records another shape, such as another type of a field          |                                                                                       |
 | [S-089](./S-089-let-in-whoever-signs-up.md)                   | People who sign up get in by themselves, with one role for all             | Removing a member is not designed yet                                                 |
+| [S-096](./S-096-a-client-that-knows-my-app.md)                | A page of one's own that knows every field of the app                      | How large: not measured yet                                                           |
 
 ## Drafts: drafts and languages in the core
 
