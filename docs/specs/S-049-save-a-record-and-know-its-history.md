@@ -116,7 +116,7 @@ Acceptance criteria:
 - Given that customer is in the trash and `name` is required, when they are restored, then their name is `-`. A required field that is no `string` or
   `text`, or that is unique, gets its default. Without one, restoring fails with `data.conflict`, which names the field
 - Given the customer is not deleted, when it is done, then the name that they have now stays: whoever wants it gone changes it first. An append-only
-  record cannot be changed, so there the present value goes too. It is empty then, or `-` if it is a required text. If another required field is
+  record cannot be changed, so there the present value goes too. It is empty then, or `-` if it is a required text that is not unique. If another required field is
   named, it fails with `input.invalid`, and nothing is removed
 - Given somebody changes the same customer at that moment, when both are done, then no name from before is left
 - Given the removal itself, when it is done, then the history says that it happened, and not what was removed. Neither a lock nor
