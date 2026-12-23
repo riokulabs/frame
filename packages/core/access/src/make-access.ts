@@ -158,6 +158,12 @@ function everyGrant(around: Around): readonly ReadGrant[] {
   });
 }
 
+/** An export with a name, and where that stands. */
+interface Named {
+  readonly at: string;
+  readonly value: unknown;
+}
+
 /** What the files in `access/` say. */
 function readOwn(
   { model, catalog, own, holdsSecret }: Pick<AccessOptions, "model" | "catalog" | "own" | "holdsSecret">,
@@ -169,16 +175,16 @@ function readOwn(
     const report = reporting(problems, at, { file, holdsSecret });
     report.saw(value); // Before anything of it is made safe and cut. Half a secret would not be found.
     const given = entriesOf(value) ?? new Map<string, unknown>();
-    return { at, given, kind: kindOf(given), report };
+    return { at, value, given, kind: kindOf(given), report };
   });
   const attributes = new Map<string, ReadAttribute>();
   const roles = new Map<string, readonly ReadGrant[]>();
   const restrictions: ReadRestriction[] = [];
-  const named = { role: new Map<string, string[]>(), attribute: new Map<string, string[]>() };
-  const nameIn = (kind: keyof typeof named, { at, given, report }: (typeof all)[number]) => {
+  const named = { role: new Map<string, Named[]>(), attribute: new Map<string, Named[]>() };
+  const nameIn = (kind: keyof typeof named, { at, value, given, report }: (typeof all)[number]) => {
     const name = given.get("name");
     if (checkName(report, kind, name)) {
-      named[kind].set(name, [...(named[kind].get(name) ?? []), `${at}: name`]);
+      named[kind].set(name, [...(named[kind].get(name) ?? []), { at: `${at}: name`, value }]);
     }
     return typeof name === "string" ? name : undefined;
   };
@@ -209,14 +215,24 @@ function readOwn(
         written.push(...writtenIn(one.at, read.right, [read.must]));
       }
     } else {
-      const fix = "export only what `defineRole`, `defineRestriction` or `defineAttribute` gives.";
+      const fix =
+        "export only what `defineRole`, `defineRestriction` or `defineAttribute` gives. What several files share stands outside access/.";
       report("", "This export is no role, restriction or attribute.", fix);
     }
   }
   for (const kind of ["attribute", "role"] as const) {
-    for (const [name, where] of [...named[kind]].filter(([, places]) => places.length > 1)) {
-      const message = holdsSecret(name) ? secretText : `${where.length} ${kind}s are called ${safeValue(name)}.`;
-      problems.push({ code: "access.invalid_rule", message, where, fix: `give each ${kind} a name of its own.` });
+    for (const [name, all] of [...named[kind]].filter(([, places]) => places.length > 1)) {
+      const isOne = all.every(({ value }) => value === all[0]?.value);
+      const text = isOne
+        ? `The ${kind} ${safeValue(name)} is exported ${all.length} times.`
+        : `${all.length} ${kind}s are called ${safeValue(name)}.`;
+      problems.push({
+        ...{ code: "access.invalid_rule", message: holdsSecret(name) ? secretText : text },
+        where: all.map(({ at }) => at),
+        fix: isOne
+          ? "export it once. A file in access/ needs no other one to pass it on."
+          : `give each ${kind} a name of its own.`,
+      });
     }
   }
   return { roles, restrictions };

@@ -68,7 +68,11 @@ export function catalogOf(
       })),
     ),
   ];
-  const problems = plugins.flatMap((plugin) => [...notNamed(plugin, made.actions), ...otherHooks(plugin, hooks)]);
+  const { holdsSecret } = loaded;
+  const problems = plugins.flatMap((plugin) => [
+    ...notNamed(plugin, made.actions, holdsSecret),
+    ...otherHooks(plugin, hooks, holdsSecret),
+  ]);
   if (problems.length > 0) {
     return { ok: false, problems };
   }
@@ -139,11 +143,17 @@ function readOnce(definition: unknown): unknown {
   }
 }
 
+const leftOut = "The text of the problem is left out, because it contains a secret.";
+
 /**
  * The lock file shows the actions that the manifest names. Loading compared these with the code already,
  * but since then the code could have changed its list, or have given another one than here (RFC 20 rule 21).
  */
-function notNamed({ name: plugin, key, manifest }: ReadApp["plugins"][number], { catalog }: Actions): LoadProblem[] {
+function notNamed(
+  { name: plugin, key, manifest }: ReadApp["plugins"][number],
+  { catalog }: Actions,
+  holdsSecret: LoadedApp["holdsSecret"],
+): LoadProblem[] {
   const inCatalog = new Set(
     catalog.filter(({ owner, source }) => source === "code" && owner === key).map(({ name }) => name),
   );
@@ -151,10 +161,13 @@ function notNamed({ name: plugin, key, manifest }: ReadApp["plugins"][number], {
   const shown = safeText(plugin);
   const inOne = [...inCatalog, ...inManifest].filter((name) => !(inCatalog.has(name) && inManifest.has(name)));
   return inOne.sort().map((name) => ({
-    ...{ code: "plugin.manifest_mismatch", plugins: [plugin], where: [`${shown}: actions[${safeValue(name)}]`] },
-    message: inCatalog.has(name)
-      ? `The code of ${shown} has the action ${safeText(name)}, and its manifest does not name it.`
-      : `The manifest of ${shown} names the action ${safeText(name)}, and its code does not have it.`,
+    ...{ code: "plugin.manifest_mismatch", plugins: [plugin] },
+    where: [holdsSecret(name) ? shown : `${shown}: actions[${safeValue(name)}]`],
+    message: holdsSecret(name)
+      ? leftOut
+      : inCatalog.has(name)
+        ? `The code of ${shown} has the action ${safeText(name)}, and its manifest does not name it.`
+        : `The manifest of ${shown} names the action ${safeText(name)}, and its code does not have it.`,
     fix: `tell the author of ${shown}: "actions" in the code is a plain list that never changes, and the manifest has the same names.`,
   }));
 }
@@ -163,6 +176,7 @@ function notNamed({ name: plugin, key, manifest }: ReadApp["plugins"][number], {
 function otherHooks(
   { name: plugin, manifest }: ReadApp["plugins"][number],
   hooks: readonly OwnedHook[],
+  holdsSecret: LoadedApp["holdsSecret"],
 ): LoadProblem[] {
   const inCode = new Map(hooks.filter((entry) => entry.package === plugin).flatMap(({ hook }) => shownAs(hook)));
   const inManifest = new Map((manifest.hooks ?? []).flatMap(shownAs));
@@ -171,8 +185,11 @@ function otherHooks(
     (id) => inCode.get(id) !== inManifest.get(id),
   );
   return others.sort().map((id) => ({
-    ...{ code: "plugin.manifest_mismatch", plugins: [plugin], where: [`${shown}: hooks[${safeValue(id)}]`] },
-    message: `The code of ${shown} and its manifest do not say the same about the hook ${safeText(id)}.`,
+    ...{ code: "plugin.manifest_mismatch", plugins: [plugin] },
+    where: [holdsSecret(id) ? shown : `${shown}: hooks[${safeValue(id)}]`],
+    message: holdsSecret(id)
+      ? leftOut
+      : `The code of ${shown} and its manifest do not say the same about the hook ${safeText(id)}.`,
     fix: `tell the author of ${shown}: "hooks" in the code is a plain list that never changes, and the manifest says the same.`,
   }));
 }

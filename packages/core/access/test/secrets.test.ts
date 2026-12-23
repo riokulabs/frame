@@ -93,9 +93,9 @@ test("S-057.4 a secret is found behind a value that JSON cannot write, and in ev
 });
 
 test("S-057.4 two roles with a secret as their name are a problem that does not show it", () => {
-  const role = defineRole("hunter2", { grants: [] });
+  const role = () => defineRole("hunter2", { grants: [] });
   const holdsSecret = (text: string) => text.includes("hunter2");
-  assert.deepEqual(problemsOf(check({ "a.ts one": role, "b.ts two": role }, { holdsSecret })), [
+  assert.deepEqual(problemsOf(check({ "a.ts one": role(), "b.ts two": role() }, { holdsSecret })), [
     {
       code: "access.invalid_rule",
       message: "The text of the problem is left out, because it contains a secret.",
@@ -148,5 +148,14 @@ test("S-057.4 a secret in the manifest of a plugin, or in the role of an action,
       ),
     ).map(({ code, message }) => [code, message]),
     [["access.needs_yes", "The text of the problem is left out, because it contains a secret."]],
+  );
+});
+
+test("S-057.4 the rights that a problem suggests have no name with a secret", () => {
+  const value = defineRole("agent", { grants: [allow("ticket.edit")] });
+  const holdsSecret = (text: string) => text.includes("clos") || text.includes("re");
+  assert.deepEqual(
+    problemsOf(check({ "a.ts one": value }, { holdsSecret })).map(({ fix }) => fix),
+    ['write one of these: "ticket.update", "ticket.delete". There is no sign for "all".'],
   );
 });

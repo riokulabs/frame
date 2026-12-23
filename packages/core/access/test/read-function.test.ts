@@ -219,7 +219,10 @@ test("RFC 22 rules 13, 14 and 23: a mistake in a condition has its place in it",
   }
   const [[place, message] = []] = mistakes(({ record }: Given) => record.taem.eq("x"));
   assert.equal(place, ".field");
-  assert.match(String(message), /^Expected: one of these: .*title/);
+  assert.match(String(message), /^"taem" cannot stand here\. Expected: one of these: .*title/);
+  // Also where only the condition around it was written.
+  const inside = mistakes(({ record }: Given) => record.taem.ne("x"));
+  assert.deepEqual(inside, [[".not.field", message]]);
 });
 
 test("RFC 22 rule 16: 100 comparisons are allowed and 101 are not", () => {

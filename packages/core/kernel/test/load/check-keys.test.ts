@@ -11,7 +11,7 @@ const wrongKey = (plugin: string, message: string): LoadProblem => ({
   plugins: [plugin],
   message,
   where: [`${plugin}: key`],
-  fix: `tell the author of ${plugin}: a key starts with a letter from a to z and goes on with these, digits and hyphens.`,
+  fix: `tell the author of ${plugin}: a key starts with a letter from a to z and goes on with these, digits and hyphens, 64 characters at most.`,
 });
 const wrongModule = (plugin: string, message: string): LoadProblem => ({
   code: "plugin.invalid_manifest",
@@ -129,4 +129,12 @@ test("RFC 9 rules 23 and 42: one run reports everything, by package and then by 
 test("RFC 8 rule 49: only an entry of its own is a key", () => {
   const inherited = Object.create({ key: "mail", module }) as Record<string, unknown>;
   assert.equal(checkKeys([{ name: "mail", manifest: inherited }]).length, 2);
+});
+
+test("RFC 9 rule 19: a key has at most 64 characters", () => {
+  const long = "a".repeat(64);
+  assert.deepEqual(check({ mail: { key: long, module } }), []);
+  assert.deepEqual(check({ mail: { key: `${long}a`, module } }), [
+    wrongKey("mail", `The manifest of mail has the key "${long}a", which cannot be one.`),
+  ]);
 });

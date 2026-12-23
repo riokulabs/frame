@@ -171,8 +171,11 @@ export function rightOf(name: unknown, place: string, around: Around): Right | u
   if (right === undefined) {
     const close = around.isWritten === true && typeof name === "string" ? closeRight(name, around) : undefined;
     around.report.saw(close);
+    const beside = close === undefined ? rightsBeside(name, around) : [];
     const start = close === undefined ? "write" : `write ${safeValue(close)} if you mean that, or another`;
-    const fix = `${start} "<collection>.read" or the name of one action. There is no sign for "all".`;
+    const what =
+      beside.length === 0 ? '"<collection>.read" or the name of one action' : `one of these: ${beside.join(", ")}`;
+    const fix = `${start} ${what}. There is no sign for "all".`;
     around.report(place, `No collection and no action gives the right ${safeValue(name)}.`, fix);
   }
   return right;
@@ -183,6 +186,16 @@ const closeRight = (name: string, { model, catalog }: Around) =>
     ...[...model.collections, ...model.core].map((one) => `${one.name}.read`),
     ...catalog.map((action) => action.name),
   ]);
+
+/** The rights about the same collection as this one, which nobody has. None if there is no such collection. */
+function rightsBeside(name: unknown, { model, catalog, report }: Around): readonly string[] {
+  const beginning = typeof name === "string" ? name.slice(0, name.lastIndexOf(".") + 1) : "";
+  if (collectionNamed(model, beginning.slice(0, -1)) === undefined) {
+    return [];
+  }
+  const actions = catalog.map((action) => action.name).filter((one) => one.startsWith(beginning));
+  return [`${beginning}read`, ...actions].filter(report.mayShow).map(safeValue);
+}
 
 export function findRight(name: unknown, { model, catalog }: Pick<Around, "model" | "catalog">): Right | undefined {
   if (typeof name !== "string") {

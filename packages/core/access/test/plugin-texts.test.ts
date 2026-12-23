@@ -104,12 +104,14 @@ test("a slip in a grant of a plugin names the right that is close, if there is o
       invalid("runsAs.grants[0]", `No collection and no action gives the right "${there}".`, fix),
     ]);
   }
-  // In a role of the app the text stays as it was.
+  // The author of the app gets all rights of that collection.
+  const known = ["read", "create", "update", "delete", "restore", "close", "reply"].map((name) => `"ticket.${name}"`);
   const value = defineRole("agent", { grants: [allow("ticket.reed")] });
   assert.deepEqual(check({ own: [{ file: "access/a.ts", name: "agent", value }] }), [
     {
       ...{ code: "access.invalid_rule", message: 'No collection and no action gives the right "ticket.reed".' },
-      ...{ where: ["access/a.ts: agent: grants[0].right"], fix: every },
+      ...{ where: ["access/a.ts: agent: grants[0].right"] },
+      fix: `write one of these: ${known.join(", ")}. There is no sign for "all".`,
     },
   ]);
 });
@@ -132,7 +134,11 @@ test("a mistake in a manifest can be corrected by its author only, and says so",
     ),
   ]);
   assert.deepEqual(about([{ right: "csat.survey.read", where: { field: "answer", op: "eq", value: 7 } }]), [
-    invalid("runsAs.grants[0].where.value", "Expected: a text.", "correct this part of the condition."),
+    invalid(
+      "runsAs.grants[0].where.value",
+      "7 cannot stand here. Expected: a text.",
+      "correct this part of the condition.",
+    ),
   ]);
   const many = { field: "answer", op: "in", value: Array.from({ length: 100 }, (_, index) => `t${index}`) };
   const grants = Array.from({ length: 11 }, () => ({ right: "csat.survey.read", where: many }));

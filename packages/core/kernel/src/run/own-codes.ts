@@ -44,6 +44,7 @@ const codes: Record<OwnCode, true> = {
   "plugin.load_failed": true,
   "plugin.manifest_mismatch": true,
   "plugin.missing_capability": true,
+  "plugin.not_installed": true,
   "plugin.not_running": true,
   "plugin.several_providers": true,
   "plugin.start_failed": true,
