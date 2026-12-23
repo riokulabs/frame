@@ -13,7 +13,7 @@ export { tryAgain, type Work } from "./repeat.ts";
 export type { Row, Session, Shape } from "./session.ts";
 export { checkedStatement } from "./tied.ts";
 export { maximumValues } from "./to-sql.ts";
-export { stored } from "./values.ts";
+export { fromDriver, stored } from "./values.ts";
 
 export interface CallOptions {
   /** How long each statement may take, in milliseconds. Absent: 5000. */
