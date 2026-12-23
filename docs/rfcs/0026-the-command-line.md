@@ -62,7 +62,7 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
    | `database reset`                              | Rules 32 to 35. **Deletes for good**             |                   |
    | `action run <name> --workspace --as --input`  | Rules 36 to 41                                   | RFC 23            |
    | `create <folder> --engine`                    | Rules 42 to 46                                   |                   |
-   | `member add --roles --workspace`              | Makes a member with roles                        | RFC 38 rule 25    |
+   | `member add --name --roles --workspace`       | Makes a member with roles                        | RFC 38 rule 25    |
    | `token create`, `token replace`, `token stop` | With the asker of `--as`                         | RFC 39 rule 33    |
    | `api accept [--allow-breaking]`               | Writes `api.json`. Needs no database             | RFC 37            |
    | `api describe [--openapi 3.1]`                | Writes the description. Needs no database        | RFC 37            |
@@ -274,3 +274,4 @@ All problems of the RFCs that a command rests on: 1, except rule 8.
 - 2026-12-23, rule 20: `migrations` can be among what was not checked (RFC 20 rule 30).
 - 2026-12-23, rule 1: the commands for members and tokens (RFC 38 and 39).
 - 2026-12-23, rule 27: from where `databaseTls: false` counts. Rule 47: who reads `.env`, now that `start` comes before the other commands.
+- 2026-12-23, by RFC 50, rule 1: `--name` for a new member.

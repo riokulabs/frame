@@ -94,7 +94,7 @@ The code in the last line does not know where Hospital is. If the database of Ho
 
 ### Members
 
-32. `addMember` writes one row into `sys_member`, `active` and of the kind `person`, and one for each of the given roles (RFC 38 rule 26), in the database of the workspace. It gives the ID of the member. If the user has a row there already, it gives the ID of that one and changes nothing.
+32. `addMember` writes one row into `sys_member`, `active` and of the kind `person`, with the name if one is given (RFC 50), and one for each of the given roles (RFC 38 rule 26), in the database of the workspace. It gives the ID of the member. If the user has a row there already, it gives the ID of that one and changes nothing.
 33. Only the kit of RFC 33 and the command `member add` (RFC 38) call it for now. How a person gets in, their roles and the history of that are up to the RFC on signing in (S-059).
 
 ### To which app a database belongs
@@ -215,8 +215,7 @@ export interface ControlPlane {
 export function addMember(
   database: Database,
   workspaceId: string,
-  roles: readonly string[],
-  userId?: string,
+  member: { readonly roles: readonly string[]; readonly user?: string; readonly name?: string },
 ): Promise<string>;
 ```
 
@@ -307,3 +306,4 @@ The leak test of RFC 33 runs with shared, with isolated and with both kinds of w
 - 2026-12-23, rule 26: who gets a connection that becomes free. In a trial with 12 isolated databases and 200 clients, "the longest waiter first" answered 5,000 short calls in 20 seconds on PostgreSQL, and this rule 38,000 to 52,000. On MariaDB it was 23,000 to 25,000 against 30,000 to 47,000. In one of two runs on MariaDB, 42 calls of one workspace still waited 2 seconds in vain.
 - 2026-12-23, rules 9, 32 and 40: the roles of a new member, and the key for the seal of tokens (RFC 38 and 39).
 - 2026-12-23, rules 9 and 40: the tables of accounts (RFC 45).
+- 2026-12-23, by RFC 50, rule 32: a member can have a name.

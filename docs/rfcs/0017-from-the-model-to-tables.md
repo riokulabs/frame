@@ -31,7 +31,7 @@ CREATE INDEX "sys_ix_ticket_17926293fb" ON "ticket" ("workspace_id", "team_id" N
 
 ### From the model to tables
 
-1. `tablesOf` gives one table for each collection, and `sys_member`. A collection with a `string` has a second one for folded forms (RFC 28). It runs no SQL.
+1. `tablesOf` gives one table for each collection, and `sys_member`. A collection with a `string` has a second one for folded forms (RFC 28), and so has `sys_member`. It runs no SQL.
 2. A collection with `scope: global` gives `database.unsupported_collection`, which says "not yet". So does a relation to one, and a collection with a field that RFC 13 rule 89 refuses. The message names the field.
 3. Tables and columns have the names of RFC 13 rules 58 to 61. A collection or field that was renamed keeps its first one, which comes in as `names`.
 4. The columns are `workspace_id`, `id`, `version`, `edit_version`, `created_at`, `created_by`, `updated_at` and `updated_by`, then those of the fields as they stand in the model.
@@ -106,6 +106,7 @@ CREATE TABLE "sys_member" (
   "user_id"      uuid,                             -- absent for an agent, and after leaving
   "kind"         varchar(16) COLLATE "C" NOT NULL, -- 'person' or 'agent'
   "state"        varchar(16) COLLATE "C" NOT NULL, -- 'active' or 'removed'
+  "name"         varchar(512) COLLATE "C",         -- RFC 50
   CONSTRAINT "sys_pk_sys_member_c4af15e185" PRIMARY KEY ("workspace_id", "id"),
   CONSTRAINT "sys_uq_sys_member_d5ec8e19d4" UNIQUE ("workspace_id", "user_id")
 );
@@ -204,3 +205,4 @@ Expected tables are written by hand and compared whole. Rules 12, 15 to 17 and 2
 - 2026-12-23, rule 16 says which list names the place of empty values. With the same words everywhere, a list by a unique field or by `updated_at` would have sorted everything. By RFC 27, a unique field leaves it out only in first place.
 - 2026-12-23, rule 27: a second limit. MariaDB creates no table with 32 fields of the type `string`, and nothing said so before the migration ran.
 - 2026-12-23, by RFC 28, rules 1 and 17: a collection with a `string` has a table of folded forms.
+- 2026-12-23, by RFC 50, rule 1: `sys_member` has a name, and so a table of folded forms.
