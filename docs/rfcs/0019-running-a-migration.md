@@ -117,9 +117,10 @@ On PostgreSQL, this is what runs:
 36. A release is the hash of the last migration in its files.
 37. Each web and worker process writes a row with it when it starts, and every 15 seconds after that. A row that is 60 seconds old counts as gone, and one that stops takes its own away.
 38. `fits` compares a release with the database. A migration of its files that was not expanded to the end gives `migration.not_applied`. One in the journal whose contracting began, and which its files do not have, gives
-    `migration.release_too_old`.
+    `migration.release_too_old`. Without the tables of a migration, the answer is `migration.not_applied`.
 39. A process writes its row before it asks `fits`. `contract` looks at these rows before it writes that it begins, and again after that. So one of the two always sees the other, and a release that is in use is not told to stop.
 40. A process asks `fits` again each time it writes its row. If it is too old, it stops.
+    Without the table for it, `announce` and `withdraw` do nothing: then no migration ran yet, and nothing can be contracted.
 41. A process never changes the schema.
 
 ### Contracting
@@ -199,6 +200,8 @@ export interface RunResult {
 export function expand(options: RunOptions): Promise<Outcome<RunResult>>;
 export function contract(options: RunOptions): Promise<Outcome<RunResult>>;
 export function fits(database: Database, history: History): Promise<MigrationProblem | undefined>;
+export function announce(database: Database, history: History, processId: string): Promise<void>; // the row of rule 37
+export function withdraw(database: Database, processId: string): Promise<void>;
 ```
 
 `History` and `MigrationProblem` are those of RFC 18, `Ref` that of RFC 13, `Json` that of RFC 8, `Database` and `DatabaseOptions` those of RFC 16. `fits` and the rows of `sys_process` belong to no workspace, so they use the pool inside `database` and not a `Session`.
