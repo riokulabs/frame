@@ -57,7 +57,7 @@ const badQueries = (build: Builder): Record<string, Refused> => ({
   "a schema in front": [build.selectFrom("other.ticket").select("id"), "SchemableIdentifierNode.schema"],
   "a lock": [some(build).forUpdate(), "SelectQueryNode.endModifiers"],
   "distinct on": [some(build).distinctOn("team"), "SelectQueryNode.distinctOn"],
-  "nulls first": [some(build).orderBy("n", (order) => order.asc().nullsFirst()), "OrderByItemNode.nulls"],
+  "a collation in the order": [some(build).orderBy("n", (order) => order.collate("c")), "OrderByItemNode.collation"],
   "a window": [build.selectFrom("ticket").select((e) => e.fn.sum("n").over().as("s")), "AggregateFunctionNode.over"],
   "a filter in a sum": [
     build.selectFrom("ticket").select((e) => e.fn.sum("n").filterWhere("n", ">", 1).as("s")),
@@ -131,13 +131,20 @@ const badValues = (build: Builder): Record<string, Refused> => ({
 });
 
 test("RFC 16 rule 57: what the builder offers and the list does not is refused, on both servers", () => {
-  for (const [server, build] of Object.entries(builders)) {
+  for (const server of ["postgres", "mariadb"] as const) {
+    const build = builders[server];
     for (const [what, [statement, part]] of Object.entries({
       ...badStatements(build),
       ...badQueries(build),
       ...badValues(build),
     })) {
-      assert.equal(forbiddenPart(treeOf(statement)), part, `${server}: ${what}`);
+      assert.equal(forbiddenPart(treeOf(statement), server), part, `${server}: ${what}`);
     }
   }
+});
+
+test("RFC 16 rule 56: the servers differ, so which one it is has to be said", () => {
+  const tree = treeOf(some(builders.postgres));
+  // @ts-expect-error There is no default.
+  assert.throws(() => forbiddenPart(tree), TypeError);
 });
