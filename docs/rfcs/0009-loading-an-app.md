@@ -55,7 +55,7 @@ error app.invalid_config
    passed over.
 4. For text that is not JSON, the error also names the line and the column of the first character with which it cannot be JSON any more. Both count from 1, in Unicode
    characters. It shows nothing of the text, so the message of `JSON.parse` is not passed on.
-5. The file holds an object. Its names are `app`, `plugins`, `providers` and `$schema`, and no others.
+5. The file holds an object. Its names are `app`, `plugins`, `providers`, `settings` (RFC 10) and `$schema`, and no others.
 6. `app` and `plugins` are required.
 7. `app` is a text of 1 to 100 Unicode characters.
 8. `plugins` is a list of package names. It may be empty.
@@ -109,7 +109,7 @@ error app.invalid_config
 37. A capability that the manifest provides and for which `services` has no usable service (RFC 8 rule 50) gives `plugin.invalid_manifest`, whether or not the plugin was chosen for it.
 38. A field of the code other than `key`, `provides`, `requires` and `services` gives `plugin.manifest_mismatch`. It would otherwise have no effect, and nobody would
     hear of it.
-39. So does a field of the manifest other than `format`, `key`, `module`, `provides` and `requires`. A field that both have and neither may have gives one problem.
+39. So does a field of the manifest other than `format`, `key`, `module`, `provides`, `requires` and `settings` (RFC 10). A field that both have and neither may have gives one problem.
 40. One run reports all problems of rules 28 to 39.
 
 ### The result
@@ -230,7 +230,7 @@ The codes of RFC 8 come from resolving, unchanged.
 
 ## Left out
 
-- Settings of plugins and secrets, the prefix of events, and values from outside. Until they are designed, their names are unknown (rule 5).
+- The prefix of events. Until it is designed, its name is unknown (rule 5). Settings, secrets and values from outside are in RFC 10.
 - The lock file, `start` and `stop`, their order, and when an app is ready.
 - The JSON Schema file that `$schema` names, with which an editor completes the configuration.
 - How a plugin's manifest is built from its code. Until then it is written by hand, and rule 35 finds a mistake.
@@ -252,4 +252,4 @@ A test with 50 plugins has to show how long an app takes to load (Q-FND-6). It i
 
 ## Changes
 
-None.
+- 2026-12-22, by RFC 10: rule 5 gets `settings` in the configuration, and rule 39 gets it in the manifest. `loadApp` also takes the environment.

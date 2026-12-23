@@ -150,7 +150,7 @@ With `"providers": { "comm.notify": "mail-b" }` it resolves, and `survey` reache
 42. That object has one method for each function that is an own entry of the provider's service, and nothing else: nothing inherited, and no `then`
     unless the service has it.
 43. A call passes on two things: the provider's own context, then the input. The caller's context is never passed on.
-44. A context holds `use` and nothing else. It gives no access to data.
+44. A context holds `use` and `settings` (RFC 10), and nothing else. It gives no access to data.
 45. In a call, `this` is the provider's service.
 46. What the provider's method returns or throws reaches the caller unchanged.
 47. `ctx.use(name)` throws `plugin.undeclared_capability` when the resolution holds no need of that name for the calling plugin. No provider's code has run then.
@@ -352,3 +352,4 @@ temporary folder. One of them lists only `"."` under `exports`.
 - 2026-12-22, the example and "Left out": the configuration is `app.config.json` (FND-21), so there is no `defineApp`.
 - 2026-12-22, rule 10: the package is looked for from a file in the app's folder. Tried on Node.js 26: from the folder itself, a copy in the folder above is found.
 - 2026-12-22, rules 11 and 14: a name that stands twice in a manifest is refused. A person reads the first, and `JSON.parse` takes the last.
+- 2026-12-22, rule 44: a context also holds the plugin's own settings, which RFC 10 adds.
