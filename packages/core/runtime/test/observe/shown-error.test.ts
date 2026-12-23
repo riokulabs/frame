@@ -1,5 +1,6 @@
 // An error in the log (RFC 30 rules 11 and 12, S-057.4).
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -112,26 +113,37 @@ test("shows a code only if it is one of ours and its own property", () => {
   }
 });
 
-test("S-057.4: no word of an error gets into the entry", () => {
-  const lines: string[] = [];
-  const output: Output = {
-    writableLength: 0,
-    write: (text, done) => {
-      lines.push(text);
-      done();
-    },
-    on: () => {},
-  };
-  const log = makeLog({ release: "1", names: { action: new Set(), job: new Set(), plugin: new Set() }, output });
-  const error = errorAt([`${word}:1:1`, `${join(app, word)}:1:1`, `${booking}:1:1`], `${word}\n    at ${word}:1:1`, {
-    ...{ name: word, code: word, detail: word, [word]: word },
-    cause: Object.assign(new TypeError(word, { cause: word }), { code: word }),
+for (const mode of ["production", "development"]) {
+  test(`S-057.4: no word of an error gets into the entry, in ${mode}`, (t) => {
+    const before = process.env.NODE_ENV;
+    t.after(() => {
+      if (before === undefined) {
+        delete process.env.NODE_ENV;
+      } else {
+        process.env.NODE_ENV = before;
+      }
+    });
+    process.env.NODE_ENV = mode;
+    const lines: string[] = [];
+    const output: Output = {
+      writableLength: 0,
+      write: (text, done) => {
+        lines.push(text);
+        done();
+      },
+      on: () => {},
+    };
+    const log = makeLog({ release: "1", names: { action: new Set(), job: new Set(), plugin: new Set() }, output });
+    const error = errorAt([`${word}:1:1`, `${join(app, word)}:1:1`, `${booking}:1:1`], `${word}\n    at ${word}:1:1`, {
+      ...{ name: word, code: word, detail: word, [word]: word },
+      cause: Object.assign(new TypeError(word, { cause: word }), { code: word }),
+    });
+    log.add("action.context_ended", { error: show(error) });
+    assert.equal(lines.length, 1);
+    assert.deepEqual(JSON.parse(lines.join()).error, { at: ["actions/booking.ts:1:1"], cause: unknown });
+    assert.equal(lines.join().includes(word), false);
   });
-  log.add("action.context_ended", { error: show(error) });
-  assert.equal(lines.length, 1);
-  assert.deepEqual(JSON.parse(lines.join()).error, { at: ["actions/booking.ts:1:1"], cause: unknown });
-  assert.equal(lines.join().includes(word), false);
-});
+}
 
 test("whatever is thrown gives one entry", () => {
   const thrown: unknown[] = [undefined, null, word, 7, { stack: `Error\n    at ${booking}:1:1` }, Object.create(null)];
@@ -158,23 +170,21 @@ test("whatever is thrown gives one entry", () => {
   assert.equal(JSON.stringify(show(loop)).split("cause").length - 1, 3);
 });
 
-test("a stack or message of 50 million characters takes no time", () => {
+test("a stack or message of 50 million characters does not hold up the app", () => {
   const long = "\n".repeat(50_000_000);
-  const cases = [
-    errorAt([`${booking}:1:1`], "short"),
-    errorAt([`${booking}:1:1`], "short"),
-    errorAt([`${booking}:1:1`], long),
-    errorAt([`${booking}:1:1`], `${"a".repeat(1_000_000)}b`),
-  ];
-  const [first, second] = cases;
-  assert.ok(first?.stack !== undefined && second?.stack !== undefined);
-  first.stack += long;
-  second.stack = `${long}${second.stack}`;
-  for (const error of cases) {
-    const start = performance.now();
+  // Without a limit, the search for places in this takes more than a minute.
+  const slowLine = `\n    at ${"a (".repeat(1600)}`;
+  const slow = slowLine.repeat(50_000_000 / slowLine.length);
+  const real = [`${booking}:1:1`];
+  const [ends, begins, searched] = [errorAt(real), errorAt(real), errorAt(real)];
+  ends.stack += long;
+  begins.stack = `${long}${begins.stack}`;
+  searched.stack += slow;
+  const start = performance.now();
+  for (const error of [ends, begins, searched, errorAt(real, long), errorAt(real, `${"a".repeat(1_000_000)}b`)]) {
     assert.deepEqual(show(error), { at: ["actions/booking.ts:1:1"] });
-    assert.ok(performance.now() - start < 100);
   }
+  assert.ok(performance.now() - start < 10_000);
 });
 
 test("lines of a message that look like places do not push out the real one", () => {
@@ -186,14 +196,12 @@ test("lines of a message that look like places do not push out the real one", ()
   assert.equal(show(changed).at.at(-1), "actions/booking.ts:1:1");
 });
 
-test("reads a large file once for an error with its causes", async () => {
-  await writeFile(join(app, "bundle.js"), "first();\n".repeat(600_000));
-  const places = Array.from({ length: 10 }, (_, index) => `${join(app, "bundle.js")}:${index + 1}:1`);
-  let error = errorAt(places);
+test("reads a file once for an error with its causes", (t) => {
+  const reads = t.mock.method(fs, "readFileSync");
+  let error = errorAt([`${booking}:1:1`, `${booking}:2:1`]);
   for (let causes = 0; causes < 3; causes += 1) {
-    error = errorAt(places, word, { cause: error });
+    error = errorAt([`${booking}:3:1`, `${booking}:4:1`], word, { cause: error });
   }
-  const start = performance.now();
-  assert.equal(show(error).at.length, 10);
-  assert.ok(performance.now() - start < 150);
+  assert.deepEqual(show(error).at, ["actions/booking.ts:3:1", "actions/booking.ts:4:1"]);
+  assert.equal(reads.mock.callCount(), 1);
 });

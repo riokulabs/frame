@@ -1,5 +1,5 @@
 // Finds the file that a place in an error names, so that a report shows no text of a customer as one (RFC 11 rule 42).
-import { readFileSync, realpathSync, statSync } from "node:fs";
+import fs, { realpathSync, statSync } from "node:fs";
 import { isAbsolute, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -34,7 +34,7 @@ export function placeFinder(folders: readonly string[]): (place: string) => Foun
   const realFolders = folders.flatMap(realFolder);
   const read = new Map<string, readonly string[]>();
   const linesOf = (file: string): readonly string[] => {
-    const lines = read.get(file) ?? readFileSync(file, "utf8").split(lineBreak);
+    const lines = read.get(file) ?? fs.readFileSync(file, "utf8").split(lineBreak);
     read.set(file, lines);
     return lines;
   };
