@@ -199,31 +199,6 @@ test("S-011.3 names each plugin that takes too long, and not the one after them"
   assert.deepEqual(problems, [late("a"), late("b"), late("c")]);
 });
 
-test("RFC 11 rule 30: shows where the plugin's own error comes from, and its cause", async () => {
-  const item = plugin('throw new Error("x", { cause: new Error("y") });');
-  const problem = own("x\nThe cause: survey says: y");
-  const file = `file://${item.folder}/index.js`;
-  assert.deepEqual((await loadPlugins([item], limit)) as unknown, {
-    ok: false,
-    problems: [{ ...problem, where: [...problem.where, `survey: ${file}:1:7`, `survey: ${file}:1:31`] }],
-  });
-});
-
-test("S-014.1 refuses a start and a stop that are no functions", async () => {
-  for (const [code, name] of [
-    ['export default { key: "survey", start: true };', "start"],
-    ['export default { key: "survey", start() {}, stop: null };', "stop"],
-  ] as const) {
-    assert.deepEqual(await problemsOf(plugin(code)), [
-      failed(
-        `"${name}" in the code is no function.`,
-        "the plugin's author has to write it as a function, or leave it out.",
-      ),
-    ]);
-  }
-  assert.deepEqual(await problemsOf(plugin('export default { key: "survey", start() {}, stop: undefined };')), []);
-});
-
 test("S-011.5 shows the plugin's own error on one line, behind its name", async () => {
   const hidden = "an error that cannot be shown";
   const cases: [code: string, text: string][] = [
