@@ -1,6 +1,6 @@
 # Spike: does the guard row hold at scale and when a node dies?
 
-Decision: UCS-02 Result: partly tested, the mixed load is still to come Date: 2026-12-23
+Decision: UCS-02 Result: partly tested, the times of the mixed load are still to come Date: 2026-12-23
 
 ## Question and pass mark
 
@@ -98,11 +98,21 @@ The client of this test goes on for up to 60 seconds for one item, and up to 120
 | --- | --- |
 | One item: 0 overlaps, 0 missing | Yes, on all four |
 | Pool, seat and chairs: never too much, 0 missing, each gets an answer, exactly 100 and exactly 1, no wrong refusal | Yes, on all four, for a client that asks until it has an answer. With two writers that takes many more than 3 repeats |
-| Mixed load: 0 overlaps, 0 missing, p95 under 250 ms | Not run yet |
+| Mixed load: 0 overlaps, 0 missing, p95 under 250 ms | Counts met in 8 disturbed runs on three setups. Times and two writers: not yet |
 
 ## What was not tested, and why
 
-- **The mixed load,** because it needs a quiet computer. Until then the whole is at most "partly tested".
+- **The times of the mixed load,** because they need a quiet computer. Until then the whole is at most "partly tested".
+  A first try on 2026-12-23, from 06:05 to 06:23, was disturbed: another program built and tested on the same computer until 06:22, in all about 7 full checks and 35 builds. So it was stopped, its times are left out whatever they show, and all twelve runs are repeated with the same plan. The check for a quiet computer had looked only before each run. From now on it also looks during the run, and more than 3 cores used by others in any 10 seconds make the run void.
+  What does not depend on time counts as it is. Each run had one hard stop of the node that took the writes:
+
+  | Setup | Runs | Confirmed | Overlaps | Missing | Same key twice | Requests with more than 3 repeats after a collision |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | Galera, one writer | 2 of 3 | 44,397 / 44,508 | 0 | 0 | 0 | 0 of 50,000 |
+  | MariaDB, one writer | 3 of 3 | 44,413 / 44,312 / 44,392 | 0 | 0 | 0 | 0 of 50,000 |
+  | PostgreSQL, one writer | 3 of 3 | 44,321 / 44,378 / 44,392 | 0 | 0 | 0 | 0 of 50,000 |
+
+  With one row taken out on purpose, every run noticed it. Galera with two writers did not run.
 - **A kill just after the seat was given.** The kill came at random within 50 ms after the first request, as fixed before. In all 40 rounds nobody had an answer by then. In the pool and the chairs, 30 clients had one at each kill.
 - **The 3 repeats of the framework.** With two writers it is not shown that each person gets "booked" or "refused": many would get "busy" and have to ask again.
 - **Another way of reading.** All was measured at READ COMMITTED, and what was read after the guard row was raised was read with a lock: `FOR SHARE` on PostgreSQL, `LOCK IN SHARE MODE` on MariaDB. Reading without a lock, or at another level, was not tested.
