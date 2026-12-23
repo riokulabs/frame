@@ -97,13 +97,13 @@ Rules 26 to 30 hold for an app that never ran, also while it stops after a faile
 
 ### What it shows once the app ran
 
-41. From the moment of rule 13 on, a report shows nothing that an error says: not its message or name, no other property, nothing of its causes, and not a thrown value that is no error. In place of rules 26 to 28 it says "The text of the error is left out, because the app was running." It has a `code` of the error only if that is one of the framework's own.
+41. From the moment of rule 13 on, a report shows nothing that an error says: not its message or name, no other property, and not a thrown value that is no error. The same holds for each of its causes. In place of rules 26 to 28 it says "The text of the error is left out, because the app was running." It has the `code` of the error and of up to 3 causes only if that is one of the framework's own, and their places by rule 42.
 42. The place is shown only if it is a file below the real folder of the app or of an enabled plugin, and that file has this line and this column. A text of a customer can look like a place. If one of these is not so, or cannot be found out, the report says "The place is not known."
 43. What the framework itself knows stays: its own code, the plugin, a limit that has passed, how many more errors there were.
 
 ### A secret in a message
 
-44. A message, or that of a cause, that contains the value of a secret setting is left out, and the report says "The text of the error is left out, because it contains a secret." This holds before the app ran, also while a plugin is loaded (RFC 9 rule 32). It looks for the whole value as it is. One that was cut or written in another form is not found.
+44. A message, or that of a cause, that contains the value of a secret setting is left out, and the report says "The text of the error is left out, because it contains a secret." This holds before the app ran, also while a plugin is loaded (RFC 9 rule 32). It looks for the whole value as it is, in the message before that is cut or a character in it is replaced. A value that was already cut, or written in another form, is not found.
 45. `LoadedApp` gets `holdsSecret(text)`, which answers yes or no. So nothing that writes a report gets the secrets themselves.
 
 ### The program
