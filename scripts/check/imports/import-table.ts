@@ -28,7 +28,21 @@ export const table: Record<string, string[]> = {
     "http",
   ],
   sdk: ["contracts"],
-  testing: ["contracts", "kernel"],
+  // All that runtime may import, and runtime itself (RFC 33 rule 51).
+  testing: [
+    "contracts",
+    "conditions",
+    "schema",
+    "kernel",
+    "database",
+    "access",
+    "data",
+    "actions",
+    "jobs",
+    "control-plane",
+    "http",
+    "runtime",
+  ],
 };
 export const tablePlace = "The table is in scripts/check/imports/import-table.ts.";
 
