@@ -20,6 +20,7 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 8](./0008-capabilities-and-the-resolver.md): Capabilities and the resolver | Which plugin provides a service, and how do others call it?                  |
 | [RFC 9](./0009-loading-an-app.md): Loading an app                               | How does an app get from its configuration to running plugins?               |
 | [RFC 10](./0010-settings-and-secrets.md): Settings and secrets                  | What can a plugin be told from outside, and how does a password stay secret? |
+| [RFC 11](./0011-starting-and-stopping.md): Starting and stopping                | In which order do plugins start and stop, and how long may it take?          |
 | [RFC 13](./0013-schema-files-and-the-model.md): Schema files and the model      | How do many schema files become one checked model?                           |
 
 ## The example app

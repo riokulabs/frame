@@ -107,7 +107,7 @@ error app.invalid_config
     empty one. A difference gives `plugin.manifest_mismatch`.
 36. A capability in `services` that the manifest does not provide gives `plugin.manifest_mismatch`.
 37. A capability that the manifest provides and for which `services` has no usable service (RFC 8 rule 50) gives `plugin.invalid_manifest`, whether or not the plugin was chosen for it.
-38. A field of the code other than `key`, `provides`, `requires` and `services` gives `plugin.manifest_mismatch`. It would otherwise have no effect, and nobody would
+38. A field of the code other than `key`, `provides`, `requires`, `services`, `start` and `stop` gives `plugin.manifest_mismatch`. It would otherwise have no effect, and nobody would
     hear of it.
 39. So does a field of the manifest other than `format`, `key`, `module`, `provides`, `requires`, `schema` (RFC 13) and `settings` (RFC 10). A field that both have and neither may have gives one problem.
 40. One run reports all problems of rules 28 to 39.
@@ -231,7 +231,7 @@ The codes of RFC 8 come from resolving, unchanged.
 ## Left out
 
 - The prefix of events. Until it is designed, its name is unknown (rule 5). Settings, secrets and values from outside are in RFC 10.
-- The lock file, `start` and `stop`, their order, and when an app is ready.
+- The lock file. What `start` and `stop` do, their order, and when an app is ready is in RFC 11.
 - The JSON Schema file that `$schema` names, with which an editor completes the configuration.
 - How a plugin's manifest is built from its code. Until then it is written by hand, and rule 35 finds a mistake.
 - Loading again after a change. The process starts anew.
@@ -253,4 +253,6 @@ A test with 50 plugins has to show how long an app takes to load (Q-FND-6). It i
 ## Changes
 
 - 2026-12-22, by RFC 10: rule 5 gets `settings` in the configuration, and rule 39 gets it in the manifest. `loadApp` also takes the environment.
+- 2026-12-22, by RFC 11: rule 38 gets `start` and `stop`; the texts of rule 32 also show the place of an error and its causes (RFC 11 rules 26 to 29); a signal while a
+  plugin is loaded is not taken for the plugin's doing (rule 34); `plugins` of a `LoadedApp` stands in the start order and has the code.
 - 2026-12-22, by RFC 13: rule 39 gets `schema`, the names of the collections that a plugin brings.
