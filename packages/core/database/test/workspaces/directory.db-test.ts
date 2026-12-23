@@ -122,6 +122,49 @@ for (const engine of engines) {
     assert.deepEqual(await directory.list(), [rowOf(1, "acme")]);
   });
 
+  test(`${engine}: RFC 35 rules 6 and 15: the only workspace comes with its local row, or neither comes`, async (t) => {
+    const { options, directory, opened } = await open(t, engine);
+    const both = async () => ({
+      list: await directory.list(),
+      local: (await askServer(options, "SELECT workspace_id, state, epoch, home FROM sys_workspace")).map((row) => ({
+        ...{ ...row, epoch: Number(row.epoch) },
+      })),
+    });
+    const neither = { list: [], local: [] };
+    const made = {
+      list: [rowOf(1, "default")],
+      local: [{ workspace_id: idOf(1), state: "active", epoch: 1, home: null }],
+    };
+    const proxy = await proxyTo(t, options);
+    for (const at of [/INSERT INTO sys_directory/, /SELECT workspace_id FROM/, /INSERT INTO sys_workspace/]) {
+      const away = await opened(proxy.options);
+      proxy.plan({ at, does: "cut" });
+      await assert.rejects(away.addOnly({ id: idOf(1), name: "default" }), { code: "database.unavailable" });
+      assert.deepEqual(await both(), neither, String(at));
+      proxy.plan(undefined);
+    }
+    // Only whoever asks does not know that it was saved.
+    const unsure = await opened(proxy.options);
+    proxy.plan({ at: /COMMIT(?!TED)/, does: "cut" });
+    await assert.rejects(unsure.addOnly({ id: idOf(1), name: "default" }), { name: "DatabaseError" });
+    proxy.plan(undefined);
+    assert.deepEqual(await both(), made);
+    assert.equal(await unsure.addOnly({ id: idOf(2), name: "default" }), "there");
+    assert.deepEqual(await both(), made);
+  });
+
+  test(`${engine}: RFC 35 rule 10: with local rows and no such name in the list, nothing is added`, async (t) => {
+    const { options, directory } = await open(t, engine);
+    await askServer(
+      options,
+      `INSERT INTO sys_workspace (workspace_id, state, epoch) VALUES ('${idOf(7)}', 'active', 1)`,
+    );
+    assert.equal(await directory.addOnly({ id: idOf(1), name: "default" }), "elsewhere");
+    assert.deepEqual(await directory.list(), []);
+    const local = await askServer(options, "SELECT workspace_id FROM sys_workspace");
+    assert.deepEqual(local, [{ workspace_id: idOf(7) }]);
+  });
+
   test(`${engine}: RFC 35: a list over several pages gives each workspace once, also while some are added`, async (t) => {
     const { options, directory } = await open(t, engine);
     assert.deepEqual(await directory.list(), []);
