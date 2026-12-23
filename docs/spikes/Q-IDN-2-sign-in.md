@@ -1,6 +1,6 @@
 # Spike: does sign-in with Better Auth hold on the supported versions?
 
-Decision: IDN-03, DAT-15     Result: not run yet     Date: 2026-12-22
+Decision: IDN-03, DAT-15 Result: not run yet Date: 2026-12-22
 
 ## Question and pass mark
 
