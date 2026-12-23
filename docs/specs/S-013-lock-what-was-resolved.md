@@ -70,7 +70,8 @@ Acceptance criteria:
 - When an app is loaded, the comparison comes after resolving. An app that does not resolve reports only the problems of S-001.
 - Line ends that a tool changed on the way are not a difference.
 - The file carries the number of its form. The framework reads the current one and the one before it (EVO-12). There is only one so far.
-- Names and versions from a plugin are shown in errors as RFC 8 says for such text.
+- Any text from outside the framework, such as a name, a version or the lock file itself, is shown in a report as S-011 says, and is
+  written to the lock file so that it cannot add a line of its own.
 - Nobody signs in. Whoever can change the lock file can also change the app.
 
 ## Both databases
