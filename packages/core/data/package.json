@@ -17,5 +17,8 @@
   "dependencies": {
     "@unpublished/access": "workspace:*",
     "@unpublished/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12"
   }
 }
