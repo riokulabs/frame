@@ -7,6 +7,6 @@ export const escalate = defineAction("ticket.escalate", {
   writes: ["ticket.priority"],
   risk: "low",
   run() {
-    throw new Error("Actions cannot run yet.");
+    throw new Error("This action cannot take a ticket yet.");
   },
 });

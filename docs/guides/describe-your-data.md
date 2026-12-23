@@ -148,7 +148,7 @@ node check.ts
 customer: create, delete, restore, update
 ```
 
-You wrote no action, and there are four. Every way to change data is an action, and these four come with each collection. If no line begins with `customer`, no file was found: the folder has to be called `schema/`. For a name that is close to it, such as `schemas/`, a warning says so.
+You wrote no action, and there are four. Every way to change data is an action, and these four come with each collection. If no line begins with `customer`, no file was found: the folder has to be called `schema/`. For a name that is close to it, such as `schemas/`, a warning says so. The check shows warnings only when it finds no mistake.
 
 ## 3. Describe the tickets
 
@@ -420,7 +420,7 @@ export const escalate = defineAction("ticket.escalate", {
   writes: ["ticket.priority"],
   risk: "low",
   run() {
-    throw new Error("Actions cannot run yet.");
+    throw new Error("This action cannot take a ticket yet.");
   },
 });
 ```
@@ -460,7 +460,7 @@ export const escalate = defineAction("ticket.escalate", {
   writes: ["ticket.status"],
   risk: "low",
   run() {
-    throw new Error("Actions cannot run yet.");
+    throw new Error("This action cannot take a ticket yet.");
   },
 });
 ```
@@ -490,14 +490,14 @@ export const escalate = defineAction("ticket.escalate", {
   writes: ["ticket.priority"],
   risk: "low",
   run() {
-    throw new Error("Actions cannot run yet.");
+    throw new Error("This action cannot take a ticket yet.");
   },
 });
 ```
 
 ## 6. See what an action accepts
 
-An action cannot run yet, but it can already tell whether an input fits. This file asks twice, once with a good input and once with two mistakes in it:
+This page does not run the action, but the framework can already tell whether an input fits. This file asks twice, once with a good input and once with two mistakes in it:
 
 `try-input.ts`:
 
