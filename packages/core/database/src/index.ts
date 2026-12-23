@@ -37,4 +37,5 @@ export {
   type TablesOutcome,
   tablesOf,
 } from "./tables/tables.ts";
+export { makeTestDatabase, type TestDatabase } from "./test-database.ts";
 export { DatabaseError } from "./transaction/transaction.ts";
