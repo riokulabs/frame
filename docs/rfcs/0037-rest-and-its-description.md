@@ -112,6 +112,7 @@ Fix: Take the change back, or accept it with "api accept --allow-breaking".
       | A value is missing                               | `a value`                                     |
       | `null` where it may not be                       | `a value that is not null`                    |
       | An empty text where it may not be                | `a text that is not empty`                    |
+      | An empty list where it may not be                | `a list that is not empty`                    |
       | A name that is no field of the action            | `no field with this name`                     |
       | `expectedEditVersion` beside `version`           | `only one of version and expectedEditVersion` |
       | An input that is no object. `field` is then `""` | `an object with the fields of this action`    |
