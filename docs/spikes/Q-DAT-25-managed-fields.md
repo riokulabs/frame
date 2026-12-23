@@ -12,7 +12,7 @@ One part of the mark is missed, on both databases: an edit that names `version` 
 
 ## What was run
 
-- PostgreSQL 16 and MariaDB 11.8, one server each, in containers on one desktop computer: 4 CPUs and 6 GB for the first runs, 2 CPUs and 4 GB for the last ones, while another database was being loaded. The parts of the mark are counts, not times. Isolation: read committed. Up to 3 repeats after a deadlock.
+- PostgreSQL 16.16 and MariaDB 11.8.10, one server each, in containers on one desktop computer: 4 CPUs and 6 GB for the first runs, 2 CPUs and 4 GB for the last ones, while another database was being loaded. The parts of the mark are counts, not times. Isolation: read committed. Up to 3 repeats after a deadlock.
 - A small write path built from the design: lock the record, check owner, lock and version, write, run hooks, save history and event, all in one transaction.
 - In every run, 10 clients read the ticket, wait up to 12 ms, and save an edit (80%) or add to a counter (20%). A plugin writes `csat_score` 1,000 times. The ticket is closed and reopened after every 20 of them. One more client keeps trying to write the field without being its owner.
 - A separate check reads the stored rows, the history and what each caller was told. It rebuilds the record from its history, version by version.
@@ -39,6 +39,15 @@ The runs with child first on PostgreSQL are not in this table, because they did 
 
 Also counted: 5,195 edits on PostgreSQL and 5,109 on MariaDB were saved although a managed write had come between reading and saving. That is the case the mark asks about, so the zeros are not empty.
 
+On MariaDB, 3 more managed writes on a closed ticket were not made, because of a deadlock and not because the ticket was closed (finding 2). So not all 12,000 were written.
+
+**All runs, also those that the table does not show:**
+
+- MariaDB with `version` has 4 runs. The fourth had 3,499 conflicts without a real edit, among 3,499 to 3,904 in all four, but it did not tell managed writes from counters. It counts in the first and the last row of the table, and not in the third.
+- Five earlier runs with `version` on PostgreSQL were replaced for the same reason, and their results were not kept.
+- Six PostgreSQL runs with child first were stopped by their time limit and gave no result, so it is not known how many of their writes were made.
+- The causes were added to the scripts between the runs. The runs with `edit_version` are from the version before. In the write path, the kind of row lock became a setting at the same time, with the same lock as before unless a run names another. The older version of the scripts was not kept.
+
 ### Findings
 
 1. **`version` gives false conflicts.** The causes of all conflicts in the 3 runs on each database:
@@ -59,7 +68,7 @@ Also counted: 5,195 edits on PostgreSQL and 5,109 on MariaDB were saved although
    | Ticket locked first | 0 of 5,000, no repeats | 0 of 5,000, no repeats |
    | Child first, with `FOR NO KEY UPDATE` instead of `FOR UPDATE` | 0 of 1,000, no repeats | does not exist there |
 
-   PostgreSQL looks for a deadlock only after one second, so nearly everything waits. Only one run, of 40 writes, came to its end; the others were stopped by their time limit: two of 40 after 100 s, three of 200 after 170 s, one of 1,000 after 300 s. Nothing was lost in the runs that ended: the caller was told, and the whole action was undone. These writes were not refused because the ticket was closed, so this does not count as a miss of the first part of the mark. It would block a plugin all the same.
+   PostgreSQL looks for a deadlock only after one second, so nearly everything waits. Only one run, of 40 writes, came to its end; six others were stopped by their time limit without a result: two runs of 40 writes after 100 s, three runs of 200 writes after 170 s, one run of 1,000 writes after 300 s. Nothing was lost in the runs that ended: the caller was told, and the whole action was undone. These writes were not refused because the ticket was closed, so this does not count as a miss of the first part of the mark. It would block a plugin all the same.
 3. **Direct SQL writes the field.** The owner rule lives in the write path. An `UPDATE` that goes around it changed the field on both databases, without a new version or history. "No other code" is true only while plugins cannot send their own SQL to another owner's table.
 4. **The owner must be known for each piece of code, not for each action.** On purpose, a hook and a nested action were given the owner of the action that called them. Both then wrote the field, on both databases, and the check noticed it.
 5. **A mixed edit follows the stricter rule.** When the owner writes its managed field and a normal field in one edit on a closed ticket, the whole edit is refused.
