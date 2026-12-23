@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 
 const root = join(import.meta.dirname, "../..");
@@ -51,6 +51,7 @@ function runCheck(context: TestContext, settings: Settings) {
     "node_modules/registry.mjs": `const time = { "1.0.0": "${published}", "12.29.0": "${published}" };
 globalThis.fetch = async () => { ${answer}; };\n`,
     "node_modules/.bin/biome": program,
+    "node_modules/.bin/git": program,
     "node_modules/.bin/jscpd": program,
     "node_modules/.bin/tsc": program,
   };
@@ -58,7 +59,7 @@ globalThis.fetch = async () => { ${answer}; };\n`,
     mkdirSync(dirname(join(folder, file)), { recursive: true });
     writeFileSync(join(folder, file), text);
   }
-  for (const name of ["biome", "jscpd", "tsc"]) {
+  for (const name of ["biome", "git", "jscpd", "tsc"]) {
     chmodSync(join(folder, "node_modules/.bin", name), 0o755);
   }
   if (typescript) {
@@ -72,10 +73,12 @@ globalThis.fetch = async () => { ${answer}; };\n`,
   ]) {
     execFileSync("git", ["-C", folder, "-c", "core.hooksPath=/dev/null", ...args], { stdio: "pipe" });
   }
+  // As `node --run` does it.
+  const PATH = `${join(folder, "node_modules/.bin")}${delimiter}${process.env.PATH}`;
   const { status, stdout, stderr } = spawnSync(
     process.execPath,
     ["--import", join(folder, "node_modules/registry.mjs"), "scripts/check/index.ts"],
-    { cwd: folder, encoding: "utf8", env: { ...process.env, GITHUB_ACTIONS: "" } },
+    { cwd: folder, encoding: "utf8", env: { ...process.env, PATH, GITHUB_ACTIONS: "" } },
   );
   return { status, output: `${stdout}${stderr}`, ran: existsSync(ran) };
 }

@@ -54,9 +54,9 @@ function markInstalledCode(folder: string) {
     join(library, "package.json"),
     JSON.stringify({ type: "module", exports: { ".": "./index.js", "./*": "./index.js" } }),
   );
-  for (const name of ["tsc", "biome", "jscpd"]) {
+  for (const name of ["tsc", "biome", "jscpd", "git"]) {
     const program = join(folder, "node_modules/.bin", name);
-    rmSync(program);
+    rmSync(program, { force: true });
     writeFileSync(program, `#!/bin/sh\n: > ${file}\n`, { mode: 0o755 });
   }
 }
