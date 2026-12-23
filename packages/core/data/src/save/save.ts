@@ -88,6 +88,8 @@ export interface RequestKey {
   readonly caller: string;
   readonly action: string;
   readonly key: string;
+  /** The request has the cause `job`. Its key does not end after 24 hours, so that a job runs once (rule 52). */
+  readonly ofJob: boolean;
 }
 
 export interface Attempt {
