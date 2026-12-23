@@ -4,6 +4,7 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import { findPackageJSON } from "node:module";
 import { resolve as absolutePath, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { isNativeError } from "node:util/types";
 import { type LoadProblem, type PluginCode, type PluginManifest, safeText } from "@unpublished/contracts";
 import { inWords } from "../in-words.ts";
 import { showError } from "../show-error.ts";
@@ -24,6 +25,8 @@ interface Fixes {
   typed: string;
   noModule: string;
   ownError: string;
+  /** For a mistake in the code whose place nobody knows. `file` is the one that was loaded. */
+  noPlace: (file: string) => string;
   ended: string;
   tooLong: string;
 }
@@ -61,7 +64,10 @@ const ofPlugin: Fixes = {
   outside: "the plugin's author has to put the file itself in the plugin's folder.",
   typed: "the plugin's author has to publish JavaScript.",
   noModule: 'the plugin\'s author has to write "type": "module" in its package.json, or end the file in .mjs.',
-  ownError: "if a package is missing, install it. Otherwise tell the plugin's author.",
+  ownError:
+    "if a package is missing, install it. Otherwise correct the code if the plugin is yours, or tell its author.",
+  noPlace: (file) =>
+    `if the plugin is yours, run this file with node, which names the file and the line: ${file}. Otherwise tell its author.`,
   ended: "the plugin's author has to take process.exit() out of the code that runs on loading.",
   tooLong: "the plugin's author has to move work and waiting out of the code that runs on loading.",
 };
@@ -71,6 +77,7 @@ const ofApp: Fixes = {
   typed: "write it in JavaScript.",
   noModule: 'write "type": "module" in the package.json of the app, or end the file in .mjs.',
   ownError: "if a package is missing, install it. Otherwise correct the file.",
+  noPlace: (file) => `run this file with node, which names the file and the line: ${file}.`,
   ended: "take process.exit() out of the code that runs on loading.",
   tooLong: "move work and waiting out of the code that runs on loading.",
 };
@@ -105,8 +112,15 @@ const noList: Reason = {
   fix: "the plugin's author has to write it as a list of definitions, or leave it out.",
 };
 
-function ownError({ plugin, fixes, holdsSecret }: Source, error: unknown): Reason {
+function ownError({ plugin, folder, file, fixes, holdsSecret }: Source, error: unknown): Reason {
   const { text, places } = showError(plugin, error, holdsSecret);
+  if (isNativeError(error) && error instanceof SyntaxError && places.length === 0) {
+    return {
+      message: `${text}
+Node.js does not say here in which file and line this is.`,
+      fix: fixes.noPlace(shownPath(join(folder, file))),
+    };
+  }
   return { message: text, places, fix: fixes.ownError };
 }
 

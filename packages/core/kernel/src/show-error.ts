@@ -44,6 +44,12 @@ function framesOf({ stack, message }: Error): string[] {
   return lines.slice(lines.findLastIndex((line) => !line.startsWith("    at ")) + 1);
 }
 
+/** For a file that Node.js could not read as code, it writes the file and the line above the error. */
+function fileAbove({ stack }: Error): string | undefined {
+  const [first = ""] = typeof stack === "string" ? stack.split("\n", 1) : [];
+  return first.length <= longestLine && /^file:.+:\d+$/.test(first) ? first : undefined;
+}
+
 /** The first place outside Node.js, as the stack has it. */
 export const placeOf = (error: Error): string | undefined =>
   attempt(
@@ -52,7 +58,7 @@ export const placeOf = (error: Error): string | undefined =>
         .filter((line) => line.length <= longestLine)
         .map((line) => /^ {4}at (?:.*? \((.+:\d+:\d+)\)|(?:async )?([^(].*:\d+:\d+))$/.exec(line))
         .map((found) => found?.[1] ?? found?.[2])
-        .find((found) => found !== undefined && !found.startsWith("node:")),
+        .find((found) => found !== undefined && !found.startsWith("node:")) ?? fileAbove(error),
     undefined,
   );
 
