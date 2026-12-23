@@ -1,0 +1,6 @@
+{
+  "format": 1,
+  "key": "hello-long",
+  "module": "./index.ts",
+  "provides": { "text.greeting": "1.0.0" }
+}

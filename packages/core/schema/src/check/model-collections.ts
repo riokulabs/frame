@@ -7,7 +7,7 @@ import { checkCollection } from "./collection.ts";
 import { FileCheck } from "./file-check.ts";
 import { contentFrom, isObject, isRef, refForm, type TargetName } from "./from-model.ts";
 import { modelPlace } from "./model-place.ts";
-import { hasForm } from "./names.ts";
+import { hasForm, isId, isKey } from "./names.ts";
 import { plainCopy } from "./plain-copy.ts";
 
 /** A collection of the model or a further one, and where it stands. */
@@ -41,7 +41,8 @@ function targetNames(check: FileCheck, isFurther: boolean, known: Known, missing
       return nameless;
     }
     const target = known.get(keyOf(ref));
-    if (target === undefined && isFurther) {
+    // A collection that is gone had an owner and an ID that could exist.
+    if (target === undefined && isFurther && isKey(ref.owner) && isId("col", ref.id)) {
       const name = `${nameless}${missing.size}`;
       missing.set(name, { ref: { owner: ref.owner, id: ref.id }, scope: isGlobal ? "global" : "workspace" });
       return name;

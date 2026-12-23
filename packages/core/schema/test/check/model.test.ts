@@ -151,6 +151,32 @@ test("RFC 13 rule 75: a further collection may point to one that is gone, and on
   assert.deepEqual(refusalsOf(toFurther, drafts), [["schema.unknown_collection", `${task}.fields[0].target`]]);
 });
 
+test("RFC 13 rule 75: a collection that is gone had an owner and an ID that could exist", () => {
+  const right = { owner: "old-plugin2", id: "col_gone_2" };
+  const wrong = [
+    ...["", "Old", "old.plugin", "2old", "old plugin", "old\n", 'old"', "old\u0000", "__proto__"].map((owner) => ({
+      owner,
+    })),
+    ...["", "gone", "col_", "fld_gone", "col_Gone", "col_gone\n", 'col_"gone"', "col_gone\u0000", "col_g`"].map(
+      (id) => ({ id }),
+    ),
+    { id: `col_${"g".repeat(61)}` },
+  ];
+  const outcomeOf = (target: object) => {
+    const further = structuredClone(drafts) as Loose;
+    further[0].fields[0].target = { ...right, ...target };
+    return checkModel(model, further);
+  };
+  assert.ok(outcomeOf({}).ok);
+  assert.ok(outcomeOf({ id: `col_${"g".repeat(60)}` }).ok);
+  for (const target of wrong) {
+    const outcome = outcomeOf(target);
+    const [problem, ...more] = outcome.ok ? [] : outcome.problems;
+    assert.deepEqual([problem?.code, more], ["schema.unknown_collection", []], JSON.stringify(target));
+    assert.doesNotMatch(problem?.message ?? "", /[\n\0]/);
+  }
+});
+
 test("RFC 13 rules 75 and 76: further collections are checked as those of the model, with places in their list", () => {
   const refused = (change: (further: Loose) => void) => {
     const further = structuredClone(drafts);
