@@ -1,8 +1,9 @@
-// A plugin as its author writes it: the code and the manifest (RFC 8, 9, 11 and 20).
+// A plugin as its author writes it: the code and the manifest (RFC 8, 9, 11, 20 and 37).
 
 import type { HookDefinition, HookEffects } from "./actions/actions.ts";
 import type { Capabilities, CapabilityName, PluginContext, Service } from "./capabilities.ts";
 import type { ActionDefinition } from "./define-action.ts";
+import type { Described, Description } from "./described.ts";
 import type { JsonMistake } from "./json-text.ts";
 
 declare global {
@@ -22,6 +23,8 @@ export interface PluginCode {
   /** The plugin is ready when this has finished. The signal is aborted when nobody waits any more. */
   start?(ctx: PluginContext, signal: AbortSignal): unknown;
   stop?(ctx: PluginContext): unknown;
+  /** For an edge: what it offers, and the documents about it. It is called once, at the start (RFC 37 rule 27). */
+  describe?(about: Described): Description;
 }
 
 /** What a usable manifest holds. The values under `provides` and `requires` are not checked yet. */
