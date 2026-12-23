@@ -95,6 +95,14 @@ for (const [what, error, lines, places] of cases) {
   });
 }
 
+test("RFC 11 rule 28: a long line in a message that was changed does not hold up the process", () => {
+  const error = errorAt(`x\n    at ${" (:1:1".repeat(8_000)}`, at(place(1)));
+  error.message = "after";
+  const before = performance.now();
+  assert.deepEqual(showError("survey", error).places, [place(1)]);
+  assert.ok(performance.now() - before < 500);
+});
+
 test("RFC 11 rule 30: the name of the plugin is shown in its safe form too", () => {
   assert.equal(showError("a\nb", "x").text, '"a\\nb" says: x');
 });

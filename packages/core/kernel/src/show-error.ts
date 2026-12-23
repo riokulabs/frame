@@ -9,6 +9,8 @@ export interface ShownError {
 }
 
 const mostCauses = 3;
+// A line of an old message can stand among the places. The pattern below would search a very long one for seconds.
+const longestLine = 5000;
 const shown = ["message", "stack", "cause"];
 
 /** Reading an error can run code of the plugin. */
@@ -40,6 +42,7 @@ function framesOf({ stack, message }: Error): string[] {
 /** The first place outside Node.js. Each part of its path for itself, because the safe form of a long text loses its end. */
 function placeOf(error: Error): string | undefined {
   const place = framesOf(error)
+    .filter((line) => line.length <= longestLine)
     .map((line) => /^ {4}at (?:.*? \((.+:\d+:\d+)\)|(?:async )?([^(].*:\d+:\d+))$/.exec(line))
     .map((found) => found?.[1] ?? found?.[2])
     .find((found) => found !== undefined && !found.startsWith("node:"));
