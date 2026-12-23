@@ -29,8 +29,8 @@ Version 1 has the local builder. The hosted builder with a Git writer comes late
 1. Edit a field. The panel shows the old value beside each changed setting.
 2. The builder asks about existing records before it plans anything. Locally it says that it cannot know production counts.
 3. The preview shows deployment steps, SQL for both engines, what is affected and until when it can be undone.
-4. A rename shows only a model change, because the column keeps its name. A type change adds a new column (DAT-27).
-5. "Write 3 files" updates the one pending migration. Sealing is a separate step before merge (DEV-06).
+4. A rename shows only a model change, because the column keeps its name. A type change is refused for now ([S-023](../../specs/S-023-plan-a-migration.md)); the plan is a new column (DAT-27).
+5. "Write 3 files" updates the one unfinished migration. Finishing it is a separate step before merge (DEV-06).
 6. Later, "Open pull request" replaces it. The screen then follows checks, merge and "Live in production".
 
 Removing a field requires its name to be typed. If the target branch moved, the builder replays the operations and shows only real clashes.
@@ -58,7 +58,7 @@ People without the right to see roles get only "Your roles do not include this" 
 1. The switcher groups workspaces and always lists the system workspace apart from them.
 2. Switching moves to another address. The new screen opens fresh, and no filter, selection or unsaved form crosses over.
 3. The system workspace has the inverted bar and different navigation, with no record screens.
-4. Opening tenant data requires a support grant: reason, length and workspace. A second, permanent strip then shows the reason, the time left and "End access".
+4. Planned: opening tenant data requires a support grant: reason, length and workspace. A second, permanent strip then shows the reason, the time left and "End access".
 5. Two tabs in different workspaces have different titles and tab icons.
 6. Non-production environments always show their name, also on small screens.
 

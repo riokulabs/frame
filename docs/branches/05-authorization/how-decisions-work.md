@@ -4,19 +4,19 @@ A decision combines every matching grant, then removes whatever a restriction fo
 
 ## Order of evaluation
 
-| Step | Check                                                         | If it fails                             |
-| ---- | ------------------------------------------------------------- | --------------------------------------- |
-| 1    | The session or token is valid for this audience and workspace | 401, or 404 for the workspace           |
-| 2    | The member and workspace are active                           | 403                                     |
-| 3    | The sign-in is recent and strong enough                       | auth.step\_up\_required                 |
-| 4    | The token's scopes cover the action                           | 403 with the missing scopes             |
-| 5    | At least one grant names the action                           | 403                                     |
-| 6    | A grant's condition matches the record                        | 404 if it cannot be read, otherwise 403 |
-| 7    | Every restriction passes                                      | Same as step 6                          |
-| 8    | Every changed field is covered                                | 422 naming the field                    |
-| 9    | The new record state is allowed                               | 403                                     |
+| Step | Check                                                         | If it fails                                                                         |
+| ---- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| 1    | The session or token is valid for this audience and workspace | 401, or 404 for the workspace                                                       |
+| 2    | The member and workspace are active                           | 403                                                                                 |
+| 3    | The token's scopes cover the action                           | 403 with the missing scopes                                                         |
+| 4    | At least one grant names the action                           | 403                                                                                 |
+| 5    | The sign-in is recent and strong enough                       | auth.step\_up\_required                                                             |
+| 6    | A grant's condition matches the record                        | 404 if it cannot be read, otherwise 403                                             |
+| 7    | Every restriction passes                                      | 404 if the record cannot be read, otherwise 403 with the message of the restriction |
+| 8    | Every changed field is covered                                | 422 naming the field                                                                |
+| 9    | The new record state is allowed                               | 403                                                                                 |
 
-Steps 1 to 5 need no record, so they run before any data is read. Steps 6 and 7 are part of the SQL. For a delegated request, steps 5 to 9 must pass for both the subject and the actor.
+Steps 1 to 5 need no record, so they run before any data is read. Nobody is asked for a second proof for something that they may not do ([S-042](../../specs/S-042-hand-out-and-explain-access.md), "Limits"). Steps 6 and 7 are part of the SQL. For a delegated request, step 4 and steps 6 to 9 must pass for both the subject and the actor. Step 5 is for a person alone: an agent or a token cannot give that proof.
 
 ## Examples
 
@@ -74,7 +74,7 @@ A condition that names a removed or retained field cannot be tested. A grant wit
 
 ## Scopes, groups and teams
 
-An assignment can apply to the whole workspace or to one record of a type marked as a scope, such as a project or team.
+Today a role counts in the whole workspace. Roles for a part of it are planned (AUT-07), and described here: an assignment can apply to the whole workspace or to one record of a type marked as a scope, such as a project or team.
 
 - Scope types can form one declared tree, up to five levels deep. The core stores its path and moves a branch in one transaction, up to a size limit (DAT-18). A role given on a parent applies below it. It never applies upward.
 - A user's scopes are expanded when the request starts and passed as parameters. Above 500 scope IDs, the query uses the stored path.
@@ -93,7 +93,7 @@ Conditions cannot call functions or use text search. The current time is fixed o
 
 ## Drafts, locales and releases
 
-A grant can also name layers, such as "published only" or "drafts in French". This rule runs before layers resolve, so a reader without draft access sees the published record instead of nothing. Without a layer rule, a grant covers published content only.
+This comes with drafts. A grant can then also name layers, such as "published only" or "drafts in French". This rule runs before layers resolve, so a reader without draft access sees the published record instead of nothing. Without a layer rule, a grant covers published content only.
 
 ## Depends on
 

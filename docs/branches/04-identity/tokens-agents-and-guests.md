@@ -18,6 +18,8 @@ A **service account belongs to the workspace**, not to a person. It has a respon
 
 ## Tokens
 
+[S-061](../../specs/S-061-the-life-of-a-token.md) decides the life of a token, and [S-042.2](../../specs/S-042-hand-out-and-explain-access.md) what it may do.
+
 - The format is a readable prefix, a public ID, a random secret and a checksum. The prefix lets secret scanners find leaks.
 - Only a hash is stored. The secret is shown once (TRU-01).
 - Each token names one workspace, its scopes and an expiry. The default is 90 days and the longest is one year.
@@ -46,7 +48,7 @@ Each realm that accepts agents acts as an OAuth authorization server for this ap
 | Discovery            | Publish resource and server metadata                                                                                                                                 |
 | Audience             | One resource URL per workspace. Any other audience is rejected                                                                                                       |
 | Issuer               | Return `iss`, now recommended and expected to become mandatory                                                                                                       |
-| Token life           | Access 15 minutes, refresh 14 days, rotated on every use                                                                                                             |
+| Token life           | Access 15 minutes, refresh 14 days, rotated on every use. A refresh secret that comes a second time ends both ([S-061.6](../../specs/S-061-the-life-of-a-token.md))  |
 | Missing scope        | 403 with all the scopes needed for that call                                                                                                                         |
 
 The consent page names the client, the redirect host, the workspace and the scopes in plain words. It adds a warning when the client returns only to `localhost`, because [anyone can claim that address](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/security-considerations.md).
@@ -68,7 +70,7 @@ An **embed token** shows one admin screen inside another product. The host's ser
 
 ## Support access
 
-Operators never become the customer's user. They act under their own name, with a grant that states the workspace, reason, level and end time.
+This is planned (IDN-14). Operators never become the customer's user. They act under their own name, with a grant that states the workspace, reason, level and end time.
 
 - Read-only is the default, for one hour and at most eight.
 - The workspace chooses whether to approve each request, allow it with notice, or refuse it.

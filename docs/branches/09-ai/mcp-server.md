@@ -60,14 +60,14 @@ Results are cut between records, never inside JSON. `truncated` and `next` say w
 
 The MCP server is an OAuth resource server. Each workspace has its own address, such as `https://app.example.com/w/acme/mcp`. That address is the token's audience (AIN-04).
 
-| Rule                        | Behavior                                                                                           |
-| --------------------------- | -------------------------------------------------------------------------------------------------- |
-| Discovery                   | Protected resource metadata names the authorization server                                         |
-| Audience                    | A token for another workspace, the REST API or another service gets `401`                          |
-| No passthrough              | The caller's token is never sent onward. Outside calls use the workspace's own connection (CON-13) |
-| Missing scope               | HTTP `403` with `insufficient_scope`, listing every scope the call needs                           |
-| Has scope, lacks permission | Tool error, as in the shared error table                                                           |
-| Client registration         | Client ID Metadata Documents first, pre-registration second. The older dynamic registration is off |
+| Rule                        | Behavior                                                                                                                                                                                      |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Discovery                   | Protected resource metadata names the authorization server                                                                                                                                    |
+| Audience                    | A token for the REST API or another service gets `401`. One for another workspace gets the answer for a workspace that does not exist ([S-024.3](../../specs/S-024-keep-workspaces-apart.md)) |
+| No passthrough              | The caller's token is never sent onward. Outside calls use the workspace's own connection (CON-13)                                                                                            |
+| Missing scope               | HTTP `403` with `insufficient_scope`, listing every scope the call needs                                                                                                                      |
+| Has scope, lacks permission | Tool error, as in the shared error table                                                                                                                                                      |
+| Client registration         | Client ID Metadata Documents first, pre-registration second. The older dynamic registration is off                                                                                            |
 
 These rules follow the [authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization.md), which requires audience checks and forbids accepting or forwarding other tokens. Fetching a client's metadata document is a request to an outside address, so it uses the outbound rules (CON-11).
 

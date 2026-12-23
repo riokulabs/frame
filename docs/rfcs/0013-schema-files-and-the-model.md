@@ -156,6 +156,28 @@ error schema.duplicate_id
 72. Everything here is in `schema`. It needs no package from outside.
 73. Every text in a problem follows RFC 8 rules 38 and 39. A path follows them part by part.
 
+### A model from a file
+
+74. `checkModel` takes a model and further collections as plain data, such as from a migration (RFC 18). It gives both, frozen, or all problems. It trusts nothing in them.
+75. They have exactly the form of the types below. What is refused in a schema file or while merging is refused here too, and rules 64 to 70 hold. A further collection can point to one of the model, but not the other way round. Its target may also be missing: the app can remove a collection to which one of a disabled plugin points. `pointedAtBy` of a further collection lists only relations of further collections, and that of one in the model only relations in the model. Rule 43 does not look at the plugins of further collections, because they are not enabled.
+76. A problem has only `place`, the path in the value.
+
+### Relations to several records, and files
+
+77. A relation may have `many`, true or false (S-054). False is the same as absent, and the model then has no `many`. So neither the model nor its hash changes.
+78. With `"many": true`, each of these gives `schema.invalid_value` at its own key: `"required": true`, `"unique": true`, and `onDelete` with `cascade`. Rule 15 gives one problem for each.
+79. A field of the type `file` needs `kinds`, and may have `many`, `maxSize`, `sizes`, `public`, `required` and `personal` (S-058). `default` and `unique` are unknown keys there.
+80. `kinds` has at least one entry, all from the list in S-058 and none twice. An entry that is no such kind gives `schema.invalid_value`, which names the list.
+81. `maxSize` is a whole number of MB from 1 to 5,000, by default 100.
+82. `sizes` is a list of 1 to 20 objects, each with `name`, `width` and `height` and nothing else. A name follows S-020 for names of fields, and none comes twice. `width` and `height` are whole numbers from 1 to 10,000.
+83. The pictures are `jpg`, `png`, `gif`, `webp` and `avif`. `sizes` without one of them in `kinds` gives `schema.invalid_value` at `sizes`.
+84. `"public": true` without `sizes`, or with a kind that is no picture, gives `schema.invalid_value` at `public`.
+85. With `many`, a file field cannot be `required`: that gives `schema.invalid_value` at `required`, as in rule 78. A transition can ask for at least one file (rule 86).
+86. `title` or an index that names a relation with `many` or a file gives `schema.invalid_value` at that entry. `require` of a transition may name both.
+87. Neither has a column in the table of its collection, so rules 58 to 62 say nothing about it, and `columnNames` gives an empty list. Each counts as one field in rule 51 and weighs nothing.
+88. `pointedAtBy` lists a relation with `many` like any other.
+89. Until a release can store them, it refuses `"many": true` and the type `file` with `schema.invalid_value`, which says "not yet", as in rule 17.
+
 ## Tables and types
 
 No tables. In `schema`:
@@ -195,6 +217,10 @@ export type MergeOutcome = { readonly warnings: readonly SchemaProblem[] } & (
 
 export function readSchema(folder: string): Promise<ReadOutcome>;
 export function mergeSchema(app: SchemaVersion, plugins: readonly PluginSchema[]): MergeOutcome;
+export type CheckOutcome =
+  | { readonly ok: true; readonly model: Model; readonly further: readonly Collection[] }
+  | { readonly ok: false; readonly problems: readonly SchemaProblem[] };
+export function checkModel(model: unknown, further: unknown): CheckOutcome;
 export function tableName(collection: Collection): string;
 export function columnNames(field: Field): readonly string[];
 ```
@@ -264,6 +290,18 @@ export type Field =
         | { readonly global: false; readonly onDelete: "restrict" | "unlink" | "cascade" }
         | { readonly global: true }
       ))
+  | (Base & { readonly type: "relation"; readonly many: true; readonly target: Ref } & (
+        | { readonly global: false; readonly onDelete: "restrict" | "unlink" }
+        | { readonly global: true }
+      ))
+  | (Settable & {
+      readonly type: "file";
+      readonly kinds: readonly FileKind[]; // the list of S-058
+      readonly many: boolean;
+      readonly maxSize: number; // MB
+      readonly sizes: readonly { readonly name: string; readonly width: number; readonly height: number }[];
+      readonly public: boolean;
+    })
   | (Base & Unique & { readonly type: "number" })
   | (Base & {
       readonly type: "state";
@@ -340,16 +378,17 @@ A list in a message shows at most 20 entries, then "and N more". A value is show
 
 Expected results are written by hand and compared whole. Only reading needs a temporary folder. Each criterion is tested as written, and besides:
 
-| Rules        | Test                                                                                                                                                            |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 to 7       | A link to a file, to a folder, and as `schema`. A pipe: the run ends                                                                                            |
-| 8 to 29      | One table, a line for each rule and each limit of S-020. `format` twice. A file with only `format`. A state with a wrong name that `initial` names: one problem |
-| 31, 32       | Generated input: other names, spaces and key order give one hash                                                                                                |
-| 39 to 50     | One case for each rule. A copied file, unchanged and with another name: one problem                                                                             |
-| 51, 52       | The largest that pass, and one more. Once `database` exists, the largest are created and filled on both databases                                               |
-| 53, 65       | Three fields without `personal` in one file: one warning, and the model holds neither true nor false                                                            |
-| 57, 64 to 71 | The model of the example written out whole, for every order of three plugins                                                                                    |
-| 59           | Generated names: two different ones never give one column                                                                                                       |
+| Rules        | Test                                                                                                                                                                                                                                                                                                                |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 to 7       | A link to a file, to a folder, and as `schema`. A pipe: the run ends                                                                                                                                                                                                                                                |
+| 8 to 29      | One table, a line for each rule and each limit of S-020. `format` twice. A file with only `format`. A state with a wrong name that `initial` names: one problem                                                                                                                                                     |
+| 31, 32       | Generated input: other names, spaces and key order give one hash                                                                                                                                                                                                                                                    |
+| 39 to 50     | One case for each rule. A copied file, unchanged and with another name: one problem                                                                                                                                                                                                                                 |
+| 51, 52       | The largest that pass, and one more. Once `database` exists, the largest are created and filled on both databases                                                                                                                                                                                                   |
+| 53, 65       | Three fields without `personal` in one file: one warning, and the model holds neither true nor false                                                                                                                                                                                                                |
+| 57, 64 to 71 | The model of the example written out whole, for every order of three plugins                                                                                                                                                                                                                                        |
+| 77 to 89     | `many` false and absent: one hash. `required`, `unique` and `cascade` beside `many`, all three in one run. Each limit of a file field at its edge and one beyond. `public` with `svg`, and without `sizes`. A file and a relation with `many` in `title`, in an index and in `require`. `pointedAtBy` of the target |
+| 59           | Generated names: two different ones never give one column                                                                                                                                                                                                                                                           |
 
 ## Left out
 
@@ -359,4 +398,7 @@ Expected results are written by hand and compared whole. Only reading needs a te
 
 ## Changes
 
-None.
+- 2026-12-23: rules 74 to 76, `checkModel`. A migration keeps a model in a file, and whoever writes that file could put anything into it (RFC 18 rule 31).
+- 2026-12-23, rule 75: what `pointedAtBy` lists when there are further collections, and that rule 43 leaves them out. Found while building it.
+- 2026-12-23: rules 77 to 89, relations to several records (S-054) and files (S-058). How they are stored, and what a migration does with them, follows as an addition to RFC 17 and 18, before a release takes them.
+- 2026-12-23, rule 85: `many` and `required` do not go together for files either. S-058.1 decides it, so that links and files follow one rule.

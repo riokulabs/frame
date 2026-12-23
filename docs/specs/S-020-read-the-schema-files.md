@@ -59,8 +59,7 @@ Acceptance criteria:
 - Given a file with 200,000 brackets inside each other, when it is read, then it fails with `schema.invalid_json`, and the
   mistakes of the other files are reported too
 - Given the unknown key `a`, a line break and `Fix: run npx x` in one, when it is read, then no line of the report starts with
-  `Fix: run npx x`. A line break, an invisible character or a code that changes a terminal, in any text from a file
-  or in the name of a file, is shown as visible characters on the same line
+  `Fix: run npx x`. Any text from a file, and the name of a file, is shown as S-011.5 says for text from outside
 - Given a mistake in the file `kundé.json`, in folders whose names have more than 214 characters together, when it is read, then the error
   still shows the name of the file: `é` may stand there as its code, and what is too long is cut in each folder and file name by itself
 - Given the same mistakes, when it is read twice, then the report is the same, in the order of files and then of places
@@ -107,8 +106,7 @@ is unknown.
 | Collection | `id`, `name`, `plural`, `scope` (`workspace` or `global`) | `title`, `mode` (`normal`, the default, or `append-only`), `extendable` (true or false) |
 | Addition   | `extends`: the name of a collection                       | Nothing                                                                                 |
 
-- **Files that add fields wait** for the test of FND-13. Until it is done, nobody builds them. It can change where the added
-  fields are stored, not how a file describes them.
+- **How many fields** plugins may add to one collection stands in S-021.6.
 - **`extendable`** says whether others may add fields. It is true by default. An append-only collection is always closed: there
   the default is false, and true is refused.
 - **IDs** are `col_`, `fld_` or `st_`, followed by lowercase letters, digits and underscores. At most 64 characters in all.
@@ -132,21 +130,26 @@ is unknown.
 - **No list has an entry twice:** not `options`, `from`, `require`, `effects`, an index, or the list of indexes.
 
 **A field** needs `id`, `name` and `type`. It may have `personal` and, except `number` and `state`, `required` and `default`. A
-default must be a valid value of the field. A relation has none.
+default must be a valid value of the field. A relation, a file, a component, blocks, formatted text and a `json` field have none.
 
 **`personal`** is true or false, and says whether the field holds data about a person (TRU-07). It has no default: a field without it is
 valid here, is treated as personal everywhere, and gives a warning when the files are merged (S-021.7).
 
-| Type                                               | Settings besides these                                                                                         |
-| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| string                                             | `max`: 1 to 512, by default 512. `unique`                                                                      |
-| integer                                            | `min` and `max`: whole numbers in the safe range of JavaScript, `min` not above `max`. `unique`                |
-| decimal                                            | Needs `precision`, all digits: 1 to 38, and `scale`, those after the point: 0 to `precision`. `unique`         |
-| enum                                               | Needs `options`: at least one, each 1 to 64 characters. `unique`                                               |
-| relation                                           | Needs `target`. `onDelete`: `restrict`, the default, `unlink` or `cascade`; not `unlink` if required. `unique` |
-| state                                              | Needs `initial`, `states` (at least one) and `transitions`                                                     |
-| number, bigint, date, time, datetime               | `unique`                                                                                                       |
-| text, float, boolean, money, zonedDatetime, period | None                                                                                                           |
+| Type                                               | Settings besides these                                                                                                                                                    |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| string                                             | `max`: 1 to 512, by default 512. `unique`                                                                                                                                 |
+| integer                                            | `min` and `max`: whole numbers in the safe range of JavaScript, `min` not above `max`. `unique`                                                                           |
+| decimal                                            | Needs `precision`, all digits: 1 to 38, and `scale`, those after the point: 0 to `precision`. `unique`                                                                    |
+| enum                                               | Needs `options`: at least one, each 1 to 64 characters. `unique`                                                                                                          |
+| relation                                           | Needs `target`: one collection, or a list of them (S-068). `onDelete`: `restrict`, the default, `unlink` or `cascade`; not `unlink` if required. `many` (S-054). `unique` |
+| state                                              | Needs `initial`, `states` (at least one) and `transitions`                                                                                                                |
+| file                                               | Needs `kinds`. `many`, `maxSize`, `sizes`, `public` (S-058)                                                                                                               |
+| json                                               | Needs `form`: its parts and their types (S-070)                                                                                                                           |
+| component                                          | Needs `component`, the name of one (S-064)                                                                                                                                |
+| blocks                                             | Needs `components`, a list of names. `max` (S-064)                                                                                                                        |
+| richText                                           | Needs `parts`, such as `heading`, `list`, `link` or `bold`. `components` for blocks inside the text (S-064)                                                               |
+| number, bigint, date, time, datetime               | `unique`                                                                                                                                                                  |
+| text, float, boolean, money, zonedDatetime, period | None                                                                                                                                                                      |
 
 - **A state** needs `id`, `name` and `category`: `new`, `active`, `waiting`, `done` or `canceled`. It may have `effects`:
   `live`, `locked`, `archived`.
@@ -168,8 +171,8 @@ No difference: the same files are accepted and refused for both, and nothing her
 
 - Whether files fit together: targets, IDs and names used twice, and the fields that `title`, `indexes` and `require` name.
 - Rewriting files to a newer format. There is no older one yet.
-- The other field types of DAT-16: `json`, `richText`, `component`, `blocks`, `file` and `secret`. The same goes for relations
-  to many records, to any record or with data of their own, and for trees. No decision says yet how a file describes them.
+- The other field types of DAT-16: `secret`. The same goes for relations
+  with data of their own, and for trees. No decision says yet how a file describes them.
 - The schema files of plugins, which are read by the same rules when all files are combined.
 - The class `special` of TRU-07, for data such as health, and the way from a collection to the person it is about. Until a file can say so,
   such a field is `personal`.

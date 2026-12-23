@@ -23,8 +23,7 @@ Acceptance criteria:
   plugins and choices are used
 - Given a configuration that says `provider` where `providers` is meant, when the app is loaded, then it fails with
   `app.invalid_config`, and the error names `provider` and suggests `providers`
-- Given a configuration that holds `__proto__`, `constructor` or `prototype` as a name of its own, at any depth, when the app is
-  loaded, then it fails with the same code, and no other object in the process has changed
+- Given a configuration that holds `__proto__`, `constructor` or `prototype` as a name of its own, at any depth outside the settings of plugins (S-012), when the app is loaded, then it fails with the same code, and no other object in the process has changed
 - Given a configuration that holds the same name twice in one place, such as two choices for `comm.notify`, when the app is loaded,
   then it fails with the same code, and the error names it. Neither of the two is used
 - Given a configuration without the app's name or without a list of plugins, when the app is loaded, then it fails with the same
@@ -55,7 +54,7 @@ Acceptance criteria:
 - Given `mail-a` and `mail-b` both provide `comm.notify` and `mail-b` is chosen, when the app is loaded, then the code of both has
   run, because both are in the configuration
 - Given two installed copies of `mail-a` in different versions, when the app is loaded, then the code that runs is from the copy
-  whose statement was read for resolving, and so is everything else that the plugin brings, such as its schema files
+  whose manifest was read for resolving, and so is everything else that the plugin brings, such as its schema files
 - Given `mail-a` states no key, or one that is not a lowercase letter followed by lowercase letters, digits and hyphens, when
   the app is loaded, then it fails with `plugin.invalid_manifest`, the error names `mail-a` and the key, and no code of a plugin has
   run
@@ -91,10 +90,10 @@ As an app developer, I get from a plugin's code what it stated before it ran, so
 Acceptance criteria:
 
 - Given `mail-a` states that it provides `comm.notify`, and its code has nothing for it, when the app is loaded, then it fails with
-  `plugin.invalid_manifest`, and the error names `mail-a` and `comm.notify`
+  `plugin.manifest_mismatch`, and the error names `mail-a` and `comm.notify`
 - Given the code of `mail-a` offers `comm.fax`, which it did not state, when the app is loaded, then it fails with
   `plugin.manifest_mismatch`, and the error names `mail-a` and `comm.fax`
-- Given the code of `mail-a` and its statement differ in anything else that a plugin states, such as its key, a need or a version,
+- Given the code of `mail-a` and its manifest differ in anything else that a plugin states, such as its key, a need or a version,
   when the app is loaded, then it fails with the same code, and the error shows both. That holds too when only one of the two
   has it
 
@@ -118,13 +117,16 @@ Acceptance criteria:
 - Each plugin has 10 seconds to load, the limit that it also has to start (FND-11). After a failure nothing goes on: whatever loads
   the app ends. Code that never gives control back cannot be stopped from inside the same process, so there the limit does not
   help.
-- Mistakes are reported step by step: first all of the configuration, then all of resolving, then the keys of
+- **A plugin is enabled** when the configuration names it, and disabled when it does not, also while it stays installed.
+- Mistakes are reported step by step (S-014 has the whole order): first all of the configuration, then all of resolving, then the keys of
   all plugins, then all of loading. A later step does not begin while an earlier one has a problem.
 - Reading the configuration of a stranger's app runs nothing. Loading that app runs the code of its plugins.
 - The text of a plugin's own error can hold a secret, such as a password in an address. It is shown to whoever loads the app, and
-  never in a reply to a request.
+  never in a reply to a request. A text with the value of a secret setting is left out (S-014, "Limits").
 - No limit yet on the time that a whole app takes to load. A test with 50 plugins has to show what is possible (Q-FND-6).
 - Nobody signs in to load an app. Whoever can change its files decides what runs, with the rights of whoever starts it.
+- **Names in the configuration:** later specs add to those of S-011.1: settings (S-012), the collections of others that a plugin may
+  write (S-022), which settings a workspace may set (S-046), and the prefix of the app's events (S-060). Any other name is refused.
 - The configuration is the same everywhere. What differs between servers does not belong in it (FND-07).
 
 ## Both databases
@@ -133,14 +135,10 @@ No difference: loading neither opens nor needs a database.
 
 ## Not included
 
-- The settings of plugins, values from outside such as addresses and pool sizes, and secrets. Until they are specified, a
-  configuration that names settings is refused like any other unknown name. That spec has to say that a plugin
-  receives only its own settings, that its own default never names a secret, and that unknown names are refused before values
-  from several places are combined.
+- The settings of plugins, values from outside such as addresses and pool sizes, and secrets (S-012).
 - The prefix of an app's events (CON-08).
-- Comparing the app with what was resolved and saved earlier (FND-08). Until then, nobody notices that the code of
-  a plugin changed after it was checked.
-- Starting and stopping plugins, their order, and when an app is ready to serve (FND-11).
+- Comparing the app with what was resolved and saved earlier (S-013).
+- Starting and stopping plugins, their order, and when an app is ready to serve (S-014).
 - Keeping one plugin from loading the code of another, installed one. Authors may not do that (FND-17), and nothing enforces it.
 - Making sure that a plugin does nothing outside while it loads. That is a rule for authors, and it cannot be enforced (FND-05).
 - Protection against a plugin that means harm (FND-05). Once loaded, it can do all that the process can: read every value from

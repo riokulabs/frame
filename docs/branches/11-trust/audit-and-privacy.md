@@ -26,7 +26,9 @@ A worker seals audit rows in batches, once a minute per active workspace (TRU-05
 
 ## Personal data in the schema
 
-Each field has a class (TRU-07): `none`, `personal` or `special`. Special covers categories such as health. Secrets are separate. A field with no class is treated as personal, and the build warns. Each collection names the path to its **subject**, such as `customer` or `requester`. It can also set a purpose, a retention rule and an erasure method.
+Today a field says with `personal` whether it holds data about a person. Without it, the field is treated as personal, and there is a warning ([S-020](../../specs/S-020-read-the-schema-files.md), [S-021](../../specs/S-021-one-model-from-all-schema-files.md)).
+
+The rest of this section and the erasure flow are planned (TRU-07, TRU-08). What exists is removing the old values of a field for good ([S-049.5](../../specs/S-049-save-a-record-and-know-its-history.md)). A third class, `special`, covers categories such as health. Secrets are separate. Each collection names the path to its **subject**, such as `customer` or `requester`. It can also set a purpose, a retention rule and an erasure method.
 
 | Erasure method | Result                                      |
 | -------------- | ------------------------------------------- |

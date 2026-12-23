@@ -106,7 +106,7 @@ error app.invalid_config
 35. `key`, `provides` and `requires` of the code equal those of the manifest: the same names with the same values. A `provides` or `requires` that is absent equals an
     empty one. A difference gives `plugin.manifest_mismatch`.
 36. A capability in `services` that the manifest does not provide gives `plugin.manifest_mismatch`.
-37. A capability that the manifest provides and for which `services` has no usable service (RFC 8 rule 50) gives `plugin.invalid_manifest`, whether or not the plugin was chosen for it.
+37. A capability that the manifest provides and for which `services` has no usable service (RFC 8 rule 50) gives `plugin.manifest_mismatch`, whether or not the plugin was chosen for it.
 38. A field of the code other than `key`, `provides`, `requires`, `services`, `start` and `stop` gives `plugin.manifest_mismatch`. It would otherwise have no effect, and nobody would
     hear of it.
 39. So does a field of the manifest other than `format`, `key`, `module`, `provides`, `requires`, `schema` (RFC 13) and `settings` (RFC 10). A field that both have and neither may have gives one problem.
@@ -194,14 +194,14 @@ export function loadPlugins(
 
 ## Errors
 
-| Code                       | When                      | `where`                                                                    | `fix`                                                                                                                                              |
-| -------------------------- | ------------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app.config_not_loaded`    | Rules 3 and 4             | The full path of `app.config.json`, with line and column if it is not JSON | Create the file, start in the app's folder, or repair it at that place                                                                             |
-| `app.invalid_config`       | Rules 14 and 18           | `app.config.json: <place>`, or only the file                               | What is expected there, or the suggestion                                                                                                          |
-| `plugin.invalid_manifest`  | Rules 19, 20, 22 and 37   | `<plugin>: key`, `<plugin>: module` or `<plugin>: provides["<name>"]`      | Tell the plugin's author; for rule 37 the service is missing or no plain object with methods                                                       |
-| `plugin.duplicate_key`     | Rule 21                   | `<plugin>: key`, for each                                                  | Disable all but one                                                                                                                                |
-| `plugin.load_failed`       | Rules 28, 29 and 31 to 34 | `<plugin>: <path of its module>`                                           | By reason: file missing, outside its folder, TypeScript only, no ES module, not finished in time, no plugin in it, process ended, or its own error |
-| `plugin.manifest_mismatch` | Rules 35, 36, 38 and 39   | `<plugin>: <field>`, with the name inside it                               | The author has to build the manifest again. Both values are shown. For rule 39: this version of the framework does not know the field              |
+| Code                       | When                      | `where`                                                                    | `fix`                                                                                                                                                                                                      |
+| -------------------------- | ------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app.config_not_loaded`    | Rules 3 and 4             | The full path of `app.config.json`, with line and column if it is not JSON | Create the file, start in the app's folder, or repair it at that place                                                                                                                                     |
+| `app.invalid_config`       | Rules 14 and 18           | `app.config.json: <place>`, or only the file                               | What is expected there, or the suggestion                                                                                                                                                                  |
+| `plugin.invalid_manifest`  | Rules 19, 20 and 22       | `<plugin>: key` or `<plugin>: module`                                      | Tell the plugin's author                                                                                                                                                                                   |
+| `plugin.duplicate_key`     | Rule 21                   | `<plugin>: key`, for each                                                  | Disable all but one                                                                                                                                                                                        |
+| `plugin.load_failed`       | Rules 28, 29 and 31 to 34 | `<plugin>: <path of its module>`                                           | By reason: file missing, outside its folder, TypeScript only, no ES module, not finished in time, no plugin in it, process ended, or its own error                                                         |
+| `plugin.manifest_mismatch` | Rules 35 to 39            | `<plugin>: <field>`, with the name inside it                               | The author has to build the manifest again. Both values are shown. For rule 37: the service is missing or no plain object with methods. For rule 39: this version of the framework does not know the field |
 
 The codes of RFC 8 come from resolving, unchanged.
 
@@ -258,3 +258,6 @@ A test with 50 plugins has to show how long an app takes to load (Q-FND-6). It i
 - 2026-12-22, by RFC 12: `loadApp` also takes `config` and `only`. With `only`, an app is loaded in part, for checks alone, and rule 37 holds only for the plugins that are loaded.
 - 2026-12-22, by RFC 13: rule 39 gets `schema`, the names of the collections that a plugin brings.
 - 2026-12-22, by RFC 14: rule 5 gets `mayWrite`, the collections of others that a plugin may write.
+- 2026-12-23, by RFC 15: after the keys are checked, the app is compared with its lock file. Without one, it is not loaded. A check (RFC 12) needs none. `loadApp` gets four more codes for that, three of which it gives.
+- 2026-12-23, by RFC 20: rules 38 and 39 get `actions`, and both sides are compared by name. `loadApp` also takes `read` and `required`. The part up to the lock file is `readApp`. The rules for loading a file also hold for the app's own code.
+- 2026-12-23, rule 37: a missing or unusable service gives `plugin.manifest_mismatch`, as every other difference between the code and its manifest does.

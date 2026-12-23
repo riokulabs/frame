@@ -1,6 +1,6 @@
 # Deployment and migrations
 
-Schema changes are a separate deploy step that can resume after a failure.
+Schema changes are a separate deploy step that can resume after a failure. [S-023](../../specs/S-023-plan-a-migration.md) decides how a migration is planned, and [S-027](../../specs/S-027-run-a-migration.md) how it runs.
 
 1. The `migrate` role runs before new application code starts. Web and worker processes never change schema.
 2. A lease ensures one runner per database.

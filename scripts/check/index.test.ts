@@ -83,7 +83,17 @@ globalThis.fetch = async () => { ${answer}; };\n`,
   return { status, output: `${stdout}${stderr}`, ran: existsSync(ran) };
 }
 
-const later = ["test files", "imports", "duplicate code", "lint", "build", "outside packages", "types", "tests"];
+const later = [
+  "test files",
+  "layout",
+  "imports",
+  "duplicate code",
+  "lint",
+  "build",
+  "outside packages",
+  "types",
+  "tests",
+];
 
 // `typescript` is not installed in these cases, so loading it would end the check with another last line.
 const stops: Record<string, [settings: Settings, reason: RegExp]> = {

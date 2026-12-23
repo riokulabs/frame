@@ -54,10 +54,10 @@ A plan runs the action in a transaction, collects database changes and queued wo
 
 - It is valid only for the record versions it lists. It is not a promise about later state.
 - It never contacts outside systems, and says so for each queued effect.
-- Fields the caller cannot read are counted but not shown.
+- What the caller cannot read is left out. The plan says that there is more, and neither what nor how much ([S-051.5](../../specs/S-051-run-an-action.md)).
 - It is limited to 5 seconds and 500 changed records, like any transaction. Larger work is planned as a bulk operation with counts and a sample.
 - It does not find conflicts that appear only at commit, such as those on Galera.
-- It works by default. An action that opts out must give a reason, and always needs approval for agents.
+- Every action has one. None can opt out.
 
 ## Audit and limits
 

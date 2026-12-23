@@ -10,7 +10,7 @@ REST is the first way to run actions (S-022) and read records from outside. The 
 standard, what a program can ask for and what it gets back. The example is `ticket` of RFC 1, and Web, a program that may create
 and read its own tickets.
 
-Follows CON-01, CON-02, CON-03, CON-06, CON-07, CON-16, CON-17, BEH-01, S-022, S-025 and RFC 6, which has the addresses and errors.
+Follows CON-01, CON-02, CON-03, CON-05, CON-06, CON-07, CON-16, CON-17, BEH-01, S-022, S-025 and RFC 6, which has the addresses and errors.
 
 ## Stories
 
@@ -29,7 +29,8 @@ Acceptance criteria:
   same for each of them. It never holds records, settings or secrets
 - Given a member without that right, when they ask, then it fails with `access.denied`
 - Given anyone who is no member of Acme, when they ask at the address of Acme, and then at one of a workspace that does not exist, then
-  both answers are the same (S-024). To make the description public, I publish the file elsewhere
+  both answers are the same (S-024). Only if the operator allowed by name that
+  the description can be read without signing in (S-057.6), then everybody gets it. It says nothing of which workspaces there are
 
 ### S-043.2: Get no other rights
 
@@ -93,9 +94,26 @@ Acceptance criteria:
 - Given a new action, collection, optional input or field of an answer, or one breaking change that I accepted, when I check, then it
   passes. A changed role or restriction is not in the description, so the check does not find it
 
+### S-043.6: Ask a question with several parts
+
+As an app developer, I can let a program ask for "open or urgent, and of a customer in Berlin", so that it need not load everything and search by itself.
+
+Acceptance criteria:
+
+- Given any question that S-050 allows, when Web sends it, then it gets the same tickets, order, count and marks for the next page as the code of the app would
+  get with the rights of Web
+- Given a misspelled field, or a comparison that its type does not allow, when Web sends it, then it fails with `input.invalid`, as in S-050. So does
+  one with a part that nobody knows. A question that cannot be read at all fails with `request.invalid`. Both say where, and repeat no value
+- Given a question, when it is sent, then nothing is changed, and it can be sent again without a repeat key
+- Given it asks for the mail address of a person, when the logs of the app are read, then the address is not in them, and it never stands in the address of
+  the request
+- Given a program, or something on the way to the app, that does not know the kind of request that the standard has for this, when it uses the second
+  way that the description names, then the answer is the same
+- Given a page of another website sends a question from Ben's browser, when it arrives, then it fails with `auth.cross_site`, whichever of the two ways it uses
+
 ## Limits
 
-- **A list** has 25 records by default and at most 200 (RFC 6). Asking for more gives `request.invalid`. The answer says how to get the
+- **A list** has 25 records by default and at most 200 (RFC 6). Asking for more gives `data.query_too_large`, as in S-050. The answer says how to get the
   next ones.
 - **A repeat key** counts for 24 hours, for one workspace, one caller and one action. It has at most 190 characters (RFC 2), and `K1` and `k1` are two keys. A longer one gives
   `request.invalid`, and is never cut.
@@ -107,8 +125,8 @@ No difference.
 
 ## Not included
 
-- Searching with nested conditions (CON-05), and keeping an old name in use after a change.
-- Telling a program that something happened, signing in, and limits on the number of requests.
+- Keeping an old name in use after a change, and saving a question under a name.
+- Telling a program that something happened (S-060), signing in, and limits on the number of requests (S-056).
 - Other protocols, and access for AI assistants.
 
 ## Open questions

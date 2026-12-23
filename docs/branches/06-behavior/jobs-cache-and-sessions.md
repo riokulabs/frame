@@ -20,7 +20,7 @@ Delivery is at least once, so handlers must be idempotent. Each workspace databa
 
 The SQL driver claims work with `SKIP LOCKED`. On Galera we do not rely on those locks across nodes, so all workers for a queue should use the same node. A cluster test must confirm the behavior. The job tables can also live in a separate database to keep their write load away from application data.
 
-Timers, bulk operations and outgoing deliveries all run on this system. Bulk operations report a result for each item.
+Timers, bulk operations and outgoing deliveries all run on this system. Bulk operations report a result for each item ([S-063](../../specs/S-063-change-many-records-in-one-go.md)).
 
 ## Cache
 

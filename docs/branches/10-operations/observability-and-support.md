@@ -1,6 +1,6 @@
 # Observability and support
 
-The core reports through OpenTelemetry, puts the workspace ID in traces and logs, and keeps it out of metrics by default (OPS-05, OPS-06). Telemetry is optional: with no exporter configured, only logs to standard output remain.
+The core reports through OpenTelemetry, puts the workspace ID in traces and logs, and keeps it out of metrics by default (OPS-05, OPS-06). [S-057](../../specs/S-057-see-how-a-running-app-is-doing.md) decides what an operator can see, and what is never recorded. Telemetry is optional: with no exporter configured, only logs to standard output remain.
 
 ## Traces
 
@@ -48,11 +48,12 @@ Every label has a fixed or bounded set of values. Error messages, record IDs and
 
 OpenTelemetry SDKs cap a metric at [2,000 label combinations by default](https://opentelemetry.io/blog/2026/cardinality-limits-in-opentelemetry/). Past the cap, new combinations merge into one overflow point and lose all their labels. A workspace label multiplied by actions and results would reach that quickly, and it would damage the other labels too.
 
-Per-workspace answers come from three other places:
+Per-workspace answers come from two other places:
 
 - **Usage records** in SQL, from the limits service, for totals and billing.
 - **Traces and logs**, filtered by workspace ID, for single problems.
-- **A watch list** of at most 20 workspaces that an operator adds by hand. Only these get a workspace label, on three metrics. Everything else is reported as `other`.
+
+No metric ever names a workspace, a person or a record ([S-057.3](../../specs/S-057-see-how-a-running-app-is-doing.md)).
 
 ## Logs
 
@@ -66,7 +67,7 @@ Redaction works by permission, not by search (OPS-07):
 - A pattern scan for tokens and card numbers is a last check. It is not the main defense.
 - IP addresses are shortened by default. The audit log keeps full ones where policy requires it.
 
-An operator can raise the log level for one workspace for up to 60 minutes. The change is audited, and redaction rules stay the same.
+Planned: an operator can raise the log level for one workspace for up to 60 minutes. The change is audited, and redaction rules stay the same.
 
 Audit is separate: commit records for changes, and security events for sign-ins, denials and exports (TRU-06). Neither is sampled. Logs can be lost, so nothing may rely on them for proof.
 
@@ -86,7 +87,7 @@ Each alert links to a runbook page with the same event code.
 
 `doctor` checks a running installation: configuration, database versions and settings, clock difference, storage access, roles, schema state and plugin versions. Each result has a code and a fix (DEV-01).
 
-`support-bundle` writes one local archive (OPS-14). Nothing is sent anywhere.
+`support-bundle` is planned. It writes one local archive (OPS-14). Nothing is sent anywhere.
 
 | Included                                           | Never included                                     |
 | -------------------------------------------------- | -------------------------------------------------- |

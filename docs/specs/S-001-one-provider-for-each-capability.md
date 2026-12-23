@@ -116,11 +116,11 @@ No difference: nothing here reads or writes a database.
 
 ## Not included
 
-- Checking that a provider does what a capability promises, or that the capability or its version was declared. The first
-  needs the contract tests (FND-04). Until they exist, a swap is not proven safe.
-- Saving the result, and comparing it when the app starts (FND-08, FND-11).
+- Checking that a provider does what a capability promises, or that the capability or its version was declared. S-010
+  checks the first.
+- Saving the result, and comparing it when the app starts (S-013).
 - Optional needs, one provider with two major versions, and capabilities that the core supplies.
-- The start order of plugins, plugins that need each other in a circle, and two plugins with the same key.
+- The start order of plugins, plugins that need each other in a circle (S-014), and two plugins with the same key (S-011).
 - Naming known providers that are not enabled, as the example error in RFC 5 does.
 - The mail and file storage capabilities themselves, and moving what an old provider holds.
 - Several plugins adding to one place, finding and installing plugins, and protection against harmful ones.

@@ -1,0 +1,11 @@
+// Planning a migration (RFC 18). This is what the rest of the package uses.
+export {
+  type Change,
+  type ChangeKind,
+  type ChangeRef,
+  type Comparison,
+  compareModels,
+  type Stored,
+  type UnsupportedChange,
+} from "./compare.ts";
+export type { Cost } from "./cost.ts";

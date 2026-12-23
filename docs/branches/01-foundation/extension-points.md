@@ -28,12 +28,13 @@ Every action (BEH-01) offers two places in its pipeline (FND-12, BEH-06). A thir
 
 The order of one call is: parse, authorize, before hooks, validate again, open transaction, load and check version, main write, inside hooks, change hooks, commit record and outbox, commit. Subscriptions then run as jobs.
 
-- **Amendments** are typed changes, not a mutated object. They are validated again and recorded with the plugin's key as cause. The caller's field limits do not apply to them, because the plugin is trusted code.
+- [S-051](../../specs/S-051-run-an-action.md) decides what a caller sees when a hook refuses, fails or takes too long.
+- **Amendments** are typed changes, not a mutated object. They cannot change the target of the action, or the version that the caller has seen. They are validated again and recorded with the plugin's key as cause. The caller's field limits do not apply to them, because the plugin is trusted code.
 - **Checks that depend on stored data belong inside.** Data can change between a before hook and the commit. A hook that refuses returns 409 with the code action.refused, the hook’s ID and its message (CON-16).
 - A before hook that only enriches input may set `optional: true`. Its failure is then logged and skipped. Inside hooks have no such setting.
 - An inside hook that runs another action joins the same transaction. Nested calls may go 8 deep. Automation hops are counted separately and stop at 5 (BEH-05). Hooks, subscriptions and jobs of a plugin run as the plugin’s own system role, which its manifest declares in runsAs (FND-20). Hooks of the application run with the rights of the action they belong to.
 - There is no "after commit, best effort" hook, because lost work would go unnoticed.
-- Bulk actions call hooks with a batch, so 200 records do not mean 200 calls. A subscription may declare a delay, fixed or from a setting. Its job checks the record again when it runs (BEH-20).
+- Bulk actions call hooks with a batch, so 200 records do not mean 200 calls. Each record still gets its own result ([S-063](../../specs/S-063-change-many-records-in-one-go.md)). A subscription may declare a delay, fixed or from a setting. Its job checks the record again when it runs (BEH-20).
 - Reads have no hooks. A per-record read hook would undo compiled access (AUT-02). Plugins add computed fields or access conditions instead.
 
 ## Change hooks
@@ -52,7 +53,7 @@ A hook gets an abort signal, and the framework stops waiting for it. JavaScript 
 
 ## Ordering
 
-A hook may say it runs before or after another hook, by ID. Remaining ties follow the hook ID. The final order is written to the lock file, so a changed order shows in review. A cycle fails the build. The application can override any order. There are no numeric priorities.
+A hook may say it runs before or after another hook, by ID. Remaining ties follow the hook ID. A cycle fails the build. The application cannot change the order yet, and the lock file does not show it yet ([S-013](../../specs/S-013-lock-what-was-resolved.md)). There are no numeric priorities.
 
 What a plugin can add, including fields and operators, is on the page "Fields, types and other additions".
 

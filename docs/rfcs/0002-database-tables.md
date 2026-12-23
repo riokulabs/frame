@@ -200,7 +200,7 @@ CREATE TABLE sys_idempotency (
 ## Rejected
 
 - **One generic table with JSON for every collection.** Simple to change, but slow to filter and impossible to protect with foreign keys.
-- **A separate table for fields added by plugins.** Cleaner to remove, but every list would need a join. This is still to be tested (FND-13).
+- **A separate table for fields added by plugins.** Cleaner to remove, but every list would need a join. In a test, a list with fields of three plugins then took about twice as long, and 20 added columns cost nothing that could be seen (ADR 4).
 
 ## Open
 

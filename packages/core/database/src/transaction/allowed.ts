@@ -1,0 +1,176 @@
+// The parts of which a statement may consist (RFC 16 rules 56, 57, 62 to 64 and 66). What is not named here is refused, also what a
+// later version of Kysely brings.
+import type { ArithmeticOperator, ComparisonOperator, JoinType, OperationNode, SetOperator } from "kysely";
+
+/** What may stand in one part of a node. */
+type Part =
+  /** Nodes of these kinds. The name of the kind leads to the name of its shape. */
+  | { readonly shapes: ReadonlyMap<string, string>; readonly isList: boolean }
+  /** Something that is no node, such as a text that goes into the statement as it is. */
+  | { fits(value: unknown): boolean };
+type Shape = Readonly<Record<string, Part>>;
+
+const byKind = (names: readonly string[]) => new Map(names.map((name) => [name.replace(/ .*/, ""), name]));
+const node = (...names: string[]): Part => ({ shapes: byKind(names), isList: false });
+const nodes = (...names: string[]): Part => ({ shapes: byKind(names), isList: true });
+const oneOf = <Text extends string>(...texts: Text[]): Part => ({
+  fits: (value) => (texts as unknown[]).includes(value),
+});
+/** Rule 64: a server may cut a longer name, or not tell capitals apart. */
+const aName: Part = { fits: (value) => typeof value === "string" && /^[a-z][a-z0-9_-]{0,62}$/.test(value) };
+const aList: Part = { fits: Array.isArray };
+const anything: Part = { fits: () => true };
+
+const values = [
+  ...["ReferenceNode", "ValueNode", "ValueListNode", "PrimitiveValueListNode", "ParensNode", "BinaryOperationNode"],
+  ...["UnaryOperationNode", "FunctionNode", "AggregateFunctionNode", "CaseNode", "SelectQueryNode"],
+];
+// Rule 63: Kysely writes "and" and "or" as they stand in the tree, so without brackets the text could mean something
+// else. The whole of a condition, or what stands beside another "and":
+const condition = node(...values, "AndNode");
+const value = node(...values);
+const sources = ["TableNode", "AliasNode of a source"];
+const functions = oneOf("count", "sum", "avg", "min", "max", "coalesce");
+
+/**
+ * Rule 62. The builder has more, and some of them take the tie to the workspace away: on MariaDB "#" begins a comment and
+ * "||" is an "or" without brackets, and "between" can take the next "and" as its own.
+ */
+const operators: (ComparisonOperator | ArithmeticOperator)[] = [
+  ...(["=", "<>", "!=", "<", "<=", ">", ">=", "is", "is not", "in", "not in", "like", "not like"] as const),
+  ...(["+", "-", "*"] as const),
+];
+const joins: JoinType[] = ["InnerJoin", "LeftJoin"];
+const combinations: SetOperator[] = ["union", "intersect", "except"];
+
+/** A name with words behind the kind is for one place only. */
+const shapes: Readonly<Record<string, Shape>> = {
+  SelectQueryNode: {
+    ...{ frontModifiers: nodes("SelectModifierNode"), selections: nodes("SelectionNode") },
+    ...{ from: node("FromNode"), joins: nodes("JoinNode"), where: node("WhereNode") },
+    ...{ groupBy: node("GroupByNode"), having: node("HavingNode"), setOperations: nodes("SetOperationNode") },
+    ...{ orderBy: node("OrderByNode"), limit: node("LimitNode"), offset: node("OffsetNode") },
+  },
+  InsertQueryNode: { into: node("TableNode"), columns: nodes("ColumnNode"), values: node("ValuesNode") },
+  UpdateQueryNode: { table: node("TableNode"), updates: nodes("ColumnUpdateNode"), where: node("WhereNode") },
+  DeleteQueryNode: { from: node("FromNode of a delete"), where: node("WhereNode") },
+
+  SelectModifierNode: { modifier: oneOf("Distinct") },
+  SelectionNode: { selection: node(...values, "AliasNode", "SelectAllNode") },
+  "SelectionNode of all": { selection: node("SelectAllNode", "ReferenceNode") },
+  AliasNode: { node: value, alias: node("IdentifierNode") },
+  FromNode: { froms: nodes(...sources) },
+  "FromNode of a delete": { froms: nodes("TableNode") },
+  "AliasNode of a source": { node: node("TableNode", "SelectQueryNode"), alias: node("IdentifierNode") },
+  JoinNode: { joinType: oneOf(...joins), table: node(...sources), on: node("OnNode") },
+  OnNode: { on: condition },
+  WhereNode: { where: condition },
+  HavingNode: { having: condition },
+  GroupByNode: { items: nodes("GroupByItemNode") },
+  GroupByItemNode: { groupBy: value },
+  OrderByNode: { items: nodes("OrderByItemNode") },
+  OrderByItemNode: { orderBy: value, direction: node("RawNode of a direction") },
+  "RawNode of a direction": {
+    sqlFragments: { fits: (texts) => Array.isArray(texts) && texts.length === 1 && ["asc", "desc"].includes(texts[0]) },
+    parameters: { fits: (list) => Array.isArray(list) && list.length === 0 },
+  },
+  LimitNode: { limit: node("ValueNode") },
+  OffsetNode: { offset: node("ValueNode") },
+  SetOperationNode: {
+    ...{ operator: oneOf(...combinations), all: anything },
+    expression: node("SelectQueryNode", "ParensNode"),
+  },
+  ValuesNode: { values: nodes("PrimitiveValueListNode", "ValueListNode") },
+  ColumnUpdateNode: { column: node("ColumnNode", "ReferenceNode"), value },
+
+  TableNode: { table: node("SchemableIdentifierNode") },
+  // Without its part `schema`: a caller names no database.
+  SchemableIdentifierNode: { identifier: node("IdentifierNode") },
+  IdentifierNode: { name: aName },
+  ReferenceNode: { table: node("TableNode"), column: node("ColumnNode", "SelectAllNode") },
+  ColumnNode: { column: node("IdentifierNode") },
+  SelectAllNode: {},
+
+  ValueNode: { value: anything, immediate: anything },
+  ValueListNode: { values: nodes(...values) },
+  PrimitiveValueListNode: { values: aList },
+  ParensNode: { node: node(...values, "AndNode", "OrNode") },
+  AndNode: { left: condition, right: condition },
+  OrNode: { left: node(...values, "OrNode"), right: node(...values, "OrNode") },
+  BinaryOperationNode: { leftOperand: value, operator: node("OperatorNode"), rightOperand: value },
+  UnaryOperationNode: { operator: node("OperatorNode of one side"), operand: value },
+  OperatorNode: { operator: oneOf(...operators) },
+  "OperatorNode of one side": { operator: oneOf("not", "exists", "not exists") },
+  FunctionNode: { func: functions, arguments: nodes(...values) },
+  AggregateFunctionNode: { func: functions, aggregated: nodes(...values, "SelectionNode of all") },
+  // As a statement, its text ends in another way.
+  CaseNode: { value, when: nodes("WhenNode"), else: value, isStatement: { fits: (content) => content === false } },
+  WhenNode: { condition: value, result: value },
+};
+const statements = byKind(["SelectQueryNode", "InsertQueryNode", "UpdateQueryNode", "DeleteQueryNode"]);
+
+/**
+ * Names the first part of a statement that is not allowed, such as "InsertQueryNode.returning", or nothing. It never
+ * shows a text of the statement. The nodes have to be those from which the text is made.
+ */
+export const forbiddenPart = (statement: OperationNode): string | undefined =>
+  forbiddenIn(statement, statements, "the statement");
+
+function forbiddenIn(found: unknown, allowed: ReadonlyMap<string, string>, place: string): string | undefined {
+  if (typeof found !== "object" || found === null) {
+    return place;
+  }
+  const entries = found as Readonly<Record<string, unknown>>;
+  // A list with the name of a kind in it is no kind, though Kysely takes it for one.
+  const name = typeof entries.kind === "string" ? allowed.get(entries.kind) : undefined;
+  const shape = name === undefined ? undefined : shapes[name];
+  if (shape === undefined || !holdsTogether(entries)) {
+    return place;
+  }
+  // Also what a node inherits, because Kysely reads that too.
+  for (const key in entries) {
+    const content = entries[key];
+    if (key === "kind" || content === undefined) {
+      continue;
+    }
+    const at = `${entries.kind}.${/^\w{1,40}$/.test(key) ? key : "?"}`;
+    const part = Object.hasOwn(shape, key) ? shape[key] : undefined;
+    const problem = part === undefined ? at : forbiddenContent(content, part, at);
+    if (problem !== undefined) {
+      return problem;
+    }
+  }
+  return undefined;
+}
+
+function forbiddenContent(content: unknown, part: Part, at: string): string | undefined {
+  if ("fits" in part) {
+    return part.fits(content) ? undefined : at;
+  }
+  if (!part.isList) {
+    return forbiddenIn(content, part.shapes, at);
+  }
+  if (!Array.isArray(content)) {
+    return at;
+  }
+  for (const entry of content) {
+    const problem = forbiddenIn(entry, part.shapes, at);
+    if (problem !== undefined) {
+      return problem;
+    }
+  }
+  return undefined;
+}
+
+/** What two parts of one node have to be together. */
+function holdsTogether(entries: Readonly<Record<string, unknown>>): boolean {
+  switch (entries.kind) {
+    case "ValueNode":
+      // An immediate value goes into the text of the statement (rule 66).
+      return !entries.immediate || entries.value === null || typeof entries.value === "boolean";
+    case "DeleteQueryNode":
+      return (entries.from as { froms?: { length?: unknown } } | undefined)?.froms?.length === 1;
+    default:
+      return true;
+  }
+}
