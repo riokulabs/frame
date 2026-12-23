@@ -44,6 +44,9 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 35](./0035-workspaces.md): Workspaces                                          | How does a workspace come to be, and where is its data?                              |
 | [RFC 36](./0036-answering-requests.md): Answering requests                          | Who asks, for which workspace, and which plugin answers?                             |
 | [RFC 37](./0037-rest-and-its-description.md): REST and its description              | How does a program use the app over REST, and what may change without breaking it?   |
+| [RFC 38](./0038-the-roles-of-a-member.md): The roles of a member                    | Who gives a role, to whom, and when does it count?                                   |
+| [RFC 39](./0039-tokens.md): Tokens                                                  | How does a program sign in for a member, and how does one stop it?                   |
+| [RFC 40](./0040-giving-out-once.md): Giving out once                                | How is one tent never booked twice?                                                  |
 
 ## The example app
 
@@ -67,7 +70,7 @@ You write four schema files, one role file, one action and one configuration fil
 }
 ```
 
-`@scope` and `fw` stand in for the final package and command names. There is no package `sdk` yet: what the examples import from `@scope/sdk`, such as `defineAction`, is in `@unpublished/contracts` today. What already works, step by step: [A first app with plugins](../guides/first-app.md), [Describe your data](../guides/describe-your-data.md) and [Say who may do what](../guides/who-may-do-what.md).
+`@scope` and `fw` stand in for the final package and command names. What the examples import from `@scope/sdk`, such as `defineAction`, is in `@unpublished/sdk`. What already works, step by step: [A first app with plugins](../guides/first-app.md), [Describe your data](../guides/describe-your-data.md), [Say who may do what](../guides/who-may-do-what.md), [Write and run an action](../guides/write-an-action.md) and [Write a plugin and say what it may do](../guides/plugin-rights.md).
 
 ## What was tested
 

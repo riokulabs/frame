@@ -26,6 +26,9 @@ const renamed = (names: Record<string, string>) =>
     ),
   );
 
+const elsewhere =
+  "One that leads here from another collection is written as the name of that collection, a dot and its field.";
+
 test("RFC 21 rule 9: what is stored is read again as the same, also from JSON", () => {
   const first = read(everything, access);
   assert.ok(first.ok);
@@ -85,7 +88,7 @@ test("RFC 21 rule 9: one that names something that was removed is refused", () =
   const system = '"id", "version", "createdAt", "createdBy", "updatedAt", "updatedBy"';
   assert.deepEqual(faultsOf(reread(first.condition, filter, less)), [
     ["and[0].field", `Expected: one of these: "size", "customer", ${system}.`],
-    ["and[1].relation", 'Expected: one of these: "customer", "csat.survey.about".'],
+    ["and[1].relation", `Expected: one of these: "customer". ${elsewhere}`],
   ]);
 });
 

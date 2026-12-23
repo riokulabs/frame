@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { test as testWithoutLimit } from "node:test";
+import { type TestContext, test as testWithoutLimit } from "node:test";
 import type { PluginCode, PluginContext, RunProblem } from "@unpublished/contracts";
 import { startApp } from "@unpublished/kernel";
 import { appOf, notStarted, notStopped, placeUnknown, textLeftOut, withoutPlaces } from "../support/running-apps.ts";
+import { testClock } from "../support/test-clock.ts";
 
 declare module "@unpublished/contracts" {
   interface Capabilities {
@@ -10,14 +11,11 @@ declare module "@unpublished/contracts" {
   }
 }
 
-const test = (name: string, body: () => Promise<void>) => testWithoutLimit(name, { timeout: 10_000 }, body);
+const test = (name: string, body: (t: TestContext) => Promise<void>) =>
+  testWithoutLimit(name, { timeout: 10_000 }, body);
 const never = () => new Promise(() => {});
-/** What is too late never ends, and what is in time waits for nothing. So a slow computer changes nothing. */
+/** By the clock of the test. */
 const short = 40;
-function compute(): void {
-  const start = performance.now();
-  while (performance.now() - start < 2 * short);
-}
 const failure = (message: string) => () => {
   throw new Error(message);
 };
@@ -49,7 +47,8 @@ test("S-014.1 starts one plugin after another, and stops them in reverse", async
   ]);
 });
 
-test("S-014.2 a plugin that cannot start ends the app, and only those that are ready are stopped", async () => {
+test("S-014.2 a plugin that cannot start ends the app, and only those that are ready are stopped", async (t) => {
+  const clock = testClock(t);
   const late = notStarted(
     `It was not ready in time: ${short} milliseconds.`,
     "find out what survey waits for, or disable it.",
@@ -62,7 +61,7 @@ test("S-014.2 a plugin that cannot start ends the app, and only those that are r
       false,
     ],
     [never, late, true],
-    [compute, late, true],
+    [() => clock.compute(short + 1), late, true],
   ];
   for (const [start, problem, isAborted] of cases) {
     const log: string[] = [];
@@ -79,6 +78,9 @@ test("S-014.2 a plugin that cannot start ends the app, and only those that are r
       zoo: { start: () => log.push("zoo start"), stop: () => log.push("zoo stop") },
     });
     const run = startApp(app, { start: short });
+    if (start === never) {
+      await clock.endsAfter(run.running, short);
+    }
     assert.equal(await run.running, false);
     assert.deepEqual(withoutPlaces(await run.ended), [problem]);
     assert.deepEqual(log, ["mail stop"]);
@@ -113,7 +115,8 @@ test("S-014.2 a stop that fails after a failed start stands second", async () =>
   assert.match(problems[0]?.where[0] ?? "", /^survey: file:\/\/.*\/run\.test\.ts:\d+:\d+$/);
 });
 
-test("S-014.3 a stop that fails does not keep the next plugin from being stopped", async () => {
+test("S-014.3 a stop that fails does not keep the next plugin from being stopped", async (t) => {
+  const clock = testClock(t);
   const stopped: string[] = [];
   const stopping = (name: string, then: () => unknown): Partial<PluginCode> => ({
     stop() {
@@ -125,13 +128,14 @@ test("S-014.3 a stop that fails does not keep the next plugin from being stopped
     appOf({
       a: stopping("a", () => {}),
       b: stopping("b", never),
-      c: stopping("c", compute),
+      c: stopping("c", () => clock.compute(short + 1)),
       d: stopping("d", failure("x")),
     }),
     { stop: short },
   );
   await run.running;
   run.stop();
+  await clock.endsAfter(run.ended, short); // Only b waits.
   const late = `It had not finished in time: ${short} milliseconds.`;
   assert.deepEqual(withoutPlaces(await run.ended), [
     notStopped("d", textLeftOut, "correct what d says."),

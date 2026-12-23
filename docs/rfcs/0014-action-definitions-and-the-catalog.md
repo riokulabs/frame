@@ -49,11 +49,11 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 
 ### Definitions
 
-1. An author is `app` or the key of a plugin. Each comes with a list of definitions. Where the list comes from is not decided here.
+1. An author is `app`, the key of a plugin, or `core` for the actions of the framework itself. Each comes with a list of definitions. Where the list comes from is not decided here.
 2. `defineAction` and the helpers only return data. They check nothing and never throw.
 3. A definition is a plain object (RFC 8 rule 50). It needs `name`, `summary`, `input`, `output`, `risk` and `run`, and may have `writes`, `calls`, `emits`, `runsAs` and `rounds` (RFC 34). An entry that is
    `undefined` counts as absent. An entry with a getter is refused, and the getter does not run. That holds for every object and list inside, except `run` and `risk`.
-4. A name is split at its last dot: collection, then verb. The verb follows S-020 for names of fields. A collection without a dot belongs to the app, one with a dot to the plugin before the dot.
+4. A name is split at its last dot: collection, then verb. The verb follows S-020 for names of fields. A collection without a dot belongs to the app, one with a dot to the plugin before the dot. `core.<word>` stands in the place of a collection for an action of the author `core`, also where there is no such collection, such as `core.role` in `core.role.give`.
 5. `summary` is a text with at least one character that is not a space.
 6. Names in `input` and `output` follow S-020 for names of fields, but `id`, and in `output` also `version`, are allowed. `version` and `expectedEditVersion` in `input`, and `hidden` in `output`, give `action.reserved_name`.
 7. An input field has a type of S-020 except `number`, `state`, `relation` and `file`, with its settings except `unique` and `personal`, or is an ID. It may have `required` and `default`, an ID only `required`. A default is a valid value, and
@@ -85,7 +85,7 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 17. One run reports every mistake. A place gives one problem: the first in the table under "Errors" that applies. `action.invalid_definition` comes first, but only for a wrong form; where a rule or a line of that table names another code, that one is given.
     Nothing inside a wrong part is checked.
 18. With a name that has a wrong form, a wrong owner or no collection, only the target and rule 24 are not checked.
-19. An action exists for `calls` if any definition or the model has its name, even if that definition has mistakes.
+19. An action exists for `calls` if any definition or the model has its name, even if that definition has mistakes. One of the author `core` never does (RFC 38 rule 11).
 20. Several sources of one name, the model included, give one `action.duplicate_name`, which names all of them. It stands at the first definition. The model is named as `ticket (schema)`. A definition with a wrong owner is no source.
 21. `create`, `read`, `update`, `delete` and `restore` are reserved in every collection. Where the model already gives that action, the code is `action.duplicate_name`.
 22. A text in `writes` is a collection if one has that whole name, otherwise a field after the last dot.
@@ -107,14 +107,14 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 32. A collection in `deletes` adds each collection that points to it with `cascade`, and so on, also in a circle. Each field that points to one of them with `unlink` is added to `changes`.
 33. `permissions` holds the action's own name, then its `calls`. Each list of rules 31 to 33 holds a name once, sorted with `<`; here the own name stays first. What it writes needs no other.
 34. `systemWorkspaceOnly` is true for every action of a `global` collection, and for no other.
-35. `takesVersion` is true for `update`, `delete`, transitions, and an own action that has a target and writes its collection or a field of it. Never for an append-only collection.
+35. `takesVersion` is true for `update`, `delete`, transitions, and an own action that has a target and writes its collection or a field of it. Never for an append-only collection. It is true as well for the action of the core that replaces a token, which has no target (RFC 39 rule 17).
 
 ### Fields in the catalog
 
 59. `required` means that the caller has to give the value, or that an output always has it. With a default, or where rule 13 makes a field optional, it is false. In an output of rule 13, it is true.
 60. `notEmpty` is true for a `text` or `string` that the model or the definition requires, also when it has a default, and for the fields of a transition. In an output, `notEmpty` and `nullable` are false.
 61. `settings` has only these, for actions from the model and from code alike: `max`, `min`, `precision`, `scale` and `options` of the type, with what S-020 sets when nothing is written; `default` where rule 40
-    fills it in; `collection` of an ID, and `target: true` of the target; `field` of a state. The output `version` is an `integer` with `{}`.
+    fills it in; `collection` of an ID, and `target: true` of the target; `field` of a state, and `states`, the names of all its states in the order of the model. The output `version` is an `integer` with `{}`.
 
 ### Checking input
 
@@ -293,6 +293,7 @@ export interface CatalogAction {
   readonly rounds: Readonly<Record<string, Rounding>>; // RFC 34
   readonly permissions: readonly string[];
   readonly risk: Level | "by input";
+  readonly secretOutput?: string; // only for the author `core`: the output field that is shown once (RFC 39 rule 32)
 }
 export type ActionCodeName =
   | "action.invalid_definition"
@@ -457,3 +458,6 @@ A list of names in a text ends after 20 with "and N more".
 - 2026-12-23, by RFC 34: `rounds` in a definition and in the catalog.
 - 2026-12-23, rule 26: a call counts through the actions of the app. A plugin could delete tickets by an action of the app that only calls `ticket.delete`.
 - 2026-12-23, rule 49: a misspelled name in a function for the risk throws. It always gave `low`.
+- 2026-12-23, rules 1, 4 and 19, `secretOutput`: actions of the framework itself, by RFC 38 and 39.
+- 2026-12-23, by RFC 39, rule 35: an action on a token takes its version.
+- 2026-12-23, by RFC 37, rule 61: a state says which states there are. Without that, nobody saw that a new one was added.

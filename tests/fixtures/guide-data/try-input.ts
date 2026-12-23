@@ -1,7 +1,7 @@
 import { inWords } from "@unpublished/kernel";
 import { prepareApp } from "@unpublished/runtime";
 
-const prepared = await prepareApp(import.meta.dirname);
+const prepared = await prepareApp(import.meta.dirname, {}, { outside: false });
 if (!prepared.ok) {
   process.stderr.write(prepared.problems.map(inWords).join(""));
   process.exit(1);

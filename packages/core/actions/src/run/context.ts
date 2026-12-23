@@ -145,9 +145,25 @@ function notYet(what: string, check: () => void = () => {}): never {
 function needs(action: CatalogAction, list: "writes" | "calls" | "emits", names: readonly string[]): void {
   const missing = names.find((name) => !action[list].includes(name));
   if (missing !== undefined) {
-    const what = `${safeText(missing)} under ${list}`;
-    throw new Undeclared(`${action.name} does something that its definition does not name: ${what}.`);
+    const what = `${list} ${safeText(missing)}, and its definition does not say so`;
+    throw new Undeclared(`${action.name} ${what}. Add ${safeValue(missing)} to ${list}.`);
   }
+}
+
+const methods = ["get", "create", "update", "add"];
+
+/** Code in JavaScript hears of a method that is not there only when it calls it. */
+function onlyKnown(collection: Collection): Collection {
+  return new Proxy(Object.freeze(collection), {
+    get(target, key) {
+      // JavaScript itself asks for these two, of anything that is returned or written as JSON.
+      if (typeof key === "string" && !(key in target) && key !== "then" && key !== "toJSON") {
+        const there = `There are ${methods.slice(0, -1).join(", ")} and ${methods.at(-1)}.`;
+        throw new TypeError(`A collection has no ${safeValue(key)}. ${there} Finding and deleting come later.`);
+      }
+      return Reflect.get(target, key);
+    },
+  });
 }
 
 /** Anybody may name each collection, and `data` decides what they read. */
@@ -180,7 +196,7 @@ function collectionOf(action: CatalogAction, name: string, own: () => Collection
   const call = <T>(method: string, work: () => Promise<T>) =>
     watch.call(`ctx.data(${safeValue(name)}).${method}`, work);
   // Each gets a copy of the values, so that what was checked is what is saved.
-  return Object.freeze<Collection>({
+  return onlyKnown({
     get: (id, options) => call("get", async () => own().get(id, options)),
     create: (given) =>
       call("create", async () => {

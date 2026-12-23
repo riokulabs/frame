@@ -1,0 +1,36 @@
+// The driver for PostgreSQL. What it does not get from us it looks for in the environment and in files of the computer,
+// so the port, the account, the password and TLS are always given (RFC 16, rule 42).
+import type { Socket } from "node:net";
+import { getCACertificates } from "node:tls";
+import pg from "pg";
+import type { DatabaseOptions, Line } from "./connect.ts";
+
+// json, jsonb, date, time, timestamp and timestamptz. values.ts reads them. As a Date, a date and a timestamp would be read
+// in the time zone of the computer.
+const texts = new Set([114, 3802, 1082, 1083, 1114, 1184]);
+
+export async function openPostgres(options: DatabaseOptions, socket: Socket): Promise<Line> {
+  const { host, port = 5432, name, user, password, tls } = options;
+  const client = new pg.Client({
+    ...{ host, port, database: name, user },
+    // As a function, because the driver takes an empty text for "not given".
+    password: () => password?.reveal() ?? "",
+    // Only "ca" is taken over: whatever else stands there must not switch the check off. As in mariadb.ts.
+    ssl: tls === false ? false : { rejectUnauthorized: true, ca: tls?.ca || getCACertificates() },
+    stream: () => socket,
+    types: { getTypeParser: (type, format) => (texts.has(type) ? String : pg.types.getTypeParser(type, format)) },
+  });
+  // A connection that breaks while nobody uses it would end the process. connect.ts sees it at the socket.
+  client.on("error", () => {});
+  await client.connect();
+  return {
+    async query(text, values) {
+      const { rows, rowCount, fields } = await client.query(text, [...values]);
+      return { rows, columns: fields.map(({ name }) => name), count: rowCount ?? 0 };
+    },
+    async clean() {
+      await client.query("DISCARD ALL");
+    },
+    end: () => client.end(),
+  };
+}

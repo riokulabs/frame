@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { test } from "node:test";
 
 const root = join(import.meta.dirname, "..");
@@ -32,9 +32,11 @@ test("the core is these twelve packages", () => {
   );
 });
 
-for (const name of names) {
+const others = ["packages/public/sdk", "packages/public/testing"];
+for (const folder of [...names.map((name) => `packages/core/${name}`), ...others]) {
+  const name = basename(folder);
   test(`${name} is private, has the shared version and is an ES module with exports`, () => {
-    const manifest = read(`packages/core/${name}/package.json`);
+    const manifest = read(`${folder}/package.json`);
     assert.equal(manifest.private, true);
     assert.equal(manifest.version, read("package.json").version);
     assert.equal(manifest.type, "module");
@@ -45,7 +47,7 @@ for (const name of names) {
 
   test(`${name} can be imported by name, and only through its exports`, async () => {
     await import(`${scope}/${name}`);
-    assert.ok(existsSync(join(root, `packages/core/${name}/dist/index.js`)));
+    assert.ok(existsSync(join(root, `${folder}/dist/index.js`)));
     await assert.rejects(import(`${scope}/${name}/dist/index.js`), {
       code: "ERR_PACKAGE_PATH_NOT_EXPORTED",
     });

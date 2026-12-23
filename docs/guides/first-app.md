@@ -52,7 +52,8 @@ declare module "@unpublished/contracts" {
 export {};
 ```
 
-This file is only for TypeScript, for example in your editor. No command on this page uses it, and Node.js never runs it.
+This file is only for TypeScript, for example in your editor. No command on this page uses it, and Node.js never runs it. It names
+`@unpublished/contracts`, the package behind `@unpublished/sdk`, from which the plugins below import.
 
 ## 2. Write two plugins that offer it
 
@@ -82,7 +83,7 @@ A plugin is a package with a manifest and code. The manifest is plain data, so t
 `plugins/hello-short/index.ts`:
 
 ```ts
-import { definePlugin } from "@unpublished/contracts";
+import { definePlugin } from "@unpublished/sdk";
 
 export default definePlugin({
   key: "hello-short",
@@ -126,7 +127,7 @@ The second plugin differs only in its name and its text.
 `plugins/hello-long/index.ts`:
 
 ```ts
-import { definePlugin } from "@unpublished/contracts";
+import { definePlugin } from "@unpublished/sdk";
 
 export default definePlugin({
   key: "hello-long",
@@ -177,7 +178,7 @@ export default definePlugin({
 `plugins/welcome/index.ts`:
 
 ```ts
-import { definePlugin } from "@unpublished/contracts";
+import { definePlugin } from "@unpublished/sdk";
 
 export default definePlugin({
   key: "welcome",
@@ -226,6 +227,8 @@ The configuration names the plugins, says which one gives the greeting, and hold
 ```
 
 `plugins` and `providers` hold the names of packages, and `settings` holds the `key` of each plugin's manifest. Here both are the same word.
+
+The three plugins are your own. Enable one of somebody else [only if you trust its author](./plugin-rights.md#whom-you-have-to-trust): its code can do all that your app can.
 
 Without the line `providers`, the app would not load: two plugins offer the greeting, and the framework does not choose one for you.
 
@@ -444,6 +447,8 @@ press Ctrl+C a second time, the app ends at once.
 
 | What                                  | Where                                                       |
 | ------------------------------------- | ----------------------------------------------------------- |
+| The next page: data of your own       | [Describe your data](./describe-your-data.md)               |
+| What a plugin may do in your app      | [Write a plugin and say what it may do](./plugin-rights.md) |
 | Choosing between plugins              | [S-001](../specs/S-001-one-provider-for-each-capability.md) |
 | Loading an app, and what can go wrong | [S-011](../specs/S-011-load-an-app.md)                      |
 | Settings and secrets                  | [S-012](../specs/S-012-settings-and-secrets.md)             |

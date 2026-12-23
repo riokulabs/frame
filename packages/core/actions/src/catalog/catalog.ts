@@ -15,7 +15,8 @@ import { definitionPlace, type Found, type Place, toProblems } from "./place.ts"
 export { allowedFor, checkAllowed } from "./check-allowed.ts";
 export { checkEffects } from "./check-effects.ts";
 export { oneOf } from "./check-names.ts";
-export type { Author } from "./from-code.ts";
+export { type Author, splitName } from "./from-code.ts";
+export { recordFields } from "./from-schema.ts";
 export { type Found, inside, type Place, toProblems } from "./place.ts";
 export { entriesOf, type Form, type Forms, Report, readList, readObject } from "./read-object.ts";
 

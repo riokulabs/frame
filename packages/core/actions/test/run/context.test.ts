@@ -97,7 +97,7 @@ test("a call without await fails the action, and never the whole app (rule 31)",
   for (const code of calls) {
     const { answer, app } = await refused(code, { refuse: deniedFor("bad") });
     assert.equal(answer.code, "action.failed");
-    assert.match(answer.number ?? "", /^[1-9][0-9]{11}$/);
+    assert.match(answer.request ?? "", /^[1-9][0-9]{11}$/);
     await nextTurn();
     assert.deepEqual(texts(app), [forgotten]);
   }
@@ -178,12 +178,12 @@ test("a ctx that was kept is closed once the code has ended (rule 31)", async ()
 test("what the definition does not name is refused, and the report says what is missing (rule 30)", async () => {
   const onlyTitle = { writes: ["note.title"] };
   const cases: [missing: string, code: Code, more?: object][] = [
-    ["task under writes", async (ctx) => ctx.data("task").create({ title: "a" })],
-    ["note under writes", async (ctx) => ctx.data("note").create({ title: "a" }), onlyTitle],
-    ["note.billing under writes", async (ctx) => ctx.data("note").update("", { title: "a", billing: "b" }), onlyTitle],
-    ["note.billing under writes", async (ctx) => ctx.data("note").add("", { billing: 1 }), onlyTitle],
-    ["note.create under calls", (ctx) => ctx.run("note.create", {})],
-    ["note.added under emits", async (ctx) => ctx.emit("note.added", "")],
+    ["writes task", async (ctx) => ctx.data("task").create({ title: "a" })],
+    ["writes note", async (ctx) => ctx.data("note").create({ title: "a" }), onlyTitle],
+    ["writes note.billing", async (ctx) => ctx.data("note").update("", { title: "a", billing: "b" }), onlyTitle],
+    ["writes note.billing", async (ctx) => ctx.data("note").add("", { billing: 1 }), onlyTitle],
+    ["calls note.create", (ctx) => ctx.run("note.create", {})],
+    ["emits note.added", async (ctx) => ctx.emit("note.added", "")],
   ];
   for (const [missing, code, more = {}] of cases) {
     for (const hides of [false, true]) {
@@ -193,12 +193,14 @@ test("what the definition does not name is refused, and the report says what is 
       };
       const { answer, app } = await refused(hides ? hiding : code, { more });
       assert.deepEqual(answer, {
-        ...{ ok: false, code: "action.undeclared", action: "note.odd", number: answer.number },
+        ...{ ok: false, code: "action.undeclared", action: "note.odd", request: answer.request },
         message:
           "The action did something that its definition does not name. Nothing was saved. Tell the operator the number.",
       });
-      assert.deepEqual(texts(app), [`note.odd does something that its definition does not name: ${missing}.`]);
-      assert.equal(app.reports[0]?.number, answer.number);
+      const [list, name] = missing.split(" ");
+      const text = `note.odd ${missing}, and its definition does not say so. Add "${name}" to ${list}.`;
+      assert.deepEqual(texts(app), [text]);
+      assert.equal(app.reports[0]?.request, answer.request);
     }
   }
 });

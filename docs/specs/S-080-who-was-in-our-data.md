@@ -4,7 +4,7 @@ Status: accepted
 
 Decisions used: DAT-13, CON-16 (Agreed); TRU-02, TRU-06, AIN-08, OPS-07 (Recommended)
 
-**One part waits:** what is noted about signing in rests on the specs for it, which wait for a test (Q-IDN-2). Nobody builds that part before. The rest does not depend on it.
+**One part comes later:** what is noted about signing in rests on that part (S-033, S-034), and what is noted about a company's service waits for its test (S-045). The rest does not depend on it.
 
 ## Purpose
 

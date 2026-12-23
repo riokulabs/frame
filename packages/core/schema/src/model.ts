@@ -26,7 +26,19 @@ export interface Collection extends Ref {
   readonly title?: Ref;
   readonly fields: readonly Field[];
   readonly indexes: readonly (readonly IndexPart[])[];
+  readonly takes?: readonly Take[]; // absent: nothing is given out
   readonly pointedAtBy: readonly FieldRef[];
+}
+
+/** Something that each record takes, so that nobody else gets it (RFC 40). */
+export interface Take {
+  readonly id: string;
+  readonly thing: Ref;
+  readonly during?: Ref;
+  readonly after?: number; // minutes
+  readonly of?: Ref; // a field of the thing
+  readonly amount?: Ref;
+  readonly value?: Ref;
 }
 
 export type IndexPart = { readonly field: Ref } | { readonly system: SystemField };

@@ -1,4 +1,4 @@
-import { definePlugin } from "@unpublished/contracts";
+import { definePlugin } from "@unpublished/sdk";
 
 // biome-ignore lint/style/noDefaultExport: this is how a plugin is given to the framework.
 export default definePlugin({

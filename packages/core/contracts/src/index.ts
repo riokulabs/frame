@@ -63,7 +63,9 @@ export {
   type RoundingRule,
   roundExactly,
 } from "./amounts/amounts.ts";
+export type { ActionAnswer, ActionFailure } from "./answer.ts";
 export type { AppCode, AppConfig, AppPlugins, LoadCode, LoadedApp, LoadProblem, SettingsCode } from "./app.ts";
+export type { Asker } from "./asker.ts";
 export type { Capabilities, CapabilityName, Client, Json, PluginContext, Service } from "./capabilities.ts";
 export { closestName } from "./closest-name.ts";
 export type {
@@ -113,6 +115,7 @@ export {
   zonedDatetime,
 } from "./define-action.ts";
 export type { Described, DescribedCollection, DescribedField, Description } from "./described.ts";
+export type { EdgeAnswer, EdgeContext, EdgeRequest, Failure } from "./edge.ts";
 export type { JsonMistake } from "./json-text.ts";
 export type { LockCode, LockDifference, LockFile, LockOutcome, LockProblem } from "./lock.ts";
 export type { FieldRef, Form, Forms, Ref, SystemField } from "./model.ts";
@@ -127,4 +130,6 @@ export type { AppRun, RunCode, RunProblem } from "./run.ts";
 export { safeText, safeValue } from "./safe-text.ts";
 export type { Secret, Settings, SettingValue } from "./settings.ts";
 export { someText } from "./some-text.ts";
+export type { AppMode } from "./state.ts";
+export type { Place, PlaceOf } from "./workspaces/workspaces.ts";
 export { numberText, writeJson } from "./write-json.ts";

@@ -3,7 +3,16 @@ import type { CheckedCondition } from "@unpublished/conditions";
 import { type CatalogAction, closestName, type Ref, safeText, safeValue } from "@unpublished/contracts";
 import type { Model } from "@unpublished/schema";
 import type { ReadCondition } from "./read-function.ts";
-import { checkKeys, entriesOf, findRight, type ReadGrant, type Right, readRuleOf, rightOf } from "./read-rules.ts";
+import {
+  checkKeys,
+  coreRights,
+  entriesOf,
+  findRight,
+  type ReadGrant,
+  type Right,
+  readRuleOf,
+  rightOf,
+} from "./read-rules.ts";
 import type { Report } from "./report.ts";
 
 export interface AskingPlugin {
@@ -154,7 +163,7 @@ function askYes(
 function allowedBy(name: string, around: Asked): string {
   const { collection, isReading, keys = [] } = findRight(name, around) ?? {};
   if (collection === undefined) {
-    return `run ${safeText(name)} with any input`;
+    return coreRights.get(name) ?? `run ${safeText(name)} with any input`;
   }
   const all = `all records of ${safeText(collection.name)}`;
   if (isReading === true) {

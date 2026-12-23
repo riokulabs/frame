@@ -1,11 +1,12 @@
 // Everything a pull request must pass, cheapest first. CI runs the same command.
-// All steps run, also after one has failed, so that one run shows every problem. The one exception is the age of the
-// packages: when it fails, nothing that is installed may run.
+// All steps run, also after one has failed, so that one run shows every problem. The exceptions are the age of the
+// packages and whether they are the ones of the lock file: when one fails, nothing that is installed may run.
 import { delimiter, join } from "node:path";
 import { checkCommits, checkPullRequestText } from "./attribution/attribution.ts";
 import { checkCommitFormat, checkPullRequestTitle } from "./commit-format/commit-format.ts";
 import { checkIgnoredFiles, checkLinks } from "./git-files/git-files.ts";
 import { checkIdentity } from "./identity/identity.ts";
+import { checkInstalledVersions } from "./installed-versions.ts";
 import { checkPackageAge } from "./package-age/package-age.ts";
 import { explain, type Result } from "./result.ts";
 
@@ -68,7 +69,14 @@ async function runStep(name: string, step: () => Result | Promise<Result>) {
 for (const [name, step] of steps) {
   await runStep(name, step);
 }
+// Only for a lock file that was accepted. A refused one is the reason that counts.
 if (failed.includes("package age")) {
+  console.log("not run installed versions");
+} else {
+  await runStep("installed versions", () => checkInstalledVersions(root));
+}
+const reason = ["package age", "installed versions"].find((name) => failed.includes(name));
+if (reason !== undefined) {
   for (const [name] of installedSteps) {
     console.log(`not run ${name}`);
   }
@@ -87,8 +95,6 @@ if (failed.includes("package age")) {
   }
 }
 
-const stopped = failed.includes("package age")
-  ? ". The steps after it did not run, because they start installed packages."
-  : "";
+const stopped = reason === undefined ? "" : ". The steps after it did not run, because they start installed packages.";
 console.log(failed.length === 0 ? "\ncheck passed" : `\ncheck FAILED: ${failed.join(", ")}${stopped}`);
 process.exitCode = failed.length === 0 ? 0 : 1;
