@@ -50,7 +50,7 @@ export async function open(options: AppDatabase, history: History): Promise<Open
   } catch (error) {
     await (opened === undefined ? undefined : leave(opened, AbortSignal.timeout(longestFarewell)));
     if (error instanceof ListElsewhereError) {
-      const fix = "do that, or name the database of another app in \"databaseName\".";
+      const fix = 'do that, or name the database of another app in "databaseName".';
       return { ok: false, problem: { code: error.code, message: error.message, where: ['settings["core"]'], fix } };
     }
     if (!(error instanceof DatabaseError)) {

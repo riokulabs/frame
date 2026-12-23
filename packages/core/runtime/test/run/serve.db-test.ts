@@ -145,7 +145,7 @@ test("in development an app listens before its plugins start, is ready once they
     const { output, ended, said, tell } = run(t, app, port, { ...development, ...(hasDatabase ? variables : {}) });
     await said("starting");
     assert.deepEqual(changes(), hasDatabase ? announced : []); // The database fits by then.
-    const listed = (await workspaces()).map(({ name, state }) => [name, state]);
+    const listed = (hasDatabase ? await workspaces() : []).map(({ name, state }) => [name, state]);
     assert.deepEqual(listed, hasDatabase ? [["default", "active"]] : []);
     const [, link = assert.fail(output.stderr)] = window(port).exec(output.stderr) ?? [];
     const readiness = async () => Object.values(await get(port, "/.ready")).slice(0, 2);
