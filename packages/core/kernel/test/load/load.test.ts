@@ -53,6 +53,8 @@ async function loaded(app: string): Promise<LoadedApp> {
   return result.app;
 }
 
+const withoutCode = ({ code: _, ...plugin }: LoadedApp["plugins"][number]) => plugin;
+
 test("S-011.2 a step begins only when the one before it has no problem", async () => {
   const badKey = { key: "Survey" };
   const badModule = { module: "./../survey/index.js" };
@@ -81,7 +83,12 @@ test("S-011.2 a step begins only when the one before it has no problem", async (
 test("S-011.3 gives the whole app, and a call reaches the chosen provider", async () => {
   const { app, mailA, mailB, survey } = helpdesk();
   const other = install(app, "other", {}, noServices);
-  const { contextOf, ...rest } = await loaded(app);
+  const { contextOf, ...all } = await loaded(app);
+  const rest = { ...all, plugins: all.plugins.map(withoutCode) };
+  assert.deepEqual(
+    all.plugins.map(({ code }) => code.key),
+    ["mail-a", "mail-b", "survey"],
+  );
   assert.deepEqual(rest, {
     config: { app: "helpdesk", plugins: ["survey", "mail-b", "mail-a"], providers },
     resolution: {
@@ -127,7 +134,7 @@ test("S-011.2 runs the copy whose manifest was read", async () => {
   configure(app, { plugins: ["mail-a"] });
   const near = installMail(app, "mail-a");
   const above = installMail(join(app, ".."), "mail-a");
-  assert.deepEqual((await loaded(app)).plugins, [{ name: "mail-a", key: "mail-a", folder: near }]);
+  assert.deepEqual((await loaded(app)).plugins.map(withoutCode), [{ name: "mail-a", key: "mail-a", folder: near }]);
   assert.deepEqual([near, above].map(ran), [true, false]);
 });
 
@@ -165,7 +172,7 @@ test("S-011.3 reports all problems of loading in one run, for every order of the
   for (const plugins of ["abc", "acb", "bac", "bca", "cab", "cba"].map((order) => [...order])) {
     configure(app, { plugins });
     const result = await loadApp(app);
-    assert.deepEqual(result.ok ? [] : result.problems.map(({ code, where }) => [code, ...where]), expected);
+    assert.deepEqual(result.ok ? [] : result.problems.map(({ code, where }) => [code, where[0]]), expected);
   }
 });
 
