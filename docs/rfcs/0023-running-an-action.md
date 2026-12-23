@@ -230,7 +230,8 @@ export type Asker =
   | { readonly kind: "token"; readonly token: string; readonly member: string }
   | { readonly kind: "agent"; readonly agents: readonly string[]; readonly member: string } // the first to the last
   | { readonly kind: "service"; readonly service: string; readonly token: string } // the ID of the token
-  | { readonly kind: "system"; readonly role: string };
+  | { readonly kind: "system"; readonly role: string }
+  | { readonly kind: "command-line"; readonly for: Asker }; // RFC 26
 ```
 
 In `actions`:
