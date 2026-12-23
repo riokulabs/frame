@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { prepareApp, readModel } from "@unpublished/runtime";
-import { appWith, example } from "../support/example-app.ts";
+import { address, appWith, example, migrated } from "../support/example-app.ts";
 
 test("RFC 20 rule 4: readModel gives the model, runs no code and reads no secret", async () => {
   const writes = 'import { writeFileSync } from "node:fs"; writeFileSync(new URL("ran", import.meta.url), "");';
@@ -30,7 +30,7 @@ test("RFC 20 rule 4: readModel gives the model, runs no code and reads no secret
     [false, false],
   );
   // The secret is needed as soon as the app is to run.
-  const prepared = await prepareApp(app, {});
+  const prepared = await prepareApp(await migrated(app), address);
   assert.deepEqual(prepared.ok ? [] : prepared.problems.map(({ code }) => code), ["settings.secret_missing"]);
 });
 
@@ -68,9 +68,10 @@ const pluginFiles = (name: string, key: string, more: object = {}, schema: unkno
   },
   [`node_modules/${name}/schema/note.json`]: schema,
 });
+const text = { id: "fld_text", name: "text", type: "text" };
 const noteOf = (key: string) => ({
   ...{ format: 1, id: "col_note", name: `${key}.note`, plural: "notes", scope: "workspace" },
-  fields: [{ id: "fld_text", name: "text", type: "text" }],
+  fields: [text],
 });
 const withPlugins = (...plugins: string[]) => ({ "app.config.json": { app: "helpdesk", plugins } });
 const placesOf = (problems: readonly { where: readonly unknown[] }[]) => problems.map(({ where }) => where);
@@ -106,6 +107,33 @@ test("RFC 20 rules 6 and 10: each enabled plugin brings its collections and stan
     [{ plugin: "@kite/ses", file: "schema/note.json", place: "fields[0]" }],
     [{ plugin: "smtp", file: "schema/note.json", place: "fields[0]" }],
   ]);
+});
+
+test("S-011.2: of two installed copies of a plugin, the schema files come from the one whose code runs", async () => {
+  const copy = (folder: string, version: string, field: string) => ({
+    ...pluginFiles(`${folder}mail`, "mail", {}, { ...noteOf("mail"), fields: [{ ...text, name: field }] }),
+    [`node_modules/${folder}mail/package.json`]: { type: "module", version },
+    [`node_modules/${folder}mail/index.js`]:
+      'import { writeFileSync } from "node:fs"; writeFileSync(new URL("ran", import.meta.url), ""); export default { key: "mail" };',
+  });
+  const app = await appWith({
+    ...example,
+    ...withPlugins("chat", "mail"),
+    ...pluginFiles("chat", "chat"),
+    "node_modules/chat/index.js": 'export default { key: "chat" };',
+    // As package managers do it when `chat` needs another version than the app.
+    ...copy("", "1.0.0", "fromTheApp"),
+    ...copy("chat/node_modules/", "2.0.0", "fromTheOther"),
+  });
+  const prepared = await prepareApp(app, {}, { outside: false });
+  assert.ok(prepared.ok, JSON.stringify(prepared));
+  const ran = ["mail", "chat/node_modules/mail"].map((folder) => existsSync(join(app, "node_modules", folder, "ran")));
+  assert.deepEqual(ran, [true, false]);
+  const note = prepared.value.model.collections.find(({ name }) => name === "mail.note");
+  assert.deepEqual(
+    note?.fields.map(({ name }) => name),
+    ["fromTheApp"],
+  );
 });
 
 test("RFC 20 rule 7: mistakes in the files of the app and of its plugins are all given, those of the app first", async () => {

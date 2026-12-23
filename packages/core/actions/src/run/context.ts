@@ -7,6 +7,7 @@ import {
   type RecordValues,
   type Settings,
   safeText,
+  safeValue,
 } from "@unpublished/contracts";
 import { DataError } from "@unpublished/data";
 import { type ActionFailure, failureOfData } from "./answer.ts";
@@ -14,6 +15,8 @@ import { type ActionFailure, failureOfData } from "./answer.ts";
 export interface Around {
   readonly action: CatalogAction;
   readonly data: DataAccess;
+  /** The names of all that there are. */
+  readonly collections: readonly string[];
   readonly settings: Settings;
   readonly now: string;
   readonly newId: () => string;
@@ -36,7 +39,7 @@ export interface Context {
   end(): { readonly first: ContextError | undefined; readonly running: readonly string[] };
 }
 
-export function contextFor({ action, data, settings, now, newId, late }: Around): Context {
+export function contextFor({ action, data, collections, settings, now, newId, late }: Around): Context {
   const watch = watching(action, late);
   const open = <T>(value: () => T): T => watch.now(value);
   const ctx: ActionContext = {
@@ -47,17 +50,25 @@ export function contextFor({ action, data, settings, now, newId, late }: Around)
       return open(() => settings);
     },
     newId: () => open(newId),
-    data: collectionsOf(action, data, watch),
+    data: (name) => {
+      const own = () => collectionIn(data, collections, name);
+      const make = () => collectionOf(action, name, own, watch);
+      return watch.now(() => own() && make(), make);
+    },
     use: () => open(() => notYet("ctx.use")),
     run: (name) => watch.call("ctx.run", async () => notYet("ctx.run", () => needs(action, "calls", [name]))),
-    emit: (name) => open(() => notYet("ctx.emit", () => needs(action, "emits", [name]))),
+    emit: (name) =>
+      watch.now(
+        () => notYet("ctx.emit", () => needs(action, "emits", [name])),
+        () => {},
+      ),
   };
   return { ctx: Object.freeze(ctx), end: watch.end };
 }
 
 interface Watch {
-  /** For what gives its answer at once. */
-  now<T>(work: () => T): T;
+  /** For what gives its answer at once. `late` does it after the end, where nothing may throw or have an effect. */
+  now<T>(work: () => T, late?: () => T): T;
   /** `name` says in a report which call it was. */
   call<T>(name: string, work: () => Promise<T>): Promise<T>;
   readonly end: Context["end"];
@@ -68,31 +79,29 @@ function watching(action: CatalogAction, late: Around["late"]): Watch {
   let first: ContextError | undefined;
   let hasEnded = false;
   const noted = (error: unknown): unknown => {
-    first ??= error instanceof DataError ? { error: copyOf(error), failure: failureOfData(error, action) } : { error };
+    first ??= error instanceof DataError ? { error: copyOf(error), ...toldOf(error, action) } : { error };
     return error;
   };
-  const refuseLate = () => {
-    if (hasEnded) {
-      const error = new Error(`${action.name} has ended, so its ctx is closed. Write await before each call.`);
-      late(error);
-      throw error;
-    }
-  };
+  const reportLate = () =>
+    late(new Error(`${action.name} has ended, so its ctx is closed. Write await before each call.`));
   const begin = async <T>(name: string, work: () => Promise<T>): Promise<T> => {
-    refuseLate();
     const call = Symbol(name);
     running.set(call, name);
     try {
-      return await work();
+      const value = await work();
+      return hasEnded ? await never<T>() : value;
     } catch (error) {
-      throw noted(error);
+      return hasEnded ? await never<T>() : Promise.reject(noted(error));
     } finally {
       running.delete(call);
     }
   };
   return {
-    now(work) {
-      refuseLate();
+    now(work, afterEnd = work) {
+      if (hasEnded) {
+        reportLate();
+        return afterEnd();
+      }
       try {
         return work();
       } catch (error) {
@@ -100,6 +109,10 @@ function watching(action: CatalogAction, late: Around["late"]): Watch {
       }
     },
     call(name, work) {
+      if (hasEnded) {
+        reportLate();
+        return never();
+      }
       const answer = begin(name, work);
       // Whoever waits still gets the error. Without this, a forgotten `await` would end the whole app.
       answer.catch(() => {});
@@ -112,7 +125,16 @@ function watching(action: CatalogAction, late: Around["late"]): Watch {
   };
 }
 
-const copyOf = ({ code, message, fields }: DataError) => new DataError(code, message, [...fields]);
+/** For a call after the end of the code. Nobody may be waiting for it, and an error would then end the whole app. */
+const never = <T>(): Promise<T> => new Promise(() => {});
+
+/** Code can change an error that it catches. */
+const copyOf = ({ code, message, fields, current, stack }: DataError) =>
+  Object.assign(new DataError(code, message, [...fields], structuredClone(current)), { stack });
+
+/** A wrong value is the caller's only where no code stands in between (rule 34). */
+const toldOf = (error: DataError, action: CatalogAction): Pick<ContextError, "failure"> =>
+  error.code === "input.invalid" && action.source === "code" ? {} : { failure: failureOfData(error, action) };
 
 /** `check` comes first, so that a mistake in the definition is not hidden until the framework can do it. */
 function notYet(what: string, check: () => void = () => {}): never {
@@ -123,39 +145,46 @@ function notYet(what: string, check: () => void = () => {}): never {
 function needs(action: CatalogAction, list: "writes" | "calls" | "emits", names: readonly string[]): void {
   const missing = names.find((name) => !action[list].includes(name));
   if (missing !== undefined) {
-    const what = `${safeText(missing)} under ${list}`;
-    throw new Undeclared(`${action.name} does something that its definition does not name: ${what}.`);
+    const what = `${list} ${safeText(missing)}, and its definition does not say so`;
+    throw new Undeclared(`${action.name} ${what}. Add ${safeValue(missing)} to ${list}.`);
   }
 }
 
-/** Each collection of `data`. Anybody may read one, and `data` decides what. */
-function collectionsOf(action: CatalogAction, data: DataAccess, watch: Watch): DataAccess {
-  const known = new Map(Object.keys(data).map((name) => [name, collectionOf(action, name, data, watch)]));
-  return new Proxy(Object.freeze(Object.create(null)), {
-    get: (_, key) =>
-      watch.now(() => {
-        if (typeof key !== "string" || key === "then") {
-          return undefined; // Somebody prints it or waits for it.
-        }
-        const collection = known.get(key);
-        if (collection === undefined) {
-          throw new Error(`There is no collection ${safeText(key)}.`);
-        }
-        return collection;
-      }),
+const methods = ["get", "create", "update", "add"];
+
+/** Code in JavaScript hears of a method that is not there only when it calls it. */
+function onlyKnown(collection: Collection): Collection {
+  return new Proxy(Object.freeze(collection), {
+    get(target, key) {
+      // JavaScript itself asks for these two, of anything that is returned or written as JSON.
+      if (typeof key === "string" && !(key in target) && key !== "then" && key !== "toJSON") {
+        const there = `There are ${methods.slice(0, -1).join(", ")} and ${methods.at(-1)}.`;
+        throw new TypeError(`A collection has no ${safeValue(key)}. ${there} Finding and deleting come later.`);
+      }
+      return Reflect.get(target, key);
+    },
   });
 }
 
-function collectionOf(action: CatalogAction, name: string, data: DataAccess, watch: Watch): Collection {
-  const own = (): Collection => {
-    const collection = data[name];
-    if (collection === undefined) {
-      throw new Error(`There is no collection ${safeText(name)}.`);
+/** Anybody may name each collection, and `data` decides what they read. */
+function collectionIn(data: DataAccess, collections: readonly string[], name: string): Collection {
+  if (collections.includes(name)) {
+    return data(name);
+  }
+  const names = collections.map(safeValue).join(", ");
+  throw new Error(`There is no collection ${safeValue(name)}. These are the collections: ${names}.`);
+}
+
+function collectionOf(action: CatalogAction, name: string, own: () => Collection, watch: Watch): Collection {
+  /** Those of the core change only by its own actions (RFC 24 rule 42). */
+  const isChangeable = () => {
+    if (name.startsWith("core.")) {
+      throw new TypeError(`Only the actions of the core change ${name}.`);
     }
-    return collection;
   };
   /** Whoever writes only fields names each of them. */
   const mayChange = (values: RecordValues) => {
+    isChangeable();
     if (!action.writes.includes(name)) {
       needs(
         action,
@@ -164,12 +193,14 @@ function collectionOf(action: CatalogAction, name: string, data: DataAccess, wat
       );
     }
   };
-  const call = <T>(method: string, work: () => Promise<T>) => watch.call(`ctx.data.${name}.${method}`, work);
+  const call = <T>(method: string, work: () => Promise<T>) =>
+    watch.call(`ctx.data(${safeValue(name)}).${method}`, work);
   // Each gets a copy of the values, so that what was checked is what is saved.
-  return Object.freeze<Collection>({
+  return onlyKnown({
     get: (id, options) => call("get", async () => own().get(id, options)),
     create: (given) =>
       call("create", async () => {
+        isChangeable();
         needs(action, "writes", [name]);
         return own().create({ ...given });
       }),

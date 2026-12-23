@@ -26,6 +26,9 @@ const renamed = (names: Record<string, string>) =>
     ),
   );
 
+const elsewhere =
+  "One that leads here from another collection is written as the name of that collection, a dot and its field.";
+
 test("RFC 21 rule 9: what is stored is read again as the same, also from JSON", () => {
   const first = read(everything, access);
   assert.ok(first.ok);
@@ -46,6 +49,30 @@ test("RFC 21 rule 9: a new name for a state, a field and a collection changes no
   assert.deepEqual(stored(phase), { field: app("fld_status"), op: "eq", value: "st_open" });
 });
 
+test("RFC 21 rules 9 and 36: an amount and its currency are stored by the ID of the field, also after a new name", () => {
+  const cost = {
+    and: [
+      { field: "cost", op: "lte", value: { amount: "100.00", currency: "EUR" } },
+      { field: "cost.currency", op: "in", value: ["EUR", "KWD"] },
+    ],
+  };
+  const first = read(cost);
+  assert.deepEqual(stored(first), {
+    and: [
+      { field: app("fld_cost"), op: "lte", value: { amount: "100.00", currency: "EUR" } },
+      { field: { currencyOf: app("fld_cost") }, op: "in", value: ["EUR", "KWD"] },
+    ],
+  });
+  assert.deepEqual(reread(JSON.parse(JSON.stringify(stored(first))), filter, renamed({ cost: "fee" })), first);
+  const [wrong, other] = [{ currencyOf: app("fld_size") }, { currencyOf: { ...app("fld_cost"), secret: 1 } }];
+  for (const field of [wrong, other]) {
+    assert.deepEqual(
+      faultsOf(reread({ field, op: "eq", value: "EUR" })).map(([at]) => at),
+      ["field"],
+    );
+  }
+});
+
 test("RFC 21 rule 9: one that names something that was removed is refused", () => {
   const first = read({
     and: [
@@ -61,7 +88,7 @@ test("RFC 21 rule 9: one that names something that was removed is refused", () =
   const system = '"id", "version", "createdAt", "createdBy", "updatedAt", "updatedBy"';
   assert.deepEqual(faultsOf(reread(first.condition, filter, less)), [
     ["and[0].field", `Expected: one of these: "size", "customer", ${system}.`],
-    ["and[1].relation", 'Expected: one of these: "customer", "csat.survey.about".'],
+    ["and[1].relation", `Expected: one of these: "customer". ${elsewhere}`],
   ]);
 });
 

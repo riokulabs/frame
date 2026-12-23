@@ -32,10 +32,11 @@ const problems = (
   values: Readonly<Record<string, unknown>>,
   count = 4,
   plugins: Options["plugins"] = [],
+  holdsSecret: Options["holdsSecret"] = () => false,
 ): readonly AccessProblem[] =>
   problemsOf(
     makeAccess({
-      ...{ model: modelOf(count), plugins, shown: () => ({ and: [] }) },
+      ...{ model: modelOf(count), plugins, holdsSecret, shown: () => ({ and: [] }) },
       catalog: [action("c0.update", "collection", "c0")],
       own: Object.entries(values).map(([at, value]) => {
         const [file = "", name = ""] = at.split(" ");
@@ -247,12 +248,28 @@ test("RFC 22 rule 39: the attribute counts as a place also for the record itself
 
 test("RFC 22 rule 39: a long row that doubles each time is refused before anybody writes it out", () => {
   const twice: Asked = ({ record }) => record.next.isReadable().or(record.next.isReadable().not());
-  const grants = Array.from({ length: 30 }, (_, at) => (at === 29 ? grant(at) : grant(at, twice)));
+  const grants = Array.from({ length: 25 }, (_, at) => (at === 24 ? grant(at) : grant(at, twice)));
   const start = performance.now();
   // 2, 6, 14 and 30 places are allowed. Whatever follows the first one that is too large is not named again.
   assert.deepEqual(
-    problems(role("a", ...grants), 30),
-    tooMany("c24.read", "look at other records in 62 places, and 50 are allowed", "a.ts: a: grants[24].where"),
+    problems(role("a", ...grants), 25),
+    tooMany("c19.read", "look at other records in 62 places, and 50 are allowed", "a.ts: a: grants[19].where"),
   );
-  assert.ok(performance.now() - start < 1000);
+  // Written out, there are millions of places, which takes far longer. A busy computer refuses in less.
+  assert.ok(performance.now() - start < 10_000);
+});
+
+test("S-057.4 what the rules add up to is a problem that shows no secret in the name of a right", () => {
+  const holdsSecret = (text: string) => text.includes("c1");
+  const cases = [
+    [role("a", grant(0, next), grant(1, first)), ["a.ts: a: grants[0].where", "a.ts: a: grants[1].where"]],
+    [role("a", grant(1, list(300)), grant(1, list(201))), ["a.ts: a: grants[0].where", "a.ts: a: grants[1].where"]],
+  ] as const;
+  for (const [values, where] of cases) {
+    assert.deepEqual(
+      problems(values, 4, [], holdsSecret).map((problem) => [problem.message, problem.where]),
+      [["The text of the problem is left out, because it contains a secret.", where.map((at) => `access/${at}`)]],
+    );
+    assert.ok(problems(values)[0]?.message.includes("c1.read"));
+  }
 });

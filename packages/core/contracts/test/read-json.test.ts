@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { type JsonRead, readJson } from "@unpublished/contracts";
 
 const read = (text: string, maximumDepth = 20) => readJson(new TextEncoder().encode(text), maximumDepth);
+const readValue = (text: string, maximumDepth = 20) => readJson(new TextEncoder().encode(text), maximumDepth, "value");
 const syntax = (line: number, column: number): JsonRead => ({ ok: false, reason: "syntax", line, column });
 
 test("RFC 9 rule 13: a name that stands more than once in an object is reported once, with its place", () => {
@@ -23,6 +24,11 @@ test("RFC 9 rule 13: a name that stands more than once in an object is reported 
       ["a"],
     ],
     repeated: [["b", "x"], ["c", 0, "y"], ["a"]],
+    repeatedAt: [
+      { line: 1, column: 16 },
+      { line: 1, column: 53 },
+      { line: 1, column: 71 },
+    ],
   });
 });
 
@@ -32,6 +38,7 @@ test("the same name in two objects is no repetition", () => {
     value: [{ a: 1 }, { a: { a: 1 } }],
     places: [[], [0], [0, "a"], [1], [1, "a"], [1, "a", "a"]],
     repeated: [],
+    repeatedAt: [],
   });
 });
 
@@ -42,7 +49,7 @@ test("places are in the order of the text, also for names that look like numbers
 });
 
 test("RFC 9 rule 3: one byte order mark is passed over, a second is not", () => {
-  assert.deepEqual(read("\ufeff7"), { ok: true, value: 7, places: [[]], repeated: [] });
+  assert.deepEqual(read("\ufeff7"), { ok: true, value: 7, places: [[]], repeated: [], repeatedAt: [] });
   assert.deepEqual(read("\ufeff\ufeff7"), syntax(1, 1));
   assert.deepEqual(read("[1,\ufeff2]"), syntax(1, 4));
   assert.deepEqual(read("\ufeff[!"), syntax(1, 2));
@@ -99,8 +106,44 @@ const broken: [text: string, line: number, column: number][] = [
 
 test("RFC 9 rule 4: line and column of the first character with which it cannot be JSON any more", () => {
   for (const [text, line, column] of broken) {
-    assert.deepEqual(read(text), syntax(line, column), JSON.stringify(text));
+    const { mistake: _, ...found } = read(text) as Extract<JsonRead, { ok: false }>;
+    assert.deepEqual(found, syntax(line, column), JSON.stringify(text));
   }
+});
+
+test("a comment and a comma too many are named, each with its own place", () => {
+  const cases: [text: string, what?: "comment" | "comma", line?: number, column?: number][] = [
+    ["// a\n{}", "comment", 1, 1],
+    ['{"a": 1 // b\n}', "comment", 1, 9],
+    ['{"a": /* b */ 1}', "comment", 1, 7],
+    ['{\n/* b */"a": 1}', "comment", 2, 1],
+    ['{"a" /* b */: 1}', "comment", 1, 6],
+    ["[1,\n  // b\n]", "comment", 2, 3],
+    ["{} // a", "comment", 1, 4],
+    ['{\n  "a": 1,\n}', "comma", 2, 9],
+    ["[\n  1,\n\n]", "comma", 2, 4],
+    ["[1,,2]", "comma", 1, 4],
+    ["[,1]", "comma", 1, 2],
+    ['{"a": 1, , "b": 2}', "comma", 1, 10],
+    // Anything else is no such mistake, whatever stands around it.
+    ["[1,}"],
+    ['{"a": 1,]'],
+    ['{"a": ,}'],
+    ["{},"],
+    [","],
+    ["[1 / 2]"],
+    ["[tru//]"],
+    ["[1.//]"],
+    ['["\\u//"]'],
+    ['["a,\n]'],
+    ['["\\u,,"]'],
+    ["# a"],
+  ];
+  for (const [text, what, line, column] of cases) {
+    const result = read(text);
+    assert.deepEqual(result.ok || result.mistake, what && { what, line, column }, text);
+  }
+  assert.equal(read('{"a": "https://x", "b": ",}", "c": "/* d */", "e": ",]"}').ok, true);
 });
 
 test("RFC 9 rule 18: 20 levels are read, and the 21st is named", () => {
@@ -126,6 +169,35 @@ test("a name that every JavaScript object has is a name like any other", () => {
   assert.equal("admin" in {}, false);
   const twice = read('{"__proto__": 1, "constructor": 1, "constructor": 2, "__proto__": 2}');
   assert.deepEqual(twice.ok && twice.repeated, [["constructor"], ["__proto__"]]);
+});
+
+test("RFC 36 rule 11: who asks for the value alone gets the line and column of a repeated name, and never the name", () => {
+  const cases: [text: string, value: unknown, repeatedAt: [line: number, column: number][]][] = [
+    ['{"a":1,"\\u0061":2}', { a: 2 }, [[1, 8]]],
+    [
+      '{"é😀":1, "a":1,\r\n "é😀":2, "a":2, "a":3}',
+      { "é😀": 2, a: 3 },
+      [
+        [2, 2],
+        [2, 10],
+      ],
+    ],
+    [
+      '{"😀":{"b":1,"b":2},\r"c":[{"d":1,\n\n  "d":2}],"c":0}',
+      { "😀": { b: 2 }, c: 0 },
+      [
+        [1, 13],
+        [4, 3],
+        [4, 11],
+      ],
+    ],
+    ['\ufeff{"a":1,"a":2}', { a: 2 }, [[1, 8]]],
+    ['[{"a":1},{"a":1}]', [{ a: 1 }, { a: 1 }], []],
+  ];
+  for (const [text, value, places] of cases) {
+    const repeatedAt = places.map(([line, column]) => ({ line, column }));
+    assert.deepEqual(readValue(text), { ok: true, value, repeatedAt }, text);
+  }
 });
 
 /** The same numbers on every run, so that a failure can be repeated. */
@@ -173,6 +245,8 @@ test("generated text is read and refused exactly as JSON.parse does", () => {
     }
     const result = read(text);
     assert.deepEqual(result.ok ? { value: result.value } : undefined, expected, `seed ${seed}: ${text}`);
+    const { ok, value, repeatedAt } = result.ok ? result : { ok: false };
+    assert.deepEqual(readValue(text), ok ? { ok, value, repeatedAt } : result, `seed ${seed}: ${text}`);
   }
   assert.ok(accepted > 5_000 && refused > 5_000, `${accepted} read, ${refused} refused`);
 });

@@ -10,7 +10,8 @@ import { setTimeout as pause } from "node:timers/promises";
 import { lockApp } from "@unpublished/kernel";
 
 const program = join(import.meta.dirname, "run-app/program.ts");
-const inTime = { timeout: 5_000 };
+/** Only ends a test that hangs. A busy computer needs seconds to start a few processes. */
+const inTime = { timeout: 30_000 };
 const isRunning = "helpdesk is running\n";
 
 /** The body of each plugin's default export, by its name. `before` is the code above it. */
@@ -42,7 +43,8 @@ class Program {
   readonly ended: Promise<number | null>;
 
   constructor(folder: string) {
-    const child = spawn(process.execPath, [program, folder], { stdio: ["ignore", "pipe", "pipe"] });
+    const env = { ...process.env, APP__CORE__ENVIRONMENT: "development" };
+    const child = spawn(process.execPath, [program, folder], { env, stdio: ["ignore", "pipe", "pipe"] });
     child.stdout.setEncoding("utf8").on("data", (text) => {
       this.stdout += text;
     });
@@ -92,7 +94,7 @@ const answers = (port: number) =>
   });
 
 // The only long one: a plugin has 10 seconds to start, and `runApp` has no way to change that.
-test("S-014.2 a plugin that is not ready in time ends the app, and its port", { timeout: 20_000 }, async () => {
+test("S-014.2 a plugin that is not ready in time ends the app, and its port", inTime, async () => {
   const before = 'import { createServer } from "node:net";';
   const body = `start: () => new Promise(() => {
     createServer().listen(8123, "127.0.0.1", () => console.log("listening"));

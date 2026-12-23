@@ -10,13 +10,13 @@ Some editor plugins and framework tools still need the older compiler. [TypeScri
 
 ## Generated types
 
-Each collection gets a file with flat interfaces: the record, create input, update input and relation map. One `Registry` interface lists them.
+One file has flat interfaces for each collection: the record, and what creating and changing take. The `Registry` interface lists them ([RFC 46](../../rfcs/0046-types-from-the-schema.md)).
 
 - Reads return only the selected fields and populated relations.
 - A field that access rules may hide is optional in client types. Server actions running with system rights see it as present.
 - Runtime fields (DAT-14) are typed as a JSON map, since they differ per workspace.
 - Deeply nested population stops at 4 levels in types. Deeper results need an explicit type.
-- Plugins add to `Registry` through declaration merging. Their own code compiles against their own schema alone.
+- Only an app adds to `Registry`, from its merged model. If a plugin did too, a field that the app adds to the plugin's collection would not compile.
 
 Budget: generation under 500 ms for 500 collections, and type instantiations per query are tracked in CI.
 
@@ -51,7 +51,7 @@ Each package has a catalog file. An error that is not listed cannot be thrown th
 
 A Problem Details reply uses the page address as its `type` (CON-02). Every code has the form area.reason, so its first part says where to look (CON-16). RFC 6 and the page Edges and standards list them. Codes are never reused for another meaning.
 
-Development errors include a code excerpt and, where safe, a command that applies the fix. Production replies omit internal names. A record that is missing and one that is forbidden give the same reply, and only the server log knows the difference. All replies include a trace ID.
+Development errors include a code excerpt and, where safe, a command that applies the fix. Production replies omit internal names. A record that is missing and one that is forbidden give the same reply, and only the server log knows the difference. Every failure has the number of its request.
 
 ## Debugging
 

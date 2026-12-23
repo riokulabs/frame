@@ -9,6 +9,8 @@ export interface TestClock {
   timerIsSet: Promise<void>;
   /** Like code that never pauses: the time goes on, and no timer runs. */
   compute(milliseconds: number): void;
+  /** Like code that waits: the time goes on, and each timer runs that is due. */
+  wait(milliseconds: number): void;
   /** Fails unless `work` ends after exactly this time. */
   endsAfter(work: Promise<unknown>, milliseconds: number): Promise<void>;
 }
@@ -50,6 +52,10 @@ export function testClock(t: TestContext): TestClock {
     timerIsSet: first.promise,
     compute(milliseconds) {
       now += milliseconds;
+    },
+    wait(milliseconds) {
+      now += milliseconds;
+      timers.tick(milliseconds);
     },
     async endsAfter(work, milliseconds) {
       let hasEnded = false;

@@ -1,6 +1,6 @@
 // Loads an app: its configuration, the resolution, and the keys, settings and code of its plugins (RFC 9 and 10).
 import { realpath } from "node:fs/promises";
-import { resolve as absolutePath } from "node:path";
+import { resolve as absolutePath, join } from "node:path";
 import type {
   AppConfig,
   LoadedApp,
@@ -15,14 +15,19 @@ import { connect } from "../connect.ts";
 import { lockProblemOf, updateLock } from "../lock/lock.ts";
 import { resolve, startOrder } from "../resolve/resolve.ts";
 import { type Environment, readSettings } from "../settings/settings.ts";
+import { checkAddresses } from "./check-addresses.ts";
 import { checkKeys } from "./check-keys.ts";
 import { forgetSecrets, secretsOf } from "./holds-secret.ts";
 import { loadPlugins } from "./load-plugins.ts";
 import { checkConfig, readConfig } from "./read-config.ts";
 import { readManifests } from "./read-manifests.ts";
 
+export { checkFile, type FileFault } from "./check-file.ts";
+export { isModulePath } from "./check-keys.ts";
 export { knownSecrets, secretsUnknown } from "./holds-secret.ts";
 export { isLoadingCode, loadFiles } from "./load-plugins.ts";
+export { packageFolder } from "./read-manifests.ts";
+export { type OrdinaryRead, readOrdinary } from "./read-ordinary.ts";
 
 interface Failed {
   ok: false;
@@ -49,6 +54,11 @@ export interface LoadOptions {
   config?: AppConfig;
   /** Runs the code of these plugins and of no other. Everything before that covers the whole app. */
   only?: readonly string[];
+  /**
+   * With `false`, no variable, no `.env`, no file of `APP_SETTINGS_FILE` and no reference is read, and a setting without
+   * a value is no problem (RFC 26 rule 18). Never for an app that starts: its plugins would not have their settings.
+   */
+  outside?: boolean;
 }
 interface UnlockedApp {
   ok: true;
@@ -81,7 +91,7 @@ async function readUnlocked(appFolder: string, given?: AppConfig): Promise<Unloc
         : [],
     )
     .sort((a, b) => (a.name < b.name ? -1 : 1));
-  const problems = checkKeys(plugins);
+  const problems = [...checkKeys(plugins), ...checkAddresses(plugins)];
   if (problems.length > 0) {
     return { ok: false, problems };
   }
@@ -133,25 +143,29 @@ export async function lockApp(appFolder: string): Promise<LockOutcome> {
  *
  * With a problem, end the process: code that was loaded may still be running. No text of a problem may go into a reply
  * to a request. Never hand the app to a plugin: it gives the settings and secrets of every plugin.
+ *
+ * Without an `environment`, that of the process counts, and `.env` in the folder of the app behind it (RFC 26 rule 47).
+ * With one, also with `process.env`, nobody reads `.env`.
  */
 export async function loadApp(
   appFolder: string,
-  environment: Environment = process.env,
+  environment?: Environment,
   options: LoadOptions = {},
 ): Promise<{ ok: true; app: LoadedApp } | Failed> {
   const folder = absolutePath(appFolder); // Before the code of a plugin can change the current folder.
   forgetSecrets(); // Those of an app that was loaded before.
-  const { config: given, only, required = [] } = options;
+  const { config: given, only, required = [], outside = true } = options;
   const outcome = await readFor(appFolder, options);
   if (!outcome.ok) {
     return outcome;
   }
   const { lockProblem } = outcome;
   const { config, resolution, plugins } = outcome.app;
+  const envFile = environment === undefined ? { envFile: join(folder, ".env") } : {};
   const settled = await readSettings(
-    { ...config, core: { required, isForCheck: only !== undefined } },
+    { ...config, core: { required, isForCheck: only !== undefined }, outside, ...envFile },
     new Map(plugins.map(({ name, manifest }) => [name, manifest])),
-    environment,
+    environment ?? process.env,
   );
   if (!settled.ok) {
     return settled;

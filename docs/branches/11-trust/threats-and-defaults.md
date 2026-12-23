@@ -19,7 +19,7 @@ Every write through the data package is audited. Raw SQL run by a database admin
 
 ## Trust boundaries
 
-1. **Edge to action.** All input is validated here. Edges can only run actions (CON-01).
+1. **Edge to action.** All input is validated here. Edges can only run actions and ask questions (CON-01).
 2. **Action to data.** The access plan is applied here. Nothing above this line may build SQL.
 3. **Workspace to workspace.** The boundary is the key, and also the database in isolated mode.
 4. **System workspace to tenant data.** Only membership in that workspace gives access ([S-028.2](../../specs/S-028-place-workspaces.md)). A support grant that expires is planned.
@@ -40,12 +40,12 @@ A production start fails when an item marked "stop" is not met. The others produ
 | CORS allows no other origin                                                                          | Setting required                                                                               |
 | Public access to a collection is off (AUT-01)                                                        | Setting required                                                                               |
 | Outbound client uses HTTPS, blocks private and metadata addresses, and follows no redirects (CON-11) | Setting required                                                                               |
-| Error responses contain a code and trace ID, never a stack or SQL                                    | Cannot be changed in production                                                                |
+| Error responses contain a code and the number of the request, never a stack or SQL                   | Cannot be changed in production                                                                |
 | No upload is shown under the address of the app; type is detected from content                       | Cannot be changed ([S-058.3](../../specs/S-058-keep-files-with-a-record.md))                   |
 | Files pass a search for viruses, if the app requires it                                              | Each file says that nobody searched ([S-058.2](../../specs/S-058-keep-files-with-a-record.md)) |
 | Secrets and personal fields are removed from logs                                                    | Cannot be changed for secrets                                                                  |
 | API documentation and introspection need sign-in                                                     | Setting required                                                                               |
-| Telemetry to the project is off                                                                      | Setting required                                                                               |
+| Telemetry to the project is off                                                                      | Nothing is sent, and there is no setting for it                                                |
 
 ## Mapping to OWASP ASVS 5
 

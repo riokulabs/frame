@@ -15,6 +15,8 @@ export interface AppConfig extends AppPlugins {
   app: string;
   /** The collections of others that a plugin may write, by the name of its package. Look it up as an own entry. */
   mayWrite?: Record<string, readonly string[]>;
+  /** The rights to what belongs to others that a plugin may use, in the same form (RFC 22 rule 19). */
+  mayUse?: Record<string, readonly string[]>;
   /** The collections of others whose records a plugin may keep from being deleted, in the same form (RFC 13 rule 90). */
   mayHold?: Record<string, readonly string[]>;
   /** By the key of a plugin, or `core` for the framework, as they are written there: other places can give other values. */
@@ -25,6 +27,7 @@ export type LoadCode =
   | "app.config_not_loaded"
   | "app.invalid_config"
   | "app.similar_folder"
+  | "plugin.address_taken"
   | "plugin.duplicate_key"
   | "plugin.invalid_manifest"
   | "plugin.load_failed"
@@ -37,11 +40,14 @@ export type SettingsCode =
   | "settings.missing"
   | "settings.secret_missing";
 
+/** The app would be open to others (RFC 31). */
+export type SafetyCode = "security.unsafe_start";
+
 /** Of the files with the app's own code (RFC 20). */
 export type AppCode = "app.load_failed" | "app.unexpected_file" | "app.unsupported_folder";
 
 export interface LoadProblem {
-  code: LoadCode | SettingsCode | AppCode;
+  code: LoadCode | SettingsCode | SafetyCode | AppCode;
   /** Names of packages. None for a problem of the app itself. */
   plugins: string[];
   message: string;

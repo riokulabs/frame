@@ -8,7 +8,8 @@ import { readOrdinary } from "./read-ordinary.ts";
 
 const maximumDepth = 20;
 
-function folderOf(name: string, seenFrom: URL): string | undefined {
+/** Where the package is that `seenFrom` would get, whatever it lists under `exports` (rule 10). */
+export function packageFolder(name: string, seenFrom: URL): string | undefined {
   if (!isPackageName(name)) {
     return undefined; // Node.js would look for it too, also outside the app.
   }
@@ -21,7 +22,7 @@ function folderOf(name: string, seenFrom: URL): string | undefined {
 }
 
 async function readManifest(name: string, seenFrom: URL): Promise<ManifestRead> {
-  const folder = folderOf(name, seenFrom);
+  const folder = packageFolder(name, seenFrom);
   if (folder === undefined) {
     return { ok: false, reason: "package_not_found" };
   }
@@ -33,7 +34,8 @@ async function readManifest(name: string, seenFrom: URL): Promise<ManifestRead> 
   }
   const json = readJson(read.bytes, maximumDepth);
   if (!json.ok) {
-    return { ok: false, reason: "not_json" };
+    const { mistake } = json;
+    return { ok: false, reason: "not_json", ...(mistake === undefined ? {} : { mistake }) };
   }
   return json.repeated.length > 0 ? { ok: false, reason: "name_twice" } : { ok: true, content: json.value, folder };
 }

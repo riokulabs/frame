@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { LoadedApp } from "@unpublished/contracts";
 import { loadApp, lockApp } from "@unpublished/kernel";
+import { development } from "../support/environments.ts";
 import { newFolder, writeFiles } from "../support/plugin-folders.ts";
 
 declare module "@unpublished/contracts" {
@@ -50,7 +51,7 @@ function helpdesk(plugins = ["survey", "mail-b", "mail-a"]) {
 /** Only an app that is what its lock file records is loaded. */
 async function lockAndLoad(app: string) {
   await lockApp(app);
-  return loadApp(app);
+  return loadApp(app, development);
 }
 
 async function loaded(app: string): Promise<LoadedApp> {
@@ -106,7 +107,8 @@ test("S-011.3 gives the whole app, and a call reaches the chosen provider", asyn
       { name: "mail-b", key: "mail-b", folder: mailB },
       { name: "survey", key: "csat", folder: survey },
     ],
-    settingsMark: "8f6615ed0e88", // of [["core","databaseConnections",10],["core","databaseTls",true]]
+    // Of [["core","bodyLimit",1048576],["core","databaseConnections",10],["core","databaseTls",true],["core","environment","development"],["core","host","127.0.0.1"],["core","port",3000],["core","signUp",false],["core","workspaceHeader",false]]
+    settingsMark: "046e14c1ae6a",
     folder: app,
   });
   assert.deepEqual(await contextOf("survey").use("load.notify").send({ to: "kim" }), { text: "mail-b to kim" });
@@ -129,7 +131,7 @@ test("S-011.3 stays in the folder of the app when the current folder changes dur
   const before = process.cwd();
   try {
     process.chdir(app);
-    const loading = loadApp(".");
+    const loading = loadApp(".", development);
     process.chdir(newFolder());
     const result = await loading;
     assert.ok(result.ok, JSON.stringify(result));

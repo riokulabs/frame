@@ -1,0 +1,261 @@
+// A condition as the `where` of a statement (RFC 21 rules 27 to 31 and 38).
+import { checkedParams, type Item, type Params, type Part, type Plain } from "@unpublished/conditions";
+import type { Form, Ref } from "@unpublished/contracts";
+import { type ComparisonOperatorExpression, type Expression, expressionBuilder, type SqlBool } from "kysely";
+import { type Column, systemNames, type Table } from "../tables/tables.ts";
+
+/** Where the condition stands. */
+export interface ConditionAt {
+  /** All tables of the model. */
+  readonly tables: readonly Table[];
+  /** The collection whose records the condition is about. */
+  readonly collection: Ref;
+  /** The name that its table has in the statement. The caller ties it to the workspace. */
+  readonly name: string;
+}
+/** Writes a value of these forms for either server. */
+export type StoredValue = (form: "bigint" | "decimal" | "datetime", value: string) => Expression<unknown>;
+
+type Comparison = Extract<Plain, { field: Part }>;
+type Relation = Extract<Plain, { collection: Ref }>;
+interface Source {
+  readonly table: Table;
+  readonly name: string;
+  /** The nearest table that is tied to the workspace: this one, or one around it. */
+  readonly tied: string | undefined;
+}
+interface Statement {
+  readonly tables: readonly Table[];
+  readonly params: Params | undefined;
+  readonly stored: StoredValue;
+  /** A name that no other table of the statement has. */
+  newName(): string;
+}
+
+const build = expressionBuilder<Record<string, Record<string, unknown>>, string>();
+const always = (answer: boolean): Expression<SqlBool> => build.lit(answer);
+
+/** No collection has such a name, because none begins with "sys_". */
+const relatedName = /^sys_r\d+$/;
+
+/**
+ * An empty column passes no comparison. So a record fits where this is true, and `null` and `false` are the same. It
+ * throws a `TypeError` for what it does not know, and never leaves it out: without it, more records would fit.
+ */
+export function whereOf(at: ConditionAt, plain: Plain, stored: StoredValue, params?: Params): Expression<SqlBool> {
+  if (relatedName.test(at.name)) {
+    throw new TypeError("The name of the table is one that a condition gives to related tables.");
+  }
+  let count = 0;
+  const newName = () => {
+    count += 1;
+    return `sys_r${count}`;
+  };
+  const { tables, collection, name } = at;
+  const table = tableOf(tables, collection);
+  return partOf({ tables, params, stored, newName }, { table, name, tied: isGlobal(table) ? undefined : name }, plain);
+}
+
+function partOf(statement: Statement, source: Source, plain: Plain): Expression<SqlBool> {
+  if ("and" in plain) {
+    const parts = plain.and.map((part) => partOf(statement, source, part));
+    return parts.length === 0 ? always(true) : build.and(parts);
+  }
+  if ("or" in plain) {
+    const parts = plain.or.map((part) => partOf(statement, source, part));
+    return parts.length === 0 ? always(false) : build.or(parts);
+  }
+  if ("isMissing" in plain) {
+    return always(paramIn(statement.params, plain.isMissing) === undefined);
+  }
+  if ("relation" in plain) {
+    return related(statement, source, plain);
+  }
+  if ("field" in plain) {
+    return compared(statement, source, plain);
+  }
+  throw new TypeError("Nobody knows this part of a condition.");
+}
+
+/** Without a join, so that no record comes twice (rule 28). */
+function related(statement: Statement, source: Source, plain: Relation): Expression<SqlBool> {
+  const { relation, collection } = plain;
+  const inner = "some" in plain ? plain.some : plain.none;
+  if (inner === undefined) {
+    throw new TypeError("The plain form asks about related records only with `some` and `none`.");
+  }
+  const table = tableOf(statement.tables, collection);
+  const name = statement.newName();
+  const other: Source = { table, name, tied: isGlobal(table) ? source.tied : name };
+  if (!isGlobal(table) && source.tied === undefined) {
+    throw new TypeError(`Nothing ties the table ${table.name} to a workspace.`);
+  }
+  const [from, to] =
+    "to" in relation
+      ? [`${other.name}.id`, columnOf(source, relation.to)]
+      : [columnOf(other, relation.from.field), `${source.name}.id`];
+  const all = build.selectFrom(`${table.name} as ${name}`).select(`${name}.id`);
+  const own = isGlobal(table) ? all : all.whereRef(`${name}.workspace_id`, "=", `${source.tied}.workspace_id`);
+  const records = own.whereRef(from, "=", to).where(partOf(statement, other, inner));
+  return "some" in plain ? build.exists(records) : build.not(build.exists(records));
+}
+
+/** Each compares with one value. The first operator is that of the statement. */
+const comparisons: Readonly<Record<string, readonly [ComparisonOperatorExpression, ((text: string) => string)?]>> = {
+  eq: ["="],
+  ne: ["<>"],
+  lt: ["<"],
+  lte: ["<="],
+  gt: [">"],
+  gte: [">="],
+  contains: ["like", (text) => `%${text}%`],
+  notContains: ["not like", (text) => `%${text}%`],
+  startsWith: ["like", (text) => `${text}%`],
+  notStartsWith: ["not like", (text) => `${text}%`],
+};
+
+function compared(statement: Statement, source: Source, plain: Comparison): Expression<SqlBool> {
+  const { op, form } = plain;
+  const column = build.ref(columnOf(source, plain.field, form));
+  if (op === "isEmpty" || op === "isPresent") {
+    return build(column, op === "isEmpty" ? "is" : "is not", null);
+  }
+  const value = valueIn(statement.params, plain);
+  if (columnsOf(source.table, plain.field).length > 1) {
+    return comparedAmount(statement, source, plain, value);
+  }
+  const isList = op === "in" || op === "notIn";
+  const comparison = Object.hasOwn(comparisons, op) ? comparisons[op] : undefined;
+  if (!isList && comparison === undefined) {
+    throw new TypeError("Nobody knows this comparison.");
+  }
+  if (value === undefined) {
+    return always(false);
+  }
+  if (value === "" && plain.whenEmpty !== undefined && typeof plain.value === "object") {
+    return plain.whenEmpty ? build(column, "is not", null) : always(false);
+  }
+  if (Array.isArray(value) !== isList) {
+    throw new TypeError(`The comparison ${op} ${isList ? "needs a list" : "takes no list"}.`);
+  }
+  const { stored } = statement;
+  if (comparison === undefined) {
+    const items = (value as readonly Item[]).map((item) => sent(stored, form, item));
+    if (items.length === 0) {
+      return op === "in" ? always(false) : build(column, "is not", null);
+    }
+    return build(column, op === "in" ? "in" : "not in", items);
+  }
+  const [operator, pattern] = comparison;
+  return build(column, operator, sent(stored, form, pattern === undefined ? value : pattern(plainText(form, value))));
+}
+
+/** Nothing for a param without a value, which passes no comparison, also none of the opposites (rule 21). */
+function valueIn(params: Params | undefined, { op, value }: Comparison): Item | readonly Item[] | undefined {
+  if (value === undefined) {
+    throw new TypeError(`The comparison ${op} needs a value.`);
+  }
+  return typeof value === "object" && "param" in value ? paramIn(params, value.param) : value;
+}
+
+const orders: Readonly<Record<string, ComparisonOperatorExpression>> = { lt: "<", lte: "<=", gt: ">", gte: ">=" };
+
+/** Only with an amount in the same currency (rule 38). */
+function comparedAmount(
+  { stored }: Statement,
+  source: Source,
+  { field, op, form }: Comparison,
+  value: Item | readonly Item[] | undefined,
+): Expression<SqlBool> {
+  const order = Object.hasOwn(orders, op) ? orders[op] : undefined;
+  if (order === undefined && op !== "isOther") {
+    throw new TypeError("An amount does not have this comparison.");
+  }
+  const amount = columnOf(source, field, form);
+  const currency = "system" in field || "currencyOf" in field ? "" : columnOf(source, { currencyOf: field }, "text");
+  if (value === undefined) {
+    return always(false);
+  }
+  if (typeof value !== "object" || !("currency" in value)) {
+    throw new TypeError("An amount is compared with an amount and its currency.");
+  }
+  const given = sent(stored, "text", value.currency);
+  return order === undefined
+    ? build(currency, "<>", given)
+    : build.and([build(currency, "=", given), build(amount, order, sent(stored, form, value.amount))]);
+}
+
+/** In a `like`, these three mean something else than themselves (rule 30). */
+function plainText(form: Form, value: unknown): string {
+  if (form !== "text" || typeof value !== "string") {
+    throw new TypeError("Only a text can be looked for, and only in a text.");
+  }
+  return value.replace(/[\\%_]/g, "\\$&");
+}
+
+/** The value itself never stands in the text of the statement. */
+function sent(stored: StoredValue, form: Form, value: unknown): Expression<unknown> {
+  switch (form) {
+    case "bigint":
+    case "decimal":
+    case "datetime":
+      if (typeof value === "string") {
+        return stored(form, value);
+      }
+      break;
+    case "integer":
+    case "float":
+      if (typeof value === "number") {
+        return build.val(value);
+      }
+      break;
+    case "boolean":
+      if (typeof value === "boolean") {
+        return build.val(value);
+      }
+      break;
+    case "id":
+    case "text":
+    case "date":
+    case "time":
+      if (typeof value === "string") {
+        return build.val(value);
+      }
+      break;
+    default: // The others are only empty or not.
+  }
+  throw new TypeError(`This is no value to compare with the form ${form}.`);
+}
+
+const paramIn = (params: Params | undefined, name: string) =>
+  params !== undefined && Object.hasOwn(params[checkedParams], name) ? params[checkedParams][name] : undefined;
+
+function tableOf(tables: readonly Table[], { owner, id }: Ref): Table {
+  const table = tables.find(({ collection }) => collection.owner === owner && collection.id === id);
+  if (table === undefined) {
+    throw new TypeError(`There is no table for the collection ${owner}.${id}.`);
+  }
+  return table;
+}
+
+/** The table of a `global` collection. */
+const isGlobal = ({ columns }: Table) => !columns.some(({ name }) => name === "workspace_id");
+
+function columnsOf({ columns }: Table, part: Part): readonly Column[] {
+  if ("system" in part) {
+    return columns.filter(({ name }) => name === systemNames[part.system]);
+  }
+  const { owner, id } = "currencyOf" in part ? part.currencyOf : part;
+  const own = columns.filter(({ field }) => field?.owner === owner && field.id === id);
+  // Only an amount has a second column behind a decimal.
+  return "currencyOf" in part ? own.slice(1).filter(() => own[0]?.form === "decimal") : own;
+}
+
+/** With the name of its table in front. A field with several columns is empty when its first one is. */
+function columnOf({ table, name }: Source, part: Part, form: Form = "id"): string {
+  const [column] = columnsOf(table, part);
+  if (column?.form !== form) {
+    throw new TypeError(`The table ${table.name} has no column of the form ${form} for this field.`);
+  }
+  return `${name}.${column.name}`;
+}

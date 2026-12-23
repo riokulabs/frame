@@ -25,9 +25,9 @@ export const discount = defineAction("order.discount", {
   rounds: { price: { digits: 2, rule: "half away from zero" } },
   risk: "low",
   async run(ctx, { order }) {
-    const { price } = await ctx.data.order.get(order);
+    const { price } = await ctx.data("order").get(order);
     const exact = Decimal.from(price).times("0.9"); // 53.973 for 59.97
-    await ctx.data.order.update(order, { price: ctx.round(exact, "price") }); // 53.97
+    await ctx.data("order").update(order, { price: ctx.round(exact, "price") }); // 53.97
   },
 });
 ```
@@ -45,7 +45,7 @@ Without `ctx.round`, the action fails with `decimal.rounding_needed`, and nothin
 3. Both are frozen, and each operation gives a new one. Where a method takes a `Decimal` or a `Money`, it also takes what `Decimal.from` or `Money.from` takes.
 4. The text of a `Decimal` has no zeros at the end of its fraction, no point without digits after it, and no negative zero. `String(value)` and `JSON.stringify` give that text. For a `Money`, `JSON.stringify` gives `{ amount, currency }`. `String(fee)` throws a `TypeError`, because a text such as `[object Object]` would end up in a mail: write `fee.amount` and `fee.currency`.
 5. `Number(value)`, `value + 1` and `value < other` throw a `TypeError` for both: JavaScript would calculate with a rounded number or compare texts.
-6. A value has at most 1,000 digits as it is written out in full, with every zero, also one that stands right behind the point. So `0.1` times itself 1,000 times ends in time, although only one digit of it is not a zero. An operation that would give more throws a `RangeError` before it calculates. A text with more characters than a value can have is refused by its length, before anything reads it. In a text, each written digit counts, so `1.` with 1,000 zeros is refused too: a `RangeError`. So no input makes a server calculate for minutes.
+6. A value has at most 1,000 digits as it is written out in full, with every zero, also one that stands right behind the point. So `0.1` times itself 1,000 times ends in time, although only one digit of it is not a zero. An operation that would give more throws a `RangeError` in place of the result. The numbers that go in have at most 1,000 digits too, so this takes no time. A text with more characters than a value can have is refused by its length, before anything reads it. In a text, each written digit counts, so `1.` with 1,000 zeros is refused too: a `RangeError`. So no input makes a server calculate for minutes.
 
 ### Calculating
 
@@ -146,10 +146,11 @@ export interface HookRounds {
 
 `RoundingName` is the names in `rounds` of this definition, so that the compiler refuses another one. Without `rounds`, there is none.
 
-The function that `data` and `ctx` share is not passed on by `sdk`:
+The functions that `data` and `ctx` share are not passed on by `sdk`:
 
 ```ts
-export function divideExactly(value: Decimal, by: Decimal, rounding: Rounding): Decimal;
+export function divideExactly<T extends Decimal | Money>(value: T, by: DecimalInput, rounding: Rounding): T;
+export function roundExactly<T extends Decimal | Money>(value: T, rounding: Rounding): T;
 ```
 
 ## Errors
@@ -205,3 +206,5 @@ Tried on Node.js 26.15.1: adding, multiplying, rounding and dividing as above ga
 ## Changes
 
 - 2026-12-23, the functions are called `Decimal.from` and `Money.from`. `contracts` has `decimal` and `money` already, for the fields of an action. Rules 6 and 8 say what a text with many zeros and a text in place of a list give.
+- 2026-12-23: `divideExactly` takes a `Money` too, and `roundExactly` stands beside it, as they were built.
+- 2026-12-23, rule 6: the length of a sum is known only after it.

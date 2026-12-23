@@ -1,10 +1,12 @@
 // What an author wrote as a hook, and each wrong form in it (RFC 23 rules 3, 16, 17 and 52).
-import { type HookDefinition, safeText } from "@unpublished/contracts";
+import { type HookDefinition, safeText, safeValue } from "@unpublished/contracts";
 import {
   entriesOf,
   type Form,
   type Forms,
+  type HoldsSecret,
   inside,
+  nothing,
   type Place,
   Report,
   readList,
@@ -18,14 +20,19 @@ export interface GivenHook {
   readonly package?: string;
   /** Where it stands, such as "hooks/legal.ts". A problem names that instead of the owner. */
   readonly place?: string;
+  /** The collections of others that the app lets this plugin write. Without it, none. */
+  readonly mayWrite?: readonly string[];
   readonly hook: unknown;
 }
 export type At = HookDefinition["at"];
 /** What could be read of a hook. What has a mistake is absent or empty here, and the report names it. */
 export interface HookDraft {
   readonly owner: string;
+  readonly given: GivenHook;
   readonly report: Report;
   readonly place: Place;
+  /** For a message. The place stands for an ID that contains a secret, and such an `on` is absent. */
+  readonly shown: { readonly id: string; readonly on?: string };
   readonly id?: string;
   readonly at?: At;
   readonly on?: string;
@@ -46,7 +53,7 @@ const hookId = { expected: "the ID of a hook", fits: isId };
 const texts: Form = { expected: "a list of texts", fits: Array.isArray };
 const ids: Form = { expected: 'a list of IDs of hooks, such as ["csat.ask"]', fits: Array.isArray };
 const never = (what: string, fix: string): Form => ({
-  expected: "nothing",
+  expected: nothing,
   fits: () => false,
   explain: () => ({ what, fix }),
 });
@@ -56,6 +63,18 @@ const role: Form = {
 };
 
 const kinds: readonly At[] = ["before", "inside", "change"];
+const whenForm: Form = {
+  expected: '"before", "inside" or "change"',
+  isNeeded: true,
+  fits: (value) => isKind(value),
+  explain: (value) =>
+    value === "after"
+      ? {
+          what: 'is "after", and no hook runs then',
+          fix: 'write "before", "inside" or "change". What runs after an action is a subscription, and no hook',
+        }
+      : undefined,
+};
 const isKind = (value: unknown): value is At => kinds.some((kind) => kind === value);
 
 /** What a hook of this owner at this place may have, in the order in which problems are named. */
@@ -67,26 +86,44 @@ function formsOf(owner: string, at: At | undefined): Forms {
     "take it out, and write it in the definition of the action",
   );
   const ofPlugin = never("cannot stand in a hook of a plugin", "take it out: the hook has the role of its plugin");
+  const ofItsAction = (kind: string) =>
+    never(`cannot stand in ${kind} hook`, "take it out: the hook has the rights of the action that it stands on");
   const more: Record<At, Forms> = {
     before: {
       optional: { expected: "true or false", fits: (value) => typeof value === "boolean" },
       ...effects(onlyReads),
+      runsAs: owner === "app" ? ofItsAction("a before") : ofPlugin,
     },
-    inside: effects(owner === "app" ? ofAction : texts),
+    inside: {
+      ...effects(owner === "app" ? ofAction : texts),
+      runsAs: owner === "app" ? ofItsAction("an inside") : ofPlugin,
+    },
     change: { ...effects(texts), runsAs: owner === "app" ? role : ofPlugin },
   };
+  const idOfOwner =
+    `${safeText(owner)}, a dot and a word of lowercase letters, digits and hyphens, ` +
+    `such as ${safeValue(`${owner}.guard`)}`;
   return {
     id: {
-      expected: `${safeText(owner)}, a dot and a word of lowercase letters, digits and hyphens`,
+      expected: idOfOwner,
       isNeeded: true,
       fits: (value) => isId(value) && keyOf(value) === owner,
+      // Of anything else than a text, a getter could run.
+      explain: (value) =>
+        typeof value === "string"
+          ? { what: `is ${safeValue(value)}, and this hook cannot have that ID`, fix: `write ${idOfOwner}` }
+          : undefined,
     },
     on: {
       expected: at === "change" ? "a collection, a dot and a field" : "the name of an action",
       isNeeded: true,
       fits: text.fits,
+      explain: (value) =>
+        Array.isArray(value)
+          ? { what: "is a list", fix: `write one name, and a hook for each ${at === "change" ? "field" : "action"}` }
+          : undefined,
     },
-    at: { expected: '"before", "inside" or "change"', isNeeded: true, fits: isKind },
+    at: whenForm,
     before: ids,
     after: ids,
     // Without a usable `at`, nobody knows which of these belong there. The hook gets its problem for `at`.
@@ -96,22 +133,49 @@ function formsOf(owner: string, at: At | undefined): Forms {
 }
 const anything: Form = { expected: "anything", fits: () => true };
 
-export function readHook({ owner, package: from, place: file, hook }: GivenHook, index: number): HookDraft {
+const isAction = (entries: ReadonlyMap<string, unknown> | undefined) =>
+  entries?.has("name") === true && !["id", "on", "at"].some((name) => entries.has(name));
+
+export function readHook(given: GivenHook, index: number, holdsSecret: HoldsSecret): HookDraft {
+  try {
+    return read(given, index, holdsSecret);
+  } catch {
+    // Only a proxy throws here. It is no hook, wherever in it that happened.
+    return read({ ...given, hook: undefined }, index, holdsSecret);
+  }
+}
+
+function read(source: GivenHook, index: number, holdsSecret: HoldsSecret): HookDraft {
+  const { owner, package: from, place: file, hook } = source;
   const entries = entriesOf(hook);
   const given = entries?.get("id");
   const id = isId(given) && keyOf(given) === owner ? given : undefined;
+  const isShown = id !== undefined && !holdsSecret(id);
   const at = entries?.get("at");
   const known = isKind(at) ? at : undefined;
   const forms = formsOf(owner, known);
-  const ofPackage = from === undefined ? "" : ` (${safeText(from)})`;
-  const head = `${file === undefined ? `${safeText(owner)}${ofPackage}` : safeText(file)}: ${id ?? `hooks[${index}]`}`;
+  const ofPackage = from === undefined || from === owner ? "" : ` (${safeText(from)})`;
+  const head = `${file === undefined ? `${safeText(owner)}${ofPackage}` : safeText(file)}: ${isShown ? id : `hooks[${index}]`}`;
   const place: Place = { head, path: "", order: [owner, index] };
-  const report = new Report([]);
+  const report = new Report([], "The hook");
   let good: ReadonlyMap<string, unknown> = new Map();
-  if (isPlain(hook)) {
+  if (entries?.size === 1 && isPlain(given)) {
+    // `defineHook({ ... })`: every other entry stands in the place of the ID.
+    const inner = entriesOf(given)?.get("id");
+    const example = safeValue(isId(inner) && keyOf(inner) === owner ? inner : `${owner}.guard`);
+    const fix = `write it first, before the object: defineHook(${example}, { ... })`;
+    report.refuse(inside(place, "id", Object.keys(forms)), "is missing", fix);
+  } else if (isAction(entries)) {
+    const fix = file === undefined ? 'put it in "actions" of the plugin' : "move it to a file in actions/";
+    report.refuse(place, "has the form of an action", fix);
+  } else if (isPlain(hook)) {
     good = readObject(report, place, hook, forms);
   } else {
-    report.refuse(place, "has a wrong form", "write what defineHook gives");
+    report.refuse(
+      place,
+      "has a wrong form",
+      `write what defineHook gives, and ${file === undefined ? 'put each hook into the list "hooks"' : "export each hook"} by itself`,
+    );
   }
   const listIn = (name: string, form: typeof text) =>
     readList(report, inside(place, name, Object.keys(forms)), (good.get(name) ?? []) as readonly unknown[], form);
@@ -120,7 +184,8 @@ export function readHook({ owner, package: from, place: file, hook }: GivenHook,
   const textsIn = (name: string) => (known === undefined ? [] : listIn(name, text));
   const on = good.get("on");
   return {
-    ...{ owner, report, place, good, before: idsIn("before"), after: idsIn("after") },
+    shown: { id: isShown ? id : head, ...(typeof on === "string" && !holdsSecret(on) ? { on } : {}) },
+    ...{ owner, given: source, report, place, good, before: idsIn("before"), after: idsIn("after") },
     effects: { writes: textsIn("writes"), calls: textsIn("calls"), emits: textsIn("emits") },
     ...(id === undefined ? {} : { id }),
     ...(known === undefined ? {} : { at: known }),

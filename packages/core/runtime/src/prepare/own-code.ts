@@ -1,21 +1,43 @@
-// The code of the app itself: the actions in the files below `actions/` (RFC 20 rules 11 to 16 and 18), and the hooks
-// in those below `hooks/` (RFC 23 rule 19).
+// The code of the app itself: the files below `actions/`, `hooks/` and `access/` (RFC 20 rules 11 to 16 and 18, RFC 22
+// rule 1, RFC 23 rule 19).
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import type { AppCode, LoadProblem } from "@unpublished/contracts";
+import {
+  type AccessRule,
+  type AppCode,
+  type Defined,
+  type LoadProblem,
+  watchDefinitions,
+  watchRules,
+} from "@unpublished/contracts";
 import { loadFiles, shownPath } from "@unpublished/kernel";
 
+interface Export {
+  readonly file: string;
+  readonly name: string;
+  readonly value: unknown;
+}
 export interface OwnCode {
   readonly definitions: readonly unknown[];
   /** The file of each definition. */
   readonly places: readonly string[];
+  /** The name under which its file exports each definition. */
+  readonly exports: readonly string[];
   readonly hooks: readonly { readonly place: string; readonly hook: unknown }[];
+  /** The exports of the files in `access/`. */
+  readonly access: readonly Export[];
+  /** Each role, restriction and attribute that was made while the file was loaded, exported or not. */
+  readonly made: readonly { readonly file: string; readonly rule: AccessRule }[];
+  /** The same for each action and hook. */
+  readonly defined: readonly (Defined & { readonly file: string })[];
+  /** All that a file exports, in whichever folder. */
+  readonly exported: ReadonlySet<unknown>;
 }
 
 const isCode = (name: string) => /\.(?:ts|js|mjs)$/u.test(name) && !name.endsWith(".d.ts");
 
-/** Folders whose files have no effect yet. Somebody could write a restriction there and believe that it holds. */
-const unsupported = ["access", "collections"];
+/** A folder whose files have no effect yet. Somebody could write a restriction there and believe that it holds. */
+const unsupported = "collections";
 
 const problem = (code: AppCode, path: string, message: string, fix: string): LoadProblem => ({
   ...{ code, plugins: [], message, where: [shownPath(path)], fix },
@@ -40,18 +62,18 @@ async function isFolder(path: string): Promise<boolean | undefined> {
   }
 }
 
-async function checkUnsupported(folder: string, name: string): Promise<LoadProblem[]> {
-  const path = join(folder, name);
+async function checkUnsupported(folder: string): Promise<LoadProblem[]> {
+  const path = join(folder, unsupported);
   try {
     const found = await isFolder(path);
     if (found === undefined || (found && (await readdir(path)).length === 0)) {
       return [];
     }
   } catch (error) {
-    return [unreadable(name, error)];
+    return [unreadable(unsupported, error)];
   }
-  const message = `This version of the framework does not read ${name}, so nothing in it has an effect.`;
-  return [problem("app.unsupported_folder", name, message, "take it out.")];
+  const message = `This version of the framework does not read ${unsupported}, so nothing in it has an effect.`;
+  return [problem("app.unsupported_folder", unsupported, message, "take it out.")];
 }
 
 interface Found {
@@ -84,10 +106,8 @@ async function lookInto(folder: string, path: string, found: Found): Promise<voi
   }
 }
 
-async function findFiles(
-  folder: string,
-  name: "actions" | "hooks",
-): Promise<{ files: string[]; problems: LoadProblem[] }> {
+/** All files with code below this folder of the app, by their path. */
+async function findFiles(folder: string, name: string): Promise<{ files: string[]; problems: LoadProblem[] }> {
   const found: Found = { files: [], refused: [] };
   try {
     const isThere = await isFolder(join(folder, name));
@@ -108,29 +128,65 @@ async function findFiles(
   return { files: found.files.sort(), problems: refused.map((entry) => entry.problem) };
 }
 
+const ruleKinds: readonly unknown[] = ["role", "restriction", "attribute"];
+/** What `defineRole` and the others give. Elsewhere it would be read as an action or a hook, with a mistake in every part. */
+function isRule(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  try {
+    return ruleKinds.includes(Object.getOwnPropertyDescriptor(value, "kind")?.value) && Object.hasOwn(value, "written");
+  } catch {
+    return false; // A proxy. Whoever reads the actions or hooks says what is wrong.
+  }
+}
+
+/** One problem for a file of `actions/` or `hooks/` with a rule in it, however many it has. */
+function misplacedRules(file: string, exports: readonly Export[]): LoadProblem[] {
+  if (file.startsWith("access/") || !exports.some(({ value }) => isRule(value))) {
+    return [];
+  }
+  const what = file.startsWith("hooks/") ? "hook" : "action";
+  const message = `${shownPath(file)} exports a role, a restriction or an attribute, and no ${what}.`;
+  return [problem("app.unexpected_file", file, message, "move that to a file in access/.")];
+}
+
 /** The step `code`. `folder` is the full path of the folder of the app. */
 export async function readOwnCode(
   folder: string,
 ): Promise<{ ok: true; code: OwnCode } | { ok: false; problems: readonly LoadProblem[] }> {
-  const problems: LoadProblem[] = [];
-  for (const name of unsupported) {
-    problems.push(...(await checkUnsupported(folder, name)));
+  const problems = await checkUnsupported(folder);
+  const files: string[] = [];
+  for (const name of ["actions", "hooks", "access"]) {
+    const found = await findFiles(folder, name);
+    problems.push(...found.problems);
+    files.push(...found.files);
   }
-  const [actions, hooks] = [await findFiles(folder, "actions"), await findFiles(folder, "hooks")];
-  problems.push(...actions.problems, ...hooks.problems);
-  const loaded = await loadFiles(folder, [...actions.files, ...hooks.files]); // Also after a problem, so that one run gives them all.
-  if (!loaded.ok) {
-    return { ok: false, problems: [...problems, ...loaded.problems] };
+  const exports: Export[] = [];
+  const made: OwnCode["made"][number][] = [];
+  const defined: OwnCode["defined"][number][] = [];
+  // Also after a problem, so that one run gives them all. Watched in each folder: any file can import one of `access/`.
+  for (const file of files) {
+    const [stop, stopDefinitions] = [watchRules(), watchDefinitions()];
+    const loaded = await loadFiles(folder, [file]);
+    made.push(...stop().map((rule) => ({ file, rule })));
+    defined.push(...stopDefinitions().map((one) => ({ ...one, file })));
+    problems.push(...(loaded.ok ? [] : loaded.problems));
+    exports.push(...(loaded.ok ? loaded.exports : []));
+    problems.push(...(loaded.ok ? misplacedRules(file, loaded.exports) : []));
   }
   if (problems.length > 0) {
     return { ok: false, problems };
   }
-  const isHook = ({ file }: { readonly file: string }) => file.startsWith("hooks/");
-  const ofActions = loaded.exports.filter((one) => !isHook(one));
+  const from = (name: string) => exports.filter(({ file }) => file.startsWith(`${name}/`));
+  const actions = from("actions");
   const code = {
-    definitions: ofActions.map(({ value }) => value),
-    places: ofActions.map(({ file }) => file),
-    hooks: loaded.exports.filter(isHook).map(({ file, value }) => ({ place: file, hook: value })),
+    definitions: actions.map(({ value }) => value),
+    places: actions.map(({ file }) => file),
+    exports: actions.map(({ name }) => name),
+    hooks: from("hooks").map(({ file, value }) => ({ place: file, hook: value })),
+    ...{ access: from("access"), made, defined },
+    exported: new Set(exports.map(({ value }) => value)),
   };
   return { ok: true, code };
 }

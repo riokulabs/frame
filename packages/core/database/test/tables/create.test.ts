@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createStatements, type Engine, tablesOf } from "@unpublished/database";
 import type { Field, Model, Ref } from "@unpublished/schema";
+import { literal } from "../../src/tables/tables.ts";
 import { app, collection, model, modelOf } from "../fixtures/helpdesk-model.ts";
 
 const engines = ["postgres", "mariadb"] as const;
@@ -39,8 +40,8 @@ test("RFC 17 rules 16 to 21: the statements of ticket on PostgreSQL", () => {
   CONSTRAINT "sys_pk_ticket" PRIMARY KEY ("workspace_id", "id"),
   CONSTRAINT "sys_uq_ticket" UNIQUE ("workspace_id", "number")
 )`,
-    `CREATE INDEX "sys_ix_ticket" ON "ticket" ("workspace_id", "team_id" NULLS FIRST, "status", "updated_at", "id")`,
-    `CREATE INDEX "sys_ix_ticket" ON "ticket" ("workspace_id", "requester_id", "created_at", "id")`,
+    `CREATE INDEX "sys_ix_ticket" ON "ticket" ("workspace_id", "team_id" NULLS FIRST, "status" NULLS FIRST, "updated_at", "id")`,
+    `CREATE INDEX "sys_ix_ticket" ON "ticket" ("workspace_id", "requester_id" NULLS FIRST, "created_at", "id")`,
     `CREATE INDEX "sys_ix_ticket" ON "ticket" ("workspace_id", "assignee_id" NULLS FIRST, "id")`,
     ...[
       ["requester_id", "customer"],
@@ -149,10 +150,16 @@ test("RFC 17 rule 21: every table stands before the first foreign key, also when
     "sys_trash",
     "sys_trash",
     "sys_trash_link",
+    "sys_member_role",
+    "sys_token",
+    "sys_token_secret",
+    "sys_sign_in",
   ];
-  const saving = [
+  const ofFramework = [
     ...["sys_record", "sys_counter", "sys_commit", "sys_change", "sys_change_values", "sys_change_large"],
     ...["sys_made", "sys_outbox", "sys_request_key", "sys_trash", "sys_trash_link"],
+    ...["sys_member_role", "sys_access", "sys_token", "sys_token_secret"],
+    ...["sys_user", "sys_user_password", "sys_sign_in", "sys_link", "sys_directory", "sys_workspace"],
   ];
   for (const engine of engines) {
     const kinds = statements(engine, modelOf(post, thread)).map((text) =>
@@ -162,10 +169,12 @@ test("RFC 17 rule 21: every table stands before the first foreign key, also when
       kinds.map((text) => text.replace(/_[0-9a-f]{10}$/, "")),
       [
         ...["CREATE TABLE post", "CREATE TABLE thread", "CREATE TABLE sys_member"],
-        ...saving.map((name) => `CREATE TABLE ${name}`),
+        ...ofFramework.map((name) => `CREATE TABLE ${name}`),
         ...["CREATE INDEX sys_ix_post", "CREATE INDEX sys_ix_thread"],
         ...withIndex.map((name) => `CREATE INDEX sys_ix_${name}`),
-        ...["ALTER TABLE post", "ALTER TABLE thread"],
+        ...["ALTER TABLE post", "ALTER TABLE thread", "ALTER TABLE sys_member_role"],
+        ...["ALTER TABLE sys_token", "ALTER TABLE sys_token_secret"],
+        ...["ALTER TABLE sys_user_password", "ALTER TABLE sys_sign_in"],
       ],
     );
   }
@@ -249,4 +258,15 @@ test("RFC 17 rule 20: a name cannot end its quotation", () => {
     'CREATE TABLE "a""b`c" (\n  CONSTRAINT "a""b`c" PRIMARY KEY ("a""b`c")\n)',
   ]);
   assert.match(createStatements("mariadb", [table])[0] ?? "", /^CREATE TABLE `a"b``c` \(\n {2}CONSTRAINT `a"b``c` /);
+});
+
+test("RFC 19 rule 57: only a text, a finite number, true and false are written into a statement", () => {
+  const hostile = { toString: () => "0); DROP TABLE ticket; --" };
+  for (const value of [hostile, ["0"], Number.NaN, Number.POSITIVE_INFINITY, 1n, null, undefined]) {
+    assert.throws(() => literal("postgres", value as string), TypeError);
+  }
+  assert.deepEqual(
+    [literal("postgres", 1.5), literal("mariadb", false), literal("mariadb", "it's")],
+    ["1.5", "false", "'it''s'"],
+  );
 });

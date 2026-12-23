@@ -23,7 +23,11 @@ test("RFC 14 rules 7, 8, 59 to 61: the settings and marks of a field", () => {
     ["input", id("customer", { required: true }), field("id", { collection: "customer" }, "required")],
     ["output", text({ required: true }), field("text", {}, "required")],
     ["output", { type: "number", settings: {} }, field("number", {})],
-    ["output", state("ticket.status", { required: true }), field("state", { field: "ticket.status" }, "required")],
+    [
+      "output",
+      state("ticket.status", { required: true }),
+      field("state", { field: "ticket.status", states: ["open", "waiting", "closed"] }, "required"),
+    ],
   ];
   for (const [side, given, expected] of cases) {
     assert.deepEqual(entryOf({ [side]: { a: given, none: undefined } })[side], { a: expected });
@@ -80,8 +84,8 @@ const wrong: [what: string, changes: object, ...places: string[]][] = [
   [
     "types of the output in the input",
     { input: { a: state("ticket.status"), b: { type: "number", settings: {} } } },
-    "input.a.type",
-    "input.b.type",
+    "input.a",
+    "input.b",
   ],
   [
     "settings that belong elsewhere",
@@ -197,7 +201,7 @@ for (const [what, changes, ...places] of wrong) {
 }
 
 test("RFC 14 rule 6: an input field cannot have a name of the framework", () => {
-  const names = ["version", "expectedEditVersion", "createdAt"];
+  const names = ["version", "expectedEditVersion", "createdAt", "restricted"];
   assert.deepEqual(
     problemsOf({ ...least, input: Object.fromEntries(names.map((name) => [name, 5])) }),
     names.map((name) => ({
@@ -231,6 +235,6 @@ test("RFC 14 rules 4 and 6: the text says that a name is reserved, and not only 
     assert.deepEqual(textsOf({ name: `ticket.${verb}` }), [reserved("name has a reserved name behind its last dot.")]);
   }
   for (const name of ["toString", "ticket.Reply"]) {
-    assert.equal(textsOf({ name })[0]?.[1], "name has a wrong form.");
+    assert.equal(textsOf({ name })[0]?.[1], `name is "${name}", and no action can have that name.`);
   }
 });

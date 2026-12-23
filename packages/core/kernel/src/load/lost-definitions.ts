@@ -1,0 +1,59 @@
+// An action or a hook that a plugin defines and does not hand over (RFC 20 rule 15, for plugins).
+import {
+  type Defined,
+  type LoadProblem,
+  type PluginCode,
+  type PluginManifest,
+  safeText,
+  safeValue,
+  watchDefinitions,
+} from "@unpublished/contracts";
+import { entriesOf, storedList } from "./compare-plugin.ts";
+import type { HoldsSecret } from "./holds-secret.ts";
+
+interface Plugin {
+  readonly name: string;
+  readonly manifest: PluginManifest;
+}
+type Loaded = { value: PluginCode } | { problem: LoadProblem };
+
+export function lostDefinitions(holdsSecret: HoldsSecret) {
+  const defined: (Defined & { readonly plugin: Plugin })[] = [];
+  const handedOver = new Set<unknown>();
+  let isComplete = true;
+  return {
+    /** Notes what is defined while `load` runs, and what the code then hands over. */
+    async watch<L extends Loaded>(plugin: Plugin, load: () => Promise<L>): Promise<L> {
+      const stop = watchDefinitions();
+      const loaded = await load();
+      defined.push(...stop().map((one) => ({ ...one, plugin })));
+      if ("problem" in loaded) {
+        isComplete = false;
+      } else {
+        const code = entriesOf(loaded.value);
+        for (const one of [code.get("actions"), code.get("hooks")].flatMap(storedList)) {
+          handedOver.add(one);
+        }
+      }
+      return loaded;
+    },
+    /**
+     * One that another plugin hands over is not lost: a plugin can import the code of another one, and so load it
+     * first. So nothing is lost for sure while the code of one of them could not be loaded.
+     */
+    problems: (): LoadProblem[] =>
+      isComplete ? defined.filter(({ definition }) => !handedOver.has(definition)).map(problemOf) : [],
+  };
+
+  function problemOf({ kind, name, plugin }: (typeof defined)[number]): LoadProblem {
+    const shown = safeText(plugin.name);
+    const which = typeof name === "string" && !holdsSecret(name) ? ` ${safeValue(name)}` : "";
+    return {
+      code: "plugin.manifest_mismatch",
+      plugins: [plugin.name],
+      message: `The code of ${shown} defines the ${kind}${which}, and does not hand it over. It would have no effect.`,
+      where: [`${shown}: ${safeText(plugin.manifest.module)}`],
+      fix: `if the plugin is yours, add it to the list "${kind}s" of its code, or take it out. Otherwise tell its author.`,
+    };
+  }
+}

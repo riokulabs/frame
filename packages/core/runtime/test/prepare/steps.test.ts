@@ -21,7 +21,7 @@ test("RFC 20 rule 3: a mistake in each of three steps gives all three, in the or
     "actions/reply.ts": "export {};",
     "schema/ticket.json": "[]",
   });
-  assert.deepEqual(await prepareApp(app, {}), {
+  assert.deepEqual(await prepareApp(app, {}, { outside: false }), {
     ok: false,
     problems: [
       {
@@ -43,7 +43,43 @@ test("RFC 20 rule 3: a mistake in each of three steps gives all three, in the or
         fix: "export an action, or move the file out of actions.",
       },
     ],
-    notRun: ["actions"],
+    notRun: ["migrations", "tables", "actions", "access"],
+  });
+});
+
+test("RFC 20 rule 1: a mistake in one step keeps only those from running that need it", async () => {
+  const noTable = {
+    ...{ format: 1, id: "col_note", name: "note", plural: "notes", scope: "global" },
+    fields: [{ id: "fld_text", name: "text", type: "text", personal: false }],
+  };
+  const twice =
+    'export const a = { name: "ticket.close", summary: "x", input: {}, output: {}, risk: "low", run() {} };';
+  const steps = {
+    app: [{ "app.config.json": { app: "helpdesk", plugins: [], unknown: true } }, "app.invalid_config"],
+    schema: [{ "schema/ticket.json": "[]" }, "schema.invalid_value"],
+    migrations: [{ "migrations/next.json": "{" }, "migration.invalid_file"],
+    plugins: [plugin("export default 7;"), "plugin.load_failed"],
+    code: [{ "actions/a.js": 'throw new Error("no");' }, "app.load_failed"],
+    tables: [{ "schema/note.json": noTable }, "database.unsupported_collection"],
+    actions: [{ "actions/a.js": twice }, "action.duplicate_name"],
+    access: [{ "access/a.js": "export const a = 7;" }, "access.invalid_rule"],
+  } as const;
+  const notRun: Record<string, unknown> = {};
+  for (const [step, [files, code]] of Object.entries(steps)) {
+    const app = await appWith({ ...example, ...esModule, ...files });
+    const prepared = await prepareApp(app, {}, { outside: false });
+    assert.deepEqual(prepared.ok ? [] : prepared.problems.map((problem) => problem.code), [code], step);
+    notRun[step] = prepared.ok ? undefined : prepared.notRun.join(" ");
+  }
+  assert.deepEqual(notRun, {
+    app: "schema migrations plugins code tables actions access",
+    schema: "migrations tables actions access",
+    migrations: "tables",
+    plugins: "tables actions access",
+    code: "actions access",
+    tables: "",
+    actions: "access",
+    access: "",
   });
 });
 
@@ -53,10 +89,10 @@ test("RFC 20 rule 2: with a wrong configuration no code runs, and the step code 
     "app.config.json": { app: "helpdesk", plugins: ["mail"], unknown: true },
     "actions/reply.js": marks,
   });
-  const prepared = await prepareApp(app, {});
+  const prepared = await prepareApp(app, {}, { outside: false });
   assert.deepEqual(prepared.ok ? [] : [prepared.problems.map(({ code }) => code), prepared.notRun], [
     ["app.invalid_config"],
-    ["schema", "plugins", "code", "actions"],
+    ["schema", "migrations", "plugins", "code", "tables", "actions", "access"],
   ]);
   assert.deepEqual(
     ["actions/ran", "node_modules/mail/ran"].map((file) => existsSync(join(app, file))),
@@ -82,7 +118,7 @@ test("RFC 20 rule 52: prepareApp and readModel write no file and print nothing",
   try {
     const before = list();
     const script = `import { prepareApp, readModel } from "@unpublished/runtime";
-      const outcomes = [await readModel(process.argv[1]), await prepareApp(process.argv[1], {})];
+      const outcomes = [await readModel(process.argv[1]), await prepareApp(process.argv[1], {}, { outside: false })];
       process.exitCode = outcomes.every(({ ok }) => ok) ? 0 : 1;`;
     const { status, stdout, stderr } = spawnSync(process.execPath, ["--input-type=module", "--eval", script, app], {
       ...{ cwd: import.meta.dirname, encoding: "utf8", timeout: 10_000 },

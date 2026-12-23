@@ -1,12 +1,24 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readCondition } from "@unpublished/schema";
-import { access, app, faultsOf, filter, id, model, read, stored } from "./support/desk.ts";
+import { holds, type Item, type Loaded, plainOf } from "@unpublished/conditions";
+import { type ConditionRead, type Field, paramsOf, readCondition, readStored } from "@unpublished/schema";
+import { modelOf, named, pluginWith } from "../merge/support/merge-files.ts";
+import { access, app, faultsOf, files, filter, id, model, read, reread, stored } from "./support/desk.ts";
 
+/** The surveys about a ticket have an amount too. */
+const withFee = modelOf(files, [
+  pluginWith("csat", {
+    "schema/survey.json": named("csat.survey", [
+      { id: "fld_about", name: "about", type: "relation", target: "ticket", onDelete: "cascade" },
+      { id: "fld_fee", name: "fee", type: "money" },
+    ]),
+  }),
+]);
 const operators = ["isEmpty", "eq", "in", "lt", "lte", "gt", "gte", "contains", "startsWith"];
 const equal = ["isEmpty", "eq", "in"];
 const ordered = [...equal, "lt", "lte", "gt", "gte"];
 const anId = "an ID of version 7: 8, 4, 4, 4 and 12 digits from 0 to f in small letters, with hyphens between";
+const euros = { amount: "100", currency: "EUR" };
 const [text, whole, day] = ["a text", "a whole number.", "2026-12-23"];
 
 /** Each field with the comparisons it has, a value that fits, one that does not, and what is expected instead. */
@@ -23,7 +35,8 @@ const fields: [name: string, has: string[], good: unknown, bad: unknown, expecte
   ["at", ordered, "10:00:00", "24:00:00", ""],
   ["seen", ordered, `${day}T10:00:00Z`, day, ""],
   ["priority", equal, "low", "secret", 'one of these: "low", "high"'],
-  ["cost", ["isEmpty"], 7, 7, ""],
+  ["cost", ["isEmpty", "lt", "lte", "gt", "gte"], euros, "100", "an object with amount and currency"],
+  ["cost.currency", ["eq", "in"], "EUR", "eur", "three letters from A to Z"],
   ["visit", ["isEmpty"], 7, 7, ""],
   ["shift", ["isEmpty"], 7, 7, ""],
   ["customer", equal, id, "secret", anId],
@@ -35,8 +48,13 @@ const fields: [name: string, has: string[], good: unknown, bad: unknown, expecte
   ["createdAt", ordered, `${day}T10:00:00.000Z`, day, ""],
   ["updatedAt", ordered, `${day}T10:00:00.000Z`, day, ""],
 ];
+const opposite = 'For the opposite, put the comparison in "not".';
 const system = ["id", "version", "createdAt", "createdBy", "updatedAt", "updatedBy"];
-const partOf = (name: string) => (system.includes(name) ? { system: name } : app(`fld_${name}`));
+const partOf = (name: string) => {
+  const [field, currency] = name.split(".");
+  const part = system.includes(name) ? { system: name } : app(`fld_${field}`);
+  return currency === undefined ? part : { currencyOf: part };
+};
 const given = (op: string, value: unknown) => (op === "isEmpty" ? {} : { value: op === "in" ? [value] : value });
 
 test("RFC 21 rules 2, 4 and 5: each comparison with each type", () => {
@@ -46,7 +64,7 @@ test("RFC 21 rules 2, 4 and 5: each comparison with each type", () => {
       if (!has.includes(op)) {
         assert.deepEqual(
           faultsOf(outcome),
-          [["op", `Expected: one of these: ${has.map((one) => `"${one}"`).join(", ")}.`]],
+          [["op", `Expected: one of these: ${has.map((one) => `"${one}"`).join(", ")}. ${opposite}`]],
           `${field} ${op}`,
         );
         continue;
@@ -58,9 +76,94 @@ test("RFC 21 rules 2, 4 and 5: each comparison with each type", () => {
         assert.deepEqual([fault?.[0], others], [place, []], `${field} ${op}`);
         assert.ok(fault?.[1]?.startsWith(`Expected: ${expected}`), `${field} ${op}: ${fault?.[1]}`);
         const [empty] = faultsOf(read({ field, op, ...given(op, null) }));
-        assert.ok(empty?.[1]?.endsWith(' A field without a value is found with "isEmpty".'), `${field} ${op}: null`);
+        const isFound = empty?.[1]?.endsWith(' A field without a value is found with "isEmpty".');
+        assert.equal(isFound, has.includes("isEmpty"), `${field} ${op}: null`);
       }
     }
+  }
+});
+
+test("RFC 21 rules 32 and 36: an amount names its currency, and both have their form", () => {
+  const digits = "at most 15 digits before the point and 4 after it";
+  const bad: [field: string, value: unknown, fault: string][] = [
+    ["cost", { amount: "100" }, "currency: three letters from A to Z"],
+    ["cost", { currency: "EUR" }, "amount: "],
+    ["cost", { ...euros, secret: 1 }, "no other parts than amount and currency"],
+    ["cost", { amount: "100", currency: "eur" }, "currency: three letters from A to Z"],
+    ["cost", { amount: "100", currency: "EURO" }, "currency: three letters from A to Z"],
+    ["cost", { amount: 100, currency: "EUR" }, "amount: "],
+    ["cost", { amount: `1${"0".repeat(15)}`, currency: "EUR" }, digits],
+    ["cost", { amount: "0.00001", currency: "EUR" }, digits],
+    ["cost.currency", "EURO", "three letters from A to Z"],
+    ["cost.currency", euros, "three letters from A to Z"],
+    // Never a param, for whom all currencies would be the same (rule 36).
+    ["cost.currency", { param: "word" }, "three letters from A to Z"],
+  ];
+  for (const [field, value, fault] of bad) {
+    const [first, ...others] = faultsOf(read({ field, op: field === "cost" ? "lte" : "eq", value }, access));
+    assert.deepEqual([first?.[0], others], ["value", []], fault);
+    assert.ok(first?.[1]?.startsWith("Expected: ") && first[1].includes(fault), `${first?.[1]}`);
+  }
+  const most = { amount: `-${"9".repeat(15)}.9999`, currency: "KWD" };
+  assert.deepEqual(stored(read({ field: "cost", op: "gte", value: most })), {
+    ...{ field: app("fld_cost"), op: "gte", value: most },
+  });
+});
+
+test("RFC 21 rule 37: every comparison of an amount is known as one, so that no other currency is let through", () => {
+  const limited = { ...access, params: { limit: { type: "money", list: false } } } as const;
+  const { params } = paramsOf(limited.params, "access", { limit: euros });
+  const fits = (outcome: ConditionRead, ...fees: Item[]) => {
+    assert.ok(outcome.ok, JSON.stringify(outcome));
+    const survey = (fee: Item): Loaded => ({ value: () => fee, has: () => false });
+    const has: Loaded["has"] = (_, condition) => fees.some((fee) => holds(condition, survey(fee), params));
+    const plain = plainOf(outcome.checked, () => ({ and: [] }));
+    return holds(plain, { value: () => null, has }, params);
+  };
+  const dollars = { amount: "5000", currency: "USD" };
+  for (const op of ["lt", "lte", "gt", "gte"]) {
+    for (const value of [{ param: "limit" }, euros]) {
+      const every = { relation: "csat.survey.about", every: { field: "fee", op, value } };
+      const first = readCondition(withFee, app("col_ticket"), every, limited);
+      const again = readStored(withFee, app("col_ticket"), JSON.parse(JSON.stringify(stored(first))), limited);
+      const fee = { amount: op.startsWith("l") ? "99" : "101", currency: "EUR" };
+      for (const outcome of [first, again]) {
+        assert.deepEqual(
+          [fits(outcome, fee), fits(outcome, fee, dollars)],
+          [true, false],
+          `${op} ${JSON.stringify(value)}`,
+        );
+      }
+    }
+  }
+  assert.deepEqual(faultsOf(read({ field: "cost", op: "lte", value: { param: "count" } }, access)), [
+    ["value", 'Expected: a param of the type "money" that is one value.'],
+  ]);
+});
+
+test("RFC 21 rule 36: a name with two meanings is refused, and the fault names both only for the collection asked", () => {
+  const currency: Field = { owner: "cost", id: "fld_currency", name: "currency", type: "text" } as Field;
+  const added = {
+    ...model,
+    collections: model.collections.map((one) =>
+      one.id === "col_ticket" ? { ...one, fields: [...one.fields, currency] } : one,
+    ),
+  };
+  // Only one of the two has this comparison, and the fault does not depend on that.
+  const asked = { field: "cost.currency", op: "contains", value: "EUR" };
+  assert.deepEqual(faultsOf(read(asked, filter, added)), [
+    [
+      "field",
+      'Expected: a name with one meaning. "cost.currency" is the currency of the field "cost", and also the field ' +
+        '"currency" of the plugin "cost". One of the two needs another name.',
+    ],
+  ]);
+  const behind = readCondition(added, app("col_task"), { relation: "ticket", some: asked }, filter);
+  assert.deepEqual(faultsOf(behind), [["some.field", "Expected: a name with one meaning."]]);
+  // What is stored names one of them by its ID.
+  for (const field of [{ currencyOf: app("fld_cost") }, { owner: "cost", id: "fld_currency" }]) {
+    const op = "currencyOf" in field ? { op: "eq", value: "EUR" } : { op: "contains", value: "EUR" };
+    assert.deepEqual(stored(reread({ field, ...op }, filter, added)), { field, ...op });
   }
 });
 
@@ -76,7 +179,7 @@ test("RFC 21 rule 6: a state is given by its name, and stored by its ID", () => 
     ]);
   }
   assert.deepEqual(faultsOf(read({ field: "status", op: "lt", value: "open" })), [
-    ["op", 'Expected: one of these: "isEmpty", "eq", "in".'],
+    ["op", `Expected: one of these: "isEmpty", "eq", "in". ${opposite}`],
   ]);
 });
 

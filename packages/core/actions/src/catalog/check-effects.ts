@@ -1,8 +1,9 @@
 // Whether an action may write, call and emit what it says (RFC 14 rules 10, 18, 19, 22 to 25 and 27).
-import { type ActionCodeName, safeText } from "@unpublished/contracts";
+import { type ActionCodeName, safeText, safeValue } from "@unpublished/contracts";
 import type { Collection, CoreCollection, Model } from "@unpublished/schema";
+import { oneOf } from "./check-names.ts";
 import { isFieldName } from "./fields.ts";
-import { type Draft, entryPlace, splitName } from "./from-code.ts";
+import { type Draft as ActionDraft, entryPlace, splitName } from "./from-code.ts";
 import { actionsFromSchema } from "./from-schema.ts";
 import { entryAt } from "./place.ts";
 import { entriesOf } from "./read-object.ts";
@@ -26,10 +27,28 @@ const ofEveryRecord = [
 ];
 const eventsOfFramework = ["created", "updated", "deleted", "restored"];
 
+/** Of an action, or of a hook. */
+type Draft = Omit<ActionDraft, "index">;
+
+interface Meant {
+  /** A name with a secret is not among those that could be meant. */
+  readonly holdsSecret?: (text: string) => boolean;
+  /** The actions that could be meant. Without them, those of the framework and the drafts. */
+  readonly calls?: readonly string[];
+}
+
 /** Adds what is wrong to the report of each draft. */
-export function checkEffects(model: Model, drafts: readonly Draft[]): void {
+export function checkEffects(model: Model, drafts: readonly Draft[], { holdsSecret, calls }: Meant = {}): void {
   const collections: Collections = new Map([...model.collections, ...model.core].map((entry) => [entry.name, entry]));
   const actions = new Set([...actionsFromSchema(model).map(({ name }) => name), ...namesIn(drafts)]);
+  const usable = new Set(
+    (
+      calls ?? [
+        ...actionsFromSchema(model).map(({ name }) => name),
+        ...drafts.flatMap((draft) => (ownCollection(draft, collections) === undefined ? [] : [draft.name ?? ""])),
+      ]
+    ).filter((name) => !holdsSecret?.(name)),
+  );
   for (const draft of drafts) {
     const own = ownCollection(draft, collections);
     const check = (
@@ -40,7 +59,7 @@ export function checkEffects(model: Model, drafts: readonly Draft[]): void {
       for (const [index, text] of draft[entry].entries()) {
         const mistake = text === undefined ? undefined : mistakeIn(text);
         if (text !== undefined && mistake !== undefined) {
-          const subject = draft.name === undefined ? "The definition" : safeText(draft.name);
+          const subject = draft.name === undefined ? draft.report.subject : safeText(draft.name);
           draft.report.found.push({
             code: mistake.code,
             actions: draft.name === undefined ? [] : [draft.name],
@@ -51,23 +70,76 @@ export function checkEffects(model: Model, drafts: readonly Draft[]): void {
         }
       }
     };
-    check("writes", "writes", (text) => mistakeInWrite(text, collections, own));
-    check("calls", "calls", (text) => mistakeInCall(text, actions, collections, own));
+    check("writes", "writes", (text) => {
+      const mistake = mistakeInWrite(text, collections, own);
+      return mistake?.code === "action.unknown_write"
+        ? { ...mistake, fix: oneOf(writable(text, draft, collections, own), noneToWrite) }
+        : mistake;
+    });
+    check("calls", "calls", (text) => {
+      const mistake = mistakeInCall(text, actions, collections, own);
+      return mistake?.code === "action.unknown_call"
+        ? { ...mistake, fix: oneOf(callable(draft, usable, collections, own), noneToCall) }
+        : mistake;
+    });
     check("emits", "emits", (text) => mistakeInEvent(text, draft.author.owner, collections, own));
     checkIds(draft, collections, own);
   }
 }
 
+const noneToWrite = "there is no collection that it may write, so define one first";
+const noneToCall = "there is no other action that it may call, so define it first";
+
+/** What the author could have meant: the fields of the collection in `text`, or else every collection. */
+function writable(text: string, { author }: Draft, collections: Collections, own: Named | undefined): string[] {
+  const allowed = [...collections.values()].filter(
+    (collection): collection is Collection =>
+      "fields" in collection &&
+      (author.owner === "app" || collection.owner === author.owner || author.mayWrite?.includes(collection.name)) ===
+        true &&
+      crosses(own, collection) === undefined,
+  );
+  const meant = allowed.find(({ name }) => name === splitName(text).collection);
+  if (meant === undefined) {
+    return allowed.map(({ name }) => name);
+  }
+  const fields = meant.mode === "append-only" ? [] : meant.fields;
+  const changeable = fields.filter(({ type }) => type !== "state" && type !== "number");
+  return [meant.name, ...changeable.map(({ name }) => `${meant.name}.${name}`)];
+}
+
+const callable = (
+  { name: caller }: Draft,
+  usable: ReadonlySet<string>,
+  collections: Collections,
+  own: Named | undefined,
+): string[] =>
+  [...usable].filter(
+    (name) => name !== caller && crosses(own, collections.get(splitName(name).collection)) === undefined,
+  );
+
 /** Also a name that cannot be used: whoever calls it has made no mistake (rule 19). */
 function namesIn(drafts: readonly Draft[]): string[] {
   return [...new Set(drafts.map(({ author }) => author))]
     .flatMap(({ definitions }) => definitions)
-    .map((definition) => entriesOf(definition)?.get("name"))
+    .map(nameIn)
     .filter((name) => typeof name === "string");
 }
 
+/** Nothing in a proxy that throws. Such a definition has its problem already. */
+function nameIn(definition: unknown): unknown {
+  try {
+    return entriesOf(definition)?.get("name");
+  } catch {
+    return undefined;
+  }
+}
+
 /** Nothing if the name of the action cannot be used, or belongs to another author: then rule 24 is not checked (rule 18). */
-function ownCollection({ name, author }: Draft, collections: Collections): Named | undefined {
+function ownCollection({ name, about, author }: Draft, collections: Collections): Named | undefined {
+  if (about !== undefined) {
+    return collections.get(about);
+  }
   const found = name === undefined ? undefined : collections.get(splitName(name).collection);
   return found?.owner === author.owner ? found : undefined;
 }
@@ -146,7 +218,13 @@ function mistakeInEvent(
   const collection = collections.get(name);
   const wrong = (what: string): Mistake => ({ code: "action.invalid_event", what, fix: ownEvent });
   if (collection?.owner !== author || !isFieldName(event)) {
-    return wrong(`which is not a collection of ${safeText(author)}, a dot and a word`);
+    const whose = author === "app" ? "this app" : safeText(author);
+    const example =
+      own === undefined ? "" : `, such as ${safeValue(`${own.name}.${isFieldName(event) ? event : "done"}`)}`;
+    return {
+      ...{ code: "action.invalid_event", what: `and an event of ${whose} has another form` },
+      fix: `write a collection of ${whose}, a dot and a word of your own${example}`,
+    };
   }
   if (eventsOfFramework.includes(event)) {
     return wrong("which only the framework emits");

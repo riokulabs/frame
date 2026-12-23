@@ -1,4 +1,5 @@
-// What a condition can name in a collection: its fields with their comparisons, and its relations (RFC 21 rules 2 to 7).
+// What a condition can name in a collection: its fields with their comparisons, and its relations (RFC 21 rules 2 to 7,
+// 32, 33 and 36).
 import {
   checkedParams,
   type Item,
@@ -10,18 +11,20 @@ import {
 } from "@unpublished/conditions";
 import type { Form, Ref } from "@unpublished/contracts";
 import type { Collection, CoreCollection, Field, Model, State, SystemField } from "../model.ts";
-import { listOf } from "../shown.ts";
+import { listOf, shownValue } from "../shown.ts";
 import { checkValue, type ValueShape } from "../values/values.ts";
 import { longestList } from "./limits.ts";
 
 export type AnyCollection = Collection | CoreCollection;
 
-/** The type of a value, as a param has it too. A relation has the type "id". */
-export type ComparedType = Exclude<Field["type"], "file" | "relation"> | "id";
+/** The type of a value, as a param has it too. A relation has the type "id", and `fee.currency` the type "currency". */
+export type ComparedType = Exclude<Field["type"], "file" | "relation"> | "id" | "currency";
 
 export interface Compared {
   /** As a condition from outside writes it (rule 2). */
   readonly name: string;
+  /** What the name stands for, in case that another one is written the same. */
+  readonly meaning: string;
   readonly part: Part;
   readonly type: ComparedType;
   /** Of a relation field: where it leads. */
@@ -33,7 +36,7 @@ const equal: readonly Operator[] = ["isEmpty", "eq", "in"];
 const order: readonly Operator[] = ["lt", "lte", "gt", "gte"];
 const inside: readonly Operator[] = ["contains", "startsWith"];
 
-/** Of a type with several columns, the form is that of the first. Only whether it is empty is asked. */
+/** Of a type with several columns, the form is that of the first. */
 const types: Readonly<Record<ComparedType, readonly [form: Form, operators: readonly Operator[]]>> = {
   id: ["id", equal],
   string: ["text", [...equal, ...order, ...inside]],
@@ -49,7 +52,8 @@ const types: Readonly<Record<ComparedType, readonly [form: Form, operators: read
   datetime: ["datetime", [...equal, ...order]],
   enum: ["text", equal],
   state: ["text", equal],
-  money: ["decimal", ["isEmpty"]],
+  money: ["decimal", ["isEmpty", ...order]],
+  currency: ["text", ["eq", "in"]],
   period: ["datetime", ["isEmpty"]],
   zonedDatetime: ["localDatetime", ["isEmpty"]],
 };
@@ -66,34 +70,46 @@ const systemFields: Readonly<Record<SystemField, "id" | "integer" | "datetime">>
 };
 
 /** One that a plugin added has the plugin's key in front (rule 2). */
-const nameIn = ({ owner }: AnyCollection, field: Field): string =>
+export const nameIn = ({ owner }: AnyCollection, field: Field): string =>
   field.owner === owner ? field.name : `${field.owner}.${field.name}`;
 
 /** Without files and relations to several records, for which there are no rules yet. */
 export function comparedIn(collection: AnyCollection): Compared[] {
   const fields = "fields" in collection ? collection.fields : [];
   return [
-    ...fields.flatMap((field) => comparedOf(nameIn(collection, field), field)),
+    ...fields.flatMap((field) => {
+      const name = nameIn(collection, field);
+      const plugin = field.owner === collection.owner ? "" : ` of the plugin ${shownValue(field.owner)}`;
+      return comparedOf(name, `the field ${shownValue(field.name)}${plugin}`, field);
+    }),
     ...(Object.keys(systemFields) as SystemField[]).map((system) => {
       const type = systemFields[system];
-      return { name: system, part: { system }, type, shape: { type } };
+      return { name: system, meaning: `the system field "${system}"`, part: { system }, type, shape: { type } };
     }),
   ];
 }
 
-function comparedOf(name: string, field: Field): Compared[] {
+function comparedOf(name: string, meaning: string, field: Field): Compared[] {
   const part = { owner: field.owner, id: field.id };
   switch (field.type) {
     case "file":
       return [];
     case "relation":
-      return "many" in field ? [] : [{ name, part, type: "id", target: field.target, shape: { type: "id" } }];
+      return "many" in field ? [] : [{ name, meaning, part, type: "id", target: field.target, shape: { type: "id" } }];
     case "number":
-      return [{ name, part, type: "number", shape: { type: "integer" } }];
+      return [{ name, meaning, part, type: "number", shape: { type: "integer" } }];
     case "state":
-      return [{ name, part, type: "state", shape: { states: field.states } }];
+      return [{ name, meaning, part, type: "state", shape: { states: field.states } }];
+    case "money": {
+      const shape = { type: "money" } as const;
+      const currency = { name: `${name}.currency`, meaning: `the currency of ${meaning}`, part: { currencyOf: part } };
+      return [
+        { name, meaning, part, type: "money", shape },
+        { ...currency, type: "currency", shape },
+      ];
+    }
     default:
-      return [{ name, part, type: field.type, shape: field }];
+      return [{ name, meaning, part, type: field.type, shape: field }];
   }
 }
 
@@ -105,7 +121,7 @@ export interface Reader {
 
 /** One value, never a param. A fault says what is expected and never shows the value. */
 export function readItem(
-  { shape }: Compared,
+  { type, shape }: Compared,
   given: unknown,
   { isStored, givesNames }: Reader,
 ): { readonly item: Item } | { readonly expected: string } {
@@ -116,6 +132,10 @@ export function readItem(
       ? expected(given, givesNames ? `one of these: ${listOf(names)}` : "a state of this field")
       : { item: state.id };
   }
+  if (type === "currency") {
+    const isCurrency = checkValue(shape, { amount: "0", currency: given }).ok;
+    return isCurrency ? { item: given as string } : { expected: "Expected: three letters from A to Z." };
+  }
   const outcome = checkValue(shape, given);
   if (!outcome.ok) {
     const { options } = shape;
@@ -124,7 +144,7 @@ export function readItem(
   return { item: itemOf(outcome.value) };
 }
 
-/** Every type that has a comparison with a value is a text, a number or a boolean. */
+/** Every type that has a comparison with a value is a text, a number, a boolean or an amount, which is a copy here. */
 const itemOf = (value: unknown) => (typeof value === "string" ? value.normalize("NFC") : (value as Item));
 
 const expected = (given: unknown, what: string) => ({
@@ -150,6 +170,7 @@ const largest: Readonly<Partial<Record<Field["type"] | "id", ValueShape>>> = {
   date: { type: "date" },
   time: { type: "time" },
   datetime: { type: "datetime" },
+  money: { type: "money" },
   id: { type: "id" },
   relation: { type: "id" },
 };

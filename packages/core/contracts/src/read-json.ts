@@ -1,26 +1,25 @@
 // Reads JSON as JSON.parse does, and also says what that keeps to itself: repeated names, places and the order of the
 // text (RFC 9 rules 3, 4, 13 and 18). It calls itself nowhere, so that no depth can end the process.
 
+import { decode, goodStart, mistakeAt, type NotRead, placeOf, placesOf, type TextPlace } from "./json-text.ts";
+
 /** Where a value stands: names in objects and numbers in lists, from the outside in. */
 export type JsonPlace = readonly (string | number)[];
 
+interface ValueRead {
+  ok: true;
+  value: unknown;
+  /** Where a name begins that its object has already, once for each such name, in the order of the text. */
+  repeatedAt: TextPlace[];
+}
 export type JsonRead =
-  | {
-      ok: true;
-      value: unknown;
+  | (ValueRead & {
       /** The place of each value in the order of the text. A repeated name has one for each time. */
       places: JsonPlace[];
       /** The place of each name that stands more than once in its object, in the order of the second time. */
       repeated: JsonPlace[];
-    }
-  /** Line and column count from 1, in Unicode characters. They are of the first character that cannot be, or that opens too much. */
-  | { ok: false; reason: "encoding" | "syntax" | "depth"; line: number; column: number };
-
-// Node.js has it, but the types of this package know only the language itself.
-declare class TextDecoder {
-  constructor(encoding: "utf-8", options: { fatal: true; ignoreBOM: true });
-  decode(bytes: Uint8Array, options?: { stream: true }): string;
-}
+    })
+  | NotRead;
 
 interface OpenObject {
   value: Record<string, unknown>;
@@ -35,21 +34,28 @@ interface OpenList {
 
 class Refused extends Error {
   readonly reason: "syntax" | "depth";
-  constructor(reason: "syntax" | "depth") {
+  /** What would close the object or the list there. Undefined within a text, a number or a word. */
+  readonly end: string | undefined;
+  constructor(reason: "syntax" | "depth", end?: string) {
     super(reason);
     this.reason = reason;
+    this.end = end;
   }
 }
 
 class Reader {
   readonly places: JsonPlace[] = [];
   readonly repeated: JsonPlace[] = [];
+  readonly repeatedAt: number[] = [];
   readonly #text: string;
   readonly #maximumDepth: number;
+  /** Otherwise no value costs more than itself: a list of a million numbers has a million places. */
+  readonly #withPlaces: boolean;
   readonly #open: (OpenObject | OpenList)[] = [];
   at = 0;
 
-  constructor(text: string, maximumDepth: number) {
+  constructor(text: string, maximumDepth: number, withPlaces: boolean) {
+    this.#withPlaces = withPlaces;
     this.#text = text;
     this.#maximumDepth = maximumDepth;
   }
@@ -73,7 +79,9 @@ class Reader {
   /** Reads a value, or only its start: then the result is undefined, which no JSON gives. */
   #start(): unknown {
     this.#skipSpace();
-    this.places.push(this.#open.map(({ key }) => key));
+    if (this.#withPlaces) {
+      this.places.push(this.#placeHere());
+    }
     if (this.#take("{")) {
       this.#push({ value: {}, names: new Set(), repeated: new Set(), key: "" });
       return this.#closes("}") ? this.#open.pop()?.value : this.#readName();
@@ -90,16 +98,19 @@ class Reader {
     const around = this.#open.at(-1);
     if (around === undefined) {
       this.#skipSpace();
-      return this.at < this.#text.length ? this.#fail() : false;
+      return this.at < this.#text.length ? this.#failBetween() : false;
     }
-    // Not by assignment: that would set the prototype for the name "__proto__".
-    Object.defineProperty(around.value, around.key, { value, writable: true, enumerable: true, configurable: true });
     const isList = Array.isArray(around.value);
+    if (isList) {
+      (around as OpenList).value.push(value);
+    } else {
+      setName(around as OpenObject, value);
+    }
     if (this.#closes(isList ? "]" : "}")) {
       return false;
     }
     if (!this.#take(",")) {
-      this.#fail();
+      this.#failBetween();
     }
     if (isList) {
       (around as OpenList).key++;
@@ -107,6 +118,10 @@ class Reader {
       this.#readName();
     }
     return true;
+  }
+
+  #placeHere(): JsonPlace {
+    return this.#open.map(({ key }) => key);
   }
 
   #push(open: OpenObject | OpenList): void {
@@ -120,19 +135,23 @@ class Reader {
   #readName(): undefined {
     const around = this.#open.at(-1) as OpenObject;
     this.#skipSpace();
-    if (this.#text[this.at] !== '"') {
-      this.#fail();
+    const start = this.at;
+    if (this.#text[start] !== '"') {
+      this.#failBetween();
     }
     const name = this.#readText();
     around.key = name;
     if (around.names.has(name) && !around.repeated.has(name)) {
       around.repeated.add(name);
-      this.repeated.push(this.#open.map(({ key }) => key));
+      this.repeatedAt.push(start);
+      if (this.#withPlaces) {
+        this.repeated.push(this.#placeHere());
+      }
     }
     around.names.add(name);
     this.#skipSpace();
     if (!this.#take(":")) {
-      this.#fail();
+      this.#failBetween();
     }
   }
 
@@ -147,7 +166,7 @@ class Reader {
       case "n":
         return this.#readWord("null", null);
       default:
-        return this.#readNumber();
+        return /[-0-9]/.test(this.#text[this.at] ?? "") ? this.#readNumber() : this.#failBetween();
     }
   }
 
@@ -216,7 +235,7 @@ class Reader {
   }
 
   #skipSpace(): void {
-    this.#takeAll(/[ \t\r\n]+/y);
+    (this.#text[this.at] ?? "-") <= " " && this.#takeAll(/[ \t\r\n]+/y); // A look costs less than a pattern.
   }
 
   #take(character: string): boolean {
@@ -235,38 +254,30 @@ class Reader {
   #fail(): never {
     throw new Refused("syntax");
   }
-}
 
-function placeOf(text: string, at: number): { line: number; column: number } {
-  const lines = text.slice(0, at).split(/\r\n|\r|\n/);
-  return { line: lines.length, column: [...(lines.at(-1) ?? "")].length + 1 };
-}
-
-const decode = (bytes: Uint8Array, options?: { stream: true }) =>
-  new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes, options).replace(/^\ufeff/, "");
-
-/** The text before the first character that is not UTF-8. */
-function goodStart(bytes: Uint8Array): string {
-  let text = "";
-  let [good, bad] = [0, bytes.length];
-  // As a stream, a start that ends within a character passes. So all starts pass up to the first wrong byte.
-  while (bad - good > 1) {
-    const middle = Math.floor((good + bad) / 2);
-    try {
-      text = decode(bytes.subarray(0, middle), { stream: true });
-      good = middle;
-    } catch {
-      bad = middle;
-    }
+  #failBetween(): never {
+    const around = this.#open.at(-1);
+    throw new Refused("syntax", around === undefined ? "" : Array.isArray(around.value) ? "]" : "}");
   }
-  return text;
+}
+
+function setName({ value: object, key }: OpenObject, value: unknown): void {
+  if (key in object) {
+    // Not by assignment: that would set the prototype for the name "__proto__".
+    Object.defineProperty(object, key, { value, writable: true, enumerable: true, configurable: true });
+  } else {
+    object[key] = value;
+  }
 }
 
 /**
  * Whoever reads bytes from a stranger has to limit their number before.
  * A list or an object inside more than `maximumDepth - 1` others is refused, whatever follows it.
  */
-export function readJson(bytes: Uint8Array, maximumDepth: number): JsonRead {
+export function readJson(bytes: Uint8Array, maximumDepth: number): JsonRead;
+/** Several times faster for a large text, and without a word of it but the value. */
+export function readJson(bytes: Uint8Array, maximumDepth: number, only: "value"): ValueRead | NotRead;
+export function readJson(bytes: Uint8Array, maximumDepth: number, only?: "value"): JsonRead | ValueRead {
   let text: string;
   try {
     text = decode(bytes);
@@ -274,12 +285,18 @@ export function readJson(bytes: Uint8Array, maximumDepth: number): JsonRead {
     const start = goodStart(bytes);
     return { ok: false, reason: "encoding", ...placeOf(start, start.length) };
   }
-  const reader = new Reader(text, maximumDepth);
+  const reader = new Reader(text, maximumDepth, only === undefined);
   try {
-    return { ok: true, value: reader.read(), places: reader.places, repeated: reader.repeated };
+    const value = reader.read();
+    const read: ValueRead = { ok: true, value, repeatedAt: placesOf(text, reader.repeatedAt) };
+    return only === undefined ? { ...read, places: reader.places, repeated: reader.repeated } : read;
   } catch (error) {
     if (error instanceof Refused) {
-      return { ok: false, reason: error.reason, ...placeOf(text, reader.at) };
+      const mistake = error.end === undefined ? undefined : mistakeAt(text, reader.at, error.end);
+      return {
+        ...{ ok: false, reason: error.reason, ...placeOf(text, reader.at) },
+        ...(mistake === undefined ? {} : { mistake }),
+      };
     }
     throw error;
   }

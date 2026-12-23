@@ -1,10 +1,10 @@
-// Settings from the variables of the environment (RFC 10 rules 14, 17, 18, 24 and 25).
-import { safeText } from "@unpublished/contracts";
-import { closestName } from "../closest-name.ts";
+// Settings from the variables of the environment and of `.env` (RFC 10 rules 14, 17, 18, 24 and 25).
+import { closestName, safeText } from "@unpublished/contracts";
 import { quoted } from "../shown.ts";
-import { type Checked, checkGiven, type KnownPlugin, type Target } from "./check-given.ts";
+import { type Checked, checkOfComputer, type KnownPlugin, type Target } from "./check-given.ts";
 import type { Setting } from "./check-statement.ts";
-import { choiceProblem, takeOut } from "./problem.ts";
+import type { Fault } from "./env-file.ts";
+import { choiceProblem, type SettingsProblem, takeOut } from "./problem.ts";
 
 export type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -38,10 +38,22 @@ function readText(type: Setting["type"], text: string): unknown {
   }
 }
 
-function checkVariable(variable: string, text: string, target: Target): Checked {
+function checkVariable(where: string, given: string | Fault, target: Target): Checked {
+  if (typeof given !== "string") {
+    const { plugin, setting } = target;
+    const problem: SettingsProblem = {
+      code: "settings.invalid_value",
+      plugins: [plugin.name],
+      message: `"${setting}" of ${plugin.key} cannot be read: ${given.reason}.`,
+      where: [where],
+      fix: given.fix,
+    };
+    return { ok: false, problems: [problem] };
+  }
+  const text = given;
   const type = target.plugin.properties[target.setting]?.type ?? "string";
   const hint = text === "" ? ", and not nothing" : type === "array" ? ', written as JSON, such as ["a", "b"]' : "";
-  return checkGiven(target, readText(type, text), `environment: ${variable}`, hint);
+  return checkOfComputer(target, readText(type, text), where, hint);
 }
 
 export interface FromEnvironment {
@@ -50,9 +62,15 @@ export interface FromEnvironment {
   checked: Checked;
 }
 
+export interface Variables {
+  readonly from: "environment" | ".env";
+  readonly variables: Environment;
+  readonly faults?: ReadonlyMap<string, Fault>;
+}
+
 /** What the variables give, sorted by their names. Nothing is said about the plugins with the keys `unchecked`. */
 export function readEnvironment(
-  environment: Environment,
+  { from, variables, faults = new Map() }: Variables,
   plugins: readonly KnownPlugin[],
   unchecked: readonly string[],
 ): FromEnvironment[] {
@@ -61,8 +79,9 @@ export function readEnvironment(
       Object.keys(plugin.properties).map((setting) => [variableOf(plugin.key, setting), { plugin, setting }] as const),
     ),
   );
-  const given = Object.entries(environment)
-    .filter((entry): entry is [string, string] => entry[0].startsWith(start) && entry[1] !== undefined)
+  const all: [string, string | Fault | undefined][] = [...Object.entries(variables), ...faults];
+  const given = all
+    .filter((entry): entry is [string, string | Fault] => entry[0].startsWith(start) && entry[1] !== undefined)
     .sort(([a], [b]) => (a < b ? -1 : 1));
   const names = new Set(given.map(([variable]) => variable));
   const absent = [...targets.keys()].filter((variable) => !names.has(variable));
@@ -70,16 +89,16 @@ export function readEnvironment(
   const owners = [...plugins, ...unchecked.map((key) => ({ key, name: undefined }))]
     .map(({ key, name }) => ({ begin: startOf(key), name }))
     .sort((a, b) => b.begin.length - a.begin.length);
-  return given.flatMap(([variable, text]): FromEnvironment[] => {
+  return given.flatMap(([variable, value]): FromEnvironment[] => {
+    const where = `${from}: ${safeText(variable)}`;
     const target = targets.get(variable);
     if (target !== undefined) {
-      return [{ target, checked: checkVariable(variable, text, target) }];
+      return [{ target, checked: checkVariable(where, value, target) }];
     }
     const owner = owners.find(({ begin }) => variable.startsWith(begin));
     if (owner !== undefined && owner.name === undefined) {
       return [];
     }
-    const where = `environment: ${safeText(variable)}`;
     const [name = ""] = variable.slice(start.length).split("__");
     const choice = owner === undefined ? choiceProblem(name.toLowerCase(), where) : undefined;
     const problem = choice ?? {

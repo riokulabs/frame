@@ -1,0 +1,26 @@
+{
+  "name": "@unpublished/testing",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Checks a provider against the promises of a capability, and helpers for tests.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@unpublished/contracts": "workspace:*",
+    "@unpublished/kernel": "workspace:*",
+    "semver": "7.8.6"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@types/semver": "7.8.0"
+  }
+}

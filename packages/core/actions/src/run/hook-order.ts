@@ -1,9 +1,20 @@
 // Checks every hook at the start, and puts them in the order in which they run (RFC 23 rules 16 to 18 and 52).
 import { type ActionProblem, type Actions, type HookDefinition, safeText } from "@unpublished/contracts";
 import type { Model } from "@unpublished/schema";
-import { type Author, checkEffects, type Found, inside, oneOf, toProblems } from "../catalog/catalog.ts";
+import {
+  type Author,
+  checkAllowed,
+  checkEffects,
+  type Found,
+  type HoldsSecret,
+  inside,
+  toProblems,
+  withoutSecret,
+} from "../catalog/catalog.ts";
+import { isOfCore } from "../core-actions.ts";
 import { freeze } from "../freeze.ts";
-import { type At, type Effects, type GivenHook, type HookDraft, keyOf, readHook } from "./read-hook.ts";
+import { checkOn, collectionOf, namesOf } from "./check-on.ts";
+import { type At, type Effects, type GivenHook, type HookDraft, readHook } from "./read-hook.ts";
 
 export interface HookProblem {
   readonly code: "action.invalid_hook";
@@ -11,7 +22,12 @@ export interface HookProblem {
   readonly where: readonly string[];
   readonly fix: string;
 }
-export type RestingHook = Pick<Hook, "id" | "on">;
+export interface RestingHook {
+  /** Or its place, if the ID contains a secret. */
+  readonly id: string;
+  /** Absent if it contains a secret. */
+  readonly on?: string;
+}
 
 /** A hook without mistakes, as it was when it was checked. */
 export interface Hook {
@@ -31,6 +47,8 @@ export interface Hooks {
   of(at: At, on: string): readonly Hook[];
   /** Those on something of a plugin that is not enabled, by ID. They never run. */
   readonly resting: readonly RestingHook[];
+  /** All others, each with the place where it was written. */
+  readonly running: readonly { /** For a message. */ readonly id: string; readonly place: string }[];
 }
 export interface HookWorld {
   readonly model: Model;
@@ -38,6 +56,8 @@ export interface HookWorld {
   /** The keys of all enabled plugins. */
   readonly plugins: readonly string[];
   readonly hooks: readonly GivenHook[];
+  /** No message shows a text that it finds. */
+  readonly holdsSecret?: HoldsSecret;
 }
 
 /** A hook that takes its place in the order. */
@@ -47,7 +67,10 @@ type Placed = HookDraft & { readonly id: string; readonly at: At; readonly on: s
 export function orderHooks(
   world: HookWorld,
 ): { readonly ok: true; readonly hooks: Hooks } | { readonly ok: false; readonly problems: readonly HookProblem[] } {
-  const drafts = [...Map.groupBy(world.hooks, ({ owner }) => owner).values()].flatMap((own) => own.map(readHook));
+  const { holdsSecret = () => false } = world;
+  const drafts = [...Map.groupBy(world.hooks, ({ owner }) => owner).values()].flatMap((own) =>
+    own.map((given, index) => readHook(given, index, holdsSecret)),
+  );
   const resting = checkOn(world, drafts);
   // One that rests may write what belongs to the plugin that is not there.
   checkHookEffects(
@@ -55,7 +78,7 @@ export function orderHooks(
     drafts.filter((draft) => !resting.includes(draft)),
   );
   const named = drafts.filter((draft): draft is Placed => ![draft.id, draft.at, draft.on].includes(undefined));
-  const found = checkTwice(drafts);
+  const found = checkTwice(drafts, holdsSecret);
   // Of an ID that stands twice, only the first counts here.
   const first = named.filter((draft) => named.find(({ id }) => id === draft.id) === draft);
   const ordered = new Map<string, readonly Placed[]>();
@@ -67,90 +90,93 @@ export function orderHooks(
     ordered.set(key, inOrder);
     found.push(...circles.map(describeCircle));
   }
-  const problems = toProblems([...found, ...drafts.flatMap(({ report }) => report.found)]);
+  const problems = toProblems([
+    ...found,
+    ...drafts.flatMap(({ report, given, place }) =>
+      withoutSecret(report.found, { given: given.hook, place, holdsSecret }),
+    ),
+  ]);
   if (problems.length > 0) {
     return { ok: false, problems: problems.map(toHookProblem) };
   }
   const lists = new Map([...ordered].map(([key, group]) => [key, freeze(group.map(hookFrom))]));
+  const running = drafts.filter((draft) => !resting.includes(draft));
   return {
     ok: true,
     hooks: Object.freeze<Hooks>({
+      running: freeze(running.map(({ shown, place }) => ({ id: shown.id, place: place.head }))),
       of: (at, on) => lists.get(keyFor({ at, on })) ?? [],
-      resting: freeze(resting.map(({ id = "", on = "" }) => ({ id, on })).sort((a, b) => (a.id < b.id ? -1 : 1))),
+      resting: freeze(resting.map(({ shown }) => shown).sort((a, b) => (a.id < b.id ? -1 : 1))),
     }),
   };
 }
+
+/**
+ * For the start: every mistake of all hooks, or the hooks that rest. One that would have to run is refused for now, because
+ * it can be there to refuse something.
+ */
+export function checkHooks(
+  world: HookWorld,
+):
+  | { readonly ok: true; readonly resting: readonly RestingHook[] }
+  | { readonly ok: false; readonly problems: readonly HookProblem[] } {
+  const ordered = orderHooks(world);
+  if (!ordered.ok) {
+    return ordered;
+  }
+  const { running, resting } = ordered.hooks;
+  return running.length === 0 ? { ok: true, resting } : { ok: false, problems: running.map(notYet) };
+}
+
+const notYet = ({ id, place }: Hooks["running"][number]): HookProblem => ({
+  code: "action.invalid_hook",
+  message: `${id} would have to run, and the framework cannot run a hook yet.`,
+  where: [place],
+  fix: "take the hook out until it can.",
+});
 
 const keyFor = ({ at, on }: Pick<Placed, "at" | "on">) => `${at} ${on}`;
 const toHookProblem = ({ message, where, fix }: ActionProblem): HookProblem => ({
   ...{ code: "action.invalid_hook", message, where, fix },
 });
 
-/** Its key, its collection, and an action or a field. What belongs to the app has only one dot. */
-const isOfPlugin = /^[a-z][a-z0-9-]*\.[^.]+\.[^.]/;
-
-/** Rule 17: what `on` names has to be there. Gives the hooks on something of a plugin that is not enabled. */
-function checkOn({ model, actions, plugins }: HookWorld, drafts: readonly HookDraft[]): HookDraft[] {
-  const names = new Set(actions.catalog.map(({ name }) => name));
-  const fields = new Set(
-    model.collections.flatMap(({ owner, name, fields }) =>
-      // A field that a plugin adds to a collection of others has the key of the plugin in front.
-      fields.map((field) => [name, ...(field.owner === owner ? [] : [field.owner]), field.name].join(".")),
-    ),
-  );
-  const collections = [...model.collections, ...model.core].map(({ name }) => name);
-  return drafts.filter(({ report, place, at, on }) => {
-    if (at === undefined || on === undefined) {
-      return false;
-    }
-    const known = at === "change" ? fields : names;
-    if (known.has(on)) {
-      return false;
-    }
-    if (isOfPlugin.test(on) && !["app", "core", "sys", ...plugins, ...collections].includes(keyOf(on))) {
-      return true;
-    }
-    const own = collections.find((name) => on.startsWith(`${name}.`));
-    const near = own === undefined ? [] : [...known].filter((name) => name.startsWith(`${own}.`));
-    const what = `is ${safeText(on)}, and the app has no such ${at === "change" ? "field" : "action"}`;
-    const fix = near.length > 0 ? oneOf(near) : "correct the name, or take the hook out";
-    report.refuse(inside(place, "on", ["id", "on"]), what, fix);
-    return false;
-  });
-}
-
-/** Rule 52: in the form of an action, so what is wrong there is wrong here. */
+/**
+ * Rule 52: in the form of an action, so what is wrong there is wrong here. The collection in `on` decides
+ * what it may touch (RFC 14 rule 24), also when it belongs to others.
+ */
 function checkHookEffects({ model, actions }: HookWorld, drafts: readonly HookDraft[]): void {
-  const authorOf = new Map<string, Author>(
-    // The names of all actions come from the definitions of the authors.
-    drafts.map(({ owner }) => [owner, { owner, definitions: actions.catalog }]),
-  );
+  const collections = namesOf(model);
+  // No hook calls one of the framework, and none is named as what could be meant.
+  const catalog = actions.catalog.filter((action) => !isOfCore(action));
   const nothing = { summary: "", input: new Map(), output: new Map(), risk: "low" } as const;
-  checkEffects(
-    model,
-    drafts.flatMap(({ owner, report, place, effects }) => {
-      const author = authorOf.get(owner);
-      return author === undefined ? [] : [{ author, report, place, ...nothing, ...effects }];
-    }),
-  );
+  const asActions = drafts.map(({ given, report, place, on = "", effects }, index) => {
+    // The names of all actions come from the definitions of the authors. Once is enough.
+    const author: Author = { ...given, definitions: index === 0 ? catalog : [] };
+    const about = collectionOf(on, collections);
+    return { author, report, place, ...(about === undefined ? {} : { about }), ...nothing, ...effects };
+  });
+  checkEffects(model, asActions, { calls: catalog.map(({ name }) => name) });
+  checkAllowed(model, [], asActions, catalog);
 }
 
 /** One problem for each ID that several hooks have. */
-function checkTwice(drafts: readonly HookDraft[]): Found[] {
+function checkTwice(drafts: readonly HookDraft[], holdsSecret: HoldsSecret): Found[] {
   const byId = Map.groupBy(
     drafts.filter(({ id }) => id !== undefined),
     ({ id = "" }) => id,
   );
   return [...byId].flatMap(([id, same]) => {
     const [first, ...others] = same.map(({ place }) => inside(place, "id", ["id"]));
-    return first === undefined || others.length === 0
-      ? []
-      : [
-          mistake(`id is ${id}, and more than one hook has it.`, "give each hook an ID of its own.", [
-            first,
-            ...others,
-          ]),
-        ];
+    if (first === undefined || others.length === 0) {
+      return [];
+    }
+    const [message, fix] = holdsSecret(id)
+      ? [
+          "More than one hook has the same ID. It contains a secret, so it is not shown.",
+          "give each hook an ID of its own, without the secret.",
+        ]
+      : [`id is ${id}, and more than one hook has it.`, "give each hook an ID of its own."];
+    return [mistake(message, fix, [first, ...others])];
   });
 }
 
@@ -205,8 +231,9 @@ const whenOf: Readonly<Record<At, string>> = { before: "before", inside: "inside
 
 function describeCircle(circle: Circle): Found {
   const [first, ...others] = circle;
-  const names = [...circle, first].map(({ id }) => id).join(", ");
-  const message = `These hooks wait for each other, ${whenOf[first.at]} ${safeText(first.on)}: ${names}.`;
+  const names = [...circle, first].map(({ shown }) => shown.id).join(", ");
+  const when = first.shown.on === undefined ? "" : `, ${whenOf[first.at]} ${safeText(first.shown.on)}`;
+  const message = `These hooks wait for each other${when}: ${names}.`;
   const places: Found["places"] = [first.place, ...others.map(({ place }) => place)];
   return mistake(message, 'take one of these IDs out of "before" or "after".', places);
 }

@@ -181,13 +181,22 @@ function compareCapability({ name, recorded, found }: Pair<Capability>): LockDif
 
 const versionOf = ({ version }: Plugin) => (version === null ? "none" : safeText(version));
 
+/** What taking a plugin out does to its collections (RFC 18 rule 17). */
+function lostWith({ manifest }: Plugin): string {
+  const schema: unknown = ownValue(manifest, "schema");
+  return Array.isArray(schema) && schema.length > 0 && schema.every((entry) => typeof entry === "string")
+    ? `. Its collections go with it, and their records stay in the database: ${schema.map(safeText).join(", ")}`
+    : "";
+}
+
 function comparePlugin({ name, recorded, found }: Pair<Plugin>): LockDifference[] {
   const [of, shownName] = [{ plugin: name }, safeText(name)];
   if (recorded === undefined) {
     return [{ ...of, place: "", kind: "new", found, text: `${shownName} is new, version ${versionOf(found)}` }];
   }
   if (found === undefined) {
-    return [{ ...of, place: "", kind: "gone", recorded, text: `${shownName} is gone, version ${versionOf(recorded)}` }];
+    const text = `${shownName} is gone, version ${versionOf(recorded)}${lostWith(recorded)}`;
+    return [{ ...of, place: "", kind: "gone", recorded, text }];
   }
   const [was, is] = [recorded.version, found.version];
   const shownVersion = (version: string | null, other: unknown) => (version === null ? "none" : shown(version, other));

@@ -1,8 +1,9 @@
 // The tables of the framework that saving a record needs (RFC 24), the one for repeat keys (RFC 23), and those of the
-// trash (RFC 25).
+// trash (RFC 25). And those that say which workspaces there are (RFC 35), who has which role (RFC 38) and which tokens
+// (RFC 39), and who can sign in (RFC 45).
 import type { Engine } from "../connect/connect.ts";
 import { type Column, id, moment, type Typed, text } from "./columns.ts";
-import { key, type Table } from "./keys.ts";
+import { type Key, key, type Table } from "./keys.ts";
 
 /** They are no collections (RFC 24 rule 42): no model has an ID like these, and no column belongs to a field. */
 export function savingTables(engine: Engine): Table[] {
@@ -66,7 +67,94 @@ export function savingTables(engine: Engine): Table[] {
   ];
 }
 
+/** `members` is the table of the members. */
+export function accessTables(engine: Engine, members: string): Table[] {
+  const at = moment(engine);
+  const version: Typed = { form: "integer", type: "bigint" };
+  const days: Typed = { form: "integer", type: "integer" };
+  const roles = table("sys_member_role", ["member_id", "role"], [["role"]], {
+    ...{ member_id: id, role: text(engine, "varchar(40)") },
+    given_by: optional(id), // left out when a role comes from the command line
+    given_at: at,
+  });
+  const tokens = table("sys_token", ["id"], [["member_id"]], {
+    ...{ id, version, member_id: id, name: text(engine, "varchar(80)"), scope: text(engine, "varchar(20)") },
+    ...{ days, made_at: at, ends_at: at },
+    ...{ stopped_at: optional(at), stopped_by: optional(id) },
+  });
+  const secrets = table("sys_token_secret", ["id"], [["token_id"]], {
+    ...{ id, token_id: id, hash: text(engine, "varchar(71)"), first: text(engine, "varchar(12)"), made_at: at },
+    ends_at: optional(at), // left out when it ends with its token
+    used_at: optional(at),
+  });
+  return [
+    pointing(roles, "member_id", members),
+    table("sys_access", [], [], { version }),
+    pointing(tokens, "member_id", members),
+    pointing(secrets, "token_id", tokens.name),
+  ];
+}
+
+/** The key has the workspace in it, so nothing here belongs to a member or a token of another one. */
+const pointing = (from: Table, column: string, target: string): Table => ({
+  ...from,
+  keys: [...from.keys, key("fk", from.name, ["workspace_id", column], target)],
+});
+
+const user = "sys_user";
+
+/**
+ * A person has one account for all workspaces, so these have no `workspace_id`: no session can read them (RFC 16 rule
+ * 52). They keep the hash of a secret, and never the secret.
+ */
+export function accountTables(engine: Engine): Table[] {
+  const realm = text(engine, "varchar(40)");
+  const address = text(engine, "varchar(254)");
+  const at = moment(engine);
+  const digest = text(engine, "varchar(71)");
+  const ofUser = (table: string) => key("fk", table, ["user_id"], user);
+  const [passwords, signIns, links] = ["sys_user_password", "sys_sign_in", "sys_link"] as const;
+  return [
+    shared(user, ["id"], [key("uq", user, ["realm", "address"])], { id, realm, address, made_at: at }),
+    shared(passwords, ["user_id"], [ofUser(passwords)], { user_id: id, hash: text(engine, "varchar(500)") }),
+    shared(signIns, ["hash"], [key("ix", signIns, ["user_id"]), ofUser(signIns)], {
+      ...{ hash: digest, user_id: id, made_at: at, ends_at: at },
+    }),
+    // One row for each address, so only the newest link counts (rule 8).
+    shared(links, ["realm", "kind", "address"], [key("uq", links, ["hash"])], {
+      ...{ realm, kind: text(engine, "varchar(20)"), address, hash: digest, ends_at: at },
+    }),
+  ];
+}
+
+/**
+ * The list of all workspaces (RFC 35). It has no `workspace_id`, so no session can read it. With `many` it stands in a
+ * database of its own, beside the one row with the names of that database and of the shared one (rule 36).
+ */
+export function directoryTables(engine: Engine, workspaces: "one" | "many"): Table[] {
+  const name = text(engine, "varchar(63)");
+  const server = text(engine, "varchar(64)");
+  const directory = shared("sys_directory", ["id"], [key("uq", "sys_directory", ["name"])], {
+    ...{ id, name },
+    database: optional(name), // left out for the shared one
+    ...{ state: text(engine, "varchar(16)"), epoch: { form: "integer", type: "bigint" }, created_at: moment(engine) },
+  });
+  const home = shared("sys_directory_home", ["one"], [], {
+    one: { form: "integer", type: "smallint" }, // always 1
+    ...{ directory: server, shared: server },
+  });
+  return workspaces === "one" ? [directory] : [directory, home];
+}
+
+/** Has one row for each workspace whose records stand in this database (RFC 35 rule 15). */
+export const workspaceTable = (engine: Engine): Table =>
+  table("sys_workspace", [], [], {
+    ...{ state: text(engine, "varchar(16)"), epoch: { form: "integer", type: "bigint" } },
+    home: optional(text(engine, "varchar(64)")), // left out in the shared one
+  });
+
 type MaybeEmpty = Typed & { readonly required?: false };
+type Columns = Readonly<Record<string, MaybeEmpty>>;
 const optional = (typed: Typed): MaybeEmpty => ({ ...typed, required: false });
 
 /** The workspace is the first column, and the first of the primary key and of each index, so that nobody can leave it out. */
@@ -74,16 +162,18 @@ function table(
   name: string,
   primary: readonly string[],
   indexes: readonly (readonly string[])[],
-  columns: Readonly<Record<string, MaybeEmpty>>,
+  columns: Columns,
 ): Table {
-  const all = Object.entries({ workspace_id: id, ...columns });
+  const others = indexes.map((index) => key("ix", name, ["workspace_id", ...index]));
+  return shared(name, ["workspace_id", ...primary], others, { workspace_id: id, ...columns });
+}
+
+/** One that belongs to no workspace by itself. */
+function shared(name: string, primary: readonly string[], others: readonly Key[], columns: Columns): Table {
   return {
     name,
     collection: { owner: "core", id: name },
-    columns: all.map(([column, typed]): Column => ({ name: column, required: true, ...typed })),
-    keys: [
-      key("pk", name, ["workspace_id", ...primary]),
-      ...indexes.map((index) => key("ix", name, ["workspace_id", ...index])),
-    ],
+    columns: Object.entries(columns).map(([column, typed]): Column => ({ name: column, required: true, ...typed })),
+    keys: [key("pk", name, primary), ...others],
   };
 }

@@ -12,7 +12,7 @@ export const table: Record<string, string[]> = {
   data: ["contracts", "conditions", "schema", "database", "access"],
   actions: ["contracts", "conditions", "schema", "access", "data"],
   jobs: ["contracts", "database", "data", "actions"],
-  "control-plane": ["contracts", "schema", "data", "actions"],
+  "control-plane": ["contracts", "schema", "database", "data", "actions"],
   http: ["contracts", "kernel"],
   runtime: [
     "contracts",

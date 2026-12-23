@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { prepareApp } from "@unpublished/runtime";
-import { appWith, example } from "../support/example-app.ts";
+import { address, appWith, example, migrated } from "../support/example-app.ts";
 
 const app = (files: Readonly<Record<string, unknown>>) =>
   appWith({ ...example, "package.json": { type: "module" }, ...files });
@@ -13,7 +13,7 @@ const ran = () => (globalThis as { ran?: string[] }).ran ?? [];
 const good = `export const a = { name: "ticket.reply", summary: "x", input: {}, output: {}, risk: "low", run() {} };`;
 
 async function problemsOf(folder: string) {
-  const prepared = await prepareApp(folder, {});
+  const prepared = await prepareApp(folder, {}, { outside: false });
   return prepared.ok ? [] : prepared.problems.map(({ code, where }) => [code, ...where]);
 }
 
@@ -53,27 +53,25 @@ test("RFC 20 rule 13: a hidden file or folder alone is no problem", async () => 
   assert.deepEqual(await problemsOf(await app({ "actions/.hidden.ts": "", "actions/.git/x.md": "" })), []);
 });
 
-test("RFC 20 rule 18: access and collections have to be empty, and nothing in them runs", async () => {
-  for (const name of ["access", "collections"]) {
-    const refused = [["app.unsupported_folder", name]];
-    const empty = await app({});
-    mkdirSync(join(empty, name));
-    assert.deepEqual(await problemsOf(empty), []);
-    assert.deepEqual(await problemsOf(await app({ [`${name}/rule.ts`]: marks(name) })), refused);
-    assert.deepEqual(await problemsOf(await app({ [`${name}/.gitkeep`]: "" })), refused);
-    assert.deepEqual(await problemsOf(await app({ [name]: "" })), refused);
-    const linked = await app({});
-    symlinkSync(await app({ "rule.ts": marks(name) }), join(linked, name));
-    assert.deepEqual(await problemsOf(linked), refused);
-    const broken = await app({});
-    symlinkSync(join(broken, "nowhere"), join(broken, name));
-    assert.deepEqual(await problemsOf(broken), refused);
-  }
+test("RFC 20 rule 18: collections has to be empty, and nothing in it runs", async () => {
+  const refused = [["app.unsupported_folder", "collections"]];
+  const empty = await app({});
+  mkdirSync(join(empty, "collections"));
+  assert.deepEqual(await problemsOf(empty), []);
+  assert.deepEqual(await problemsOf(await app({ "collections/rule.ts": marks("collections") })), refused);
+  assert.deepEqual(await problemsOf(await app({ "collections/.gitkeep": "" })), refused);
+  assert.deepEqual(await problemsOf(await app({ collections: "" })), refused);
+  const linked = await app({});
+  symlinkSync(await app({ "rule.ts": marks("collections") }), join(linked, "collections"));
+  assert.deepEqual(await problemsOf(linked), refused);
+  const broken = await app({});
+  symlinkSync(join(broken, "nowhere"), join(broken, "collections"));
+  assert.deepEqual(await problemsOf(broken), refused);
   assert.deepEqual(ran(), []);
 });
 
 test("RFC 20 rules 13 and 18: a folder that cannot be read is a problem, and not an empty one", async () => {
-  for (const name of ["actions", "actions/sub", "access", "collections"]) {
+  for (const name of ["actions", "actions/sub", "access", "access/sub", "collections"]) {
     const folder = await app({ [`${name}/x.ts`]: good });
     chmodSync(join(folder, name), 0);
     try {
@@ -85,12 +83,20 @@ test("RFC 20 rules 13 and 18: a folder that cannot be read is a problem, and not
 });
 
 test("RFC 20 rules 13, 16 and 18: a problem says what to do", async () => {
-  const folder = await app({ "access/x.ts": "", "actions/a.md": "", "actions/b.ts": "" });
-  const prepared = await prepareApp(folder, {});
+  const folder = await app({
+    "collections/x.ts": "",
+    "access/c.md": "",
+    "actions/a.md": "",
+    "actions/b.ts": "",
+    "access/d.ts": "",
+  });
+  const prepared = await prepareApp(folder, {}, { outside: false });
   assert.deepEqual(prepared.ok ? [] : prepared.problems.map(({ message, fix }) => [message, fix]), [
-    ["This version of the framework does not read access, so nothing in it has an effect.", "take it out."],
+    ["This version of the framework does not read collections, so nothing in it has an effect.", "take it out."],
     ["actions/a.md is no .ts, .js or .mjs file with code, so nobody loads it.", "move it out of actions."],
+    ["access/c.md is no .ts, .js or .mjs file with code, so nobody loads it.", "move it out of access."],
     ["The file exports nothing.", "export an action, or move the file out of actions."],
+    ["The file exports nothing.", "export a role, restriction or attribute, or move the file out of access."],
   ]);
 });
 
@@ -108,7 +114,7 @@ test("S-057.4 with a mistake in the settings, no error of the app's own files sh
     "actions/send.ts": 'throw new Error("a", { cause: new Error("xyzzy") });',
     "actions/xyzzy.ts": 'import "./no-such-file-xyzzy.ts";',
   });
-  const prepared = await prepareApp(folder, { MAIL_PASSWORD: "xyzzy" });
+  const prepared = await prepareApp(await migrated(folder), { ...address, MAIL_PASSWORD: "xyzzy" });
   const problems = prepared.ok ? [] : prepared.problems;
   const leftOut = {
     ...{ code: "app.load_failed", plugins: [] },
@@ -123,4 +129,18 @@ test("S-057.4 with a mistake in the settings, no error of the app's own files sh
     problems.slice(1),
     ["actions/reply.ts", "actions/send.ts", "actions/xyzzy.ts"].map((file) => ({ ...leftOut, where: [file] })),
   );
+});
+
+test("a file of actions or hooks with access rules is one problem, and not one for each part of each rule", async () => {
+  const rules = `export const agent = { kind: "role", name: "agent", written: { grants: [] } };
+    export const urgent = { kind: "restriction", right: "ticket.read", written: {} };`;
+  const folder = await app({ "actions/roles.ts": rules, "actions/reply.ts": good, "hooks/roles.ts": rules });
+  const prepared = await prepareApp(folder, {}, { outside: false });
+  const refused = (file: string, what: string) => ({
+    ...{ code: "app.unexpected_file", plugins: [], where: [file] },
+    message: `${file} exports a role, a restriction or an attribute, and no ${what}.`,
+    fix: "move that to a file in access/.",
+  });
+  const both = [refused("actions/roles.ts", "action"), refused("hooks/roles.ts", "hook")];
+  assert.deepEqual(prepared.ok ? [] : prepared.problems, both);
 });

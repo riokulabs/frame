@@ -9,17 +9,20 @@ export interface PluginToCheck {
   manifest: Readonly<Record<string, unknown>>;
 }
 
-const keyForm = /^[a-z][a-z0-9-]*$/;
+const keyForm = /^[a-z][a-z0-9-]{0,63}$/;
 const reservedKeys: readonly unknown[] = ["sys", "core", "app"];
 // No name is "." or "..": the first lookahead stands before each name.
 const moduleForm = /^\.(?:\/(?!\.{1,2}(?:\/|$))[a-zA-Z0-9._+@-]+)+(?<=\.(?:js|mjs|ts))$/;
 
-const ownEntry = (manifest: PluginToCheck["manifest"], name: string): unknown =>
+export const ownEntry = (manifest: PluginToCheck["manifest"], name: string): unknown =>
   Object.hasOwn(manifest, name) ? manifest[name] : undefined;
 
 const matches = (form: RegExp, value: unknown): value is string => typeof value === "string" && form.test(value);
 
-const invalid = (plugin: string, place: string, message: string, fix: string): LoadProblem => ({
+/** RFC 9 rule 22. */
+export const isModulePath = (value: unknown): value is string => matches(moduleForm, value);
+
+export const invalid = (plugin: string, place: string, message: string, fix: string): LoadProblem => ({
   code: "plugin.invalid_manifest",
   plugins: [plugin],
   message: `The manifest of ${safeText(plugin)} ${message}`,
@@ -36,12 +39,13 @@ function checkKey(plugin: string, key: unknown): LoadProblem | undefined {
     return undefined;
   }
   const message = key === undefined ? "has no key." : `has the key ${safeValue(key)}, which cannot be one.`;
-  const fix = "a key starts with a letter from a to z and goes on with these, digits and hyphens.";
+  const fix =
+    "a key starts with a letter from a to z and goes on with these, digits and hyphens, 64 characters at most.";
   return invalid(plugin, "key", message, fix);
 }
 
 function checkModule(plugin: string, path: unknown): LoadProblem | undefined {
-  if (matches(moduleForm, path)) {
+  if (isModulePath(path)) {
     return undefined;
   }
   const message =

@@ -57,8 +57,8 @@ With `allow("message.read")` instead, checking the app warns: `agent` can read a
 1. Each export of a file in `access/` is one attribute, role or restriction. The files are loaded as those of `actions/` (RFC 20 rules 11 to 14, 16 and 17), and an export that is something else gives `access.invalid_rule`.
 
    Nothing is lost without a word: if `defineRole`, `defineRestriction` or `defineAttribute` makes something while a file of `access/` is loaded, and no file there exports it, that file gives `access.invalid_rule`. The fix says to export it or to take it out. It counts also when a shared file outside `access/` made it. A shared file that offers a choice exports functions which make them.
-2. The name of a role matches `^[a-z][a-z0-9-]*$`, that of an attribute `^[a-z][a-zA-Z0-9]*$`. Both have at most 40 characters. No name comes twice, and no attribute is called `member`. `owner` and `public` are no names for a role: later designs give them a meaning.
-3. A grant names a right: `<collection>.read`, or an action of the catalog (RFC 14). There is no sign for "all".
+2. The name of a role matches `^[a-z][a-z0-9-]*$`, that of an attribute `^[a-z][a-zA-Z0-9]*$`. Both have at most 40 characters. No name comes twice, and no attribute is called `member`. `owner` and `public` are no names for a role in `access/`: RFC 38 rule 9 says what `owner` is, and a later design gives `public` a meaning.
+3. A grant names a right: `<collection>.read`, or an action of the catalog (RFC 14). There is no sign for "all". `core.state.read` (RFC 30 rule 42), `core.description.read` (RFC 37 rule 28), `core.role.list` (RFC 38 rule 24) and `core.token.list` (RFC 39 rule 30) are rights too, without fields or a condition. So are `core.role.give`, `core.role.take`, `core.token.create` and `core.token.stop`, because these actions have no target that a condition could look at.
 4. A restriction names a right too. It has `must`, a condition, and `message`, a text of 1 to 200 characters.
 5. An attribute stands for the records of the collection `from` for which `where` holds. Its condition may use `principal.member`, but no attribute.
 6. A grant may have `where`, `check` and `fields`:
@@ -73,25 +73,27 @@ With `allow("message.read")` instead, checking the app warns: `agent` can read a
    | An action without a target                    | Not allowed           | Not allowed                                   | Not allowed    |
 
 7. For a restriction, `must` is tested before and after where the table has both, and otherwise as `where`. An action without a target can have none yet, because each comparison begins with a field of a record: it gives `access.invalid_rule`.
-8. `fields` is a list of names, or `except` with names. `except`, and a grant without `fields`, cover the fields that the owner of the collection wrote, also those that a later release adds. They never cover a field that a plugin added to somebody else's collection: that one is named, as `csat.skip`.
+8. `fields` is a list of names, or `except` with names. `except`, and a grant without `fields`, cover the fields that the owner of the collection wrote, also those that a later release adds. They never cover a field that a plugin added to somebody else's collection: that one is named, as `csat_skip` (RFC 49 rule 8).
 9. `id`, `version`, `createdAt`, `createdBy`, `updatedAt` and `updatedBy` can be read with each grant for reading, and nobody can give or change them.
 
 ### A condition as a function
 
 10. `where`, `check` and `must` are functions. Each is called once, when the app is checked, and gives a condition of the kind `access` (RFC 21). It is not called for a request.
-11. `record.team` stands for a field, `record.customer.region` for one behind a relation, `field(record, "csat.skip")` for one of a plugin, and `related(record, "task.ticket")` for the records that point to this one, with `some`, `every` and `none`.
+11. `record.team` stands for a field, `record.customer.region` for one behind a relation, `record.csat_skip` for one that a plugin added, `field(record, "my-key_skip")` for a name that cannot stand behind a dot, and `related(record, "task.ticket")` for the records that point to this one, with `some`, `every` and `none`.
 12. A field has `eq`, `ne`, `in`, `notIn`, `lt`, `lte`, `gt`, `gte`, `contains`, `startsWith`, `isEmpty` and `isSet`, and a relation also `isReadable`. A `money` is compared with `{ amount, currency }`, and only with `lt`, `lte`, `gt`, `gte`, `isEmpty` and `isSet`. `record.fee.currency` has `eq`, `ne`, `in` and `notIn` (RFC 21 rules 32 to 36). The function of `contracts` that writes the condition knows no model, so `currency` looks to it like a field behind a relation. `access` has the model, and makes the one name `fee.currency` of it where `fee` is a `money`, also behind a relation. A condition has `and`, `or` and `not`. A field with one of these names is reached with `field`.
 13. `principal.member` is the ID of the member. `principal.teams` is an attribute, and stands only in `in` and `notIn`, for `id` or a relation to the collection of the attribute.
-14. `record.ticket.isReadable()` says that whoever asks may read this ticket. It stands for the whole rule of the ticket, with every restriction. For an agent, each side of rule 31 asks it for itself, in a grant and in a restriction alike. Rules that follow each other in a circle give `access.invalid_rule`.
+14. `record.ticket.isReadable()` says that whoever asks may read this ticket. It stands for the whole rule of the ticket, with every restriction. For an agent, each side of rule 31 asks it for itself, in a grant and in a restriction alike. Rules that follow each other in a circle give `access.invalid_rule`. So does a restriction in which `isReadable()` stands turned around (RFC 38 rule 20), also through an attribute: it would show more to somebody who may read less.
 15. Each condition that is made in the function is part of what it returns, exactly once. Otherwise it gives `access.invalid_rule`. So does a function that is not an arrow function with a single expression as its body, or whose text has `&&`, `||`, `??` or `?` anywhere: JavaScript would keep one side and drop the other without a word, or never make it. What a function returns, and what `and`, `or` and `not` are given, is a condition, so the `false` of a `===` is refused. Nobody can see what a function called from there decides.
 16. The limits of RFC 21 rule 8 count what is written. An attribute and `isReadable` count as one comparison each.
 
 ### The role of a plugin
 
 17. The manifest may have `runsAs`, with `role`, which is `<key>.system`, and `grants`. The hooks, jobs and subscriptions of the plugin run with it (FND-20), and so does an action whose `runsAs` names it.
-18. A grant there is the name of a right, or an object with `right`, and `where`, `check` and `fields` in the written form of RFC 21. `except` is `{ "except": [...] }`. `{ "attribute": "teams" }` is no value there: a system role is no member.
-19. A right that belongs to a collection or an action of somebody else needs a yes of the app: `mayUse` in `app.config.json`, in the form of `mayWrite` (RFC 14 rules 55 and 56), such as `"mayUse": { "@example/csat": ["ticket.read"] }`. Without it, checking gives `access.needs_yes`.
-    A condition needs a yes as well. For each collection of somebody else, `core.member` included, of which `where` or `check` compares a field, `<collection>.read` stands in `mayUse`, also if the right itself is the plugin's own. Otherwise a plugin that reads only the surveys whose ticket is unpaid would know which tickets are unpaid. It counts at every depth, from the other side, and under `not`, `some`, `every` and `none`. So does the question whether a related record of somebody else exists at all. Comparing a relation of its own collection by itself needs none, and neither does `isReadable()`: it says only what the plugin's own rights say. `access.needs_yes` names the grant, the place in the condition and the collection.
+18. A grant there is the name of a right, or an object with `right`, and `where`, `check` and `fields` in the written form of RFC 21. `except` is `{ "except": [...] }`. `{ "attribute": "teams" }` is no value there: a system role is no member. For the same reason, `{ "param": "member" }` is none, and neither is `isReadable()`: each gives `access.invalid_rule`.
+19. A right that belongs to a collection or an action of somebody else needs a yes of the app: `mayUse` in `app.config.json`, in the form of `mayWrite` (RFC 14 rules 55 and 56), such as `"mayUse": { "@example/csat": ["ticket.read"] }`. Without it, checking gives `access.needs_yes`. For an enabled plugin, a text there that is no right gives `access.invalid_rule`, at `app.config.json: mayUse["<package>"][<n>]`. Otherwise an old yes would stay after a rename, and count for whatever gets that name later.
+
+    `mayUse` is for what the role of the plugin does: its hooks, jobs and subscriptions, and what its actions read. `mayWrite` (RFC 14) is for what its own actions write. There the right to the action takes the place of the grant (RFC 23 rule 6), so the `fields` of the role do not hold: what counts is `writes` of the action. The app has said yes to a plugin that changes tickets if either of the two is there.
+    A condition needs a yes as well. For each collection of somebody else, `core.member` included, of which `where` or `check` compares a field, `<collection>.read` stands in `mayUse`, also if the right itself is the plugin's own. Otherwise a plugin that reads only the surveys whose ticket is unpaid would know which tickets are unpaid. It counts at every depth, from the other side, and under `not`, `some`, `every` and `none`. So does the question whether a related record of somebody else exists at all. Comparing a relation of its own collection by itself needs none. `access.needs_yes` names the grant, the place in the condition and the collection.
     A yes covers the right as a whole: every record, every field, and later versions of the plugin. `where` and `fields` in the manifest say what the plugin asks for today, and a later version may ask for more without a new question.
 
 20. A plugin without `runsAs` may do nothing in a hook, not even with its own collections.
@@ -101,7 +103,7 @@ With `allow("message.read")` instead, checking the app warns: `agent` can read a
 ### Checking
 
 23. `makeAccess` gives all mistakes in one run as `access.invalid_rule`, each with the file, the role or restriction, the grant and the place in it.
-24. The warning `access.wide_child` comes for a role, a collection and a required relation of it to another collection than `core.member` when a grant of the role reads the collection, and
+24. The warning `access.wide_child` comes for a role of the app, a collection and a required relation of it to another collection than `core.member` when a grant of the role reads the collection, and
     - this grant does not say `isReadable()` of that relation by itself or as a part of an `and`, and
     - the role reads the parent not at all or only under a condition, or a restriction for reading the parent exists.
 25. The warning `access.cannot_create` comes for a role and a collection when it may create there, and a required field without a default is in the `fields` of none of its grants for that.
@@ -132,7 +134,7 @@ With `allow("message.read")` instead, checking the app warns: `agent` can read a
 ### In the app
 
 37. `prepareApp` (RFC 20) loads `access/` in the step `code`, and has a further step `access`, which needs `schema`, `plugins`, `code` and `actions`. RFC 20 rule 18 now speaks only of `collections/`.
-38. An app without `access/` starts. Nobody may do anything in it.
+38. The warning `access.unused_action` names in one list the actions from code that no role may run, except those whose risk is always `forbidden`. An app without `access/` starts. Nobody may do anything in it.
 
 ### How large a rule may be
 
@@ -179,6 +181,10 @@ export interface Access {
   everywhere(principals: readonly Principal[], collection: Ref, field: Ref): boolean;
   uses(field: FieldRef): boolean; // RFC 25: whether a condition of any grant or restriction uses it
   wholly(principals: readonly Principal[], right: string, field?: Ref): boolean; // RFC 25: a grant without a condition, and no restriction
+  missingFor(
+    giver: readonly string[],
+    role: string,
+  ): readonly { readonly right: string; readonly fields?: readonly Ref[] }[]; // RFC 38 rules 18 to 21; empty: held
 }
 export type Decision =
   | { readonly ok: true }
@@ -198,7 +204,12 @@ export function decide(question: {
 }): Decision;
 
 export interface AccessProblem {
-  readonly code: "access.invalid_rule" | "access.needs_yes" | "access.wide_child" | "access.cannot_create";
+  readonly code:
+    | "access.invalid_rule"
+    | "access.needs_yes"
+    | "access.wide_child"
+    | "access.unused_action"
+    | "access.cannot_create";
   readonly message: string;
   readonly where: readonly string[];
   readonly fix: string;
@@ -232,6 +243,7 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 | `access.needs_yes`     | Rule 19                               | If you want this, add the right to `mayUse["<package>"]`        |
 | `access.wide_child`    | Rule 24, a warning                    | Add `record.<relation>.isReadable()`                            |
 | `access.cannot_create` | Rule 25, a warning                    | Name the field, or give it a default                            |
+| `access.unused_action` | Rule 38, a warning                    | Give a role a grant for it, or remove the action                |
 | The four of rule 36    | For a request                         | Ask for the right. `data.not_found` says nothing about a record |
 
 ## Security and tenancy
@@ -265,7 +277,7 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 | 24, 25   | The message with its own copy of the ticket's condition, and a restriction on tickets: a warning. With `isReadable`: none. A ticket that everybody reads: none                                                                                                                                                                                                                                                                                |
 | 27 to 34 | Generated: random roles, restrictions, principals and records with many gaps, also agents, and pairs of a record before and after. The answer equals one worked out grant by grant from what was written, each grant across both moments, in memory and on both databases. An agent without a person                                                                                                                                          |
 | 27, 31   | A chain of three agents, each lacking another right that its neighbors have: the last one has none of the three. A chain of four, and an empty one, get nothing                                                                                                                                                                                                                                                                               |
-| 14, 31   | A restriction with `isReadable()`: the agent may read every ticket and its person may not, and the other way round. Both get nothing. A grant for messages with `isReadable().not()`, by itself, below an `or` and in a restriction: whatever the agent gets, Ana gets too. The generated test has `isReadable` under `not` as well                                                                                                           |
+| 14, 31   | A restriction with `isReadable()`: the agent may read every ticket and its person may not, and the other way round. Both get nothing. A grant for messages with `isReadable().not()`, by itself and below an `or`: whatever the agent gets, Ana gets too. In a restriction it is refused, also through an attribute. The generated test has `isReadable` under `not` in grants as well                                                        |
 | 28, 35   | Two principals, such as a member and the system role of a plugin, each lacking a right that the other has: neither right. An empty list: nothing. Ana leads a confidential ticket: with `leadsOnly`, she and `b.system` together do not get it, and she alone does. A restriction on messages that says `isReadable()` of the ticket, and `b.system` may read no tickets: no message. The same in the generated test                          |
 | 29, 30   | One grant for drafts and one for approved documents, both held by one person: setting `approved` is refused. A third grant without a condition allows it                                                                                                                                                                                                                                                                                      |
 | 30       | The five cases of S-025.3 with `billing`                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -284,11 +296,18 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 - Naming the roles that a new field reaches in the plan of a migration (S-023.1).
 - What counts when one plugin calls another. Decided so far: both have to be allowed. It comes with running actions.
 - What happens to a link when the person may not see the record behind it (S-025). It comes with finding and saving records.
-- Rules for drafts, languages, parts of a workspace and single records.
+- Rules for drafts, languages, parts of a workspace and single records. A role that says nothing about drafts gives only what is public, also when a later release brings drafts.
 
 ## Changes
 
+- 2026-12-23, by RFC 37: the right to the description, in rule 3.
 - 2026-12-23, rules 21 and 24: what `runsAs` of a plugin's action may name, and the warning also for a role that may not read the parent at all.
 - 2026-12-23, rules 1 and 19: a restriction that is made and not exported is a mistake, because what it protects would be open. A condition of a plugin that looks at records of others needs a yes for reading them.
 - 2026-12-23, rules 19, 24 and 28: the role of a plugin counts only for a system role. The warning leaves out relations to a member, because they would hide the ones that count.
 - 2026-12-23, by RFC 21 rules 32 to 38: rule 12 has amounts of money. One that names no currency gives `access.invalid_rule`.
+- 2026-12-23, rule 38: a warning for an action that no role may run. A newcomer waited for an answer that nobody could get.
+- 2026-12-23, rules 18, 19 and 24: a trial of a plugin with rights of its own. A yes for a right that does not exist went unnoticed, nobody could tell which yes is for what, a value that fits no record was taken, and the warning came at each start for plugins, where only a yes to more could silence it.
+- 2026-12-23, rule 14: no restriction with `isReadable()` turned around. With one, somebody could give a role that shows what they cannot see themselves (RFC 38 rule 15).
+- 2026-12-23, rules 2 and 3, `missingFor`: `owner`, and the rights for roles and tokens (RFC 38 and 39).
+- 2026-12-23: a role that says nothing about drafts gives none.
+- 2026-12-23, rules 8 and 11: a field that a plugin added is called `csat_skip` here too, as everywhere (RFC 49). With a dot, it could be taken for a field behind a relation.

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { makeCatalog } from "@unpublished/actions";
 import { inWords, startApp, warningInWords } from "@unpublished/kernel";
 import { prepareApp, readModel } from "@unpublished/runtime";
-import { appWith, example } from "../support/example-app.ts";
+import { address, appWith, example, migrated } from "../support/example-app.ts";
 
 const mail = (manifest: object) => ({
   "node_modules/mail/package.json": { type: "module" },
@@ -15,7 +15,7 @@ const mail = (manifest: object) => ({
 const withMail = { app: "helpdesk", plugins: ["mail"] };
 
 async function printed(files: Record<string, unknown>): Promise<string> {
-  const prepared = await prepareApp(await appWith({ ...example, ...files }), {});
+  const prepared = await prepareApp(await migrated(await appWith({ ...example, ...files })), address);
   return prepared.ok ? "" : prepared.problems.map(inWords).join("");
 }
 
@@ -35,7 +35,7 @@ test("S-014.3 the problems of every step are printed whole", async () => {
     twoPlaces: await printed({ "schema/again.json": example["schema/ticket.json"] }),
   };
   assert.deepEqual(texts, {
-    app: `error plugin.invalid_manifest
+    app: `error plugin.not_installed
   mail is not among the installed packages.
   Where: app: plugins
   Fix: install mail, or take it out of the plugins.
@@ -77,16 +77,16 @@ error schema.invalid_value
   Fix: if a package is missing, install it. Otherwise correct the code if the plugin is yours, or tell its author.
 `,
     twoPlaces: `error schema.duplicate_id
-  col_ticket is used twice: for "ticket" and for "ticket".
+  schema/again.json and schema/ticket.json have the same ID, col_ticket, and the same name, "ticket".
   Where: schema/again.json: id, schema/ticket.json: id
-  Fix: give the newer one a new ID.
+  Fix: give the newer one an ID, a name and a plural of its own, and each of its fields a new ID.
 `,
   });
 });
 
 test("a changed lock file, a running app and a warning are printed whole", async () => {
   const app = await appWith({ ...example, "app.config.json": withMail, ...mail({}) });
-  const prepared = await prepareApp(app, {});
+  const prepared = await prepareApp(app, {}, { outside: false });
   assert.ok(prepared.ok);
   const run = startApp({
     ...prepared.value.app,
@@ -104,7 +104,7 @@ test("a changed lock file, a running app and a warning are printed whole", async
     join(app, "node_modules/mail/plugin.manifest.json"),
     JSON.stringify({ format: 1, key: "mail", module: "./other.js" }),
   );
-  const changed = await prepareApp(app, {});
+  const changed = await prepareApp(app, {}, { outside: false });
   assert.deepEqual(
     {
       running: (await run.ended).map(inWords).join(""),

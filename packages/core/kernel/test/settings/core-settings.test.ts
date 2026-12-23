@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { inspect } from "node:util";
 import type { AppConfig, Secret } from "@unpublished/contracts";
 import { type LoadOptions, loadApp } from "@unpublished/kernel";
+import { production } from "../support/environments.ts";
 import { newFolder, writeFiles } from "../support/plugin-folders.ts";
 
 type Environment = Record<string, string>;
@@ -27,7 +28,7 @@ function appWith(core: unknown, ofPlugin: object = {}, more: object = {}) {
   });
   const config: AppConfig = { app: "helpdesk", plugins: ["core"], settings: { core, mail: ofPlugin } };
   return (environment: Environment = {}, options: LoadOptions = {}) =>
-    loadApp(app, environment, { config, ...options });
+    loadApp(app, { ...production, ...environment }, { config, ...options });
 }
 type Load = ReturnType<typeof appWith>;
 
@@ -68,8 +69,17 @@ test("RFC 20 rule 28: each setting has its value or its default, and the secrets
   }
   assert.equal(core.get<Secret>("databasePassword").reveal(), "hunter2");
   assert.equal(core.get<Secret>("databaseCa").reveal(), "certificate");
-  const empty = (await loaded(appWith({}))).core;
-  assert.deepEqual(JSON.parse(JSON.stringify(empty)), { databaseTls: true, databaseConnections: 10 });
+  const empty = (await loaded(appWith({}), {}, { outside: false })).core;
+  assert.deepEqual(JSON.parse(JSON.stringify(empty)), {
+    ...{
+      databaseTls: true,
+      databaseConnections: 10,
+      bodyLimit: 1_048_576,
+      port: 3000,
+      workspaceHeader: false,
+      signUp: false,
+    },
+  });
   assert.throws(() => empty.get("databaseColour"), { code: "plugin.undeclared_setting", message: /^core reads / });
 });
 

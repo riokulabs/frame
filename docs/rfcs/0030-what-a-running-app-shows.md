@@ -79,15 +79,14 @@ Problem: 1 of 4 parts
 
 5. An entry is one line of JSON on standard output, made by `JSON.stringify`. A line break in a value is `\n` there.
 6. The characters that RFC 8 rule 38 shows as a code are written as `\u` with 4 digits. So a terminal cannot be made to show something else.
-7. An entry has `time` in UTC, `level` (`error`, `warn` or `info`), `event` and `release`, and, if there is one, `request`, `run`, `workspace`, `caller`, `action`, `job`, `plugin`, `error`, `values` and `leftOut`. `caller` is the kind and the ID. For a person or an agent of theirs it is an ID of a member or agent, never a name or an address. `action`, `job` and `plugin` are names from the catalog, and `workspace` is an ID that the app has looked up. If somebody asks for one that does not exist, the field is absent: what they typed may be an address.
+7. An entry has `time` in UTC, `level` (`error`, `warn` or `info`), `event` and `release`, and, if there is one, `request`, `run`, `workspace`, `caller`, `action`, `job`, `plugin`, `error`, `values` and `leftOut`. `caller` is the kind and the ID. For a person or an agent of theirs it is an ID of a member or agent, never a name or an address. A system role has no ID, so there it is `system` alone. `action`, `job` and `plugin` are names from the catalog, and `workspace` is an ID that the app has looked up. If somebody asks for one that does not exist, the field is absent: what they typed may be an address.
 8. Each request that fails gives one entry, with its code as `event`. Its level is `error` if the fault is ours, and otherwise `info`. Ours are `action.failed`, `action.hook_failed`, `action.undeclared`, `action.too_deep`, `action.too_slow`, `system.busy`, `system.unexpected`, `workspace.unavailable`, `system.outcome_unknown`, each code of `database.`, and every code that is not in the list of codes. Such a code is not written: `event` is then `code.unknown`.
 9. A request that succeeds gives no entry of its own. The numbers count it. What went wrong inside it still gives an entry, with the level `warn`, the number of the request and the name of the action or hook:
 
-   | Event                  | When                                                                       |
-   | ---------------------- | -------------------------------------------------------------------------- |
-   | `action.hook_skipped`  | An optional before hook failed and was passed over (RFC 23 rule 24)        |
-   | `action.output_cut`    | The output had a field that is not stated (RFC 23 rule 42). It has no name |
-   | `action.context_ended` | Code used its `ctx` after it had ended (RFC 23 rule 31)                    |
+   | Event                  | When                                                                |
+   | ---------------------- | ------------------------------------------------------------------- |
+   | `action.hook_skipped`  | An optional before hook failed and was passed over (RFC 23 rule 24) |
+   | `action.context_ended` | Code used its `ctx` after it had ended (RFC 23 rule 31)             |
 
    When a database cannot be reached any more, there is the entry `database.lost` with the code, and `database.back` with how long it took when it works again. Each comes once for each process, beside the entries of the requests (S-052.3).
 
@@ -101,7 +100,7 @@ Problem: 1 of 4 parts
 ### What a plugin records
 
 13. `logs` in the manifest names each event: a word of lowercase letters, digits and `-`, with `level` and `values`. At most 50 events with 20 values each. A wrong one gives `plugin.invalid_manifest`.
-14. A value has one of these types: `integer`, `number`, `boolean`, `id` (a UUID), or a list of 1 to 50 words of at most 64 characters each. There is none for text. The guide for plugins says that numbers are for counts and times: a phone number fits the type too.
+14. A value has one of these types: `integer`, `number`, `boolean`, `id` (a UUID), or a list of 1 to 50 words of at most 64 characters each. There is none for text. An entry of the framework can also have a name from a list that is fixed at the start, such as that of a server (RFC 48). The log compares it with the list, and leaves out any other. `logs` in a manifest cannot have this type. The guide for plugins says that numbers are for counts and times: a phone number fits the type too.
 15. `ctx.log(event, values)` is in every context of a plugin, and in `ctx` of the app's own code, whose events stand in `app.config.json` under `logs`. The event in the entry is `<key>.<event>`, for the app `app.<event>`. The entry of a plugin always has `plugin`, and one of the framework about no plugin never has it. So `job.failed` of a plugin with the key `job` can be told from ours.
 16. A value whose name was not stated, or that does not fit its type, is left out. The entry has the number of these values as `leftOut`, and not their names: a name can be made of what somebody typed. An event that was not stated gives the entry `log.unknown_event`, with the plugin.
 17. In development, both throw `log.not_stated`, with the name and not the value.
@@ -110,8 +109,8 @@ Problem: 1 of 4 parts
 
 ### Nothing waits for the log
 
-20. Entries are written with `process.stdout.write`, and nobody waits for it. Up to 8 megabytes may wait there, by `writableLength`. Beyond that, an entry is dropped and counted.
-21. When less than 4 megabytes wait again, the entry `log.missing` says how many were dropped, and since when.
+20. Entries are written with `process.stdout.write`, and nobody waits for it. Up to 8 megabytes (8,000,000 bytes) may wait there, by `writableLength`. Beyond that, an entry is dropped and counted.
+21. When less than 4 megabytes wait again, the entry `log.missing` says how many were dropped, and since when: `seconds`, how long ago the first of them was dropped.
 22. When the process ends, what still waits has 1 second, within the time of RFC 11. Then it is lost.
 23. If standard output is closed, the app goes on without a log. The state says so. Any other error of a write, such as `ENOSPC` of a full disk, never ends the app: the entry counts as dropped, and the next one is tried again.
 24. The problems at start and stop stay on standard error as text (RFC 11 rule 35). In production, they are also entries, with an error as in rule 11. "Is running" (RFC 11 rule 31) is the entry `app.running` then.
@@ -290,3 +289,10 @@ No other package writes to standard output or knows OpenTelemetry. `actions`, `d
 **Tried so far:** Node.js 26.15.1 on Linux, 1,000 lines of 1,000 bytes to a pipe whose reader stood still. The app went on, and the process ended when told to.
 
 **Not tried yet:** the table of rule 39, and a path outside the app in rule 11.
+
+## Changes
+
+- 2026-12-23, rules 7, 20 and 21 say what the first code had to choose.
+- 2026-12-23, by RFC 37: `core.description.read` is a right of the same kind as that of rule 42, but it counts in each workspace.
+- 2026-12-23, by RFC 23 rule 42: `action.output_cut` is gone, because a further field makes the action fail.
+- 2026-12-23, by RFC 48, rule 14: a name from a list that is fixed at the start.

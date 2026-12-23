@@ -75,6 +75,8 @@ error conformance.different: the author's tests
 3. The database that a setup names has to be empty: without a table, a view or a routine. Otherwise the run gives `conformance.not_empty`, and nothing was written. So nobody points it at a database that is in use by mistake.
 4. The kit makes its own databases beside that one. Their names are `check_` and 16 random hexadecimal digits. Not `test_`: some MariaDB servers give every account all rights on such names. The first table in each is `sys_test`, with the time at which it was made, by the clock of the server and not by that of rule 11. Everything else happens in these databases only.
 5. A run removes its databases at its end. Before it begins, it also removes those with such a name whose `sys_test` is older than 24 hours. One without that table is never touched. `database` does this with three functions of its own, because nothing else may use a driver (RFC 16 rule 36): `makeTestDatabase`, `removeOldTestDatabases` and `isEmptyDatabase`. The only name that they take from outside is that of the setup. They make and remove nothing without a name of rule 4.
+
+   `makeTestDatabase(options, tables = [])` always makes the name itself, and gives `{ name, remove() }`. `remove` takes no name, and also ends connections that a failed test left open. With `tables`, it makes these too. That is for tests of our own packages: the kit makes them as in rule 8. If one cannot be made, the database is removed and the error thrown. On PostgreSQL it is made as in RFC 35 rule 22.
 6. Without a setup, `testApp` throws `test.no_setup`, and both tests of this RFC give "untested" with that code.
 
 ### An app under test
@@ -85,8 +87,8 @@ error conformance.different: the author's tests
 10. `openApp` in `runtime` puts the parts of an app together, for `runApp` and for this kit. The kit gives it a database, a clock, a source of IDs, and who the members are. There is no other difference to a running app: access rules, hooks, transactions and history are the real ones.
 11. The clock stands still until the test sets it. It begins at `2026-01-05T09:00:00.000Z`. `ctx.now` and every time that the framework stores come from it.
 12. An ID that the framework makes comes from the clock, the number of the workspace, the number of the request in this workspace, and a counter in this request. It is of version 7. So two runs give the same IDs, also when two requests run at once, and what happens in Birch does not change the IDs of Acme. The number of a request is given when it is called, not when it ends. A workspace has the next number, unless the kit gives it one. It has a place of its own in the ID, and the ID of the workspace comes from it too.
-13. `workspace()` makes a new workspace. Until the RFC on workspaces is built, that is a new ID and nothing else. After it, it is made in the same way as in the app. Each test takes its own, and none is emptied.
-14. `member({ roles })` gives a client of a new member with these roles. `addMember` of `openApp` writes the row in `sys_member`, and the kit keeps the roles. A role that the app does not have gives `test.unknown_role`. `system` is a client with the role `test.all`, which only this kit has: it may do everything that a role can allow, and each restriction holds for it.
+13. `workspace()` makes a new workspace. Until RFC 35 is built, that is a new ID and nothing else. After it, it is made with `create` of `control-plane`, as in the app. Each test takes its own, and none is emptied.
+14. `member({ roles, name? })` gives a client of a new member with these roles, and with this name if there is one (RFC 50). `addMember` of `openApp` writes the row in `sys_member` and those of the roles (RFC 38 rule 26). A role that the app does not have gives `test.unknown_role`. `system` is a client with the role `test.all`, which only this kit has: it may do everything that a role can allow, and each restriction holds for it.
 15. `run(action, input)` of a client is one request (RFC 23). It gives the output. A refusal is thrown as `ActionError` with the code, the message and the fields. `tryRun` gives the answer of RFC 23 instead.
 16. A client also has `get`, `find` and `totals` once their RFC is built. Each is a way of rule 40.
 
@@ -127,7 +129,7 @@ error conformance.different: the author's tests
     | Each optional field | Also no value                                                                                                                                                                                                      |
     | Each field          | Three records with the same value                                                                                                                                                                                  |
 
-33. **Two at once:** for each action that writes, two requests A and B with the same input start together in a new workspace, 10 times. In other new workspaces, A runs before B, and B before A. A and B keep their number of rule 12 in all of them. The workspaces have different numbers, so before comparing, that number is made the same in each ID, also inside a text. Then the IDs are the same whoever comes first. Each order runs in two workspaces, and a value that differs between those two, such as a hash of an ID, is not compared. The answers and what is stored must be those of one of the two orders. If one of them ends with `system.busy`, they must be those of the other one alone. Which of them it was is not compared between setups.
+33. **Two at once:** for each action that writes, but those of the author `core`, which the framework tests itself, two requests A and B with the same input start together in a new workspace, 10 times. In other new workspaces, A runs before B, and B before A. A and B keep their number of rule 12 in all of them. The workspaces have different numbers, so before comparing, that number is made the same in each ID, also inside a text. Then the IDs are the same whoever comes first. Each order runs in two workspaces, and a value that differs between those two, such as a hash of an ID, is not compared. The answers and what is stored must be those of one of the two orders. If one of them ends with `system.busy`, they must be those of the other one alone. Which of them it was is not compared between setups.
 34. A call without an answer after 10 seconds gives `conformance.no_answer`, and its process is ended with SIGKILL, as in RFC 12 rule 26. So does a process that ends by itself. All else is still tried: the file of the tests runs again without the tests that this happened in, and what it writes down then is what counts. The other parts go on with the next collection or action in a new process. What had no answer on one setup is not compared with the others.
 35. The result is **failed** with any problem of the report, but for those that only say "untested". Otherwise it is **untested** when a database was not tried that all plugins of the app support, or an action was not. Otherwise it is **passed**. That Galera was not tried is only said.
 36. A plugin that cannot run on one of the two says so with `databases` in its manifest, such as `["postgres"]`. Then an app with it that uses the other gets `plugin.unsupported_database` from `prepareApp`. The conformance test passes over the setups that a plugin of the app does not support, the report names them with the plugin, and the result counts for the others alone. If none is left, the result is untested.
@@ -210,7 +212,7 @@ export interface TestApp {
 export interface TestWorkspace {
   readonly id: string;
   readonly system: TestClient;
-  member(options: { readonly roles: readonly string[] }): Promise<TestClient>;
+  member(options: { readonly roles: readonly string[]; readonly name?: string }): Promise<TestClient>;
 }
 export interface TestClient {
   readonly member?: string; // absent for `system`
@@ -266,10 +268,15 @@ export interface OpenOptions {
   readonly now?: () => Date;
   readonly newIds?: (workspaceId: string) => () => string; // called once for each request: rule 12
   readonly principalsOf: (at: At, asker: Asker) => Promise<readonly Principal[]>; // RFC 23
+  /** What `makeRunner` reports (RFC 23), with the error as RFC 30 rule 11 shows it: code and places, never its text. */
+  readonly report: (entry: Omit<ActionReport, "error"> & { readonly error: ShownError }) => void;
 }
 export interface OpenApp {
   readonly runner: Runner; // RFC 23. Each later way is one more entry
-  addMember(workspaceId: string): Promise<string>; // the ID of the member: rule 14
+  addMember(
+    workspaceId: string,
+    member: { readonly roles: readonly string[]; readonly name?: string },
+  ): Promise<string>; // the ID of the member: rule 14
   close(): Promise<void>;
 }
 export function openApp(app: PreparedApp, options: OpenOptions): Promise<OpenApp>;
@@ -340,4 +347,9 @@ Tried on Node.js 26.15.1: a guard on `Socket.prototype.connect` and on the datag
 
 ## Changes
 
+- 2026-12-23, by RFC 50: a member can have a name, in rule 14 and in `addMember` of `openApp`.
 - 2026-12-23, `prepareApp` makes `test.all` itself. The kit cannot list the rights before it has the catalog, and a role from a file cannot have a dot in its name.
+- 2026-12-23, rule 5: the form of `makeTestDatabase`.
+- 2026-12-23, rule 13: the design of workspaces is RFC 35.
+- 2026-12-23, rules 14 and 33: roles are saved with the member, and the framework tests its own actions itself (RFC 38).
+- 2026-12-23, `OpenOptions` has `report`. Without it, nobody would learn why an action failed.

@@ -16,7 +16,7 @@ The example is `ticket.close` with input `id` and `version` (BEH-01, CON-01).
 An input field can have a role: `target`, `version` or `workspace`. An edge uses roles to decide where a value travels. The action sees the same input every time (CON-04).
 
 - REST takes `version` only from `If-Match`, which needs an exact match with the ETag. A second copy in the body is rejected. A client that wants to ignore counter and tag changes sends expectedEditVersion in the input instead (DAT-19). A replacing write with neither returns 428.
-- JSON Merge Patch replaces whole arrays. Add and remove operations are therefore their own actions, such as `POST /tickets/{id}/tags/add`, and need no version (DAT-06). Nested content changes through an operation list, such as move or set, addressed by block ID. Merge patch is not accepted for it.
+- JSON Merge Patch replaces whole arrays. To add or remove links, the body of the `PATCH` has an object in place of the list, such as `{"tags":{"add":["..."],"remove":["..."]}}`. That needs no version (DAT-06), and the type of the body is then `application/json` ([RFC 37](../../rfcs/0037-rest-and-its-description.md)). Nested content changes through an operation list, such as move or set, addressed by block ID. Merge patch is not accepted for it.
 - An action that starts long work returns `202` with an operation URL. MCP returns the same operation ID as a handle.
 - An action can opt out of an edge. It cannot have different permissions on different edges.
 
@@ -27,23 +27,23 @@ A plugin’s collections live under its key, such as `/api/v1/csat/surveys`, and
 Simple reads use `GET`. Anything with nesting, `or` or relation filters uses `QUERY` with a JSON body, or its `POST` alternative (CON-05).
 
 ```
-GET /api/v1/tickets?filter[status]=open&filter[priority][gte]=3&sort=-createdAt&fields=id,title&limit=50
+GET /api/v1/tickets?filter[status]=open&filter[dueAt][lt]=2027-01-01T00:00:00Z&sort=-createdAt&select=title&limit=50
 
 QUERY /api/v1/tickets
 Content-Type: application/json
 
 {"where":{"or":[{"field":"status","op":"eq","value":"open"},
-   {"field":"priority","op":"gte","value":3}]},
- "select":["id","title"],"sort":["-createdAt"],"page":{"limit":50}}
+   {"field":"priority","op":"eq","value":"high"}]},
+ "select":["title"],"sort":["-createdAt"],"limit":50}
 ```
 
-| Rule              | Default                                                        |
-| ----------------- | -------------------------------------------------------------- |
-| Page size         | 25, maximum 200. MCP allows 100                                |
-| `GET` filters     | 10, joined by `and`, own fields only                           |
-| Total count       | Off. `count=exact` costs extra and can be refused              |
-| Unknown parameter | `400` with the parameter name                                  |
-| Cursor            | Opaque, signed, tied to the query and sort, valid for 24 hours |
+| Rule              | Default                                                                                 |
+| ----------------- | --------------------------------------------------------------------------------------- |
+| Page size         | 25, maximum 200. MCP allows 100                                                         |
+| `GET` filters     | 10, joined by `and`, own fields only                                                    |
+| Total count       | Off. `count=exact` costs extra and can be refused                                       |
+| Unknown parameter | `400` with the parameter name                                                           |
+| Cursor            | Opaque, encrypted, tied to the query, the caller and the workspace. It does not run out |
 
 The body is the shared query document without its “from” part, which the path supplies (DAT-20). Both forms compile to one condition language (DAT-11). Sensitive filter values belong in the body form, because URLs appear in logs.
 
@@ -56,7 +56,7 @@ Two things change at different speeds, so they are versioned separately (CON-06)
 
 A breaking schema change follows the expand and contract steps used by migrations (OPS-01). Planned: the old name stays usable as an alias, is marked deprecated and gets `Deprecation` and `Sunset` headers. Today a renamed or removed field breaks the contract, and has to be accepted openly ([S-043.5](../../specs/S-043-let-another-program-work-with-the-app.md)).
 
-The TypeScript client is generated from the internal model. Other languages use the OpenAPI file. The client carries a hash of the contract it was built from, and warns when the server's hash differs. Every reply returns Schema-Hash and Build-Id headers. A client may send its own hash with a request.
+The TypeScript client is generated from the internal model. Other languages use the OpenAPI file. Planned: the client carries a hash of the contract it was built from, and warns when that of the server differs. How it learns the server's hash is not designed yet.
 
 ## Safe repeats
 
@@ -76,7 +76,7 @@ A create may also carry a UUIDv7 made by the client. It is checked inside the wo
 
 ## Limits
 
-Each request has a cost, returned in a Request-Cost header. The error names the limit that refused it (SHR-02). `Retry-After` is always sent with `429`.
+Planned: each request has a cost. The error names the limit that refused it (SHR-02). `Retry-After` is always sent with `429`.
 
 The [RateLimit draft](https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/) is at version 12. It now describes available quota with `a`, where older drafts used other names. Copying examples from older articles would produce the wrong header. The edge has a setting with three values: `off`, `draft-12` and `final`. The default is `off`.
 

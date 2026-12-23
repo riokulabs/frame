@@ -52,27 +52,28 @@ The words `some`, `every` and `none` ask about related records:
 3. A relation is a relation field of the collection, such as `customer`: at most one related record, and only `some`. From the other side it is the whole name of a collection, a dot and its field: `task.ticket` stands for all tasks that point to this ticket.
 4. These comparisons exist:
 
-   | `op`                       | For                                                                                                                    |
-   | -------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-   | `isEmpty`, without `value` | Every field                                                                                                            |
-   | `eq`                       | Every type but `text`, `float`, `money`, `period` and `zonedDatetime`                                                  |
-   | `in`, with a list          | The same, but not `boolean`                                                                                            |
-   | `lt`, `lte`, `gt`, `gte`   | `string`, `integer`, `number`, `bigint`, `decimal`, `float`, `date`, `time`, `datetime`, and `money` by rules 32 to 38 |
-   | `contains`, `startsWith`   | `string`, `text`                                                                                                       |
+   | `op`                              | For                                                                                                                    |
+   | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+   | `isEmpty`, without `value`        | Every field                                                                                                            |
+   | `eq`                              | Every type but `text`, `float`, `money`, `period` and `zonedDatetime`                                                  |
+   | `in`, with a list                 | The same, but not `boolean`                                                                                            |
+   | `lt`, `lte`, `gt`, `gte`          | `string`, `integer`, `number`, `bigint`, `decimal`, `float`, `date`, `time`, `datetime`, and `money` by rules 32 to 38 |
+   | `ieq`, `icontains`, `istartsWith` | `string`, only in the kind `filter`: without regard to case and accents (RFC 28)                                       |
+   | `contains`, `startsWith`          | `string`, `text`                                                                                                       |
 
    `id`, `createdBy`, `updatedBy` and a relation are compared with an ID, and only by `isEmpty`, `eq` and `in`. `version` counts as `integer`, `createdAt` and `updatedAt` as `datetime`.
-5. A value has the form of RFC 14 rule 45. It is never `null`. A question can also have a time such as "now", which is worked out before (RFC 27 rule 3). A text is brought into the form NFC, and one with the character U+0000 is refused, because PostgreSQL takes none.
+5. A value has the form of RFC 14 rule 45. It is never `null`. A question can also have a time such as "now", which is worked out before (RFC 27 rule 3). For `contains` and `startsWith`, an empty text is a fault: it would fit every record that has a value. A text is brought into the form NFC, and one with the character U+0000 is refused, because PostgreSQL takes none.
 6. The value for a `state` is the name of a state, and for an `enum` an option.
 7. In the kind `access`, `{ "param": "<name>" }` can stand for a value. Who reads the condition says which names there are, and the type of each. Its type has to be that of the field. A list of values is only for `in`. A `param` never stands for the value of a `state` or an `enum`.
 8. A condition has at most 100 comparisons, 200 objects of rule 1 in all, 8 levels, and 10 relations, at most 2 of them one inside the other. A list has at most 500 values for `access` and 1,000 for `filter`, and all lists together 10,000. Each object of rule 1 is a level, and `isEmpty` is a comparison.
 9. `readCondition` gives the condition with owners and IDs in place of names, also for states. So it can be stored, and a new name changes nothing. With `readStored` such a one is read again and checked in the same way.
-10. Otherwise it gives faults: the place, such as `and[1].value`, and what is expected there. A fault never holds the value. There are at most 20, and `more` says whether there would be others. A fault about a limit of rule 8 also has `limit`, with the highest number allowed and the one found, so that a question can answer `data.query_too_large` (S-050.5). Levels are counted only up to the first one too many. The names that exist stand only in a fault about the collection of the question, never about a related one.
+10. Otherwise it gives faults: the place, such as `and[1].value`, and what is expected there. A fault never holds the value. There are at most 20, and `more` says whether there would be others. It is also true if a part was not looked at. A fault about a limit of rule 8 also has `limit`, with the highest number allowed and the one found, so that a question can answer `data.query_too_large` (S-050.5). Levels are counted only up to the first one too many. The names that exist stand only in a fault about the collection of the question, never about a related one. Of the relations from the other side, only the form is told: `"<collection>.<field>"` for records that point here. Their names are names of other collections. A condition that is too large by rule 8 is not looked into any further, so its other faults come once it is smaller.
 11. The caller chooses the error: `access.invalid_rule` or `input.invalid`.
 
 ### What fits
 
 12. Every comparison with an empty field fails, except `isEmpty`. An empty text is not empty in this sense.
-13. In a condition of the kind `access`, a comparison with an empty field, or with a `param` that has no value, is **unknown**, and so is `some`, `every` or `none` when there is no related record. `isEmpty` is always true or false.
+13. In a condition of the kind `access`, a comparison with an empty field, or with a `param` that has no value, is **unknown**, and so is `some`, `every` or `none` when there is no related record. For `contains` and `startsWith`, a `param` with an empty text has no value: otherwise a member whose attribute is empty would see everything. `isEmpty` is always true or false.
 14. "Unknown" is neither: `not` leaves it unknown, `and` is false if one part is false, `or` is true if one part is true, and otherwise unknown wins. `every` counts like `and`, `some` like `or`, and `none` is the opposite of `some`. Only what is true fits.
 15. So `not (team is Blue and priority is high)` fits a ticket without a team whose priority is low, also for `access`: it is certain without the team.
 16. The caller says for each collection which of its records count, with `shown`: for `filter` those that the person may see, for `access` those that are not deleted. A related record that does not count is not there for `task.ticket`. For `customer`, everything that `some` asks about it is unknown.
@@ -95,7 +96,7 @@ The words `some`, `every` and `none` ask about related records:
 ### In memory and in SQL
 
 26. `holds` answers for one record. It asks `has` for each `some` and `none`, with the condition inside. `shown` stands in there already (rule 24), so whoever answers looks at all of them. If a value or relation that `needsOf` names was not given, it throws a `TypeError`: a guess could open something.
-27. `whereOf` gives the part for `where` of a statement of RFC 16. Each related table is tied to the workspace (RFC 16 rule 53), and each value is sent apart from the text.
+27. `whereOf` gives the part for `where` of a statement of RFC 16. Each related table is tied to the `workspace_id` of the nearest table around it that has one (RFC 16 rule 53), so no ID of a workspace is passed and none can be wrong. The caller ties the first one. A related table is named `sys_r1`, `sys_r2` and so on. If the caller's own name has this form, it is a `TypeError`. A table of a `global` collection has no `workspace_id` and is not tied. If a related table has one and no table around it does, it is a `TypeError`: nothing would say which workspace counts. Each value is sent apart from the text.
 28. Related records are asked for with `exists` and `not exists`, and never with a join. So no record comes twice. Each related table gets a name of its own, which differs from every other one in the statement, also when a condition leads back to the same collection.
 29. On MariaDB, a `bigint` is sent as `cast(? as signed)`, and a `decimal` as `cast(? as decimal(38,s))`, where `s` is the number of its digits after the point. Otherwise MariaDB compares it with the column as a `double`, and `9007199254740993` equals `9007199254740992`. `stored` does that (RFC 16 rule 40), also for a value that is saved, and rule 56 of RFC 16 allows this one `cast`.
 30. `contains` and `startsWith` become `like`, with a `\` before each `%`, `_` and `\` of the value. That counts on the `sql_mode` of RFC 16 rule 42.
@@ -107,7 +108,7 @@ The words `some`, `every` and `none` ask about related records:
 33. A `money` has no `eq` and no `in`. "Exactly 10 EUR" is `gte` and `lte` together.
 34. Only amounts in the same currency are compared. For another currency the comparison is unknown, for both kinds, and rule 14 goes on from there. So 100 KWD fits neither "at most 100 EUR" nor "not above 100 EUR". For `access`, a grant does not allow it and a restriction refuses it. In a `filter`, only fees in EUR count.
 35. An empty amount is as every empty field: unknown for `access`, and "does not fit" for a `filter` (rules 12 and 13). So "not above 100 EUR" as a `filter` also finds a record without a fee.
-36. `fee.currency` stands for the currency of `fee`. It has `eq` and `in`, with three letters A to Z, and the value is never a `param`. A difference is certain here: 7 USD fits "not in EUR". If a plugin with the key `fee` has added a field `currency` to the collection, the name is a fault that names both.
+36. `fee.currency` stands for the currency of `fee`. It has `eq` and `in`, with three letters A to Z, and the value is never a `param`. A difference is certain here: 7 USD fits "not in EUR". If a plugin with the key `fee` has added a field `currency` to the collection, the name is a fault that names both. In SQL and in the plain form it has the form of a text.
 37. In the plain form, each comparison of an amount needs the currency of its value. Its opposite does too, so `lte` becomes `gt` in the same currency. Where rule 23 needs "not certain", `isOther` is added, with the same value or `param`: there is an amount, and its currency is another one. A `param` without a value passes it as little as any other. Without it, "every fee is at most 100 EUR" would fit a ticket with a fee of 5 USD.
 38. In SQL, a comparison of an amount becomes `(t.fee_currency = $1 and t.fee_amount <= $2)`, with the `cast` of rule 29 for the amount. `isOther` becomes `t.fee_currency <> $1`. `needsOf` names the field `fee` for both of its parts, and `holds` takes the currency from its value. So whoever may not read `fee` cannot ask for its currency either.
 
@@ -120,7 +121,19 @@ export type Kind = "filter" | "access";
 export type Param = { readonly param: string };
 export type Amount = { readonly amount: string; readonly currency: string }; // rule 32
 export type Item = string | number | boolean | Amount;
-export type Operator = "isEmpty" | "eq" | "in" | "lt" | "lte" | "gt" | "gte" | "contains" | "startsWith";
+export type Operator =
+  | "isEmpty"
+  | "eq"
+  | "in"
+  | "lt"
+  | "lte"
+  | "gt"
+  | "gte"
+  | "contains"
+  | "startsWith"
+  | "ieq"
+  | "icontains"
+  | "istartsWith";
 export type Part = Ref | { readonly system: SystemField } | { readonly currencyOf: Ref }; // rule 36
 export type Way = { readonly to: Ref } | { readonly from: FieldRef }; // `customer`, or `task.ticket`
 
@@ -142,6 +155,7 @@ export type Plain =
       readonly op: Operator | Opposite;
       readonly form: Form;
       readonly value?: Item | readonly Item[] | Param;
+      readonly whenEmpty?: boolean; // rule 13: what `contains` and `startsWith` give for a param with an empty text, also turned around
     }
   | { readonly isMissing: string } // the name of a param
   | { readonly relation: Way; readonly collection: Ref; readonly some: Plain }
@@ -182,7 +196,9 @@ export function readCondition(model: Model, collection: Ref, input: unknown, opt
 export function readStored(model: Model, collection: Ref, input: unknown, options: ConditionOptions): ConditionRead;
 ```
 
-In `database`: `whereOf(session: Session, table: string, plain: Plain, params?: Params): Expression<unknown>`, where `table` is the name that the table has in the statement.
+In `database`: `whereOf(at: { tables: readonly Table[]; collection: Ref; name: string }, plain: Plain, params?: Params): Expression<SqlBool>`. `tables` is what `tablesOf` gives, `collection` is that of the statement, and `name` is the name that its table has there.
+
+A checked comparison of an amount has `isAmount: true`. Its form is that of a decimal, and a `param` does not show that its value has a currency. Without the mark, rule 37 could not add `isOther`.
 
 `Ref`, `FieldRef`, `SystemField`, `Field` and `Model` are those of RFC 13, and the first three move to `contracts`, since `conditions` imports nothing else. `Form` is a key of `Forms` of RFC 16, and moves there too. `Fault` is that of RFC 14, with a place in `field`.
 
@@ -196,16 +212,17 @@ packages/core/database/src/conditions/   where-of.ts
 
 No codes of its own (rule 11). What a fault says is expected:
 
-| When                                            | Expected                             |
-| ----------------------------------------------- | ------------------------------------ |
-| A key that is unknown, missing or too much      | The forms of rule 1                  |
-| No such field, relation or state                | The names that there are, at most 20 |
-| A comparison that the type does not have        | Those that it has                    |
-| A value of the wrong form, or `null`            | The form. For `null`, `isEmpty`      |
-| An amount without a currency                    | `{ amount, currency }`               |
-| `fee.currency` with two meanings (rule 36)      | Another name for the field or plugin |
-| `every` or `none` for a relation field          | `some`                               |
-| Too many comparisons, levels, values, relations | The limit                            |
+| When                                                       | Expected                                |
+| ---------------------------------------------------------- | --------------------------------------- |
+| A key that is unknown, missing or too much                 | The forms of rule 1                     |
+| No such field, relation or state                           | The names that there are, at most 20    |
+| `customer.number` as a `field`, with a relation `customer` | `{ "relation": "customer", "some": … }` |
+| A comparison that the type does not have                   | Those that it has                       |
+| A value of the wrong form, or `null`                       | The form. For `null`, `isEmpty`         |
+| An amount without a currency                               | `{ amount, currency }`                  |
+| `fee.currency` with two meanings (rule 36)                 | Another name for the field or plugin    |
+| `every` or `none` for a relation field                     | `some`                                  |
+| Too many comparisons, levels, values, relations            | The limit                               |
 
 ## Security and tenancy
 
@@ -231,15 +248,15 @@ No codes of its own (rule 11). What a fault says is expected:
 
 The test that decides is generated: random conditions of both kinds over random records with many gaps and hidden ones, and with values for a `param` that are missing, wrong or an empty list. The same value comes in two forms, and some conditions lead back to the collection where they began. Each is answered in four ways: by rules 12 to 19 read directly, with "unknown" as a third value; by `holds`; by PostgreSQL; and by MariaDB. All four have to give the same records. `check` runs a few hundred in memory, and the tests in containers a few thousand.
 
-| Rules    | Test                                                                                                                                                                                                                                         |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 to 8   | One table: each form, each `op` with each type, one above and at each limit, `null`, a wrong key, U+0000. A condition at every limit at once runs on both databases                                                                          |
-| 9 to 11  | A state, a field and a collection renamed after storing. A stored one that names a removed field. 21 faults. No fault holds a value                                                                                                          |
-| 12 to 19 | The generated test. By hand: rule 15, `a` and `a` with a space, an emoji beside U+FF5E, `100%`, `a_b`, `\`, two numbers that differ in the last of 30 digits                                                                                 |
-| 20 to 25 | The plain form of ten conditions, written by hand. `shown` left out                                                                                                                                                                          |
-| 26       | A field and a relation that were not loaded                                                                                                                                                                                                  |
-| 27 to 31 | A task of another workspace that points to a ticket of this one, written past the framework, is never found. An empty list. Rule 29 without the `cast` fails the generated test                                                              |
-| 32 to 38 | The generated test, with amounts. By hand: 100 KWD with "at most" and "not above 100 EUR", as a grant, a restriction and a filter. An amount without a currency. "Every fee is at most 100 EUR" with one in USD. A plugin with the key `fee` |
+| Rules    | Test                                                                                                                                                                                                                                                 |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 to 8   | One table: each form, each `op` with each type, one above and at each limit, `null`, a wrong key, U+0000, an empty text for `contains`. A condition at every limit at once runs on both databases                                                    |
+| 9 to 11  | A state, a field and a collection renamed after storing. A stored one that names a removed field. 21 faults. No fault holds a value                                                                                                                  |
+| 12 to 19 | The generated test. By hand: an empty text as a `param` for `startsWith`, alone and under `not`; rule 15, `a` and `a` with a space, an emoji beside U+FF5E, `100%`, `a_b`, `\`, two numbers that differ in the last of 30 digits                     |
+| 20 to 25 | The plain form of ten conditions, written by hand. `shown` left out                                                                                                                                                                                  |
+| 26       | A field and a relation that were not loaded                                                                                                                                                                                                          |
+| 27 to 31 | A related table behind a global one, and one with nothing to tie it. A task of another workspace that points to a ticket of this one, written past the framework, is never found. An empty list. Rule 29 without the `cast` fails the generated test |
+| 32 to 38 | The generated test, with amounts. By hand: 100 KWD with "at most" and "not above 100 EUR", as a grant, a restriction and a filter. An amount without a currency. "Every fee is at most 100 EUR" with one in USD. A plugin with the key `fee`         |
 
 **Tried so far:** 9,000 generated conditions with hidden and deleted records, and 6,000 without, on 120 tickets, PostgreSQL 16 and MariaDB 11.8: no difference. With numbers sent as text and no `cast`, 12 of 2,000 were wrong on MariaDB. Two rules broken on purpose were noticed. Another 6,000, of which the 3,000 for access could have missing values for a `param`, in memory and on both databases: no difference. Without `isMissing`, 21 of 1,200 were wrong, in all three alike. The SQL was written directly, without Kysely and without workspaces. How fast it is on many records was not measured.
 
@@ -247,7 +264,6 @@ The test that decides is generated: random conditions of both kinds over random 
 
 ## Left out
 
-- Comparing without regard to case and accents, which needs the folded copies of DAT-21, and times such as "today". Both come with finding records.
 - Comparing `period` and `zonedDatetime` by more than `isEmpty`, and converting between currencies.
 - Asking for the number of related records, and for the category of a state.
 - Relations to several records (S-054) and files (S-058). Until a design brings them, a condition that names such a field gives a fault, also with `isEmpty` and from the other side.
@@ -258,3 +274,9 @@ The test that decides is generated: random conditions of both kinds over random 
 - 2026-12-23, before it is merged: rules 7, 8, 10, 19, 20, 26 and 28, after two reviews. A wrong value for a `param` could open records under `not`, and equal values in two forms could differ between memory and SQL.
 - 2026-12-23: rule 20 gives a `param` limits of its own. No `precision` and `scale` fit every `decimal`: with 38 and 38, `12.5` was refused, and a rule with it would never have fit.
 - 2026-12-23, for S-017.3: rules 32 to 38, on amounts of money. Before, a `money` had only `isEmpty`.
+- 2026-12-23, rule 27: `whereOf` gets the tables. Owners and IDs alone do not lead to a column.
+- 2026-12-23, rules 5, 10 and 13, from a trial of 143 wrong questions: an empty text in a search found everything, and a fault told the names of other collections.
+- 2026-12-23, by FR-483: `isAmount` on a checked comparison.
+- 2026-12-23, rule 10: a condition that is too large hides its other faults. Rule 27: what a table behind a global one is tied to. Rule 36: the form of a currency.
+- 2026-12-23, by RFC 28, rule 4: `ieq`, `icontains` and `istartsWith`.
+- 2026-12-23, the type `Plain`: `whenEmpty`. Rule 13 had the case of an empty text, and the type had no place for it.

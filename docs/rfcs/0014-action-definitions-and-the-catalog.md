@@ -49,13 +49,13 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 
 ### Definitions
 
-1. An author is `app` or the key of a plugin. Each comes with a list of definitions. Where the list comes from is not decided here.
+1. An author is `app`, the key of a plugin, or `core` for the actions of the framework itself. Each comes with a list of definitions. Where the list comes from is not decided here.
 2. `defineAction` and the helpers only return data. They check nothing and never throw.
 3. A definition is a plain object (RFC 8 rule 50). It needs `name`, `summary`, `input`, `output`, `risk` and `run`, and may have `writes`, `calls`, `emits`, `runsAs` and `rounds` (RFC 34). An entry that is
    `undefined` counts as absent. An entry with a getter is refused, and the getter does not run. That holds for every object and list inside, except `run` and `risk`.
-4. A name is split at its last dot: collection, then verb. The verb follows S-020 for names of fields. A collection without a dot belongs to the app, one with a dot to the plugin before the dot.
+4. A name is split at its last dot: collection, then verb. The verb follows S-020 for names of fields. A collection without a dot belongs to the app, one with a dot to the plugin before the dot. `core.<word>` stands in the place of a collection for an action of the author `core`, also where there is no such collection, such as `core.role` in `core.role.give`.
 5. `summary` is a text with at least one character that is not a space.
-6. Names in `input` and `output` follow S-020 for names of fields, but `id`, and in `output` also `version`, are allowed. `version` and `expectedEditVersion` in `input` give `action.reserved_name`.
+6. Names in `input` and `output` follow S-020 for names of fields, but `id`, and in `output` also `version`, are allowed. `version` and `expectedEditVersion` in `input`, and `hidden` in `output`, give `action.reserved_name`.
 7. An input field has a type of S-020 except `number`, `state`, `relation` and `file`, with its settings except `unique` and `personal`, or is an ID. It may have `required` and `default`, an ID only `required`. A default is a valid value, and
    not empty if the field is required.
 8. An output field may also be a `number`, or a `state`, whose setting `field` is a collection, a dot and a state field. It has no default. `output: {}` means that nothing is returned.
@@ -66,7 +66,7 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 
 ### Actions that follow from the model
 
-13. They exist for the collections of the app and of plugins, not of the core.
+13. They exist for the collections of the app and of plugins, not of the core. Only `core.member` has an `update`, of the author `core` (RFC 50 rule 10).
 
     | Action                        | Input                                                                    | Output                                                     | Writes                                 |
     | ----------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------- | -------------------------------------- |
@@ -85,7 +85,7 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 17. One run reports every mistake. A place gives one problem: the first in the table under "Errors" that applies. `action.invalid_definition` comes first, but only for a wrong form; where a rule or a line of that table names another code, that one is given.
     Nothing inside a wrong part is checked.
 18. With a name that has a wrong form, a wrong owner or no collection, only the target and rule 24 are not checked.
-19. An action exists for `calls` if any definition or the model has its name, even if that definition has mistakes.
+19. An action exists for `calls` if any definition or the model has its name, even if that definition has mistakes. One of the author `core` never does (RFC 38 rule 11).
 20. Several sources of one name, the model included, give one `action.duplicate_name`, which names all of them. It stands at the first definition. The model is named as `ticket (schema)`. A definition with a wrong owner is no source.
 21. `create`, `read`, `update`, `delete` and `restore` are reserved in every collection. Where the model already gives that action, the code is `action.duplicate_name`.
 22. A text in `writes` is a collection if one has that whole name, otherwise a field after the last dot.
@@ -95,7 +95,7 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 26. An action of a plugin writes only collections of its own, and those that the app names for this plugin (rule 55). For anything else, each entry gives `action.write_not_allowed`, unless rule 22, 23 or 24
     refuses it. That covers a field and the whole collection alike, of the app and of another plugin. The app's own actions, and what follows from a delete (rule 32), need no such yes.
 
-    A call needs it too. For each entry of `calls` that is an action of somebody else, the same yes is needed for each collection that this action creates, changes, deletes or restores by its own `writes` (rule 31), and that is not the plugin's own. Without it, the entry gives `action.write_not_allowed`, which names the called action and the collection. So an update of a plugin that begins to call `ticket.delete` is refused until the app says yes. What the called action calls in turn counts too if it is an action of the app, and so on through the actions of the app: these need no yes, so without this rule nobody would have given one. At an action of another plugin it ends, because its author has the yes for the rest. The same holds for `writes` and `calls` of a hook of a plugin (RFC 23 rule 52).
+    A call needs it too. For each entry of `calls` that is an action of somebody else, the same yes is needed for each collection that this action creates, changes, deletes or restores by its own `writes` (rule 31), and that is not the plugin's own. Without it, the entry gives `action.write_not_allowed`, which names the called action and the collection. So an update of a plugin that begins to call `ticket.delete` is refused until the app says yes. What the called action calls in turn counts too if it is an action of the app, and so on through the actions of the app: these need no yes, so without this rule nobody would have given one. At an action of another plugin it ends: what that one writes itself still counts, as if it were called directly, and for what it calls, its author has the yes. The same holds for `writes` and `calls` of a hook of a plugin (RFC 23 rule 52).
 27. An action may call itself, directly or in a circle. RFC 3 limits the depth.
 28. Problems are sorted by author with `<`, then the place of the definition in its list, then the entry in the order of rule 3, unknown ones last with `<`, then the place inside. A problem of several stands at the first.
 29. With any problem there is no catalog.
@@ -107,14 +107,14 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 32. A collection in `deletes` adds each collection that points to it with `cascade`, and so on, also in a circle. Each field that points to one of them with `unlink` is added to `changes`.
 33. `permissions` holds the action's own name, then its `calls`. Each list of rules 31 to 33 holds a name once, sorted with `<`; here the own name stays first. What it writes needs no other.
 34. `systemWorkspaceOnly` is true for every action of a `global` collection, and for no other.
-35. `takesVersion` is true for `update`, `delete`, transitions, and an own action that has a target and writes its collection or a field of it. Never for an append-only collection.
+35. `takesVersion` is true for `update`, `delete`, transitions, and an own action that has a target and writes its collection or a field of it. Never for an append-only collection. It is true as well for the action of the core that replaces a token, which has no target (RFC 39 rule 17).
 
 ### Fields in the catalog
 
 59. `required` means that the caller has to give the value, or that an output always has it. With a default, or where rule 13 makes a field optional, it is false. In an output of rule 13, it is true.
 60. `notEmpty` is true for a `text` or `string` that the model or the definition requires, also when it has a default, and for the fields of a transition. In an output, `notEmpty` and `nullable` are false.
 61. `settings` has only these, for actions from the model and from code alike: `max`, `min`, `precision`, `scale` and `options` of the type, with what S-020 sets when nothing is written; `default` where rule 40
-    fills it in; `collection` of an ID, and `target: true` of the target; `field` of a state. The output `version` is an `integer` with `{}`.
+    fills it in; `collection` of an ID, and `target: true` of the target; `field` of a state, and `states`, the names of all its states in the order of the model. The output `version` is an `integer` with `{}`.
 
 ### Checking input
 
@@ -156,7 +156,7 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 ### Risk
 
 48. `riskOf` checks the input first. With a fault it gives that, and no level.
-49. A function gets `{ input }`, a deep frozen copy of `values`. It is called once for each question.
+49. A function gets `{ input }`, a deep frozen copy of `values`. Reading a name from `input` that the action does not have there throws, and so does any name but `input` from the object around it: `(input) => input.name` forgets the braces. The action is then forbidden, and not `low` by mistake. The input of `run` is made in the same way (RFC 23 rule 54). It is called once for each question.
 50. `forbidden` is the answer if it throws, or gives anything but the three levels. A promise is such a thing. If it fails later, nothing happens. `failed` is then true, and no text of the error is passed on. `failed` is for the log, which names the
     action. It never reaches the caller.
 51. In a `global` collection, `low` becomes `risky`, whether written or worked out.
@@ -293,6 +293,7 @@ export interface CatalogAction {
   readonly rounds: Readonly<Record<string, Rounding>>; // RFC 34
   readonly permissions: readonly string[];
   readonly risk: Level | "by input";
+  readonly secretOutput?: string; // only for the author `core`: the output field that is shown once (RFC 39 rule 32)
 }
 export type ActionCodeName =
   | "action.invalid_definition"
@@ -389,7 +390,7 @@ form of rule 6, and any other name stands as `["<name>"]`: `input.body`, `input.
 | `action.wrong_owner`        | `A` belongs to another author, or `runsAs` names a role of another                                                                                                                     | Use a collection, or a role, of your own                                                                            |
 | `action.unknown_collection` | No collection has this name: in `A`, in an ID, in a `state` output or in `mayWrite`. If a `state` output names a field that is no state field there, it is `action.invalid_definition` | The collections there are                                                                                           |
 | `action.duplicate_name`     | `A` exists more than once: each source                                                                                                                                                 | Give the action another verb                                                                                        |
-| `action.reserved_name`      | The verb names a right, or the input field belongs to the framework                                                                                                                    | Choose another name                                                                                                 |
+| `action.reserved_name`      | The verb names a right, or the field of the input or output belongs to the framework                                                                                                   | Choose another name                                                                                                 |
 | `action.unknown_write`      | The collection or field does not exist                                                                                                                                                 | Write the name of a collection or of one of its fields                                                              |
 | `action.forbidden_write`    | What of rule 23 or 24 applies                                                                                                                                                          | For a state: call its transition. Otherwise take it out                                                             |
 | `action.write_not_allowed`  | The plugin, `A` and the collection, and what a yes allows by rule 64: this plugin, also in later versions, could create, change and delete all its records                             | If you want this, add the collection to `mayWrite["<package>"]` in `app.config.json`. Otherwise take the plugin out |
@@ -446,6 +447,7 @@ A list of names in a text ends after 20 with "and N more".
 
 ## Changes
 
+- 2026-12-23, by RFC 37: `hidden` is reserved in rule 6. An edge says with it that the caller may not see a part of the answer.
 - 2026-12-22, rule 45: an ID has to be of version 7. The rule did not check the version, and S-022.4 and S-024 refuse any other.
 - 2026-12-23: rules 66 to 75. `restore` (S-049.3) had no action, so no program could restore a record. A field with several links or files (S-054, S-058) needs a way to change only one of them.
 - 2026-12-23, by RFC 20: where the lists of definitions come from. An author may have `places`, which stand in a problem in place of the owner.
@@ -455,3 +457,8 @@ A list of names in a text ends after 20 with "and N more".
 - 2026-12-23, by RFC 24: rule 45 lets `{ "unavailable": true }` pass for a single relation of a `create`, an `update` or a transition. It counts as not given.
 - 2026-12-23, by RFC 34: `rounds` in a definition and in the catalog.
 - 2026-12-23, rule 26: a call counts through the actions of the app. A plugin could delete tickets by an action of the app that only calls `ticket.delete`.
+- 2026-12-23, rule 49: a misspelled name in a function for the risk throws. It always gave `low`.
+- 2026-12-23, rules 1, 4 and 19, `secretOutput`: actions of the framework itself, by RFC 38 and 39.
+- 2026-12-23, by RFC 39, rule 35: an action on a token takes its version.
+- 2026-12-23, by RFC 37, rule 61: a state says which states there are. Without that, nobody saw that a new one was added.
+- 2026-12-23, by RFC 50, rule 13: the name of a member can be changed.

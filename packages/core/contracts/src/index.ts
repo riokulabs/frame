@@ -1,5 +1,6 @@
 // Shared types, error codes and the interfaces of core capabilities.
 export {
+  type AccessRule,
   type Attribute,
   type AttributeRule,
   type AttributeValue,
@@ -26,6 +27,7 @@ export {
   type RuleRecord,
   readRule,
   related,
+  watchRules,
 } from "./access/access.ts";
 export type {
   ActionCodeName,
@@ -50,15 +52,52 @@ export {
   type HookEffects,
   type InsideCall,
 } from "./actions/actions.ts";
-export type { AppCode, AppConfig, AppPlugins, LoadCode, LoadedApp, LoadProblem, SettingsCode } from "./app.ts";
+export {
+  AmountError,
+  Decimal,
+  type DecimalInput,
+  divideExactly,
+  Money,
+  type MoneyInput,
+  type Rounding,
+  type RoundingRule,
+  roundExactly,
+} from "./amounts/amounts.ts";
+export type { ActionAnswer, ActionFailure } from "./answer.ts";
+export type {
+  AppCode,
+  AppConfig,
+  AppPlugins,
+  LoadCode,
+  LoadedApp,
+  LoadProblem,
+  SafetyCode,
+  SettingsCode,
+} from "./app.ts";
+export type { Asker } from "./asker.ts";
+export type { AccountStore, AuthProvider, PasswordCall, PasswordCheck } from "./auth-provider.ts";
 export type { Capabilities, CapabilityName, Client, Json, PluginContext, Service } from "./capabilities.ts";
+export { closestName } from "./closest-name.ts";
+export type {
+  FoundRecord,
+  GroupPart,
+  Page,
+  Question,
+  Total,
+  Totals,
+  TotalsQuestion,
+  Unavailable,
+} from "./data/data.ts";
 export type {
   Collection,
+  CollectionName,
   DataAccess,
+  Entry,
   Got,
   ReadAccess,
   ReadCollection,
   RecordValues,
+  Registry,
   Seen,
 } from "./data-access.ts";
 export {
@@ -88,14 +127,23 @@ export {
   type Values,
   zonedDatetime,
 } from "./define-action.ts";
+export type { Described, DescribedCollection, DescribedField, Description } from "./described.ts";
+export type { EdgeAnswer, EdgeContext, EdgeRequest, Failure } from "./edge.ts";
+export { fixOf } from "./fix-of.ts";
+export type { JsonMistake } from "./json-text.ts";
 export type { LockCode, LockDifference, LockFile, LockOutcome, LockProblem } from "./lock.ts";
 export type { FieldRef, Form, Forms, Ref, SystemField } from "./model.ts";
+export { type Defined, watchDefinitions } from "./noted.ts";
 export { definePlugin, type ManifestHook, type ManifestRead, type PluginCode, type PluginManifest } from "./plugin.ts";
 export { PluginError } from "./plugin-error.ts";
 export type { Promises } from "./promises.ts";
 export { type JsonPlace, type JsonRead, readJson } from "./read-json.ts";
+export { isUsedByJavaScript } from "./reserved-names.ts";
 export type { Resolution, ResolveCode, ResolveOutcome, ResolveProblem } from "./resolution.ts";
 export type { AppRun, RunCode, RunProblem } from "./run.ts";
 export { safeText, safeValue } from "./safe-text.ts";
 export type { Secret, Settings, SettingValue } from "./settings.ts";
+export { someText } from "./some-text.ts";
+export type { AppMode } from "./state.ts";
+export type { Place, PlaceOf } from "./workspaces/workspaces.ts";
 export { numberText, writeJson } from "./write-json.ts";

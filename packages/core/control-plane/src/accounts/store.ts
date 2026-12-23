@@ -1,0 +1,90 @@
+// Asks the provider about a password, and gives it what it needs of the tables for this one call (RFC 45 rules 32 and 33).
+import { type AccountStore, safeText } from "@unpublished/contracts";
+import type { AccountRows } from "@unpublished/database";
+
+export interface SignedIn {
+  readonly user: string;
+  readonly secret: string;
+}
+type Rows = Pick<AccountRows, "userByAddress" | "addUser" | "setPassword" | "addSignIn">;
+
+/** `undefined`: the provider said no. */
+export async function askProvider(
+  rows: Rows,
+  ask: (store: AccountStore) => Promise<string | undefined>,
+): Promise<SignedIn | undefined> {
+  const call = new Call(rows);
+  let secret: string | undefined;
+  let thrown: { readonly error: unknown } | undefined;
+  try {
+    secret = await ask(call.store);
+  } catch (error) {
+    thrown = { error };
+  }
+  await call.end();
+  if (thrown !== undefined) {
+    // Without the error itself: its text could hold an address or the password.
+    throw new Error(`The provider of core.auth failed with ${nameOf(thrown.error)}.`);
+  }
+  if (secret === undefined) {
+    return undefined;
+  }
+  const user = call.signIns.get(secret);
+  if (user === undefined) {
+    throw new Error("The provider of core.auth gave a secret, but made no sign-in with it.");
+  }
+  return { user, secret };
+}
+
+const nameOf = (error: unknown) => (error instanceof Error ? safeText(error.name) : `a ${typeof error}`);
+
+class Call {
+  readonly store: AccountStore;
+  /** From the secret to the ID of the user. */
+  readonly signIns = new Map<string, string>();
+  readonly #running: Promise<unknown>[] = [];
+  #failure: { readonly error: unknown } | undefined;
+  #hasEnded = false;
+
+  constructor(rows: Rows) {
+    this.store = {
+      userByAddress: this.#during((address: string) => rows.userByAddress(address)),
+      makeUser: this.#during((address: string) => rows.addUser(address)),
+      setPassword: this.#during((user: string, hash: string) => rows.setPassword(user, hash)),
+      makeSignIn: this.#during(async (user: string, secret: string) => {
+        await rows.addSignIn(user, secret);
+        this.signIns.set(secret, user);
+      }),
+    };
+  }
+
+  /** Waits for what the provider did not wait for. An error of the tables counts, whatever the provider made of it. */
+  async end(): Promise<void> {
+    this.#hasEnded = true;
+    await Promise.allSettled(this.#running);
+    if (this.#failure !== undefined) {
+      throw this.#failure.error;
+    }
+  }
+
+  #during<Given extends unknown[], T>(work: (...given: Given) => Promise<T>): (...given: Given) => Promise<T> {
+    const run = async (given: Given) => {
+      try {
+        return await work(...given);
+      } catch (error) {
+        this.#failure ??= { error };
+        throw error;
+      }
+    };
+    return (...given) => {
+      if (this.#hasEnded) {
+        return Promise.reject(new TypeError("This store belongs to a call that has ended. Each call brings its own."));
+      }
+      const running = run(given);
+      // Without this, an error that the provider does not wait for would end the whole server.
+      running.catch(() => {});
+      this.#running.push(running);
+      return running;
+    };
+  }
+}

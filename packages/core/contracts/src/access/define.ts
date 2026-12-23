@@ -1,5 +1,6 @@
 // How an app writes roles, restrictions and attributes (RFC 22 rules 1 to 8). Nothing here checks anything or throws:
 // `makeAccess` reports every mistake of all of them at once. So each keeps what it was given as it is, in `written`.
+import { makeNotes } from "../noted.ts";
 import type { RuleFunction } from "./where.ts";
 
 /** All fields but these. */
@@ -48,19 +49,21 @@ export interface Attribute {
   readonly written: AttributeRule;
 }
 
-export const defineRole = (name: string, written: RoleRule): Role => ({ kind: "role", name, written });
+export type AccessRule = Role | Restriction | Attribute;
+const { watch, noted } = makeNotes<AccessRule>();
+/**
+ * Notes each rule that is made from now on, until the function that it gives is called. So whoever loads the files of an
+ * app finds one that no file exports: a restriction that is lost without a word leaves open what it should protect.
+ */
+export const watchRules = watch;
 
-export const defineRestriction = (right: string, written: RestrictionRule): Restriction => ({
-  kind: "restriction",
-  right,
-  written,
-});
+export const defineRole = (name: string, written: RoleRule): Role => noted({ kind: "role", name, written });
 
-export const defineAttribute = (name: string, written: AttributeRule): Attribute => ({
-  kind: "attribute",
-  name,
-  written,
-});
+export const defineRestriction = (right: string, written: RestrictionRule): Restriction =>
+  noted({ kind: "restriction", right, written });
+
+export const defineAttribute = (name: string, written: AttributeRule): Attribute =>
+  noted({ kind: "attribute", name, written });
 
 export const allow = (right: string, ...rule: [written?: GrantRule]): Grant =>
   rule.length === 0 ? { right } : ({ right, written: rule[0] } as Grant);

@@ -54,7 +54,13 @@ export function sizeOf(condition: CheckedCondition, attributes: Attributes): Siz
   return { ...noSize, values: Array.isArray(value) ? value.length : value === undefined ? 0 : 1 };
 }
 
-type Refuse = (where: readonly string[], message: string, fix: string) => void;
+type Refuse = (problem: {
+  readonly where: readonly string[];
+  readonly message: string;
+  readonly fix: string;
+  /** Those that the message names, whole. */
+  readonly rights: readonly string[];
+}) => void;
 
 /** All roles together, because somebody can have any of them. `readingOf` gives the right for reading a collection. */
 export function checkTogether(all: readonly Written[], readingOf: (collection: Ref) => string, refuse: Refuse): void {
@@ -91,7 +97,8 @@ export function checkTogether(all: readonly Written[], readingOf: (collection: R
     ];
     const message = `All conditions for ${safeText(right)} together, with each \`isReadable()\` written out, ${what.join(". They ")}.`;
     const where = own.filter(({ size }) => size.values + size.places > 0).map(({ at }) => at);
-    refuse(where, message, "compare with a field or an attribute in place of a long list, or follow fewer relations.");
+    const fix = "compare with a field or an attribute in place of a long list, or follow fewer relations.";
+    refuse({ where, message, fix, rights: [right] });
   }
 }
 
@@ -120,7 +127,8 @@ function refuseCircles(
         .map(({ at }) => at),
     );
     const message = `These rules follow each other in a circle with \`isReadable()\`: ${circle.map(safeText).join(", ")}.`;
-    refuse(where, message, "write out the condition of one of them in place of its `isReadable()`.");
+    const fix = "write out the condition of one of them in place of its `isReadable()`.";
+    refuse({ where, message, fix, rights: circle });
   }
 }
 

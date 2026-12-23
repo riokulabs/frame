@@ -11,11 +11,11 @@ import {
 import type { Engine } from "../connect/connect.ts";
 import { columnsOf, memberColumns, type StoredNames } from "./columns.ts";
 import { indexCount, keysOf, memberKeys, type Table } from "./keys.ts";
-import { savingTables } from "./system.ts";
+import { accessTables, accountTables, directoryTables, savingTables, workspaceTable } from "./system.ts";
 
 export type { Column, StoredNames } from "./columns.ts";
 export { addForeignKey, columnText, createIndex, createStatements, listed, literal, quoted } from "./create.ts";
-export { type Key, keyOf, type Table } from "./keys.ts";
+export { type Key, keyOf, systemNames, type Table } from "./keys.ts";
 export { keyName } from "./names.ts";
 
 export interface DatabaseProblem {
@@ -43,11 +43,24 @@ const weights: Partial<Record<Field["type"], number>> = {
 };
 const otherWeight = 24;
 
+/** MariaDB creates no table whose columns together are declared longer (rule 27). */
+const maximumLength = 65_535;
+/** In bytes. Each character of a text counts four, however short the text in a record is. */
+const lengths: Partial<Record<Field["type"], number>> = {
+  string: 2050,
+  text: 11,
+  enum: 258,
+  state: 258,
+  zonedDatetime: 274,
+};
+/** Each of the eight columns of rule 4 counts like a field of another type. */
+const systemLength = 8 * otherWeight;
+
 /** What the columns of these fields weigh in one table (rule 27). */
 export const columnsWeight = (fields: readonly Field[]): number =>
   fields.reduce((sum, { type }) => sum + (weights[type] ?? otherWeight), 0);
 
-/** One table for each collection, `sys_member`, and those that saving needs. `names` gives the first name of what was renamed. */
+/** One table for each collection, `sys_member`, and those that saving, access, accounts and workspaces need. `names` gives the first name of what was renamed. */
 export function tablesOf(engine: Engine, model: Model, names: StoredNames = () => undefined): TablesOutcome {
   const refText = ({ owner, id }: Ref) => JSON.stringify([owner, id]);
   const tableNames = new Map(model.core.map((core): [string, string] => [refText(core), member]));
@@ -77,7 +90,14 @@ export function tablesOf(engine: Engine, model: Model, names: StoredNames = () =
   };
   return problems.length > 0
     ? { ok: false, problems }
-    : { ok: true, tables: [...built.map((one) => one.table), members, ...savingTables(engine)] };
+    : {
+        ok: true,
+        tables: [
+          ...[...built.map((one) => one.table), members],
+          ...[...savingTables(engine), ...accessTables(engine, member), ...accountTables(engine)],
+          ...[...directoryTables(engine, "one"), workspaceTable(engine)],
+        ],
+      };
 }
 
 function tooManyIn({ name }: Collection, { keys }: Table): DatabaseProblem[] {
@@ -98,20 +118,31 @@ function tooManyIn({ name }: Collection, { keys }: Table): DatabaseProblem[] {
 }
 
 function tooLargeIn({ name, fields }: Collection): DatabaseProblem[] {
+  const code = "database.row_too_large";
+  const where = [{ place: `${name}: fields` }];
   const weight = columnsWeight(fields);
-  if (weight <= maximumWeight) {
-    return [];
-  }
-  return [
+  const length = fields.reduce((sum, { type }) => sum + (lengths[type] ?? otherWeight), systemLength);
+  const tooHeavy: DatabaseProblem[] = [
     {
-      code: "database.row_too_large",
+      code,
       message:
         `The fields of ${name} weigh ${weight}, and those of a table at most ${maximumWeight}. ` +
         `A field with text weighs 41, a zonedDatetime 56 and any other ${otherWeight}.`,
-      where: [{ place: `${name}: fields` }],
+      where,
       fix: "Move fields to a collection of their own.",
     },
   ];
+  const tooLong: DatabaseProblem[] = [
+    {
+      code,
+      message:
+        `The columns of ${name} are ${length} bytes long, and those of a table at most ${maximumLength}. ` +
+        `A string counts ${lengths.string}, whatever its "max" is, and a text ${lengths.text}.`,
+      where,
+      fix: "Make a long string a text, or move fields to a collection of their own.",
+    },
+  ];
+  return [...(weight > maximumWeight ? tooHeavy : []), ...(length > maximumLength ? tooLong : [])];
 }
 
 /** Rule 2. The model knows no files, so a place begins with the name of the collection. */

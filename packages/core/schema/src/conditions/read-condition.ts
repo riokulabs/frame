@@ -1,14 +1,17 @@
-// Checks a condition from outside against the model, and gives it with owners and IDs (RFC 21 rules 1 to 11).
+// Checks a condition from outside against the model, and gives it with owners and IDs (RFC 21 rules 1 to 11,
+// 32, 33 and 36).
 import type { Checked, CheckedCondition, Condition, Item, Kind, Operator, Param } from "@unpublished/conditions";
 import type { Ref } from "@unpublished/contracts";
 import type { Model } from "../model.ts";
-import { listOf } from "../shown.ts";
+import { listOf, shownValue } from "../shown.ts";
 import {
   type ConditionFault,
   type Entries,
   entriesOf,
+  formFault,
   itemsOf,
   limitFaults,
+  opposite,
   placeIn,
   type Quantifier,
   shapeOf,
@@ -16,11 +19,13 @@ import {
 import {
   type AnyCollection,
   type Compared,
+  type ComparedType,
   collectionIn,
   comparedIn,
   formOf,
   type KnownParams,
   operatorsOf,
+  type Relation,
   readItem,
   relationsOf,
 } from "./operators.ts";
@@ -29,15 +34,16 @@ export interface ConditionOptions {
   readonly kind: Kind;
   /** What `{ param }` can stand for, in the kind `access`. */
   readonly params?: KnownParams;
+  /** The question is about another collection, and this one only comes along. Then no fault names what it has (rule 10). */
+  readonly isRelated?: boolean;
 }
 export type ConditionRead =
   | { readonly ok: true; readonly condition: Condition; readonly checked: Checked }
   | { readonly ok: false; readonly faults: readonly ConditionFault[]; readonly more: boolean };
 
 const mostFaults = 20;
-const forms =
-  'Expected: an object with only "and", "or" or "not", with "field", "op" and "value" (no "value" for "isEmpty"), ' +
-  'or with "relation" and one of "some", "every" and "none".';
+/** The value for one of these always stands in the condition itself (rules 7 and 36). */
+const withoutParam: readonly ComparedType[] = ["state", "enum", "currency"];
 /** For a condition that names fields, relations and states. Whoever answers strangers checks their rights before. */
 export const readCondition = (
   model: Model,
@@ -53,7 +59,7 @@ export const readStored = (model: Model, collection: Ref, input: unknown, option
 /** Where a condition stands. */
 interface Around {
   readonly collection: AnyCollection;
-  /** How many relations lead here. */
+  /** How many relations lead here, from the collection that is asked. */
   readonly nested: number;
 }
 /** The same condition twice: to be stored, and with what `plainOf` needs. */
@@ -66,17 +72,20 @@ class Reading {
   readonly #model: Model;
   readonly #options: ConditionOptions;
   readonly #isStored: boolean;
+  /** Its author writes the JSON itself. An access rule is written as a function, where other words help. */
+  readonly #isFilter: boolean;
   readonly #faults: ConditionFault[] = [];
 
   constructor(model: Model, options: ConditionOptions, isStored: boolean) {
     this.#model = model;
     this.#options = options;
     this.#isStored = isStored;
+    this.#isFilter = options.kind === "filter";
   }
 
   read(ref: Ref, input: unknown): ConditionRead {
     this.#faults.push(...limitFaults(input, this.#options.kind));
-    const around = { collection: collectionIn(this.#model, ref), nested: 0 };
+    const around = { collection: collectionIn(this.#model, ref), nested: this.#options.isRelated ? 1 : 0 };
     // One that is too large is not read, so that nobody waits for it.
     const both = this.#faults.length > 0 ? undefined : this.#condition(input, "", around);
     if (both === undefined || this.#faults.length > 0) {
@@ -93,7 +102,7 @@ class Reading {
   #condition(input: unknown, place: string, around: Around): Both | undefined {
     const shape = shapeOf(input);
     if (shape === undefined) {
-      return this.#refuse(place, forms);
+      return this.#refuse(place, formFault(input));
     }
     switch (shape.form) {
       case "and":
@@ -122,23 +131,45 @@ class Reading {
       : { condition: { or: conditions }, checked: { or: checked } };
   }
 
-  /** What has this name, or is stored like this. Its names stand only in a fault about the collection that is asked. */
-  #find<T extends { readonly name: string; readonly part: object }>(
-    all: readonly T[],
-    given: unknown,
-    place: string,
-    { nested, what }: { readonly nested: number; readonly what: string },
-  ): T | undefined {
-    const found = all.find(({ name, part }) => (this.#isStored ? isSame(part, given) : name === given));
-    const there = all.length === 0 ? "none, because there is none here" : `one of these: ${listOf(namesOf(all))}`;
-    return found ?? this.#refuse(place, `Expected: ${nested > 0 ? `a ${what} of the related collection` : there}.`);
+  /** What has this name, or is stored like this. */
+  #find<T extends { readonly name: string; readonly part: object }>(all: readonly T[], given: unknown): T | undefined {
+    return all.find(({ name, part }) => (this.#isStored ? isSame(part, given) : name === given));
+  }
+
+  /** Names stand only in a fault about the collection that is asked. */
+  #fieldFault(all: readonly Compared[], given: unknown, { collection, nested }: Around): string {
+    if (nested > 0) {
+      return "Expected: a field of the related collection.";
+    }
+    const own = this.#isFilter && typeof given === "string" ? ownRelations(this.#model, collection) : [];
+    const behind = own.find(({ name }) => String(given).startsWith(`${name}.`));
+    return behind === undefined
+      ? `Expected: one of these: ${listOf(namesOf(all))}.`
+      : "Expected: a field of this collection. For a related record, write " +
+          `{ "relation": ${shownValue(behind.name)}, "some": \u2026 }.`;
+  }
+
+  /** A filter can come from a stranger. So the names of other collections that lead here are not told. */
+  #relationFault(all: readonly Relation[], { collection, nested }: Around): string {
+    if (nested > 0) {
+      return "Expected: a relation of the related collection.";
+    }
+    const listed = this.#isFilter ? ownRelations(this.#model, collection) : all;
+    const other = "is written as the name of that collection, a dot and its field.";
+    if (listed.length > 0) {
+      const more = this.#isFilter ? ` One that leads here from another collection ${other}` : "";
+      return `Expected: one of these: ${listOf(namesOf(listed))}.${more}`;
+    }
+    return this.#isFilter
+      ? `Expected: a relation. This collection has none of its own, and one that leads here from another ${other}`
+      : "Expected: none, because there is none here.";
   }
 
   #relation(given: unknown, quantifier: Quantifier, inside: unknown, place: string, around: Around): Both | undefined {
-    const what = { nested: around.nested, what: "relation" };
-    const relation = this.#find(relationsOf(this.#model, around.collection), given, placeIn(place, "relation"), what);
+    const all = relationsOf(this.#model, around.collection);
+    const relation = this.#find(all, given);
     if (relation === undefined) {
-      return undefined;
+      return this.#refuse(placeIn(place, "relation"), this.#relationFault(all, around));
     }
     const { part, collection, isSingle } = relation;
     if (isSingle && quantifier !== "some") {
@@ -155,23 +186,45 @@ class Reading {
     );
   }
 
-  #comparison(given: Entries, place: string, { collection, nested }: Around): Both | undefined {
-    const what = { nested, what: "field" };
-    const compared = this.#find(comparedIn(collection), given.get("field"), placeIn(place, "field"), what);
+  /** `fee.currency` is the currency of `fee`, and could be a field "currency" of the plugin "fee" (rule 36). */
+  #hasOneMeaning({ name }: Compared, place: string, { collection, nested }: Around): boolean {
+    const same = this.#isStored ? [] : comparedIn(collection).filter((one) => one.name === name);
+    if (same.length > 1) {
+      const [one, other] = same.map(({ meaning }) => meaning);
+      const both = ` ${shownValue(name)} is ${one}, and also ${other}. One of the two needs another name.`;
+      this.#refuse(place, `Expected: a name with one meaning.${nested > 0 ? "" : both}`);
+    }
+    return same.length < 2;
+  }
+
+  #comparison(given: Entries, place: string, around: Around): Both | undefined {
+    const all = comparedIn(around.collection);
+    const compared = this.#find(all, given.get("field"));
     if (compared === undefined) {
+      return this.#refuse(placeIn(place, "field"), this.#fieldFault(all, given.get("field"), around));
+    }
+    if (!this.#hasOneMeaning(compared, placeIn(place, "field"), around)) {
       return undefined;
     }
     const operators = operatorsOf(compared);
     const op = operators.find((one) => one === given.get("op"));
     if (op === undefined) {
-      return this.#refuse(placeIn(place, "op"), `Expected: one of these: ${listOf(operators)}.`);
+      const hint = this.#isFilter ? ` ${opposite}` : "";
+      return this.#refuse(placeIn(place, "op"), `Expected: one of these: ${listOf(operators)}.${hint}`);
     }
     const { part: field, target } = compared;
-    const more = { form: formOf(compared), ...(target === undefined ? {} : { collection: target }) };
+    const more = {
+      form: formOf(compared),
+      ...(target === undefined ? {} : { collection: target }),
+      ...(compared.type === "money" ? { isAmount: true as const } : {}),
+    };
     if (op === "isEmpty") {
       return { condition: { field, op }, checked: { field, op, ...more } };
     }
-    const value = this.#value(compared, op, given.get("value"), { place: placeIn(place, "value"), nested });
+    const value = this.#value(compared, op, given.get("value"), {
+      place: placeIn(place, "value"),
+      nested: around.nested,
+    });
     return value === undefined
       ? undefined
       : { condition: { field, op, value }, checked: { field, op, value, ...more } };
@@ -185,7 +238,7 @@ class Reading {
   ): Item | readonly Item[] | Param | undefined {
     const entries = entriesOf(given);
     const isParam = entries?.size === 1 && entries.has("param");
-    if (isParam && this.#options.kind === "access" && compared.type !== "state" && compared.type !== "enum") {
+    if (isParam && this.#options.kind === "access" && !withoutParam.includes(compared.type)) {
       return this.#param(compared, op === "in", entries.get("param"), place);
     }
     const reader = { isStored: this.#isStored, givesNames: nested === 0 };
@@ -214,6 +267,8 @@ class Reading {
   }
 }
 
+const ownRelations = (model: Model, collection: AnyCollection) =>
+  relationsOf(model, collection).filter(({ part }) => "to" in part);
 const namesOf = (all: readonly { readonly name: string }[]) => all.map(({ name }) => name);
 
 /** Whether both have the same entries, down to their texts. */

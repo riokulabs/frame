@@ -1,8 +1,9 @@
 // What the tests of the guides share: reading a page, and doing what it says.
+import assert from "node:assert/strict";
 import { exec } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { TestContext } from "node:test";
 
 const root = join(import.meta.dirname, "../..");
@@ -34,6 +35,9 @@ export async function filesIn(folder: string): Promise<Record<string, string>> {
   return Object.fromEntries(await Promise.all(files));
 }
 
+/** The page leaves out what only the linter of this repository needs. */
+export const withoutLintNotes = (code: string) => code.replaceAll(/^\/\/ biome-ignore .*\n/gmu, "");
+
 /** What a reader does before the first file. It needs the network, so it is compared and not run. */
 export async function preparationOf(app: string): Promise<Block> {
   const { packageManager } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
@@ -64,4 +68,37 @@ export function runIn(app: string, command: string): Promise<{ output: string; e
       resolve({ output, exitCode: child.exitCode ?? -1 });
     });
   });
+}
+
+/**
+ * Writes each file and runs each command, in the order of the page, and compares each output. Gives the first line and
+ * the exit code of each command. Only the commands in `writing` may change a file.
+ */
+export async function followPage(app: string, blocks: readonly Block[], writing: readonly string[] = []) {
+  const ends: string[] = [];
+  for (const [index, { file, language, content }] of blocks.entries()) {
+    if (file !== undefined) {
+      await mkdir(dirname(join(app, file)), { recursive: true });
+      await writeFile(join(app, file), content);
+    } else if (language === "sh") {
+      const before = await filesIn(app);
+      const { output, exitCode } = await runIn(app, content);
+      const next = blocks[index + 1];
+      assert.deepEqual({ language: next?.language, content: next?.content }, { language: "text", content: output });
+      if (!writing.includes(content)) {
+        assert.deepEqual(await filesIn(app), before);
+      }
+      ends.push(`${output.split("\n")[0]} ${exitCode}`);
+    } else {
+      const isSeen = language === "text" && blocks[index - 1]?.language === "sh";
+      assert.ok(isSeen, `nothing checks this block:\n${content}`);
+    }
+  }
+  return ends;
+}
+
+/** The last content of each file that the page shows, and the first. */
+export function shownFiles(blocks: readonly Block[]) {
+  const shown = blocks.flatMap(({ file, content }) => (file === undefined ? [] : [[file, content]]));
+  return { last: Object.fromEntries(shown), first: Object.fromEntries(shown.toReversed()) };
 }

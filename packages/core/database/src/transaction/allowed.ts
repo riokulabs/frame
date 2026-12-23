@@ -20,16 +20,28 @@ const oneOf = <Text extends string>(...texts: Text[]): Part => ({
 /** Rule 64: a server may cut a longer name, or not tell capitals apart. */
 const aName: Part = { fits: (value) => typeof value === "string" && /^[a-z][a-z0-9_-]{0,62}$/.test(value) };
 const aList: Part = { fits: Array.isArray };
+/** A text that goes into the statement as it is. */
+const aText = (pattern: RegExp): Shape => ({
+  sqlFragments: {
+    fits: (texts) =>
+      Array.isArray(texts) && texts.length === 1 && typeof texts[0] === "string" && pattern.test(texts[0]),
+  },
+  parameters: { fits: (list) => Array.isArray(list) && list.length === 0 },
+});
 const anything: Part = { fits: () => true };
 
 const values = [
   ...["ReferenceNode", "ValueNode", "ValueListNode", "PrimitiveValueListNode", "ParensNode", "BinaryOperationNode"],
   ...["UnaryOperationNode", "FunctionNode", "AggregateFunctionNode", "CaseNode", "SelectQueryNode"],
+  "CastNode",
 ];
 // Rule 63: Kysely writes "and" and "or" as they stand in the tree, so without brackets the text could mean something
 // else. The whole of a condition, or what stands beside another "and":
 const condition = node(...values, "AndNode");
 const value = node(...values);
+/** What a `select` gives under a name. Only there, `row_number` may stand. */
+const column = node(...values.filter((name) => name !== "AggregateFunctionNode"), "AggregateFunctionNode of a column");
+const inPart = node("ReferenceNode of a column", "CaseNode");
 const sources = ["TableNode", "AliasNode of a source"];
 const functions = oneOf("count", "sum", "avg", "min", "max", "coalesce");
 
@@ -59,7 +71,7 @@ const shapes = {
   SelectModifierNode: { modifier: oneOf("Distinct") },
   SelectionNode: { selection: node(...values, "AliasNode", "SelectAllNode") },
   "SelectionNode of all": { selection: node("SelectAllNode", "ReferenceNode") },
-  AliasNode: { node: value, alias: node("IdentifierNode") },
+  AliasNode: { node: column, alias: node("IdentifierNode") },
   FromNode: { froms: nodes(...sources) },
   "FromNode of a delete": { froms: nodes("TableNode") },
   "AliasNode of a source": { node: node("TableNode", "SelectQueryNode"), alias: node("IdentifierNode") },
@@ -71,10 +83,7 @@ const shapes = {
   GroupByItemNode: { groupBy: value },
   OrderByNode: { items: nodes("OrderByItemNode") },
   OrderByItemNode: { orderBy: value, direction: node("RawNode of a direction") },
-  "RawNode of a direction": {
-    sqlFragments: { fits: (texts) => Array.isArray(texts) && texts.length === 1 && ["asc", "desc"].includes(texts[0]) },
-    parameters: { fits: (list) => Array.isArray(list) && list.length === 0 },
-  },
+  "RawNode of a direction": aText(/^(?:asc|desc)$/),
   LimitNode: { limit: node("ValueNode") },
   OffsetNode: { offset: node("ValueNode") },
   SetOperationNode: {
@@ -104,14 +113,34 @@ const shapes = {
   "OperatorNode of one side": { operator: oneOf("not", "exists", "not exists") },
   FunctionNode: { func: functions, arguments: nodes(...values) },
   AggregateFunctionNode: { func: functions, aggregated: nodes(...values, "SelectionNode of all") },
+  // RFC 27: over a part and an order, which name only columns and `case`.
+  "AggregateFunctionNode of row_number": {
+    ...{ func: oneOf("row_number"), aggregated: { fits: (list) => Array.isArray(list) && list.length === 0 } },
+    over: node("OverNode"),
+  },
+  OverNode: { partitionBy: node("PartitionByNode"), orderBy: node("OrderByNode of a part") },
+  PartitionByNode: { items: nodes("PartitionByItemNode") },
+  PartitionByItemNode: { partitionBy: inPart },
+  "OrderByNode of a part": { items: nodes("OrderByItemNode of a part") },
+  "OrderByItemNode of a part": { orderBy: inPart, direction: node("RawNode of a direction") },
+  "ReferenceNode of a column": { table: node("TableNode"), column: node("ColumnNode") },
   // As a statement, its text ends in another way.
   CaseNode: { value, when: nodes("WhenNode"), else: value, isStatement: { fits: (content) => content === false } },
   WhenNode: { condition: value, result: value },
 } satisfies Readonly<Record<string, Shape>>;
+const nulls = oneOf("first", "last");
 const shapesOf: Readonly<Record<Engine, Readonly<Record<string, Shape>>>> = {
-  // MariaDB does not know the words `nulls first`.
-  postgres: { ...shapes, OrderByItemNode: { ...shapes.OrderByItemNode, nulls: oneOf("first", "last") } },
-  mariadb: shapes,
+  postgres: {
+    ...shapes,
+    OrderByItemNode: { ...shapes.OrderByItemNode, nulls },
+    "OrderByItemNode of a part": { ...shapes["OrderByItemNode of a part"], nulls },
+  },
+  mariadb: {
+    ...shapes,
+    // RFC 21 rule 29: only for a value, and only to the two types that `stored` writes.
+    CastNode: { expression: node("ValueNode"), dataType: node("RawNode of a type") },
+    "RawNode of a type": aText(/^(?:signed|decimal\(38, (?:[12]?\d|3[0-8])\))$/),
+  },
 };
 const statements = byKind(["SelectQueryNode", "InsertQueryNode", "UpdateQueryNode", "DeleteQueryNode"]);
 
@@ -133,7 +162,11 @@ function forbiddenIn(
   }
   const entries = found as Readonly<Record<string, unknown>>;
   // A list with the name of a kind in it is no kind, though Kysely takes it for one.
-  const name = typeof entries.kind === "string" ? allowed.get(entries.kind) : undefined;
+  const given = typeof entries.kind === "string" ? allowed.get(entries.kind) : undefined;
+  const name =
+    given === "AggregateFunctionNode of a column"
+      ? `AggregateFunctionNode${entries.func === "row_number" ? " of row_number" : ""}`
+      : given;
   const shape = name === undefined ? undefined : shapesOf[engine][name];
   if (shape === undefined || !holdsTogether(entries)) {
     return place;
@@ -181,7 +214,23 @@ function holdsTogether(entries: Readonly<Record<string, unknown>>): boolean {
       return !entries.immediate || entries.value === null || typeof entries.value === "boolean";
     case "DeleteQueryNode":
       return (entries.from as { froms?: { length?: unknown } } | undefined)?.froms?.length === 1;
+    case "AggregateFunctionNode":
+      return entries.func !== "row_number" || entries.over !== undefined;
+    case "OverNode":
+      return hasItems(entries.partitionBy) && hasItems(entries.orderBy) && !hasQuery(entries);
     default:
       return true;
   }
+}
+
+const hasItems = (list: unknown): boolean =>
+  ((list as { items?: { length?: number } } | undefined)?.items?.length ?? 0) > 0;
+
+/** Whether a query stands somewhere in this part, such as in a `case`. */
+function hasQuery(content: unknown): boolean {
+  if (typeof content !== "object" || content === null) {
+    return false;
+  }
+  const { kind } = content as { kind?: unknown };
+  return kind === "SelectQueryNode" || (kind !== "ValueNode" && Object.values(content).some(hasQuery));
 }

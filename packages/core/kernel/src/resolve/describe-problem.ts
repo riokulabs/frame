@@ -1,7 +1,7 @@
 // What a problem says, and how to repair it (RFC 8 rules 29 to 40 and its table of errors).
 import { type ResolveCode, type ResolveProblem, safeText, safeValue } from "@unpublished/contracts";
 import semver from "semver";
-import { isCapabilityName, type ManifestFault } from "./check-manifests.ts";
+import { authCapability, isCapabilityName, type ManifestFault } from "./check-manifests.ts";
 
 /** What the manifests and the app say about one capability. */
 export interface Capability {
@@ -13,7 +13,7 @@ export interface Capability {
 }
 
 /** What can be wrong with one capability. A circle has several. */
-export type CapabilityCode = Exclude<ResolveCode, "plugin.circular_need">;
+export type CapabilityCode = Exclude<ResolveCode, "plugin.circular_need" | "plugin.not_installed">;
 
 type Texts = Pick<ResolveProblem, "message" | "where" | "fix">;
 
@@ -21,12 +21,16 @@ const list = (plugins: readonly string[]) => plugins.map(safeText).join(", ");
 const pluginsOf = (entries: readonly { plugin: string }[]) => entries.map(({ plugin }) => plugin);
 
 /** A plugin whose manifest cannot be used (rule 14). */
-export function describeManifest(plugin: string, { line, names }: ManifestFault): ResolveProblem {
+export function describeManifest(plugin: string, { line, names, mistake }: ManifestFault): ResolveProblem {
   const shown = safeText(plugin);
+  const what = mistake?.what === "comment" ? "a comment. JSON has none" : "a comma too many";
   const wrong = {
     package: `${shown} is not among the installed packages.`,
     file: `${shown} has no plugin.manifest.json that can be read.`,
-    json: `The manifest of ${shown} is not valid JSON, or it has more than 20 levels.`,
+    json:
+      mistake === undefined
+        ? `The manifest of ${shown} is not valid JSON, or it has more than 20 levels.`
+        : `Line ${mistake.line} of the manifest of ${shown} has ${what}.`,
     twice: `The manifest of ${shown} has a name twice in one object.`,
     content: `The manifest of ${shown} is not an object.`,
     format: `The manifest of ${shown} does not have the format 1.`,
@@ -35,7 +39,7 @@ export function describeManifest(plugin: string, { line, names }: ManifestFault)
     names: `The manifest of ${shown} has names that no capability can have: ${names.map(safeValue).join(", ")}.`,
   };
   return {
-    code: "plugin.invalid_manifest",
+    code: line === "package" ? "plugin.not_installed" : "plugin.invalid_manifest",
     plugin,
     providers: [],
     needs: [],
@@ -109,7 +113,7 @@ function textsOf(
       return {
         message: invalid.map((value) => describeInvalid(value, capability)).join("\n"),
         where: invalid.map(({ plugin, field }) => place(plugin, field)),
-        fix: fixInvalid(invalid),
+        fix: fixInvalid(invalid, name),
       };
     case "plugin.invalid_choice": {
       const wrong = isEnabled(chosen) ? "does not provide it" : "is not enabled";
@@ -134,6 +138,8 @@ function textsOf(
         where,
         fix: choose,
       };
+    case "plugin.not_chosen":
+      return { ...describeUnchosen(providers), where };
     case "plugin.incompatible_capability": {
       const settled = providers.filter(({ plugin }) => problem.chosen === undefined || plugin === chosen);
       const misfits = settled.flatMap((provider) => provider.misfits);
@@ -146,6 +152,24 @@ function textsOf(
       };
     }
   }
+}
+
+/** For `core.auth` alone. A plugin does not get this place by being installed (RFC 45 rule 2). */
+function describeUnchosen(providers: ResolveProblem["providers"]): Pick<Texts, "message" | "fix"> {
+  const shown = providers.map(({ plugin, version }) => `${safeText(plugin)} ${safeText(version)}`);
+  const [only, second] = pluginsOf(providers);
+  const isAlone = only !== undefined && second === undefined;
+  const missing = isAlone ? "that it may" : "which one may";
+  const choice = `"${authCapability}": ${isAlone ? safeValue(only) : '"<plugin>"'} under "providers"`;
+  return {
+    message: [
+      `${[shown.slice(0, -1).join(", "), ...shown.slice(-1)].filter(Boolean).join(" and ")} can sign people in, and the app does not say ${missing}.`,
+      `Whoever provides ${authCapability} lets people in, so it is never taken without a choice.`,
+    ].join("\n"),
+    fix: isAlone
+      ? `write ${choice}, or take it out of the plugins.`
+      : `write ${choice} with the name of one of them, or take them out of the plugins.`,
+  };
 }
 
 function describeProviders(providers: ResolveProblem["providers"]): string {
@@ -164,11 +188,17 @@ function describeNeeds(needs: ResolveProblem["needs"]): string {
 const describeInvalid = ({ plugin, field, value }: ResolveProblem["invalid"][number], capability: string) =>
   field === "provides"
     ? `${safeText(plugin)} provides ${capability} in the version ${safeValue(value)}, which is not an exact version.`
-    : `${safeText(plugin)} needs ${capability} in the range ${safeValue(value)}, which is not a range of versions.`;
+    : capability === authCapability
+      ? `${safeText(plugin)} needs ${capability}, and only the framework may call that.`
+      : `${safeText(plugin)} needs ${capability} in the range ${safeValue(value)}, which is not a range of versions.`;
 
-function fixInvalid(invalid: ResolveProblem["invalid"]): string {
+function fixInvalid(invalid: ResolveProblem["invalid"], name: string): string {
   const has = (field: string) => invalid.some((value) => value.field === field);
   const version = has("provides") ? ['an exact version such as 1.2.0 under "provides"'] : [];
+  if (name === authCapability) {
+    const write = version.map((text) => `write ${text}`);
+    return `${[...write, ...(has("requires") ? [`take "${name}" out of "requires"`] : [])].join(", and ")}.`;
+  }
   const range = has("requires") ? ['a range such as ^1.0 under "requires"'] : [];
   return `write ${[...version, ...range].join(", and ")}.`;
 }

@@ -13,7 +13,7 @@ const design = `
   data: contracts conditions schema database access
   actions: contracts conditions schema access data
   jobs: contracts database data actions
-  control-plane: contracts schema data actions
+  control-plane: contracts schema database data actions
   http: contracts kernel
   runtime: contracts conditions schema kernel database access data actions jobs control-plane http
   cli: contracts conditions schema kernel database access data actions jobs control-plane http runtime

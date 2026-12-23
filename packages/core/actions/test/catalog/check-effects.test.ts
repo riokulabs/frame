@@ -160,7 +160,7 @@ test("RFC 14 rule 18: without a collection of its own, all but the rule on globa
         { ...least, ...changes, name: "a.b" },
       ],
     },
-    { owner: "csat", definitions: [{ ...least, ...changes, name: "ticket.test" }] },
+    { owner: "csat", mayWrite: ["plan"], definitions: [{ ...least, ...changes, name: "ticket.test" }] },
   );
   assert.deepEqual(
     problems
@@ -177,6 +177,10 @@ test("RFC 14 rule 18: without a collection of its own, all but the rule on globa
 test("S-022.3 the text of a problem names the action and the entry, each on its line", () => {
   const texts = (changes: object) => problemsOf({ ...least, ...changes }).map(({ message, fix }) => [message, fix]);
   const takeOut = "take it out.";
+  const allActions =
+    "write one of these: csat.survey.create, csat.survey.delete, csat.survey.restore, csat.survey.update, " +
+    "customer.create, customer.delete, customer.restore, customer.update, message.create, ticket.close, " +
+    "ticket.create, ticket.delete, ticket.reopen, ticket.restore, ticket.update, ticket.wait.";
   const ownEvent = "use a collection of your own and a word of your own.";
   assert.deepEqual(
     texts({
@@ -187,7 +191,7 @@ test("S-022.3 the text of a problem names the action and the entry, each on its 
     [
       [
         "ticket.test says that it writes ticket.mood, which does not exist.",
-        "write the name of a collection or of one of its fields.",
+        "write one of these: ticket, ticket.assignee, ticket.priority, ticket.requester, ticket.resolution, ticket.subject.",
       ],
       [
         "ticket.test says that it writes ticket.status, a state, which only a transition changes.",
@@ -198,12 +202,12 @@ test("S-022.3 the text of a problem names the action and the entry, each on its 
       ["ticket.test says that it writes message.body, but a record of message never changes.", takeOut],
       ["ticket.test says that it writes core.member, which only the framework writes.", takeOut],
       ["ticket.test says that it writes plan, which is global, but ticket belongs to a workspace.", takeOut],
-      ['ticket.test says that it calls "ticket\\nFix: x", which does not exist.', "correct the name, or define it."],
+      ['ticket.test says that it calls "ticket\\nFix: x", which does not exist.', allActions],
       ["ticket.test says that it calls plan.withdraw, which is global, but ticket belongs to a workspace.", takeOut],
       ["ticket.test says that it emits ticket.created, which only the framework emits.", ownEvent],
       [
-        "ticket.test says that it emits csat.survey.sent, which is not a collection of app, a dot and a word.",
-        ownEvent,
+        "ticket.test says that it emits csat.survey.sent, and an event of this app has another form.",
+        'write a collection of this app, a dot and a word of your own, such as "ticket.sent".',
       ],
       ["ticket.test says that it emits plan.raised, which is global, but ticket belongs to a workspace.", ownEvent],
     ],
@@ -216,4 +220,39 @@ test("S-022.3 the text of a problem names the action and the entry, each on its 
     texts({ name: "ticket.Test", writes: ["ticket.mood"] })[1]?.[0],
     "The definition says that it writes ticket.mood, which does not exist.",
   );
+});
+
+test("S-022.3 a wrong name in writes or calls lists only what this author may name", () => {
+  const fixes = (author: Omit<Author, "definitions">, changes: object, schema = model) => {
+    const outcome = makeCatalog(schema, [{ ...author, definitions: [{ ...least, ...changes }] }]);
+    return outcome.ok ? [] : outcome.problems.map(({ code, fix }) => [code, fix]);
+  };
+  const app = { owner: "app" };
+  const wrong = "action.unknown_write";
+  assert.deepEqual(fixes(app, { writes: ["tickets", "message.mood"] }), [
+    [wrong, "write one of these: csat.survey, customer, message, ticket."],
+    [wrong, "write one of these: message."],
+  ]);
+  const survey = { name: "csat.survey.test", writes: ["ticket.mood"] };
+  const csat = { owner: "csat", package: "@example/csat" };
+  assert.deepEqual(fixes(csat, survey), [[wrong, "write one of these: csat.survey."]]);
+  assert.deepEqual(fixes({ ...csat, mayWrite: ["customer"] }, survey)[0], [
+    wrong,
+    "write one of these: csat.survey, customer.",
+  ]);
+  assert.deepEqual(fixes(app, { name: "plan.test", calls: ["plan.end"] }), [
+    ["action.unknown_call", "write one of these: plan.create, plan.delete, plan.restore, plan.update, plan.withdraw."],
+  ]);
+  const many = Array.from({ length: 25 }, (_, index) => ({ ...least, name: `ticket.a${10 + index}`, writes: [] }));
+  const outcome = makeCatalog(model, [{ ...app, definitions: [...many, { ...least, calls: ["ticket.tset"] }] }]);
+  const names = Array.from({ length: 11 }, (_, index) => `ticket.a${10 + index}`).join(", ");
+  assert.match(
+    outcome.ok ? "" : (outcome.problems[0]?.fix ?? ""),
+    new RegExp(`message.create, ${names} and 21 more\\.$`, "u"),
+  );
+  const nothing = { ...model, collections: [] };
+  assert.deepEqual(fixes(app, { writes: ["a"], calls: ["a.b"] }, nothing).slice(-2), [
+    [wrong, "there is no collection that it may write, so define one first."],
+    ["action.unknown_call", "there is no other action that it may call, so define it first."],
+  ]);
 });

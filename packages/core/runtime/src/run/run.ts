@@ -42,10 +42,17 @@ export async function runApp(appFolder: string): Promise<never> {
 
   const prepared = await prepareApp(appFolder);
   if (!prepared.ok) {
-    report(prepared.problems);
+    report(prepared.problems, prepared.warnings);
     return end(1);
   }
-  const { app } = prepared.value;
+  const { app, resting } = prepared.value;
+  for (const { id, on } of resting) {
+    const why =
+      on === undefined
+        ? "rests, because the app does not have the plugin that it is about"
+        : `on ${safeText(on)} rests, because the app has no plugin ${safeText(on.split(".", 1).join())}`;
+    write(2, `The hook ${id} ${why}.\n`);
+  }
   run = startApp(app);
   if (await run.running) {
     write(1, `${safeText(app.config.app)} is running\n`);

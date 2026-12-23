@@ -10,13 +10,13 @@ const title = { title: string({ required: true }) };
 const addNote = defineAction("note.add", {
   ...{ summary: "Add a note", input: title, output: { note: id("note", { required: true }) } },
   ...{ risk: "low", writes: ["note"] },
-  run: async (ctx, input) => ({ note: (await ctx.data.note?.create(input))?.id ?? "" }),
+  run: async (ctx, input) => ({ note: (await ctx.data("note").create(input)).id }),
 });
 /** Runs as the role `robot`. */
 const robotNote = defineAction("note.robot", {
   ...{ summary: "Add a note", input: title, output: {}, risk: "low", writes: ["note"], runsAs: "robot" },
   run: async (ctx, input) => {
-    await ctx.data.note?.create(input);
+    await ctx.data("note").create(input);
     return {};
   },
 });
@@ -166,8 +166,8 @@ test("the answer leaves out what the caller may not read, and says so (rule 43)"
     output: { open: id("note"), closed: id("note"), none: id("note") },
     ...{ risk: "low", writes: ["note"] },
     run: async (ctx) => ({
-      open: (await ctx.data.note?.create({ title: "open", billing: "marked" }))?.id ?? "",
-      closed: (await ctx.data.note?.create({ title: "closed", billing: "marked" }))?.id ?? "",
+      open: (await ctx.data("note").create({ title: "open", billing: "marked" })).id,
+      closed: (await ctx.data("note").create({ title: "closed", billing: "marked" })).id,
     }),
   });
   const { run, data } = appOf({ definitions: [twoNotes], shows: (_, values) => values.title !== "closed" });
@@ -215,8 +215,8 @@ test("RFC 23 rule 17: no runner is made for an app with a wrong hook, with one t
     problems: [
       {
         code: "action.invalid_hook",
-        message: "csat has a hook, and the framework cannot run one yet.",
-        where: ["csat: hooks"],
+        message: "csat.ask would have to run, and the framework cannot run a hook yet.",
+        where: ["csat: csat.ask"],
         fix: "take the hook out until it can.",
       },
     ],
@@ -225,4 +225,13 @@ test("RFC 23 rule 17: no runner is made for an app with a wrong hook, with one t
     () => makeRunner({ ...options, run: new Map() }),
     new TypeError("The function of note.add is missing."),
   );
+});
+
+test("whoever asks stays the same, also when the request changes while the action runs", async () => {
+  const asker = { kind: "member", member: "ana" };
+  const { run, data } = appOf({ definitions: [addNote] });
+  const answer = run("note.add", { title: "a" }, { asker: asker as typeof ana });
+  asker.member = "tom";
+  assert.equal((await answer).ok, true);
+  assert.deepEqual([data.saved[0]?.part.by, data.saved[0]?.head.member], [ana, "ana"]);
 });

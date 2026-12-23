@@ -11,13 +11,14 @@ Everything on this page works today. A test follows it from top to bottom, so it
 
 - **Nothing is saved.** Your description is read and checked, but no page here needs a database, and no record can be created. [The build plan](../roadmap.md#build-plan) says when that comes.
 - **An app with a mistake does not start.** `runApp` finds the same mistakes as the check on this page. `lockApp` and `startApp` do not look for them.
-- **No action can run,** neither yours nor those that the framework makes. You can define them, and check what they accept.
-- **There are no roles yet.** Anything in the folder `access/` is refused, so that nobody believes that it holds. Roles come to this page when they work.
-- **A field cannot point to several records,** and a plugin cannot add a field to a collection of yours.
+- **A running app offers no action,** neither yours nor those that the framework makes. Here you define them, and check what they accept. [Write and run an action](./write-an-action.md) runs one, without a database.
+- **Roles have no effect yet.** The files in the folder `access/` are read and checked, and a mistake in them stops the check on this page. But a running app offers no action, so nobody asks the roles. [Say who may do what](./who-may-do-what.md) shows how to write them, and what they will allow.
+- **A field cannot point to several records.** Until it can, a book with two authors needs a third collection, `authorship`, with a relation to `book` and one to `author`: one record for each author of a book.
+- **A plugin cannot add a field** to a collection of yours.
 - **The framework cannot be installed, and has no license.** [A first app with plugins](./first-app.md) says what that means.
 
-**Where to import from:** the packages have names for the time being, such as `@unpublished/runtime`. The [RFCs](../rfcs/README.md) write `@scope/sdk` in their examples. That package does not exist yet. What it
-will offer, such as `defineAction`, is in `@unpublished/contracts` today.
+**Where to import from:** the packages have names for the time being, such as `@unpublished/runtime`. The [RFCs](../rfcs/README.md) write `@scope/sdk` in their examples: that is `@unpublished/sdk`. The code of
+an app or a plugin imports from it. The other packages, such as `kernel`, are only for the small files that stand in for the command line.
 
 ## Before you begin
 
@@ -76,7 +77,7 @@ if (outcome.ok) {
 }
 ```
 
-The second one is the check. `prepareApp` reads the whole app and starts nothing. If all is well, this file prints each collection with its actions:
+The second one is the check. `prepareApp` reads the whole app and starts nothing. With `outside: false` it reads no variable and no password, so the check works before the app has any. If all is well, this file prints each collection with its actions:
 
 `check.ts`:
 
@@ -84,7 +85,7 @@ The second one is the check. `prepareApp` reads the whole app and starts nothing
 import { inWords, warningInWords } from "@unpublished/kernel";
 import { prepareApp } from "@unpublished/runtime";
 
-const prepared = await prepareApp(import.meta.dirname);
+const prepared = await prepareApp(import.meta.dirname, {}, { outside: false });
 if (!prepared.ok) {
   process.stderr.write(prepared.problems.map(inWords).join(""));
   process.exit(1);
@@ -147,7 +148,7 @@ node check.ts
 customer: create, delete, restore, update
 ```
 
-You wrote no action, and there are four. Every way to change data is an action, and these four come with each collection. If nothing is printed, no file was found: the folder has to be called `schema/`.
+You wrote no action, and there are four. Every way to change data is an action, and these four come with each collection. If no line begins with `customer`, no file was found: the folder has to be called `schema/`. For a name that is close to it, such as `schemas/`, a warning says so. The check shows warnings only when it finds no mistake.
 
 ## 3. Describe the tickets
 
@@ -410,7 +411,7 @@ The actions so far come from your description. For anything else you write one y
 `actions/escalate.ts`:
 
 ```ts
-import { defineAction, target, text } from "@unpublished/contracts";
+import { defineAction, target, text } from "@unpublished/sdk";
 
 export const escalate = defineAction("ticket.escalate", {
   summary: "Give a ticket a high priority, and say why",
@@ -419,20 +420,20 @@ export const escalate = defineAction("ticket.escalate", {
   writes: ["ticket.priority"],
   risk: "low",
   run() {
-    throw new Error("Actions cannot run yet.");
+    throw new Error("This action cannot take a ticket yet.");
   },
 });
 ```
 
-| Key       | Meaning                                                                                                                      |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| The name  | The collection, a dot, and a word of your own                                                                                |
-| `summary` | What it does, in one sentence for people                                                                                     |
-| `input`   | What it accepts. `target` is the ID of the ticket that it is about                                                           |
-| `output`  | What it answers. Nothing, here                                                                                               |
-| `writes`  | Everything that it may change, as a collection or one of its fields                                                          |
-| `risk`    | How bad a mistake would be: `low`, `risky` or `forbidden`                                                                    |
-| `run`     | The work itself. What it needs for that, such as reading and changing a record, does not exist yet, so this one only says so |
+| Key       | Meaning                                                                          |
+| --------- | -------------------------------------------------------------------------------- |
+| The name  | The collection, a dot, and a word of your own                                    |
+| `summary` | What it does, in one sentence for people                                         |
+| `input`   | What it accepts. `target` is the ID of the ticket that it is about               |
+| `output`  | What it answers. Nothing, here                                                   |
+| `writes`  | Everything that it may change, as a collection or one of its fields              |
+| `risk`    | How bad a mistake would be: `low`, `risky` or `forbidden`                        |
+| `run`     | The work itself. It cannot take an existing ticket yet, so this one only says so |
 
 ```sh
 node check.ts
@@ -450,7 +451,7 @@ Now let it claim that it changes the status:
 `actions/escalate.ts`:
 
 ```ts
-import { defineAction, target, text } from "@unpublished/contracts";
+import { defineAction, target, text } from "@unpublished/sdk";
 
 export const escalate = defineAction("ticket.escalate", {
   summary: "Give a ticket a high priority, and say why",
@@ -459,7 +460,7 @@ export const escalate = defineAction("ticket.escalate", {
   writes: ["ticket.status"],
   risk: "low",
   run() {
-    throw new Error("Actions cannot run yet.");
+    throw new Error("This action cannot take a ticket yet.");
   },
 });
 ```
@@ -480,7 +481,7 @@ The status moves only by its transitions, also for your own code. Put the priori
 `actions/escalate.ts`:
 
 ```ts
-import { defineAction, target, text } from "@unpublished/contracts";
+import { defineAction, target, text } from "@unpublished/sdk";
 
 export const escalate = defineAction("ticket.escalate", {
   summary: "Give a ticket a high priority, and say why",
@@ -489,14 +490,14 @@ export const escalate = defineAction("ticket.escalate", {
   writes: ["ticket.priority"],
   risk: "low",
   run() {
-    throw new Error("Actions cannot run yet.");
+    throw new Error("This action cannot take a ticket yet.");
   },
 });
 ```
 
 ## 6. See what an action accepts
 
-An action cannot run yet, but it can already tell whether an input fits. This file asks twice, once with a good input and once with two mistakes in it:
+This page does not run the action, but the framework can already tell whether an input fits. This file asks twice, once with a good input and once with two mistakes in it:
 
 `try-input.ts`:
 
@@ -504,7 +505,7 @@ An action cannot run yet, but it can already tell whether an input fits. This fi
 import { inWords } from "@unpublished/kernel";
 import { prepareApp } from "@unpublished/runtime";
 
-const prepared = await prepareApp(import.meta.dirname);
+const prepared = await prepareApp(import.meta.dirname, {}, { outside: false });
 if (!prepared.ok) {
   process.stderr.write(prepared.problems.map(inWords).join(""));
   process.exit(1);
@@ -537,15 +538,15 @@ node try-input.ts
 The input fits.
 input.invalid
 ticket: Expected: an ID of version 7: 8, 4, 4, 4 and 12 digits from 0 to f in small letters, with hyphens between.
-reason: It is missing.
-reson: There is no such field.
+reason: Expected: a value.
+reson: Expected: no field with this name.
 ```
 
-Again one answer names everything that is wrong, and it does not repeat what was sent. `checkInput` looks at the form alone. It does not know whether there is such a ticket, or who asks.
+Again one answer names everything that is wrong, and it repeats no value that was sent, only the name of a field that it does not know. `checkInput` looks at the form alone. It does not know whether there is such a ticket, or who asks.
 
 ## Give things new names
 
-You can change a `name` at any time and keep the `id`. The framework then knows that it is the same field, and its data stays. If you change the `id` too, you say that the old field is gone and a new one has come.
+You can change a `name` at any time and keep the `id`. Change it in every place that uses it too, such as `target` and `title`: the check names those that it finds. The framework then knows that it is the same field, and its data stays. If you change the `id` too, you say that the old field is gone and a new one has come.
 For the same reason, a copied field needs an ID of its own. If you forget it, the check says so.
 
 ## Where to read on
@@ -556,4 +557,6 @@ For the same reason, a copied field needs an ID of its own. If you forget it, th
 | Several files and plugins that become one model   | [S-021](../specs/S-021-one-model-from-all-schema-files.md) |
 | Which actions there are, and what each accepts    | [S-022](../specs/S-022-define-actions.md)                  |
 | How the tables will change when your files change | [S-023](../specs/S-023-plan-a-migration.md)                |
+| Who may do what                                   | [Say who may do what](./who-may-do-what.md)                |
+| The code of an action, and what happens to it     | [Write and run an action](./write-an-action.md)            |
 | Plugins                                           | [A first app with plugins](./first-app.md)                 |

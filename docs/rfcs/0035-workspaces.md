@@ -46,7 +46,7 @@ The code in the last line does not know where Hospital is. If the database of Ho
 6. With `one`, `runApp` makes a shared workspace with the name `default` once the database fits, and before the plugins start. If several processes start at the same moment, there is one workspace.
 7. With `one`, a request that names no workspace means this one. Code that runs for no request, job or event still gets `workspace.missing` (RFC 16 rule 10).
 8. With `many`, there is no default: a request that names none gets the same answer as one that names a workspace which does not exist.
-9. The first `migrate expand` with `many` makes the directory in the control database, copies the row of `default` with its ID, and only then deletes the old one. If it is stopped between the two, the next one goes on. No record changes. Processes that still run with `one` answer `workspace.not_found` within 60 seconds after that, so the guide says to stop them first. An app with `many` that finds no `sys_directory` in the control database, or still a row in that of `databaseName`, waits with `migration.not_applied` (RFC 20 rule 37).
+9. The first `migrate expand` with `many` makes the directory in the control database, copies the row of `default` with its ID, that of `sys_token_key` (RFC 39 rule 2) and the four tables of accounts (RFC 45 rule 40), and only then deletes the old ones. If it is stopped between the two, the next one goes on. No record changes. Processes that still run with `one` answer `workspace.not_found` within 60 seconds after that, so the guide says to stop them first. An app with `many` that finds no `sys_directory` in the control database, or still a row in that of `databaseName`, waits with `migration.not_applied` (RFC 20 rule 37).
 10. If an app with `one` finds local rows and no row in its directory, it ends with `workspace.list_elsewhere`: it was switched to `many` before. Otherwise it would make a second default beside the first.
 
 ### Finding one
@@ -77,11 +77,15 @@ The code in the last line does not know where Hospital is. If the database of Ho
 
 ### An isolated workspace
 
-22. Its database is on the server of `databaseHost`. Its name is `ws_` and the ID without hyphens, so it says nothing about the customer. `create` makes it with the account `admin`. That account needs the right to do so, otherwise it is `migration.not_allowed`.
-23. The account of the app is the same as for the shared database. On PostgreSQL, `create` takes the right to connect from `PUBLIC` and gives it to this account. On MariaDB, the rights of RFC 19 rule 52 are enough.
+22. Its database is on the server of `databaseHost`. Its name is `ws_` and the ID without hyphens, so it says nothing about the customer. `create` makes it with the account `admin`. On PostgreSQL that is `TEMPLATE template0 ENCODING 'UTF8' LOCALE 'C'`: `template1` cannot be copied while anybody is connected to it, and may have another encoding. That account needs the right to do so, otherwise it is `migration.not_allowed`.
+23. The account of the app is the same as for the shared database. On PostgreSQL, `create` makes the database with `ALLOW_CONNECTIONS false`, takes the rights to connect and to make temporary tables from `PUBLIC`, gives the right to connect to this account, and only then allows connections. All four are done from outside this database, so nobody can get in before the rights are set. After a stop in between, the last three run again. On MariaDB, the rights of RFC 19 rule 52 are enough.
 24. An app with a field for files cannot have an isolated workspace yet: `create` gives `workspace.storage_missing` before step 1. The RFC on keeping files gives it a storage of its own.
 25. `database` has a pool for each isolated database, on both engines (ADR 5). It opens with the first call and closes when nobody used it for 60 seconds. It has at most 5 connections.
-26. All these pools of a process have at most 50 connections together, beside `max` of the shared one. If all are open, an idle one of another pool is closed. If none is idle, the call waits, and rule 5 of RFC 16 holds. The next connection that becomes free goes to the call that has waited longest, whichever workspace it is for: if it belongs to another pool, it is closed and a new one opened. Otherwise a busy workspace could keep all of them. The connection with which rule 5 of RFC 16 asks the server does not count among the 50. There is one at most for all these pools together, and its answer holds for all of them, because they are on one server.
+26. All these pools of a process have at most 50 connections together, beside `max` of the shared one. If all are open, an idle one of another pool is closed. If none is idle, the call waits, and rule 5 of RFC 16 holds. A connection that becomes free goes to the call that has waited longest, among those for its own workspace and those for others that have waited for 500 ms or more. If there is none of these, it goes to the one of the others that has waited longest. A call for another workspace gets a new connection, and this one is closed for it. So a busy workspace cannot keep all of them, and not each short call pays for a new connection. A workspace that has 5 already is passed over.
+
+    The old connection is closed before the new one is opened. The server can still count it for a moment. In a trial, MariaDB counted 52 instead of 51 that way. So the page for operators asks for 10 connections more in the settings of the server than all processes together may have.
+
+    The connection with which rule 5 of RFC 16 asks the server does not count among the 50. There is one at most for all these pools together, and its answer holds for all of them, because they are on one server.
 27. When a pool opens, `database` asks `fits` (RFC 19) for this database, and again every 15 seconds while it is open. If it does not fit, or cannot be reached, each call for this workspace gives `workspace.unavailable`. The app goes on for all others, also when it starts. The report has the reason, once for each change. Until the next question the last answer counts, so when the database fits again, calls work within 15 seconds. A pool that was closed asks at once.
 28. `migrate expand` and `migrate contract` do the shared database first, then the isolated ones that are `active` in the directory, one after another by their ID. If one of them fails, the others are still done. The result names each one that failed, by the ID of its workspace, and the command fails. If the shared one fails, no other is begun. For `contract`, `migration.too_early` is no failure, in no database: it goes on with the next one. The command gives this error only if nothing was contracted anywhere. One that is `provisioning` is left out, because `create` brings it up to date.
 29. Each isolated database has a journal and a lease of its own. The rows of running processes (RFC 19 rule 37) stand only in the shared one. `contract` looks there, for every database.
@@ -90,8 +94,8 @@ The code in the last line does not know where Hospital is. If the database of Ho
 
 ### Members
 
-32. `addMember` writes one row into `sys_member`, `active` and of the kind `person`, in the database of the workspace. It gives the ID of the member. If the user has a row there already, it gives the ID of that one and changes nothing.
-33. Only the kit of RFC 33 calls it for now. How a person gets in, their roles and the history of that are up to the RFC on signing in (S-059).
+32. `addMember` writes one row into `sys_member`, `active` and of the kind `person`, with the name if one is given (RFC 50), and one for each of the given roles (RFC 38 rule 26), in the database of the workspace. A role that is neither `owner` nor among `known` gives `input.invalid`, which names it, before anything is written. It gives the ID of the member. If the user has a row there already, it gives the ID of that one and changes nothing.
+33. Only the kit of RFC 33 and the command `member add` (RFC 38) call it for now. How a person gets in, their roles and the history of that are up to the RFC on signing in (S-059).
 
 ### To which app a database belongs
 
@@ -106,7 +110,7 @@ The code in the last line does not know where Hospital is. If the database of Ho
 ### Reaching the directory
 
 39. `control-plane` reads and changes the directory only through functions of `database` with a name, because a session refuses a table without `workspace_id` (RFC 16 rules 36 and 52). They take values, and never a statement or the name of a table. The same holds for making and deleting the database of a workspace.
-40. The account of the app gets the rights to read, add and change in `sys_directory` and `sys_workspace`, and to read `sys_directory_home`. It may delete in none of them. In an isolated database it only reads the local row, which `create` writes with `admin`.
+40. The account of the app gets the rights to read, add and change in `sys_directory` and `sys_workspace`, and to read `sys_directory_home` and `sys_token_key` (RFC 39 rule 2). It may delete in none of them. RFC 45 rule 39 has its rights in the tables of accounts. In an isolated database it only reads the local row, which `create` writes with `admin`.
 41. `openControlPlane` takes `makeDatabase`, for tests alone: a function that makes the database of an isolated workspace in place of rule 22, and gives its name. It is called before step 1 of rule 18, so the row of the directory has this name from the beginning. `makeWorkspaceDatabase` then gets the name as `database`, and does everything of step 2 but the making. The kit of RFC 33 passes `makeTestDatabase`, so what a killed run leaves behind has a name with `check_` and is removed by its rule 5. No setting reaches this option.
 
 ## Tables and types
@@ -208,7 +212,16 @@ export interface ControlPlane {
   list(): Promise<readonly Workspace[]>; // by ID, for rule 28
   readonly placeOf: PlaceOf;
 }
-export function addMember(database: Database, workspaceId: string, userId?: string): Promise<string>;
+export function addMember(
+  database: Database,
+  workspaceId: string,
+  member: {
+    readonly roles: readonly string[];
+    readonly known: readonly string[]; // the names from `access/`
+    readonly user?: string;
+    readonly name?: string;
+  },
+): Promise<string>;
 ```
 
 `DatabaseOptions` and `Database` are those of RFC 16. `control-plane` may import `database` for this: one more name in the table of imports.
@@ -261,7 +274,7 @@ On both databases.
 | 11 to 14     | With a clock of the test: 14, 16, 59 and 61 seconds, with and without a directory that answers. 10,001 wrong names                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | 15 to 17     | A local row that is absent, has another `epoch`, or is not `active`: no record is written, and `placeOf` was asked twice                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | 18 to 21, 35 | Stopped after each step, and inside step 2: after the database, and after the table without its row. Then again: one workspace, open only at the end. The same, and then `database reset`: no database is left. Two at once                                                                                                                                                                                                                                                                                                                                                                                                        |
-| 22 to 26     | Hospital works, and the shared database has no row of it. Another account cannot connect. 12 isolated workspaces at once, with 50 connections at most                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| 22 to 26     | Hospital works, and the shared database has no row of it. Another account cannot connect. 12 isolated workspaces at once, with 50 connections at most. A connection becomes free: with a call for the same workspace, without one, and with one for another workspace that has waited 499 and 500 ms, and with both above 500 ms, where the older one gets it                                                                                                                                                                                                                                                                      |
 | 27           | The database of Hospital is away, too old, and too new: Acme works, also after a new start. When it is back, Hospital works without one                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | 28 to 30     | Three isolated databases, the second one locked: the third one is done, and the result names the second. An old process keeps all of them from contracting                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | 28           | `contract` when nothing is ready in the shared one, but in Hospital: Hospital is done, and the command succeeds. `create` stopped after steps 1, 2 and 3, then `migrate expand`: it succeeds, and `create` ends well                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -272,7 +285,9 @@ On both databases.
 
 The leak test of RFC 33 runs with shared, with isolated and with both kinds of workspaces. So does the exit test of the stage.
 
-**Not tried yet:** all of this. To try before it is built: rules 22, 23 and 26 on both servers. The trial of Q-TEN-6 is about the other choice (ADR 5).
+**Tried so far:** rules 22 and 23 on PostgreSQL 16.16, with 436 stops in between: no record was lost. A stop during the probe of RFC 19 rule 15 can leave an empty table `sys_try_…` behind.
+
+**Not tried yet:** everything else, and a PostgreSQL server that was set up with another encoding. Rules 22, 23 and 26 were tried on both servers with a sketch. The trial of Q-TEN-6 is about the other choice (ADR 5).
 
 ## Left out
 
@@ -292,3 +307,8 @@ The leak test of RFC 33 runs with shared, with isolated and with both kinds of w
 ## Changes
 
 - 2026-12-23, after the reviews: rules 34 to 41 are new, and 9, 13, 14, 18, 27, 28 and 31 say more. A copy of the directory on the same server could have changed and deleted the real isolated databases.
+- 2026-12-23, rules 22 and 23: from which template, and in which order. Before, somebody else could connect for a moment, and see the names of the tables.
+- 2026-12-23, rule 26: who gets a connection that becomes free. In a trial with 12 isolated databases and 200 clients, "the longest waiter first" answered 5,000 short calls in 20 seconds on PostgreSQL, and this rule 38,000 to 52,000. On MariaDB it was 23,000 to 25,000 against 30,000 to 47,000. In one of two runs on MariaDB, 42 calls of one workspace still waited 2 seconds in vain.
+- 2026-12-23, rules 9, 32 and 40: the roles of a new member, and the key for the seal of tokens (RFC 38 and 39).
+- 2026-12-23, rules 9 and 40: the tables of accounts (RFC 45).
+- 2026-12-23, by RFC 50, rule 32: a member can have a name.

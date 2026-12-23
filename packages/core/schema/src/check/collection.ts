@@ -5,6 +5,7 @@ import { checkField, type FieldEntry, type Mode } from "./field.ts";
 import type { FileCheck, Keys } from "./file-check.ts";
 import { checkId, checkName, formOf, hasForm, idFormOf } from "./names.ts";
 import { checkStates } from "./state.ts";
+import { checkTakes, mostTakes } from "./takes.ts";
 
 const mostInIndex = 8;
 
@@ -22,6 +23,7 @@ const keys: Keys = {
     mode: '"normal" or "append-only"',
     extendable: "true or false",
     indexes: "a list of indexes",
+    takes: `a list of 1 to ${mostTakes} entries, each with "id" and "thing"`,
   },
 };
 const allowed: Record<string, (value: unknown) => boolean> = {
@@ -32,6 +34,7 @@ const allowed: Record<string, (value: unknown) => boolean> = {
   title: (value) => hasForm("field", value),
   fields: Array.isArray,
   indexes: Array.isArray,
+  takes: (value) => Array.isArray(value) && value.length > 0 && value.length <= mostTakes,
 };
 
 /** `content` is what stands in the file, with a format that can be read. */
@@ -62,6 +65,9 @@ export function checkCollection(file: FileCheck, content: Readonly<Record<string
   }
   if (found.has("indexes")) {
     checkIndexes(file, content.indexes as unknown[]);
+  }
+  if (found.has("takes")) {
+    checkTakes(file, content.takes as unknown[]);
   }
 }
 

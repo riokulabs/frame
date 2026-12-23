@@ -31,10 +31,10 @@ test("RFC 21 rule 20: a param with a value of its type has it, and any other has
     ["datetime", ["2026-12-23T10:00:00Z"], ["2026-12-23"]],
     ["id", [id], [id.toUpperCase(), ""]],
     ["relation", [id], ["secret"]],
+    ["money", [{ amount: "12.5", currency: "EUR" }], ["12.5", { amount: "12.5" }, { amount: "12.5", currency: "eur" }]],
     // No condition has a param of these types.
     ["enum", [], ["low"]],
     ["state", [], ["open"]],
-    ["money", [], ["12.5", { amount: "12.5", currency: "EUR" }]],
     ["file", [], [id]],
   ];
   for (const [type, good, bad] of types) {

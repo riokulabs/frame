@@ -1,10 +1,10 @@
 // What a plugin says in its manifest about the settings that it takes (RFC 10 rules 1 to 10).
-import { type LoadProblem, safeText } from "@unpublished/contracts";
+import { isUsedByJavaScript, type LoadProblem, safeText } from "@unpublished/contracts";
 import { checkValue, isReference, type ValueSetting } from "./check-value.ts";
 
 export type Setting = { description?: string } & (
-  | (ValueSetting & { default?: unknown; secret?: never })
-  | { type: "string"; secret: true }
+  | (ValueSetting & { default?: unknown; secret?: never; onlyInConfig?: true })
+  | { type: "string"; secret: true; onlyInConfig?: never }
 );
 
 export interface Statement {
@@ -23,7 +23,7 @@ const isObject = (value: unknown): value is Fields =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Rule 4. */
-const isSettingName = (name: string) => /^[a-z][a-zA-Z0-9]{0,39}$/.test(name) && !(name in Object.prototype);
+const isSettingName = (name: string) => /^[a-z][a-zA-Z0-9]{0,39}$/.test(name) && !isUsedByJavaScript(name);
 
 const settingName =
   "a name of a setting starts with a small letter, goes on with letters and digits, has at most 40 characters, and is " +
@@ -108,7 +108,7 @@ function checkDefault(setting: Fields, isRestRight: boolean, at: Place, report: 
   }
 }
 
-/** The words of rule 6 for this setting. An item of a list has no `default` and no `secret`. */
+/** The words of rule 6 for this setting. An item of a list has no `default`, `secret` or `onlyInConfig`. */
 function wordsOf(type: unknown, isSecret: boolean, isItem: boolean): string[] {
   const always = ["type", "description"];
   if (isSecret) {
@@ -117,7 +117,7 @@ function wordsOf(type: unknown, isSecret: boolean, isItem: boolean): string[] {
   const { smallest, largest } = types.get(type) ?? {};
   return [
     ...always,
-    ...(isItem ? [] : ["default"]),
+    ...(isItem ? [] : ["default", "onlyInConfig"]),
     ...[smallest, largest].filter((word) => word !== undefined),
     ...(type === "string" ? ["enum"] : []),
     ...(type === "string" && !isItem ? ["secret"] : []),
@@ -156,6 +156,9 @@ function checkSetting(setting: unknown, isItem: boolean, at: Place, reportTo: Re
   }
   if (isSecret) {
     return;
+  }
+  if (!isItem && Object.hasOwn(setting, "onlyInConfig") && setting.onlyInConfig !== true) {
+    report([...at, "onlyInConfig"], "this has to be true. Take it out if the setting can come from every place.");
   }
   const limits = types.get(type);
   if (limits !== undefined) {

@@ -38,12 +38,25 @@ function hasOwnCollection(draft: Draft, collections: Collections): boolean {
   const refuse = (what: string, fix: string, code: ActionCodeName) =>
     draft.report.refuse(entryPlace(draft, "name"), `begins with ${safeText(collection)}, ${what}`, fix, code);
   const { owner } = draft.author;
+  if (owner === "core") {
+    refuse("and only the framework itself has actions of core", "give the plugin another key", "action.wrong_owner");
+    return false;
+  }
+  const own = [...collections.keys()].filter((name) => ownerOf(name) === owner).toSorted();
+  if (owner !== "app" && collection === owner) {
+    const { own: verb } = splitName(draft.name);
+    const fix =
+      own[0] === undefined
+        ? "give the plugin a collection, and begin the name with that"
+        : `begin it with a collection of the plugin, such as ${safeText(`${own[0]}.${verb}`)}`;
+    refuse("which is the key of the plugin and no collection", fix, "action.wrong_owner");
+    return false;
+  }
   if (ownerOf(collection) !== owner) {
     refuse(`which ${belongs(collection, draft)}`, "use a collection of your own", "action.wrong_owner");
     return false;
   }
   if (!collections.has(collection)) {
-    const own = [...collections.keys()].filter((name) => ownerOf(name) === owner);
     refuse("and no collection has this name", oneOf(own), "action.unknown_collection");
     return false;
   }
@@ -139,10 +152,10 @@ function checkSources(ofModel: ReadonlySet<string>, drafts: readonly Draft[]): v
   }
 }
 
-/** What to do when no collection has a name. */
-export function oneOf(names: readonly string[]): string {
+/** What to do when nothing has a name. `none` says it if there is nothing to choose from. */
+export function oneOf(names: readonly string[], none = "define this collection first"): string {
   if (names.length === 0) {
-    return "define this collection first";
+    return none;
   }
   const more = names.length > mostNames ? ` and ${names.length - mostNames} more` : "";
   return `write one of these: ${names.toSorted().slice(0, mostNames).map(safeText).join(", ")}${more}`;

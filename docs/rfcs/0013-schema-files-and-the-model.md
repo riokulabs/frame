@@ -57,7 +57,7 @@ error schema.duplicate_id
 
 ### Checking a file
 
-14. The keys of each object, their values and their limits are those of S-020. An unknown key gives `schema.unknown_key`, an absent one that is needed gives `schema.missing_key`, a value outside the limits gives `schema.invalid_value`.
+14. The keys of each object, their values and their limits are those of S-020, and for `takes` those of RFC 40 rules 1 to 8. An unknown key gives `schema.unknown_key`, an absent one that is needed gives `schema.missing_key`, a value outside the limits gives `schema.invalid_value`.
 15. Each key gives at most one problem, the first that applies of: it stands twice, it is unknown, its value is wrong. Nothing inside it is checked then. Two values that do not fit together
     give one problem, at the second of the two in this list: `min`, `max`; `precision`, `scale`; `required`, `onDelete`.
 16. Of a field whose `type` is absent or wrong, only `id`, `name` and `type` are checked. If a setting of a field is wrong, its `default` is not checked.
@@ -147,7 +147,7 @@ error schema.duplicate_id
 66. It names collections, fields and states by owner and ID, never by name.
 67. `pointedAtBy` lists each relation that points to the collection, sorted by the name of its collection, then as its fields stand.
 68. Collections are sorted by name with `<`. Fields, states, transitions, options and indexes stand as in the file.
-69. `core` holds `core.member`, with the ID `col_member`. It does not count among `collections`.
+69. `core` holds `core.member`, with the ID `col_member` and the one field `name` (RFC 50 rule 3). It does not count among `collections`.
 70. The hash is made as in rule 31 from the plain form of the model without `hash`. No path, package name or version of a plugin is in the model.
 71. The model is frozen. With a plugin, the app's collections and fields are the same as without it, except for `pointedAtBy`.
 
@@ -250,11 +250,8 @@ export interface Model {
   readonly collections: readonly Collection[];
   readonly core: readonly CoreCollection[];
 }
-export interface CoreCollection extends Ref {
+export interface CoreCollection extends Collection {
   readonly owner: "core";
-  readonly name: string;
-  readonly scope: "workspace";
-  readonly pointedAtBy: readonly FieldRef[];
 }
 export interface Collection extends Ref {
   readonly name: string;
@@ -416,3 +413,5 @@ Expected results are written by hand and compared whole. Only reading needs a te
 - 2026-12-23, the fix of `schema.manifest_mismatch` speaks to the author too.
 - 2026-12-23, rule 53: no warning for `state` and `number`. Nobody writes the name of a person there, and the warning hid the fields that matter.
 - 2026-12-23, by RFC 27: `restricted` is reserved in rule 18. An answer lists there which fields were left out.
+- 2026-12-23, by RFC 40: `takes`, in rule 14.
+- 2026-12-23, by RFC 50, rule 69: `core.member` has the form of a collection, with a name.

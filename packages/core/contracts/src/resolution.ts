@@ -5,10 +5,12 @@ export interface Resolution {
   needs: { capability: string; plugin: string; range: string }[];
 }
 export type ResolveCode =
+  | "plugin.not_installed"
   | "plugin.invalid_manifest"
   | "plugin.invalid_choice"
   | "plugin.missing_capability"
   | "plugin.several_providers"
+  | "plugin.not_chosen"
   | "plugin.incompatible_capability"
   | "plugin.circular_need";
 export interface ResolveProblem {

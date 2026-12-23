@@ -105,7 +105,7 @@ not repeated.
 31. Each value is sent apart from the text of the statement.
 32. `run` gives the number of rows that its condition found, also those that already had the new values.
 33. `lock` locks the rows with these IDs in one table of the workspace, in the order of their IDs. It gives the IDs that exist.
-34. `lock` uses `FOR NO KEY UPDATE` on PostgreSQL, so that a new record that points to a locked one does not wait. On MariaDB it is `FOR UPDATE`.
+34. `lock` uses `FOR NO KEY UPDATE` on PostgreSQL, so that a new record that points to a locked one does not wait. On MariaDB it is `FOR UPDATE`, and the statement names the primary key (`FORCE INDEX (PRIMARY)`). So does every other statement of `database` that locks or changes rows by a list of IDs. Without it, MariaDB reads the whole of a small table, and waits for rows that others have not saved yet, although they are not in the list.
 35. Whoever changes a record and adds one that points to it calls `lock` for the first before adding the second. The other order gave deadlocks on both databases.
 36. No other package imports a driver or Kysely. `database` exports no `sql`: also without its `raw`, that lets a whole query through as text. What a caller needs beyond the builder, `database` offers as a function with a name.
 
@@ -132,7 +132,7 @@ not repeated.
 39. An empty column is `null` in every form.
 40. A value of the form `datetime`, `localDatetime`, `json`, `bigint` or `decimal` is written through `stored(form, value)`. An object as a value that did not come from it throws a `TypeError`.
 41. `-0` is stored as 0.
-42. The result does not depend on the settings of the server, the account or the computer. Every statement runs with the time zone UTC, and on MariaDB also with `utf8mb4`, `foreign_key_checks=1` and the `sql_mode` `STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION`, also when a program between app and server, such as PgBouncer, shares the connections. On PostgreSQL the `search_path` is `public`. No time goes to a driver or comes from it as a `Date`: that of MariaDB, 3.5.5, uses the time zone of the computer for it, whatever its option `timezone` says, and was hours off. Nothing is taken from environment variables or files of the computer, and an absent password means none.
+42. The result does not depend on the settings of the server, the account or the computer. Every statement runs with the time zone UTC, and on MariaDB also with `utf8mb4`, `foreign_key_checks=1`, `unique_checks=1` and the `sql_mode` `STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION,NO_ZERO_DATE,NO_ZERO_IN_DATE`, also when a program between app and server, such as PgBouncer, shares the connections. On PostgreSQL the `search_path` is `public, pg_temp`, because a temporary table would otherwise be found before one in `public`. `DateStyle` is `ISO`, `extra_float_digits` is 1 and `client_encoding` is `UTF8`. On MariaDB `sql_select_limit` is 18446744073709551615, the highest number. With other values, a time could not be read, a `float` came back changed, and only some of the rows came, the last two without an error. No time goes to a driver or comes from it as a `Date`: that of MariaDB, 3.5.5, uses the time zone of the computer for it, whatever its option `timezone` says, and was hours off. Nothing is taken from environment variables or files of the computer, and an absent password means none.
 
 ### Errors
 
@@ -145,30 +145,30 @@ not repeated.
 
 47. A server that hangs keeps no time limit. So `database` itself stops waiting 1 second after the time of a statement, and breaks the connection. Then rule 20 holds. That includes starting a transaction.
 48. Saving has 5 seconds. Without an answer by then, `database` breaks the connection, and rule 21 holds.
-49. A server that answers, but says that it cannot work now, counts as a broken connection: `57P01`, `57P02`, `57P03`, `53100` and `53300` on PostgreSQL; 1021, 1040, 1047 and 1053 on MariaDB. With 1047, a Galera server says that it lost the others.
+49. A server that answers, but says that it cannot work now, counts as a broken connection: `25P03`, `57P01`, `57P02`, `57P03`, `57P05`, `53100` and `53300` on PostgreSQL; 1021, 1040, 1047 and 1053 on MariaDB. With 1047, a Galera server says that it lost the others.
 50. A connection goes back to the pool only after the server confirmed the end of the transaction. Otherwise it is closed.
 51. `onState` is called once when the server no longer works, and once when it works again, with the code of the server. It never gets an account, an address or text of the server.
 
 ### No statement without its workspace
 
-52. `rows` and `run` throw a `TypeError` for a statement in which a table is not tied to the workspace of the call. It does not reach the server.
+52. `rows` and `run` throw a `TypeError` for a statement in which a table is not tied to the workspace of the call. It does not reach the server, so it is no failed statement of rules 16 and 17: if the function catches the error, the transaction goes on.
 53. A table is tied when a condition that always has to hold says that its `workspace_id` equals the ID of the session, sent as a value, or the `workspace_id` of another tied table. That one stands in the same query or in one around it. Tables that are tied only to each other are not tied.
 54. A condition in the `on` of a left join ties only the table that is joined.
 55. An insert is tied when each of its rows has the ID of the session as `workspace_id`. An update that sets `workspace_id` is refused.
 56. A statement consists only of the parts in this list. Everything else is refused, also what a later version of Kysely brings:
 
-    | Where                 | Allowed                                                                                                                                                                                                                                                                                                                                         |
-    | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-    | `select`              | Tables and inner queries, each also under another name; inner and left joins; columns, `distinct`, `where`, `group by`, `having`, `order by` with `asc` or `desc`, on PostgreSQL also with `nulls first` or `nulls last` (RFC 17 rule 16), `row_number` over a part and an order (RFC 27), `limit`, `offset`; `union`, `intersect` and `except` |
-    | `insert`              | One table and rows of values                                                                                                                                                                                                                                                                                                                    |
-    | `update`              | One table, `set` and `where`                                                                                                                                                                                                                                                                                                                    |
-    | `delete`              | One table and `where`                                                                                                                                                                                                                                                                                                                           |
-    | Conditions and values | Columns, values, brackets, `and`, `or`, `not`, the operators of rule 62, `case`, inner queries, and the `cast` of RFC 21 rule 29                                                                                                                                                                                                                |
-    | Functions             | `count`, `sum`, `avg`, `min`, `max`, `coalesce`                                                                                                                                                                                                                                                                                                 |
+    | Where                 | Allowed                                                                                                                                                                                                                                                                                                                                                            |
+    | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+    | `select`              | Tables and inner queries, each also under another name; inner and left joins, each with an `on`; columns, `distinct`, `where`, `group by`, `having`, `order by` with `asc` or `desc`, on PostgreSQL also with `nulls first` or `nulls last` (RFC 17 rule 16), `row_number` over a part and an order (RFC 27), `limit`, `offset`; `union`, `intersect` and `except` |
+    | `insert`              | One table and rows of values                                                                                                                                                                                                                                                                                                                                       |
+    | `update`              | One table, `set` and `where`                                                                                                                                                                                                                                                                                                                                       |
+    | `delete`              | One table and `where`                                                                                                                                                                                                                                                                                                                                              |
+    | Conditions and values | Columns, values, brackets, `and`, `or`, `not`, the operators of rule 62, `case`, inner queries, and the `cast` of RFC 21 rule 29                                                                                                                                                                                                                                   |
+    | Functions             | `count`, `sum`, `avg`, `min`, `max`, `coalesce`                                                                                                                                                                                                                                                                                                                    |
 
 57. So these are refused, among others: a change of a table, `with`, `merge`, `replace`, `returning`, `ignore`, `on conflict`, `on duplicate key update`, an insert from a query, free text, and any other function. The functions of rule 36 are known. An RFC that needs one more part adds it here, and
     says how it stays tied.
-58. `stored("json", …)` throws a `TypeError` if a text in it, also a name, holds the character U+0000. PostgreSQL cannot save it, and MariaDB would. Whoever accepts such a value from outside checks that before.
+58. `stored("json", …)` throws a `TypeError` if a text in it, also a name, holds the character U+0000. PostgreSQL cannot save it, and MariaDB would. The same holds for more than 31 levels, which MariaDB refuses and PostgreSQL saves, and for `NaN`, an infinite number and half of a surrogate pair, which would be changed without a word. Whoever accepts such a value from outside checks that before.
 59. `stored("json", null)` writes an empty column, and not the `null` of JSON. Both are read as `null`, but only one is found by `is null`.
 60. Only `where` and `on` tie a table. In `having`, `workspace_id` can be another column that was given this name.
 61. Where a query has more than one table, or stands inside another one, a tie names the table in front of each `workspace_id`: `s.workspace_id`. Without it, a table that has no such column takes that of the query around it, and all its rows count.
@@ -179,6 +179,7 @@ not repeated.
     - `between` takes the next `and` as its own if its second value is missing, and with it the tie behind it. The builder does not write that, but a tree made by hand can.
     - `?` and its relatives are read as the place of a value.
 63. An `or` stands directly in brackets, or beside another `or`. An `and` stands in brackets too, except beside another `and` and as the whole of a `where`, `on` or `having`. Kysely writes both as they stand in its tree, so without brackets the text could mean something else than what was checked.
+    For the same reason, the second half of a `union`, `intersect` or `except` is refused if it has an `order by`, a `limit`, an `offset` or another of these three of its own. Kysely writes no brackets around it, so they would count for the whole. Whoever needs that puts it into an inner query, or into brackets of its own (`parens`): those are written, and then the half is allowed.
 64. Each name in a statement, also one that a query gives, matches `^[a-z][a-z0-9_-]*$` and has at most 63 characters. PostgreSQL cuts longer ones, and some MariaDB servers do not tell capitals apart. Then two names that differ here are one for the server.
 65. An inner query in `from` or a join needs no tie of its own, but each table in it does. Another table can be tied to it only if the inner query selects `workspace_id` as the plain column of a tied table, by name and under no other. That holds for each half of a `union`, `intersect` or `except`, and through each further inner query. In each half it stands at the same place, and no half has a `*`: a server joins the halves by place, and takes the names from the first.
 66. The text of a statement holds no value, except `null`, `true` and `false`. Any other value that is marked as immediate is refused. The builder does so for texts, but a tree made by hand can have one. Kysely does not protect a `\` in it, and with that a value ends its quotes on MariaDB. The builder writes an empty `and` as `1 = 1`, which is refused too: whoever has an empty list writes `true` or `false`.
@@ -278,8 +279,8 @@ export function stored<F extends keyof Forms>(form: F, value: Forms[F] | null): 
 ```
 packages/core/database/src/
   index.ts
-  connect/      connect.ts  postgres.ts  mariadb.ts  values.ts
-  transaction/  transaction.ts  session.ts  tied.ts  errors.ts
+  connect/      connect.ts  postgres.ts  mariadb.ts
+  transaction/  transaction.ts  session.ts  tied.ts  errors.ts  values.ts
 ```
 
 ## Errors
@@ -365,3 +366,8 @@ connection, a server that hangs, rules 50 and 51, `strong` and rule 49 on a clus
 - 2026-12-23, by RFC 25: `whole` and `fromOther`, rules 71 and 72. `data` has to keep a column that a newer release added.
 - 2026-12-23, rule 56 allows the place of empty values in an order, and rule 68 names `whole`.
 - 2026-12-23, by RFC 27: rule 56 allows `row_number`.
+- 2026-12-23, rules 42, 49 and 58: settings of a server that changed a result in a trial, two codes for an idle connection, and JSON that the two servers treat differently.
+- 2026-12-23, rule 34: on MariaDB, a statement with a list of IDs names the primary key. In a trial on MariaDB 11.8, one with 500 IDs stood still behind rows that it had not asked for, up to about 2,000 rows in the table.
+- 2026-12-23, rules 52, 56 and 63: what follows a refused statement, that a join has an `on`, and brackets around the half of a `union`. Found while the check of ties was built.
+- 2026-12-23, rule 42: `client_encoding`, `unique_checks` and `pg_temp`. No setting of the account decides how text is read, whether doubles are found and which table is meant.
+- 2026-12-23, rule 63: a half in brackets of its own is allowed.

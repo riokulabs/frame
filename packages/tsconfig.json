@@ -36,6 +36,18 @@
     },
     {
       "path": "core/schema"
+    },
+    {
+      "path": "plugins/auth-better"
+    },
+    {
+      "path": "plugins/edge-rest"
+    },
+    {
+      "path": "public/sdk"
+    },
+    {
+      "path": "public/testing"
     }
   ]
 }

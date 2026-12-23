@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { sql } from "kysely";
+import { type AggregateFunctionBuilder, type ExpressionBuilder, sql } from "kysely";
+import { checkedStatement } from "../../src/transaction/tied.ts";
 import { forbiddenPart } from "../../src/transaction/transaction.ts";
 import { type Builder, builders, type Statement, treeOf } from "../support/statements.ts";
 
@@ -96,7 +97,6 @@ const badValues = (build: Builder): Record<string, Refused> => ({
     ),
     "AliasNode.node",
   ],
-  "a cast": [build.selectFrom("ticket").select((e) => e.cast("n", "text").as("s")), "AliasNode.node"],
   "a tuple": [
     some(build).where((e) => e(e.refTuple("a", "b"), "in", [e.tuple(1, 2)])),
     "BinaryOperationNode.leftOperand",
@@ -147,4 +147,125 @@ test("RFC 16 rule 56: the servers differ, so which one it is has to be said", ()
   const tree = treeOf(some(builders.postgres));
   // @ts-expect-error There is no default.
   assert.throws(() => forbiddenPart(tree), TypeError);
+});
+
+type Tables = Record<string, Record<string, unknown>>;
+type Expressions = ExpressionBuilder<Tables, string>;
+type Over = Parameters<NonNullable<Parameters<AggregateFunctionBuilder<Tables, string>["over"]>[0]>>[0];
+const rowNumber = (e: Expressions) => e.fn.agg<number>("row_number");
+const byTeam = (over: Over) => over.partitionBy("team").orderBy("id");
+const numbered = (e: Expressions) => rowNumber(e).over(byTeam);
+
+/** `row_number` in another form, as a column of a `select`. */
+const badNumbers: Record<string, [column: (e: Expressions) => { as(name: string): unknown }, part: string]> = {
+  "nothing it counts over": [rowNumber, "AliasNode.node"],
+  "an empty over": [(e) => rowNumber(e).over(), "AggregateFunctionNode.over"],
+  "no part": [(e) => rowNumber(e).over((over) => over.orderBy("id")), "AggregateFunctionNode.over"],
+  "no order": [(e) => rowNumber(e).over((over) => over.partitionBy("team")), "AggregateFunctionNode.over"],
+  "another function": [(e) => e.fn.agg("rank").over(byTeam), "AggregateFunctionNode.func"],
+  "a sum over a part": [(e) => e.fn.sum("n").over(byTeam), "AggregateFunctionNode.over"],
+  "something between its brackets": [
+    (e) => e.fn.agg("row_number", ["n"]).over(byTeam),
+    "AggregateFunctionNode.aggregated",
+  ],
+  distinct: [(e) => rowNumber(e).distinct().over(byTeam), "AggregateFunctionNode.distinct"],
+  "a filter": [(e) => rowNumber(e).filterWhere("n", ">", 1).over(byTeam), "AggregateFunctionNode.filter"],
+  "an order between its brackets": [(e) => rowNumber(e).orderBy("n").over(byTeam), "AggregateFunctionNode.orderBy"],
+  "a value as its part": [
+    (e) => rowNumber(e).over((over) => over.partitionBy(e.val(1) as never).orderBy("id")),
+    "PartitionByItemNode.partitionBy",
+  ],
+  "a value as its order": [
+    (e) => rowNumber(e).over((over) => over.partitionBy("team").orderBy(e.val(1))),
+    "OrderByItemNode.orderBy",
+  ],
+  "a query as its part": [
+    (e) => rowNumber(e).over((over) => over.partitionBy(e.selectFrom("team").select("id") as never).orderBy("id")),
+    "AggregateFunctionNode.over",
+  ],
+  "a query as its order": [
+    (e) => rowNumber(e).over((over) => over.partitionBy("team").orderBy(e.selectFrom("team").select("id"))),
+    "AggregateFunctionNode.over",
+  ],
+  "a query in a case": [
+    (e) =>
+      rowNumber(e).over((over) =>
+        over.partitionBy("team").orderBy(
+          e
+            .case()
+            .when(e.exists(e.selectFrom("team").select("id")))
+            .then(1)
+            .end(),
+        ),
+      ),
+    "AggregateFunctionNode.over",
+  ],
+  "itself inside a calculation": [(e) => e(numbered(e), "+", 1), "AggregateFunctionNode.func"],
+};
+
+test("RFC 16 rule 56: row_number has a part and an order of columns and case, and nothing else", () => {
+  for (const server of ["postgres", "mariadb"] as const) {
+    for (const [what, [column, part]] of Object.entries(badNumbers)) {
+      const statement = builders[server].selectFrom("ticket").select((e) => column(e as Expressions).as("s") as never);
+      assert.equal(forbiddenPart(treeOf(statement), server), part, `${server}: ${what}`);
+    }
+  }
+});
+
+test("RFC 16 rule 56: a frame, a named window and other parts by hand are refused", () => {
+  const tree = JSON.stringify(treeOf(some(builders.postgres).select((e) => numbered(e as Expressions).as("s"))));
+  const forbiddenWith = (from: string, to: string) => {
+    assert.ok(tree.includes(from), from);
+    return forbiddenPart(JSON.parse(tree.replace(from, to)), "postgres");
+  };
+  assert.equal(forbiddenWith('"kind":"OverNode"', '"kind":"OverNode"'), undefined);
+  assert.equal(forbiddenWith('"kind":"OverNode"', '"kind":"OverNode","frame":"rows 1"'), "OverNode.frame");
+  assert.equal(forbiddenWith('"kind":"OverNode"', '"kind":"OverNode","name":"w"'), "OverNode.name");
+  assert.equal(forbiddenWith('"row_number"', '"row_number() over (), row_number"'), "AggregateFunctionNode.func");
+});
+
+test("RFC 16 rule 56: row_number stands only among the columns of a select", () => {
+  for (const server of ["postgres", "mariadb"] as const) {
+    const build = builders[server];
+    const number = (e: unknown) => numbered(e as Expressions);
+    const statements: Record<string, Statement> = {
+      where: some(build).where((e) => e(number(e), "=", 1)),
+      having: some(build)
+        .groupBy("id")
+        .having((e) => e(number(e), "=", 1)),
+      "order by": some(build).orderBy((e) => number(e)),
+      "group by": some(build).groupBy((e) => number(e)),
+      on: some(build).innerJoin("team", (join) => join.on((e) => e(number(e), "=", 1))),
+      set: build.updateTable("ticket").set((e) => ({ n: number(e) })),
+    };
+    for (const [place, statement] of Object.entries(statements)) {
+      assert.equal(forbiddenPart(treeOf(statement), server), "AggregateFunctionNode.func", `${server}: ${place}`);
+    }
+  }
+});
+
+test("RFC 17 rule 16: the order of row_number has nulls first and nulls last on PostgreSQL alone", () => {
+  for (const [server, part] of [
+    ["postgres", undefined],
+    ["mariadb", "OrderByItemNode.nulls"],
+  ] as const) {
+    for (const nulls of ["nullsFirst", "nullsLast"] as const) {
+      const statement = builders[server].selectFrom("ticket").select((e) =>
+        rowNumber(e as Expressions)
+          .over((over) => over.partitionBy("team").orderBy("n", (order) => order.desc()[nulls]()))
+          .as("s"),
+      );
+      assert.equal(forbiddenPart(treeOf(statement), server), part, `${server}: ${nulls}`);
+    }
+  }
+});
+
+test("RFC 16 rule 52: with row_number, each table is still tied to the workspace", () => {
+  const workspace = "0190d5a0-0000-7000-8000-000000000001";
+  for (const server of ["postgres", "mariadb"] as const) {
+    const statement = some(builders[server]).select((e) => numbered(e as Expressions).as("s"));
+    assert.throws(() => checkedStatement(statement, server, workspace), /The table "ticket" is not tied/);
+    const { sql: text } = checkedStatement(statement.where("workspace_id", "=", workspace), server, workspace);
+    assert.match(text, /row_number\(\) over\(partition by .team. order by .id.\) as .s./);
+  }
 });

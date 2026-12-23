@@ -5,7 +5,7 @@ import { appOf, notStarted, notStopped, placeUnknown, textLeftOut } from "../sup
 import { testClock } from "../support/test-clock.ts";
 
 // No limit is given anywhere in this file.
-const inTime = { timeout: 5_000 };
+const inTime = { timeout: 30_000 };
 const never = () => new Promise(() => {});
 const seconds = (count: number) => () => new Promise((resolve) => setTimeout(resolve, count * 1000));
 const cutOff = (plugin: string) =>

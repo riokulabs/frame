@@ -1,9 +1,10 @@
 // Reads the grants of a role (RFC 22 rules 3, 6, 8 to 10, 15, 16 and 23).
-import { type CatalogAction, type Ref, safeText, safeValue } from "@unpublished/contracts";
+import { type CatalogAction, closestName, type Ref, safeText, safeValue } from "@unpublished/contracts";
 import type { Collection, CoreCollection, Model, SystemField } from "@unpublished/schema";
 import type { Attributes } from "./expand.ts";
 import { noSize } from "./limits.ts";
-import { type ReadCondition, type Report, readFunction, readWritten } from "./read-function.ts";
+import { type ReadCondition, readFunction, readWritten } from "./read-function.ts";
+import type { Report } from "./report.ts";
 
 /** One grant of a role. */
 export interface ReadGrant {
@@ -139,7 +140,7 @@ export function readRuleOf(
   const { name, collection, isReading = false, keys } = right;
   const fields =
     collection !== undefined && keys.includes("fields")
-      ? fieldsOf(list, collection, { place: `${place}.fields`, isReading, report })
+      ? fieldsOf(list, collection, { place: `${place}.fields`, isReading, isWritten, report })
       : new Set<string>();
   // One with a fault is never taken for one that is not there.
   if (before === undefined || check === undefined) {
@@ -165,18 +166,49 @@ const ofCollection: Readonly<Record<string, readonly RuleKey[]>> = {
 };
 const reading = /^(?<name>.+)\.read$/u;
 
+/** Those that belong to no collection and no action, with what they allow. They count in every workspace (RFC 37 rule 28). */
+export const coreRights: ReadonlyMap<string, string> = new Map([
+  ["core.description.read", "read the description of the app"],
+]);
+
 export function rightOf(name: unknown, place: string, around: Around): Right | undefined {
   const right = findRight(name, around);
   if (right === undefined) {
-    const fix = 'write "<collection>.read" or the name of one action. There is no sign for "all".';
+    const close = around.isWritten === true && typeof name === "string" ? closeRight(name, around) : undefined;
+    around.report.saw(close);
+    const beside = close === undefined ? rightsBeside(name, around) : [];
+    const start = close === undefined ? "write" : `write ${safeValue(close)} if you mean that, or another`;
+    const what =
+      beside.length === 0 ? '"<collection>.read" or the name of one action' : `one of these: ${beside.join(", ")}`;
+    const fix = `${start} ${what}. There is no sign for "all".`;
     around.report(place, `No collection and no action gives the right ${safeValue(name)}.`, fix);
   }
   return right;
 }
 
-function findRight(name: unknown, { model, catalog }: Around): Right | undefined {
+const closeRight = (name: string, { model, catalog }: Around) =>
+  closestName(name, [
+    ...[...model.collections, ...model.core].map((one) => `${one.name}.read`),
+    ...coreRights.keys(),
+    ...catalog.map((action) => action.name),
+  ]);
+
+/** The rights about the same collection as this one, which nobody has. None if there is no such collection. */
+function rightsBeside(name: unknown, { model, catalog, report }: Around): readonly string[] {
+  const beginning = typeof name === "string" ? name.slice(0, name.lastIndexOf(".") + 1) : "";
+  if (collectionNamed(model, beginning.slice(0, -1)) === undefined) {
+    return [];
+  }
+  const actions = catalog.map((action) => action.name).filter((one) => one.startsWith(beginning));
+  return [`${beginning}read`, ...actions].filter(report.mayShow).map(safeValue);
+}
+
+export function findRight(name: unknown, { model, catalog }: Pick<Around, "model" | "catalog">): Right | undefined {
   if (typeof name !== "string") {
     return undefined;
+  }
+  if (coreRights.has(name)) {
+    return { name, owners: ["core"], keys: [] };
   }
   const find = (collection: unknown) => collectionNamed(model, collection);
   const read = find(reading.exec(name)?.groups?.name);
@@ -208,7 +240,12 @@ const systemFields: Readonly<Record<SystemField, true>> = {
 function fieldsOf(
   given: unknown,
   collection: AnyCollection,
-  { place, isReading, report }: { readonly place: string; readonly isReading: boolean; readonly report: Report },
+  {
+    place,
+    isReading,
+    isWritten,
+    report,
+  }: { readonly place: string; readonly isReading: boolean; readonly isWritten: boolean; readonly report: Report },
 ): ReadonlySet<string> {
   const all = new Map(
     ("fields" in collection ? collection.fields : []).map((field) => [
@@ -243,7 +280,8 @@ function fieldsOf(
   const entries = entriesOf(given);
   const except = entries?.size === 1 ? entries.get("except") : undefined;
   if (given !== undefined && !Array.isArray(except)) {
-    report(place, "This is no list of fields.", 'write a list of names, or `except("<name>")`.');
+    const other = isWritten ? 'an object such as { "except": ["answer"] }' : '`except("<name>")`';
+    report(place, "This is no list of fields.", `write a list of names, or ${other}.`);
   }
   const hidden = new Set(Array.isArray(except) ? namesIn(except, `${place}.except`, true) : []);
   const own = [...all.values()].filter(({ owner }) => owner === collection.owner).map(keyOf);

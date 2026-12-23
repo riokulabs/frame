@@ -15,8 +15,11 @@
     "dist"
   ],
   "dependencies": {
+    "@unpublished/access": "workspace:*",
     "@unpublished/actions": "workspace:*",
     "@unpublished/contracts": "workspace:*",
+    "@unpublished/data": "workspace:*",
+    "@unpublished/database": "workspace:*",
     "@unpublished/kernel": "workspace:*",
     "@unpublished/schema": "workspace:*"
   },

@@ -28,9 +28,9 @@ The app has an action that raises a ticket and counts it at the customer:
 
 ```ts
 async run(ctx, input) {
-  const ticket = await ctx.data.ticket.get(input.ticket);
-  await ctx.data.ticket.update(input.ticket, { priority: ticket.priority === "low" ? "normal" : "high" });
-  await ctx.data.customer.add(ticket.customer, { escalations: 1 });
+  const ticket = await ctx.data("ticket").get(input.ticket);
+  await ctx.data("ticket").update(input.ticket, { priority: ticket.priority === "low" ? "normal" : "high" });
+  await ctx.data("customer").add(ticket.customer, { escalations: 1 });
   return {};
 }
 ```
@@ -54,16 +54,16 @@ async run(ctx, input) {
 
    Where the definition of the action declares the collection or field under `writes`, only the grant to write is left out (`declared` in RFC 22). Each bearer still has to be allowed to read a record that is changed, otherwise it is `data.not_found`. Every restriction holds, before and after.
 6. The parts of a condition about the record itself are answered in memory. Each part that asks about related records (`has` in RFC 21) is one statement for all records of the call at once. It ties them to the value that the relation has before, or will have after.
-7. For a new record, no other record points to it yet. So `some` from the other side is false without a statement. Only a record that has an ID of its own and points to itself is looked at in memory.
-8. At the end of the action, the restrictions are tested once more on the final state of each record that was changed. So a second change in the same action cannot get around one. This gives `access.restricted`.
-9. The fields that are tested are those that were given, also where the value stays the same. Otherwise the answer would tell the value.
+7. For a new record, no other record points to it yet. So `some` from the other side is false without a statement. Only a record that has an ID of its own and points to itself is looked at in memory. This is about the relations of the new record itself. One relation further in, the new record counts like any other (rule 5): for "the customer has no urgent ticket", a new urgent ticket is one of the tickets of that customer.
+8. At the end of the action, the restrictions are tested once more on the final state of each record that was changed. So a second change in the same action cannot get around one. This gives `access.restricted`. Right after that, RFC 40 rule 14 gives out what the changed records take, or refuses it. The history is written after both.
+9. The fields that are tested are those that were given, also where the value stays the same. Otherwise the answer would tell the value. On a new record, a value that equals the default counts as not given, because the default is filled in before `data` sees the input. Whoever leaves the field out gets the same record. For a transition, no field is tested: its right covers those in `require` (RFC 22 rule 6), and `move` refuses every other one with `input.invalid`.
 
 ### Versions
 
 10. A **replacing** change gives a field a value, `null` included, or is a transition. It needs `version` or `expectedEditVersion`, whatever the record holds. Without one, it gives `data.version_required`.
 11. Not replacing are: a new record, `add`, and single links of S-054.2. A version that is sent with them counts all the same. A whole list of links needs `version` itself.
 12. `version` has to be equal to that of the record. `expectedEditVersion` has to be at least its `edit_version` and at most its `version`. Otherwise the change gives `data.version_conflict`.
-13. That error has the version of the record, and the names of the fields that changed since, as far as each bearer may read them. They come from the history. An entry that is not kept any more is missing from the list.
+13. That error has the version of the record, and the names of the fields that changed since, as far as each bearer may read them. They come from the history. An entry that is not kept any more is missing from the list. What a member's history has besides fields, such as `core.roles` and `core.tokens`, is named only to those who may see it there.
 14. In code, `update` and `ctx.run` need no version for a record that this action had locked before the code last read it: one of rule 1, or one that `get` read with `lock: true`. Step 9 counts as reading: code that never reads its target replaces values in it without a version, and that is meant. For any other record, the code gives the version that `get` returned.
 
     An action of the model that the request itself named, such as `ticket.update`, is no such code. Whoever asked saw the record earlier, so the version has to be in the input, although step 9 has locked the record. Without it, rule 10 gives `data.version_required`.
@@ -107,12 +107,14 @@ async run(ctx, input) {
 34. `parts` holds who made the changes: the action itself, each action that it called, and each hook that changed something. Each has the name, its place in the list of the one that caused it, and who it ran as. The first one is the action itself. It ran as the asker, for a service or a member with the ID of the token that was used (S-061.5).
 35. Each run of changes to one record by one part, with no other part in between, gives one row in `sys_change`, with the version that came out. It goes from the values before the first change to those after the last.
 36. If nothing differs in the end, and no field counts as changed by rule 16, there is no row, although the version rose. Readers have to accept gaps in the versions anyway.
-37. `fields` names each changed field by owner and ID, with a hash of its values. `sys_change_values` holds for each the old and the new value, and a random salt of 128 bits. The hash is the SHA-256 of the plain form of salt, old and new value, as they stand in `sys_change_values`: a large one by its own SHA-256 (rule 49). So the hash can still be worked out when the large value is gone.
+37. `fields` names each changed field by owner and ID, with a hash of its values. `sys_change_values` holds for each the old and the new value, and a random salt of 128 bits, written as 32 hexadecimal digits in small letters. Each of the two stands there as `{ "value": … }`, and a large one as `{ "large": "sha256:…" }` (rule 49). So a value that looks like the name of a large one is still told apart from it. The hash is the SHA-256 of the plain form of the list `[salt, old, new]`, with the salt as that text and the two in the form in which they stand there. So the hash can still be worked out when the large value is gone.
+
+    With the salt `00112233445566778899aabbccddeeff`, `low` as old and `high` as new value, the text is `["00112233445566778899aabbccddeeff",{"value":"low"},{"value":"high"}]`, and its SHA-256 `c7c5a000a26128c090f24f175b4505f29b899ac7ae6b798eb1a4c8e0f45b6a8b`.
 38. So the values of one field can be removed later, and the entry still proves the others. The salt goes together with them. Without it, nobody can guess what the removed hash was made from.
 39. A field marked as added and removed links holds these two lists of IDs in place of old and new.
 40. A new record of an append-only collection has only the names of its fields in the history, without values, salt and hash: it is its own proof. Every other new record has them, with `null` as old.
 41. A type of field that holds a secret gives `{ "secret": true }` in place of values and hash. No type does so yet.
-42. No action, hook or plugin reaches the `sys_` tables: they are no collections, and `ctx.data` has no entry for them. In `Table` (RFC 17) the collection of each is `core` and its own name, so that `keyOf` can name it.
+42. No action, hook or plugin reaches the `sys_` tables: they are no collections, and `ctx.data` throws for them. In `Table` (RFC 17) the collection of each is `core` and its own name, so that `keyOf` can name it. `core.member` is a collection that code can read like any other. Creating, changing or deleting one through `ctx.data` throws a `TypeError`, because only the actions of the core do that.
 
 ### Events and limits
 
@@ -168,6 +170,7 @@ CREATE TABLE "sys_record" (
   "collection"   varchar(190) COLLATE "C"  NOT NULL, -- owner and ID
   "state"        varchar(16)  COLLATE "C"  NOT NULL, -- 'live', 'deleted', 'merged' or 'gone'
   "leads_to"     uuid,                               -- after a merge (S-068)
+  "turn"         bigint                    NOT NULL DEFAULT 0, -- RFC 40 rule 17
   PRIMARY KEY ("workspace_id", "id")
 );
 CREATE INDEX ON "sys_record" ("workspace_id", "leads_to" NULLS FIRST, "id");
@@ -209,7 +212,7 @@ CREATE TABLE "sys_change_values" (
   "record"       uuid                      NOT NULL,
   "version"      bigint                    NOT NULL,
   "at"           timestamptz(3)            NOT NULL,
-  "values"       jsonb                     NOT NULL, -- { "<owner and ID>": [old, new, salt] }, a large one as { "large": "sha256:..." }
+  "values"       jsonb                     NOT NULL, -- { "<owner and ID>": [old, new, salt] }, old and new as { "value": ... } or { "large": "sha256:..." }
   PRIMARY KEY ("workspace_id", "record", "version")
 );
 CREATE INDEX ON "sys_change_values" ("workspace_id", "at", "record");
@@ -274,8 +277,9 @@ export interface Collection extends ReadCollection {
     seen?: Seen,
   ): Promise<{ readonly version: number }>;
 }
-export type ReadAccess = Readonly<Record<string, ReadCollection>>;
-export type DataAccess = Readonly<Record<string, Collection>>;
+// Throws for a name that no collection has, and names those there are.
+export type ReadAccess = (collection: string) => ReadCollection;
+export type DataAccess = (collection: string) => Collection;
 ```
 
 In `data`:
@@ -291,7 +295,7 @@ export interface Save {
   // one try of one action
   part(part: ChangePart, bearers: readonly Principal[]): PartAccess;
   load(named: readonly (Named & { readonly seen?: Seen; readonly action?: AskedAction })[]): Promise<void>; // step 9. All at once, because of rule 2
-  changed(readers: readonly Principal[]): readonly Change[]; // only the records and fields that each of them may read, and never a secret
+  changed(readers: readonly Principal[]): Promise<readonly Change[]>; // only the records and fields that each of them may read, and never a secret. The right may go by a related record, so it can ask the database
   end(events: readonly Emitted[]): Promise<void>; // step 11: rules 8 and 33 to 43
 }
 export interface Named {
@@ -344,6 +348,7 @@ export function makeRecordStore(options: {
   readonly database: Database;
   readonly model: Model;
   readonly tables: readonly Table[];
+  readonly actions: Actions; // the catalog of RFC 14, for rule 1
   readonly access: Access;
   readonly migrations: History["finished"]; // RFC 18, for RFC 25 rule 27
 }): RecordStore;
@@ -397,16 +402,17 @@ The `access` errors are those of RFC 22, `system.busy` that of RFC 23.
 
 ## What we did not choose, and why
 
-| Alternative                                             | Why not                                                                                                                                        |
-| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Write first, then test the rights in SQL                | Less code. But a taken value would be told to somebody who may not make that change, and on PostgreSQL the transaction is lost after it        |
-| No row in `sys_record`, and a look into the history     | One row less for each new record. But only a key over all collections stops two with one ID at the same moment, and S-068 needs the row anyway |
-| Numbers in blocks for each server                       | Two new tickets of one workspace would not wait for each other. But a later ticket could get a lower number, and DAT-44 says that they rise    |
-| A number from a transaction of its own                  | It would need a second connection while holding the first (RFC 16 rule 22). With a full pool, all wait for each other                          |
-| History split by month                                  | Removing old rows would be nearly free. But the app would need the right to change tables, or the operator a monthly task                      |
-| One hash for the whole entry, as in DAT-24's first form | Smaller. But removing one name for good would take the proof of all other fields with it                                                       |
-| Code that never needs a version                         | Easier to write. But code that read a value before somebody else changed it would overwrite that without a word                                |
-| Saving everything at the end                            | Fewer statements. But code would not find what it has just written                                                                             |
+| Alternative                                             | Why not                                                                                                                                                                                                                    |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ctx.data.ticket.get(…)`                                | Shorter. But TypeScript cannot know the names of an app, so with strict settings each call needs a `?.`, and then a wrong name does nothing, without a word. A call can get exact types later, without a change in any app |
+| Write first, then test the rights in SQL                | Less code. But a taken value would be told to somebody who may not make that change, and on PostgreSQL the transaction is lost after it                                                                                    |
+| No row in `sys_record`, and a look into the history     | One row less for each new record. But only a key over all collections stops two with one ID at the same moment, and S-068 needs the row anyway                                                                             |
+| Numbers in blocks for each server                       | Two new tickets of one workspace would not wait for each other. But a later ticket could get a lower number, and DAT-44 says that they rise                                                                                |
+| A number from a transaction of its own                  | It would need a second connection while holding the first (RFC 16 rule 22). With a full pool, all wait for each other                                                                                                      |
+| History split by month                                  | Removing old rows would be nearly free. But the app would need the right to change tables, or the operator a monthly task                                                                                                  |
+| One hash for the whole entry, as in DAT-24's first form | Smaller. But removing one name for good would take the proof of all other fields with it                                                                                                                                   |
+| Code that never needs a version                         | Easier to write. But code that read a value before somebody else changed it would overwrite that without a word                                                                                                            |
+| Saving everything at the end                            | Fewer statements. But code would not find what it has just written                                                                                                                                                         |
 
 ## Left out
 
@@ -437,14 +443,27 @@ All of it on both databases, except where a rule speaks only of memory.
 | 58 to 60 | A row with `form` 2 in each of the four tables                                                                                                                                                                                                                                                                                                                                       |
 | 43, 55   | An event about the target, about one that the action moves out of reach, about a new, a deleted and a hidden record, one of another collection, and one from an action that changes nothing                                                                                                                                                                                          |
 | 51 to 54 | A function that fails twice with a collision. A key that is new, there and busy, and one after 24 hours, for a request and for a job. A hidden, a deleted and an unknown record beside one that is there: the places of the three                                                                                                                                                    |
-| 49, 50   | A text of 8,192 bytes and one more. The same long text again after another one: one row for it. The 101st                                                                                                                                                                                                                                                                            |
+| 49, 50   | A value `{ "large": "sha256:…" }` and the large value that it names: two hashes. A text of 8,192 bytes and one more. The same long text again after another one: one row for it. The 101st                                                                                                                                                                                           |
 
 **Tried so far,** on PostgreSQL 16 and MariaDB 11.8, the first two of the trials below. Both passed.
 
 - Rule 31: 1,000 pairs. Each left one record and one row. The slowest answer took 14 milliseconds on PostgreSQL and 20 on MariaDB.
 - Rule 30: 1,000 tickets, each number once and in the order in which they were saved, about 300 in a second on both. Without the lock, 250 tickets had only 27 and 37 different numbers.
 
-**Not tried:** removing a month. Until it is, nobody builds the job that removes old rows. The marks were written before the first run:
+**Removing a month missed its mark,** as it was written, on both databases. So nobody builds the job that removes old rows yet.
+
+| 1,000,000 of 3,000,000, in steps of 1,000              | PostgreSQL 16              | MariaDB 11.8                |
+| ------------------------------------------------------ | -------------------------- | --------------------------- |
+| Time for each of two months (at most 1 hour)           | 28 s and 34 s, met         | 249 s and 257 s, met        |
+| The slowest step (at most 200 ms)                      | 142 and 212 ms, **missed** | 254 and 295 ms, **missed**  |
+| 95th percentile of saving, alone and in the two months | 7.5, then 8.8 and 9.1, met | 9.4, then 7.2 and 12.6, met |
+| The tables have grown by (at most 10 percent)          | 30 percent, **missed**     | 0, met                      |
+
+All other rows were right afterwards. Each was one run, in which PostgreSQL had 70 seconds between the two months to clean up.
+
+With steps of 300, PostgreSQL met all four, in one run: 57 and 59 s, the slowest step 190 and 78 ms, 5 percent. That size was chosen after the first result, and other programs used the computer, so it is a hint and no pass. MariaDB was not finished with it. Next is a run with steps of 300 on both, on a quiet computer, with the same marks. If that misses too, the last column below counts.
+
+The marks were written before the first run:
 
 | Trial                                                                                                                         | Passed when                                                                                                                                                                                                                            | If not                                                                                               |
 | ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -454,9 +473,20 @@ All of it on both databases, except where a rule speaks only of memory.
 
 ## Changes
 
+- 2026-12-23, rule 9: what holds for a transition. A grant for one cannot name fields, so testing them would refuse each transition that requires a field.
 - 2026-12-23, rule 24: a sum that does not fit gives `action.failed`, as S-017.2 has it.
 - 2026-12-23, rule 52: the row of a job has no end of 24 hours, as in RFC 23.
 - 2026-12-23, `sys_counter.field` is longer, because it holds two owners and two IDs. `Values` is `RecordValues`, because RFC 14 has the first name. `makeRecordStore` gets the migrations.
 - 2026-12-23, `missing`, `load` and `move` take the name of a collection, and each named record has its own readers. `load` gets the action whose conditions hold for the target. `actions` knows no `Ref`, and had no way to say whose rights count.
 - 2026-12-23, rule 52: `answerOf` can say `"busy"`. Otherwise somebody could read "refused" about a reply that a newer release has saved.
 - 2026-12-23, rule 52: how `answerOf` finds out that a key is being saved. Reading alone would never have seen it.
+- 2026-12-23, rule 37: the order in the list and the form of the salt. A saved hash cannot be changed later.
+- 2026-12-23, rule 37: an example.
+- 2026-12-23, `ctx.data("ticket")` in place of `ctx.data.ticket`, before the first app is written. See "What we did not choose".
+- 2026-12-23, rules 37 and 49: each value says what kind it is. A value that looked like the name of a large one had the same hash as that one. Rule 42: what code may do with `core.member`.
+- 2026-12-23, by RFC 40: rule 8, and `turn` in `sys_record`. RFC 40 has the table `sys_taken`.
+- 2026-12-23, by RFC 38 and 39, rule 13: roles and tokens in the history of a member are not named to everybody.
+- 2026-12-23, rule 7: a new record counts one relation further in. "Tables and types": `changed` gives a `Promise`. Without it, a record was left out whose right to read goes by another record.
+- 2026-12-23, "How to test it": removing a month was tried, and missed its mark with steps of 1,000.
+- 2026-12-23, "Tables and types": `makeRecordStore` gets the catalog. Rule 1 asks it what an action changes.
+- 2026-12-23, rule 9: a value on a new record that equals the default.

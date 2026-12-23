@@ -1,0 +1,91 @@
+// What a caller hears when the database cannot do something (RFC 16).
+import type { KeyUse } from "../connect/connect.ts";
+
+export type DatabaseErrorCode =
+  | "database.conflict"
+  | "database.failed"
+  | "database.reference"
+  | "database.too_slow"
+  | "database.unavailable"
+  | "database.unique"
+  | "database.unsupported_server"
+  | "workspace.missing";
+
+/** What is known of the error of the server. Its text is left out, because it repeats values (RFC 16, rule 44). */
+export interface ServerCause {
+  /** Of PostgreSQL a text, of MariaDB a number. */
+  readonly code: string | number;
+  readonly constraint?: string;
+  /** With placeholders. */
+  readonly statement?: string;
+}
+
+/** Its message never holds text of the server, an address, an account or a value (RFC 16, rule 43). */
+export class DatabaseError extends Error {
+  readonly code: DatabaseErrorCode;
+  declare readonly cause?: ServerCause;
+  /** What a taken value or a missing target is about, if it is known (rules 45 and 46). */
+  declare readonly collection?: KeyUse["collection"];
+  declare readonly fields?: KeyUse["fields"];
+
+  constructor(code: DatabaseErrorCode, message: string, cause?: ServerCause, use?: KeyUse) {
+    super(message, cause === undefined ? {} : { cause });
+    this.name = "DatabaseError";
+    this.code = code;
+    Object.assign(this, use && { collection: use.collection, fields: use.fields });
+  }
+}
+
+/** What a driver finds in an error of the server. The table is that of the constraint. */
+export interface Refusal {
+  readonly code: string | number;
+  readonly constraint?: string | undefined;
+  readonly table?: string | undefined;
+}
+
+export const unavailable = (cause?: ServerCause) =>
+  new DatabaseError(
+    "database.unavailable",
+    "The database cannot be used now. Check that it runs, and that its address, account, password and TLS are right.",
+    cause,
+  );
+
+// PostgreSQL has texts, MariaDB has numbers. 23001 is what PostgreSQL 18 says for ON DELETE RESTRICT.
+const taken: ReadonlySet<string | number> = new Set(["23505", 1062]);
+const pointing: ReadonlySet<string | number> = new Set(["23503", "23001", 1451, 1452]);
+/** It ended the statement, because its time was over (rule 27). */
+const late: ReadonlySet<string | number> = new Set(["57014", 1969]);
+/** It answers, but cannot work now (rule 49). */
+const away: ReadonlySet<string | number> = new Set([
+  ...["25P03", "57P01", "57P02", "57P03", "57P05", "53100", "53300"],
+  ...[1021, 1040, 1047, 1053],
+]);
+
+/** The error for a statement that the server refused. `refusal` is absent when it was the driver. */
+export function refused(
+  refusal: Refusal | undefined,
+  statement: string,
+  keyOf: ((constraint: string, table: string) => KeyUse | undefined) | undefined,
+): DatabaseError {
+  if (refusal === undefined) {
+    return new DatabaseError("database.failed", "The database refused a statement.");
+  }
+  const { code, constraint, table } = refusal;
+  const cause: ServerCause = { code, ...(constraint === undefined ? {} : { constraint }), statement };
+  if (away.has(code)) {
+    return unavailable(cause);
+  }
+  if (late.has(code)) {
+    const message = "A statement took too long, so the database ended it. Nothing was saved. Ask for less.";
+    return new DatabaseError("database.too_slow", message, cause);
+  }
+  const use = constraint === undefined || table === undefined ? undefined : keyOf?.(constraint, table);
+  if (taken.has(code)) {
+    return new DatabaseError("database.unique", "Another record has this value or this ID already.", cause, use);
+  }
+  if (pointing.has(code)) {
+    const message = "The record that this one points to does not exist, or another record still points to this one.";
+    return new DatabaseError("database.reference", message, cause, use);
+  }
+  return new DatabaseError("database.failed", "The database refused a statement.", cause);
+}

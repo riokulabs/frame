@@ -1,0 +1,202 @@
+// The log of a running app: one line of JSON for each entry (RFC 30 rules 5 to 7 and 20 to 23).
+import { isProxy } from "node:util/types";
+import { type EventName, events, type LogEvent, type ValueType } from "./events.ts";
+
+/** An error without its text, as rule 11 shows it. */
+export interface ShownError {
+  readonly code?: string;
+  readonly at: readonly string[] | "not known";
+  readonly cause?: ShownError;
+}
+
+/** What the entry is about. A part that does not have its form, or that names nothing we know, is left out. */
+export interface About {
+  readonly request?: string;
+  readonly run?: string;
+  /** An ID that the app has looked up. */
+  readonly workspace?: string;
+  /** The kind and the ID, such as `member:0192…`. */
+  readonly caller?: string;
+  readonly action?: string;
+  readonly job?: string;
+  readonly plugin?: string;
+  readonly error?: ShownError;
+  readonly values?: unknown;
+}
+
+/** What the log uses of a stream. */
+export interface Output {
+  readonly writableLength: number;
+  write(text: string, done: (error?: Error | null) => void): unknown;
+  on(event: "error", hear: () => void): unknown;
+}
+
+export interface LogOptions {
+  readonly release: string;
+  /** Every name that may stand in an entry. */
+  readonly names: Readonly<Record<"action" | "job" | "plugin", ReadonlySet<string>>>;
+  /** For tests. Without it, standard output. */
+  readonly output?: Output;
+  /** For tests, in milliseconds. */
+  readonly now?: () => number;
+}
+
+export interface Log {
+  /** Never throws, and nobody waits for it. */
+  add(event: EventName, about?: About): void;
+  /** For an event that is stated elsewhere. `name` is a whole name, and was checked. */
+  addStated(name: string, event: LogEvent, about?: About): void;
+  /** `dropped` counts the entries that no `log.missing` has told of yet. */
+  state(): { readonly isClosed: boolean; readonly dropped: number };
+  /** Waits until everything is written, but 1 second at most. Then the process may end. */
+  end(): Promise<void>;
+}
+
+const mostWaiting = 8_000_000; // Bytes.
+const fewWaiting = 4_000_000;
+const mostEndMs = 1_000;
+
+export function makeLog({ release, names, output = process.stdout, now = Date.now }: LogOptions): Log {
+  const lineOf = lineMaker({ release, names, now });
+  const { write, state, end } = writer(output, now, (dropped, seconds) =>
+    lineOf("log.missing", events["log.missing"], { values: { dropped, seconds } }),
+  );
+  const addStated: Log["addStated"] = (name, event, about = {}) => {
+    if (!state().isClosed) {
+      write(lineOf(name, event, about));
+    }
+  };
+  return Object.freeze<Log>({
+    add: (event, about) =>
+      Object.hasOwn(events, event)
+        ? addStated(event, events[event], about)
+        : addStated("log.unknown_event", events["log.unknown_event"], about),
+    addStated,
+    state,
+    end,
+  });
+}
+
+function lineMaker({ release, names, now }: Required<Omit<LogOptions, "output">>) {
+  return (name: string, { level, values: types }: LogEvent, about: About): string => {
+    const { values, leftOut } = checked(types, about.values);
+    const entry = {
+      time: new Date(now()).toISOString(),
+      ...{ level, event: name, release },
+      request: fitting(about.request, number),
+      run: fitting(about.run, number),
+      workspace: fitting(about.workspace, uuid),
+      caller: fitting(about.caller, caller),
+      action: known(about.action, names.action),
+      job: known(about.job, names.job),
+      plugin: known(about.plugin, names.plugin),
+      error: about.error,
+      values: Object.keys(values).length === 0 ? undefined : values,
+      leftOut: leftOut === 0 ? undefined : leftOut,
+    };
+    // Shown as in RFC 8 rule 39, so a terminal cannot be made to show something else.
+    const shown = (unit: string) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`;
+    return `${JSON.stringify(entry).replace(/[^ -~]/g, shown)}\n`;
+  };
+}
+
+/** Writes lines, and counts those that do not arrive. */
+function writer(output: Output, now: () => number, missing: (dropped: number, seconds: number) => string) {
+  let isClosed = false;
+  let dropped = 0;
+  let droppedSince = 0;
+  let open = 0;
+  let whenDone = () => {};
+  /** After an error, a part of a line may stand there without its end. */
+  let hasBrokenLine = false;
+
+  /** `count` and `since` are what is missing when this line does not arrive. */
+  function write(line: string, count = 1, since = now()): void {
+    const drop = () => {
+      droppedSince = dropped === 0 ? since : Math.min(droppedSince, since);
+      dropped += count;
+    };
+    const text = hasBrokenLine ? `\n${line}` : line;
+    if (output.writableLength + text.length > mostWaiting) {
+      drop();
+      return;
+    }
+    open += 1;
+    hasBrokenLine = false;
+    output.write(text, (error) => {
+      open -= 1;
+      if (error) {
+        isClosed ||= isEnd(error);
+        hasBrokenLine = true;
+        drop();
+      } else if (dropped > 0 && output.writableLength < fewWaiting) {
+        tellMissing(); // Never right after an error: it would fail as well, and so on without an end.
+      }
+      if (open === 0) {
+        whenDone();
+      }
+    });
+  }
+
+  function tellMissing(): void {
+    const [count, since] = [dropped, droppedSince];
+    dropped = 0;
+    write(missing(count, Math.max(0, now() - since) / 1_000), count, since);
+  }
+
+  async function end(): Promise<void> {
+    if (open > 0) {
+      const done = Promise.withResolvers<void>();
+      const timer = setTimeout(done.resolve, mostEndMs);
+      whenDone = done.resolve;
+      await done.promise;
+      clearTimeout(timer);
+    }
+  }
+
+  output.on("error", () => {}); // Each write hears of its own error. Without this, the first one would end the app.
+  return { write: (line: string) => write(line), state: () => ({ isClosed, dropped }), end };
+}
+
+/** Nobody reads it any more, and nobody will. */
+const isEnd = (error: Error): boolean => "code" in error && ["EPIPE", "ECONNRESET"].includes(String(error.code));
+
+const number = /^[0-9a-f]{32}$/;
+const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const caller = /^(member|agent|token|service):[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$|^system$/;
+
+const fitting = (text: string | undefined, form: RegExp) =>
+  typeof text === "string" && form.test(text) ? text : undefined;
+const known = (name: string | undefined, all: ReadonlySet<string>) =>
+  name !== undefined && all.has(name) ? name : undefined;
+
+/** Takes only what is stated and fits its type, and counts the rest. None of the code in `given` runs. */
+function checked(types: LogEvent["values"] = {}, given: unknown = {}) {
+  if (typeof given !== "object" || given === null || isProxy(given)) {
+    return { values: {}, leftOut: 1 };
+  }
+  const properties = Object.entries(Object.getOwnPropertyDescriptors(given));
+  const isAbsent = (property: PropertyDescriptor) => "value" in property && property.value === undefined;
+  const fits = properties.filter(
+    ([name, { value }]) => Object.hasOwn(types, name) && value !== undefined && fitsType(value, types[name]),
+  );
+  return {
+    values: Object.fromEntries(fits.map(([name, { value }]) => [name, value])),
+    leftOut: properties.filter(([, property]) => !isAbsent(property)).length - fits.length,
+  };
+}
+
+function fitsType(value: unknown, type: ValueType | undefined): boolean {
+  switch (type) {
+    case "integer":
+      return Number.isSafeInteger(value);
+    case "number":
+      return Number.isFinite(value);
+    case "boolean":
+      return typeof value === "boolean";
+    case "id":
+      return typeof value === "string" && uuid.test(value);
+    default:
+      return typeof value === "string" && type !== undefined && type.includes(value);
+  }
+}
