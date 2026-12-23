@@ -237,5 +237,6 @@ export function runApp(appFolder: string): Promise<never>;
 - 2026-12-23, rule 44: it looks at the place too.
 - 2026-12-23, rules 46 and 47, and rule 44 with them: in development, the window in which the app was started shows the message (S-014, "Limits").
 - 2026-12-23, rules 41 to 45: once the app ran, a report shows no text of an error, because it can hold what a customer typed. A message with a secret is left out always (S-014).
+- 2026-12-23, by RFC 30: in production, "is running" is an entry of the log, and so are the problems at the start and the stop.
 - 2026-12-23, rule 38: whoever ends the process is not known. In a trial, the report blamed a good plugin for what the timer of another one did.
 - 2026-12-23, rules 27 and 28: the report does not say that something was left out. It named no place where the rest can be seen, and came with many ordinary mistakes, because errors of Node.js have a `code`.
