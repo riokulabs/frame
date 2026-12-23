@@ -367,4 +367,4 @@ temporary folder. One of them lists only `"."` under `exports`.
 - 2026-12-23, rule 11: a manifest has a limit for its size, and is an ordinary file. A link to a pipe would have kept a check of somebody else's app waiting for ever.
 - 2026-12-23, rule 46: a value that goes through a service is shared, so who may change it is said. In a trial, one plugin changed what another one got.
 - 2026-12-23, rule 14: a plugin that is not installed gives `plugin.not_installed`. An app developer looked for a mistake in a manifest that was not there.
-- 2026-12-23, rule 24: `core.auth` always needs a choice. Whoever provides it lets people in.
+- 2026-12-23, rule 24: `core.auth` always needs a choice. Whoever provides it lets people in. It has a type of its own, because rule 4 allows no functions in an input (RFC 45 rule 32).

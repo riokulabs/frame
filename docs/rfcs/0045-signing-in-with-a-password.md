@@ -123,7 +123,7 @@ Ana is signed in, and a member of nothing: `GET /api/ticket` gives `workspace.no
 
 ### The provider
 
-32. The provider has the two functions of `AuthProvider`. As in each service, a function gets its own context and one input (RFC 8 rule 43). The input has the address, the password and an `AccountStore`, whose functions belong to this one call. After the call they throw a `TypeError`, so a provider cannot keep them. For `signUp`, all of them run in the transaction of rule 16. For `signIn`, each one takes a connection for itself and gives it back. So nobody who guesses passwords holds a connection while a hash is computed, which takes about 100 ms.
+32. The provider has the two functions of `AuthProvider`. As in each service, a function gets its own context and one input (RFC 8 rule 43). The input has the address, the password and an `AccountStore`, whose functions belong to this one call. A store is no plain data, so RFC 8 rule 4 does not hold here, and `core.auth` does not stand in `Capabilities`. So `ctx.use("core.auth")` is a mistake for the compiler too. After the call they throw a `TypeError`, so a provider cannot keep them. For `signUp`, all of them run in the transaction of rule 16. For `signIn`, each one takes a connection for itself and gives it back. So nobody who guesses passwords holds a connection while a hash is computed, which takes about 100 ms.
 33. If a function of the store fails during the call, that error counts, whatever the provider makes of it or answers. So a conflict is repeated and a database that is away gives `system.busy`, also when the library hides the error. If the provider throws for another reason, the answer is `system.unexpected`. Only the name of that error goes to the log, because its text could hold an address.
 34. `@scope/auth-better` calls `auth.api.signUpEmail` and `auth.api.signInEmail` of the library, and nothing else. The handler of the library, which answers over HTTP, is connected to nothing.
 35. Its adapter turns the five calls that these two make into functions of the `AccountStore`. Each other call throws. So an update of the library that asks for more is noticed by a test and never answered wrongly.
@@ -172,16 +172,14 @@ CREATE TABLE "sys_link" (
 
 ```ts
 // contracts, and through it sdk
-export interface Capabilities {
-  "core.auth": AuthProvider;
-}
+// `services` of PluginCode also gets  "core.auth"?: AuthProvider
 export interface AuthProvider {
   /** The secret of the new sign-in. `undefined`: the address has a user. */
-  signUp: { input: PasswordCall; output: string | undefined };
+  signUp(ctx: PluginContext, call: PasswordCall): Promise<string | undefined>;
   /** `undefined`: wrong password or unknown address. */
-  signIn: { input: PasswordCall; output: string | undefined };
+  signIn(ctx: PluginContext, call: PasswordCall): Promise<string | undefined>;
 }
-/** All that a call gets, beside the provider's own context. */
+/** The one input of a call. */
 export interface PasswordCall {
   readonly store: AccountStore;
   readonly address: string;
@@ -195,7 +193,15 @@ export interface AccountStore {
   makeSignIn(user: string, secret: string): Promise<void>;
 }
 
-// control-plane
+// kernel. `undefined`: no plugin provides it
+export function authProviderOf(app: LoadedApp): PasswordCheck | undefined;
+// contracts, not sdk: how the framework calls it. The kernel adds the context
+export interface PasswordCheck {
+  signUp(call: PasswordCall): Promise<string | undefined>;
+  signIn(call: PasswordCall): Promise<string | undefined>;
+}
+
+// control-plane, which gets a PasswordCheck
 export interface Accounts {
   askToSignUp(address: string): Promise<Outcome<{ readonly mail: AccountMail }>>;
   lookAt(link: string): Promise<Outcome<{ readonly for: "sign-up"; readonly address: string }>>;
