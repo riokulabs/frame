@@ -124,6 +124,8 @@ is unknown.
 - **Reserved for every name:** what each JavaScript object already has, such as `constructor`, `toString` and `valueOf`, and
   `prototype`. Otherwise a required field of that name would count as filled in. The
   options of an `enum` are values, not names, so nothing is reserved there.
+- **An option** holds no zero character and no broken one, and a letter with an accent is written as one character (NFC). Otherwise two
+  options could look the same and be different.
 - **Depth:** at most 20 levels of lists and objects inside each other. More gives `schema.invalid_json`. No valid file needs more.
 - **Titles, targets, `extends` and `require`** hold names written by the rules above.
 - **An index** is a list of 1 to 8 names.
