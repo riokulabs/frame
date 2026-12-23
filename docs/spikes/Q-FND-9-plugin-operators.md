@@ -4,6 +4,8 @@ Decision: FND-19 Result: passed Date: 2026-12-22
 
 **Passed.** Three operators, written as a plugin would, gave the same answers on PostgreSQL, on MariaDB and in memory in 30,000 cases. Of 23 deliberate mistakes, 22 were caught.
 
+**"Passed" is about equal answers, not about safety.** An operator of a plugin is SQL of the plugin's own, so it can get around the filter that keeps workspaces apart. FND-19 needs an answer to that.
+
 ## Question and pass mark
 
 > Can a plugin operator give different results on each engine?
@@ -26,7 +28,7 @@ How the mark is read, fixed before the first run:
 ## What was run
 
 - PostgreSQL 16.16 and MariaDB 11.8.10, one server each with one processor core and 2 GB, on a computer with 16 cores that did other work at the same time. Nothing here depends on speed. Node.js 24.18.
-- Each operator is one function that builds SQL from typed parts, and one that calculates in memory with whole numbers. The framework's part around it adds "a missing value is false", and makes `not` the exact opposite.
+- Each operator is one function that builds SQL from typed parts, and one that calculates in memory with whole numbers. The framework's part around it adds "a missing value is false", and makes `not` the opposite. It looks only at the first column of a value: one that is half missing, such as a point without a longitude, was not in the cases, and would be found neither by the operator nor by `not`.
 - 10,000 cases for each operator, with a fixed seed. Every case was asked as a filter on its row, once for the operator and once for `not`. In addition 100 arguments of each operator were asked as a filter over all 10,000 rows.
 
 ## Results
@@ -80,7 +82,7 @@ How the mark is read, fixed before the first run:
 ## What this means
 
 - A plugin operator can give the same answer everywhere, if it is built from typed parts and calculates with whole numbers.
-- It is not so by itself. Every ordinary mistake in the table gives wrong answers without an error. So the same generated test belongs into the kit for plugin authors: it found all but one of them.
+- It is not so by itself. The mistakes in the table that were caught give wrong answers without an error. So the same generated test belongs into the kit for plugin authors: it found all but one of them.
 - A type for every argument should not be left to the author, because the test does not notice when it is missing.
 
 ## How to repeat it
