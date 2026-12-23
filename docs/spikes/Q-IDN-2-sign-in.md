@@ -69,6 +69,15 @@ The extra run repeats only this part, with more CPU for the providers and nothin
 - **Against it speaks** a person without a user although the providers answered in time, a refusal of a right sign-in with another cause than a timeout, or as many refusals as before in spite of more CPU.
 - **A person with two users** is a duplicate, in this run as in any other.
 
+### A second count of the conflicts, added after MariaDB 12.3
+
+Written on 2026-12-23 at 13:08 UTC, after PostgreSQL, MariaDB 11.8 and MariaDB 12.3. The nodes of Galera were starting, and no request had gone to them.
+
+The wording above calls a conflict missed when it ends as another error. It forgot one case. The same link for a new password is sent twice at the same moment, and both requests want the same row. One loses, is repeated, finds the link used and is refused with `INVALID_TOKEN`. That is the right answer, because a link works once. MariaDB 12.3 had 2 of these among 202 conflicts, and all 200 links worked exactly once. MariaDB 11.8 had 1 case among 339, probably the same, but its error was not logged.
+
+- **The old wording and its results stay:** by it, MariaDB 11.8 and 12.3 missed this part.
+- **Beside it stands a second count,** on every setup: conflicts whose repeat was refused with `INVALID_TOKEN`, each with its line in the log. A case without such a line, or with another error, is not in it and stays a miss in both counts.
+
 ## Limits of this test, known before
 
 - **No real company service.** Microsoft Entra and Okta need outside accounts. Two programs on this computer say how the library deals with SAML and OIDC, not how it deals with their peculiarities. The report says so in its first lines.
