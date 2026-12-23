@@ -1,6 +1,7 @@
-// The plain form of a condition: only "and", "or" and comparisons, and no "not" (RFC 21 rules 20 to 22 and 25).
-import type { Form } from "@unpublished/contracts";
-import type { Checked, CheckedCondition, Item, Kind, Operator, Param, Part } from "./condition.ts";
+// The plain form of a condition: only "and", "or" comparisons, and "some" and "none" of related records (RFC 21
+// rules 20 to 25). It has no "not".
+import type { Form, Ref } from "@unpublished/contracts";
+import type { Checked, CheckedCondition, Item, Kind, Operator, Param, Part, Way } from "./condition.ts";
 
 export type Opposite = "isPresent" | "ne" | "notIn" | "notContains" | "notStartsWith";
 
@@ -13,7 +14,11 @@ export type Plain =
       readonly op: Operator | Opposite;
       readonly form: Form;
       readonly value?: Item | readonly Item[] | Param;
-    };
+    }
+  /** The name of a param. */
+  | { readonly isMissing: string }
+  | { readonly relation: Way; readonly collection: Ref; readonly some: Plain }
+  | { readonly relation: Way; readonly collection: Ref; readonly none: Plain };
 
 const opposites: Readonly<Record<Operator, Operator | Opposite>> = {
   isEmpty: "isPresent",
@@ -27,46 +32,161 @@ const opposites: Readonly<Record<Operator, Operator | Opposite>> = {
   startsWith: "notStartsWith",
 };
 
-export function plainOf({ kind, condition }: Checked): Plain {
-  return turned(kind, condition, false);
+interface Setting {
+  readonly kind: Kind;
+  /** Which records of a collection count (rule 16). */
+  readonly shown: (collection: Ref) => Plain;
+}
+type CheckedComparison = Extract<CheckedCondition, { form: Form }>;
+type CheckedRelation = Extract<CheckedCondition, { relation: Way }>;
+
+/**
+ * What to ask of a condition: whether it certainly fits, or only whether it could. The opposite of "it certainly fits"
+ * is "its opposite could fit". Only behind `none` the second question comes up (rule 23).
+ */
+type Question = "certain" | "possible";
+
+/** `shown` says which records of a collection count. Where all do, it gives an empty `and`. */
+export function plainOf({ kind, condition }: Checked, shown: (collection: Ref) => Plain): Plain {
+  if (typeof shown !== "function") {
+    throw new TypeError("plainOf has to know which records count.");
+  }
+  const known = (collection: Ref) => {
+    const plain = shown(collection);
+    if (typeof plain !== "object" || plain === null) {
+      throw new TypeError(`Nobody said which records of ${collection.owner}.${collection.id} count.`);
+    }
+    return plain;
+  };
+  return turned({ kind, shown: known }, condition, false, "certain");
 }
 
 /** The condition, or with `isNot` its opposite. */
-function turned(kind: Kind, condition: CheckedCondition, isNot: boolean): Plain {
+function turned(setting: Setting, condition: CheckedCondition, isNot: boolean, question: Question): Plain {
   if ("not" in condition) {
-    return turned(kind, condition.not, !isNot);
+    return turned(setting, condition.not, !isNot, question);
   }
   if ("and" in condition || "or" in condition) {
-    const parts = ("and" in condition ? condition.and : condition.or).map((part) => turned(kind, part, isNot));
-    return "and" in condition === isNot ? { or: parts } : { and: parts };
+    const parts = "and" in condition ? condition.and : condition.or;
+    const plain = parts.map((part) => turned(setting, part, isNot, question));
+    return "and" in condition === isNot ? { or: plain } : { and: plain };
   }
-  // For a filter, also the link itself tells of the record behind it, which may be hidden (rule 17).
-  if ("relation" in condition || (kind === "filter" && condition.collection !== undefined)) {
-    throw new TypeError("A condition about related records cannot be answered yet.");
+  if ("relation" in condition) {
+    return "to" in condition.relation
+      ? linked(setting, condition, condition.relation.to, isNot, question)
+      : pointing(setting, condition, isNot, question);
   }
-  const { collection: _, ...comparison } = condition;
-  if (!isNot) {
-    return comparison;
+  return setting.kind === "access"
+    ? comparedForAccess(condition, isNot, question)
+    : comparedForFilter(setting, condition, isNot, question);
+}
+
+function comparisonOf({ collection: _, ...comparison }: CheckedComparison, isNot: boolean) {
+  return { ...comparison, op: isNot ? opposites[comparison.op] : comparison.op };
+}
+const emptiness = (field: Part, form: Form, op: "isEmpty" | "isPresent" = "isEmpty"): Plain => ({ field, op, form });
+
+/** Nobody knows what stands in an empty field or in a param without a value, so it could be anything (rule 13). */
+function comparedForAccess(condition: CheckedComparison, isNot: boolean, question: Question): Plain {
+  const plain = comparisonOf(condition, isNot);
+  if (question === "certain" || condition.op === "isEmpty") {
+    return plain;
   }
-  const { field, op, form } = comparison;
-  const opposite: Plain = { ...comparison, op: opposites[op] };
-  // Whoever looks for something counts a gap as different. For access, nobody knows what stands there.
-  return kind === "filter" && op !== "isEmpty" ? { or: [opposite, { field, op: "isEmpty", form }] } : opposite;
+  const { value } = condition;
+  const missing = typeof value === "object" && "param" in value ? [{ isMissing: value.param }] : [];
+  return { or: [plain, emptiness(condition.field, condition.form), ...missing] };
+}
+
+/** An empty field is different from every value. A link to a record that does not count is unknown (rule 17). */
+function comparedForFilter(setting: Setting, condition: CheckedComparison, isNot: boolean, question: Question): Plain {
+  const { field, op, form, collection } = condition;
+  const plain = comparisonOf(condition, isNot);
+  const isEmpty = emptiness(field, form);
+  if (collection === undefined || "system" in field) {
+    return isNot && op !== "isEmpty" ? { or: [plain, isEmpty] } : plain;
+  }
+  const relation = { to: field };
+  const all = setting.shown(collection);
+  if (question === "possible") {
+    const isUnknown: Plain = { and: [emptiness(field, form, "isPresent"), { relation, collection, none: all }] };
+    return { or: [plain, isUnknown, ...(isNot && op !== "isEmpty" ? [isEmpty] : [])] };
+  }
+  if (op === "isEmpty" && !isNot) {
+    return plain;
+  }
+  const known: Plain = { and: [plain, { relation, collection, some: all }] };
+  return isNot && op !== "isEmpty" ? { or: [known, isEmpty] } : known;
+}
+
+/** `every` is "none for which it is not so", and `none` is the opposite of `some`. So all three are `some`, turned around. */
+function asSome(condition: CheckedRelation, isNot: boolean) {
+  if ("some" in condition) {
+    return { inner: condition.some, isInnerNot: false, isNone: isNot };
+  }
+  return "every" in condition
+    ? { inner: condition.every, isInnerNot: true, isNone: !isNot }
+    : { inner: condition.none, isInnerNot: false, isNone: !isNot };
+}
+
+/** A relation field, such as `customer`. If its record does not count, everything asked about it is unknown (rule 16). */
+function linked(setting: Setting, condition: CheckedRelation, field: Ref, isNot: boolean, question: Question): Plain {
+  const { relation, collection } = condition;
+  const { inner, isInnerNot, isNone } = asSome(condition, isNot);
+  const shown = setting.shown(collection);
+  const isFilter = setting.kind === "filter";
+  if (question === "certain") {
+    const some: Plain = {
+      ...{ relation, collection },
+      some: { and: [shown, turned(setting, inner, isInnerNot !== isNone, "certain")] },
+    };
+    return isNone && isFilter ? { or: [some, emptiness(field, "id")] } : some;
+  }
+  // It could fit unless the opposite is certain.
+  const none: Plain = {
+    ...{ relation, collection },
+    none: { and: [shown, turned(setting, inner, isInnerNot === isNone, "certain")] },
+  };
+  return !isNone && isFilter ? { and: [none, emptiness(field, "id", "isPresent")] } : none;
+}
+
+/** All records that point here, such as `task.ticket`. Those that do not count are not there (rule 16). */
+function pointing(setting: Setting, condition: CheckedRelation, isNot: boolean, question: Question): Plain {
+  const { relation, collection } = condition;
+  const { inner, isInnerNot, isNone } = asSome(condition, isNot);
+  const shown = setting.shown(collection);
+  // For none, no record may be left of which it could be true.
+  const ofEach: Question = (question === "certain") === isNone ? "possible" : "certain";
+  const part: Plain = { and: [shown, turned(setting, inner, isInnerNot, ofEach)] };
+  const plain: Plain = isNone ? { relation, collection, none: part } : { relation, collection, some: part };
+  // For access, nobody knows what holds of no record (rule 13).
+  if (setting.kind === "filter" || isNone !== (question === "certain")) {
+    return plain;
+  }
+  return isNone
+    ? { and: [plain, { relation, collection, some: shown }] }
+    : { or: [plain, { relation, collection, none: shown }] };
 }
 
 /** Tells the fields of one collection apart. No name of a system field has a dot. */
 export const keyOf = (part: Part): string => ("system" in part ? part.system : `${part.owner}.${part.id}`);
 
-/** The fields that a plain form uses, each once. */
-export function needsOf(plain: Plain): { readonly fields: readonly Part[] } {
+/** The same for its relations. */
+export const wayKeyOf = (way: Way): string =>
+  "to" in way ? keyOf(way.to) : `${keyOf(way.from.collection)} ${keyOf(way.from.field)}`;
+
+/** The fields and relations of the record itself that a plain form uses, each once. */
+export function needsOf(plain: Plain): { readonly fields: readonly Part[]; readonly relations: readonly Way[] } {
   const fields = new Map<string, Part>();
+  const relations = new Map<string, Way>();
   const collect = (part: Plain): void => {
     if ("field" in part) {
       fields.set(keyOf(part.field), part.field);
-    } else {
+    } else if ("relation" in part) {
+      relations.set(wayKeyOf(part.relation), part.relation);
+    } else if (!("isMissing" in part)) {
       ("and" in part ? part.and : part.or).forEach(collect);
     }
   };
   collect(plain);
-  return { fields: [...fields.values()] };
+  return { fields: [...fields.values()], relations: [...relations.values()] };
 }

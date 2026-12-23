@@ -13,7 +13,7 @@ import {
   plainOf,
 } from "@unpublished/conditions";
 import type { Form } from "@unpublished/contracts";
-import { app, type Random, randomFrom, recordWith } from "./support/helpdesk.ts";
+import { all, app, type Random, randomFrom, recordWith } from "./support/helpdesk.ts";
 
 type Truth = boolean | "unknown";
 type Comparison = Extract<CheckedCondition, { form: Form }>;
@@ -126,7 +126,7 @@ function truthOf(one: Case, condition: CheckedCondition, seen: Set<string>): Tru
     // One part that is false decides `and`, and one that is true decides `or`.
     return parts.includes(!isAnd) ? !isAnd : parts.includes("unknown") ? "unknown" : isAnd;
   }
-  assert.ok("form" in condition);
+  assert.ok("form" in condition); // No relations here.
   seen.add(condition.op);
   return compared(one, condition, seen);
 }
@@ -161,7 +161,10 @@ function compared({ kind, record, params }: Case, { form, op, value }: Compariso
 }
 
 function operatorsIn(plain: Plain): string[] {
-  return "op" in plain ? [plain.op] : ("and" in plain ? plain.and : plain.or).flatMap(operatorsIn);
+  if ("and" in plain || "or" in plain) {
+    return ("and" in plain ? plain.and : plain.or).flatMap(operatorsIn);
+  }
+  return "op" in plain ? [plain.op] : [];
 }
 
 test("RFC 21 rules 12 to 15: 3,000 random conditions give the answer of the rules read directly", () => {
@@ -170,7 +173,7 @@ test("RFC 21 rules 12 to 15: 3,000 random conditions give the answer of the rule
   for (let count = 0; count < 3000; count += 1) {
     const one = caseFrom(random);
     const expected = truthOf(one, one.condition, seen) === true;
-    const plain = plainOf(one);
+    const plain = plainOf(one, all);
     const actual = holds(plain, recordWith(one.record), { [checkedParams]: one.params });
     assert.equal(
       actual,

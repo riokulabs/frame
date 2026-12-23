@@ -2,10 +2,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type CheckedCondition, type Kind, needsOf, plainOf } from "@unpublished/conditions";
-import { blue, is, priority, team, title } from "./support/helpdesk.ts";
+import { all, blue, is, priority, team, title } from "./support/helpdesk.ts";
 
 const kinds: readonly Kind[] = ["filter", "access"];
-const plain = (kind: Kind, condition: CheckedCondition) => plainOf({ kind, condition });
+const plain = (kind: Kind, condition: CheckedCondition) => plainOf({ kind, condition }, all);
 
 test("RFC 21 rules 20 and 22: each comparison has its opposite, and for a filter an empty field fits it too", () => {
   for (const [op, opposite, value] of [
@@ -71,30 +71,8 @@ test("RFC 21 rule 25: needsOf names each field once, also under `not` and one of
   for (const kind of kinds) {
     assert.deepEqual(needsOf(plain(kind, condition)), {
       fields: [team, version, priority, { owner: "mail", id: "fld_team" }],
+      relations: [],
     });
   }
-  assert.deepEqual(needsOf({ and: [] }), { fields: [] });
-});
-
-test("RFC 21: a condition about related records is refused, wherever it stands", () => {
-  const all: CheckedCondition = { and: [] };
-  const relation = {
-    from: { collection: { owner: "app", id: "col_task" }, field: { owner: "app", id: "fld_ticket" } },
-  };
-  const collection = { owner: "app", id: "col_task" };
-  for (const condition of [
-    { relation, collection, some: all },
-    { relation, collection, every: all },
-    { relation, collection, none: all },
-  ] satisfies CheckedCondition[]) {
-    for (const kind of kinds) {
-      assert.throws(() => plain(kind, condition), TypeError);
-      assert.throws(() => plain(kind, { or: [all, { not: condition }] }), TypeError);
-    }
-  }
-  // The link itself is compared for access, and for a filter it would tell of a hidden team.
-  const link = { ...is(team, "id", "eq", blue), collection: { owner: "app", id: "col_team" } };
-  assert.deepEqual(plain("access", link), is(team, "id", "eq", blue));
-  assert.throws(() => plain("filter", link), TypeError);
-  assert.throws(() => plain("filter", { not: link }), TypeError);
+  assert.deepEqual(needsOf({ and: [] }), { fields: [], relations: [] });
 });
