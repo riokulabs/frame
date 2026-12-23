@@ -72,7 +72,13 @@ export function catalogOf(
   if (problems.length > 0) {
     return { ok: false, problems };
   }
-  const checked = checkHooks({ model, actions: made.actions, plugins: plugins.map(({ key }) => key), hooks });
+  const checked = checkHooks({
+    model,
+    actions: made.actions,
+    plugins: plugins.map(({ key }) => key),
+    hooks,
+    holdsSecret: loaded.holdsSecret,
+  });
   if (!checked.ok) {
     return checked;
   }

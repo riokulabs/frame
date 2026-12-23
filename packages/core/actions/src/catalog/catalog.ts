@@ -10,7 +10,7 @@ import { checkNames } from "./check-names.ts";
 import { withConsequences } from "./consequences.ts";
 import { type Author, actionFromCode, type Draft, readDefinition } from "./from-code.ts";
 import { actionsFromSchema } from "./from-schema.ts";
-import { definitionPlace, type Found, toProblems } from "./place.ts";
+import { definitionPlace, type Found, type Place, toProblems } from "./place.ts";
 
 export { allowedFor, checkAllowed } from "./check-allowed.ts";
 export { checkEffects } from "./check-effects.ts";
@@ -57,22 +57,31 @@ export function makeCatalog(
   return { ok: true, actions: freeze({ catalog, checkInput, riskOf: riskAssessor(catalog, functions, checkInput) }) };
 }
 
+const foundIn = ({ author, index, report }: Draft, holdsSecret: HoldsSecret): readonly Found[] =>
+  withoutSecret(report.found, {
+    ...{ given: [author.definitions[index], author.exports?.[index]], place: definitionPlace(author, index) },
+    holdsSecret,
+  });
+
 /**
+ * The problems of one definition, or one without a text, at `place`, if there is a secret in what was given.
  * It looks at the values as they are: half a secret in a text that was cut would not be found (RFC 11 rule 44).
  * It runs no getter. If a text has something from one, the secret can only be found in the text itself.
  */
-function foundIn({ author, index, report }: Draft, holdsSecret: HoldsSecret): readonly Found[] {
-  const [first] = report.found;
-  const given = [author.definitions[index], author.exports?.[index]];
+export function withoutSecret(
+  found: readonly Found[],
+  { given, place, holdsSecret }: { readonly given: unknown; readonly place: Place; readonly holdsSecret: HoldsSecret },
+): readonly Found[] {
+  const [first] = found;
   const hasSecret =
     someText(given, holdsSecret, { runs: false }) ||
-    report.found.some(({ message, fix }) => holdsSecret(message) || holdsSecret(fix));
+    found.some(({ message, fix }) => holdsSecret(message) || holdsSecret(fix));
   if (first === undefined || !hasSecret) {
-    return report.found;
+    return found;
   }
   return [
     {
-      ...{ code: first.code, actions: [], places: [definitionPlace(author, index)] },
+      ...{ code: first.code, actions: [], places: [place] },
       message: "The text of the problem is left out, because it contains a secret.",
       fix: "take the secret out of this definition. Then the problem is shown.",
     },
