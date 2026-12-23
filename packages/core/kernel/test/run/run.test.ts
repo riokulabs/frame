@@ -32,7 +32,8 @@ function appOf(plugins: Record<string, Partial<PluginCode>>): LoadedApp {
     config: { app: "helpdesk", plugins: names },
     resolution,
     plugins: [...code].map(([name, own]) => ({ name, key: name, folder: `/app/${name}`, code: own })),
-    contextOf: connect(resolution, code),
+    contextOf: connect(resolution, code, new Map()),
+    settingsMark: "",
   };
 }
 const services = { "run.notify": { send: async (_: PluginContext, { text }: { text: string }) => ({ sent: text }) } };
