@@ -9,7 +9,7 @@ Decisions used: TEN-02, OPS-02 (Agreed); DAT-30, DAT-31, DAT-32, DAT-33 (Recomme
 A drill comes back broken. Ana takes three photos, and they have to stay with the return, for those who may see it.
 
 A **file** belongs to one field of one record. It is **checked** before anybody gets it. A **size** is a smaller picture that the app makes
-from it, such as `small`. The **storage** is the place where the content of files lies.
+from it, such as `small`. A **picture** is a file of a kind from which sizes are made: `jpg`, `png`, `gif`, `webp` or `avif`, and not `svg`. The **storage** is the place where the content of files lies.
 
 In the examples, `return` has the field `photos` for several pictures, and `article` has `picture`, which everybody on the internet may
 see. What S-023, S-025 and S-049 say about fields holds here too, and adding or removing one of several works as in S-054, for
@@ -27,8 +27,9 @@ Acceptance criteria:
   height, when the schema is read, then it succeeds
 - Given `kinds` is missing or empty, or names a kind that the framework does not know, when it is read, then it fails with
   `schema.missing_key` or `schema.invalid_value`, which names the kinds there are. There is no word for "all"
-- Given `sizes` stands at a field that takes no pictures, when it is read, then it fails with `schema.invalid_value`
-- Given `"public": true` stands at a field without `sizes`, or at one that also takes other kinds than pictures, when it is read, then it fails with
+- Given `sizes` stands at a field that takes no pictures, such as one with only `svg`, when it is read, then it fails with `schema.invalid_value`. At one that
+  takes `jpg` and `svg`, it succeeds, and an `svg` says that it has no sizes
+- Given `"public": true` stands at a field without `sizes`, or at one that also takes other kinds than pictures, such as `svg`, when it is read, then it fails with
   `schema.invalid_value`
 - Given `article.picture` has `"public": true`, when a field gets that in a collection that has records, then finishing the migration needs a yes for it
   (S-023.3): files become open to everybody
@@ -48,7 +49,8 @@ Acceptance criteria:
 - Given all has arrived, when it is not checked yet, then she can save the return with it, and everybody who may see the photo reads that it
   is being checked. Nobody can fetch it, also not Ana: that fails with `file.not_ready`
 - Given a file calls itself `photo.jpg` and holds something else, when it is checked, then nobody can ever fetch it, its content is
-  deleted, and in its place stands that it was rejected, and why, in words of the framework
+  deleted, and in its place stands that it was rejected, and why, in words of the framework. Whoever may read the field and fetches it gets
+  `file.rejected`, and everybody else the answer for a file that does not exist
 - Given somebody replaces the content during or after the check, when a member fetches the file, then they get what was checked
 - Given the app requires a search for viruses, when that finds one, then the file is rejected. When the search cannot run, then the file is
   not ready until it could. If the app does not require it, the file says that nobody searched
@@ -74,6 +76,8 @@ Acceptance criteria:
   only where the field can be read, and shows only sizes
 - Given the same picture, when somebody asks for the original in any way, also through the history or an export, then they get it only if they may change this
   field of this article. Everybody else hears that there are only sizes, and nothing of what the original holds
+- Given Tom may read this article and make articles, but not change the picture of this one, when he copies it, then the copy has no picture, and the answer says
+  so. If an article needs one, then copying fails with `access.denied`. Whoever gets the original here gets it in the copy too
 - Given a release takes `"public": true` away, when the last server of the release before has ended, then no address from before is answered any more, and
   the rights to the field count for every file. If a later release makes the field public again, then each picture gets a new address
 - Given two workspaces store the same file, when that happens, then neither can notice it, and each has its own
@@ -110,9 +114,10 @@ Acceptance criteria:
 
 ## Limits
 
-- **The size of a file** is at most 100 MB if a field says nothing, and at most 5 GB. **One field** holds at most 100 files.
+- **The size of a file** is at most 100 MB if a field says nothing, and at most 5 GB. A MB is 1,000,000 bytes, and a GB 1,000 MB. **One field** holds at
+  most 100 files. More fails with `file.too_many`, which names the limit.
 - **Kinds** are `jpg`, `png`, `gif`, `webp`, `avif`, `svg`, `pdf`, `txt`, `csv`, `html`, `docx`, `xlsx`, `pptx`, `odt`, `ods`, `zip`, `mp3`, `mp4` and `eml`.
-  Sizes are made of the first five. Nothing is unpacked. This list is a proposal, and can grow.
+  Sizes are made of the first five, the pictures. Nothing is unpacked. This list is a proposal, and can grow.
 - **Order:** files of one field stand in the order in which they were added, and a whole list can give another one. A file has a name and may have a
   text that describes the picture.
 - **Checked** means: the kind fits the content, and the search for viruses, if required, found nothing. It does not mean harmless: a `docx` can still
@@ -124,7 +129,7 @@ Acceptance criteria:
 - **Finding:** a condition can ask whether a field has a file. Nobody can sort or group by it.
 - **The place where a photo was taken** stays in the original: for whoever may read the field, and for a public one only for whoever may change it. So
   `personal` should be true.
-- **Copying a record** copies its files. Afterwards neither depends on the other.
+- **Copying a record** copies the files whose original the person could fetch, and no others (S-058.3). Afterwards neither depends on the other.
 - **How much a workspace stores** can have a limit, which answers `limit.exceeded`.
 - **A storage on the disk of one computer** suits an app with one server. A server that finds another storage than the one of its database does
   not start, and reports `file.wrong_storage`.
