@@ -4,7 +4,7 @@ import { type Collection, columnNames, type Field, tableName } from "@unpublishe
 import { systemColumns } from "../../src/names/names.ts";
 import { model } from "../fixtures/helpdesk-model.ts";
 
-const base = { owner: "app", id: "fld_x", required: false, unique: false } as const;
+const base = { owner: "app", id: "fld_x", name: "x", required: false, unique: false } as const;
 const text = (name: string): Field => ({ ...base, name, type: "string", max: 10 });
 
 test("RFC 13 rules 58 to 60: the columns of each field and the name of each table of the helpdesk", () => {
@@ -36,6 +36,13 @@ test("RFC 13 rules 58 to 60: types with several columns, capital letters in a ro
   assert.deepEqual(columnNames(text("customerURL")), ["customer_u_r_l"]);
   const [first] = model.collections;
   assert.equal(tableName({ ...first, name: "live-chat.chat_room" } as Collection), "live-chat__chat_room");
+});
+
+test("RFC 13 rule 87: files and a relation to several records have no column, and a relation to one has its own", () => {
+  assert.deepEqual(columnNames({ ...base, type: "file" }), []);
+  assert.deepEqual(columnNames({ ...base, type: "file", many: false }), []);
+  assert.deepEqual(columnNames({ ...base, type: "relation", many: true }), []);
+  assert.deepEqual(columnNames({ ...base, type: "relation", many: false }), ["x_id"]);
 });
 
 test("RFC 13 rule 61: the columns of the framework", () => {

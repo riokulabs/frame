@@ -55,6 +55,10 @@ interface Value<T> extends Settable {
   readonly default?: T;
 }
 
+export type FileKind =
+  | ("jpg" | "png" | "gif" | "webp" | "avif" | "svg" | "pdf" | "txt" | "csv" | "html" | "docx" | "xlsx" | "pptx")
+  | ("odt" | "ods" | "zip" | "mp3" | "mp4" | "eml");
+
 export type Field =
   | (Value<string> & Unique & { readonly type: "string"; readonly max: number })
   | (Value<string> & { readonly type: "text" })
@@ -70,6 +74,18 @@ export type Field =
         | { readonly global: false; readonly onDelete: "restrict" | "unlink" | "cascade" }
         | { readonly global: true }
       ))
+  | (Base & { readonly type: "relation"; readonly many: true; readonly target: Ref } & (
+        | { readonly global: false; readonly onDelete: "restrict" | "unlink" }
+        | { readonly global: true }
+      ))
+  | (Settable & {
+      readonly type: "file";
+      readonly kinds: readonly FileKind[];
+      readonly many: boolean;
+      readonly maxSize: number; // MB
+      readonly sizes: readonly { readonly name: string; readonly width: number; readonly height: number }[];
+      readonly public: boolean;
+    })
   | (Base & Unique & { readonly type: "number" })
   | (Base & {
       readonly type: "state";

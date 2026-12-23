@@ -61,7 +61,7 @@ export const memberColumns = (engine: Engine): Column[] => [
 function columnsOfField(engine: Engine, field: Field, ref: Ref): Column[] {
   const types = typesOf(engine, field);
   const value = defaultOf(engine, field);
-  const isRequired = field.type === "number" || field.type === "state" || field.required;
+  const isRequired = !("required" in field) || field.required;
   return columnNames(field).flatMap((name, index) => {
     const typed = types[index];
     // A period without an end goes on.
@@ -101,6 +101,8 @@ function typesOf(engine: Engine, field: Field): readonly Typed[] {
       return [moment(engine)];
     case "relation":
       return [id];
+    case "file":
+      return [];
     case "money":
       return [decimal(engine, 19, 4), text(engine, "char(3)")];
     case "period":
@@ -129,6 +131,7 @@ function defaultOf(engine: Engine, field: Field): Column["default"] {
     case "period":
     case "zonedDatetime":
     case "relation":
+    case "file":
     case "number":
       return undefined;
     case "datetime":

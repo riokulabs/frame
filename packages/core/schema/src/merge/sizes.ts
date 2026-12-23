@@ -1,9 +1,9 @@
-// Finds what no database could store, and what deserves a warning (RFC 13 rules 51 to 53 and 62).
+// Finds what no database could store, and what deserves a warning (RFC 13 rules 51 to 53, 62 and 87).
 import type { JsonPlace } from "@unpublished/contracts";
 import type { Field } from "../model.ts";
 import { columnNames, tableName } from "../names/names.ts";
 import { listOf, shownValue } from "../shown.ts";
-import { type CollectionFile, fixIn } from "./collection-file.ts";
+import { type CollectionFile, type FieldContent, fixIn } from "./collection-file.ts";
 import type { At, Found } from "./found.ts";
 
 const mostFields = 250;
@@ -18,18 +18,18 @@ const inIndex: Weights = { string: 2052, enum: 260, state: 260 };
 /** Of any other type, and in an index also of the fields that every record has. */
 const otherWeight = 24;
 
-const weightOf = (types: readonly (Field["type"] | undefined)[], weights: Weights) =>
-  types.reduce((sum, type) => sum + ((type && weights[type]) ?? otherWeight), 0);
+/** What has no column weighs nothing. */
+const weightOf = (fields: readonly (FieldContent | undefined)[], weights: Weights) =>
+  fields
+    .filter((field) => field === undefined || columnNames(field).length > 0)
+    .reduce((sum, field) => sum + ((field && weights[field.type]) ?? otherWeight), 0);
 
 export const findSizes = (files: readonly CollectionFile[]): Found[] =>
   files.flatMap((file) => [...tooManyFields(file), ...tooLargeIndexes(file), ...tooLongNames(file)]);
 
 function tooManyFields(file: CollectionFile): Found[] {
   const { name, fields } = file.content;
-  const weight = weightOf(
-    fields.map(({ type }) => type),
-    inCollection,
-  );
+  const weight = weightOf(fields, inCollection);
   if (fields.length <= mostFields && weight <= mostInCollection) {
     return [];
   }
@@ -41,10 +41,10 @@ function tooManyFields(file: CollectionFile): Found[] {
 
 function tooLargeIndexes(file: CollectionFile): Found[] {
   const { fields, indexes = [] } = file.content;
-  const types = new Map(fields.map(({ name, type }) => [name, type]));
+  const byName = new Map(fields.map((field) => [field.name, field]));
   return indexes.flatMap((index, at) => {
     const weight = weightOf(
-      index.map((name) => types.get(name)),
+      index.map((name) => byName.get(name)),
       inIndex,
     );
     const message = `The index over ${listOf(index)} weighs ${weight}. It can weigh at most ${mostInIndex}.`;
@@ -58,7 +58,7 @@ function tooLargeIndexes(file: CollectionFile): Found[] {
 function tooLongNames(file: CollectionFile): Found[] {
   const { content } = file;
   const check = (what: string, names: readonly string[], place: JsonPlace): Found[] => {
-    const longest = names.reduce((a, b) => (b.length > a.length ? b : a));
+    const longest = names.reduce((a, b) => (b.length > a.length ? b : a), "");
     const message =
       `${what} would be stored as ${shownValue(longest)}, which has ${longest.length} characters. ` +
       `At most ${longestName} are possible.`;
