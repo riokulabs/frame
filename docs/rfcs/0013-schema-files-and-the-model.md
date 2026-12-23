@@ -159,7 +159,7 @@ error schema.duplicate_id
 ### A model from a file
 
 74. `checkModel` takes a model and further collections as plain data, such as from a migration (RFC 18). It gives both, frozen, or all problems. It trusts nothing in them.
-75. They have exactly the form of the types below. What is refused in a schema file or while merging is refused here too, and rules 64 to 70 hold. A further collection can point to one of the model, but not the other way round.
+75. They have exactly the form of the types below. What is refused in a schema file or while merging is refused here too, and rules 64 to 70 hold. A further collection can point to one of the model, but not the other way round. Its target may also be missing: the app can remove a collection to which one of a disabled plugin points.
 76. A problem has only `place`, the path in the value.
 
 ## Tables and types

@@ -48,9 +48,10 @@ await finishMigration("/srv/helpdesk", { slug: "due-dates" }); // migrations/202
 12. A difference that the limits of S-023 do not allow gives `migration.unsupported_change`, with all of them at once.
 13. Each change names the owner, collection, field, state, option or index, the part in which it runs, and its cost for each engine: `nothing`, `instant`, `every-record` or `removes`.
 14. A name that another ID had in any earlier migration gives `migration.name_in_use`. That holds for collections, fields and the ID of what was removed.
-15. A new plan replaces `next.json`. The yeses and fill values in it are kept for the changes that are still the same.
+    It also holds for a column: a new field whose column (RFC 13 rules 59 and 60) belongs or belonged to another field of the table gives the same. So `teamId` cannot follow a relation `team`: both have `team_id`, and the old one still stands until contracting.
+15. A new plan replaces `next.json`. The yeses and fill values in it are kept for the changes that are still the same. The removal of a collection is the same only if it removes the same fields.
 16. Without a difference, `next.json` is removed.
-17. A plugin that is not in the model any more moves its collections from `model` to `hidden`. That is one change for each collection, and no loss.
+17. A plugin that is not enabled any more moves its collections from `model` to `hidden`. That is one change for each collection, and no loss. `packages` says which are enabled. An enabled plugin that no longer has a collection removes it, also its last one, and that is a loss.
 18. A plugin that comes back is compared with `hidden`.
 19. `storedNames(history)` gives the name that a collection or field had in the migration that added it. RFC 17 rule 3 uses it.
 20. A new `state` field counts as required, with its `initial` as fill value.
@@ -63,17 +64,18 @@ await finishMigration("/srv/helpdesk", { slug: "due-dates" }); // migrations/202
 24. A yes for a removed collection covers its fields.
 25. A yes for a change that is not in the plan gives `migration.unknown_change`.
 26. A fill value that S-023 does not allow gives `migration.invalid_fill`.
+    `finishMigration` gives `migration.wrong_start` when another migration was finished since the plan. If the last finished one is this plan already, because the process ended before `next.json` was removed, it only removes that.
 27. `checkHistory` gives `migration.unfinished` when `next.json` is there, and `migration.missing` when it is not and the model differs from the last finished one. It also gives the problems of rules 8 and 9.
 
 ### Whose data it is
 
-28. `packages` gives the name of the package for each key of a plugin that has a collection in `model` or `hidden`. The model itself does not have it (RFC 13 rule 70).
+28. `planMigration` gets the key and package of every enabled plugin. The file keeps those that have a collection in `model` or `hidden`. The model itself does not have it (RFC 13 rule 70).
 29. When a key has another package than in the last finished migration, that is a difference. It stands in `adopted`, also when nothing else changed: the key, the old package and the new one.
 30. `finishMigration` gives `migration.confirm_package`, which names both, until there is a yes for it. This is also the way for a fork (FND-16). Without it, any package with the key of a disabled plugin would get its records.
 
 ### A file from somebody else
 
-31. Reading checks more than the hash, because whoever writes a file can calculate that too. `model` and `hidden` pass `checkModel` (RFC 13 rules 74 to 76), and `changes` and `adopted` lead from the migration before to this one. Otherwise it gives `migration.invalid_file`.
+31. Reading checks more than the hash, because whoever writes a file can calculate that too. `model` and `hidden` pass `checkModel` (RFC 13 rules 74 to 76), and `changes` and `adopted` are worked out again from the migration before and this one. They have to be the same, also `loss`, `cost`, `runs` and `from`, apart from the yeses and fill values. Otherwise it gives `migration.invalid_file`.
 32. A finished file in which a loss or another package has no yes gives the error of rule 23 or 30.
 
 ## Tables and types
@@ -187,12 +189,12 @@ packages/core/database/src/
 
 ## How to test it
 
-| Rules    | Test                                                                                                                                                 |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 to 27  | Files in a temporary folder. The example, each line of "What is stored" and one of each refused change. Model A, then B, then A again, then C        |
-| 11       | Generated: two models that differ at random. The changes, applied to the first, give the second                                                      |
-| 28 to 30 | `csat` is disabled, and another package with that key comes: no plan without a yes. The same with an enabled plugin, and with the same package again |
-| 31, 32   | Files with a right hash: a name with a quotation mark, a removal without a yes, one that is missing in `changes`                                     |
+| Rules    | Test                                                                                                                                                                                                                                                                    |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 to 27  | Files in a temporary folder. The example, each line of "What is stored" and one of each refused change. Model A, then B, then A again, then C                                                                                                                           |
+| 11       | Generated: two models that differ at random. The changes, applied to the first, give the second                                                                                                                                                                         |
+| 28 to 30 | `csat` is disabled, and another package with that key comes: no plan without a yes. The same with an enabled plugin, and with the same package again. An enabled `csat` without its last collection. `csat` disabled, then `ticket` removed: the file can be read again |
+| 31, 32   | Files with a right hash: a name with a quotation mark, a removal without a yes, the same with `"loss": false`, one that is missing in `changes`                                                                                                                         |
 
 ## Left out
 
