@@ -10,7 +10,7 @@ A test follows this page from top to bottom, so it stays true.
 
 **No action runs, nobody can sign in, and nothing is saved.** Your roles are read and checked, but nothing in a running app asks them yet, and you cannot give one to a real person. So this page tries them out with made-up people and tickets.
 
-**Starting an app does not look at `access/` yet.** Only the checks on this page and the page before do. An app with a mistake in its roles still starts.
+**An app with a mistake in its roles does not start.** `runApp` finds the same mistakes as the checks on this page.
 
 ## Before you begin
 
@@ -209,7 +209,6 @@ The place ends in `must.not.field`, because the framework writes `ne` as "not eq
 
 A file that cannot hold a rule, such as `access/notes.md`, is a mistake as well. **But some rules are left out, and nothing tells you:**
 
-- one that you forgot to `export`, in a file that exports something else
 - one in a file or folder whose name begins with a dot
 - one outside the folder `access/`, such as in `access.ts`
 
