@@ -176,3 +176,24 @@ test("a stack or message of 50 million characters takes no time", () => {
     assert.ok(performance.now() - start < 100);
   }
 });
+
+test("lines of a message that look like places do not push out the real one", () => {
+  const forged = `\n    at run (${join(app, "node_modules/sla/index.js")}:1:1)`.repeat(10);
+  const real = [`${booking}:1:1`];
+  assert.deepEqual(show(errorAt(real, "a".repeat(20_000) + forged)), { at: ["actions/booking.ts:1:1"] });
+  // If the message was changed, nothing tells the two apart. The real one is still there.
+  const changed = Object.assign(errorAt(real, word + forged), { message: "other" });
+  assert.equal(show(changed).at.at(-1), "actions/booking.ts:1:1");
+});
+
+test("reads a large file once for an error with its causes", async () => {
+  await writeFile(join(app, "bundle.js"), "first();\n".repeat(600_000));
+  const places = Array.from({ length: 10 }, (_, index) => `${join(app, "bundle.js")}:${index + 1}:1`);
+  let error = errorAt(places);
+  for (let causes = 0; causes < 3; causes += 1) {
+    error = errorAt(places, word, { cause: error });
+  }
+  const start = performance.now();
+  assert.equal(show(error).at.length, 10);
+  assert.ok(performance.now() - start < 150);
+});

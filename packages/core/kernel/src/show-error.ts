@@ -39,9 +39,12 @@ export const standingThere = (names: readonly string[]): string =>
 const mostCauses = 3;
 // A line of an old message can stand among the places. The pattern below would search a very long one for seconds.
 const longestLine = 5000;
-/** Of a stack and of a message that is looked for in it. Code can make them as long as it likes. */
+/** Code can make a stack as long as it likes. */
 const mostOfStack = 100_000;
-const longestMessage = 10_000;
+/** Enough of a message to find where it begins in the stack. */
+const startOfMessage = 1000;
+/** So many places Node.js writes, unless `Error.stackTraceLimit` says more. */
+const usualPlaces = 10;
 const secretText = "The text of the error is left out, because it contains a secret.";
 export const secretPlace = "The place is left out, because it contains a secret.";
 export const unknownPlace = "The place is not known.";
@@ -63,15 +66,17 @@ function framesOf({ stack, message }: Error): string[] {
   if (typeof stack !== "string") {
     return [];
   }
-  const isShort = typeof message === "string" && message.length <= longestMessage;
-  const start = isShort ? stack.slice(0, mostOfStack).indexOf(message) : -1;
-  if (start !== -1) {
+  const start =
+    typeof message === "string" ? stack.slice(0, mostOfStack).indexOf(message.slice(0, startOfMessage)) : -1;
+  if (start !== -1 && stack.startsWith(message, start)) {
     const end = start + message.length;
     return stack.slice(end, end + mostOfStack).split("\n");
   }
-  // The message is very long, or was changed after the stack was written. So only the end of the stack is sure.
+  // The message was changed after the stack was written, so only the end of the stack is sure. Lines of the old message
+  // can look like places too. With no more lines than Node.js writes, they cannot push out a real one.
   const lines = stack.slice(-mostOfStack).split("\n");
-  return lines.slice(lines.findLastIndex((line) => !line.startsWith("    at ")) + 1);
+  const places = lines.slice(lines.findLastIndex((line) => !line.startsWith("    at ")) + 1);
+  return places.slice(-Math.max(usualPlaces, Number(Error.stackTraceLimit) || 0));
 }
 
 /** For a file that Node.js could not read as code, it writes the file and the line above the error. */

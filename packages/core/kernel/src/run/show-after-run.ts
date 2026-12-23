@@ -2,17 +2,17 @@
 import type { LoadedApp } from "@unpublished/contracts";
 import { attempt, errorsOf, placeOf, type ShownError, secretPlace, unknownPlace } from "../show-error.ts";
 import { shownPath } from "../shown.ts";
-import { findPlace } from "./find-place.ts";
+import { placeFinder } from "./find-place.ts";
 import { isOwnCode } from "./own-codes.ts";
 
 const codeOf = (error: Error): unknown => attempt(() => (error as { code?: unknown }).code, undefined);
 
 /** Neither a message nor a name, no other property and no thrown value: each can hold what a customer typed. */
 export function showAfterRun(app: LoadedApp, thrown: unknown): ShownError {
-  const folders = [app.folder, ...app.plugins.map(({ folder }) => folder)];
+  const findPlace = placeFinder([app.folder, ...app.plugins.map(({ folder }) => folder)]);
   const showPlace = (error: Error): string => {
     const named = placeOf(error);
-    const found = named === undefined ? undefined : findPlace(named, folders);
+    const found = named === undefined ? undefined : findPlace(named);
     if (found === undefined) {
       return unknownPlace;
     }

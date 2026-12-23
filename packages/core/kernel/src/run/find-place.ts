@@ -26,28 +26,32 @@ function realFolder(folder: string): string[] {
   }
 }
 
-function hasPosition(file: string, line: number, column: number): boolean {
-  const text = readFileSync(file, "utf8").split(lineBreak)[line - 1];
-  return text !== undefined && column >= 1 && column <= text.length;
-}
-
 /**
- * `place` is an address or a path with a line and a column. Gives what was found, or undefined if it is no such place in
- * a file below one of `folders`.
+ * What it gives takes an address or a path with a line and a column, and gives what was found, or undefined if it is no
+ * such place in a file below one of `folders`. It reads each file once, so take a new one for each error that is shown.
  */
-export function findPlace(place: string, folders: readonly string[]): FoundPlace | undefined {
-  const [, address = "", ...numbers] = /^(.+):(\d+):(\d+)$/.exec(place) ?? [];
-  const [line = 0, column = 0] = numbers.map(Number);
-  try {
-    const path = pathOf(address);
-    if (!isAbsolute(path)) {
-      return undefined;
+export function placeFinder(folders: readonly string[]): (place: string) => FoundPlace | undefined {
+  const realFolders = folders.flatMap(realFolder);
+  const read = new Map<string, readonly string[]>();
+  const linesOf = (file: string): readonly string[] => {
+    const lines = read.get(file) ?? readFileSync(file, "utf8").split(lineBreak);
+    read.set(file, lines);
+    return lines;
+  };
+  return (place) => {
+    const [, address = "", ...numbers] = /^(.+):(\d+):(\d+)$/.exec(place) ?? [];
+    const [line = 0, column = 0] = numbers.map(Number);
+    try {
+      const path = pathOf(address);
+      const file = isAbsolute(path) ? realpathSync(path) : "";
+      const folder = realFolders.find((real) => file.startsWith(real + sep));
+      if (folder === undefined || !statSync(file).isFile()) {
+        return undefined;
+      }
+      const length = linesOf(file)[line - 1]?.length ?? 0;
+      return column >= 1 && column <= length ? { file, folder, line, column } : undefined;
+    } catch {
+      return undefined; // It cannot be found out.
     }
-    const file = realpathSync(path);
-    const folder = folders.flatMap(realFolder).find((real) => file.startsWith(real + sep));
-    const isFound = folder !== undefined && statSync(file).isFile() && hasPosition(file, line, column);
-    return isFound ? { file, folder, line, column } : undefined;
-  } catch {
-    return undefined; // It cannot be found out.
-  }
+  };
 }

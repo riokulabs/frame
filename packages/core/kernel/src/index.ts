@@ -14,8 +14,8 @@ export { resolve } from "./resolve/resolve.ts";
 export {
   endedProcess,
   type FoundPlace,
-  findPlace,
   isOwnCode,
+  placeFinder,
   type RunLimits,
   startApp,
   uncaughtError,
