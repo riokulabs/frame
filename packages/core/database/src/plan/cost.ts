@@ -69,5 +69,5 @@ const isSame = (a: Ref, b: Ref) => a.owner === b.owner && a.id === b.id;
 function needsOwnIndex(field: Field, { indexes }: Collection): boolean {
   const isFirst = ([first]: readonly IndexPart[]) =>
     first !== undefined && "field" in first && isSame(first.field, field);
-  return field.type === "relation" && !field.unique && !indexes.some(isFirst);
+  return field.type === "relation" && "unique" in field && !field.unique && !indexes.some(isFirst);
 }
