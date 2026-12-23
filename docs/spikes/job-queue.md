@@ -1,6 +1,6 @@
 # Spike: can one SQL database carry the jobs, the outbox and the feed?
 
-Decision: BEH-11, BEH-12, SHR-06, CON-09 Result: not run yet Date: 2026-12-23
+Decision: BEH-11, BEH-12, SHR-06, CON-09 Result: Q-BEH-4 passed, the others not run yet Date: 2026-12-23
 
 One trial answers four questions, because all four run the same path: an outbox row is saved with a change, a relay gives it a place in the feed and makes a job, a worker claims the job and finishes it. Each question keeps its own mark and gets its own result.
 
@@ -101,6 +101,27 @@ Each fault is built in on purpose and must be noticed. If it is not, that part i
 | Q-CON-7  | The position is taken inside the transaction, before the commit       | Missing events       |
 
 ## Results
+
+### Q-BEH-4: met
+
+MariaDB 11.8.10, three Galera nodes, 1.33 CPUs and 5 GB each, 8 claimers on each node, on a computer that did other work.
+
+| Part of the mark                      | First run, 1,000,000 jobs | Second run, 4,000,000 jobs | Met |
+| ------------------------------------- | ------------------------- | -------------------------- | --- |
+| No job has two valid tokens at once   | 0                         | 0                          | Yes |
+| No job is lost, counted on each node  | 0, 0, 0                   | 0, 0, 0                    | Yes |
+| Random node kills, at least 10        | 2: does not count         | 21                         | Yes |
+| All done within 3 hours               | 919 seconds               | 2,170 seconds              | Yes |
+| Jobs that were finished twice         | 0                         | 0                          |     |
+| Jobs that were claimed more than once | 485                       | 4,300                      |     |
+| Late workers that were refused        | 345                       | 3,000                      |     |
+
+- **No second claim** was confirmed while a first one was valid. Most second claims followed a worker that was slow on purpose; the others followed a stopped node.
+- **After a hard stop** a node was in step again before the next stop, each time in less than 5 minutes in the second run. In the first run it once took longer: the node that gave its data to the stopped one had fallen behind by itself.
+- **Collisions:** a transaction of a worker was repeated about 135,000 times for 200,000 confirmed claims of the second run, up to 20 jobs each. Nothing got wrong by it, but it is work that a cluster with claimers on every node costs.
+- **Both faults were noticed at the first try:** a claim that does not look whether the job is free gave 598,700 overlapping tokens, and one job taken out of the result was missing on each node.
+
+### The other questions
 
 Not run yet.
 
