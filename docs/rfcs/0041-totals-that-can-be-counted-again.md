@@ -70,7 +70,7 @@ For somebody who may not read every entry, `balance` also has `"mayIncludeHidden
 15. It leaves `edit_version` and `updated_at` as they are, and writes no history, no commit and no event. No hook runs. Whoever wants to hear of it hears of the entry.
 16. `until` is the time at which adding began, read before the rows. What was saved before it is in the total. The clock is that of the process, so two servers whose clocks differ by a second can be wrong by that second. It never goes back. While nothing is entered, it stays where it is.
 17. After an action was saved, its process adds up each account for which it wrote rows. It does not wait for that with the answer. It has 2 at once at most. Rows that arrive for an account in the meantime are added in the next round, all together.
-18. Every 2 seconds, each process looks for rows that are older than 2 seconds, in the shared database and in each isolated one whose pool is open, and adds up their accounts. It takes 1,000 accounts at a time and goes on where it stopped the last time. So what a killed process left is added by another one.
+18. Every 2 seconds, each process looks for rows that are older than 2 seconds, in the shared database and in each isolated one whose pool is open, and adds up their accounts. It asks for 1,000 accounts, goes through them in a random order, passes over each one that somebody has locked (`SKIP LOCKED` in step 1 of rule 14), and ends the round after 200 milliseconds. So what a killed process left is added by another one, and many processes that are late do not wait for each other.
 19. If adding fails, the rows are still there, and rule 18 finds them. When the app stops, it begins no further one.
 20. The design of jobs may call rule 14 from a job in place of rule 18 (BEH-03). The rows and rule 14 stay the same.
 
@@ -214,7 +214,12 @@ packages/core/cli/src/commands/     totals-check.ts
 | 29 to 34  | No entries: `"0.00"` and `[]`. Not ready. A role with a condition on entries, and one with a restriction: the same answer with and without hidden entries. Each place of rules 32 and 33                                                 |
 | Exit test | 50 processes, some killed, 1,000 accounts: each total equals a new sum. Reading an account with a million entries reads none of them                                                                                                    |
 
-**Tried so far.** TRIAL
+**Tried so far,** on PostgreSQL 16.16 and MariaDB 11.8.10 with 2 processors each: 12 programs that save entries for 1,000 accounts and add them up, 2 that count again and 1 that compares, all killed again and again.
+
+- **Right:** 40,000 entries on PostgreSQL with 200 kills, and on MariaDB with 241. At the end every total was the sum of its entries, no row was left, and rule 26 had never named a right total as wrong, in 332 and 339 looks. A balance that was changed by hand was found and put right.
+- **Late:** with rule 18 as it stands, a total followed after 0.5 seconds in 95 of 100 cases on PostgreSQL, and after 0.7 at most (500 entries a second). On MariaDB, with 15,000 entries, it was 0.2 and 0.4.
+- **What rule 18 was before:** each process added up every account that was late. On PostgreSQL, 40,000 entries were then up to 11 seconds late: once a total was 2 seconds behind, all processes waited for the same accounts. With 15,000 entries it was 8 seconds, without rule 18 it was 0.6, and with rule 18 as it is now 1.0.
+- **The trial can fail:** adding in two transactions gave wrong totals on both databases. Counting with two statements gave wrong ones on PostgreSQL. On MariaDB that fault was not noticed in a run of 2,000 entries.
 
 **Not tried yet:** the 5 seconds of S-016 on a quiet computer, and how long rule 23 holds an account with a million entries. On MariaDB, a new entry of that account waits so long, for 3 seconds at most, and then hears `system.busy`. If it takes more than 1 second, the index of the relation gets the amount as its last column.
 
