@@ -83,11 +83,10 @@ Problem: 1 of 4 parts
 8. Each request that fails gives one entry, with its code as `event`. Its level is `error` if the fault is ours, and otherwise `info`. Ours are `action.failed`, `action.hook_failed`, `action.undeclared`, `action.too_deep`, `action.too_slow`, `system.busy`, `system.unexpected`, `workspace.unavailable`, `system.outcome_unknown`, each code of `database.`, and every code that is not in the list of codes. Such a code is not written: `event` is then `code.unknown`.
 9. A request that succeeds gives no entry of its own. The numbers count it. What went wrong inside it still gives an entry, with the level `warn`, the number of the request and the name of the action or hook:
 
-   | Event                  | When                                                                       |
-   | ---------------------- | -------------------------------------------------------------------------- |
-   | `action.hook_skipped`  | An optional before hook failed and was passed over (RFC 23 rule 24)        |
-   | `action.output_cut`    | The output had a field that is not stated (RFC 23 rule 42). It has no name |
-   | `action.context_ended` | Code used its `ctx` after it had ended (RFC 23 rule 31)                    |
+   | Event                  | When                                                                |
+   | ---------------------- | ------------------------------------------------------------------- |
+   | `action.hook_skipped`  | An optional before hook failed and was passed over (RFC 23 rule 24) |
+   | `action.context_ended` | Code used its `ctx` after it had ended (RFC 23 rule 31)             |
 
    When a database cannot be reached any more, there is the entry `database.lost` with the code, and `database.back` with how long it took when it works again. Each comes once for each process, beside the entries of the requests (S-052.3).
 
@@ -290,3 +289,7 @@ No other package writes to standard output or knows OpenTelemetry. `actions`, `d
 **Tried so far:** Node.js 26.15.1 on Linux, 1,000 lines of 1,000 bytes to a pipe whose reader stood still. The app went on, and the process ended when told to.
 
 **Not tried yet:** the table of rule 39, and a path outside the app in rule 11.
+
+## Changes
+
+- 2026-12-23, by RFC 23 rule 42: `action.output_cut` is gone, because a further field makes the action fail.

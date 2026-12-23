@@ -77,8 +77,8 @@ The code in the last line does not know where Hospital is. If the database of Ho
 
 ### An isolated workspace
 
-22. Its database is on the server of `databaseHost`. Its name is `ws_` and the ID without hyphens, so it says nothing about the customer. `create` makes it with the account `admin`. That account needs the right to do so, otherwise it is `migration.not_allowed`.
-23. The account of the app is the same as for the shared database. On PostgreSQL, `create` takes the right to connect from `PUBLIC` and gives it to this account. On MariaDB, the rights of RFC 19 rule 52 are enough.
+22. Its database is on the server of `databaseHost`. Its name is `ws_` and the ID without hyphens, so it says nothing about the customer. `create` makes it with the account `admin`. On PostgreSQL that is `TEMPLATE template0 ENCODING 'UTF8' LOCALE 'C'`: `template1` cannot be copied while anybody is connected to it, and may have another encoding. That account needs the right to do so, otherwise it is `migration.not_allowed`.
+23. The account of the app is the same as for the shared database. On PostgreSQL, `create` makes the database with `ALLOW_CONNECTIONS false`, takes the rights to connect and to make temporary tables from `PUBLIC`, gives the right to connect to this account, and only then allows connections. All four are done from outside this database, so nobody can get in before the rights are set. After a stop in between, the last three run again. On MariaDB, the rights of RFC 19 rule 52 are enough.
 24. An app with a field for files cannot have an isolated workspace yet: `create` gives `workspace.storage_missing` before step 1. The RFC on keeping files gives it a storage of its own.
 25. `database` has a pool for each isolated database, on both engines (ADR 5). It opens with the first call and closes when nobody used it for 60 seconds. It has at most 5 connections.
 26. All these pools of a process have at most 50 connections together, beside `max` of the shared one. If all are open, an idle one of another pool is closed. If none is idle, the call waits, and rule 5 of RFC 16 holds. The next connection that becomes free goes to the call that has waited longest, whichever workspace it is for: if it belongs to another pool, it is closed and a new one opened. Otherwise a busy workspace could keep all of them. The connection with which rule 5 of RFC 16 asks the server does not count among the 50. There is one at most for all these pools together, and its answer holds for all of them, because they are on one server.
@@ -272,7 +272,9 @@ On both databases.
 
 The leak test of RFC 33 runs with shared, with isolated and with both kinds of workspaces. So does the exit test of the stage.
 
-**Not tried yet:** all of this. To try before it is built: rules 22, 23 and 26 on both servers. The trial of Q-TEN-6 is about the other choice (ADR 5).
+**Tried so far:** rules 22 and 23 on PostgreSQL 16.16, with 436 stops in between: no record was lost. A stop during the probe of RFC 19 rule 15 can leave an empty table `sys_try_…` behind.
+
+**Not tried yet:** everything else, and a PostgreSQL server that was set up with another encoding. To try before it is built: rules 22 and 23 on MariaDB, and rule 26 on both servers. The trial of Q-TEN-6 is about the other choice (ADR 5).
 
 ## Left out
 
@@ -292,3 +294,4 @@ The leak test of RFC 33 runs with shared, with isolated and with both kinds of w
 ## Changes
 
 - 2026-12-23, after the reviews: rules 34 to 41 are new, and 9, 13, 14, 18, 27, 28 and 31 say more. A copy of the directory on the same server could have changed and deleted the real isolated databases.
+- 2026-12-23, rules 22 and 23: from which template, and in which order. Before, somebody else could connect for a moment, and see the names of the tables.
