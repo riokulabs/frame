@@ -4,7 +4,7 @@ Every operation is an action, and everything automatic is built from the same ac
 
 ## Actions
 
-An action declares its input, output, permission and side effects. REST routes, MCP tools, CLI commands and job handlers are generated from that declaration. The code shows the intended shape, not a final API.
+An action declares its input, output and side effects. Its permission has the action's name. REST routes, MCP tools, CLI commands and job handlers are generated from that declaration. The code shows the intended shape, not a final API.
 
 ```ts
 export const reply = defineAction("ticket.reply", {
