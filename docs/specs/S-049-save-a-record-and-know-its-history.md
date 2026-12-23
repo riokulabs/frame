@@ -41,6 +41,10 @@ Acceptance criteria:
   `data.append_only`
 - Given a new record comes with an ID of its own, also in an import, when that is no UUID of version 7, then it fails with
   `input.invalid`. The ID that a record had elsewhere goes into a field. So both databases sort alike
+- Given a new record comes with an ID that another one has or had, when anything of that one is still kept, also only its history, then
+  it fails with `data.conflict`. The answer is the same for a hidden, a deleted and any other record, and shows nothing of it
+- Given Ana created a ticket with an ID of her own and may still read it, when she repeats that with the same content, then it counts as
+  done, and nothing new is saved. Nobody else gets that answer
 
 ### S-049.2: Save all of it or nothing
 
@@ -117,6 +121,8 @@ Acceptance criteria:
   `data.version_required`, `data.not_found`, any other `access` error, `data.append_only`, `data.locked`, `data.version_conflict`, then
   the rest.
 - A gap in the versions tells that something changed that the reader may not see.
+- `data.conflict` tells that somebody has a unique value, also in a record that the caller may not see. So a value that is private
+  should not be unique.
 - Whoever changes the database directly leaves no entry.
 
 ## Both databases
