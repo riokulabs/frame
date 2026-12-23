@@ -53,7 +53,7 @@ Sorted by `name`, the list is `Äpfel`, `apple`, `Zebra`: `f` comes before the s
 
 ### Keeping it right
 
-11. Whoever writes a `string` of a record writes its folded form in the same transaction, in the row that the lock of the record covers. If there is no such row yet (rule 15), it makes one with all the texts of the record. In `data`, one function does both, and no other writes to either table.
+11. Whoever writes a `string` of a record writes its folded form in the same transaction, in the row that the lock of the record covers. If there is no such row yet (rule 15), it makes one with all the texts of the record. In `data`, one function does both, and no other writes to either table. Only a new member is made elsewhere, by `addMember`, with both rows (RFC 50 rule 5).
 12. `fill` of RFC 19 does the same.
 13. If no `string` of a record changes, its row here is not written.
 14. A record always has its row here, also if all its texts are empty.
