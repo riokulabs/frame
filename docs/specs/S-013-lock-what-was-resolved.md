@@ -24,13 +24,15 @@ of versions.
 Acceptance criteria:
 
 - Given an app that resolves, when I lock it, then the lock file names each plugin with its version, its key and the capabilities that it
-  provides and needs, and each capability with its provider and version
+  provides and needs, and each capability with its provider and version. Everything else that a plugin states has a line of its own too
 - Given the provider of `comm.notify` changes from `mail-a` to `mail-b` and nothing else, when I lock the app again, then only lines that
   belong to `comm.notify` differ, and the run says that `comm.notify` moved from `mail-a` to `mail-b`
 - Given a new version of `survey` needs one capability more, when I lock the app again, then the lock file has a new line for that need, and
   the run names `survey` and the capability
-- Given a new version of `survey` states something else that differs, when I lock the app again, then the lock file differs, and the run
-  says that the statement of `survey` changed
+- Given a new version of `survey` states that it adds a field to `ticket`, that it may read all tickets, and that it uses SQL of its own,
+  when I lock the app again, then the lock file has a new line for each of the three that says so in words, and the run names `survey`
+  and all three
+- Given anything that a plugin states, when I read the lock file, then I find what it states, and never only a checksum of it
 - Given nothing changed, when I lock the app again, then the file is the same to the last character, and the run says that nothing changed
 - Given two people lock the same app with the same packages on different computers, in different folders and on different days, when
   they compare the files, then they are the same to the last character
@@ -56,7 +58,8 @@ Acceptance criteria:
 
 - Given the app and its installed plugins match the lock file, when the app is loaded, then it is loaded
 - Given `mail-a` is installed in another version than recorded, or its statement differs under the same version, when the app is loaded,
-  then it fails with `app.lock_mismatch`, and the error names `mail-a`, what was recorded and what was found
+  then it fails with `app.lock_mismatch`, and the error names `mail-a` and, for each thing that differs, what was recorded and what was
+  found, in the same words as the lock file
 - Given the configuration has a plugin or a choice that is not in the lock file, or the other way round, when the app is loaded, then it
   fails with the same code, and the error names it
 - Given someone changed the provider of a capability in the lock file by hand, when the app is loaded, then it fails with the same code
@@ -64,6 +67,8 @@ Acceptance criteria:
 - Given no lock file, when the app is loaded, then it fails with `app.lock_missing`, and the error says how to create one
 - Given a lock file that cannot be read, such as one with the marks of a merge that was not finished, when the app is loaded, then it fails
   with `app.lock_invalid`, and the error says to lock the app again
+- Given a lock file that has two providers for `comm.notify`, or any other fact twice, when the app is loaded, then it fails with the same
+  code, and the error names the fact. Neither of the two is used
 - Given a lock file of a newer form than this framework knows, when the app is loaded, then it fails with the same code, and the error
   says that the framework is too old for it
 - Given any of these failures, when it ends, then no code of a plugin has run
