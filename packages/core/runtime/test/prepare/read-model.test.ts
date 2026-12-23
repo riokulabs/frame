@@ -11,7 +11,7 @@ test("RFC 20 rule 4: readModel gives the model, runs no code and reads no secret
     ...example,
     "package.json": { type: "module" },
     "app.config.json": { app: "helpdesk", plugins: ["mail"], settings: { mail: { password: "env:NOBODY" } } },
-    "actions/reply.js": writes,
+    "actions/reply.js": `${writes} export const reply = 1;`,
     "node_modules/mail/package.json": { type: "module" },
     "node_modules/mail/index.js": writes,
     "node_modules/mail/plugin.manifest.json": {
