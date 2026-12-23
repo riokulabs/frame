@@ -55,7 +55,7 @@ The answer:
       "subject": "Login",
       "dueAt": "2026-12-20T09:00:00.000Z",
       "team": "0191…",
-      "customer": { "id": "0192…", "name": "Müller" }
+      "customer": { "id": "0192…", "version": 2, "name": "Müller" }
     }
   ],
   "more": true,

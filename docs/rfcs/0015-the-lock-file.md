@@ -145,6 +145,17 @@ Locking the app says the same lines, and writes the file. In the review, each of
 
     If the recorded manifest of a plugin that is gone has a `schema` that is a list of texts with at least one, the text goes on: `. Its collections go with it, and their records stay in the database: <names>`, with commas between the names. That is what taking a plugin out does (RFC 18 rule 17).
 
+    What a plugin may do stands in the grants of `runsAs`. For a difference there in `fields`, `where` or `check` of a right that both sides have, once each, the text says what it means:
+
+    | Difference                                                         | Text                                                                      |
+    | ------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+    | `fields` is gone                                                   | `P: may do more: ticket.update now covers every field, it was <list>`     |
+    | `where` or `check` is gone                                         | `P: may do more: ticket.update has no condition any more, it was <value>` |
+    | `fields` has another text, or `where` or `check` has another value | `P: may do something else: ticket.update, X was <value>, is <value>`      |
+    | One of them is new                                                 | `P: may do less: ticket.update, X is new: <value>`                        |
+
+    A right that is new gives `P: may do more: ticket.close is new`. These lines stand first among those of the plugin. No yes is asked again when a right gets wider, so this is where somebody can see it.
+
     The version of a plugin has the place `version`. A version that is `null` is shown as `none`.
 
 38. A text that the safe form would cut is shown from 10 characters before the first one in which it differs from the other side, or from its start if there are fewer, with `...` in front if something is left out. In a list, the
@@ -253,3 +264,4 @@ The problems of `loadApp` get `LockProblem` too. `LoadedApp` gets `lock?: "fits"
 ## Changes
 
 - 2026-12-23, rule 37: a plugin that is gone names its collections. Nobody saw that `csat.survey` went with it.
+- 2026-12-23, rule 37: more rights of a plugin are called that. In a trial, a plugin that could suddenly change every field gave the line `no longer has "priority"`.
