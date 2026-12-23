@@ -45,7 +45,7 @@ Without `ctx.round`, the action fails with `decimal.rounding_needed`, and nothin
 3. Both are frozen, and each operation gives a new one. Where a method takes a `Decimal` or a `Money`, it also takes what `decimal` or `money` takes.
 4. The text of a `Decimal` has no zeros at the end of its fraction, no point without digits after it, and no negative zero. `String(value)` and `JSON.stringify` give that text. For a `Money`, `JSON.stringify` gives `{ amount, currency }`. `String(fee)` throws a `TypeError`, because a text such as `[object Object]` would end up in a mail: write `fee.amount` and `fee.currency`.
 5. `Number(value)`, `value + 1` and `value < other` throw a `TypeError` for both: JavaScript would calculate with a rounded number or compare texts.
-6. A value has at most 1,000 digits. An operation that would give more throws a `RangeError`. So no input makes a server calculate for minutes.
+6. A value has at most 1,000 digits as it is written out in full, with every zero, also one that stands right behind the point. So `0.1` times itself 1,000 times ends in time, although only one digit of it is not a zero. An operation that would give more throws a `RangeError` before it calculates. A text with more characters than a value can have is refused by its length, before anything reads it. So no input makes a server calculate for minutes.
 
 ### Calculating
 
@@ -72,7 +72,7 @@ Without `ctx.round`, the action fails with `decimal.rounding_needed`, and nothin
 21. `data` takes a `Decimal` for a field of the type `decimal`, a `Money` for one of the type `money`, and a `Decimal` as an amount of `add`. So does `output` of an action for its values.
 22. A value with more digits after the point than the field has gives `decimal.rounding_needed`. One with zeros in the additional places fits. One with too many digits before the point gives `action.failed` (RFC 24 rule 23), also if it has too many after the point: rounding would not help.
 23. A text from code with too many digits gives `action.failed` as before: only a value of rule 21 shows that code calculated.
-24. If the code of an action or a hook ends with `decimal.rounding_needed` or `money.currency_mismatch`, or one that it called does, the caller gets this code. Nothing is saved. The message names the action and no amount. For `decimal.rounding_needed` it also names the field. For `money.currency_mismatch` there is none: the two met in code.
+24. If the code of an action or a hook ends with `decimal.rounding_needed` or `money.currency_mismatch`, or one that it called does, the caller gets this code. Nothing is saved. The message names the action and no amount. For `decimal.rounding_needed` the report also names the field. The caller hears the field only if they may read it, because the action may write one that they do not know of. For `money.currency_mismatch` there is none: the two met in code.
 
 ### Where it lives
 
@@ -178,7 +178,7 @@ A `TypeError` and a `RangeError` of rules 1 to 6 and 16 are mistakes in code: `a
 
 | Rules    | Cases                                                                                                                                                                                                                                                                        |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 to 6   | `19.99` as a number, `"1e3"`, `"007"`, `" 1"`, `""`, `NaN`, 2^53: refused. `"-0.00"` is `"0"`. `decimal("2") < decimal("10")` throws. 1,000 digits, and one more                                                                                                             |
+| 1 to 6   | `19.99` as a number, `"1e3"`, `"007"`, `" 1"`, `""`, `NaN`, 2^53: refused. `"-0.00"` is `"0"`. `decimal("2") < decimal("10")` throws. 1,000 digits, and one more. `0.1` times itself until it is refused. A text of 100 MB: refused at once                                  |
 | 7 to 12  | Three times `19.99` is `59.97`. 10,000 generated amounts added here and in both databases. 10 EUR and 7 USD, 0 EUR and 7 USD, an empty list                                                                                                                                  |
 | 13 to 20 | `0.125` and `-0.125` with two digits by each rule. The example. 10 divided by 3, by 0. Two hooks of different plugins on one action, both with `rounds.price`: both are shown. Generated cases against whole numbers, a part of them exactly halfway. A name that is missing |
 | 21 to 24 | `53.973`, `53.970` and a text `"53.973"` into a field with two digits. The same in `add`, in an output, in a hook, and in an action that another one calls                                                                                                                   |
