@@ -61,6 +61,9 @@ function ownError({ name }: Plugin, error: unknown): Reason {
   };
 }
 
+/** Node.js reads a package.json with a byte order mark too. */
+const withoutMark = (text: string) => text.replace(/^\ufeff/u, "");
+
 async function isEsModule(file: string): Promise<boolean> {
   if (file.endsWith(".mjs")) {
     return true;
@@ -70,7 +73,7 @@ async function isEsModule(file: string): Promise<boolean> {
   }
   const manifest = findPackageJSON(pathToFileURL(file));
   try {
-    return manifest !== undefined && JSON.parse(await readFile(manifest, "utf8")).type === "module";
+    return manifest !== undefined && JSON.parse(withoutMark(await readFile(manifest, "utf8"))).type === "module";
   } catch {
     return false;
   }

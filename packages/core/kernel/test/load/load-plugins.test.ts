@@ -170,7 +170,7 @@ test("S-011.3 loads TypeScript of the app, .mjs without a type, a linked folder 
   const mjs = newFolder();
   writeFiles(mjs, { "package.json": "{}", "index.mjs": good });
   const real = newFolder();
-  writeFiles(real, { "package.json": esModule, "index.js": good });
+  writeFiles(real, { "package.json": `\ufeff${esModule}`, "index.js": good });
   const linked = join(newFolder("node_modules"), "survey");
   symlinkSync(real, linked);
   const odd = newFolder("a b#c%41?d");
