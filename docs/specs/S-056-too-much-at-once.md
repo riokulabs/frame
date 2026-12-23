@@ -35,6 +35,7 @@ Acceptance criteria:
   Acme
 - Given thousands of requests come from nobody who is signed in, when Tom works, then they count together like one workspace, and take
   no more places than one. Somebody who is signed in and no member of Acme counts among them, and never towards Acme
+- Given they carry invented tokens, when they come, then the same holds: finding out who asks already needs one of these places
 - Given more comes from all workspaces together than the app can do, when a request has waited for 2 seconds, then it fails with `system.busy`,
   and the app goes on answering others. A question whether the server is alive is always answered
 
@@ -93,17 +94,19 @@ Acceptance criteria:
 | Places of one workspace, while others wait | Half of those in one server | All of them |
 | Records and members of a workspace         | No limit                    | None        |
 
-- All numbers are starting values of the design plan. The 2 seconds of waiting are proposed here. A test may change them.
+- All numbers are starting values of the design plan. The 2 seconds of waiting are proposed here, and are part of the 10 seconds
+  within which S-052 promises an answer. A test may change them.
 - **Each server counts requests by itself.** With three servers, a caller may get up to three times as many. The public docs have to say so,
   and what is paid for is not counted this way.
-- **Records and members** are counted about a minute behind. So a workspace can get somewhat above its limit. What lies in the trash does not count.
+- **Records and members** are counted about a minute behind. So a workspace can get above its limit, by as
+  much as it adds in that minute: with 100 records a second, that is 6,000. What lies in the trash does not count.
 - **An app without other workspaces** has only the limit for each caller, and `system.busy`.
 - **A plugin** can name limits of its own, with a normal value and a ceiling. They answer in the same way, and the operator sees them too. One that is
   used and not named fails with `limit.unknown` when the app is loaded.
 - **If several errors apply,** these come right after it is known who asks and for which workspace, and before all others of S-051.
   `system.busy` comes first, then the limit of the caller, then that of the workspace. A limit for records comes last of all.
 - **What a caller can learn:** whoever is refused for the workspace knows that colleagues are busy, and nothing more.
-- **A flood from nobody who is signed in** can make signing in slow for others. S-033 limits single network addresses.
+- **A flood from nobody who is signed in** can make signing in slow for others, and also what anybody may see without it, in every workspace. S-033 limits single network addresses.
 - **An isolated workspace** has its own database, and still shares the servers of the app (S-028).
 - **Places in the database** are shared by the same rule as those of a server.
 
