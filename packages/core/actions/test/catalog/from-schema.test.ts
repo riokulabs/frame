@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { makeCatalog } from "@unpublished/actions";
 import type { CatalogAction, CatalogField } from "@unpublished/contracts";
 import type { Collection, Field } from "@unpublished/schema";
 import { field, ofMessage, ofPlan, ofSurvey, ofTicket } from "../fixtures/helpdesk-catalog.ts";
 import { app, collection, model, modelOf, ticket } from "../fixtures/helpdesk-model.ts";
+import { goodCatalog } from "../support/good-catalog.ts";
 
-const catalogOf = (collections: readonly Collection[]) => makeCatalog(modelOf([...collections])).actions.catalog;
+const catalogOf = (collections: readonly Collection[]) => goodCatalog(modelOf([...collections]));
 
 test("S-022.1 the catalog of a helpdesk, sorted by name, without actions of the core", () => {
-  const { catalog } = makeCatalog(model).actions;
+  const catalog = goodCatalog(model);
   const isOfCustomer = ({ name }: CatalogAction) => name.startsWith("customer.");
   assert.deepEqual(
     catalog.filter((action) => !isOfCustomer(action)),
@@ -116,7 +116,7 @@ test("S-022.1 a transition takes each field that it requires, and each state fie
   const status = ticket.fields.find((entry) => entry.type === "state");
   assert.ok(status?.type === "state");
   const step = { from: [app("st_open")], to: app("st_done") };
-  const { catalog } = makeCatalog(
+  const catalog = goodCatalog(
     modelOf([
       collection("ticket", [
         { ...own("reason"), type: "string", max: 9, default: "none", ...set(true) },
@@ -125,7 +125,7 @@ test("S-022.1 a transition takes each field that it requires, and each state fie
         { ...status, ...own("phase"), transitions: [{ action: "ship", ...step, require: [] }] },
       ]),
     ]),
-  ).actions;
+  );
   const transitions = catalog.filter(({ source }) => source === "transition");
   assert.deepEqual(
     transitions.map(({ name, input, output, writes }) => [name, input, Object.keys(output), writes]),
@@ -177,14 +177,14 @@ test("the ID of a collection counts together with its owner", () => {
 test("RFC 14 rule 12: the catalog is a copy that nobody can change, at every depth", () => {
   const given = { ...money };
   const options = ["x"];
-  const { catalog } = makeCatalog(
+  const catalog = goodCatalog(
     modelOf([
       collection("a", [
         { ...own("b"), type: "money", required: false, default: given },
         { ...own("c"), type: "enum", options, ...set(false) },
       ]),
     ]),
-  ).actions;
+  );
   const parts: unknown[] = [catalog];
   for (const part of parts) {
     assert.ok(Object.isFrozen(part), JSON.stringify(part));
