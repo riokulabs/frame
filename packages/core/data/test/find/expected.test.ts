@@ -1,6 +1,7 @@
 // What a refused question says would have been right, as a person reads it (RFC 27 rules 1 and 5 to 9).
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { namesIn } from "../../src/find/names.ts";
 import { readQuestion } from "../../src/find/read-question.ts";
 import { model } from "./support/helpdesk.ts";
 
@@ -137,31 +138,41 @@ test("S-050.1: no text shows what was sent, and none names what a related collec
   }
 });
 
-test("RFC 27 rule 1: however long a list with mistakes is, only as much of it is explained as is named", () => {
+/** How often a question with more mistakes than are named reads the fields of a collection, when `ticket` has more. */
+function readsOf(question: object, more = 0): number {
   let reads = 0;
+  const added = Array.from({ length: more }, (_, at) => ({ owner: "app", id: `m${at}`, name: `m${at}`, type: "date" }));
   const collections = model.collections.map((one) => ({
     ...one,
     get fields() {
       reads += 1;
-      return one.fields;
+      return one.name === "ticket" ? [...one.fields, ...added] : one.fields;
     },
   }));
-  const readsOf = (question: object) => {
-    reads = 0;
-    const outcome = readQuestion({ ...model, collections }, { from: "ticket", ...question });
-    assert.ok(!outcome.ok && outcome.more && outcome.faults.length === 20, JSON.stringify(outcome).slice(0, 200));
-    return reads;
-  };
+  const outcome = readQuestion({ ...model, collections } as typeof model, { from: "ticket", ...question });
+  assert.ok(!outcome.ok && outcome.more && outcome.faults.length === 20, JSON.stringify(outcome).slice(0, 200));
+  return reads;
+}
+
+test("RFC 27 rule 1: neither a long list of mistakes nor a large collection makes a refusal slow", () => {
+  for (const collection of model.collections) {
+    assert.equal(namesIn(collection), namesIn(collection), "put together once");
+  }
   const many = (length: number) => Array.from({ length }, (_, at) => `x${at}`);
   const asKeys = (length: number) => Object.fromEntries(many(length).map((name) => [name, {}]));
   const wrong = [
     (length: number) => ({ select: many(length) }),
     (length: number) => ({ sort: many(length) }),
+    // It is there, and has no order.
+    (length: number) => ({ sort: many(length).fill("body") }),
+    (length: number) => ({ sort: many(length).map((name) => `customer.${name}`) }),
     (length: number) => ({ include: asKeys(length) }),
     (length: number) => ({ include: { customer: { select: many(length) } } }),
     asKeys,
   ];
   for (const [index, question] of wrong.entries()) {
-    assert.equal(readsOf(question(3_000)), readsOf(question(21)), `${index}`);
+    const reads = readsOf(question(21));
+    assert.equal(readsOf(question(3_000)), reads, `${index}, a long list`);
+    assert.equal(readsOf(question(21), 100), reads, `${index}, a large collection`);
   }
 });

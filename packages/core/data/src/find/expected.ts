@@ -2,7 +2,7 @@
 // and no text shows what was sent (RFC 21 rule 10, RFC 27 rule 1).
 import { safeValue } from "@unpublished/contracts";
 import { type AnyCollection, listOf, type Model, relationsOf } from "@unpublished/schema";
-import { orderedNames, partsIn, withoutOrderIn } from "./names.ts";
+import { namesIn } from "./names.ts";
 
 const longestName = 100;
 const plainName = /^\w+$/;
@@ -26,7 +26,7 @@ export const expectedKey = (allowed: readonly string[]): string =>
 export const expectedField = (collection: AnyCollection, isRelated: boolean): string =>
   isRelated
     ? "Expected: a field of the related collection."
-    : `Expected: one of these: ${listOf([...partsIn(collection).keys()])}.`;
+    : `Expected: one of these: ${listOf([...namesIn(collection).keys()])}.`;
 
 /** The names of other collections that lead here are not told. */
 export function expectedRelation(model: Model, collection: AnyCollection, isRelated: boolean): string {
@@ -51,11 +51,13 @@ export function expectedOrder(model: Model, collection: AnyCollection, given: un
   if (over !== undefined) {
     return `Expected: after ${safeValue(`${over}.`)}, a field of the related collection that has an order.`;
   }
-  const fields = `Expected: one of these: ${listOf(orderedNames(collection))}.`;
-  const kind = withoutOrderIn(collection, name);
-  return kind === undefined
+  const names = namesIn(collection);
+  const ordered = [...names].flatMap(([one, { order }]) => (order === undefined ? [] : [one]));
+  const fields = `Expected: one of these: ${listOf(ordered)}.`;
+  const found = names.get(name);
+  return found === undefined || found.order !== undefined
     ? `${fields} ${direction} A field of a related record is written as the relation, a dot and the field.`
-    : `${safeValue(name)} is ${kind}, and has no order. ${fields}`;
+    : `${safeValue(name)} is ${found.kind}, and has no order. ${fields}`;
 }
 
 const ownRelations = (model: Model, collection: AnyCollection) =>

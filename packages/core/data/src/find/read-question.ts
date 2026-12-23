@@ -12,7 +12,7 @@ import {
   relationsOf,
 } from "@unpublished/schema";
 import { expectedField, expectedKey, expectedOrder, expectedRelation, orLeaveOut, placeOf } from "./expected.ts";
-import { partsIn, refOf, type SortPart, sortPart } from "./names.ts";
+import { namesIn, refOf, type SortPart, sortPart } from "./names.ts";
 import { type Asked, askedNow, readFilter } from "./times.ts";
 
 export interface Included {
@@ -174,12 +174,12 @@ class Reading {
     if (collection === undefined) {
       return undefined;
     }
-    const parts = partsIn(collection);
+    const parts = namesIn(collection);
     const wrong = names.flatMap((name, at) => (typeof name === "string" && parts.has(name) ? [] : [at]));
     for (const at of wrong.slice(0, mostRefused)) {
       this.refuse(`${there}[${at}]`, expectedField(collection, level > 0));
     }
-    return [...new Set(names)].flatMap((name) => parts.get(name as string) ?? []);
+    return [...new Set(names)].flatMap((name) => parts.get(name as string)?.part ?? []);
   }
 
   #include(given: unknown, { collection, place, level }: Around): Included[] {
