@@ -1,23 +1,33 @@
 # A first app with plugins
 
 You build a small app with three plugins. Two of them offer the same service, a greeting, and the third one uses it. Then you swap one for
-the other by changing one line of the app's configuration.
+the other: you change one line of the app's configuration and lock the app again. No code changes.
 
 Everything on this page works today. A test follows it from top to bottom, so it stays true.
 
 ## What does not work yet
 
-- **You cannot install the framework.** Its packages are not published, so the app stands inside a clone of this repository. The names that begin with
-  `@unpublished/` will change.
-- **An app does not keep running.** The one on this page starts, greets and stops. A program that runs until you stop it comes next.
-- **There is no command line.** A few small files of your own take its place.
-- **There is no data, no sign-in and no API.** A plugin can offer a service and use one.
+- **You cannot install the framework.** Its packages are not published, so this works only inside a clone of this repository. The names that begin with
+  `@unpublished/` will change. The first release comes after [the third stage](../roadmap.md).
+- **An app does not keep running.** The one on this page starts, greets and stops. A program that runs until you stop it is planned in [S-014](../specs/S-014-start-and-stop-plugins.md).
+- **There is no command line.** A few small files of your own take its place. The plan for it: [project and command line](../branches/13-developer-experience/project-and-command-line.md).
+- **There is no data, no sign-in and no API.** A plugin can offer a service and use one. [The build plan](../roadmap.md#build-plan) says when the rest comes.
 - **There is no license.** You may read and try the code, but not use it ([README](../../README.md)).
 
 ## Before you begin
 
-Clone this repository, then install and build it with the first two commands of the [README](../../README.md#commands). Make a folder `my-app` in the
-clone. All files below go in there, and all commands run there. The finished app is in [`tests/fixtures/guide/`](../../tests/fixtures/guide).
+You need git and Node.js 26.15.1 or a later 26.x. Get the framework, build it, and make a folder for your app inside the clone:
+
+```sh
+git clone https://github.com/riokulabs/frame.git
+cd frame
+npx --yes pnpm@12.29.0 install
+node --run build
+mkdir my-app
+cd my-app
+```
+
+All files below go in `my-app`, and all commands run there. You also find them in [`tests/fixtures/guide/`](../../tests/fixtures/guide).
 
 ## 1. Say what the service is
 
@@ -127,7 +137,7 @@ export default definePlugin({
 
 ## 3. Write a plugin that uses it
 
-`welcome` needs `text.greeting`, and does not say from whom. It also takes a setting: the name of the guest.
+`welcome` needs `text.greeting`, and does not say from whom. It also takes two settings: the name of the guest, which the app has to give, and a farewell, which has a default.
 
 `plugins/welcome/package.json`:
 
@@ -149,7 +159,10 @@ export default definePlugin({
   "requires": { "text.greeting": "^1.0" },
   "settings": {
     "type": "object",
-    "properties": { "guest": { "type": "string", "minLength": 1 } },
+    "properties": {
+      "guest": { "type": "string", "minLength": 1 },
+      "farewell": { "type": "string", "default": "Goodbye!" }
+    },
     "required": ["guest"]
   }
 }
@@ -168,13 +181,13 @@ export default definePlugin({
     const { text } = await ctx.use("text.greeting").greet({ name: guest });
     console.log(text);
   },
-  stop() {
-    console.log("Goodbye!");
+  stop(ctx) {
+    console.log(ctx.settings.get<string>("farewell"));
   },
 });
 ```
 
-`start` runs after the plugins that this one needs have started. `stop` runs before they stop.
+`start` runs when the app starts, and `stop` when it stops.
 
 ## 4. Put the app together
 
@@ -298,7 +311,7 @@ The app is running.
 Goodbye!
 ```
 
-A setting can have another value on another computer, without a change to the app. The lock file does not hold settings.
+`Ana` comes from the configuration, and `Goodbye!` is the default. A setting can have another value on another computer, without a change to the app. The lock file does not hold the values of settings.
 
 ```sh
 APP__WELCOME__GUEST=Ben node start.ts
@@ -350,6 +363,13 @@ The app is locked.
 text.greeting moved from hello-short to hello-long
 ```
 
+In `plugins.lock.json`, one line is another now, so whoever reviews your change sees it:
+
+```diff
+-      "provider": "hello-short",
++      "provider": "hello-long",
+```
+
 ```sh
 node start.ts
 ```
@@ -361,6 +381,33 @@ Goodbye!
 ```
 
 `welcome` did not change, and does not know that it got another greeting.
+
+## 7. See what a mistake looks like
+
+Take the settings out:
+
+`app.config.json`:
+
+```json
+{
+  "app": "my-app",
+  "plugins": ["hello-short", "hello-long", "welcome"],
+  "providers": { "text.greeting": "hello-long" }
+}
+```
+
+```sh
+node start.ts
+```
+
+```text
+settings.missing
+welcome needs the setting "guest", and it has no value.
+Where: app.config.json: settings["welcome"]["guest"]
+Fix: write it there, or in the variable APP__WELCOME__GUEST.
+```
+
+Again no code of a plugin has run. Put the line back, and the app starts.
 
 ## Where to read on
 

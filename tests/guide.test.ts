@@ -36,6 +36,16 @@ test("the page shows each file of the example as it is", async () => {
   assert.deepEqual(Object.fromEntries(shown), Object.fromEntries(real));
 });
 
+/** What a reader does before the first file. It needs the network, so it is compared and not run. */
+const { packageManager } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
+const preparation = `git clone https://github.com/riokulabs/frame.git
+cd frame
+npx --yes ${packageManager} install
+node --run build
+mkdir my-app
+cd my-app
+`;
+
 /** An empty folder for the app that finds the packages as one in a clone of this repository does. */
 async function emptyApp(): Promise<{ clone: string; app: string }> {
   const clone = await mkdtemp(join(tmpdir(), "guide-"));
@@ -53,30 +63,39 @@ function runIn(app: string, command: string): Promise<{ output: string; exitCode
   });
 }
 
+/** The lines that only one of the two has. */
+function differenceOf(before: string, after: string): string {
+  const [old, now] = [before.split("\n"), after.split("\n")];
+  const gone = old.filter((line) => !now.includes(line)).map((line) => `-${line}\n`);
+  return [...gone, ...now.filter((line) => !old.includes(line)).map((line) => `+${line}\n`)].join("");
+}
+
+const lockOf = (app: string) => readFile(join(app, "plugins.lock.json"), "utf8").catch(() => "");
+
+/** The page shows nothing that differs on each computer, such as a time or the path of a folder. So all is compared. */
 test("each command of the page gives what the page shows", async (t) => {
   const { clone, app } = await emptyApp();
   t.after(() => rm(clone, { recursive: true }));
   const outputs: string[] = [];
+  const locks: string[] = [];
+  assert.deepEqual(blocks[0], { file: undefined, language: "sh", content: preparation });
   for (const [index, { file, language, content }] of blocks.entries()) {
     if (file !== undefined) {
       await mkdir(dirname(join(app, file)), { recursive: true });
       await writeFile(join(app, file), content);
-    } else if (language === "sh") {
-      const { output, exitCode } = await runIn(app, content);
+    } else if (language === "sh" && index > 0) {
       const next = blocks[index + 1];
       const shown = next?.language === "text" ? next.content : undefined;
-      const isRefused = /^[a-z]+\.[a-z_]+\n/u.test(shown ?? "");
-      assert.deepEqual(
-        { output: shown === undefined ? undefined : output, exitCode },
-        {
-          output: shown,
-          exitCode: isRefused ? 1 : 0,
-        },
-        `${content}${output}`,
-      );
+      const exitCode = /^[a-z]+\.[a-z_]+\n/u.test(shown ?? "") ? 1 : 0; // The output of a refusal begins with its code.
+      const result = await runIn(app, content);
+      assert.deepEqual({ ...result, output: shown && result.output }, { output: shown, exitCode }, result.output);
       outputs.push(shown ?? "");
+      locks.push(await lockOf(app));
+    } else if (language === "diff") {
+      assert.equal(differenceOf(locks.at(-2) ?? "", locks.at(-1) ?? ""), content);
     } else {
-      assert.ok(language === "text" && blocks[index - 1]?.language === "sh", `nothing checks this block:\n${content}`);
+      const isSeen = index === 0 || (language === "text" && blocks[index - 1]?.language === "sh");
+      assert.ok(isSeen, `nothing checks this block:\n${content}`);
     }
   }
   assert.deepEqual(
@@ -89,6 +108,7 @@ test("each command of the page gives what the page shows", async (t) => {
       "app.lock_mismatch",
       "The app is locked.",
       "Good morning, Ana. It is nice to see you.",
+      "settings.missing",
     ],
   );
 });

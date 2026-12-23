@@ -9,7 +9,7 @@ export default definePlugin({
     const { text } = await ctx.use("text.greeting").greet({ name: guest });
     console.log(text);
   },
-  stop() {
-    console.log("Goodbye!");
+  stop(ctx) {
+    console.log(ctx.settings.get<string>("farewell"));
   },
 });

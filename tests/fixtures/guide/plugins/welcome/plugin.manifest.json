@@ -5,7 +5,10 @@
   "requires": { "text.greeting": "^1.0" },
   "settings": {
     "type": "object",
-    "properties": { "guest": { "type": "string", "minLength": 1 } },
+    "properties": {
+      "guest": { "type": "string", "minLength": 1 },
+      "farewell": { "type": "string", "default": "Goodbye!" }
+    },
     "required": ["guest"]
   }
 }
