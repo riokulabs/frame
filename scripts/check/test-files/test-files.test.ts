@@ -4,7 +4,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { checkGuards, checkHiddenTests, checkTestFiles, checkTestRun } from "./test-files.ts";
+import { checkGuards, checkHiddenTests, checkTestFiles, checkTestRun, runByCi } from "./test-files.ts";
 
 const script = 'node --test "tests/**/*.test.ts" "packages/*/*/test/**/*.test.ts" "scripts/**/*.test.ts"';
 
@@ -49,10 +49,37 @@ for (const file of misplaced) {
   });
 }
 
-test("refuses a test that needs a database while no command runs it", () => {
-  const { problems } = checkTestFiles(["tests/a.test.ts", "packages/core/data/test/read.db-test.ts"], script);
-  assert.equal(problems.length, 1);
-  assert.match(problems[0] ?? "", /read\.db-test\.ts: .*Add "test:db"/);
+const databases = 'node run.ts "tests/**/*.db-test.ts" "packages/*/*/test/**/*.db-test.ts"';
+
+test("knows the tests that need a database, and says that check leaves them out", () => {
+  const files = ["tests/a.test.ts", "tests/b.db-test.ts", "packages/core/data/test/deep/read.db-test.ts"];
+  assert.deepEqual(checkTestFiles(files, script, "", databases), {
+    problems: [],
+    note: "1 test files, and 2 that only test:db runs",
+  });
+  const text = 'import { test } from "node:test";\n';
+  assert.deepEqual(checkHiddenTests({ "tests/b.db-test.ts": text }, `${script} ${databases}`), []);
+});
+
+test("refuses a test that needs a database where nothing runs it", () => {
+  const file = "packages/core/data/test/read.db-test.ts";
+  for (const [name, runs] of [
+    [file, ""],
+    ["packages/core/data/src/read.db-test.ts", databases],
+    ["scripts/check/read.db-test.ts", databases],
+  ] as const) {
+    const { problems } = checkTestFiles(["tests/a.test.ts", name], script, "", runs);
+    assert.equal(problems.length, 1, name);
+    assert.ok(problems[0]?.startsWith(`${name}: nothing runs this test, which needs a database. `), problems[0]);
+  }
+});
+
+test("a script counts only when a step of CI runs it", () => {
+  const workflow = (line: string) => `    steps:\n      - name: Run the tests\n        ${line}\n`;
+  assert.equal(runByCi("test:db", databases, workflow("run: node --run test:db")), databases);
+  for (const line of ["run: node --run test", "# run: node --run test:db", "run: node --run test:db || true"]) {
+    assert.equal(runByCi("test:db", databases, workflow(line)), "", line);
+  }
 });
 
 const containers = 'node run.ts "tests/*.container.ts"';

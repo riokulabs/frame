@@ -18,6 +18,7 @@ You need git and Node.js 26.15.1 or a later 26.x. `.node-version` names the exac
 | `node --run test`                | Runs all tests. Build first                                                                                    |
 | `node --run check`               | Runs everything a pull request must pass, build and tests included. Needs the network and the full git history |
 | `node --run test:check`          | Proves on copies of the repository that a failure makes the check fail. CI runs it too                         |
+| `node --run test:db`             | Runs every `.db-test.ts` on PostgreSQL 16 and on MariaDB 11.8. Needs podman. CI runs it too                    |
 | `node --run fix`                 | Repairs formatting and simple lint errors                                                                      |
 
 ## Layout
