@@ -8,4 +8,4 @@ export {
   readModel,
   type Step,
 } from "./prepare/prepare.ts";
-export { runApp } from "./run-app.ts";
+export { runApp } from "./run/run.ts";

@@ -1,0 +1,30 @@
+// What a running app writes: its problems, and that it is running (RFC 11 rules 31 and 35).
+import { writeSync } from "node:fs";
+import type { RunProblem } from "@unpublished/contracts";
+import { inWords } from "@unpublished/kernel";
+import type { AppProblem } from "../prepare/prepare.ts";
+
+type Output = 1 | 2;
+const longestPause = 1_000; // Milliseconds. A reader that takes nothing for so long does not hold up the end.
+
+/** Writes all of it before it returns, because the process may end right after. A pipe takes only a part at a time. */
+export function write(output: Output, text: string): void {
+  const bytes = Buffer.from(text);
+  let written = 0;
+  let last = performance.now();
+  while (written < bytes.length) {
+    try {
+      written += writeSync(output, bytes, written);
+      last = performance.now();
+    } catch (error) {
+      const isFull = error instanceof Error && "code" in error && error.code === "EAGAIN";
+      if (!isFull || performance.now() - last > longestPause) {
+        return; // Nobody reads it any more.
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+    }
+  }
+}
+
+export const report = (problems: readonly (AppProblem | RunProblem)[]): void =>
+  write(2, problems.map(inWords).join(""));
