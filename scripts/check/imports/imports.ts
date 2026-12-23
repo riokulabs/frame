@@ -169,7 +169,9 @@ function checkImport(item: Import, packages: Packages, scope: string): string | 
   if (target !== undefined) {
     const other = packageOf(target);
     if (other?.folder === own.folder && !target.includes("/node_modules/")) {
-      return undefined;
+      return file.startsWith(`${own.folder}/src/`) && !target.startsWith(`${own.folder}/src/`)
+        ? `"${from}" leaves ${own.folder}/src (relative path rule). Move what src needs into src.`
+        : undefined;
     }
     return other !== undefined &&
       other.folder !== own.folder &&
