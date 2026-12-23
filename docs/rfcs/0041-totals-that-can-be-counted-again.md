@@ -15,7 +15,14 @@ An account has a balance, and its entries are never edited. Whoever saves an ent
 `schema/account.json` gets a field, and `schema/entry.json` says what a correction is:
 
 ```json
-{ "id": "fld_ac_balance", "name": "balance", "type": "total", "collection": "entry", "field": "amount", "relation": "account" }
+{
+  "id": "fld_ac_balance",
+  "name": "balance",
+  "type": "total",
+  "collection": "entry",
+  "field": "amount",
+  "relation": "account"
+}
 ```
 
 ```json
@@ -165,18 +172,18 @@ packages/core/cli/src/commands/     totals-check.ts
 
 ## Errors
 
-| Code                                                    | When               | What the caller can do                         |
-| ------------------------------------------------------- | ------------------ | ---------------------------------------------- |
-| `schema.invalid_value`, `schema.reserved_name`          | Rule 6             | Correct the key, or choose another name        |
-| `data.append_only`                                      | RFC 24 rule 19     | Add a correction                               |
-| `data.conflict`                                         | Rule 8             | Read the correction, and correct that one      |
-| `data.not_found`                                        | Rule 7             | Name an entry that is there                    |
-| `input.invalid`                                         | Rules 7, 10, 22, 32 | Correct the named field                       |
-| `action.forbidden_write`, `action.undeclared`           | Rule 10            | Add an entry instead                           |
-| `access.invalid_rule`                                   | Rule 33            | Use another field                              |
-| `access.wide_total`, a warning                          | Rule 34            | Take the total from the role, or let it read all |
-| `migration.unsupported_change`                          | Rule 28            | Add a field with a new ID                      |
-| `data.total_wrong`, in the log                          | Rule 26            | Find out who changed the database              |
+| Code                                           | When                | What the caller can do                           |
+| ---------------------------------------------- | ------------------- | ------------------------------------------------ |
+| `schema.invalid_value`, `schema.reserved_name` | Rule 6              | Correct the key, or choose another name          |
+| `data.append_only`                             | RFC 24 rule 19      | Add a correction                                 |
+| `data.conflict`                                | Rule 8              | Read the correction, and correct that one        |
+| `data.not_found`                               | Rule 7              | Name an entry that is there                      |
+| `input.invalid`                                | Rules 7, 10, 22, 32 | Correct the named field                          |
+| `action.forbidden_write`, `action.undeclared`  | Rule 10             | Add an entry instead                             |
+| `access.invalid_rule`                          | Rule 33             | Use another field                                |
+| `access.wide_total`, a warning                 | Rule 34             | Take the total from the role, or let it read all |
+| `migration.unsupported_change`                 | Rule 28             | Add a field with a new ID                        |
+| `data.total_wrong`, in the log                 | Rule 26             | Find out who changed the database                |
 
 ## Security and tenancy
 
@@ -191,32 +198,32 @@ packages/core/cli/src/commands/     totals-check.ts
 
 ## What we did not choose, and why
 
-| Way                                                  | Cost                                                                                                                                                                                                       |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Adding in the transaction of the entry               | Never late, and no table more. But all entries of one account wait for each other for as long as the longest action runs, and so does whoever edits the account. S-016 was written for a total that follows |
-| One job for each entry, over the feed                | Our trial did that: every total was right, on both databases. But it is a row of the feed and a job for each entry, and the job of a killed worker waits until its 60 seconds are over. There are no jobs yet |
-| A mark at the entry: counted or not                  | It changes records that are never changed, and needs an index that is nearly all "counted"                                                                                                                 |
-| Totals over collections whose records can be edited  | Possible with the same rows. No story asks for it, and RFC 27 adds up without storing. It can be added                                                                                                      |
-| Stopping new entries while counting                  | An account with a million entries would be closed for seconds                                                                                                                                                |
-| Only showing a wrong total, and not correcting it    | S-016.3 wants it right after the nightly count                                                                                                                                                              |
+| Way                                                 | Cost                                                                                                                                                                                                          |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Adding in the transaction of the entry              | Never late, and no table more. But all entries of one account wait for each other for as long as the longest action runs, and so does whoever edits the account. S-016 was written for a total that follows   |
+| One job for each entry, over the feed               | Our trial did that: every total was right, on both databases. But it is a row of the feed and a job for each entry, and the job of a killed worker waits until its 60 seconds are over. There are no jobs yet |
+| A mark at the entry: counted or not                 | It changes records that are never changed, and needs an index that is nearly all "counted"                                                                                                                    |
+| Totals over collections whose records can be edited | Possible with the same rows. No story asks for it, and RFC 27 adds up without storing. It can be added                                                                                                        |
+| Stopping new entries while counting                 | An account with a million entries would be closed for seconds                                                                                                                                                 |
+| Only showing a wrong total, and not correcting it   | S-016.3 wants it right after the nightly count                                                                                                                                                                |
 
 ## How to test it
 
-| Rules     | Cases                                                                                                                                                                                                                                  |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 to 6    | Each wrong form, all in one run: a `string`, a collection that points elsewhere, one that is not append-only, a `same` without the relation of the total                                                                                 |
-| 7 to 9    | Itself, one of another account, a hidden one, one of another account that is hidden: `data.not_found`. Two at once on both databases: one is saved. The correction is corrected. `correctedBy` for somebody who may not read the correction |
-| 10, 11    | A balance from a request, in `writes`, and from code                                                                                                                                                                                     |
-| 12 to 16  | 40 and -15 give 25. An entry with an empty amount. `edit_version`, `updated_at` and the history stay. Decimals with 30 digits after the point, and three currencies                                                                      |
-| 17 to 20  | A process that is killed between saving and adding: another one adds. Two processes that add for one account at once. 1,500 rows of one account                                                                                         |
-| 21, 22    | An account that was deleted before the step of rule 24 and restored after it: ready and right. An account with entries that are not added yet is deleted and restored: the right balance. An invoice takes some entries of an account along and brings them back. A name removed for good: the same balance                              |
-| 23 to 28  | Counting while entries are saved, on both databases. A total added to old entries, stopped halfway. An older release that saves an entry between the two parts. A balance changed by hand is named and right again                       |
-| 29 to 34  | No entries: `"0.00"` and `[]`. Not ready. A role with a condition on entries, and one with a restriction: the same answer with and without hidden entries. Each place of rules 32 and 33                                                 |
-| Exit test | 50 processes, some killed, 1,000 accounts: each total equals a new sum. Reading an account with a million entries reads none of them                                                                                                    |
+| Rules     | Cases                                                                                                                                                                                                                                                                                                       |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 to 6    | Each wrong form, all in one run: a `string`, a collection that points elsewhere, one that is not append-only, a `same` without the relation of the total                                                                                                                                                    |
+| 7 to 9    | Itself, one of another account, a hidden one, one of another account that is hidden: `data.not_found`. Two at once on both databases: one is saved. The correction is corrected. `correctedBy` for somebody who may not read the correction                                                                 |
+| 10, 11    | A balance from a request, in `writes`, and from code                                                                                                                                                                                                                                                        |
+| 12 to 16  | 40 and -15 give 25. An entry with an empty amount. `edit_version`, `updated_at` and the history stay. Decimals with 30 digits after the point, and three currencies                                                                                                                                         |
+| 17 to 20  | A process that is killed between saving and adding: another one adds. Two processes that add for one account at once. 1,500 rows of one account                                                                                                                                                             |
+| 21, 22    | An account that was deleted before the step of rule 24 and restored after it: ready and right. An account with entries that are not added yet is deleted and restored: the right balance. An invoice takes some entries of an account along and brings them back. A name removed for good: the same balance |
+| 23 to 28  | Counting while entries are saved, on both databases. A total added to old entries, stopped halfway. An older release that saves an entry between the two parts. A balance changed by hand is named and right again                                                                                          |
+| 29 to 34  | No entries: `"0.00"` and `[]`. Not ready. A role with a condition on entries, and one with a restriction: the same answer with and without hidden entries. Each place of rules 32 and 33                                                                                                                    |
+| Exit test | 50 processes, some killed, 1,000 accounts: each total equals a new sum. Reading an account with a million entries reads none of them                                                                                                                                                                        |
 
 **Tried so far,** on PostgreSQL 16.16 and MariaDB 11.8.10 with 2 processors each: 12 programs that save entries for 1,000 accounts and add them up, 2 that count again and 1 that compares, all killed again and again.
 
-- **Right:** 40,000 entries on PostgreSQL with 200 kills, and on MariaDB with 241. At the end every total was the sum of its entries, no row was left, and rule 26 had never named a right total as wrong, in 332 and 339 looks. A balance that was changed by hand was found and put right.
+- **Right:** 40,000 entries on PostgreSQL with 200 kills, and on MariaDB with 241 (that run was before rule 18 changed). At the end every total was the sum of its entries, no row was left, and rule 26 had never named a right total as wrong, in 332 and 339 looks. A balance that was changed by hand was found and put right.
 - **Late:** with rule 18 as it stands, a total followed after 0.5 seconds in 95 of 100 cases on PostgreSQL, and after 0.7 at most (500 entries a second). On MariaDB, with 15,000 entries, it was 0.2 and 0.4.
 - **What rule 18 was before:** each process added up every account that was late. On PostgreSQL, 40,000 entries were then up to 11 seconds late: once a total was 2 seconds behind, all processes waited for the same accounts. With 15,000 entries it was 8 seconds, without rule 18 it was 0.6, and with rule 18 as it is now 1.0.
 - **The trial can fail:** adding in two transactions gave wrong totals on both databases. Counting with two statements gave wrong ones on PostgreSQL. On MariaDB that fault was not noticed in a run of 2,000 entries.
