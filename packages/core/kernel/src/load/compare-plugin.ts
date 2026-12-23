@@ -1,17 +1,18 @@
-// The code of a plugin against its manifest, once the code is loaded (RFC 9 rules 35 to 39).
-import { type LoadProblem, safeText, safeValue } from "@unpublished/contracts";
+// The code of a plugin against its manifest, once the code is loaded (RFC 9 rules 35 to 39, RFC 20 rule 21).
+import { type LoadProblem, type PluginManifest, safeText, safeValue } from "@unpublished/contracts";
 
 export interface PluginToCompare {
   /** The name of its package. */
   name: string;
   code: object;
+  /** Its `actions`, if any, are a list of names. */
   manifest: object;
 }
 
 type Report = (place: string, message: string, fix?: string) => LoadProblem;
 
-const codeFields = ["key", "provides", "requires", "services", "start", "stop"];
-const manifestFields = ["format", "key", "module", "provides", "requires", "schema", "settings"];
+const codeFields = ["actions", "key", "provides", "requires", "services", "start", "stop"];
+const manifestFields = ["actions", "format", "key", "module", "provides", "requires", "schema", "settings"];
 
 /** Stands for an entry whose getter throws. */
 const unreadable = Symbol("unreadable");
@@ -135,6 +136,36 @@ function checkFields(code: object, manifest: object, plugin: string, report: Rep
   ];
 }
 
+/** An entry of its own, without running a getter. */
+const storedValue = (holder: object, name: string | number): unknown =>
+  attempt<unknown>(() => Object.getOwnPropertyDescriptor(holder, name)?.value, undefined);
+
+/** The names that can be read. The catalog of actions refuses a definition without one (RFC 20 rule 22). */
+function actionNames(code: object): Set<string> {
+  const list = entriesOf(code).get("actions");
+  if (!attempt(() => Array.isArray(list), false)) {
+    return new Set();
+  }
+  const actions = list as readonly unknown[];
+  const names = Array.from({ length: attempt(() => actions.length, 0) }, (_, index) => {
+    const definition = storedValue(actions, index);
+    return isPlainObject(definition) ? storedValue(definition, "name") : undefined;
+  });
+  return new Set(names.filter((name) => typeof name === "string"));
+}
+
+function checkActions(code: object, manifest: object, plugin: string, report: Report): LoadProblem[] {
+  const inCode = actionNames(code);
+  const inManifest = new Set((manifest as Partial<PluginManifest>).actions);
+  const inOne = [...inCode, ...inManifest].filter((name) => !(inCode.has(name) && inManifest.has(name)));
+  return inOrder(inOne).map((name) => {
+    const message = inCode.has(name)
+      ? `The code of ${plugin} has the action ${safeText(name)}, and its manifest does not name it.`
+      : `The manifest of ${plugin} names the action ${safeText(name)}, and its code does not have it.`;
+    return report(placeOf("actions", name), message);
+  });
+}
+
 /** Every difference, by rule and then by name. It never throws, whatever the code holds. */
 export function comparePlugin({ name, code, manifest }: PluginToCompare): LoadProblem[] {
   const plugin = safeText(name);
@@ -146,5 +177,7 @@ export function comparePlugin({ name, code, manifest }: PluginToCompare): LoadPr
     where: [`${plugin}: ${place}`],
     fix,
   });
-  return [differences, checkServices, checkFields].flatMap((check) => check(code, manifest, plugin, report));
+  return [differences, checkServices, checkFields, checkActions].flatMap((check) =>
+    check(code, manifest, plugin, report),
+  );
 }
