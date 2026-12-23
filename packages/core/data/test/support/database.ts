@@ -24,7 +24,8 @@ export async function databaseFor(t: TestContext, model: Model) {
   assert.ok(built.ok, JSON.stringify(built));
   const { name, remove } = await makeTestDatabase(options, built.tables);
   t.after(remove);
-  const database = await openDatabase({ ...options, name, max: 2 });
+  const own: DatabaseOptions = { ...options, name, max: 2 };
+  const database = await openDatabase(own);
   t.after(() => database.close(AbortSignal.timeout(2000)));
-  return { database, tables: built.tables };
+  return { database, tables: built.tables, options: own };
 }
