@@ -44,9 +44,9 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 35](./0035-workspaces.md): Workspaces                                          | How does a workspace come to be, and where is its data?                              |
 | [RFC 36](./0036-answering-requests.md): Answering requests                          | Who asks, for which workspace, and which plugin answers?                             |
 | [RFC 37](./0037-rest-and-its-description.md): REST and its description              | How does a program use the app over REST, and what may change without breaking it?   |
-| [RFC 38](./0038-the-roles-of-a-member.md): The roles of a member | Who gives a role, to whom, and when does it count? |
-| [RFC 39](./0039-tokens.md): Tokens | How does a program sign in for a member, and how does one stop it? |
-| [RFC 40](./0040-giving-out-once.md): Giving out once | How is one tent never booked twice? |
+| [RFC 38](./0038-the-roles-of-a-member.md): The roles of a member                    | Who gives a role, to whom, and when does it count?                                   |
+| [RFC 39](./0039-tokens.md): Tokens                                                  | How does a program sign in for a member, and how does one stop it?                   |
+| [RFC 40](./0040-giving-out-once.md): Giving out once                                | How is one tent never booked twice?                                                  |
 
 ## The example app
 

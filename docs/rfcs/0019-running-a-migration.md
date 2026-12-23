@@ -54,8 +54,8 @@ On PostgreSQL, this is what runs:
    | No longer unique    | Unique index goes. A relation gets its ordinary index before that                                                                      |                                                               |
    | Remove a field      | Foreign key goes. The column may be empty (rules 6 and 7)                                                                              | Values in the history, indexes, column                        |
    | Remove a collection | Its foreign keys go                                                                                                                    | Values in the history, table                                  |
-   | Add to `takes`      | Count, then write the rows (RFC 40 rule 30) | Work out the rows anew, then count (RFC 40 rule 31) |
-   | Remove from `takes` | | The rows of the entry |
+   | Add to `takes`      | Count, then write the rows (RFC 40 rule 30)                                                                                            | Work out the rows anew, then count (RFC 40 rule 31)           |
+   | Remove from `takes` |                                                                                                                                        | The rows of the entry                                         |
    | Remove an index     |                                                                                                                                        | Index                                                         |
    | Disable a plugin    | Foreign keys of its collections go                                                                                                     |                                                               |
    | Enable it again     | Nothing for the keys                                                                                                                   | Count broken links, then foreign keys. Also what rule 60 says |

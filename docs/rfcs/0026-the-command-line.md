@@ -51,22 +51,22 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
 
 1. These are the commands:
 
-   | Command                                      | Does                                             | Rests on          |
-   | -------------------------------------------- | ------------------------------------------------ | ----------------- |
-   | `check [--all]`                              | Rules 17 to 25                                   | RFC 20            |
-   | `resolve`                                    | Chooses the plugins and writes the lock file     | `lockApp`, RFC 15 |
-   | `migrate plan [--answers <file>]`            | Writes `next.json`. The file holds the `Answers` | RFC 18            |
-   | `migrate finish --name <slug>`               | Closes it                                        | RFC 18            |
-   | `migrate expand`                             | First part of each new migration                 | RFC 19            |
-   | `migrate contract`                           | Second part. **Deletes for good**                | RFC 19            |
-   | `database reset`                             | Rules 32 to 35. **Deletes for good**             |                   |
-   | `action run <name> --workspace --as --input` | Rules 36 to 41                                   | RFC 23            |
-   | `create <folder> --engine`                   | Rules 42 to 46                                   |                   |
-   | `member add --roles --workspace`             | Makes a member with roles                        | RFC 38 rule 25    |
+   | Command                                       | Does                                             | Rests on          |
+   | --------------------------------------------- | ------------------------------------------------ | ----------------- |
+   | `check [--all]`                               | Rules 17 to 25                                   | RFC 20            |
+   | `resolve`                                     | Chooses the plugins and writes the lock file     | `lockApp`, RFC 15 |
+   | `migrate plan [--answers <file>]`             | Writes `next.json`. The file holds the `Answers` | RFC 18            |
+   | `migrate finish --name <slug>`                | Closes it                                        | RFC 18            |
+   | `migrate expand`                              | First part of each new migration                 | RFC 19            |
+   | `migrate contract`                            | Second part. **Deletes for good**                | RFC 19            |
+   | `database reset`                              | Rules 32 to 35. **Deletes for good**             |                   |
+   | `action run <name> --workspace --as --input`  | Rules 36 to 41                                   | RFC 23            |
+   | `create <folder> --engine`                    | Rules 42 to 46                                   |                   |
+   | `member add --roles --workspace`              | Makes a member with roles                        | RFC 38 rule 25    |
    | `token create`, `token replace`, `token stop` | With the asker of `--as`                         | RFC 39 rule 33    |
-   | `api accept [--allow-breaking]`              | Writes `api.json`. Needs no database             | RFC 37            |
-   | `api describe [--openapi 3.1]`               | Writes the description. Needs no database        | RFC 37            |
-   | `start`                                      | `runApp`. Rules 9 to 16 do not hold for it       | RFC 11, RFC 20    |
+   | `api accept [--allow-breaking]`               | Writes `api.json`. Needs no database             | RFC 37            |
+   | `api describe [--openapi 3.1]`                | Writes the description. Needs no database        | RFC 37            |
+   | `start`                                       | `runApp`. Rules 9 to 16 do not hold for it       | RFC 11, RFC 20    |
 
 2. Every command takes `--help`, and every one but `start` takes `--json`: `start` goes on, and writes its log. Those that delete for good, and `action run`, take `--try`.
 3. The app is the nearest folder with an `app.config.json`, from the present one upwards. `--app <folder>` names another one. If that folder or its `app.config.json` belongs to another user of the computer, the answer is `cli.foreign_folder`, before the file is read, unless `--app` named it. Otherwise somebody could put an app into `/tmp`, and `check` in a folder below would run their code.

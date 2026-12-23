@@ -181,7 +181,10 @@ export interface Access {
   everywhere(principals: readonly Principal[], collection: Ref, field: Ref): boolean;
   uses(field: FieldRef): boolean; // RFC 25: whether a condition of any grant or restriction uses it
   wholly(principals: readonly Principal[], right: string, field?: Ref): boolean; // RFC 25: a grant without a condition, and no restriction
-  missingFor(giver: readonly string[], role: string): readonly { readonly right: string; readonly fields?: readonly Ref[] }[]; // RFC 38 rules 18 to 21; empty: held
+  missingFor(
+    giver: readonly string[],
+    role: string,
+  ): readonly { readonly right: string; readonly fields?: readonly Ref[] }[]; // RFC 38 rules 18 to 21; empty: held
 }
 export type Decision =
   | { readonly ok: true }

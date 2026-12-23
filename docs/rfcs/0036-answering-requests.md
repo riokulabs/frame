@@ -83,17 +83,17 @@ WWW-Authenticate: Bearer
 
 12. The first one that does not pass gives the answer:
 
-    | Step | Checked                                                       | Answer                                                    |
-    | ---- | ------------------------------------------------------------- | --------------------------------------------------------- |
-    | 1    | Is it `/.ready`?                                              | Rule 5                                                    |
-    | 2    | Can it be read (rule 7)?                                      | `request.invalid`                                         |
-    | 3    | In development: is it a stranger's (RFC 31 rules 13 to 18)?   | That of `/.ready`                                         |
-    | 4    | Does an edge have this address?                               | `request.unknown_address`                                 |
-    | 5    | Does it come from a page of another website (rules 18 to 21)? | `auth.cross_site`                                         |
+    | Step | Checked                                                       | Answer                                                                            |
+    | ---- | ------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+    | 1    | Is it `/.ready`?                                              | Rule 5                                                                            |
+    | 2    | Can it be read (rule 7)?                                      | `request.invalid`                                                                 |
+    | 3    | In development: is it a stranger's (RFC 31 rules 13 to 18)?   | That of `/.ready`                                                                 |
+    | 4    | Does an edge have this address?                               | `request.unknown_address`                                                         |
+    | 5    | Does it come from a page of another website (rules 18 to 21)? | `auth.cross_site`                                                                 |
     | 6    | Who asks (rule 22)?                                           | `auth.required`, another code that begins with `auth.`, or `system.busy` (RFC 39) |
-    | 7    | Which workspace (rules 13 to 17), and is the asker in it?     | `workspace.not_found`                                     |
-    | 8    | Can the workspace be used now?                                | `workspace.unavailable`, later also `workspace.suspended` |
-    | 9    | Is there room for it? Until the design of limits, always      | Later: `limit.exceeded`, `system.busy`                    |
+    | 7    | Which workspace (rules 13 to 17), and is the asker in it?     | `workspace.not_found`                                                             |
+    | 8    | Can the workspace be used now?                                | `workspace.unavailable`, later also `workspace.suspended`                         |
+    | 9    | Is there room for it? Until the design of limits, always      | Later: `limit.exceeded`, `system.busy`                                            |
 
     Between steps 2 and 3, `http` answers the question of a browser by rule 21, because a browser never sends a cookie with it. In development, its `Host` has to be right too (RFC 31 rule 16).
 
@@ -173,7 +173,7 @@ WWW-Authenticate: Bearer
     | `data.version_conflict`                                                                                                                  | 412    |
     | `data.version_required`                                                                                                                  | 428    |
     | Any with `limit.`                                                                                                                        | 429    |
-    | Any with `allocation.`, any other with `action.`, `state.` or `data.`, `settings.not_set_up`                                                                     | 409    |
+    | Any with `allocation.`, any other with `action.`, `state.` or `data.`, `settings.not_set_up`                                             | 409    |
     | Any other                                                                                                                                | 500    |
 
     So every code that is ours by RFC 30 rule 8 has 500 or above, and no other has. An RFC that adds a code of its own area adds a line here. A code of the last line is not passed on: the answer has `system.unexpected`. Those are codes that only a developer or operator sees, such as `plugin.` and `schema.`. A test holds the list of the codes that a caller can get, and none of them is in the last line.

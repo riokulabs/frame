@@ -212,7 +212,12 @@ export interface ControlPlane {
   list(): Promise<readonly Workspace[]>; // by ID, for rule 28
   readonly placeOf: PlaceOf;
 }
-export function addMember(database: Database, workspaceId: string, roles: readonly string[], userId?: string): Promise<string>;
+export function addMember(
+  database: Database,
+  workspaceId: string,
+  roles: readonly string[],
+  userId?: string,
+): Promise<string>;
 ```
 
 `DatabaseOptions` and `Database` are those of RFC 16. `control-plane` may import `database` for this: one more name in the table of imports.
