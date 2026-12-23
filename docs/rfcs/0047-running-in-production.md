@@ -27,13 +27,13 @@ APP__CORE__DATABASE_NAME=desk              # and the rest of the database
 
 `start` then does this, in this order. The first four are designed, and stand here so that they can be read in one place:
 
-| Step                                        | If it is not so                                    | Rule                 |
-| ------------------------------------------- | -------------------------------------------------- | -------------------- |
-| The settings are right                      | It ends, and names all faults at once              | RFC 10               |
-| The key and the address for people are safe | It ends with `security.unsafe_start`               | RFC 31 rules 5 to 7  |
-| The database fits this release              | It waits, or ends if waiting cannot help           | RFC 20 rules 36 to 38 |
-| The app has its port, and says "not ready"  | It ends with `server.cannot_listen`                | RFC 36 rules 1 to 3  |
-| The plugins have started: "ready"           | It ends, and nobody was sent to it                 | RFC 11, RFC 36 rule 5 |
+| Step                                        | If it is not so                          | Rule                  |
+| ------------------------------------------- | ---------------------------------------- | --------------------- |
+| The settings are right                      | It ends, and names all faults at once    | RFC 10                |
+| The key and the address for people are safe | It ends with `security.unsafe_start`     | RFC 31 rules 5 to 7   |
+| The database fits this release              | It waits, or ends if waiting cannot help | RFC 20 rules 36 to 38 |
+| The app has its port, and says "not ready"  | It ends with `server.cannot_listen`      | RFC 36 rules 1 to 3   |
+| The plugins have started: "ready"           | It ends, and nobody was sent to it       | RFC 11, RFC 36 rule 5 |
 
 A request comes from Ana at `198.51.100.7`, through the proxy at `127.0.0.1`. The proxy adds `X-Forwarded-For: 198.51.100.7`. The app takes that for her address, because it knows the proxy. If Ana had sent such a line herself, hers would stand before it, and would not count.
 
@@ -78,11 +78,11 @@ packages/core/http/src/accounts/cookie.ts
 
 ## Errors
 
-| Code                      | When         | What to do                                                             |
-| ------------------------- | ------------ | ---------------------------------------------------------------------- |
-| `settings.invalid_value`  | Rule 4       | Write an address, or a network that is not larger than the rule allows |
-| `server.unknown_proxy`    | Rule 8, log  | Name the proxy in `core.proxies`, or have it leave out the header      |
-| `server.listening`        | Rule 2, log  | Nothing: it is no error                                                |
+| Code                     | When        | What to do                                                             |
+| ------------------------ | ----------- | ---------------------------------------------------------------------- |
+| `settings.invalid_value` | Rule 4      | Write an address, or a network that is not larger than the rule allows |
+| `server.unknown_proxy`   | Rule 8, log | Name the proxy in `core.proxies`, or have it leave out the header      |
+| `server.listening`       | Rule 2, log | Nothing: it is no error                                                |
 
 ## Security and tenancy
 
@@ -93,14 +93,14 @@ packages/core/http/src/accounts/cookie.ts
 
 ## What we did not choose, and why
 
-| Not chosen                              | Why                                                                                                                                  |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Encryption in the app itself            | Certificates that have to be renewed, for a task that every proxy does. It can be added without changing a rule here                  |
-| A command or option for production      | One more place that can say something else than `core.environment`                                                                    |
-| The number of proxies in place of a list | Whoever reaches the app past the proxy could then write their address themselves                                                      |
-| Believing every `X-Forwarded-For`       | Everybody chooses their address, and no try is ever counted twice                                                                    |
-| Reading `Forwarded` as well             | Two headers can say two things. Few proxies write it by themselves                                                                   |
-| Refusing to start without `core.proxies` | An app can stand behind something that passes the connection on as it is, and then the list is rightly empty                          |
+| Not chosen                               | Why                                                                                                                  |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Encryption in the app itself             | Certificates that have to be renewed, for a task that every proxy does. It can be added without changing a rule here |
+| A command or option for production       | One more place that can say something else than `core.environment`                                                   |
+| The number of proxies in place of a list | Whoever reaches the app past the proxy could then write their address themselves                                     |
+| Believing every `X-Forwarded-For`        | Everybody chooses their address, and no try is ever counted twice                                                    |
+| Reading `Forwarded` as well              | Two headers can say two things. Few proxies write it by themselves                                                   |
+| Refusing to start without `core.proxies` | An app can stand behind something that passes the connection on as it is, and then the list is rightly empty         |
 
 ## Not decided here
 
@@ -118,13 +118,13 @@ packages/core/http/src/accounts/cookie.ts
 
 ## How to test it
 
-| Rules    | Test                                                                                                                                                                                                                                             |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1 to 3   | A process in production on both databases: "not ready", then "ready", the entry in the log, and no table changed. With each of the three headers of rule 3: the same answer. Without the key and the address for people: one run names both      |
-| 4        | An address and a network of each kind. A name, a port, `/33`, `0.0.0.0/0`, 51 entries, and the setting in `app.config.json`: refused                                                                                                              |
-| 5, 6     | One proxy and two in a row. A line that the sender wrote first. No proxy named. All entries named. IPv6 with brackets and port, an address of IPv4 in the form of IPv6, `unknown`, an empty header, and two lines over a real connection          |
-| 7, 8     | A request behind a proxy that nobody named: one warning, also after the second request. The log, the edge and the action do not have the address                                                                                               |
-| 9 to 11  | The cookie in both modes, compared whole, and each one in the other mode: `auth.required`. `Origin` with `http` in production: `auth.cross_site`. Each address for signing in, in production: `request.unknown_address`                           |
+| Rules   | Test                                                                                                                                                                                                                                        |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 to 3  | A process in production on both databases: "not ready", then "ready", the entry in the log, and no table changed. With each of the three headers of rule 3: the same answer. Without the key and the address for people: one run names both |
+| 4       | An address and a network of each kind. A name, a port, `/33`, `0.0.0.0/0`, 51 entries, and the setting in `app.config.json`: refused                                                                                                        |
+| 5, 6    | One proxy and two in a row. A line that the sender wrote first. No proxy named. All entries named. IPv6 with brackets and port, an address of IPv4 in the form of IPv6, `unknown`, an empty header, and two lines over a real connection    |
+| 7, 8    | A request behind a proxy that nobody named: one warning, also after the second request. The log, the edge and the action do not have the address                                                                                            |
+| 9 to 11 | The cookie in both modes, compared whole, and each one in the other mode: `auth.required`. `Origin` with `http` in production: `auth.cross_site`. Each address for signing in, in production: `request.unknown_address`                     |
 
 ## Changes
 
