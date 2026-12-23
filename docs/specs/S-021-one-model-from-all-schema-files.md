@@ -184,6 +184,7 @@ Acceptance criteria:
   key of their plugin.
 - **Added fields:** at most 20 for each collection, from all enabled plugins together (ADR 4), and up to 100 where the app allows it. 20 is the highest number that cost nothing in a test, not the edge. Every
   one counts, also if it is empty in most records. A plugin that needs more has a collection of its own.
+  Enabling a plugin gives nobody a right to its added fields: a grant for all fields covers one only after a role names it (S-025.3).
 - **A name in the database** has at most 63 characters, the limit of PostgreSQL. It follows from the names by DAT-45, with
   `answeredAt` stored as `answered_at`. A longer one gives `schema.name_too_long`.
 - **An index** cannot name a field of the type `text`, `money`, `period` or `zonedDatetime`. An index in an addition names only
