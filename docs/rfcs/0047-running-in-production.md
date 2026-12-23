@@ -43,21 +43,22 @@ A request comes from Ana at `198.51.100.7`, through the proxy at `127.0.0.1`. Th
 
 1. `start` is the same command in development and in production, without an option for it. `core.environment` alone decides (RFC 31 rule 1). It never changes a table: `migrate expand` runs before it, as a step of its own.
 2. In production, the log gets the entry `server.listening` with the port, once the app listens. It has no host and no address, because an entry holds no text (RFC 30 rule 14).
+3. In production, `core.host` has no default. Without it, `start` ends with `settings.missing`, together with all other faults. So nobody opens an app to a network by leaving something out. In a container it is `0.0.0.0`.
 
 ### Behind a proxy
 
-3. The app speaks HTTP/1.1 without encryption. The address for people is `core.publicUrl`, and nothing in a request changes it. `X-Forwarded-Proto`, `X-Forwarded-Host` and `Forwarded` count for nothing.
-4. `core.proxies` is a new setting: a list of at most 50 network addresses, each an IPv4 or IPv6 address or a network such as `10.0.0.0/8`. By default it is empty. It can only come from outside the app, as RFC 31 rule 3 has it for the word. Another form gives `settings.invalid_value`. So does a network larger than `/8` for IPv4 or `/7` for IPv6: with `0.0.0.0/0`, everybody could choose their address.
-5. The **sender** of a request is the address at the other end of the connection. If that is in `core.proxies`, the last address in `X-Forwarded-For` takes its place, and so on from right to left, until one is not in the list or none is left.
-6. Several lines of `X-Forwarded-For` count as one, in their order. A port after an address is left out, and so are the brackets of an IPv6 address. `::ffff:198.51.100.7` is `198.51.100.7`. An entry that is no address ends the search, and the last address found is the sender.
-7. The sender is for counting tries (S-033.2) and for the record of who was in the data (S-080). No edge, action or plugin gets it, and no entry of the log has it.
-8. If a request has `X-Forwarded-For` and comes from an address that is not in `core.proxies`, the log gets the warning `server.unknown_proxy`, once for each start and without the address. Otherwise everybody would share the address of the proxy, and 100 wrong passwords of one stranger would lock out all.
+4. The app speaks HTTP/1.1 without encryption. The address for people is `core.publicUrl`, and nothing in a request changes it. `X-Forwarded-Proto`, `X-Forwarded-Host` and `Forwarded` count for nothing.
+5. `core.proxies` is a new setting: a list of at most 50 network addresses, each an IPv4 or IPv6 address or a network such as `10.0.0.0/8`. By default it is empty. It can only come from outside the app, as RFC 31 rule 3 has it for the word. Another form gives `settings.invalid_value`. So does a network larger than `/8` for IPv4 or `/7` for IPv6: with `0.0.0.0/0`, everybody could choose their address.
+6. The **sender** of a request is the address at the other end of the connection. If that is in `core.proxies`, the last address in `X-Forwarded-For` takes its place, and so on from right to left, until one is not in the list or none is left.
+7. Several lines of `X-Forwarded-For` count as one, in their order. A port after an address is left out, and so are the brackets of an IPv6 address. An IPv4 address in the form of IPv6 is that IPv4 address, in both ways to write it: `::ffff:198.51.100.7` and `::ffff:c633:6407` are `198.51.100.7`. An entry that is no address ends the search, and the last address found is the sender.
+8. The sender is for counting tries (S-033.2) and for the record of who was in the data (S-080). No edge, action or plugin gets it, and no entry of the log has it.
+9. If a request has `X-Forwarded-For` and comes from an address that is not in `core.proxies`, the log gets the warning `server.unknown_proxy`, once for each start and without the address. Otherwise everybody would share the address of the proxy, and 100 wrong passwords of one stranger would lock out all.
 
 ### Signing in
 
-9. In production, the cookie of a sign-in is `__Host-sign-in`, with `Secure` and otherwise as RFC 45 rule 25 has it. The name of development does not count there, nor this one in development.
-10. Whoever opens the app without `https` cannot sign in: the browser then sends an `Origin` with `http`, and that gives `auth.cross_site` (RFC 45 rule 23, RFC 36 rule 19). The guide has the proxy lead `http` on to `https`.
-11. RFC 45 rule 1 still holds: until failures are counted, mail is sent and common passwords are refused, the addresses for signing in give `request.unknown_address` in production. Everything else answers. The RFC that brings these three opens them, and changes nothing here.
+10. In production, the cookie of a sign-in is `__Host-sign-in`, with `Secure` and otherwise as RFC 45 rule 25 has it. The name of development does not count there, nor this one in development.
+11. Whoever opens the app without `https` cannot sign in: the browser then sends an `Origin` with `http`, and that gives `auth.cross_site` (RFC 45 rule 23, RFC 36 rule 19). The guide has the proxy lead `http` on to `https`.
+12. RFC 45 rule 1 still holds: until failures are counted, mail is sent and common passwords are refused, the addresses for signing in give `request.unknown_address` in production. Everything else answers. The RFC that brings these three opens them, and changes nothing here.
 
 ## Tables and types
 
@@ -67,7 +68,7 @@ readonly proxies: readonly string[];
 
 // http
 export function signInCookie(mode: AppMode, port: number): { readonly name: string; readonly secure: boolean };
-/** Rules 5 and 6. `forwarded` is the header as Node.js joins its lines. */
+/** Rules 6 and 7. `forwarded` is the header as Node.js joins its lines. */
 export function senderOf(connection: string, forwarded: string | undefined, proxies: BlockList): string; // node:net
 ```
 
@@ -80,14 +81,15 @@ packages/core/http/src/accounts/cookie.ts
 
 | Code                     | When        | What to do                                                             |
 | ------------------------ | ----------- | ---------------------------------------------------------------------- |
-| `settings.invalid_value` | Rule 4      | Write an address, or a network that is not larger than the rule allows |
-| `server.unknown_proxy`   | Rule 8, log | Name the proxy in `core.proxies`, or have it leave out the header      |
+| `settings.invalid_value` | Rule 5      | Write an address, or a network that is not larger than the rule allows |
+| `settings.missing`       | Rule 3      | Set `core.host`                                                        |
+| `server.unknown_proxy`   | Rule 9, log | Name the proxy in `core.proxies`, or have it leave out the header      |
 | `server.listening`       | Rule 2, log | Nothing: it is no error                                                |
 
 ## Security and tenancy
 
 - **A made-up address:** only what a named proxy wrote counts. Whoever reaches the app past the proxy counts with the address of their own connection, whatever they write.
-- **Reached past the proxy:** by default the app listens at every address of its computer (RFC 36 rule 1), because in a container the proxy is somewhere else. The guide has `127.0.0.1` if both are on one computer, and otherwise a network that only the proxy reaches. Over such a way nobody signs in with a browser (rule 10), and a token would be sent in readable form.
+- **Reached past the proxy:** in a container the app has to listen at every address, because the proxy is somewhere else. The guide has `127.0.0.1` if both are on one computer, and otherwise a network that only the proxy reaches. Over such a way nobody signs in with a browser (rule 11), and a token would be sent in readable form.
 - **A proxy that keeps answers:** each one says `no-store` unless its edge says otherwise (RFC 36 rule 36).
 - **Workspaces:** nothing here depends on one.
 
@@ -113,18 +115,20 @@ packages/core/http/src/accounts/cookie.ts
 
 - **RFC 30:** the events `server.listening` and `server.unknown_proxy`.
 - **RFC 31:** the setting `core.proxies`.
-- **RFC 36:** the network address of the sender is no longer open.
+- **RFC 36:** rule 1 no longer has `0.0.0.0` as the default in production. The network address of the sender is no longer open.
 - **RFC 45:** rule 25 no longer says "will be".
 
 ## How to test it
 
-| Rules   | Test                                                                                                                                                                                                                                        |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 to 3  | A process in production on both databases: "not ready", then "ready", the entry in the log, and no table changed. With each of the three headers of rule 3: the same answer. Without the key and the address for people: one run names both |
-| 4       | An address and a network of each kind. A name, a port, `/33`, `0.0.0.0/0`, 51 entries, and the setting in `app.config.json`: refused                                                                                                        |
-| 5, 6    | One proxy and two in a row. A line that the sender wrote first. No proxy named. All entries named. IPv6 with brackets and port, an address of IPv4 in the form of IPv6, `unknown`, an empty header, and two lines over a real connection    |
-| 7, 8    | A request behind a proxy that nobody named: one warning, also after the second request. The log, the edge and the action do not have the address                                                                                            |
-| 9 to 11 | The cookie in both modes, compared whole, and each one in the other mode: `auth.required`. `Origin` with `http` in production: `auth.cross_site`. Each address for signing in, in production: `request.unknown_address`                     |
+| Rules    | Test                                                                                                                                                                                                                                                          |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 to 4   | A process in production on both databases: "not ready", then "ready", the entry in the log, and no table changed. With each of the three headers of rule 4: the same answer. Without the key, the address for people and `core.host`: one run names all three |
+| 5        | An address and a network of each kind. A name, a port, `/33`, `0.0.0.0/0`, 51 entries, and the setting in `app.config.json`: refused                                                                                                                          |
+| 6, 7     | One proxy and two in a row. A line that the sender wrote first. No proxy named. All entries named. IPv6 with brackets and port, an address of IPv4 in both forms of IPv6, `unknown`, an empty header, and two lines over a real connection                    |
+| 8, 9     | A request behind a proxy that nobody named: one warning, also after the second request. The log, the edge and the action do not have the address                                                                                                              |
+| 10 to 12 | The cookie in both modes, compared whole, and each one in the other mode: `auth.required`. `Origin` with `http` in production: `auth.cross_site`. Each address for signing in, in production: `request.unknown_address`                                       |
+
+**Tried** with Node.js 26: rules 6 and 7 with `net.BlockList`, on 15 cases, and two lines of the header over real connections to `127.0.0.1`, `0.0.0.0` and `::`. All give the right sender once an address of IPv4 in the form of IPv6 is changed back in both ways to write it. Node.js itself gives the proxy as `::ffff:127.0.0.1` when the app listens at `::`. A search through 1,800 entries took 1.5 ms.
 
 ## Changes
 
