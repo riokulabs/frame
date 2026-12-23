@@ -4,6 +4,9 @@ import type { DataAccess, Json, ReadAccess, RecordValues, Ref, Seen } from "@unp
 
 export { DataError, notYet } from "../error.ts";
 export { savesOf } from "./begin.ts";
+export { get } from "./get.ts";
+export { collectionIn } from "./places.ts";
+export { outOfReach } from "./reach.ts";
 
 /** The place in the database where something runs. `actions` only passes it on. */
 export interface At {
