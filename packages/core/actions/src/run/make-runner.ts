@@ -4,12 +4,18 @@ import {
   type ActionDefinition,
   type Actions,
   type DataAccess,
+  type HookDefinition,
   type PluginContext,
   safeText,
 } from "@unpublished/contracts";
 import type { At, RecordStore } from "@unpublished/data";
+import type { Model } from "@unpublished/schema";
 import { type ActionAnswer, type ActionFailure, outputChecker } from "./answer.ts";
+import { type HookProblem, orderHooks, type RestingHook } from "./hook-order.ts";
+import type { GivenHook } from "./read-hook.ts";
 import { type ActionRequest, dryRun, runAction } from "./run-action.ts";
+
+export type { HookProblem } from "./hook-order.ts";
 
 /** For whom and where the code of a plugin runs. */
 export interface PluginRun {
@@ -27,13 +33,6 @@ export interface ActionReport {
   readonly error: unknown;
 }
 
-export interface HookProblem {
-  readonly code: "action.invalid_hook";
-  readonly message: string;
-  readonly where: readonly string[];
-  readonly fix: string;
-}
-
 export interface Runner {
   runAction(request: ActionRequest): Promise<ActionAnswer>;
   dryRun(request: Omit<ActionRequest, "key">): Promise<ActionFailure>;
@@ -41,9 +40,13 @@ export interface Runner {
 
 export interface RunnerOptions {
   readonly actions: Actions;
+  /** The one from which `actions` was made. */
+  readonly model: Model;
+  /** The keys of all enabled plugins. */
+  readonly plugins: readonly string[];
   /** The function of each action from code, by its name. */
   readonly run: ReadonlyMap<string, ActionDefinition["run"]>;
-  readonly hooks: readonly { readonly owner: string; readonly hook: unknown }[];
+  readonly hooks: readonly GivenHook[];
   readonly access: Access;
   readonly data: Pick<RecordStore, "attempt" | "at">;
   /** Whoever asks, with the roles of now in the workspace of `at`. */
@@ -59,14 +62,22 @@ export interface RunnerOptions {
 
 export function makeRunner(
   options: RunnerOptions,
-): { readonly ok: true; readonly runner: Runner } | { readonly ok: false; readonly problems: readonly HookProblem[] } {
+):
+  | { readonly ok: true; readonly runner: Runner; readonly resting: readonly RestingHook[] }
+  | { readonly ok: false; readonly problems: readonly HookProblem[] } {
   const { actions, run, hooks } = options;
   const lost = actions.catalog.find(({ name, source }) => source === "code" && !run.has(name));
   if (lost !== undefined) {
     throw new TypeError(`The function of ${safeText(lost.name)} is missing.`);
   }
-  if (hooks.length > 0) {
-    return { ok: false, problems: hooks.map(({ owner }) => noHook(owner)) };
+  const ordered = orderHooks(options);
+  if (!ordered.ok) {
+    return ordered;
+  }
+  const { resting } = ordered.hooks;
+  if (hooks.length > resting.length) {
+    const running = hooks.filter(({ hook }) => !resting.some(({ id }) => id === (hook as HookDefinition).id));
+    return { ok: false, problems: running.map(({ owner }) => noHook(owner)) };
   }
   const world = {
     ...options,
@@ -76,6 +87,7 @@ export function makeRunner(
   };
   return {
     ok: true,
+    resting,
     runner: Object.freeze<Runner>({
       runAction: (request) => runAction(world, request),
       dryRun: (request) => dryRun(world, request),

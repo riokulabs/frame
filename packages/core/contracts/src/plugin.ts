@@ -1,5 +1,6 @@
 // A plugin as its author writes it: the code and the manifest (RFC 8, 9, 11 and 20).
 
+import type { HookDefinition, HookEffects } from "./actions/actions.ts";
 import type { Capabilities, CapabilityName, PluginContext, Service } from "./capabilities.ts";
 import type { ActionDefinition } from "./define-action.ts";
 
@@ -15,6 +16,7 @@ export interface PluginCode {
   /** The range of versions of each capability. */
   requires?: Record<string, string>;
   actions?: readonly ActionDefinition[];
+  hooks?: readonly HookDefinition[];
   services?: { [N in CapabilityName]?: Service<Capabilities[N]> };
   /** The plugin is ready when this has finished. The signal is aborted when nobody waits any more. */
   start?(ctx: PluginContext, signal: AbortSignal): unknown;
@@ -31,9 +33,14 @@ export interface PluginManifest {
   requires?: Record<string, unknown>;
   /** The name of each action in the code. */
   actions?: readonly string[];
+  /** Each hook in the code, with what it says there. */
+  hooks?: readonly ManifestHook[];
   /** What the plugin takes. It is checked before the values are (RFC 10). */
   settings?: unknown;
 }
+
+/** So a review of the lock file sees where a plugin joins in, and what it does there (RFC 23 rule 19). */
+export type ManifestHook = Pick<HookDefinition, "id" | "on" | "at"> & HookEffects;
 
 /** Helps an author to write the code of a plugin. It checks nothing. */
 export function definePlugin(code: PluginCode): PluginCode {

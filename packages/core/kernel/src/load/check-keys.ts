@@ -1,6 +1,7 @@
-// The keys of plugins, the paths of their code and the names of their actions, before any of that code runs (RFC 9
-// rules 19 to 23, RFC 20 rule 20).
+// The keys of plugins, the paths of their code, the names of their actions and their hooks, before any of that code
+// runs (RFC 9 rules 19 to 23, RFC 20 rule 20, RFC 23 rule 19).
 import { type LoadProblem, safeText, safeValue } from "@unpublished/contracts";
+import { isPlainObject } from "./compare-plugin.ts";
 
 export interface PluginToCheck {
   /** The name of its package. */
@@ -74,6 +75,56 @@ function checkActions(plugin: string, actions: unknown): LoadProblem[] {
   });
 }
 
+const isText = (value: unknown): value is string => typeof value === "string";
+const isListOfTexts = (value: unknown): boolean => Array.isArray(value) && value.every(isText);
+const isPlace = (value: unknown): boolean => value === "before" || value === "inside" || value === "change";
+/** What a hook has in the manifest. The first three are needed. */
+const hookEntries: ReadonlyMap<string, (value: unknown) => boolean> = new Map([
+  ["id", isText],
+  ["on", isText],
+  ["at", isPlace],
+  ["writes", isListOfTexts],
+  ["calls", isListOfTexts],
+  ["emits", isListOfTexts],
+]);
+const hookFix =
+  '"hooks" is a list with an object for each hook, none twice. It has the texts "id" and "on", "at" with "before", ' +
+  '"inside" or "change", and the lists "writes", "calls" and "emits" if the code has them.';
+
+/** The form alone. The comparison with the code shows whether it is true, and the start whether it is right. */
+function checkHooks(plugin: string, hooks: unknown): LoadProblem[] {
+  const refuse = (place: string, message: string) => invalid(plugin, place, message, hookFix);
+  if (hooks === undefined) {
+    return [];
+  }
+  if (!Array.isArray(hooks)) {
+    return [refuse("hooks", `has the hooks ${safeValue(hooks)}, which are no list.`)];
+  }
+  const seen = new Set<unknown>();
+  return hooks.flatMap((hook: unknown, index) => {
+    const place = `hooks[${index}]`;
+    if (!isPlainObject(hook)) {
+      return [refuse(place, `has the hook ${safeValue(hook)}, which is no object.`)];
+    }
+    const id = ownEntry(hook, "id");
+    const isSecond = isText(id) && seen.has(id);
+    seen.add(id);
+    const wrong = [...hookEntries].flatMap(([name, fits]) => {
+      const value = ownEntry(hook, name);
+      if (value === undefined) {
+        return fits === isListOfTexts ? [] : [refuse(`${place}.${name}`, `has a hook without "${name}".`)];
+      }
+      return fits(value) ? [] : [refuse(`${place}.${name}`, `has a hook whose "${name}" is ${safeValue(value)}.`)];
+    });
+    const unknown = Object.keys(hook).filter((name) => !hookEntries.has(name));
+    return [
+      ...(isSecond ? [refuse(`${place}.id`, `names the hook ${safeText(id)} more than once.`)] : []),
+      ...wrong,
+      ...unknown.map((name) => refuse(place, `has a hook with ${safeValue(name)}, which the manifest does not name.`)),
+    ];
+  });
+}
+
 const duplicate = (key: string, plugins: string[]): LoadProblem => ({
   code: "plugin.duplicate_key",
   plugins,
@@ -90,13 +141,14 @@ export function checkKeys(plugins: readonly PluginToCheck[]): LoadProblem[] {
       return {
         ...{ name, key, wrongKey: checkKey(name, key), wrongModule: checkModule(name, ownEntry(manifest, "module")) },
         wrongActions: checkActions(name, ownEntry(manifest, "actions")),
+        wrongHooks: checkHooks(name, ownEntry(manifest, "hooks")),
       };
     })
     .sort((a, b) => (a.name < b.name ? -1 : 1));
   const usable = checked.filter(({ wrongKey }) => wrongKey === undefined);
-  return checked.flatMap(({ name, key, wrongKey, wrongModule, wrongActions }) => {
+  return checked.flatMap(({ name, key, wrongKey, wrongModule, wrongActions, wrongHooks }) => {
     const owners = usable.filter((other) => other.key === key).map((other) => other.name);
     const shared = owners.length > 1 && owners[0] === name ? duplicate(String(key), owners) : undefined;
-    return [wrongKey, shared, wrongModule, ...wrongActions].filter((problem) => problem !== undefined);
+    return [wrongKey, shared, wrongModule, ...wrongActions, ...wrongHooks].filter((problem) => problem !== undefined);
   });
 }

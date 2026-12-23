@@ -13,7 +13,11 @@ import { actionsFromSchema } from "./from-schema.ts";
 import { toProblems } from "./place.ts";
 
 export { allowedFor } from "./check-allowed.ts";
+export { checkEffects } from "./check-effects.ts";
+export { oneOf } from "./check-names.ts";
 export type { Author } from "./from-code.ts";
+export { type Found, inside, type Place, toProblems } from "./place.ts";
+export { entriesOf, type Form, type Forms, Report, readList, readObject } from "./read-object.ts";
 
 /** The actions that follow from the model, and those of the authors. Or every mistake in the definitions. */
 export function makeCatalog(
