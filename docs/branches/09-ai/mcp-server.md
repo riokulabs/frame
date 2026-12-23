@@ -63,7 +63,7 @@ The MCP server is an OAuth resource server. Each workspace has its own address, 
 | Rule                        | Behavior                                                                                           |
 | --------------------------- | -------------------------------------------------------------------------------------------------- |
 | Discovery                   | Protected resource metadata names the authorization server                                         |
-| Audience                    | A token for another workspace, the REST API or another service gets `401`                          |
+| Audience | A token for the REST API or another service gets `401`. One for another workspace gets the answer for a workspace that does not exist ([S-024.3](../../specs/S-024-keep-workspaces-apart.md)) |
 | No passthrough              | The caller's token is never sent onward. Outside calls use the workspace's own connection (CON-13) |
 | Missing scope               | HTTP `403` with `insufficient_scope`, listing every scope the call needs                           |
 | Has scope, lacks permission | Tool error, as in the shared error table                                                           |
