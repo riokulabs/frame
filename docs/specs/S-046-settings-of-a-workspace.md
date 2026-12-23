@@ -11,10 +11,11 @@ with a new start for all.
 
 The **operator** runs the app and gives values before the start (S-012). A **workspace value** is given while the app runs and counts in
 one workspace. A plugin **opens** a setting if it says in its manifest that a workspace may set it. An **address** is every setting that
-says where a plugin connects to, so a host and also its port.
+says where a plugin connects to, so a host and also its port. The **account** of a plugin is its addresses and secrets together. A
+plugin that has neither has no account.
 
 In the examples, `mail-a` sends through the account of the operator. It opens `signature`, `sender` and `host`, and not `maxPerHour`.
-Olga owns Acme, and Ben is an administrator there. Birch is another workspace.
+`survey` opens `delayHours` and has no account. Olga owns Acme, and Ben is an administrator there. Birch is another workspace.
 
 Follows FND-05, FND-09, FND-10, CON-16, S-012, S-022, S-024, S-025 and S-042.
 
@@ -27,7 +28,7 @@ As an app developer, I can limit what a workspace sets, so that nobody changes w
 Acceptance criteria:
 
 - Given `maxPerHour`, when anybody sets it for Acme, also Olga, then it fails with `settings.operator_only`. So does `signature` if the
-  app closes it, and a value that Acme had no longer counts
+  app closes it. A value that Acme had then stops counting, and counts again if the app opens it again
 - Given the app opens a setting that its plugin did not open, when it is loaded, then it fails with `settings.invalid_value`
 - Given a plugin opens a setting without describing it, or without saying whether it is part of an address, when the app is loaded, then
   it fails with `plugin.invalid_manifest`
@@ -45,11 +46,19 @@ Acceptance criteria:
 - Given he lacks that right, when he reads or changes them, then it fails with `access.denied`. No right to records includes it
 - Given two wrong values, when he saves, then `settings.invalid_value` names both, and nothing is saved. A text that starts with `env:`
   or `file:` is always wrong: it would read what is the operator's
+- Given several things are wrong, when he saves, then only the first of these comes, and names every setting it is about:
+  `access.denied`, `settings.operator_only`, `settings.own_account_needed`, `settings.invalid_value`, `data.version_conflict`. So
+  `maxPerHour` together with a wrong `signature` gives `settings.operator_only`
 - Given two people change a setting at the same moment, when both save, then the second fails with `data.version_conflict`
-- Given Acme has no value, when `mail-a` runs for it, then the operator's counts if the operator shared that setting, otherwise the
-  plugin's default. Ben sees which, and never the operator's value
-- Given Acme uses the operator's account, when Ben sets `sender`, then it fails with `settings.own_account_needed`. There, a workspace
-  sets only what the operator allowed by name, here `signature`
+- Given the operator gave `maxPerHour` a value, when `mail-a` runs for Acme, then it counts. That holds for every setting that is not
+  open, and nobody has to share it
+- Given Acme has no value for an open setting, when `mail-a` runs for it, then the operator's counts if the operator shared that
+  setting, otherwise the plugin's default. Ben sees which, and never the operator's value
+- Given Acme uses the operator's account, when Ben sets `sender`, then it fails with `settings.own_account_needed`. On that account, a
+  workspace sets only what the operator allowed by name, here `signature`. What it set before stops counting if the operator no longer
+  allows it. An address or a secret never fails with this code: with it, Acme begins an account of its own (S-048)
+- Given a plugin without an account, when Ben sets `delayHours` of `survey`, then it is saved: nothing is shared, so the operator has to
+  allow nothing by name
 - Given a change, when Ben reads the history, then it says who changed which setting and when
 - Given a wrong value shuts everyone out of Acme, when the operator removes it on the command line, then they can get in. The value is
   not shown, and the history names the operator
@@ -70,8 +79,8 @@ Acceptance criteria:
 
 - **Assumed for version 1:** one provider of each capability for the whole app (FND-09), so workspaces differ only in accounts and
   values. Single members have no accounts.
-- Until S-048 is built, a workspace can set no address and no secret: that fails with `settings.operator_only`. Only then is a plugin
-  noticed that wrongly says that a setting is no address.
+- Until S-048 is built, every address and every secret counts as not open, although its plugin opens it. Only then is a plugin noticed
+  that wrongly says that a setting is no address.
 - An operator who allows `sender` on a shared account lets Acme write in Birch's name. So loading the app gives the warning
   `settings.open_on_shared_account` for each setting that is allowed there.
 - Code of a plugin can go around these rules (FND-05).
