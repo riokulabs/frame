@@ -1,9 +1,11 @@
 // Four files whose ending is known. They run in real containers before the tests of the packages.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Ending, RealCase } from "./containers.ts";
 
-const start = 'import assert from "node:assert/strict";\nimport { test } from "node:test";\n';
+// With the guard, which shows that the container lets it pass. It also keeps these files from doing harm elsewhere.
+const start =
+  'import "./in-container.ts";\nimport assert from "node:assert/strict";\nimport { test } from "node:test";\n';
 
 /** Passes only within the limits that containers.ts asks for. */
 const limits = (version: string) => `${start}
@@ -45,9 +47,10 @@ export function realCases(root: string, folder: string): RealCase[] {
       30,
     ],
   ];
+  mkdirSync(folder, { recursive: true });
+  copyFileSync(join(import.meta.dirname, "in-container.ts"), join(folder, "in-container.ts"));
   return cases.map(([name, text, ends, seconds]) => {
-    const file = `${name.replaceAll(" ", "-")}.test.mjs`;
-    mkdirSync(folder, { recursive: true });
+    const file = `${name.replaceAll(" ", "-")}.container.mjs`;
     writeFileSync(join(folder, file), text);
     return { name, root: folder, file, seconds, ends };
   });

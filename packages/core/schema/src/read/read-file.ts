@@ -1,10 +1,11 @@
-// Reads one schema file, as far as that does not depend on what it describes (RFC 13 rules 8 to 13 and 20).
+// Reads one schema file and checks what stands in it (RFC 13 rules 8 to 29).
 import { constants } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { type Json, type JsonPlace, readJson, safeValue } from "@unpublished/contracts";
+import { type Json, type JsonPlace, readJson } from "@unpublished/contracts";
+import { checkCollection, FileCheck } from "../check/check.ts";
 import type { SchemaCode, SchemaProblem } from "../problem.ts";
-import { isTooLarge, placeText, shownPath, shownValue } from "../shown.ts";
+import { placeText, shownPath, shownValue } from "../shown.ts";
 import { unexpected, unreadable } from "./find-files.ts";
 
 const maximumDepth = 20;
@@ -24,14 +25,6 @@ const kindOf = (value: unknown) =>
         ? "an object"
         : `a ${typeof value}`;
 
-const repeatedKey = (place: JsonPlace, times: number, report: Report) =>
-  report(
-    "schema.duplicate_key",
-    `${safeValue(place.at(-1))} stands ${times} times in the same object.`,
-    "keep one of them.",
-    place,
-  );
-
 /** The mistake after which nothing else in the file is checked. */
 function checkFormat(content: Record<string, unknown>, report: Report): SchemaProblem | undefined {
   if (!Object.hasOwn(content, "format")) {
@@ -46,42 +39,6 @@ function checkFormat(content: Record<string, unknown>, report: Report): SchemaPr
     return report("schema.invalid_value", message, "take this file out.", ["extends"]);
   }
   return undefined;
-}
-
-const keyOf = (place: JsonPlace) => JSON.stringify(place);
-
-/** How often each key stands in its object, for those that stand there more than once. */
-function countRepeated(places: readonly JsonPlace[], repeated: readonly JsonPlace[]): Map<string, number> {
-  const times = new Map(repeated.map((place) => [keyOf(place), 0]));
-  for (const key of times.size === 0 ? [] : places.map(keyOf)) {
-    const before = times.get(key);
-    if (before !== undefined) {
-      times.set(key, before + 1);
-    }
-  }
-  return times;
-}
-
-/** Goes through the places in the order of the text. Nothing is checked inside a key that stands twice (rule 15). */
-function checkPlaces(content: unknown, places: readonly JsonPlace[], times: Map<string, number>, report: Report) {
-  const passed = new Map<string, number>();
-  return places.flatMap((place) => {
-    if (times.size > 0 && place.some((_, index) => times.has(keyOf(place.slice(0, index))))) {
-      return [];
-    }
-    const key = keyOf(place);
-    const count = times.get(key);
-    if (count !== undefined) {
-      // Rule 10: it is reported where it stands for the second time.
-      const time = (passed.get(key) ?? 0) + 1;
-      passed.set(key, time);
-      return time === 2 ? [repeatedKey(place, count, report)] : [];
-    }
-    const value = place.reduce((holder, part) => (holder as Record<string | number, unknown>)[part], content);
-    return isTooLarge(value)
-      ? [report("schema.invalid_value", "This number is too large to be read.", "write a smaller one.", place)]
-      : [];
-  });
 }
 
 /** A file that became a link after it was found is not followed (rule 5). */
@@ -120,15 +77,13 @@ function readFileContent(file: string, bytes: Buffer): FileRead {
     const message = `The file holds ${kindOf(value)}. It has to hold an object.`;
     return failed(report("schema.invalid_value", message, 'write { "format": 1, ... }.'));
   }
-  const times = countRepeated(places, repeated);
-  const formatTimes = times.get(keyOf(["format"]));
-  const problem =
-    formatTimes === undefined
-      ? checkFormat(value as Record<string, unknown>, report)
-      : repeatedKey(["format"], formatTimes, report);
+  const content = value as Record<string, unknown>;
+  const check = new FileCheck(file, { value: content, places, repeated });
+  const problem = check.repeated(["format"]) ?? checkFormat(content, report);
   if (problem !== undefined) {
     return failed(problem);
   }
-  const problems = checkPlaces(value, places, times, report);
+  checkCollection(check, content);
+  const problems = check.finish();
   return problems.length === 0 ? { ok: true, content: value as Json } : { ok: false, problems };
 }
