@@ -1,0 +1,100 @@
+# S-027: Run a migration
+
+Status: draft
+
+**Waits for a test:** how large a table on a Galera cluster may be for a new index (OPS-11), and fields that a plugin adds to a
+collection of another owner (FND-13). Nobody builds these parts before.
+
+## Purpose
+
+People keep working while the schema of their app changes, a run that stops half way goes on, and the release before still works
+until its developer decides otherwise.
+
+A **migration** (S-023) runs in two parts. **Expanding** adds what the new release needs. **Contracting** is started separately, later.
+It removes what only older releases used, and makes stricter rules binding.
+
+The example is `ticket` of RFC 1 with two million records. The new release adds `dueAt`, renames `subject` to `title`, makes `team`
+required and removes `resolution`.
+
+Follows OPS-01, OPS-11, OPS-13, DAT-02, DAT-45, FND-02 and CON-16.
+
+## Stories
+
+### S-027.1: Expand while people work
+
+As an app developer, I can expand during working hours, so that a release needs no night shift.
+
+Acceptance criteria:
+
+- Given tickets are read and written all the time, when I expand, then no request fails because of it
+- Given a long transaction holds `ticket`, when a step needs it, then the step gives up after 3 seconds, so that others go on, and
+  tries again. After 10 tries it fails with `migration.blocked`
+- Given the database could do a step only by copying the table, when it runs, then it fails with `migration.too_slow`, and the
+  table is as before
+- Given `team` has a fill value, when I expand, then each ticket without a team gets it, at most 1,000 in one transaction, and a
+  ticket with a team keeps it
+- Given a run was killed at any point, when I start it again, then the result equals a run without a stop, and no finished step
+  runs again. The same holds for contracting
+- Given one run is going on, when I start another on the same database, then it fails with `migration.running` and changes nothing.
+  60 seconds after a run died, another can start
+- Given the database account may not change tables, when I expand, then it fails with `migration.not_allowed` before the first step
+- Given a finished migration was edited after it ran, when I expand, then it fails with `migration.changed`, and names it
+- Given a table `ticket` that no migration made, when I expand for the first time, then it fails with `migration.unknown_table`, and
+  the table is as before
+- Given an empty database, when I expand, then it has the present schema, and nothing is left to contract
+
+### S-027.2: Run two releases side by side
+
+As an app developer, I can run the old and the new release together, so that I can replace one by the other, or go back.
+
+Acceptance criteria:
+
+- Given the example is expanded, when the old release creates, reads and changes tickets, then all of it works, also without a team
+- Given one release changed the title, when the other reads the ticket, then it gets the new text, under its own name for the field
+- Given a ticket has a `dueAt`, when the old release changes its priority, then `dueAt` stays
+- Given a ticket has an option that only the new release knows, when the old one reads it and changes another field, then it gets
+  that option, and the option stays
+- Given the database is not expanded, when the new release starts, then it answers no request and reports `migration.not_applied`
+- Given the database is contracted, when a release from before starts, then it answers none and reports `migration.release_too_old`
+- Given any release, when its web or worker process starts, then it never changes the schema
+
+### S-027.3: Contract when nobody needs the old
+
+As an app developer, I decide when the way back closes, so that a faulty release can be replaced by the one before.
+
+Acceptance criteria:
+
+- Given a migration was expanded, when any time passes, then nothing is contracted, and all values of `resolution` are there
+- Given a process of the old release still runs, when I contract, then it fails with `migration.still_in_use`, and names the release
+- Given fewer than 24 hours since expanding ended, when I contract, then it fails with `migration.too_early`, and says from when it
+  can run
+- Given records break a stricter rule, such as tickets without a team, when I contract, then it fails with `migration.records_left`,
+  and nothing is removed. The error gives their number, and the workspace and ID of 20 at most
+- Given none of these, when I contract, then the values of `resolution` are gone, and the database refuses a ticket without a team
+- Given it ended, when I look at the record of migrations, then it says what was removed, when, and which yes allowed it
+
+## Limits
+
+- **A stricter rule** binds the new release from its start, and the database after contracting. Until then `unique` is not certain.
+- **One release back** is supported. Contracting cannot be undone.
+- **Errors and logs** hold no content of records and no password.
+- **Numbers:** 3 seconds, 10 tries, 1,000 records and 24 hours are starting values of the design plan. 60 seconds and 20 records are
+  set here. No target for the length of a run.
+- Whoever holds a database account that may change tables can run a migration. There is no sign-in.
+
+## Both databases
+
+The results are the same. After a killed run, half a step may be left on one and not on the other. A Galera cluster stops all writes
+during a step. Until the test is done, a new index on a table that has records fails there with `migration.too_slow`.
+
+## Not included
+
+- Many databases in waves, and a release that serves a database that is not yet expanded (OPS-10).
+- Backup, restore, moving a workspace, and importing.
+- Jobs that wait from an older release (OPS-13).
+- What S-023 does not include.
+
+## Open questions
+
+1. **What does filling leave behind?** Proposed: `version` rises and the history names the migration, as for every change (DAT-06,
+   DAT-13), but no event starts a subscription, so that no customer gets a mail.
