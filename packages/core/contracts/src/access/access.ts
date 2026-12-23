@@ -1,0 +1,31 @@
+// What an app writes in `access/` (RFC 22).
+export {
+  type Attribute,
+  type AttributeRule,
+  allow,
+  defineAttribute,
+  defineRestriction,
+  defineRole,
+  type Except,
+  except,
+  type Grant,
+  type GrantRule,
+  type Restriction,
+  type RestrictionRule,
+  type Role,
+  type RoleRule,
+} from "./define.ts";
+export {
+  type AttributeValue,
+  type FieldWords,
+  field,
+  type MemberValue,
+  type Related,
+  type RuleCondition,
+  type RuleFunction,
+  type RulePrincipal,
+  type RuleRead,
+  type RuleRecord,
+  readRule,
+  related,
+} from "./where.ts";
