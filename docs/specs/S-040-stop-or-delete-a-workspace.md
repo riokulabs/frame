@@ -25,10 +25,10 @@ As a member of the system workspace, I can make a workspace read-only or suspend
 
 Acceptance criteria:
 
-- Given people, jobs, agents and other programs work in Acme, when Mara has the answer that it is read-only or suspended, then nothing is changed there after that, whichever way a change comes and whichever server it reaches. A page that was open is no way around it
+- Given people, jobs, agents and other programs work in Acme, when Mara has the answer that it is read-only or suspended, then nothing is changed there after that, whichever way a change comes and whichever server it reaches. A page that was open is no way around it. Three things go on, because they are no work of anybody in Acme: what a migration or a change of the key does to every workspace (S-027, S-078), the entries about what happened, and taking a right away as below
 - Given a change had begun before, when she stops Acme, then it is saved or it fails, and its sender hears which. One that takes longer than 60 seconds is broken off, and nothing of it is saved
 - Given Acme is read-only, when Ana changes anything, then it fails with `workspace.read_only`. She can read, look for records, export and sign in. Olga can still end sign-ins and stop tokens, agents and members: taking a right away never waits
-- Given it is suspended or leaving, when Ana, her agent or a token asks for anything, then it fails with `workspace.suspended`. An address for a file that somebody has already works for the 5 minutes of S-058.3 at most
+- Given it is suspended or leaving, when Ana, her agent or a token asks for anything, then it fails with `workspace.suspended`. The only exception is an owner of a workspace that is leaving (S-040.3). An address for a file that somebody has already works for the 5 minutes of S-058.3 at most
 - Given Mara gives one of the reasons `billing`, `operator` or `legal`, when Ana is refused, then she sees the reason, and whether waiting helps. Mara's own note on it is seen only by members of the system workspace
 - Given Acme was stopped for `billing` and for `legal`, when Mara takes `billing` back, then `legal` still holds. If one reason makes it read-only and another suspends it, it is suspended
 - Given Acme is suspended or leaving, when somebody who is no member of it asks for anything, also for a picture that was open to everybody, then the answer equals the one for a workspace that does not exist
@@ -52,8 +52,8 @@ As a member of the system workspace, I can delete a workspace after a time to th
 Acceptance criteria:
 
 - Given Mara wants to delete Acme, when she sends it, then she has to prove who she is (S-034) and to type the name of Acme. She sees before how many members, records and files it has, and never their content. Then it is leaving
-- Given it is leaving, when that begins, then each owner gets a mail that says until when it can be taken back. It comes from the account of the operator (S-048.2). The operator sets the time, from 0 to 365 days, and 30 count if nothing is set
-- Given it is leaving, when Olga looks, then she sees the day. She can read and export everything, and nobody can change anything
+- Given it is leaving, when that begins, then each owner gets a mail that says until when it can be taken back. It comes from the account of the operator (S-048.2). The operator sets the time, from 0 to 365 days, and 30 count if nothing is set. If a mail could not be sent, the state names the owner by ID, so that Mara can tell them another way
+- Given it is leaving, when Olga looks, then she sees the day. She can read and export everything, and nobody can change anything. While it is also suspended for `legal` or `operator`, she sees only the day and the reason, and everything else fails with `workspace.suspended`. Suspended for `billing`, she can still take her data with her
 - Given that day has not come, when Mara takes it back, then Acme is as it was before, with the same reasons
 - Given deleting has begun, when anybody takes it back or opens it, then it fails with `workspace.being_deleted`
 - Given the reason `legal` holds, when the day comes, then nothing is deleted, and the state says why. Once that reason is taken back, it is deleted, but not before 24 hours have passed
@@ -65,7 +65,7 @@ As an owner, I can rely on "deleted", so that I can say it to my own customers.
 
 Acceptance criteria:
 
-- Given Acme was deleted, when somebody looks through every table, file, search, waiting job, event and saved answer for its ID, or for a marked text that stood in its records, then there is nothing, also not in what a plugin left that is no longer in use (EVO-08). Only this is left: the receipt, the name that stood in its address, and the entries about it in the history of the system workspace. Each of those entries keeps the ID of Acme, what was done, the kind of reason, when, and the ID of the member of the system workspace who did it. Notes and all names of people and companies are gone from them
+- Given Acme was deleted, when somebody looks through every table, file, search, waiting job, event and saved answer for its ID, or for a marked text that stood in its records, then there is nothing, also not in what a plugin left that is no longer in use (EVO-08). Only this is left: the receipt, the name that stood in its address, and the entries about it in the history of the system workspace. Each of those entries keeps the ID of Acme, what was done, the kind of reason, when, and the ID of the member of the system workspace who did it. Notes and all names of people and companies are gone from them. Outside the database, the notes of S-074.4 keep its ID until no backup can hold it any more
 - Given an isolated workspace, when it is deleted, then its database and its file storage are empty or gone. If the app may not remove them, the state says so and names what is left to do
 - Given a plugin keeps data about Acme somewhere else, when that cannot be deleted, then it is tried again, and Acme does not count as deleted. The state names the plugin and since when
 - Given a server is killed while it deletes, when another goes on, then the result is the same. Meanwhile others work as before
