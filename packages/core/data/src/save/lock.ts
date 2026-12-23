@@ -1,13 +1,13 @@
 // Locks the records that an action names before anything of them is read, and tests who may use them (RFC 24 rules 1 to 4,
 // RFC 23 rules 6, 12 and 15).
-import { type Access, decide, type Principal } from "@unpublished/access";
+import { type Access, decide } from "@unpublished/access";
 import type { CatalogAction } from "@unpublished/contracts";
 import type { Session, Table } from "@unpublished/database";
 import type { Collection, Model } from "@unpublished/schema";
 import { DataError, notFound } from "../error.ts";
-import { readableBy, readRows } from "../find/find.ts";
 import { loadedFor } from "./loaded.ts";
 import { collectionIn, isId, tableIn } from "./places.ts";
+import { outOfReach } from "./reach.ts";
 import type { NamedRecord, Save } from "./save.ts";
 
 export interface Place {
@@ -46,12 +46,8 @@ export async function loadNamed(place: Place, locks: Locks, action: string, name
   const changes = changedBy(place.catalog, action);
   await locks(records.filter(({ collection }) => changes(collection.name)));
   // Only now, with statements that begin after the lock: what somebody saved while this waited counts.
-  const groups = Map.groupBy(records, ({ collection, readers }) => JSON.stringify([collection.name, readers]));
-  for (const [first, ...more] of groups.values()) {
-    if (first !== undefined) {
-      const ids = new Set([first, ...more].map(({ id }) => id));
-      await checkReadable(place, first, [...ids]);
-    }
+  if ((await outOfReach(place.session, place, named)).length > 0) {
+    throw notFound(); // It does not say which one, nor why.
   }
   for (const { collection, id, action: asked } of records) {
     if (asked !== undefined) {
@@ -80,25 +76,6 @@ function changedBy(catalog: readonly CatalogAction[], action: string): (collecti
   return (collection) => changed.some((entry) => entry === collection || entry.startsWith(`${collection}.`));
 }
 
-interface Group {
-  readonly collection: Collection;
-  readonly readers: readonly Principal[];
-}
-
-/** Does not say which one is missing, nor why. */
-async function checkReadable(place: Place, { collection, readers }: Group, ids: readonly string[]): Promise<void> {
-  const { tables, access, session } = place;
-  const rule = access.ruleOf(readers, `${collection.name}.read`);
-  const table = tableIn(tables, collection);
-  const listed = {
-    ...{ collection, tables, table, rule, ids, select: [], limit: ids.length, offset: 0 },
-    readable: readableBy(place, readers),
-  };
-  if (rule.never || (await readRows(session, listed)).rows.length < ids.length) {
-    throw notFound();
-  }
-}
-
 type Target = Pick<Named[number], "id"> & {
   readonly collection: Collection;
   readonly asked: NonNullable<NamedRecord["action"]>;
@@ -111,7 +88,7 @@ async function checkAsked({ tables, access, session }: Place, { collection, id, 
   if (record === undefined) {
     throw notFound();
   }
-  // `checkReadable` has asked for the right to read it, perhaps of the role, so it is not asked again here.
+  // `outOfReach` has asked for the right to read it, perhaps of the role, so it is not asked again here.
   const decision = decide({ rule, reading: "new record", record, after: "no change", fields: [] });
   if (!decision.ok) {
     const isRestricted = decision.code === "access.restricted";
