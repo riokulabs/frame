@@ -112,6 +112,9 @@ const questions = {
     fk: `SELECT 1 FROM pg_catalog.pg_constraint k JOIN pg_catalog.pg_class c ON c.oid = k.conrelid
       JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = current_schema() AND c.relname = $1 AND k.conname = $2`,
+    column: `SELECT 1 FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+      JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = current_schema() AND c.relname = $1 AND a.attname = $2 AND NOT a.attisdropped`,
   },
   mariadb: {
     names: "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = DATABASE()",
@@ -119,6 +122,8 @@ const questions = {
       WHERE table_schema = DATABASE() AND table_name = ? AND index_name = ?`,
     fk: `SELECT 1 FROM information_schema.table_constraints
       WHERE table_schema = DATABASE() AND table_name = ? AND constraint_name = ?`,
+    column: `SELECT 1 FROM information_schema.columns
+      WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?`,
   },
 };
 
@@ -127,7 +132,8 @@ export async function namesOnServer(query: Query, engine: Engine): Promise<Reado
   return new Set((await query(questions[engine].names, [])).rows.map(({ name }) => String(name)));
 }
 
-export const hasKey = async (query: Query, engine: Engine, kind: "ix" | "fk", table: string, name: string) =>
+/** Whether this table has an index, a foreign key or a column of this name. */
+export const hasKey = async (query: Query, engine: Engine, kind: "ix" | "fk" | "column", table: string, name: string) =>
   (await query(questions[engine][kind], [table, name])).count > 0;
 
 /** Makes those that are missing (rule 15). One that another run makes at the same moment counts as made. */

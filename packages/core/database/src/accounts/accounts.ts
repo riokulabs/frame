@@ -1,4 +1,4 @@
-// The door of this folder: what `control-plane` gets for users, links and sign-ins (RFC 45 rule 38).
+// The door of this folder: what `control-plane` gets for users, links and sign-ins (RFC 45 rule 38), and for tries.
 import { type Database, poolOf } from "../connect/connect.ts";
 import { type Calls, inTransaction } from "../transaction/transaction.ts";
 import { type FoundLink, findLink, putLink, useLink } from "./links.ts";
@@ -7,6 +7,7 @@ import { addSignIn, removeSignIn, userOfSignIn } from "./sign-ins.ts";
 import { addUser, type FoundUser, setPassword, userByAddress } from "./users.ts";
 
 export type { FoundLink, LinkKind } from "./links.ts";
+export { type Tries, triesOf } from "./tries.ts";
 export type { FoundUser } from "./users.ts";
 
 /** They take values, and never a statement or the name of a table. A database that is away is an error, not "nobody". */

@@ -240,13 +240,12 @@ test("RFC 23 rule 17: `on` names an action or a field that the app has", () => {
   ]);
 });
 
-test("RFC 23 rule 17: a field that a plugin adds to a collection of others has the key of the plugin in front", () => {
-  const skip: Field = { owner: "csat", id: "fld_skip", name: "skip", type: "boolean", required: false };
+test("RFC 23 rule 17: a field that a plugin adds to a collection of others is named as in the model", () => {
+  const skip: Field = { owner: "csat", id: "fld_skip", name: "csat_skip", type: "boolean", required: false };
   const withSkip = modelOf(model.collections.map((one) => (one === ticket ? { ...one, fields: [skip] } : one)));
-  const outcome = (on: string) =>
-    orderHooks({ model: withSkip, actions, plugins: ["csat"], hooks: [hook("app.a", { on, at: "change" })] });
-  assert.equal(outcome("ticket.csat.skip").ok, true);
-  assert.equal(outcome("ticket.skip").ok, false);
+  const isThere = (on: string) =>
+    orderHooks({ model: withSkip, actions, plugins: ["csat"], hooks: [hook("app.a", { on, at: "change" })] }).ok;
+  assert.deepEqual(["ticket.csat_skip", "ticket.csat.skip", "ticket.skip"].map(isThere), [true, false, false]);
 });
 
 test("RFC 23 rule 17: a hook on something of a plugin that is not enabled rests, and is named", () => {

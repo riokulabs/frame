@@ -86,10 +86,7 @@ test("(S) a restriction holds for everybody, also where the action declares what
 test("what is not built yet throws, and is not left out without a word", async () => {
   const { save, data, create } = withoutServer();
   const later = /cannot do this yet/;
-  const [id, customer] = ["019b0000-0000-7000-8000-000000000001", "019b0000-0000-7000-8000-000000000002"];
-  for (const value of [customer, { unavailable: true }, "marked"]) {
-    await assert.rejects(create({ title: "a", customer: value }), later);
-  }
+  const id = "019b0000-0000-7000-8000-000000000001";
   await assert.rejects(create({}, "invoice"), later);
   const tickets = data("ticket");
   await assert.rejects(tickets.update(id, { title: "b" }, { version: 1 }), later);

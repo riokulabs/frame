@@ -17,7 +17,7 @@ export async function loadedFor(
   tables: readonly Table[],
   { table, id, rule }: { readonly table: Table; readonly id: string; readonly rule: Rule },
 ): Promise<Loaded | undefined> {
-  const plain = { and: [...rule.sides.flatMap(({ parts }) => parts.map(({ before }) => before)), ...mustsOf(rule)] };
+  const plain = wholeOf(rule);
   const shape: Record<string, keyof Forms> = { id: "id" };
   const fields = new Map<string, Columns>();
   const columns = needsOf(plain).fields.flatMap((part, place) => {
@@ -49,14 +49,17 @@ export async function loadedFor(
   return row && loadedOf(row, fields, new Map(flags.map(({ key, as }) => [key, as])));
 }
 
-const mustsOf = ({ must }: Rule) => must.map((one) => one.must);
+/** All conditions of a rule, to see what they ask for. */
+export const wholeOf = ({ sides, must }: Rule): Plain => ({
+  and: [...sides.flatMap(({ parts }) => parts.map(({ before }) => before)), ...must.map((one) => one.must)],
+});
 const keyOf = (part: Part) => JSON.stringify(part);
-const askedOf = (relation: Way, some: Plain) => JSON.stringify([relation, some]);
+export const askedOf = (relation: Way, some: Plain) => JSON.stringify([relation, some]);
 
-type Related = Pick<Extract<Plain, { relation: Way }>, "relation" | "collection">;
+export type Related = Pick<Extract<Plain, { relation: Way }>, "relation" | "collection"> & { readonly some: Plain };
 
 /** Each question about related records, with its condition. That none fits is the opposite of the same question. */
-function relatedIn(plain: Plain): (Related & { readonly some: Plain })[] {
+export function relatedIn(plain: Plain): Related[] {
   if ("relation" in plain) {
     const some = "some" in plain ? plain.some : plain.none;
     return some === undefined ? [] : [{ relation: plain.relation, collection: plain.collection, some }];

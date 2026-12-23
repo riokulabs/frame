@@ -6,6 +6,8 @@ export {
   type FoundLink,
   type FoundUser,
   type LinkKind,
+  type Tries,
+  triesOf,
 } from "./accounts/accounts.ts";
 export { type ConditionAt, conditionOn as whereOf } from "./conditions/conditions.ts";
 export {
@@ -16,6 +18,13 @@ export {
   type KeyUse,
   openDatabase,
 } from "./connect/connect.ts";
+export {
+  type HeldJob,
+  type JobStore,
+  jobStoreOf,
+  type TakenBack,
+  type TakenJob,
+} from "./jobs/jobs.ts";
 export {
   type Adopted,
   type Answers,
@@ -59,4 +68,4 @@ export {
   stored,
   tryAgain,
 } from "./transaction/transaction.ts";
-export { type Directory, type DirectoryRow, writeMember } from "./workspaces/workspaces.ts";
+export { type Directory, type DirectoryRow, openDirectory, writeMember } from "./workspaces/workspaces.ts";

@@ -18,7 +18,7 @@ import { type Environment, readSettings } from "../settings/settings.ts";
 import { checkAddresses } from "./check-addresses.ts";
 import { checkKeys } from "./check-keys.ts";
 import { forgetSecrets, secretsOf } from "./holds-secret.ts";
-import { loadPlugins } from "./load-plugins.ts";
+import { type Loading, loadPlugins } from "./load-plugins.ts";
 import { checkConfig, readConfig } from "./read-config.ts";
 import { readManifests } from "./read-manifests.ts";
 
@@ -59,6 +59,10 @@ export interface LoadOptions {
    * a value is no problem (RFC 26 rule 18). Never for an app that starts: its plugins would not have their settings.
    */
   outside?: boolean;
+  /** Follows the password of the account for migrations, if there is one, and not that of the app (RFC 26 rule 48). */
+  forMigrations?: boolean;
+  /** Called before the code of each plugin runs, so that somebody knows which one never ended (RFC 26 rule 23). */
+  onLoad?: (next: Loading) => void;
 }
 interface UnlockedApp {
   ok: true;
@@ -151,10 +155,10 @@ export async function loadApp(
   appFolder: string,
   environment?: Environment,
   options: LoadOptions = {},
-): Promise<{ ok: true; app: LoadedApp } | Failed> {
+): Promise<{ ok: true; app: LoadedApp; notFollowed: readonly string[] } | Failed> {
   const folder = absolutePath(appFolder); // Before the code of a plugin can change the current folder.
   forgetSecrets(); // Those of an app that was loaded before.
-  const { config: given, only, required = [], outside = true } = options;
+  const { config: given, only, required = [], outside = true, forMigrations = false } = options;
   const outcome = await readFor(appFolder, options);
   if (!outcome.ok) {
     return outcome;
@@ -163,7 +167,7 @@ export async function loadApp(
   const { config, resolution, plugins } = outcome.app;
   const envFile = environment === undefined ? { envFile: join(folder, ".env") } : {};
   const settled = await readSettings(
-    { ...config, core: { required, isForCheck: only !== undefined }, outside, ...envFile },
+    { ...config, core: { required, isForCheck: only !== undefined, forMigrations }, outside, ...envFile },
     new Map(plugins.map(({ name, manifest }) => [name, manifest])),
     environment ?? process.env,
   );
@@ -172,7 +176,7 @@ export async function loadApp(
   }
   const holdsSecret = secretsOf(plugins, settled); // Of the whole app, also with `only`.
   const chosen = only === undefined ? plugins : plugins.filter(({ name }) => only.includes(name));
-  const loaded = await loadPlugins(chosen, holdsSecret);
+  const loaded = await loadPlugins(chosen, holdsSecret, undefined, options.onLoad);
   if (!loaded.ok) {
     return loaded;
   }
@@ -182,6 +186,7 @@ export async function loadApp(
   );
   return {
     ok: true,
+    notFollowed: settled.notFollowed,
     app: {
       config,
       resolution,

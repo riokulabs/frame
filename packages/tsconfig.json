@@ -8,6 +8,9 @@
       "path": "core/actions"
     },
     {
+      "path": "core/cli"
+    },
+    {
       "path": "core/conditions"
     },
     {

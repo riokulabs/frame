@@ -277,12 +277,10 @@ test("RFC 16 rule 50: a connection whose transaction may still be open is closed
         }
         return { rows: [], columns: [], count: 0 };
       },
-      works: () => true,
-      clean: async () => {},
+      ...{ works: () => true, clean: async () => {}, end: async () => {} },
       breakOff: () => {
         broken += 1;
       },
-      async end() {},
     };
     const { transaction } = callsOf(fails === "BEGIN" ? "postgres" : "mariadb", {
       use: (run) => run(connection),
@@ -294,7 +292,8 @@ test("RFC 16 rule 50: a connection whose transaction may still be open is closed
       }
     };
     const message = fails === "ROLLBACK" ? "thrown by the function" : fails;
-    await assert.rejects(transaction(acme, work), { message });
+    const heard = fails === "COMMIT" ? { code: "database.outcome_unknown" } : { message };
+    await assert.rejects(transaction(acme, work), heard);
     assert.equal(broken, closed, fails);
   }
 });
