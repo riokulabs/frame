@@ -31,15 +31,15 @@ A write that already passed its check may finish while access is being removed. 
 
 ## How long old access can last
 
-| Path                                        | Longest delay                                                              |
-| ------------------------------------------- | -------------------------------------------------------------------------- |
-| Normal request                              | None. If the session store is down, a central sign-out can wait 15 minutes |
-| Read marked as eventual                     | Replica delay, for both data and access                                    |
-| Live connection                             | 30 seconds                                                                 |
-| Bulk job                                    | One batch                                                                  |
-| OAuth access token                          | None, because the member is still checked                                  |
+| Path                                        | Longest delay                                                                                            |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Normal request                              | None. If the session store is down, a central sign-out can wait 15 minutes                               |
+| Read marked as eventual                     | Replica delay, for both data and access                                                                  |
+| Live connection                             | 30 seconds                                                                                               |
+| Bulk job                                    | One batch                                                                                                |
+| OAuth access token                          | None, because the member is still checked                                                                |
 | Personal token of a user disabled centrally | None. If it cannot be looked up, the request fails ([S-061.4](../../specs/S-061-the-life-of-a-token.md)) |
-| File link already issued                    | 5 minutes                                                                  |
+| File link already issued                    | 5 minutes                                                                                                |
 
 ## Many roles
 
