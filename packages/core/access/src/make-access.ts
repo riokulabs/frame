@@ -4,6 +4,7 @@ import { type CatalogAction, type Ref, safeText, safeValue } from "@unpublished/
 import type { Model } from "@unpublished/schema";
 import { type Everywhere, everywhereIn } from "./everywhere.ts";
 import type { ReadAttribute } from "./expand.ts";
+import { type MissingFor, missingIn } from "./holds.ts";
 import { checkTogether, type Written } from "./limits.ts";
 import { type AskingPlugin, checkActionRoles, readPluginRole, roleOf } from "./plugin-roles.ts";
 import type { ReadCondition } from "./read-function.ts";
@@ -41,6 +42,7 @@ export interface Access {
   readonly everywhere: Everywhere;
   readonly uses: Uses;
   readonly wholly: Wholly;
+  readonly missingFor: MissingFor;
 }
 export type AccessRead =
   | { readonly ok: true; readonly access: Access; readonly warnings: readonly AccessProblem[] }
@@ -127,9 +129,11 @@ export function makeAccess(options: AccessOptions): AccessRead {
     ...named.flatMap(({ grants }) => grants.flatMap(aboutRecord)),
     ...restrictions.map(({ collection, must }) => ({ collection, condition: must })),
   ]);
+  const everywhere = everywhereIn(model, ruleOf);
+  const missingFor = missingIn({ roles, shown, everywhere });
   return {
     ...{ ok: true, warnings },
-    access: { ruleOf, everywhere: everywhereIn(model, ruleOf), uses, wholly: whollyIn(ruleOf) },
+    access: { ruleOf, everywhere, uses, wholly: whollyIn(ruleOf), missingFor },
   };
 }
 

@@ -1,0 +1,212 @@
+// Random roles and records: whoever gets only a role that somebody holds reads and changes nothing that the giver could
+// not (RFC 38 rules 18 to 21). What may be read and changed is asked of `decide`, which knows nothing of holding.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { type Access, decide, type Principal } from "@unpublished/access";
+import { allow, defineRestriction, defineRole, type Ref, type RuleCondition } from "@unpublished/contracts";
+import { ids } from "./support/desk.ts";
+import { accessIn, app, type Given, loaded, type Row, type World } from "./support/world.ts";
+
+const levels = ["message", "ticket", "customer"] as const;
+type Level = (typeof levels)[number];
+const relationOf = { message: "ticket", ticket: "customer", customer: undefined } as const;
+type Asked =
+  | "is mine"
+  | "is readable"
+  | { readonly title: string }
+  | { readonly linked: string }
+  | { readonly not: Asked }
+  | { readonly either: readonly Asked[] }
+  | { readonly both: readonly Asked[] };
+interface Grant {
+  readonly level: Level;
+  /** Otherwise it is for reading. */
+  readonly isUpdate: boolean;
+  readonly where: Asked | undefined;
+  readonly check: Asked | undefined;
+  readonly fields: readonly string[];
+}
+type Pick = <T>(items: readonly T[]) => T;
+
+/** The same numbers for the same seed (xorshift32). */
+function pickFrom(seed: number): Pick {
+  let state = seed;
+  return (items) => {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    return items[Math.floor(((state >>> 0) / 2 ** 32) * items.length)] as (typeof items)[number];
+  };
+}
+
+function askedFrom(pick: Pick, level: Level, depth = 0): Asked {
+  const joined = depth < 2 ? (["not", "either", "both"] as const) : [];
+  const ofLink = level === "customer" ? [] : (["readable", "unreadable", "unreadable", "linked"] as const);
+  const inside = () => askedFrom(pick, level, depth + 1);
+  switch (pick([...joined, "title", "mine", ...ofLink])) {
+    case "not":
+      return { not: inside() };
+    case "either":
+      return { either: [inside(), inside()] };
+    case "both":
+      return { both: [inside(), inside()] };
+    case "title":
+      return { title: pick(["a", "b"]) };
+    case "linked":
+      return { linked: pick(["a", "b"]) };
+    case "readable":
+      return "is readable";
+    case "unreadable":
+      return { not: "is readable" };
+    default:
+      return "is mine";
+  }
+}
+
+const namesIn = (level: Level) => ["title", "lead", ...(relationOf[level] === undefined ? [] : [relationOf[level]])];
+
+function grantFrom(pick: Pick): Grant {
+  const isUpdate = pick([true, false, false]);
+  const level = isUpdate ? "message" : pick(levels);
+  const maybe = () => (pick([true, false]) ? askedFrom(pick, level) : undefined);
+  return {
+    ...{ level, isUpdate, where: maybe(), check: isUpdate ? maybe() : undefined },
+    fields: namesIn(level).filter(() => pick([true, true, true, false])),
+  };
+}
+
+/** Mostly a narrower one, so that it is often held. */
+function givenFrom(pick: Pick, own: readonly Grant[]): Grant {
+  const from = pick(own);
+  if (pick([true, false, false, false])) {
+    return grantFrom(pick);
+  }
+  const narrower = (asked: Asked | undefined) => {
+    const more = askedFrom(pick, from.level);
+    return pick([asked, asked === undefined ? more : { both: [more, asked] }]);
+  };
+  const check = from.isUpdate ? narrower(from.check ?? from.where) : undefined;
+  return { ...from, where: narrower(from.where), check, fields: from.fields.filter(() => pick([true, true, false])) };
+}
+
+function written(asked: Asked, level: Level, given: Given): RuleCondition {
+  const { record, principal } = given;
+  const inside = (one: Asked) => written(one, level, given);
+  if (asked === "is mine") {
+    return record.lead.eq(principal.member);
+  }
+  const link = record[relationOf[level] ?? ""];
+  if (asked === "is readable") {
+    return link.isReadable();
+  }
+  if ("title" in asked) {
+    return record.title.eq(asked.title);
+  }
+  if ("linked" in asked) {
+    return link.title.eq(asked.linked);
+  }
+  if ("not" in asked) {
+    return inside(asked.not).not();
+  }
+  const [first, second] = ("either" in asked ? asked.either : asked.both).map(inside);
+  if (first === undefined || second === undefined) {
+    throw new TypeError("Two are joined.");
+  }
+  return "either" in asked ? first.or(second) : first.and(second);
+}
+
+const asks = (asked: Asked, level: Level) => (given: Given) => written(asked, level, given);
+const grantOf = ({ level, isUpdate, where, check, fields }: Grant) =>
+  allow(`${level}.${isUpdate ? "update" : "read"}`, {
+    fields,
+    ...(where && { where: asks(where, level) }),
+    ...(check && { check: asks(check, level) }),
+  } as never);
+
+/**
+ * A restriction with `isReadable()` below a `not` refuses whoever reads more, and rules 18 to 21 look at grants alone. So
+ * the test has none with a `not`.
+ */
+const hasNot = (asked: Asked): boolean => JSON.stringify(asked).includes('"not"');
+
+const id = (number: number) => `0197f0c2-0000-7000-8000-${String(number).padStart(12, "0")}`;
+function worldFrom(pick: Pick): World {
+  const row = (at: number): Row => ({
+    ...{ id: id(at), title: pick(["a", "b", undefined]), lead: pick([ids.ana, ids.ana, ids.ben, undefined]) },
+    gone: pick([undefined, undefined, undefined, undefined, "yes"]),
+  });
+  return {
+    customer: [1, 2].map(row),
+    ticket: [11, 12, 13].map((at) => ({ ...row(at), customer: pick([id(1), id(2), undefined]) })),
+    message: [21, 22, 23, 24].map((at) => ({ ...row(at), ticket: pick([id(11), id(12), id(13), undefined]) })),
+  };
+}
+
+/** Each field that somebody with these roles reads, and each that they may change from one message into another. */
+function allowedTo(access: Access, roles: readonly string[], world: World): ReadonlySet<string> {
+  const who: readonly Principal[] = [{ kind: "member", member: ids.ana, roles }];
+  const allowed = new Set<string>();
+  const note = (what: string, right: string, before: Row, after: Row | undefined, names: readonly string[]) => {
+    const rule = access.ruleOf(who, right);
+    const at = (row: Row) => loaded(world, row, rule.params);
+    // Without a field too: then it is about the record itself.
+    for (const fields of [[], ...names.map((name): Ref[] => [app(`fld_${name}`)])]) {
+      const next = after === undefined ? "no change" : at(after);
+      if (decide({ rule, reading: "new record", record: at(before), after: next, fields }).ok) {
+        allowed.add(`${what} ${fields[0]?.id ?? "itself"}`);
+      }
+    }
+  };
+  for (const level of levels) {
+    for (const row of world[level] ?? []) {
+      note(`read ${row["id"]}`, `${level}.read`, row, undefined, namesIn(level));
+    }
+  }
+  const messages = world["message"] ?? [];
+  for (const before of messages) {
+    for (const after of messages) {
+      note(`change ${before["id"]} into ${after["id"]}`, "message.update", before, after, namesIn("message"));
+    }
+  }
+  return allowed;
+}
+
+test("RFC 38 rules 18 to 21: 400 random roles, and none that is held gives more than the giver has", () => {
+  const pick = pickFrom(20_261_223);
+  const seen = { held: 0, "held, and something allowed": 0, "held with a condition of its own": 0, "not held": 0 };
+  let couldMore = 0;
+  for (let index = 0; index < 400; index += 1) {
+    const roles = [0, 1].map(() => Array.from({ length: pick([1, 2, 3]) }, () => grantFrom(pick)));
+    const given = Array.from({ length: pick([1, 1, 2]) }, () => givenFrom(pick, roles.flat()));
+    const level = pick(levels);
+    const must = askedFrom(pick, level);
+    const access = accessIn({
+      ...Object.fromEntries(
+        [...roles, given].map((grants, at) => {
+          const name = ["one", "other", "given"][at] ?? "";
+          return [`a.ts ${name}`, defineRole(name, { grants: grants.map(grantOf) })];
+        }),
+      ),
+      ...(pick([true, false, false]) && !hasNot(must)
+        ? { "b.ts must": defineRestriction(`${level}.read`, { must: asks(must, level) as never, message: "no" }) }
+        : {}),
+    });
+    const giver = ["one", "other"];
+    const isHeld = access.missingFor(giver, "given")?.length === 0;
+    seen[isHeld ? "held" : "not held"] += 1;
+    const world = worldFrom(pick);
+    const [theirs, own] = [allowedTo(access, ["given"], world), allowedTo(access, giver, world)];
+    const more = [...theirs].filter((one) => !own.has(one));
+    if (isHeld) {
+      assert.deepEqual(more, [], JSON.stringify({ roles, given, must, level, world }));
+      seen["held, and something allowed"] += theirs.size > 0 ? 1 : 0;
+      seen["held with a condition of its own"] += given.some(({ where }) => where !== undefined) ? 1 : 0;
+    }
+    couldMore += !isHeld && more.length > 0 ? 1 : 0;
+  }
+  // Otherwise the test would show nothing.
+  assert.ok(
+    Object.values({ ...seen, couldMore }).every((count) => count >= 20),
+    JSON.stringify({ ...seen, couldMore }),
+  );
+});
