@@ -134,6 +134,16 @@ On PostgreSQL, this is what runs:
 50. The outcome lists the migrations that were contracted, and why the next one was not. It is an error only when there was none.
 51. The journal keeps, for each thing removed, what it was, when, and the yes.
 
+### Accounts and text
+
+52. `app` names the account of the app. After a step that makes a table of a collection, the run gives it the rights to read, add, change and delete there, and no other.
+53. The same account gets the right to read in `sys_migration`, all four rights in `sys_process`, and none in `sys_migration_lease`.
+54. Without `app`, the run and the app use the same account, and no right is given.
+55. If a right cannot be given, the run gives `migration.not_allowed`.
+56. A default that is text is written as in RFC 17 rule 24.
+57. Before its first step, a run gives the errors of RFC 18 rules 31 and 32 too.
+58. A connection with `foreign_key_checks=0` runs that one step and is then closed. With this setting, a link into nowhere is saved without an error.
+
 ## Tables and types
 
 These tables belong to the whole database, so they have no `workspace_id`. On PostgreSQL; MariaDB has the types of RFC 16 rule 38:
@@ -175,6 +185,7 @@ export interface FillTask {
 }
 export interface RunOptions {
   readonly database: Omit<DatabaseOptions, "keyOf" | "max" | "signal">; // with the account that may change tables
+  readonly app?: { readonly user: string; readonly host?: string }; // `host` only on MariaDB, `%` if it is absent
   readonly history: History;
   readonly work: RecordWork;
   readonly signal?: AbortSignal;
@@ -202,7 +213,7 @@ packages/core/database/src/
 | `migration.too_large`       | Rule 28, RFC 18 rule 22 | Contract first. Or remove now, and add in a later migration                           |
 | `migration.wrong_start`     | Rule 27, RFC 18 rule 8  | Take one of the two files away and plan again                                         |
 | `migration.changed`         | Rule 27, RFC 18 rule 9  | Bring the file back from Git, or plan and finish again                                |
-| `migration.not_allowed`     | Rule 15                 | Use an account that may change tables                                                 |
+| `migration.not_allowed`     | Rules 15 and 55         | Use an account that may change tables                                                 |
 | `migration.running`         | Rule 17                 | Wait for the other run                                                                |
 | `migration.lost_lease`      | Rule 18                 | Start again. It goes on where it stopped                                              |
 | `migration.unknown_table`   | Rule 23                 | Rename that table, or the collection                                                  |
@@ -219,8 +230,9 @@ A lost connection gives the error of RFC 16. After it, the run can be started ag
 ## Security and tenancy
 
 - **Who may do this:** whoever has the account that may change tables. There is no sign-in.
-- **The app keeps the weaker account.** A fault in a web process then cannot drop a table.
+- **The app keeps the weaker account.** A fault in a web process then cannot drop a table, and row-level security (TEN-12) could hold for it, because it owns none.
 - **Workspaces:** filling works for one workspace at a time (rule 31). `migration.records_left` shows IDs and no content.
+- **A plugin that comes back** has no foreign keys until contracting. Until then only the code keeps its links inside the workspace. Keys that hold earlier would keep the older release from deleting what a hidden record points to.
 - **Killed, repeated, twice at once:** rules 16 to 23.
 
 ## What we did not choose, and why
@@ -245,9 +257,11 @@ A lost connection gives the error of RFC 16. After it, the run can be started ag
 | 31 to 35 | 2,500 records in two workspaces, with a locked one, and one that a person has open                                                                                           |
 | 38 to 40 | Three releases against three states of the database. A process that starts while contracting begins                                                                          |
 | 43 to 51 | Each check alone, and two migrations of which only the older can go. A run that stops after its first `NOT NULL`: the older release does not start, and the next run ends it |
+| 52 to 55 | With the account of the app, on both: each of the four rights works in a new table, and changing or dropping it is refused                                                   |
+| 56, 58   | The defaults of RFC 17 rule 24, for a new field and a changed default. After a foreign key was added, no connection has the setting                                          |
 
 **Tried so far,** on small tables without load: the steps of rule 9 on MariaDB 11.8 with the method named, except dropping a foreign key; on PostgreSQL 16 or its build for Node.js rules 3, 4 and 22, and foreign keys and checks.
-**Not tried:** any step while others write, Galera, and rules 6, 7 and 25.
+**Not tried:** any step while others write, Galera, and rules 6, 7, 25 and 52 to 55.
 
 ## Left out
 

@@ -70,6 +70,8 @@ CREATE INDEX "sys_ix_ticket_17926293fb" ON "ticket" ("workspace_id", "team_id" N
 21. `createStatements` gives the tables first, then all foreign keys. So two collections can point to each other.
 22. `keyOf` finds a `uq` or `fk` by its name, and gives its collection and the fields of its columns.
 23. For a primary key it gives the collection and no field. MariaDB calls each of them `PRIMARY`, so that name is found by the table.
+24. A default that is text stands in the statement itself. In it, each `'` and each `\` is doubled, and on PostgreSQL it is written as `E'…'`. Otherwise a text from a schema file could end the value and add SQL of its own.
+25. One function writes such a text, also for RFC 19.
 
 ## Tables and types
 
@@ -141,7 +143,7 @@ packages/core/database/src/
 ## Security and tenancy
 
 - **What keeps workspaces apart here:** the foreign keys of rule 17. They hold for whoever writes, also past the framework.
-- **Names from a schema file** reach SQL only quoted (rule 20). RFC 13 allows letters, digits, underscores and, in a key, hyphens.
+- **Names from a schema file** reach SQL only quoted (rule 20). RFC 13 allows letters, digits, underscores and, in a key, hyphens. A default can be any text, so rule 24 holds for it.
 - **Two at once, a repeat, a crash:** nothing here writes. RFC 19 runs the statements.
 
 ## What we did not choose, and why
@@ -156,16 +158,17 @@ packages/core/database/src/
 
 Expected tables are written by hand and compared whole. Rules 12, 15 to 17 and 21 also run on both databases.
 
-| Rules    | Test                                                                                                                       |
-| -------- | -------------------------------------------------------------------------------------------------------------------------- |
-| 1 to 11  | `ticket` and `csat__survey` of RFC 2, and one collection with every type                                                   |
-| 12 to 16 | 63 indexes, created on MariaDB, and 64. A list sorted by an optional field reads its index, up and down                    |
-| 17       | A message of one workspace that points to a ticket of another, written past the framework: refused                         |
-| 18, 19   | Collections named `order` and like an index, and one of 63 characters. Generated: two different indexes never share a name |
-| 21       | Two collections that point to each other, and one that points to itself                                                    |
-| 22, 23   | One key of each kind, `PRIMARY` with its table, and a name that nobody knows                                               |
+| Rules    | Test                                                                                                                                                                               |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 to 11  | `ticket` and `csat__survey` of RFC 2, and one collection with every type                                                                                                           |
+| 12 to 16 | 63 indexes, created on MariaDB, and 64. A list sorted by an optional field reads its index, up and down                                                                            |
+| 17       | A message of one workspace that points to a ticket of another, written past the framework: refused                                                                                 |
+| 18, 19   | Collections named `order` and like an index, and one of 63 characters. Generated: two different indexes never share a name                                                         |
+| 21       | Two collections that point to each other, and one that points to itself                                                                                                            |
+| 22, 23   | One key of each kind, `PRIMARY` with its table, and a name that nobody knows                                                                                                       |
+| 24, 25   | Defaults with `\`, `'`, `\'`, a line break, and one that tries to add a column, on both databases: the table has its columns and no more, and a new record gets the text as it was |
 
-**Tried so far,** on small tables: the statements for tables, names, the order of IDs and foreign keys on PostgreSQL 16 and MariaDB 11.8, rule 16 on PostgreSQL, and rule 15 on MariaDB.
+**Tried so far,** on small tables: the statements for tables, names, the order of IDs and foreign keys on PostgreSQL 16 and MariaDB 11.8, rule 16 on PostgreSQL, rule 15 on MariaDB, and rule 24 on MariaDB and on PostgreSQL's build for Node.js.
 
 ## Left out
 
