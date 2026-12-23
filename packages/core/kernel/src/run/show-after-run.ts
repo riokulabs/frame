@@ -1,6 +1,6 @@
 // What a report shows of an error once the app has run: nothing that the error says (RFC 11 rules 41 to 43).
 import type { LoadedApp } from "@unpublished/contracts";
-import { attempt, errorsOf, placeOf, type ShownError, secretPlace } from "../show-error.ts";
+import { attempt, errorsOf, placeOf, type ShownError, secretPlace, unknownPlace } from "../show-error.ts";
 import { findPlace } from "./find-place.ts";
 import { isOwnCode } from "./own-codes.ts";
 
@@ -13,7 +13,7 @@ export function showAfterRun(app: LoadedApp, thrown: unknown): ShownError {
     const named = placeOf(error);
     const found = named === undefined ? undefined : findPlace(named, folders);
     if (found === undefined) {
-      return "The place is not known.";
+      return unknownPlace;
     }
     return app.holdsSecret(found) ? secretPlace : found;
   };
@@ -24,6 +24,6 @@ export function showAfterRun(app: LoadedApp, thrown: unknown): ShownError {
   });
   return {
     text: ["The text of the error is left out, because the app was running.", ...codes].join("\n"),
-    places: errors.length === 0 ? ["The place is not known."] : errors.map(showPlace),
+    places: errors.length === 0 ? [unknownPlace] : errors.map(showPlace),
   };
 }

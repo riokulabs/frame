@@ -1,6 +1,7 @@
 // What a plugin gets as `ctx.settings` (RFC 10 rules 33 to 37).
 import { inspect } from "node:util";
 import { PluginError, type Settings, type SettingValue, safeText, safeValue } from "@unpublished/contracts";
+import { calledAt, standingThere } from "../show-error.ts";
 import type { KnownPlugin } from "./check-given.ts";
 import { isSecret } from "./secret.ts";
 
@@ -14,13 +15,14 @@ export function createSettings(
     [...values].map(([name, { value }]) => [name, Array.isArray(value) ? Object.freeze([...value]) : value]),
   );
   const shown = () => Object.fromEntries([...own].map(([name, value]) => [name, isSecret(value) ? `${value}` : value]));
+  function get<T extends SettingValue | undefined>(name: string): T {
+    if (!Object.hasOwn(properties, name)) {
+      throw calledAt(get, name, undeclared(plugin, name, Object.keys(properties)));
+    }
+    return own.get(name) as T;
+  }
   const settings = {
-    get<T extends SettingValue | undefined>(name: string): T {
-      if (!Object.hasOwn(properties, name)) {
-        throw undeclared(plugin, name);
-      }
-      return own.get(name) as T;
-    },
+    get,
     toJSON: shown,
     [inspect.custom]: shown,
   };
@@ -30,9 +32,9 @@ export function createSettings(
 /** For a plugin that nobody knows: every name is refused. */
 export const noSettings = (plugin: string): Settings => createSettings({ name: plugin, properties: {} }, new Map());
 
-const undeclared = (plugin: string, name: string) =>
+const undeclared = (plugin: string, name: string, stated: readonly string[]) =>
   new PluginError(
     "plugin.undeclared_setting",
     `${safeText(plugin)} reads the setting ${safeValue(name)}, but does not say that it takes it.`,
-    `add this line under "properties" in the "settings" of the manifest of ${safeText(plugin)}: ${safeValue(name)}: { "type": "<type>" }`,
+    `add ${safeValue(name)}: { "type": "<type>" } to "properties" in "settings" of ${safeText(plugin)}, in plugin.manifest.json, or correct the name. ${standingThere(stated)}`,
   );

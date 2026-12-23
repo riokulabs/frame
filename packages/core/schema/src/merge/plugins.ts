@@ -68,18 +68,23 @@ function wrongOwner(file: CollectionFile): Found[] {
 /** Compares the list in the manifest with the files (rule 36). */
 function mismatches({ name, key, schema = [] }: PluginSchema, files: readonly CollectionFile[]): Found[] {
   const manifest: Source = { owner: key, plugin: name, path: manifestPath, content: { schema } };
-  const mismatch = (where: Found["where"], message: string): Found => ({
+  // Most plugins are first written by whoever writes the app, so the fix speaks to the author as well.
+  const mismatch = (where: Found["where"], message: string, repair: string): Found => ({
     ...{ code: "schema.manifest_mismatch", where, message },
-    fix: "build the manifest of the plugin again, or tell its author.",
+    fix: `if the plugin is yours, ${repair}. Otherwise tell its author.`,
   });
+  const inManifest = `"schema" in ${manifestPath}`;
   if (!isListOfTexts(schema)) {
     const message = `"schema" has to be a list of the names of the plugin's collections. This is ${shownValue(schema)}.`;
-    return [mismatch([{ file: manifest, place: ["schema"] }], message)];
+    const repair = `write ${inManifest} as a list, such as [${shownValue(`${key}.survey`)}]`;
+    return [mismatch([{ file: manifest, place: ["schema"] }], message, repair)];
   }
   const seen = new Set<string>();
   const twice = schema.find((listed) => seen.size === seen.add(listed).size);
   if (twice !== undefined) {
-    return [mismatch([{ file: manifest, place: ["schema"] }], `"schema" names ${shownValue(twice)} more than once.`)];
+    const message = `"schema" names ${shownValue(twice)} more than once.`;
+    const repair = `name ${shownValue(twice)} only once in ${inManifest}`;
+    return [mismatch([{ file: manifest, place: ["schema"] }], message, repair)];
   }
   const inFiles = Map.groupBy(files, ({ content }) => content.name);
   const onlyListed = schema.flatMap((listed, index) =>
@@ -88,6 +93,7 @@ function mismatches({ name, key, schema = [] }: PluginSchema, files: readonly Co
       : mismatch(
           [{ file: manifest, place: ["schema", index] }],
           `The manifest names the collection ${shownValue(listed)}, but no file of the plugin describes it.`,
+          `take ${shownValue(listed)} out of ${inManifest}, or write its file in schema/`,
         ),
   );
   const onlyInFiles = [...inFiles].flatMap(([collection, same]) => {
@@ -97,6 +103,7 @@ function mismatches({ name, key, schema = [] }: PluginSchema, files: readonly Co
       : mismatch(
           [first, ...others],
           `The manifest of the plugin does not name the collection ${shownValue(collection)}.`,
+          `add ${shownValue(collection)} to ${inManifest}`,
         );
   });
   return [...onlyListed, ...onlyInFiles];

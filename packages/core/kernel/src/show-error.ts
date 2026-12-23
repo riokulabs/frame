@@ -1,7 +1,7 @@
 // What a report shows of an error that a plugin threw: its texts and places, and no other value (RFC 11 rules 26 to 30 and 44).
 import { isNativeError } from "node:util/types";
-import { safeText } from "@unpublished/contracts";
-import { shownPath } from "./shown.ts";
+import { type PluginError, safeText } from "@unpublished/contracts";
+import { quoted, shownPath } from "./shown.ts";
 
 type HoldsSecret = (text: string) => boolean;
 
@@ -9,13 +9,33 @@ export interface ShownError {
   /** One line for the error and one for each of its causes. */
   text: string;
   places: string[];
+  /** What the framework itself says about it, if the error is one of its own. */
+  fix?: string;
 }
+
+/** Of each error that `calledAt` gave: a plugin can change the error, but not this. */
+const ownErrors = new WeakMap<Error, { name: string; fix: string }>();
+
+/**
+ * For an error of ours that a plugin gets when it calls `ours` with `name`. Its stack begins at the line that called, so
+ * a report names that one and not ours.
+ */
+export function calledAt(ours: (...inputs: never[]) => unknown, name: string, error: PluginError): PluginError {
+  Error.captureStackTrace(error, ours);
+  ownErrors.set(error, { name, fix: error.fix });
+  return error;
+}
+
+/** The end of a fix that tells an author to add a name to a list. */
+export const standingThere = (names: readonly string[]): string =>
+  names.length === 0 ? "Nothing stands there now." : `These stand there now: ${names.map(quoted).join(", ")}.`;
 
 const mostCauses = 3;
 // A line of an old message can stand among the places. The pattern below would search a very long one for seconds.
 const longestLine = 5000;
 const secretText = "The text of the error is left out, because it contains a secret.";
 export const secretPlace = "The place is left out, because it contains a secret.";
+export const unknownPlace = "The place is not known.";
 const shown = ["message", "stack", "cause"];
 
 /** Reading an error can run code of the plugin. */
@@ -95,19 +115,26 @@ function showPlace(place: string, holdsSecret: HoldsSecret): string {
 /** For an app that has not run. `plugin` is the name of its package, if it is known who threw it. */
 export function showError(plugin: string | undefined, thrown: unknown, holdsSecret: HoldsSecret): ShownError {
   const says = `${plugin === undefined ? "the error" : safeText(plugin)} says: `;
+  const { errors, next } = errorsOf(thrown);
+  // A name in a text of ours is cut and in its safe form already, so the secret is looked for in the name itself.
+  const isSecret = (error: Error) => holdsSecret(textOf(error)) || holdsSecret(ownErrors.get(error)?.name ?? "");
   const show = (error: unknown) => {
     const text = textOf(error); // Before anything in it is cut or replaced (rule 44).
-    return holdsSecret(text) ? secretText : says + safeText(text);
+    return holdsSecret(text) || (isNativeError(error) && isSecret(error)) ? secretText : says + safeText(text);
   };
-  const { errors, next } = errorsOf(thrown);
   const [first = thrown, ...causes] = errors;
   const lines = [show(first), ...causes.map((cause) => `The cause: ${show(cause)}`)];
   if (isNativeError(next) || errors.some(holdsMore)) {
     lines.push("This error holds more, which is left out here.");
   }
-  const places = errors.map(placeOf).filter((place) => place !== undefined);
-  return {
-    text: lines.join("\n"),
-    places: places.map((place) => showPlace(place, holdsSecret)),
-  };
+  const places = errors.flatMap((error) => {
+    const place = placeOf(error);
+    if (place !== undefined) {
+      return [showPlace(place, holdsSecret)];
+    }
+    return ownErrors.has(error) ? [unknownPlace] : [];
+  });
+  const own = errors.find((error) => ownErrors.has(error) && !isSecret(error));
+  const fix = own && ownErrors.get(own)?.fix;
+  return { text: lines.join("\n"), places, ...(fix === undefined ? {} : { fix }) };
 }

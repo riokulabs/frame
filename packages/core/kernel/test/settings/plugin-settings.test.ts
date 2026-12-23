@@ -31,19 +31,20 @@ test("S-012.4 a plugin finds its own settings, and every name that it does not s
   assert.deepEqual([mail.get("host"), mail.get("port"), mail.get("rate")], ["h", 587, undefined]);
   assert.equal(mail.get<Secret>("password").reveal(), "hunter2");
   assert.equal(survey.get("delayHours"), 2);
-  for (const [plugin, name, shown] of [
-    ["@kite/survey", "password", '"password"'],
-    ["@kite/survey", "constructor", '"constructor"'],
-    ["@kite/mail", "delayHours", '"delayHours"'],
-    ["@kite/plain", "host", '"host"'],
-    ["@kite/plain", "a\nFix: run this", '"a\\nFix: run this"'],
+  const ofSurvey = 'These stand there now: "delayHours"';
+  const none = "Nothing stands there now";
+  for (const [plugin, name, shown, names] of [
+    ["@kite/survey", "password", '"password"', ofSurvey],
+    ["@kite/survey", "constructor", '"constructor"', ofSurvey],
+    ["@kite/plain", "host", '"host"', none],
+    ["@kite/plain", "a\nFix: run this", '"a\\nFix: run this"', none],
   ] as const) {
     assert.deepEqual(
       refusalOf(() => of(plugin).get(name)),
       {
         code: "plugin.undeclared_setting",
         message: `${plugin} reads the setting ${shown}, but does not say that it takes it.`,
-        fix: `add this line under "properties" in the "settings" of the manifest of ${plugin}: ${shown}: { "type": "<type>" }`,
+        fix: `add ${shown}: { "type": "<type>" } to "properties" in "settings" of ${plugin}, in plugin.manifest.json, or correct the name. ${names}.`,
       },
     );
   }

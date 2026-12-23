@@ -14,7 +14,7 @@ import {
 } from "@unpublished/contracts";
 import { isCapabilityName } from "./resolve/resolve.ts";
 import { noSettings } from "./settings/settings.ts";
-import { quoted } from "./shown.ts";
+import { calledAt, standingThere } from "./show-error.ts";
 
 type Method = (ctx: PluginContext, input: unknown) => unknown;
 type ContextOf = (plugin: string) => PluginContext;
@@ -88,7 +88,7 @@ export function connect(
       const needed = resolution.needs.filter((need) => need.plugin === plugin).map(({ capability }) => capability);
       const client = needed.includes(name) ? clientFor(name, plugin) : undefined;
       if (client === undefined) {
-        throw calledAt(use, undeclared(plugin, name, needed));
+        throw calledAt(use, name, undeclared(plugin, name, needed));
       }
       return client as Client<Capabilities[N]>;
     }
@@ -132,7 +132,7 @@ function clientOf(
         const error = refusal();
         return error === undefined
           ? (method as Method).call(service, contextOfProvider(), input)
-          : Promise.reject(calledAt(call, error));
+          : Promise.reject(calledAt(call, name, error));
       };
     }
   }
@@ -146,19 +146,11 @@ const clientOfNone = (error: PluginError): object =>
     get: (_, name) => (typeof name === "string" && name !== "then" ? () => Promise.reject(error) : undefined),
   });
 
-/** The stack then begins at the line that called our function, so a report names that one and not ours. */
-function calledAt(ours: (...inputs: never[]) => unknown, error: PluginError): PluginError {
-  Error.captureStackTrace(error, ours);
-  return error;
-}
-
 const undeclared = (plugin: string, name: string, needed: readonly string[]) =>
   new PluginError(
     "plugin.undeclared_capability",
     `${safeText(plugin)} uses ${isCapabilityName(name) ? name : safeValue(name)}, but does not say that it needs it.`,
-    `add ${safeValue(name)}: "<range>" to "requires" of ${safeText(plugin)}, in plugin.manifest.json and in its code, or correct the name. ${
-      needed.length === 0 ? "Nothing stands there now" : `These stand there now: ${needed.map(quoted).join(", ")}`
-    }.`,
+    `add ${safeValue(name)}: "<range>" to "requires" of ${safeText(plugin)}, in plugin.manifest.json and in its code, or correct the name. ${standingThere(needed)}`,
   );
 
 const notProvided = (name: string) =>

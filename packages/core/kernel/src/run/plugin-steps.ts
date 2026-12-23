@@ -143,12 +143,12 @@ function problemOf(
     const fix = `find out what ${shown} waits for${otherwise}`;
     return { code, plugin, message: `${failed}\n${reason}`, where: [shown], fix };
   }
-  const { text, places } = show(plugin, finished.error);
+  const { text, places, fix = `correct what ${shown} says${otherwise}` } = show(plugin, finished.error);
   return {
     code,
     plugin,
     message: `${failed}\n${text}`,
     where: places.length === 0 ? [shown] : places.map((place) => `${shown}: ${place}`),
-    fix: `correct what ${shown} says${otherwise}`,
+    fix,
   };
 }
