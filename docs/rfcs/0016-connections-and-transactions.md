@@ -105,7 +105,7 @@ not repeated.
 33. `lock` locks the rows with these IDs in one table of the workspace, in the order of their IDs. It gives the IDs that exist.
 34. `lock` uses `FOR NO KEY UPDATE` on PostgreSQL, so that a new record that points to a locked one does not wait. On MariaDB it is `FOR UPDATE`.
 35. Whoever changes a record and adds one that points to it calls `lock` for the first before adding the second. The other order gave deadlocks on both databases.
-36. No other package imports a driver or Kysely. `database` exports what a caller needs of it. Its `sql` is one of our own: each value in it is sent apart, and it has no `raw`, `lit`, `id` or `table`.
+36. No other package imports a driver or Kysely. `database` exports no `sql`: also without its `raw`, that lets a whole query through as text. What a caller needs beyond the builder, `database` offers as a function with a name.
 
 ### Values
 
@@ -152,8 +152,8 @@ not repeated.
 52. `rows` and `run` throw a `TypeError` for a statement in which a table is not tied to the workspace of the call. It does not reach the server.
 53. A table is tied when a condition that always has to hold says that its `workspace_id` equals the ID of the session, sent as a value, or the `workspace_id` of another tied table. That one stands in the same query or in one around it.
 54. A condition in the `on` of a left join ties only the table that is joined.
-55. An insert is tied when each of its rows has the ID of the session as `workspace_id`.
-56. What cannot be judged is refused too: a join that is neither inner nor left, `with`, an insert from a query, a schema in front of a table, and a text in `sql` that holds a query. An RFC that needs one of these adds it here.
+55. An insert is tied when each of its rows has the ID of the session as `workspace_id`. An update that sets `workspace_id` is refused.
+56. What cannot be judged is refused too: a join that is neither inner nor left, `with`, `merge`, an insert from a query or with `on conflict`, a schema in front of a table, free text, and a function whose name has more than small letters, digits and `_`. The functions of rule 36 are known. An RFC that needs one of these adds it here.
 
 ## Tables and types
 
@@ -269,23 +269,23 @@ packages/core/database/src/
 
 All of it needs both databases.
 
-| Rules    | Test                                                                                                                                                                                                              |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1, 5, 6  | An address that never answers. A full pool, a pool whose server was restarted, and one whose server is gone                                                                                                       |
-| 10       | `undefined`, `null`, empty, a list, an object with `toString`, an ID of version 4, capitals                                                                                                                       |
-| 16, 17   | A unique value twice; the function catches the error and returns. Nothing is saved, on both                                                                                                                       |
-| 18, 19   | Two transactions that block each other: both are saved in the end. One that is blocked each time: `database.conflict` after 4 tries                                                                               |
-| 21       | A proxy cuts the connection after it passed the commit on. The function ran once                                                                                                                                  |
-| 22 to 26 | One case each                                                                                                                                                                                                     |
-| 32       | An update that changes nothing: the same number on both                                                                                                                                                           |
-| 37 to 42 | One table of values with the edges of each form, written and read on both, with the server and the computer in another time zone, and with an empty `sql_mode` before                                             |
-| 43 to 46 | A taken ID on both. For each error: neither a password, a host nor a value of a record appears when the whole error is printed                                                                                    |
-| 47 to 49 | A proxy that takes a statement, and one that takes the commit, and never answers: an answer within 6 seconds. A server that is shutting down, on both                                                             |
-| 42       | With `PGHOST`, `PGPASSWORD` and `PGOPTIONS` set to something else                                                                                                                                                 |
-| 50, 51   | Undoing fails: the next call starts with nothing of the one before. A server that is away for a while, under many calls: two reports                                                                              |
-| 52 to 56 | None, another workspace, only in an `or`, a join by `id` alone, an inner query with the same table, the second half of a union, one row of an insert, a schema in front. All with an ID that both workspaces have |
+| Rules    | Test                                                                                                                                                                                                                                                                                               |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1, 5, 6  | An address that never answers. A full pool, a pool whose server was restarted, and one whose server is gone                                                                                                                                                                                        |
+| 10       | `undefined`, `null`, empty, a list, an object with `toString`, an ID of version 4, capitals                                                                                                                                                                                                        |
+| 16, 17   | A unique value twice; the function catches the error and returns. Nothing is saved, on both                                                                                                                                                                                                        |
+| 18, 19   | Two transactions that block each other: both are saved in the end. One that is blocked each time: `database.conflict` after 4 tries                                                                                                                                                                |
+| 21       | A proxy cuts the connection after it passed the commit on. The function ran once                                                                                                                                                                                                                   |
+| 22 to 26 | One case each                                                                                                                                                                                                                                                                                      |
+| 32       | An update that changes nothing: the same number on both                                                                                                                                                                                                                                            |
+| 37 to 42 | One table of values with the edges of each form, written and read on both, with the server and the computer in another time zone, and with an empty `sql_mode` before                                                                                                                              |
+| 43 to 46 | A taken ID on both. For each error: neither a password, a host nor a value of a record appears when the whole error is printed                                                                                                                                                                     |
+| 47 to 49 | A proxy that takes a statement, and one that takes the commit, and never answers: an answer within 6 seconds. A server that is shutting down, on both                                                                                                                                              |
+| 42       | With `PGHOST`, `PGPASSWORD` and `PGOPTIONS` set to something else                                                                                                                                                                                                                                  |
+| 50, 51   | Undoing fails: the next call starts with nothing of the one before. A server that is away for a while, under many calls: two reports                                                                                                                                                               |
+| 52 to 56 | None, another workspace, only in an `or`, a join by `id` alone, an inner query with the same table, the second half of a union, one row of an insert, an update of `workspace_id`, a query as free text and as the name of a function, a schema in front. All with an ID that both workspaces have |
 
-**Tried so far,** on small tables: the settings of a session and the order of IDs on PostgreSQL 16 and MariaDB 11.8; rule 16 on PostgreSQL; the name `PRIMARY` on MariaDB 11.8; the builder of rule 30 and the types of rule 37 without a database; rules 52 to 56 on 29 statements with Kysely 0.28.21 and no database, at about 10 microseconds for a join. **Not tried:** a broken
+**Tried so far,** on small tables: the settings of a session and the order of IDs on PostgreSQL 16 and MariaDB 11.8; rule 16 on PostgreSQL; the name `PRIMARY` on MariaDB 11.8; the builder of rule 30 and the types of rule 37 without a database; rules 52 to 56 on the tree of Kysely, without a database, in two trials with 29 and 63 statements, at less than 50 microseconds each. **Not tried:** a broken
 connection, a server that hangs, rules 50 and 51, `strong` and rule 49 on a cluster, and rules 16 and 32 on MariaDB.
 
 ## Left out
