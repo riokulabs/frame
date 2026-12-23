@@ -245,7 +245,11 @@ importers:
         specifier: workspace:*
         version: link:../schema
 
-  packages/core/conditions: {}
+  packages/core/conditions:
+    dependencies:
+      '@unpublished/contracts':
+        specifier: workspace:*
+        version: link:../contracts
 
   packages/core/contracts: {}
 
