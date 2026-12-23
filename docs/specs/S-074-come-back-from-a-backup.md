@@ -20,7 +20,7 @@ As an operator, I can have a backup proven on any day, so that I do not learn on
 
 Acceptance criteria:
 
-- Given a copy, when I have it proven with a command, then I hear its moment, and whether it is good: every table is there, the last saved changes are there as a whole, the key opens what is locked (S-078), each file that a record names is in the storage, and this version of the app can use it
+- Given a copy, when I have it proven with a command, then I hear its moment, and whether it is good: every table is there, the last saved changes are there as a whole, the key opens what is locked (S-078), each file that a record names is in the storage, and this version of the app can use it. A copy from before the last migration is good too, if this version can expand it (S-027). The answer then names the migrations that it needs
 - Given one of these fails, when it ends, then it fails with `backup.not_good`, and names everything that is wrong, and what it could not find out. That is never "good"
 - Given a copy, when it is proven, then no mail, job or call to another program goes out from it, no code of a plugin runs, and nothing in the production database changes but the note about the result
 - Given I ask for the state of the app, when I look, then it says when a backup was last proven good, its moment, and how long it took to bring back, if I told the command when I had begun. Never proven, or longer ago than 8 days, is a warning
@@ -32,7 +32,8 @@ As an operator, I can bring the app back with old data, so that nothing goes out
 
 Acceptance criteria:
 
-- Given the database was brought back from a backup, when a server starts, then the app notices by itself that its data is older than it was. It serves nobody, fails with `backup.brought_back`, and names the command with which I go on. This holds when more than 5 minutes are lost
+- Given the database was brought back from a backup, when a server starts, then the app notices by itself that its data is older than it was. It serves nobody, fails with `backup.brought_back`, and names the command with which I go on. This holds when more than 5 minutes are lost, and as long as something outside the database is newer than it (see "Limits")
+- Given the backup is from before the last migration, when I use any command to migrate, then it fails with `backup.brought_back` too. The command of this story can read such a database. After my yes, it expands it first, and then does the rest
 - Given I use that command, when it has looked, then it shows the moment, from when on changes are lost, and what does not fit together. It changes nothing before I say yes (S-032.2)
 - Given mails, jobs, calls to other programs and work for a later time were waiting at the moment, when the app is open again, then none of them runs: they may have been done already. I see how many of each kind there are and from when, and decide for each kind, or for one workspace, whether they run or are dropped. What is promised after that runs as always
 - Given anything was taken away after the moment, when the app is open again, then it stays away (S-074.4)
@@ -58,23 +59,24 @@ As an owner, I can rely on it that nobody comes back with the old data, so that 
 Acceptance criteria:
 
 - Given the app takes something away, such as a member, a right or a password, when it answers, then it has also noted that **outside the database**. A note holds IDs, the kind and the time, and no name, value or secret. If it cannot be written, the action is done all the same, the note is tried again, and the state says since when notes are missing
-- Given the notes are complete, when the app is brought back, then each of these is done again before anybody is served: a member removed or suspended, a role or right taken away, a token, agent or receiver stopped, an invitation or another link that was used or stopped, a workspace stopped or deleted (S-040), and values removed for good (S-049.5). So Ben, whom Olga removed at 2:20, does not get in, although the backup is from 2:00
+- Given the notes are complete, when the app is brought back, then each of these is done again before anybody is served: a member removed or suspended, a role or right taken away, a token, agent or receiver stopped, an invitation or another link that was used or stopped, a workspace stopped or deleted (S-040), and values removed for good (S-049.5). So Ben, whom Olga removed at 2:20, does not get in, although the backup is from 2:00. Olga sees a list of what was done again, because something of it may have been given back later
 - Given Ana replaced her password, her address or a second proof after the moment, when somebody uses the old one, then it fails with `auth.failed`, and no link goes to the old address. She gets in with what still counts, or as somebody who has lost every way in
 - Given a rule was made stricter after the moment, such as a new restriction, when the app is open again, then the role or collection that it was about gives nobody but owners anything, until an owner has looked at it: the note does not know what the rule said
 - Given the key was changed or seen after the moment (S-078), when the command has looked, then it says so, and the old key does not count as a good one
 - Given all of this, when anybody comes who was signed in before, then every sign-in has ended, and they prove again who they are
-- Given notes are missing for any time after the moment, or the app cannot tell, when I use the command, then it says from when on, and that deleted things may be back. No workspace is served then until I open it. I can let in one person who was an owner of it at the moment, and I have to ask the company first who that is. All who were owners then get a mail about it. That person sets a new password by mail. All other members, tokens, agents, receivers and links rest until they let them go on
+- Given notes are missing for any time after the moment, or the app cannot tell, when I use the command, then it says from when on, and that deleted things may be back. No workspace is served then until I open it. I can let in one person who was an owner of it at the moment, and I have to ask the company first who that is, and at which address: the old one may be in the wrong hands. All who were owners then get a mail about it. That person sets a new password by mail. All other members, tokens, agents, receivers and links rest until they let them go on
 
 ## Limits
 
 - **How long backups are kept** is stated once by the operator, and 35 days count if nothing is stated. The content of deleted files is kept at least as long (S-058.5), and S-040.4 and S-078.2 take the day from there.
 - **To notice an old database,** the app needs something that is not in it. The notes of S-074.4 can be that. If they are lost too, the last criterion there holds.
+- **What the app cannot notice:** the notes were brought back together with the database, such as with a snapshot of the whole server. Then everything fits together, and nothing shows the time that is lost. I have to use the command before I start a server, and to say that this was a return. The last criterion of S-074.4 then holds, from the moment on. The guide says so where it speaks of snapshots, and the operator can name a second place for the notes, on another machine. If either place is newer than the database, the app notices it.
 - **Up to 5 minutes** can be lost when another server takes over (S-052). That is not a backup, and the app does not notice it.
 - **What cannot be repaired:** a request that was done after the moment and is sent again is done again, and a program outside may know things that are no longer here.
 - **Who may do this:** whoever has the settings and secrets of the app on its server, as in S-072. Nothing over the network. The history says what was brought back, and when.
 - **No content of a record** stands in an error or a list, only IDs.
 - **8 days and 5 minutes** are set here. In the last moments before the disk broke, a note can be missing together with the change itself. The plan proves a backup once a week.
-- **If several errors apply:** those of S-032, then `backup.not_a_copy`, `migration.release_too_old`, `security.wrong_key`, `backup.not_good`.
+- **If several errors apply:** `backup.brought_back` comes before every error about migrations. For the commands: those of S-032, then `backup.not_a_copy`, `migration.release_too_old`, `security.wrong_key`, `backup.not_good`.
 
 ## Both databases
 
