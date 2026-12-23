@@ -32,6 +32,8 @@ test("S-022.3 the catalog is the same for every order of the collections, also a
 
 const own = (name: string) => ({ owner: "app", id: `fld_${name}`, name });
 const set = (required: boolean) => ({ required, unique: false });
+const photo = { type: "file", kinds: ["jpg", "png"], maxSize: 5, sizes: [], public: true } as const;
+const ofPhoto = { kinds: ["jpg", "png"], maxSize: 5 };
 const money = { amount: "1.00", currency: "EUR" };
 /** Each field, and what `create` and `update` hold for it. In `close`, which requires it, it is always the last one. */
 const fields: [given: Field, create: CatalogField, update: CatalogField, close: CatalogField][] = [
@@ -82,6 +84,31 @@ const fields: [given: Field, create: CatalogField, update: CatalogField, close: 
     field("id", { collection: "plan" }, "nullable"),
     field("id", { collection: "plan" }, "nullable"),
     field("id", { collection: "plan" }),
+  ],
+  // `null` never passes for several, and in a transition they are not empty (rules 72 and 73).
+  [
+    { ...own("a"), type: "relation", target: app("col_plan"), global: true, many: true },
+    field("id", { collection: "plan", many: true }),
+    field("id", { collection: "plan", many: true }),
+    field("id", { collection: "plan", many: true }, "notEmpty"),
+  ],
+  [
+    { ...own("a"), ...photo, required: false, many: true },
+    field("file", { ...ofPhoto, many: true }),
+    field("file", { ...ofPhoto, many: true }),
+    field("file", { ...ofPhoto, many: true }, "notEmpty"),
+  ],
+  [
+    { ...own("a"), ...photo, required: false, many: false },
+    field("file", { ...ofPhoto, many: false }, "nullable"),
+    field("file", { ...ofPhoto, many: false }, "nullable"),
+    field("file", { ...ofPhoto, many: false }),
+  ],
+  [
+    { ...own("a"), ...photo, required: true, many: false },
+    field("file", { ...ofPhoto, many: false }, "required"),
+    field("file", { ...ofPhoto, many: false }),
+    field("file", { ...ofPhoto, many: false }),
   ],
   ...(["bigint", "date", "time", "datetime"] as const).map((type): (typeof fields)[number] => [
     { ...own("a"), type, ...set(true) },
@@ -150,6 +177,29 @@ test("S-022.1 a transition takes each field that it requires, and each state fie
   );
 });
 
+test("RFC 14 rule 69: links and files are written like any field, and a transition has only those that it requires", () => {
+  const step = { from: [app("st_open")], to: app("st_done") };
+  const status = ticket.fields.find((entry) => entry.type === "state");
+  assert.ok(status?.type === "state");
+  const catalog = catalogOf([
+    collection("plan", []),
+    collection("ticket", [
+      { ...own("plans"), type: "relation", target: app("col_plan"), global: true, many: true },
+      { ...own("photos"), ...photo, required: false, many: true },
+      { ...own("scan"), ...photo, required: false, many: false },
+      { ...status, transitions: [{ action: "close", ...step, require: [app("fld_photos")] }] },
+    ]),
+  ]);
+  const found = catalog.filter(({ name }) => ["ticket.close", "ticket.update"].includes(name));
+  assert.deepEqual(
+    found.map(({ name, input, writes }) => [name, Object.keys(input), writes]),
+    [
+      ["ticket.close", ["id", "photos"], ["ticket.photos", "ticket.status"]],
+      ["ticket.update", ["id", "plans", "photos", "scan"], ["ticket.photos", "ticket.plans", "ticket.scan"]],
+    ],
+  );
+});
+
 test("S-022.1 a new optional field is in create and update", () => {
   const due: Field = { ...own("due"), type: "date", ...set(false) };
   const catalog = catalogOf([...model.collections.slice(0, 4), { ...ticket, fields: [...ticket.fields, due] }]);
@@ -177,11 +227,13 @@ test("the ID of a collection counts together with its owner", () => {
 test("RFC 14 rule 12: the catalog is a copy that nobody can change, at every depth", () => {
   const given = { ...money };
   const options = ["x"];
+  const kinds = ["pdf"] as const;
   const catalog = goodCatalog(
     modelOf([
       collection("a", [
         { ...own("b"), type: "money", required: false, default: given },
         { ...own("c"), type: "enum", options, ...set(false) },
+        { ...own("d"), ...photo, kinds, required: false, many: true },
       ]),
     ]),
   );
@@ -192,5 +244,5 @@ test("RFC 14 rule 12: the catalog is a copy that nobody can change, at every dep
   }
   assert.ok(parts.length > 20);
   // The model stays as it was.
-  assert.ok(!Object.isFrozen(given) && !Object.isFrozen(options));
+  assert.ok(!Object.isFrozen(given) && !Object.isFrozen(options) && !Object.isFrozen(kinds));
 });

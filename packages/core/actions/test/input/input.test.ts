@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { makeCatalog } from "@unpublished/actions";
 import { choice, decimal, defineAction, flag, id, money, target, text } from "@unpublished/contracts";
-import { model } from "../fixtures/helpdesk-model.ts";
+import { collection, model, modelOf } from "../fixtures/helpdesk-model.ts";
 import { counts, least, run, trapped } from "../support/good-catalog.ts";
 
 const price = { amount: "1.00", currency: "EUR" };
@@ -228,6 +228,24 @@ test("S-022.4 and RFC 14 rules 36 to 43: what passes and what is refused", () =>
   }
   assert.equal(counts.reads, 0);
   assert.ok(!("body" in {}));
+});
+
+test("RFC 14 rule 70: the value of a file is an ID, and null passes only where the file is not required", () => {
+  const photo = { owner: "app", type: "file", kinds: ["jpg"], maxSize: 5, sizes: [], public: false } as const;
+  const given = makeCatalog(
+    modelOf([
+      collection("device", [
+        { ...photo, id: "fld_photo", name: "photo", required: true, many: false },
+        { ...photo, id: "fld_scan", name: "scan", required: false, many: false },
+      ]),
+    ]),
+    [],
+  );
+  assert.ok(given.ok);
+  const check = (input: object) => given.actions.checkInput("device.create", input);
+  assert.deepEqual(check({ photo: some, scan: null }), passes({ photo: some, scan: null }));
+  assert.deepEqual(check({ photo: null, scan: "a.jpg" }), refused(["photo", noNull], ["scan", anId]));
+  assert.deepEqual(check({ scan: [some] }), refused(["photo", missing], ["scan", anId]));
 });
 
 test("S-022.4 at most 20 faults, and whether there are more", () => {

@@ -4,8 +4,8 @@ import type { CatalogAction, CatalogField } from "@unpublished/contracts";
 import type { Collection, Field, Model, Ref, Transition } from "@unpublished/schema";
 
 type StateField = Extract<Field, { type: "state" }>;
-/** A field whose value a caller can give. Files and relations to several records are not among them yet. */
-type Settable = Exclude<Field, { type: "number" | "state" | "file" } | { many: true }>;
+/** A field whose value a caller can give. */
+type Settable = Exclude<Field, { type: "number" | "state" }>;
 type Fields = Record<string, CatalogField>;
 type NameOf = (collection: Ref) => string;
 
@@ -51,10 +51,14 @@ function usual({ name, owner, scope }: Collection, verb: string) {
 }
 
 const settable = ({ fields }: Collection): Settable[] =>
-  fields.filter(
-    (field): field is Settable =>
-      field.type !== "number" && field.type !== "state" && field.type !== "file" && !("many" in field),
-  );
+  fields.filter((field) => field.type !== "number" && field.type !== "state");
+
+/** Whether it holds several links or files. */
+const holdsSeveral = (field: Settable): boolean => "many" in field && field.many;
+/** No field with several is required (S-054.1, S-058.1). */
+const isRequired = (field: Settable): boolean => "required" in field && field.required;
+/** `null` never passes for several: an empty list takes everything away (rule 73). */
+const isNullable = (field: Settable): boolean => !(isRequired(field) || holdsSeveral(field));
 
 function createOf(collection: Collection, nameOf: NameOf): CatalogAction {
   const inputOf = (field: Settable): CatalogField => {
@@ -62,9 +66,9 @@ function createOf(collection: Collection, nameOf: NameOf): CatalogAction {
     return {
       type: typeOf(field),
       settings: { ...settingsOf(field, nameOf), ...(given === undefined ? {} : { default: copyOf(given) }) },
-      required: field.required && given === undefined,
-      nullable: !field.required,
-      notEmpty: field.required && isText(field),
+      required: isRequired(field) && given === undefined,
+      nullable: isNullable(field),
+      notEmpty: isRequired(field) && isText(field),
     };
   };
   return {
@@ -86,8 +90,8 @@ function updateOf(collection: Collection, nameOf: NameOf): CatalogAction {
     type: typeOf(field),
     settings: settingsOf(field, nameOf),
     required: false,
-    nullable: !field.required,
-    notEmpty: field.required && isText(field),
+    nullable: isNullable(field),
+    notEmpty: isRequired(field) && isText(field),
   });
   return {
     ...usual(collection, "update"),
@@ -134,8 +138,8 @@ function transitionOf(
   { action, event, require }: Transition,
   nameOf: NameOf,
 ): CatalogAction {
-  const isRequired = (field: Field) => require.some(({ owner, id }) => owner === field.owner && id === field.id);
-  const fields = settable(collection).filter(isRequired);
+  const isNeeded = (field: Field) => require.some(({ owner, id }) => owner === field.owner && id === field.id);
+  const fields = settable(collection).filter(isNeeded);
   const written = namesIn(collection, [state, ...fields]);
   // The record may have the value already. Emptying it here would leave the record without it.
   const inputOf = (field: Settable): CatalogField => ({
@@ -143,7 +147,7 @@ function transitionOf(
     settings: settingsOf(field, nameOf),
     required: false,
     nullable: false,
-    notEmpty: isText(field),
+    notEmpty: isText(field) || holdsSeveral(field),
   });
   return {
     ...usual(collection, action),
@@ -194,7 +198,9 @@ function settingsOf(field: Settable, nameOf: NameOf): Record<string, unknown> {
     case "enum":
       return { options: [...field.options] };
     case "relation":
-      return { collection: nameOf(field.target) };
+      return { collection: nameOf(field.target), ...("many" in field ? { many: true } : {}) };
+    case "file":
+      return { kinds: [...field.kinds], maxSize: field.maxSize, many: field.many };
     default:
       return {};
   }
