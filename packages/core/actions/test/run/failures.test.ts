@@ -54,7 +54,7 @@ test("code that fails after it created a record saves nothing", async () => {
 test("the output has exactly the fields that the action names (rule 42)", async () => {
   const output = { title: string({ required: true, max: 5 }) };
   const missing = await failing(async () => ({}), { output });
-  assert.equal(messageOf(missing), "The output field title: It is missing.");
+  assert.equal(messageOf(missing), "The output field title: Expected: a value.");
   const long = await failing(async () => ({ title: "marked" }), { output });
   assert.match(messageOf(long), /^The output field title: Expected: /);
   assert.doesNotMatch(messageOf(long), /marked/);

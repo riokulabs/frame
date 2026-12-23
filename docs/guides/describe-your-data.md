@@ -538,8 +538,8 @@ node try-input.ts
 The input fits.
 input.invalid
 ticket: Expected: an ID of version 7: 8, 4, 4, 4 and 12 digits from 0 to f in small letters, with hyphens between.
-reason: It is missing.
-reson: There is no such field.
+reason: Expected: a value.
+reson: Expected: no field with this name.
 ```
 
 Again one answer names everything that is wrong, and it repeats no value that was sent, only the name of a field that it does not know. `checkInput` looks at the form alone. It does not know whether there is such a ticket, or who asks.
