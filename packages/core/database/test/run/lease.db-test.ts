@@ -192,6 +192,13 @@ for (const engine of engines) {
     });
     const one = await run({ renewMs: 15_000, idleMs: 1000 }, sleeping);
     await assert.rejects(make(one, "step_1"), { name: "DatabaseError" });
+    // PostgreSQL has a limit of its own for this.
+    const inTransaction = one.hold(async (query) => {
+      await query("BEGIN", []);
+      await query("CREATE TABLE step_1 (a int)", []);
+      await query("COMMIT", []);
+    });
+    await assert.rejects(inTransaction, { name: "DatabaseError" });
     assert.deepEqual(await tables(), []);
     // With a new connection it asks again. It still has the lease, and then it has not.
     sleepMs = 0;
