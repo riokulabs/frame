@@ -65,7 +65,7 @@ The specs are listed by the [stage](../roadmap.md) in which most of each is buil
 | [S-070](./S-070-keep-data-with-a-form-of-its-own.md)          | Data with a form of its own, such as the answer of a payment service |                                                                                       |
 | [S-072](./S-072-help-from-the-server.md)                      | How the person who runs the app helps when nobody can sign in        | Letting the first person in: Q-IDN-2                                                  |
 | [S-074](./S-074-come-back-from-a-backup.md)                   | Proving a backup, and coming back from it without doing harm         |                                                                                       |
-| [S-076](./S-076-a-new-version-of-the-framework.md)            | Taking a new version of the framework with all data                  |                                                                                       |
+| [S-076](./S-076-a-new-version-of-the-framework.md)            | Taking a new version of the framework with all data                  | A new index of its own on a table with records, on a Galera cluster: Q-OPS-5          |
 | [S-078](./S-078-the-key-to-all-secrets.md)                    | Changing, checking and losing the key to all secrets                 |                                                                                       |
 | [S-080](./S-080-who-was-in-our-data.md)                       | Who came in, was refused, or took data out                           | What is noted about signing in: Q-IDN-2                                               |
 
