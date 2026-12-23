@@ -87,7 +87,9 @@ Fix: Take the change back, or accept it with "api accept --allow-breaking".
 
 ### Running an action
 
-8. The body is the input of the action, as an object of JSON. The type is `application/json` alone. Anything else, also `application/merge-patch+json`, gives `request.invalid`. A merge patch joins the parts of a value with those that are there, and here a value is replaced as a whole (S-070.3). A request without a body has the input `{}`.
+8. The body is the input of the action, as an object of JSON. The type is `application/json`, and for `PATCH` also `application/merge-patch+json` (RFC 7396), with the same meaning: what is not named stays, and `null` empties a field. Anything else gives `request.invalid`. A request without a body has the input `{}`.
+
+   A value with several parts, such as a `money`, has to be there with all of them. One with only `amount` is `input.invalid`, with both types. So nothing is ever joined with the parts that are there (S-070.3), and a complete value gives what the standard says.
 9. The target comes from the address. If its field stands in the body too, that is `input.invalid`, which names it.
 10. The input is passed on as it came. Nothing is dropped, converted or added, so `input.invalid` comes from the action itself (RFC 14), and is the same as for code.
 11. `If-Match` holds the version: one number in quotes, such as `"7"`. `*`, a list, one with `W/`, or a number that is not whole and from 1 gives `request.invalid`. So does the header for an action that takes no version. `version` in the body gives `input.invalid`, and the text names the header. `expectedEditVersion` stands in the body. Both of them together are refused by RFC 14 rule 43.
@@ -211,7 +213,6 @@ packages/core/runtime/src/api/
 
 They come with a small change of their own, after this one is accepted.
 
-- The page on edges and standards promises JSON Merge Patch for `PATCH`. It gets the reason of rule 8. That is a page outside the RFCs, so it comes by itself.
 - RFC 6: `fields` in an address is called `select`, as in a question. `filter[status]` works only if the field is not personal.
 - RFC 14 rule 6: `hidden` is reserved in `output`.
 - RFC 20: `check` has the step of rule 39. RFC 26: the commands `api describe` and `api accept`.
@@ -220,15 +221,15 @@ They come with a small change of their own, after this one is accepted.
 
 ## What we did not choose, and why
 
-| Alternative                                           | Why not                                                                                                                                                                 |
-| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| JSON Merge Patch for `PATCH`                          | It is the standard for this. But it joins `{ "amount": "5" }` with the currency that is there, which S-070.3 excludes. With `application/json`, no program expects that |
-| A header for the dry run, such as `Prefer`            | Shorter addresses. But if it is lost on the way, the action runs                                                                                                        |
-| `X-HTTP-Method-Override: QUERY` on `POST /tickets`    | No address of its own. But if the header is lost, the question becomes a new ticket                                                                                     |
-| A list that keeps an action off, in the action itself | It would stand beside the code. But actions of the model and of plugins have no file of the app                                                                         |
-| Comparing two documents of OpenAPI                    | There are tools for it. But they know neither versions nor filters, and a new way to write the document would look like a change of the app                             |
-| The description by a request to the plugin            | No `describe`. But code of the plugin would run for strangers with rule 29, and could give each a different one                                                         |
-| 200 with the record after each change                 | One request less. But it reads more than was asked, and `output` says already what comes back                                                                           |
+| Alternative                                           | Why not                                                                                                                                     |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Joining the parts of a value in a merge patch         | The standard would add the currency that is there to `{ "amount": "5" }`. S-070.3 excludes that, and a refusal is safe where a guess is not |
+| A header for the dry run, such as `Prefer`            | Shorter addresses. But if it is lost on the way, the action runs                                                                            |
+| `X-HTTP-Method-Override: QUERY` on `POST /tickets`    | No address of its own. But if the header is lost, the question becomes a new ticket                                                         |
+| A list that keeps an action off, in the action itself | It would stand beside the code. But actions of the model and of plugins have no file of the app                                             |
+| Comparing two documents of OpenAPI                    | There are tools for it. But they know neither versions nor filters, and a new way to write the document would look like a change of the app |
+| The description by a request to the plugin            | No `describe`. But code of the plugin would run for strangers with rule 29, and could give each a different one                             |
+| 200 with the record after each change                 | One request less. But it reads more than was asked, and `output` says already what comes back                                               |
 
 ## Left out
 
@@ -239,14 +240,14 @@ They come with a small change of their own, after this one is accepted.
 
 Without a database, `rest` runs against a context of the test. One table for each of these:
 
-| Rules    | Cases                                                                                                                                                                                                                                               |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2 to 7   | Each line of the table, for the app and for a plugin. Each with another method: 405 and `Allow`. An action and a reading that are off: 404, not in `Allow`, not in the description, no `include`. A wrong name in `off`                             |
-| 8 to 16  | No body, a list, a wrong type, a merge patch; the target twice; `"5"` for a number; each wrong `If-Match`; a key with and without quotes, of 190 and 191 characters; `hidden`; `/.try` never calls `run`                                            |
-| 17 to 22 | Each type with a right and a wrong value; `fliter`; `limit=abc`, 200 and 201; a name twice; 10 and 11 filters; `in` with a comma in a value; a personal field, one where nobody said, and a `state`; `Link` leads to the next page                  |
-| 23 to 26 | Both ways give the same. A question with a mail address: it is neither in the log nor in `route`. An ID that is none, of nobody, and of a hidden record: the same answer                                                                            |
-| 27 to 34 | The whole description of a small app is written out in a file. It holds no name of a role or setting. With `allowOpenDescription`, the same bytes for a workspace that exists and one that does not. The document is valid by the schema of OpenAPI |
-| 35 to 39 | Each line of rule 36 alone fails, and each of rule 37 alone passes. `api accept` without `--allow-breaking` writes nothing                                                                                                                          |
+| Rules    | Cases                                                                                                                                                                                                                                                  |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2 to 7   | Each line of the table, for the app and for a plugin. Each with another method: 405 and `Allow`. An action and a reading that are off: 404, not in `Allow`, not in the description, no `include`. A wrong name in `off`                                |
+| 8 to 16  | No body, a list, a wrong type; `PATCH` with both types, and an amount without its currency; the target twice; `"5"` for a number; each wrong `If-Match`; a key with and without quotes, of 190 and 191 characters; `hidden`; `/.try` never calls `run` |
+| 17 to 22 | Each type with a right and a wrong value; `fliter`; `limit=abc`, 200 and 201; a name twice; 10 and 11 filters; `in` with a comma in a value; a personal field, one where nobody said, and a `state`; `Link` leads to the next page                     |
+| 23 to 26 | Both ways give the same. A question with a mail address: it is neither in the log nor in `route`. An ID that is none, of nobody, and of a hidden record: the same answer                                                                               |
+| 27 to 34 | The whole description of a small app is written out in a file. It holds no name of a role or setting. With `allowOpenDescription`, the same bytes for a workspace that exists and one that does not. The document is valid by the schema of OpenAPI    |
+| 35 to 39 | Each line of rule 36 alone fails, and each of rule 37 alone passes. `api accept` without `--allow-breaking` writes nothing                                                                                                                             |
 
 With a database, once on each: the same action over REST and from code gives the same result or code, for each code that both can have. A client that a common tool makes for Python from `openapi-3.1.json` creates, lists and reads a ticket. This runs apart from `check`, because it needs the network.
 
