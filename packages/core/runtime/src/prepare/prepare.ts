@@ -7,7 +7,7 @@ import { accessOf } from "./access.ts";
 import { type Catalog, catalogOf } from "./catalog.ts";
 import { readOwnCode } from "./own-code.ts";
 import type { AppProblem, Prepared } from "./prepared.ts";
-import { type AppModel, configOf, modelOf } from "./read-model.ts";
+import { type AppModel, configOf, modelOf, similarOf } from "./read-model.ts";
 
 export type { AppProblem, Prepared, Step } from "./prepared.ts";
 export { type AppModel, readModel } from "./read-model.ts";
@@ -43,7 +43,7 @@ export async function prepareApp(
   const own = await readOwnCode(folder);
   if (!model.ok || !loaded.ok || !own.ok) {
     const problems = [model, loaded, own].flatMap((step): readonly AppProblem[] => (step.ok ? [] : step.problems));
-    return { ok: false, problems, notRun: ["actions", "access"] };
+    return { ok: false, problems, notRun: ["actions", "access"], ...similarOf(read) };
   }
   const catalog = catalogOf(model.value.model, own.code, read.app, loaded.app);
   const actions = catalog.ok ? catalog.value.actions.catalog : catalog.withEveryYes;
@@ -58,7 +58,7 @@ export async function prepareApp(
     const problems = [catalog, access].flatMap((step): readonly AppProblem[] =>
       step === undefined || step.ok ? [] : step.problems,
     );
-    return { ok: false, problems, notRun: access === undefined ? ["access"] : [] };
+    return { ok: false, problems, notRun: access === undefined ? ["access"] : [], ...similarOf(read) };
   }
   const warnings = [...model.value.warnings, ...access.warnings];
   return { ok: true, value: { ...model.value, ...catalog.value, ...access.access, app: loaded.app, warnings } };
