@@ -27,8 +27,9 @@ As an app developer, I can see what a fork will change, so that I decide knowing
 Acceptance criteria:
 
 - Given I put `csat-mira` in the place of `csat-one`, when I plan the migration (S-023), then I see: what it takes over, what it lacks,
-  what it adds, each yes that is missing, and whether its last check against the promises of its capabilities (S-010) passed, failed or
-  is untested
+  what it adds, each yes that is missing, and the result of a check against the promises of its capabilities (S-010) that I give with it
+- Given I give no such result, or one for another version of the fork or of the promises, when I plan, then it says that the fork is
+  untested, and how to check it. Planning runs no such check by itself, and nothing keeps its result
 - Given `csat-mira` does not say that it adopts `csat-one`, or not the version that the app used last, when I plan, then it fails with
   `migration.not_adopted`, which names both packages and the version. No yes helps against that
 - Given the fork has the same collection or field with the same ID, when I plan, then it is taken over in its place, and nothing is
@@ -68,7 +69,7 @@ Acceptance criteria:
 - Given `csat-one` was allowed to write `ticket`, when the fork wants that too, then it needs its own yes, or the app does not load
   (S-022)
 - Given the rights with which the fork acts by itself, when nobody said yes to them for this package, then the app does not start with
-  it, and the error lists them. That holds also when they are the same as before
+  it. It fails with `access.role_not_allowed`, which names the plugin, the package and each of these rights. That holds also when they are the same as before
 - Given Acme's password, when the operator gave no yes to pass on secrets to this package, then the fork gets none: for Acme it fails
   with `settings.not_set_up`, until Acme types it in again. The app starts all the same
 - Given that yes, when the fork runs, then it has the secrets of all workspaces and those of the operator, each only with the address
@@ -93,6 +94,10 @@ Acceptance criteria:
   names it
 - Given Acme typed in a password while the fork ran, or the original was away for more than 30 days, when it is back, then it gets the
   secrets only with a new yes. Otherwise those that it had itself count again (S-048.3)
+- Given the address of Acme changed while a password of the original rests, when that is saved, then the resting password is deleted. So it never
+  goes to an address for which nobody typed it in
+- Given the fork comes back after that, when Acme typed in a password in the meantime, then the same holds for the fork: it gets that one only with a new
+  yes, and what it had itself is deleted if the address changed
 
 ## Limits
 
