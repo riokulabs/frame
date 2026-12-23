@@ -101,15 +101,17 @@ is unknown.
 
 **A file** describes one collection, or adds fields to one. Both need `format` and `fields`, and may have `indexes`.
 
-| Kind       | Also needs                                                | May have                                                                                |
-| ---------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Collection | `id`, `name`, `plural`, `scope` (`workspace` or `global`) | `title`, `mode` (`normal`, the default, or `append-only`), `extendable` (true or false) |
-| Addition   | `extends`: the name of a collection                       | Nothing                                                                                 |
+| Kind       | Also needs                                                | May have                                                                                         |
+| ---------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Collection | `id`, `name`, `plural`, `scope` (`workspace` or `global`) | `title`, `mode` (`normal`, the default, or `append-only`), `extendable` (true or false), `takes` |
+| Addition   | `extends`: the name of a collection                       | Nothing                                                                                          |
 
 - **How many fields** plugins may add to one collection stands in S-021.6.
 - **`extendable`** says whether others may add fields. It is true by default. An append-only collection is always closed: there
   the default is false, and true is refused.
-- **IDs** are `col_`, `fld_` or `st_`, followed by lowercase letters, digits and underscores. At most 64 characters in all.
+- **`takes`** says which scarce thing a record takes, such as a tent for a weekend (S-015). It is a list of 1 to 5 entries. Each needs `id` and `thing`, and may have
+  `during`, `after`, `of`, `amount` and `value`.
+- **IDs** are `col_`, `fld_`, `st_` or, in `takes`, `tak_`, followed by lowercase letters, digits and underscores. At most 64 characters in all.
 - **Collection names and plurals** start with a lowercase letter and go on with lowercase letters, digits and single
   underscores. Reserved are `sys`, `core` and all that start with `sys_`. A name, not a plural, may start with the key of a plugin
   and a dot. The key has lowercase letters, digits and hyphens, and starts with a letter. `sys` and `core` are reserved
@@ -172,7 +174,7 @@ No difference: the same files are accepted and refused for both, and nothing her
 
 ## Not included
 
-- Whether files fit together: targets, IDs and names used twice, and the fields that `title`, `indexes` and `require` name.
+- Whether files fit together: targets, IDs and names used twice, and the fields that `title`, `indexes`, `require` and `takes` name.
 - Rewriting files to a newer format. There is no older one yet.
 - The other field types of DAT-16: `secret`. The same goes for relations
   with data of their own, and for trees. No decision says yet how a file describes them.
