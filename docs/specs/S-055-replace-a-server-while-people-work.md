@@ -55,7 +55,7 @@ Acceptance criteria:
 
 - Given a server is asked to stop, when a job waits, then this server does not begin it, and another one does
 - Given a job is running there, when it does not end within 25 seconds, then another server can begin it at once, and this does not
-  count as a try. If it ends in time, no other server runs it
+  count as a try. From then on the first server saves nothing more for it. If it ends in time, no other server runs it
 - Given a server is killed while it runs a job, when 2 minutes have passed, then another one has begun it, if one is free. Nobody has to
   do anything
 - Given a job may run twice because of this, when its code is safe to repeat, then its effect is there once
@@ -68,9 +68,9 @@ As a member, I can work on when somebody else's request hits a fault, so that on
 
 Acceptance criteria:
 
-- Given code of an action or a plugin throws while it answers Tom, when that happens, then Tom gets `system.unexpected` with a number
-  that finds the entry in the log. The answer does not have the text of the error. Nothing of the change is saved, and all other
-  requests go on
+- Given code of an action throws while it answers Tom, when that happens, then Tom gets `action.failed` with a number that finds the
+  entry in the log. If the code belongs to no action, such as code that takes part in reading, the code is `system.unexpected`. The
+  answer does not have the text of the error. Nothing of the change is saved, and all other requests go on
 - Given an error that nobody caught, and that belongs to no request, when it happens, then the server ends within 5 seconds (S-014.4),
   and says no at once. Requests that end in that time get their answer
 - Given a job throws, when that happens, then only this job counts as failed for this try
@@ -88,7 +88,8 @@ Acceptance criteria:
 ## Limits
 
 - **Times:** 5 seconds of still answering, then 25 for what runs, 40 in all (OPS-04). An action has at most 5 seconds, so only files,
-  live changes and jobs can be broken off.
+  live changes and jobs can be broken off. If they use all of their time, 10 seconds are left for the plugins to stop. What does not
+  finish in that time is reported (S-014.4).
 - **"Nobody notices" needs a distributor** that asks each server at least every 2 seconds, sends it nothing more after the first no, and
   waits longer for an answer than the app does. The framework comes with an example that was tested.
 - **The test of this spec** runs on each of the two databases, with three servers that all answer requests and do jobs. The distributor
