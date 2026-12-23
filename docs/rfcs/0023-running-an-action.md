@@ -60,12 +60,12 @@ export const noReply = defineHook("legal.no-reply", {
    | 8. Open    | Begin the transaction, save the key, read the roles of the caller again, repeat step 2                                                   | `request.in_progress`, `request.key_reused`, `access.denied` |
    | 9. Load    | Lock named records (RFC 24 rule 1), test rights and versions                                                                             | The order of S-049                                           |
    | 10. Run    | The code, then inside hooks, then change hooks                                                                                           | Their codes                                                  |
-   | 11. End    | Test the final state, save history, events, jobs and the answer                                                                          | `access.denied`, `access.restricted`                         |
+   | 11. End    | Test the final state, save history, events, jobs and the answer                                                                          | `access.denied`, `access.restricted`, `allocation.taken` |
    | 12. Answer | Cut to what the caller may read                                                                                                          |                                                              |
 
 8. No code of a hook or an action runs before step 6. A time measured from outside then tells no more than the answer.
 9. Once step 8 began, the action goes on to its end, also when the connection of the caller breaks.
-10. Steps 5 to 11 have 5 seconds together, tries after a collision included. Then the action fails with `action.too_slow`, and nothing is saved.
+10. Steps 5 to 11 have 5 seconds together, tries after a collision included. Then the action fails with `action.too_slow`, and nothing is saved. If it was waiting for a thing that others are taking, it is `system.busy` (RFC 40 rule 25).
 
 ### Records that the caller names
 
@@ -417,3 +417,4 @@ A small `data` in memory is enough for most of it. Rules 26 to 41 and 45 run on 
 - 2026-12-23, rules 23, 31, 34, 42 and 54, and `asker`: what a trial with 138 mistakes of a newcomer showed. An action had no way to refuse with a sentence, a misspelled name went unnoticed, a mistake of the code was shown as one of the caller, and a forgotten `await` in a function of its own stopped the whole app.
 - 2026-12-23, rules 17, 19, 20, 23, 31 and 54: a trial of hooks like a newcomer, and a review. An order that names a hook which is not there went unnoticed, `return false` refused nothing, and `ctx.data(…)` after the end would still have stopped the app.
 - 2026-12-23, rule 52: a hook that its role could never let through is found at the start.
+- 2026-12-23, by RFC 40: `allocation.taken` in step 11, and rule 10.
