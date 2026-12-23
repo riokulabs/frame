@@ -78,8 +78,9 @@ const createTable: Stage = (engine, { old, next }) => {
   return [step(`create-table ${next.name}`, createStatements(engine, [alone]), { does: "make-table", table: next })];
 };
 
+/** Folded forms go with their record as long as their table is there, and keep nobody from deleting it. */
 const dropForeignKeys: Stage = (engine, pair, table) =>
-  gone(pair, "fk").map((key) =>
+  (pair.isFolded ? [] : gone(pair, "fk")).map((key) =>
     step(`drop-foreign-key ${key.name}`, sql.dropKeyToOther(engine, table, key), {
       does: "drop-foreign-key",
       table,
@@ -151,8 +152,9 @@ const addForeignKeys: Stage = (engine, pair, table) =>
       }),
     );
 
-const fill: Stage = (_engine, { collection, next }, table, { changes }) =>
-  changes.flatMap(({ collection: ref, field, change, to, fill: value }) => {
+/** Whoever writes a value writes its folded form too, so that is no step of its own. */
+const fill: Stage = (_engine, { collection, next, isFolded }, table, { changes }) =>
+  (isFolded ? [] : changes).flatMap(({ collection: ref, field, change, to, fill: value }) => {
     const isFilled = change === "require" && to === true && value !== undefined && isSame(ref, collection);
     const column = next?.columns.find((one) => one.field !== undefined && isSame(one.field, field));
     return !isFilled || field === undefined || column === undefined
@@ -204,10 +206,10 @@ const addKeysBack: Stage = (engine, pair, table) =>
 const isOwnIndex = ({ columns }: Key) => columns.length === 3 && columns[2] === "id";
 
 /** A relation gets an index of its own when the listed one that began with it goes (rule 13). */
-function isReplacement({ collection, old }: Pair, key: Key, { changes }: Migration): boolean {
+function isReplacement({ collection, old, isFolded }: Pair, key: Key, { changes }: Migration): boolean {
   const [, name = ""] = key.columns;
   const column = old?.columns.find((one) => one.name === name);
-  if (column?.field === undefined || !isOwnIndex(key)) {
+  if (isFolded || column?.field === undefined || !isOwnIndex(key)) {
     return false;
   }
   const { id } = column.field;
@@ -229,7 +231,10 @@ const goneColumns = ({ old, next }: Pair): Column[] =>
   old === undefined || next === undefined ? [] : old.columns.filter((column) => !has(next, column));
 
 const forget: Stage = (_engine, pair, table) => {
-  const { collection } = pair;
+  const { collection, isFolded } = pair;
+  if (isFolded) {
+    return [];
+  }
   const once = goneColumns(pair).filter(
     ({ field }, index, all) => all.findIndex((other) => isSame(other.field, field)) === index,
   );
@@ -250,15 +255,18 @@ const dropIndexes: Stage = (engine, pair, table) => {
   );
 };
 
-/** The journal keeps it with its yes. Reading the history made sure that there is one. */
-function removalOf({ changes }: Migration, collection: Ref, field?: Ref): Change {
-  const found = changes.find(
+const findRemoval = ({ changes }: Migration, collection: Ref, field?: Ref): Change | undefined =>
+  changes.find(
     (one) =>
       one.change === "remove" &&
       one.part === undefined &&
       isSame(one.collection, collection) &&
       isSame(one.field, field),
   );
+
+/** The journal keeps it with its yes. Reading the history made sure that there is one. */
+function removalOf(migration: Migration, collection: Ref, field?: Ref): Change {
+  const found = findRemoval(migration, collection, field);
   if (found === undefined) {
     throw new Error(`The migration removes ${(field ?? collection).id}, and its list of changes does not say so.`);
   }
@@ -271,17 +279,19 @@ const dropColumns: Stage = (engine, pair, table, migration) =>
     removal: removalOf(migration, pair.collection, column.field),
   }));
 
-const dropTables: Stage = (engine, pair, table, migration) =>
-  isRemoved(pair)
-    ? [
-        {
-          ...step(`drop-table ${table.name}`, sql.dropTable(engine, table)),
-          removal: removalOf(migration, pair.collection),
-        },
-      ]
-    : [];
+/** Folded forms go with their collection, and before it, or with its last text. */
+const dropTables =
+  (isFolded: boolean): Stage =>
+  (engine, pair, table, migration) => {
+    if (!isRemoved(pair) || pair.isFolded !== isFolded) {
+      return [];
+    }
+    const text = isFolded ? table.columns.find(({ field }) => field !== undefined)?.field : undefined;
+    const removal = findRemoval(migration, pair.collection) ?? removalOf(migration, pair.collection, text);
+    return [{ ...step(`drop-table ${table.name}`, sql.dropTable(engine, table)), removal }];
+  };
 
 const contracting: readonly Stage[] = [
   ...[fill, findAll, requireColumns, addUnique, addKeysBack, addReplacements],
-  ...[forget, dropIndexes, dropColumns, dropTables],
+  ...[forget, dropIndexes, dropColumns, dropTables(true), dropTables(false)],
 ];

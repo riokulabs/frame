@@ -46,6 +46,7 @@ export const model: Model = {
       },
     ]),
     collection("customer", [text("name")]),
+    collection("note", [{ ...base("label"), type: "string", max: 20, default: "new", ...free }]),
     collection("invoice", [{ ...base("number"), type: "number", unique: true }]),
     collection("sample", [
       { ...base("body"), type: "text", required: false },
@@ -85,7 +86,7 @@ const roles = {
   writer: [
     ...[allow("ticket.create", { fields: every }), allow("ticket.read", { fields: every })],
     ...[allow("customer.create", { fields: ["name"] }), allow("sample.create", { fields: kinds })],
-    ...[allow("invoice.create")],
+    ...[allow("invoice.create"), allow("note.create", { fields: ["label"] })],
   ],
   "without-secret": [
     allow("ticket.create", { fields: ["title", "reference", "team"] }),

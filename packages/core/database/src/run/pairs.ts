@@ -12,6 +12,8 @@ export interface Pair {
   readonly passing: readonly Key[]; // indexes that only stand until contracting
   readonly isHidden: boolean;
   readonly wasHidden: boolean;
+  /** Whether it holds the folded forms of another one, and nothing that a person wrote (RFC 28). */
+  readonly isFolded: boolean;
 }
 /** A new relation needs an index for its foreign key, and its unique one comes only while contracting. */
 export const notYetUnique = (collections: readonly Collection[], { model, hidden }: Stored): Collection[] =>
@@ -37,8 +39,10 @@ export function pairsOf(
     const stored = old.find((one) => one.name === name);
     const to = next.find((one) => one.name === name);
     const wasHidden = isIn(before, collection);
-    // The foreign keys of a disabled plugin are gone already.
-    const from = stored && { ...stored, keys: stored.keys.filter(({ kind }) => !(wasHidden && kind === "fk")) };
+    const isFolded = (stored ?? to)?.folds !== undefined;
+    // The foreign keys of a disabled plugin are gone already, but for the one from the folded forms to their record.
+    const isGone = ({ kind }: Key) => wasHidden && !isFolded && kind === "fk";
+    const from = stored && { ...stored, keys: stored.keys.filter((key) => !isGone(key)) };
     const left = from && to ? from.columns.filter((column) => !has(to, column)).map((one) => leftOver(from, one)) : [];
     return {
       collection,
@@ -52,6 +56,7 @@ export function pairsOf(
       ),
       isHidden: isIn(now, collection),
       wasHidden,
+      isFolded,
     };
   });
 }

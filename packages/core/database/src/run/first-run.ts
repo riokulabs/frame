@@ -48,7 +48,7 @@ const inOrder = (tables: readonly Table[]): readonly Table[] => [
   ...tables.filter(({ name }) => !ofWorkspaces.includes(name)),
 ];
 
-/** Those of the last model, and those of its plugins that are disabled, without foreign keys. */
+/** Those of the last model, and those of its plugins that are disabled, without foreign keys to other records. */
 function tablesFor(engine: Engine, { model, hidden }: Migration, past: Finished): readonly Table[] {
   const made = tablesOf(
     engine,
@@ -65,7 +65,9 @@ function tablesFor(engine: Engine, { model, hidden }: Migration, past: Finished)
   }
   const isHidden = ({ collection: { owner, id } }: Table) => hidden.some((one) => one.owner === owner && one.id === id);
   return made.tables.map((table) =>
-    isHidden(table) ? { ...table, keys: table.keys.filter(({ kind }) => kind !== "fk") } : table,
+    isHidden(table) && table.folds === undefined
+      ? { ...table, keys: table.keys.filter(({ kind }) => kind !== "fk") }
+      : table,
   );
 }
 

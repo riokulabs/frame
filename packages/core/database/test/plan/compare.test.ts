@@ -152,7 +152,9 @@ const free = "at once | nothing, nothing";
 const settings: [string, object, string, object?][] = [
   ["fld_priority", { default: "low" }, "default fld_priority | expand | instant, instant"],
   ["fld_priority", { default: undefined }, "default fld_priority | expand | instant, instant"],
-  ["fld_resolution", { default: "none" }, `default fld_resolution | ${free}`], // No column of a text has one.
+  // No column of a text has one, however long the text may be.
+  ["fld_resolution", { default: "none" }, `default fld_resolution | ${free}`],
+  ["fld_subject", { default: "none" }, `default fld_subject | ${free}`],
   ["fld_subject", { required: false }, "require fld_subject | expand | instant, every-record"],
   ["fld_subject", { unique: true }, "limit fld_subject unique | contract | every-record, every-record"],
   ["fld_subject", { unique: false }, "limit fld_subject unique | expand | instant, instant", { unique: true }],
