@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import type { LockProblem } from "@unpublished/contracts";
 import { shownPath } from "../shown.ts";
 
-const fileName = "plugins.lock.json";
+export const fileName = "plugins.lock.json";
 
 /** Nothing if there is no file that can be read. Reading a pipe would never end. */
 async function oldText(path: string): Promise<string | undefined> {

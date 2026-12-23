@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, 
 import { join } from "node:path";
 import { test } from "node:test";
 import { lockApp } from "../../src/lock/lock.ts";
-import { newFolder, writeFiles } from "../support/plugin-folders.ts";
+import { makePipe, newFolder, writeFiles } from "../support/plugin-folders.ts";
 
 /** The text of its `package.json` and of its manifest. */
 type Installed = [packageJson: string, manifest: string];
@@ -218,6 +218,25 @@ test("S-013.2 an app with a problem is not locked", async () => {
   }
 });
 
+test("S-013.2 a file that a newer framework wrote is never overwritten", async () => {
+  const app = appWith(helpdesk, { providers });
+  const newer = '{ "format": 2, "parts": [{ "capability": "comm.notify", "by": ["mail-a"] }] }';
+  writeFileSync(join(app, nameOfFile), newer);
+  assert.deepEqual(await lockApp(app), {
+    ok: false,
+    problems: [
+      {
+        ...{ code: "app.lock_invalid", plugins: [], differences: [] },
+        message: "This version of the framework is too old for the lock file.",
+        where: ["plugins.lock.json: format"],
+        fix: "use a newer framework.",
+      },
+    ],
+  });
+  assert.equal(lockOf(app), newer);
+  assert.deepEqual(readdirSync(app).sort(), ["app.config.json", "node_modules", nameOfFile]);
+});
+
 test("S-013.2 when the file cannot be written, the old one stays and no other is left", async () => {
   const problem = (where: string, message: string) => ({
     ok: false,
@@ -262,6 +281,6 @@ test("RFC 15 rule 17: a pipe with the name of the file is not read, which would 
   timeout: 5000,
 }, async () => {
   const app = appWith(helpdesk, { providers });
-  execFileSync("mkfifo", [join(app, nameOfFile)]);
+  makePipe(join(app, nameOfFile));
   assert.equal(await locked(app), helpdeskLock);
 });
