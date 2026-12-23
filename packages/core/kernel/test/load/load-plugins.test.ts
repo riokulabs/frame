@@ -8,7 +8,8 @@ import type { LoadProblem } from "@unpublished/contracts";
 import { loadPlugins } from "../../src/load/load-plugins.ts";
 import { newFolder, plugin, pluginIn, type TestPlugin, writeFiles } from "../support/plugin-folders.ts";
 
-const limit = 50;
+/** For the tests that wait until it is over. A busy computer has to load a good plugin within it. In milliseconds. */
+const limit = 300;
 /** In milliseconds. Without it, a loader that waits forever would leave this process behind. */
 const longest = 10_000;
 const test = (name: string, body: () => Promise<void>) => testWithoutLimit(name, { timeout: longest }, body);
@@ -27,7 +28,7 @@ const own = (text: string, name = "survey") =>
   failed(`${name} says: ${text}`, "if a package is missing, install it. Otherwise tell the plugin's author.", name);
 const late = (name: string) =>
   failed(
-    "The code was not loaded within 50 milliseconds.",
+    "The code was not loaded within 300 milliseconds.",
     "the plugin's author has to move work and waiting out of the code that runs on loading.",
     name,
   );
@@ -43,10 +44,12 @@ const noModule = failed(
 /** Without the places of the plugin's own error, behind the file with its code. */
 const withoutPlaces = (problem: LoadProblem): LoadProblem => ({ ...problem, where: problem.where.slice(0, 1) });
 
-async function problemsOf(...plugins: TestPlugin[]): Promise<LoadProblem[]> {
-  const result = await loadPlugins(plugins, limit);
+async function problemsWithin(milliseconds: number, plugins: TestPlugin[]): Promise<LoadProblem[]> {
+  const result = await loadPlugins(plugins, milliseconds);
   return result.ok ? [] : result.problems.map(withoutPlaces);
 }
+
+const problemsOf = (...plugins: TestPlugin[]) => problemsWithin(longest, plugins);
 
 const execute = promisify(execFile);
 const run = (file: string, args: string[]) => execute(file, args, { timeout: longest, killSignal: "SIGKILL" });
@@ -175,7 +178,7 @@ test("S-011.3 loads TypeScript of the app, .mjs without a type, a linked folder 
 
   const result = await loadPlugins(
     [pluginIn(typed, "a", "./index.ts"), pluginIn(mjs, "b", "./index.mjs"), pluginIn(linked, "c"), pluginIn(odd, "d")],
-    limit,
+    longest,
   );
   const code = { key: "survey" };
   assert.deepEqual(result, {
@@ -190,12 +193,12 @@ test("S-011.3 loads TypeScript of the app, .mjs without a type, a linked folder 
 });
 
 test("S-011.3 names each plugin that takes too long, and not the one after them", async () => {
-  const problems = await problemsOf(
+  const problems = await problemsWithin(limit, [
     plugin("await new Promise(() => {});", "a"),
-    plugin(`const start = performance.now(); while (performance.now() - start < 60); ${good}`, "b"),
-    plugin(`await new Promise((resolve) => setTimeout(resolve, 70)); ${good}`, "c"),
+    plugin(`const start = performance.now(); while (performance.now() - start < 350); ${good}`, "b"),
+    plugin(`await new Promise((resolve) => setTimeout(resolve, 400)); ${good}`, "c"),
     plugin(good, "d"),
-  );
+  ]);
   assert.deepEqual(problems, [late("a"), late("b"), late("c")]);
 });
 
