@@ -38,6 +38,8 @@ export type MigrationCode =
   | "migration.missing"
   | "migration.name_in_use"
   | "migration.not_allowed"
+  | "migration.not_applied"
+  | "migration.release_too_old"
   | "migration.running"
   | "migration.too_large"
   | "migration.unfinished"
