@@ -24,15 +24,27 @@ interface Transaction {
   undo(): Promise<void>;
 }
 
+// Each time and not once for a connection, because a program between app and server may share it with others (rule 42).
+// On PostgreSQL they end with the transaction. The schema stands before the function, because the path is not ours yet.
+const settings = {
+  postgres:
+    "SELECT pg_catalog.set_config('search_path', 'public', true), pg_catalog.set_config('TimeZone', 'UTC', true), " +
+    "pg_catalog.set_config('DateStyle', 'ISO', true), pg_catalog.set_config('extra_float_digits', '1', true), " +
+    "pg_catalog.set_config('client_encoding', 'UTF8', true)",
+  mariadb:
+    "SET NAMES utf8mb4, time_zone = '+00:00', foreign_key_checks = 1, sql_select_limit = 18446744073709551615, " +
+    "sql_mode = 'STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION,NO_ZERO_DATE,NO_ZERO_IN_DATE'",
+};
+
 // READ COMMITTED each time, because MariaDB has another level, and a server can be set to any (rules 14 and 15).
 const beginnings = {
   postgres: {
-    read: ["BEGIN ISOLATION LEVEL READ COMMITTED READ ONLY"],
-    transaction: ["BEGIN ISOLATION LEVEL READ COMMITTED READ WRITE"],
+    read: ["BEGIN ISOLATION LEVEL READ COMMITTED READ ONLY", settings.postgres],
+    transaction: ["BEGIN ISOLATION LEVEL READ COMMITTED READ WRITE", settings.postgres],
   },
   mariadb: {
-    read: ["SET TRANSACTION ISOLATION LEVEL READ COMMITTED", "START TRANSACTION READ ONLY"],
-    transaction: ["SET TRANSACTION ISOLATION LEVEL READ COMMITTED", "START TRANSACTION READ WRITE"],
+    read: [settings.mariadb, "SET TRANSACTION ISOLATION LEVEL READ COMMITTED", "START TRANSACTION READ ONLY"],
+    transaction: [settings.mariadb, "SET TRANSACTION ISOLATION LEVEL READ COMMITTED", "START TRANSACTION READ WRITE"],
   },
 };
 

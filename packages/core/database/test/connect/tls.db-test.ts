@@ -35,7 +35,7 @@ async function between(
     client.on("data", (part) => real.write(part)).on("close", () => real.destroy());
     real.on("close", () => client.destroy());
     real.on("data", (part) => {
-      const changed = change(part, number, client);
+      const changed = change(typeof part === "string" ? Buffer.from(part) : part, number, client);
       number += 1;
       if (changed !== undefined) {
         client.write(changed);

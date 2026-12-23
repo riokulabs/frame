@@ -6,7 +6,9 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import type { DatabaseOptions } from "../../src/connect/connect.ts";
+import { type DatabaseOptions, type Engine, openPool, type Pool } from "../../src/connect/connect.ts";
+import { callsOf } from "../../src/transaction/transaction.ts";
+import { stored } from "../../src/transaction/values.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 
 const question = {
@@ -72,5 +74,97 @@ for (const engine of engines) {
     assert.equal(await askFrom(strange, options, undefined), "database.unavailable");
     // PGSSLMODE says that no certificate is checked.
     assert.equal(await askFrom(strange, { ...options, tls: { ca: "" } }, password), "database.unavailable");
+  });
+}
+
+const acme = "019b0000-0000-7000-8000-00000000000a";
+
+/** Everything that rule 42 names, with a value that would change a result. */
+const wrong: Record<Engine, readonly string[]> = {
+  postgres: [
+    "SET TIME ZONE 'America/New_York'",
+    "SET DateStyle = 'SQL, DMY'",
+    "SET extra_float_digits = 0",
+    "SET search_path = elsewhere",
+    "SET client_encoding = 'LATIN1'",
+  ],
+  mariadb: [
+    "SET time_zone = '-05:00'",
+    "SET sql_mode = ''",
+    "SET foreign_key_checks = 0",
+    "SET sql_select_limit = 1",
+    "SET NAMES latin1",
+    "SET completion_type = 1",
+  ],
+};
+const tables: Record<Engine, readonly string[]> = {
+  postgres: [
+    "CREATE TABLE desk (id bigint PRIMARY KEY, made timestamptz(3) DEFAULT now(), n double precision, name varchar(5))",
+    "CREATE SCHEMA elsewhere",
+    "CREATE TABLE elsewhere.desk (id bigint)",
+  ],
+  mariadb: [
+    `CREATE TABLE desk (id bigint PRIMARY KEY, made datetime(3) DEFAULT CURRENT_TIMESTAMP(3), n double,
+      name varchar(5), day date, other bigint, FOREIGN KEY (other) REFERENCES desk (id)) ENGINE=InnoDB CHARSET utf8mb4`,
+  ],
+};
+
+for (const engine of engines) {
+  test(`${engine}: RFC 16 rule 42: what somebody else set on the connection changes nothing`, async (t) => {
+    // The computer is in another time zone too.
+    const zone = process.env["TZ"] ?? "UTC";
+    process.env["TZ"] = "America/New_York";
+    t.after(() => {
+      process.env["TZ"] = zone;
+    });
+    const pool = await openPool({ ...(await emptyDatabase(t, engine)), max: 1 });
+    // Within the call, because the pool cleans a connection between two of them.
+    const useAfter: (texts: readonly string[]) => Pool["use"] = (texts) => (run) =>
+      pool.use(async (connection) => {
+        for (const text of texts) {
+          await connection.query(text, []);
+        }
+        return run(connection);
+      });
+    const { transaction } = callsOf(engine, { ...pool, use: useAfter(wrong[engine]) });
+    const shape = { id: "integer", made: "datetime", n: "float", name: "text" } as const;
+    const rows = [
+      { id: 1, made: "2026-07-01T10:00:00.500Z", n: 0.1 + 0.2, name: "\u{1f600}\u00e9" },
+      { id: 2, made: "2026-01-01T00:00:00.000Z", n: 1e308, name: "b" },
+    ];
+    try {
+      await useAfter(tables[engine])(async () => {});
+      await transaction(acme, async ({ build, run }) => {
+        for (const row of rows) {
+          await run(build.insertInto("desk").values({ ...row, made: stored("datetime", row.made) }));
+        }
+      });
+      const found = await transaction(acme, (session) =>
+        session.rows(session.build.selectFrom("desk").select(["id", "made", "n", "name"]).orderBy("id"), shape),
+      );
+      assert.deepEqual(found, rows);
+
+      const [now] = await transaction(acme, async ({ build, run, rows: read }) => {
+        await run(build.insertInto("desk").values({ id: 4 }));
+        return read(build.selectFrom("desk").select("made").where("id", "=", 4), { made: "datetime" });
+      });
+      const away = Math.abs(Date.parse(now?.made ?? "") - Date.now());
+      assert.ok(away < 60_000, `the time of the server is ${away} ms away`);
+
+      // What a server only refuses when it is told to.
+      const refused = {
+        postgres: [{ name: "sixsix" }],
+        mariadb: [{ name: "sixsix" }, { day: "2026-00-10" }, { other: 7 }],
+      };
+      for (const values of refused[engine]) {
+        await assert.rejects(
+          transaction(acme, ({ build, run }) => run(build.insertInto("desk").values({ id: 3, ...values }))),
+          { name: "DatabaseError", code: "database.failed" },
+          JSON.stringify(values),
+        );
+      }
+    } finally {
+      await pool.close(AbortSignal.timeout(2000));
+    }
   });
 }
