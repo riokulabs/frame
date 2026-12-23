@@ -78,11 +78,10 @@ export interface HttpServer {
 export type OpenedServer =
   { readonly ok: true; readonly server: HttpServer } | { readonly ok: false; readonly problem: ListenProblem };
 
-export async function openServer<Asker>(options: ServerOptions<Asker>): Promise<OpenedServer> {
+/** What stands before the edges: the link, signing in, and the first checks, which know both. */
+function entranceOf<Asker>(options: ServerOptions<Asker>, body: CallOptions<Asker>["body"]) {
   const { core, inDevelopment, report } = options;
-  const limits = { ...defaults, ...options.limits };
   const link = inDevelopment ? makeLink(core.port, core.allowOrigins) : undefined;
-  const body = { bytes: core.bodyLimit, milliseconds: limits.body };
   const signingIn =
     inDevelopment && options.signingIn
       ? makeSigningIn({ ...options.signingIn, port: core.port, signUp: core.signUp ?? false, body, report })
@@ -106,6 +105,14 @@ export async function openServer<Asker>(options: ServerOptions<Asker>): Promise<
       },
     }),
   });
+  return { link, signingIn, signInCookies, check };
+}
+
+export async function openServer<Asker>(options: ServerOptions<Asker>): Promise<OpenedServer> {
+  const { core, inDevelopment, report } = options;
+  const limits = { ...defaults, ...options.limits };
+  const body = { bytes: core.bodyLimit, milliseconds: limits.body };
+  const { link, signingIn, signInCookies, check } = entranceOf(options, body);
   let isRunning = false;
   let isStopping = false;
   const callEdge = makeCallEdge<Asker>({ ...options, signInCookies, body });
