@@ -46,9 +46,17 @@ import ${settingsPlace}
 `;
 
 // The program of the image carries a right of the administrator, and without that right Linux does not start it. A copy
-// carries none.
-const command =
-  'cp /usr/bin/caddy /data/caddy-copy && printf %s "$1" > /data/Caddyfile && exec /data/caddy-copy run --config /data/Caddyfile';
+// carries none. A site can still name an address or a port of its own, so Caddy says first where it would listen.
+const command = `set -e
+cp /usr/bin/caddy /data/caddy-copy
+printf %s "$1" > /data/Caddyfile
+/data/caddy-copy adapt --config /data/Caddyfile > /data/adapted.json
+listens=$(grep -o '"listen":\\[[^]]*]' /data/adapted.json || true)
+if [ "$listens" != "$2" ]; then
+  echo "It may open only $2, and these settings say $listens."
+  exit 1
+fi
+exec /data/caddy-copy run --config /data/Caddyfile`;
 
 const containerOptions = (name: string, settings: string, port: number, secondsToLive: number) => [
   "run",
@@ -74,7 +82,7 @@ const containerOptions = (name: string, settings: string, port: number, secondsT
   ...["--log-driver", "k8s-file"],
   ...["--entrypoint", "sh"],
   image,
-  ...["-c", command, "proxy-test", ownSettings(port)],
+  ...["-c", command, "proxy-test", ownSettings(port), `"listen":["127.0.0.1:${port}"]`],
 ];
 
 async function freePort(): Promise<number> {
@@ -87,8 +95,8 @@ async function freePort(): Promise<number> {
 }
 
 /**
- * Starts the proxy with this file of settings, by its full path. It holds one site, without a port. Rejects with what
- * the proxy said when it does not come up, and then no container is left.
+ * Starts the proxy with this file of settings, by its full path. It holds one site, without a port or
+ * an address to listen at. Rejects with what the proxy said when it does not come up, and then no container is left.
  */
 export async function startProxy(
   settings: string,
