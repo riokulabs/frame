@@ -152,7 +152,7 @@ CREATE TABLE "sys_token_secret" (
   "workspace_id" uuid           NOT NULL,
   "id"           uuid           NOT NULL, -- the first 16 bytes
   "token_id"     uuid           NOT NULL,
-  "hash"         bytea          NOT NULL, -- 32 bytes
+  "hash"         varchar(71) COLLATE "C" NOT NULL, -- 'sha256:...', as in sys_made
   "first"        varchar(12)    NOT NULL,
   "made_at"      timestamptz(3) NOT NULL,
   "ends_at"      timestamptz(3),          -- absent: the end of the token
@@ -163,7 +163,7 @@ CREATE TABLE "sys_token_secret" (
 CREATE INDEX ON "sys_token_secret" ("workspace_id", "token_id");
 CREATE TABLE "sys_token_key" ( -- beside sys_directory
   "one" smallint NOT NULL PRIMARY KEY, -- always 1
-  "key" bytea    NOT NULL
+  "key" varchar(43) COLLATE "C" NOT NULL -- the 32 bytes as base64url
 );
 ```
 
@@ -283,3 +283,4 @@ They come with a small change of their own, after this one is accepted.
 - RFC 35: `sys_token_key`, rule 9 for its row, and the right of the app's account to read it.
 - RFC 36 rule 12: step 6 can also give `system.busy`.
 - RFC 38 rule 9: the rights of rule 30. RFC 25 rule 32: rule 36 here, beside RFC 38 rule 23.
+- 2026-12-23, `hash` and `key` are text. No table of the framework has a type for bytes, and RFC 16 has no form for them.
