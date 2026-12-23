@@ -8,7 +8,7 @@ Decisions used: DAT-11, DAT-13, DAT-47, BEH-03 (Agreed); DAT-19, DAT-26, TRU-07,
 
 ## Summary
 
-An account has a balance, and its entries are never edited. Whoever saves an entry also saves a small row that says "40 more for this account", in the same transaction. Right after that, the framework adds such rows to the balance and removes them, again in one transaction. So each entry counts once, whatever is killed, and nobody waits for the account while an entry is saved. At any moment, the balance and the rows that are left are together the sum of the entries. That is how a wrong balance is found.
+An account has a balance, and its entries are never edited. Whoever saves an entry also saves a small row that says "40 more for this account", in the same transaction. Right after that, the framework adds such rows to the balance and removes them, again in one transaction. So each entry counts once, whatever is killed, and entries of one account do not wait for each other. At any moment, the balance and the rows that are left are together the sum of the entries. That is how a wrong balance is found.
 
 ## Example
 
@@ -67,7 +67,7 @@ For somebody who may not read every entry, `balance` also has `"mayIncludeHidden
 12. `sys_total_open` holds what was saved and is not added yet. When an entry comes into its table, `data` writes a row with its amount for each total that adds it up, in the same transaction. When it leaves its table, the row has the amount with the opposite sign. When `fill` (RFC 24 rule 45) gives it an amount, the row has this amount.
 13. No row is written if the amount or the relation is empty, or if the account goes or comes back in the same action.
 14. **Adding** does this for one account and one total, in one transaction:
-    1. Lock the account.
+    1. Lock the account, by rule 17 or 18.
     2. With a new statement, read at most 1,000 of its rows.
     3. Add their amounts to the total, exactly, and remove these rows by their keys.
     4. Raise `version` by 1.
@@ -75,9 +75,15 @@ For somebody who may not read every entry, `balance` also has `"mayIncludeHidden
     If the total is not ready, or there is no row, it changes nothing.
 
 15. It leaves `edit_version` and `updated_at` as they are, and writes no history, no commit and no event. No hook runs. Whoever wants to hear of it hears of the entry.
-16. `until` is the time at which adding began, read before the rows. What was saved before it is in the total. The clock is that of the process, so two servers whose clocks differ by a second can be wrong by that second. It never goes back. While nothing is entered, it stays where it is.
-17. After an action was saved, its process adds up each account for which it wrote rows. It does not wait for that with the answer. It has 2 at once at most. Rows that arrive for an account in the meantime are added in the next round, all together.
-18. Every 2 seconds, each process looks for rows that are older than 2 seconds, in the shared database and in each isolated one whose pool is open, and adds up their accounts. It asks for 1,000 accounts, goes through them in a random order, passes over each one that somebody has locked (`SKIP LOCKED` in step 1 of rule 14), and ends the round after 200 milliseconds. So what a killed process left is added by another one, and many processes that are late do not wait for each other.
+16. `until` is a promise: what was saved before it is in the total. It never goes back. While nothing is entered, it stays where it is. The clock is that of the process, so two servers whose clocks differ by a second can be wrong by that second.
+    - **Adding** reads the time when it begins, before the rows. If fewer than 1,000 rows came, none was left, and `until` rises to that time. If 1,000 came, there can be more, so `until` stays, and the next round follows at once.
+    - **Counting** (rule 23) leaves rows. If there are any, `until` rises to the `at` of the oldest one. If there are none, it rises to the time at which counting began.
+    - **Coming back** (rule 21) sets it to the time at which that began, because every entry is in the total then.
+    - **A new account** has the time at which it was made.
+17. After an action was saved, its process adds up each account for which it wrote rows. It does not wait for that with the answer. It has 2 at once at most. It passes over an account that somebody has locked (`SKIP LOCKED`), and leaves its rows for rule 18. Rows that arrive for an account in the meantime are added in the next round, all together.
+18. Every 2 seconds, each process looks for rows that are older than 2 seconds, in the shared database and in each isolated one whose pool is open, and adds up their accounts. It asks for 1,000 accounts, goes through them in a random order, passes over each one that somebody has locked, and ends the round after 200 milliseconds. So what a killed process left is added by another one, and many processes that are late do not wait for each other.
+
+    If an account has a row that is older than 3 seconds, it waits for the lock, for 1 second at most, beside the 200 milliseconds. On MariaDB each entry holds its account until its action is over (RFC 17 rule 17). So on a busy account there may be no moment without a lock, and passing over it alone would never add anything. While somebody waits for the lock, new entries wait behind them, so an entry waits 1 second at most for this. On PostgreSQL entries do not hold the account, and nobody waits.
 19. If adding fails, the rows are still there, and rule 18 finds them. When the app stops, it begins no further one.
 20. The design of jobs may call rule 14 from a job in place of rule 18 (BEH-03). The rows and rule 14 stay the same.
 
@@ -215,6 +221,8 @@ packages/core/cli/src/commands/     totals-check.ts
 | 7 to 9    | Itself, one of another account, a hidden one, one of another account that is hidden: `data.not_found`. Two at once on both databases: one is saved. The correction is corrected. `correctedBy` for somebody who may not read the correction                                                                 |
 | 10, 11    | A balance from a request, in `writes`, and from code                                                                                                                                                                                                                                                        |
 | 12 to 16  | 40 and -15 give 25. An entry with an empty amount. `edit_version`, `updated_at` and the history stay. Decimals with 30 digits after the point, and three currencies                                                                                                                                         |
+| 16        | 1,500 rows saved before adding begins, and the process ends after the first 1,000: `until` is not later than the oldest row that is left. Counting with rows left, and without. A new account, and one that came back |
+| 17, 18    | On MariaDB, an action that holds an entry for 6 seconds, while two others save entries of the same account: both are saved within 1.5 seconds. 20 people who save entries of one account without a pause: no row gets older than 6 seconds, and 95 of 100 are added within 5 |
 | 17 to 20  | A process that is killed between saving and adding: another one adds. Two processes that add for one account at once. 1,500 rows of one account                                                                                                                                                             |
 | 21, 22    | An account that was deleted before the step of rule 24 and restored after it: ready and right. An account with entries that are not added yet is deleted and restored: the right balance. An invoice takes some entries of an account along and brings them back. A name removed for good: the same balance |
 | 23 to 28  | Counting while entries are saved, on both databases. A total added to old entries, stopped halfway. An older release that saves an entry between the two parts. A balance changed by hand is named and right again                                                                                          |
@@ -227,6 +235,16 @@ packages/core/cli/src/commands/     totals-check.ts
 - **Late:** with rule 18 as it stands, a total followed after 0.5 seconds in 95 of 100 cases on PostgreSQL, and after 0.7 at most (500 entries a second). On MariaDB, with 15,000 entries, it was 0.2 and 0.4.
 - **What rule 18 was before:** each process added up every account that was late. On PostgreSQL, 40,000 entries were then up to 11 seconds late: once a total was 2 seconds behind, all processes waited for the same accounts. With 15,000 entries it was 8 seconds, without rule 18 it was 0.6, and with rule 18 as it is now 1.0.
 - **The trial can fail:** adding in two transactions gave wrong totals on both databases. Counting with two statements gave wrong ones on PostgreSQL. On MariaDB that fault was not noticed in a run of 2,000 entries.
+
+**A busy account,** on MariaDB 11.8.10: 20 people save entries of one account for 12 seconds without a pause, and each action takes 50 ms. In one run each:
+
+| How adding locks the account              | The oldest row     | 95 of 100 entries | The slowest entry |
+| ----------------------------------------- | ------------------ | ----------------- | ----------------- |
+| It always waits                           | 0.1 s              | 111 ms            | 121 ms            |
+| It always passes over                     | 11.9 s, to the end | 64 ms             | 80 ms             |
+| It passes over, and after 3 seconds waits | 3.0 s              | 69 ms             | 119 ms            |
+
+In another trial, an action held an entry for 6 seconds. With always waiting, two other entries took 2.6 seconds, and with passing over 0.4.
 
 **Not tried yet:** the 5 seconds of S-016 on a quiet computer, and how long rule 23 holds an account with a million entries. On MariaDB, a new entry of that account waits so long, for 3 seconds at most, and then hears `system.busy`. If it takes more than 1 second, the index of the relation gets the amount as its last column.
 
