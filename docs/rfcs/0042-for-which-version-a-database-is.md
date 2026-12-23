@@ -42,7 +42,7 @@ The server ends, and has written nothing.
 
 ### What is refused
 
-9. Whoever opens a database to serve or to change it reads `sys_form` before every other table. The first line that fits is the answer:
+9. Whoever opens a database to serve or to change it first asks which tables of the framework there are, then reads `sys_form`, and only then every other table. In this order, a first run beside it never looks like half a restore. The first line that fits is the answer:
 
    | What is there                                                          | `fits`                      | `expand` and `contract`     |
    | ---------------------------------------------------------------------- | --------------------------- | --------------------------- |
@@ -58,7 +58,7 @@ The server ends, and has written nothing.
 
 10. A server reads `sys_form` before `announce` writes the row of its process. So one that is refused has written nothing. The whole `fits` comes after `announce`, as RFC 19 rule 39 says, and reads `sys_form` once more.
 11. `migration.unknown_version` ends a server, as `migration.release_too_old` does (RFC 20 rule 38). For an isolated database, both make only its workspace unavailable (RFC 35 rule 27).
-12. `database reset` does not look at the form. It removes `sys_form` last. If it is stopped before that, the next `expand` finds no journal and makes all tables.
+12. `database reset` does not look at the form. It removes `sys_form` last. If it is stopped before that, the next `expand` finds no journal and makes all tables. It removes only what the journal names, as RFC 26 says. So it does not help after half a restore, where the journal is missing: then the database is made anew.
 
 ### For the versions after it
 
@@ -95,11 +95,11 @@ packages/core/database/test/migrate/  form.test.ts  fixtures/forms.json
 
 ## Errors
 
-| Code                        | When   | What to do                                                                                                 |
-| --------------------------- | ------ | ---------------------------------------------------------------------------------------------------------- |
-| `migration.not_applied`     | Rule 9 | Run `migrate expand` with this version                                                                     |
-| `migration.release_too_old` | Rule 9 | Start a newer version of the framework. The message has both numbers                                       |
-| `migration.unknown_version` | Rule 9 | Bring back the whole backup, not a part of it. In development: `database reset`. It names the tables found |
+| Code                        | When   | What to do                                                                                                                                                                      |
+| --------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `migration.not_applied`     | Rule 9 | Run `migrate expand` with this version                                                                                                                                          |
+| `migration.release_too_old` | Rule 9 | Start a newer version of the framework. The message has both numbers                                                                                                            |
+| `migration.unknown_version` | Rule 9 | Bring back the whole backup, not a part of it. In development: remove the database and make an empty one, because `database reset` needs the journal. It names the tables found |
 
 These three come in the order of S-076: `migration.unknown_version` before `migration.release_too_old`, and both before every other `migration.` code.
 
@@ -121,18 +121,18 @@ These three come in the order of S-076: `migration.unknown_version` before `migr
 
 ## How to test it
 
-| Rules    | Cases                                                                                                                                                                                                                                         |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 to 3   | A column more in `sys_member` without a new number fails                                                                                                                                                                                      |
-| 4 to 8   | A first run that is killed after each statement, and goes on, on both databases. Two first runs at once. With `many`: all three kinds of database have the row                                                                                |
-| 9 to 12  | Each line of the table, by changing the numbers by hand. A refused server leaves no row in `sys_process`. One table alone, as after half a restore. An isolated database with `oldest` 2: only its workspace is away. A reset that is stopped |
-| 13 to 17 | The row of a process has 1. A token with an unknown scope can neither read nor write                                                                                                                                                          |
+| Rules    | Cases                                                                                                                                                                                                                                                                                                                                                                        |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 to 3   | A column more in `sys_member` without a new number fails                                                                                                                                                                                                                                                                                                                     |
+| 4 to 8   | A first run that is killed after each statement, and goes on, on both databases. Two first runs at once. With `many`: all three kinds of database have the row                                                                                                                                                                                                               |
+| 9 to 12  | Each line of the table, by changing the numbers by hand. A refused server leaves no row in `sys_process`. One table alone, as after half a restore: `database reset` changes nothing, and `expand` works on an empty database. Two first runs, one held between its two questions. An isolated database with `oldest` 2: only its workspace is away. A reset that is stopped |
+| 13 to 17 | The row of a process has 1. A token with an unknown scope can neither read nor write                                                                                                                                                                                                                                                                                         |
 
 **Not tried yet:** two versions beside each other. That is for the design that brings the second form.
 
 ## Changes to other RFCs
 
-- **RFC 19:** `sys_form` before rule 15, rule 9 before rules 27 and 38, and `form` in `sys_process`. **RFC 20:** rule 10 before its rule 36, and `migration.unknown_version` in its rule 38.
+- **RFC 19:** `sys_form` before rule 15, rule 9 before rules 27 and 38, `form` in `sys_process`, and `sys_form` among the tables of its rule 53, which the account of the app may read. **RFC 20:** rule 10 before its rule 36, and `migration.unknown_version` in its rule 38.
 - **RFC 35:** `sys_form` as the first table in its rule 18, step 2. **RFC 26:** rule 12 beside its rules 33 to 35.
 - **RFC 39:** an unknown `scope`, in its rule 6.
 
