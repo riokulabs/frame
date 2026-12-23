@@ -132,7 +132,7 @@ test("RFC 20 rule 21: no action gets into the catalog that the manifest does not
       ],
       title,
     );
-    assert.deepEqual(outcome.notRun, []);
+    assert.deepEqual(outcome.notRun, ["access"]);
   }
 });
 

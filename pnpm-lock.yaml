@@ -283,6 +283,9 @@ importers:
       '@unpublished/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@unpublished/schema':
+        specifier: workspace:*
+        version: link:../schema
     devDependencies:
       '@types/node':
         specifier: 26.6.12
@@ -326,6 +329,9 @@ importers:
 
   packages/core/runtime:
     dependencies:
+      '@unpublished/access':
+        specifier: workspace:*
+        version: link:../access
       '@unpublished/actions':
         specifier: workspace:*
         version: link:../actions

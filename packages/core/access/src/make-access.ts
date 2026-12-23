@@ -6,9 +6,10 @@ import { type Everywhere, everywhereIn } from "./everywhere.ts";
 import type { ReadAttribute } from "./expand.ts";
 import { checkTogether, type Written } from "./limits.ts";
 import { type AskingPlugin, checkActionRoles, readPluginRole, roleOf } from "./plugin-roles.ts";
-import type { ReadCondition, Report } from "./read-function.ts";
+import type { ReadCondition } from "./read-function.ts";
 import { type ReadRestriction, readAttribute, readRestriction } from "./read-restriction.ts";
 import { entriesOf, type ReadGrant, readGrants } from "./read-rules.ts";
+import { type Report, reporting, secretText, withoutSecret } from "./report.ts";
 import { type RuleOf, rulesOf } from "./rule-of.ts";
 import { type AboutRecord, type Uses, usesIn, type Wholly, whollyIn } from "./uses.ts";
 import { type NamedRole, warningsOf } from "./warnings.ts";
@@ -26,6 +27,8 @@ export interface AccessOptions {
   /** The exports of the files in `access/`. */
   readonly own: readonly { readonly file: string; readonly name: string; readonly value: unknown }[];
   readonly plugins: readonly AskingPlugin[];
+  /** Whether a text holds a secret of the app. A problem never shows one. */
+  readonly holdsSecret: (text: string) => boolean;
   /** Which records are not deleted (RFC 21 rule 16). */
   readonly shown: (collection: Ref) => Plain;
 }
@@ -60,34 +63,44 @@ const names = {
   },
 };
 
-export function makeAccess({ model, catalog, own, plugins, shown }: AccessOptions): AccessRead {
+export function makeAccess({ model, catalog, own, plugins, holdsSecret, shown }: AccessOptions): AccessRead {
   const problems: AccessProblem[] = [];
   const written: Written[] = [];
   const named: NamedRole[] = [];
-  const { roles, restrictions } = readOwn({ model, catalog, own }, { problems, written, named });
+  const { roles, restrictions } = readOwn({ model, catalog, own, holdsSecret }, { problems, written, named });
   const pluginRoles = new Map<string, readonly ReadGrant[]>();
   for (const plugin of plugins.filter(({ runsAs }) => runsAs !== undefined)) {
     const at = `${safeText(plugin.package)}: plugin.manifest.json`;
-    const report = reporting(problems, at);
-    const needsYes = reporting(problems, at, "access.needs_yes");
+    const reportAs = (code: AccessProblem["code"]) => {
+      const report = reporting(problems, at, { file: at, holdsSecret, code });
+      report.saw(plugin);
+      return report;
+    };
+    const [report, needsYes] = [reportAs("access.invalid_rule"), reportAs("access.needs_yes")];
     const grants = readPluginRole(plugin, { model, catalog, report, needsYes });
     pluginRoles.set(roleOf(plugin.key), grants);
     named.push({ name: roleOf(plugin.key), at, isOfPlugin: true, grants });
     written.push(...grants.flatMap((grant) => writtenIn(at, grant.right, [grant.before, grant.after])));
   }
   const names = { roles: new Set(roles.keys()), pluginRoles: new Set(pluginRoles.keys()) };
-  checkActionRoles(catalog, names, (action) => reporting(problems, safeText(action)));
+  checkActionRoles(catalog, names, ({ name, owner, runsAs }) => {
+    const report = reporting(problems, safeText(name), { file: `actions of ${safeText(owner)}`, holdsSecret });
+    report.saw([name, runsAs]);
+    return report;
+  });
   const collections = new Map([...model.collections, ...model.core].map((one) => [`${one.owner}.${one.id}`, one.name]));
   const readingOf = ({ owner, id }: Ref) => `${collections.get(`${owner}.${id}`)}.read`;
-  checkTogether(written, readingOf, (where, message, fix) => {
-    problems.push({ code: "access.invalid_rule", message, where, fix });
+  checkTogether(written, readingOf, ({ where, message, fix, rights }) => {
+    // The rights as they are: in the message they are cut, and half a secret would not be found.
+    const text = rights.some(holdsSecret) ? secretText : message;
+    problems.push({ code: "access.invalid_rule", message: text, where, fix });
   });
   if (problems.length > 0) {
     return { ok: false, problems };
   }
   const ruleOf = rulesOf({ roles, pluginRoles, restrictions, shown, readingOf });
   const restricted = new Set(restrictions.map(({ right }) => right));
-  const warnings = warningsOf({ model, roles: named, restricted });
+  const warnings = warningsOf({ model, roles: named, restricted }).map((one) => withoutSecret(one, holdsSecret));
   const uses = usesIn([
     ...named.flatMap(({ grants }) => grants.flatMap(aboutRecord)),
     ...restrictions.map(({ collection, must }) => ({ collection, condition: must })),
@@ -110,14 +123,16 @@ const writtenIn = (at: string, right: string, conditions: readonly (ReadConditio
 
 /** What the files in `access/` say. */
 function readOwn(
-  { model, catalog, own }: Pick<AccessOptions, "model" | "catalog" | "own">,
+  { model, catalog, own, holdsSecret }: Pick<AccessOptions, "model" | "catalog" | "own" | "holdsSecret">,
   found: { readonly problems: AccessProblem[]; readonly written: Written[]; readonly named: NamedRole[] },
 ) {
   const { problems, written } = found;
   const all = own.map(({ file, name, value }) => {
-    const at = `${safeText(file)}: ${safeText(name)}`;
+    const at = holdsSecret(name) ? safeText(file) : `${safeText(file)}: ${safeText(name)}`;
+    const report = reporting(problems, at, { file, holdsSecret });
+    report.saw(value); // Before anything of it is made safe and cut. Half a secret would not be found.
     const given = entriesOf(value) ?? new Map<string, unknown>();
-    return { at, given, kind: kindOf(given), report: reporting(problems, at) };
+    return { at, given, kind: kindOf(given), report };
   });
   const attributes = new Map<string, ReadAttribute>();
   const roles = new Map<string, readonly ReadGrant[]>();
@@ -163,18 +178,12 @@ function readOwn(
   }
   for (const kind of ["attribute", "role"] as const) {
     for (const [name, where] of [...named[kind]].filter(([, places]) => places.length > 1)) {
-      const message = `${where.length} ${kind}s are called ${safeValue(name)}.`;
+      const message = holdsSecret(name) ? secretText : `${where.length} ${kind}s are called ${safeValue(name)}.`;
       problems.push({ code: "access.invalid_rule", message, where, fix: `give each ${kind} a name of its own.` });
     }
   }
   return { roles, restrictions };
 }
-
-const reporting =
-  (problems: AccessProblem[], at: string, code: AccessProblem["code"] = "access.invalid_rule"): Report =>
-  (place, message, fix) => {
-    problems.push({ code, message, where: [place === "" ? at : `${at}: ${place}`], fix });
-  };
 
 function kindOf(given: ReadonlyMap<string, unknown>): string | undefined {
   const kind = given.get("kind");

@@ -62,12 +62,24 @@ export function checkEffects(model: Model, drafts: readonly Draft[]): void {
 function namesIn(drafts: readonly Draft[]): string[] {
   return [...new Set(drafts.map(({ author }) => author))]
     .flatMap(({ definitions }) => definitions)
-    .map((definition) => entriesOf(definition)?.get("name"))
+    .map(nameIn)
     .filter((name) => typeof name === "string");
 }
 
+/** Nothing in a proxy that throws. Such a definition has its problem already. */
+function nameIn(definition: unknown): unknown {
+  try {
+    return entriesOf(definition)?.get("name");
+  } catch {
+    return undefined;
+  }
+}
+
 /** Nothing if the name of the action cannot be used, or belongs to another author: then rule 24 is not checked (rule 18). */
-function ownCollection({ name, author }: Draft, collections: Collections): Named | undefined {
+function ownCollection({ name, about, author }: Draft, collections: Collections): Named | undefined {
+  if (about !== undefined) {
+    return collections.get(about);
+  }
   const found = name === undefined ? undefined : collections.get(splitName(name).collection);
   return found?.owner === author.owner ? found : undefined;
 }

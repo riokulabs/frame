@@ -3,7 +3,8 @@ import { type CatalogAction, type Ref, safeText, safeValue } from "@unpublished/
 import type { Collection, CoreCollection, Model, SystemField } from "@unpublished/schema";
 import type { Attributes } from "./expand.ts";
 import { noSize } from "./limits.ts";
-import { type ReadCondition, type Report, readFunction, readWritten } from "./read-function.ts";
+import { type ReadCondition, readFunction, readWritten } from "./read-function.ts";
+import type { Report } from "./report.ts";
 
 /** One grant of a role. */
 export interface ReadGrant {

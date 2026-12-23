@@ -265,13 +265,15 @@ export async function loadPlugins(
   return problems.length === 0 ? { ok: true, code } : { ok: false, problems };
 }
 
+const exported = (file: string) =>
+  file.startsWith("hooks/") ? "a hook" : file.startsWith("access/") ? "a role, restriction or attribute" : "an action";
 const empty = (file: string): Reason => ({
   message: "The file exports nothing.",
-  fix: `export ${file.startsWith("hooks/") ? "a hook" : "an action"}, or move the file out of ${file.split("/")[0]}.`,
+  fix: `export ${exported(file)}, or move the file out of ${file.split("/")[0]}.`,
 });
-function exportsOf(file: string, module: Module): Outcome<{ file: string; value: unknown }[]> {
-  const names = Object.keys(module);
-  return names.length === 0 ? { reason: empty(file) } : { value: names.map((name) => ({ file, value: module[name] })) };
+function exportsOf(file: string, module: Module): Outcome<{ file: string; name: string; value: unknown }[]> {
+  const all = Object.entries(module).map(([name, value]) => ({ file, name, value }));
+  return all.length === 0 ? { reason: empty(file) } : { value: all };
 }
 
 /**
@@ -283,10 +285,11 @@ export async function loadFiles(
   files: readonly string[],
   milliseconds = 10_000,
 ): Promise<
-  { ok: true; exports: readonly { file: string; value: unknown }[] } | { ok: false; problems: LoadProblem[] }
+  | { ok: true; exports: readonly { file: string; name: string; value: unknown }[] }
+  | { ok: false; problems: LoadProblem[] }
 > {
   const folder = absolutePath(appFolder);
-  const exports: { file: string; value: unknown }[] = [];
+  const exports: { file: string; name: string; value: unknown }[] = [];
   const problems: LoadProblem[] = [];
   for (const file of files) {
     const loaded = await load(appSource(folder, file), milliseconds, (module) => exportsOf(file, module));

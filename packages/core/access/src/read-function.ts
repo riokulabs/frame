@@ -4,8 +4,7 @@ import { type Ref, type RuleFunction, type RuleRead, readRule, safeText, safeVal
 import { type Model, readCondition } from "@unpublished/schema";
 import { type Attributes, expand, readableParam } from "./expand.ts";
 import { type Size, sizeOf } from "./limits.ts";
-
-export type Report = (place: string, message: string, fix: string) => void;
+import type { Report } from "./report.ts";
 
 export interface ReadCondition extends Checked {
   /** Where it stands in its grant or restriction. */
@@ -37,8 +36,11 @@ export function readFunction(given: unknown, place: string, about: About): ReadC
   try {
     read = readRule(given as RuleFunction);
   } catch (error) {
-    return report(place, `This function throws an error: ${textOf(error)}`, "correct the function.") as undefined;
+    const text = textOf(error);
+    report.saw(text);
+    return report(place, `This function throws an error: ${safeText(text)}`, "correct the function.") as undefined;
   }
+  report.saw(read);
   const isWhole = checkParts(read, place, report);
   if (!isWhole || collection === undefined) {
     return undefined;
@@ -72,7 +74,7 @@ function refusedText(given: unknown): string | undefined {
 
 function textOf(error: unknown): string {
   try {
-    return safeText(String(error instanceof Error ? error.message : error));
+    return String(error instanceof Error ? error.message : error);
   } catch {
     return "one that cannot be shown.";
   }

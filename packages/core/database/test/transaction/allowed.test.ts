@@ -22,7 +22,7 @@ function* nodesOf(
     }
   }
 }
-const forbiddenIn = (tree: unknown) => forbiddenPart(tree as OperationNode);
+const forbiddenIn = (tree: unknown) => forbiddenPart(tree as OperationNode, "postgres");
 
 /** Every part that a statement may have. Each stands in a statement of `good`. */
 const parts = [
@@ -44,11 +44,12 @@ const parts = [
 ].flatMap((line) => line.split(" "));
 
 test("RFC 16 rule 56: each allowed part stands in a statement that passes, on both servers", () => {
-  for (const [server, build] of Object.entries(builders)) {
+  for (const server of ["postgres", "mariadb"] as const) {
+    const build = builders[server];
     const seen = new Set<string>();
     for (const [what, statement] of Object.entries(good(build))) {
       const tree = treeOf(statement);
-      assert.equal(forbiddenPart(tree), undefined, `${server}: ${what}`);
+      assert.equal(forbiddenPart(tree, server), undefined, `${server}: ${what}`);
       for (const { node } of nodesOf(tree)) {
         for (const [part, content] of Object.entries(node)) {
           if (part !== "kind" && content !== undefined) {
@@ -263,4 +264,35 @@ test("RFC 16 rule 57: what only looks like a node is refused, and no text of it 
     swap("RawNode", (node) => ({ ...node, parameters: [where] }), sorted),
     "RawNode.parameters",
   );
+});
+
+test("RFC 16 rule 56: nulls first and nulls last stand in an order on PostgreSQL, and are refused on MariaDB", () => {
+  for (const server of ["postgres", "mariadb"] as const) {
+    const build = builders[server];
+    const tickets = build.selectFrom("ticket").select("id");
+    const sorted = {
+      "asc nulls first": tickets.orderBy("n", (order) => order.asc().nullsFirst()),
+      "asc nulls last": tickets.orderBy("n", (order) => order.asc().nullsLast()),
+      "desc nulls first": tickets.orderBy("n", (order) => order.desc().nullsFirst()),
+      "desc nulls last": tickets.orderBy("n", (order) => order.desc().nullsLast()),
+      "nulls first": tickets.orderBy("n", (order) => order.nullsFirst()),
+      "nulls last": tickets.orderBy("n", (order) => order.nullsLast()),
+    };
+    const refused = server === "postgres" ? undefined : "OrderByItemNode.nulls";
+    for (const [words, statement] of Object.entries(sorted)) {
+      assert.ok(statement.compile().sql.endsWith(` ${words}`), words);
+      assert.equal(forbiddenPart(treeOf(statement), server), refused, `${server}: ${words}`);
+      const around = build.selectFrom("team").select("id").where("id", "in", statement);
+      assert.equal(forbiddenPart(treeOf(around), server), refused, `${server}: ${words} in an inner query`);
+    }
+  }
+});
+
+test("RFC 16 rule 56: on PostgreSQL, nulls is the word first or last and nothing else", () => {
+  const sorted = treeOf(builders.postgres.selectFrom("ticket").select("id").orderBy("n"));
+  const nulls = (content: unknown) => swap("OrderByItemNode", (node) => ({ ...node, nulls: content }), sorted);
+  assert.equal(nulls("first"), undefined);
+  for (const content of ["FIRST", "first, (select 1)", "", null, true, ["first"], { toString: () => "first" }, where]) {
+    assert.equal(nulls(content), "OrderByItemNode.nulls", JSON.stringify(content));
+  }
 });

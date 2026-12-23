@@ -43,7 +43,7 @@ test("RFC 20 rule 3: a mistake in each of three steps gives all three, in the or
         fix: "export an action, or move the file out of actions.",
       },
     ],
-    notRun: ["actions"],
+    notRun: ["actions", "access"],
   });
 });
 
@@ -56,7 +56,7 @@ test("RFC 20 rule 2: with a wrong configuration no code runs, and the step code 
   const prepared = await prepareApp(app, {});
   assert.deepEqual(prepared.ok ? [] : [prepared.problems.map(({ code }) => code), prepared.notRun], [
     ["app.invalid_config"],
-    ["schema", "plugins", "code", "actions"],
+    ["schema", "plugins", "code", "actions", "access"],
   ]);
   assert.deepEqual(
     ["actions/ran", "node_modules/mail/ran"].map((file) => existsSync(join(app, file))),

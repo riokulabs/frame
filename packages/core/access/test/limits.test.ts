@@ -32,10 +32,11 @@ const problems = (
   values: Readonly<Record<string, unknown>>,
   count = 4,
   plugins: Options["plugins"] = [],
+  holdsSecret: Options["holdsSecret"] = () => false,
 ): readonly AccessProblem[] =>
   problemsOf(
     makeAccess({
-      ...{ model: modelOf(count), plugins, shown: () => ({ and: [] }) },
+      ...{ model: modelOf(count), plugins, holdsSecret, shown: () => ({ and: [] }) },
       catalog: [action("c0.update", "collection", "c0")],
       own: Object.entries(values).map(([at, value]) => {
         const [file = "", name = ""] = at.split(" ");
@@ -255,4 +256,19 @@ test("RFC 22 rule 39: a long row that doubles each time is refused before anybod
     tooMany("c24.read", "look at other records in 62 places, and 50 are allowed", "a.ts: a: grants[24].where"),
   );
   assert.ok(performance.now() - start < 1000);
+});
+
+test("S-057.4 what the rules add up to is a problem that shows no secret in the name of a right", () => {
+  const holdsSecret = (text: string) => text.includes("c1");
+  const cases = [
+    [role("a", grant(0, next), grant(1, first)), ["a.ts: a: grants[0].where", "a.ts: a: grants[1].where"]],
+    [role("a", grant(1, list(300)), grant(1, list(201))), ["a.ts: a: grants[0].where", "a.ts: a: grants[1].where"]],
+  ] as const;
+  for (const [values, where] of cases) {
+    assert.deepEqual(
+      problems(values, 4, [], holdsSecret).map((problem) => [problem.message, problem.where]),
+      [["The text of the problem is left out, because it contains a secret.", where.map((at) => `access/${at}`)]],
+    );
+    assert.ok(problems(values)[0]?.message.includes("c1.read"));
+  }
 });

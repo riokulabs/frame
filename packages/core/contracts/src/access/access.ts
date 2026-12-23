@@ -1,5 +1,6 @@
 // What an app writes in `access/` (RFC 22).
 export {
+  type AccessRule,
   type Attribute,
   type AttributeRule,
   allow,
@@ -14,6 +15,7 @@ export {
   type RestrictionRule,
   type Role,
   type RoleRule,
+  watchRules,
 } from "./define.ts";
 export {
   type AttributeValue,

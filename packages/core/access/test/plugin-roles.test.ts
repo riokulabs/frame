@@ -27,6 +27,7 @@ const check = (plugins: Options["plugins"], own: Readonly<Record<string, unknown
     ...{ model, catalog: [...catalog, actionOf("csat", "csat.survey.send")], plugins },
     ...{
       shown: () => ({ and: [] }),
+      holdsSecret: () => false,
       own: Object.entries(own).map(([name, value]) => ({ file: "access/a.ts", name, value })),
     },
     ...more,
