@@ -36,7 +36,7 @@ Metadata is filtered by access. A field that a person can never read is absent. 
 
 ## Generated screens and overrides
 
-Overrides are applied from the widest to the narrowest. The later one wins.
+Overrides are applied from the widest to the narrowest. The later one wins. The hint in a schema file is planned: [S-020](../../specs/S-020-read-the-schema-files.md) has no key for it yet, and refuses one.
 
 | Level               | Example                                       | Where it lives            |
 | ------------------- | --------------------------------------------- | ------------------------- |
