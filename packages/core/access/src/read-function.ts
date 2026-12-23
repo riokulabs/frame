@@ -2,9 +2,16 @@
 import type { Checked } from "@unpublished/conditions";
 import { type Ref, type RuleFunction, type RuleRead, readRule, safeText, safeValue } from "@unpublished/contracts";
 import { type Model, readCondition } from "@unpublished/schema";
-import { type Attributes, expand } from "./expand.ts";
+import { type Attributes, expand, readableParam } from "./expand.ts";
+import { type Size, sizeOf } from "./limits.ts";
 
 export type Report = (place: string, message: string, fix: string) => void;
+
+export interface ReadCondition extends Checked {
+  /** Where it stands in its grant or restriction. */
+  readonly place: string;
+  readonly size: Size;
+}
 
 interface About {
   readonly model: Model;
@@ -20,7 +27,7 @@ const arrow =
   "goes into a function of its own, which this one calls.";
 
 /** Calls it once, and only if its text shows that JavaScript drops nothing in it. */
-export function readFunction(given: unknown, place: string, about: About): Checked | undefined {
+export function readFunction(given: unknown, place: string, about: About): ReadCondition | undefined {
   const { collection, report } = about;
   const why = refusedText(given);
   if (why !== undefined) {
@@ -101,22 +108,29 @@ const tooMany = "This condition has more mistakes than these.";
 function checkCondition(
   written: unknown,
   place: string,
-  { model, collection, attributes, report }: About & { readonly collection: Ref },
-): Checked | undefined {
-  const known = Object.fromEntries([...(attributes?.keys() ?? [])].map((name) => [name, { type: "id", list: true }]));
+  { model, collection, attributes: given, report }: About & { readonly collection: Ref },
+): ReadCondition | undefined {
+  const attributes: Attributes = given ?? new Map();
+  const known = Object.fromEntries(
+    [...attributes.keys(), readableParam].map((name) => [name, { type: "id", list: true }]),
+  );
   const outcome = readCondition(model, collection, withParams(written), {
     ...{ kind: "access", params: { ...known, ...knownParams } },
   });
   const at = (field: string) => (field === "" ? place : `${place}.${field}`);
-  const refuse = (field: string, name: string) => report(at(field), ...misplaced(name, attributes));
+  const refuse = (field: string, name: string) => report(at(field), ...misplaced(name, given));
+  const refuseReadable = (field: string) => report(at(field), ...notBehindRelation);
   if (!outcome.ok) {
     const special = new Map(specialIn(written, ""));
     for (const { field = "", message } of outcome.faults) {
       const what = special.get(field);
-      if (what === undefined) {
+      const owner = field.replace(/\.?value$/u, "");
+      if (what === undefined && owner !== field && special.get(owner) === readable) {
+        refuseReadable(owner);
+      } else if (what === undefined) {
         report(at(field), message, "correct this part of the condition.");
       } else if (what === readable) {
-        report(at(field), "`isReadable` cannot be used yet.", "correct this part of the condition.");
+        report(at(field), "`isReadable` takes no value.", "write `isReadable()`.");
       } else {
         refuse(field, what.attribute);
       }
@@ -126,18 +140,25 @@ function checkCondition(
     }
     return undefined;
   }
-  const condition = expand(outcome.checked.condition, collection, "", { attributes: attributes ?? new Map(), refuse });
-  return { kind: "access", condition };
+  const { condition } = outcome.checked;
+  return {
+    ...{ kind: "access", place, size: sizeOf(condition, attributes) },
+    condition: expand(condition, collection, { attributes, refuse, refuseReadable }),
+  };
 }
 
 /** The same for a condition that is plain data. It cannot name an attribute, because a plugin is no member (rule 18). */
-export function readWritten(given: unknown, place: string, { model, collection, report }: About): Checked | undefined {
+export function readWritten(
+  given: unknown,
+  place: string,
+  { model, collection, report }: About,
+): ReadCondition | undefined {
   if (collection === undefined) {
     return undefined;
   }
   const outcome = readCondition(model, collection, given, { kind: "access", params: knownParams });
   if (outcome.ok) {
-    return outcome.checked;
+    return { ...outcome.checked, place, size: sizeOf(outcome.checked.condition, new Map()) };
   }
   for (const { field, message } of outcome.faults) {
     report(field === undefined ? place : `${place}.${field}`, message, "correct this part of the condition.");
@@ -147,6 +168,11 @@ export function readWritten(given: unknown, place: string, { model, collection, 
   }
   return undefined;
 }
+
+const notBehindRelation = [
+  "`isReadable()` stands only behind a relation.",
+  "ask it of a relation, such as `record.ticket.isReadable()`.",
+] as const;
 
 function misplaced(name: string, attributes: Attributes | undefined): [message: string, fix: string] {
   const shown = `principal.${safeText(name)}`;
@@ -169,13 +195,17 @@ function withParams(written: unknown): unknown {
   if (typeof written !== "object" || written === null) {
     return written;
   }
-  return "attribute" in written
-    ? { param: written.attribute }
+  if ("attribute" in written) {
+    // Nobody can write `isReadable()` as if it were an attribute.
+    return { param: written.attribute === readableParam ? null : written.attribute };
+  }
+  return "readable" in written && !("value" in written)
+    ? { field: written.readable, op: "in", value: { param: readableParam } }
     : Object.fromEntries(Object.entries(written).map(([key, inside]) => [key, withParams(inside)]));
 }
 
 const readable = "readable";
-/** What only a rule can have, by its place: an attribute, or `isReadable`, which no form of a condition has yet. */
+/** What only a rule can have, by its place: an attribute, or `isReadable`. */
 function specialIn(
   written: unknown,
   place: string,

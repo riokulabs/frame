@@ -4,8 +4,9 @@ import { type CatalogAction, type Ref, safeText, safeValue } from "@unpublished/
 import type { Model } from "@unpublished/schema";
 import { type Everywhere, everywhereIn } from "./everywhere.ts";
 import type { ReadAttribute } from "./expand.ts";
+import { checkTogether, type Written } from "./limits.ts";
 import { type AskingPlugin, checkActionRoles, readPluginRole, roleOf } from "./plugin-roles.ts";
-import type { Report } from "./read-function.ts";
+import type { ReadCondition, Report } from "./read-function.ts";
 import { type ReadRestriction, readAttribute, readRestriction } from "./read-restriction.ts";
 import { entriesOf, type ReadGrant, readGrants } from "./read-rules.ts";
 import { type RuleOf, rulesOf } from "./rule-of.ts";
@@ -57,25 +58,43 @@ const names = {
 
 export function makeAccess({ model, catalog, own, plugins, shown }: AccessOptions): AccessRead {
   const problems: AccessProblem[] = [];
-  const { roles, restrictions } = readOwn({ model, catalog, own }, problems);
+  const written: Written[] = [];
+  const { roles, restrictions } = readOwn({ model, catalog, own }, problems, written);
   const pluginRoles = new Map<string, readonly ReadGrant[]>();
   for (const plugin of plugins.filter(({ runsAs }) => runsAs !== undefined)) {
     const at = `${safeText(plugin.package)}: plugin.manifest.json`;
     const report = reporting(problems, at);
     const needsYes = reporting(problems, at, "access.needs_yes");
-    pluginRoles.set(roleOf(plugin.key), readPluginRole(plugin, { model, catalog, report, needsYes }));
+    const grants = readPluginRole(plugin, { model, catalog, report, needsYes });
+    pluginRoles.set(roleOf(plugin.key), grants);
+    written.push(...grants.flatMap((grant) => writtenIn(at, grant.right, [grant.before, grant.after])));
   }
   const names = { roles: new Set(roles.keys()), pluginRoles: new Set(pluginRoles.keys()) };
   checkActionRoles(catalog, names, (action) => reporting(problems, safeText(action)));
+  const collections = new Map([...model.collections, ...model.core].map((one) => [`${one.owner}.${one.id}`, one.name]));
+  const readingOf = ({ owner, id }: Ref) => `${collections.get(`${owner}.${id}`)}.read`;
+  checkTogether(written, readingOf, (where, message, fix) => {
+    problems.push({ code: "access.invalid_rule", message, where, fix });
+  });
   if (problems.length > 0) {
     return { ok: false, problems };
   }
-  const ruleOf = rulesOf({ roles, pluginRoles, restrictions, shown });
+  const ruleOf = rulesOf({ roles, pluginRoles, restrictions, shown, readingOf });
   return { ok: true, access: { ruleOf, everywhere: everywhereIn(model, ruleOf) }, warnings: [] };
 }
 
+/** Each condition once: without a `check`, that after a change is the one before. */
+const writtenIn = (at: string, right: string, conditions: readonly (ReadCondition | undefined)[]): Written[] =>
+  [...new Set(conditions)].flatMap((one) =>
+    one === undefined ? [] : [{ right, size: one.size, at: `${at}: ${one.place}` }],
+  );
+
 /** What the files in `access/` say. */
-function readOwn({ model, catalog, own }: Pick<AccessOptions, "model" | "catalog" | "own">, problems: AccessProblem[]) {
+function readOwn(
+  { model, catalog, own }: Pick<AccessOptions, "model" | "catalog" | "own">,
+  problems: AccessProblem[],
+  written: Written[],
+) {
   const all = own.map(({ file, name, value }) => {
     const at = `${safeText(file)}: ${safeText(name)}`;
     const given = entriesOf(value) ?? new Map<string, unknown>();
@@ -107,11 +126,16 @@ function readOwn({ model, catalog, own }: Pick<AccessOptions, "model" | "catalog
     if (kind === "role") {
       const name = nameIn("role", one);
       const grants = readGrants(given.get("written"), around);
+      written.push(...grants.flatMap((grant) => writtenIn(one.at, grant.right, [grant.before, grant.after])));
       if (name !== undefined) {
         roles.set(name, grants);
       }
     } else if (kind === "restriction") {
-      restrictions.push(...[readRestriction(given, around) ?? []].flat());
+      const read = readRestriction(given, around);
+      if (read !== undefined) {
+        restrictions.push(read);
+        written.push(...writtenIn(one.at, read.right, [read.must]));
+      }
     } else {
       const fix = "export only what `defineRole`, `defineRestriction` or `defineAttribute` gives.";
       report("", "This export is no role, restriction or attribute.", fix);

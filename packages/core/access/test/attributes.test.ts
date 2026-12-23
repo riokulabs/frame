@@ -186,7 +186,7 @@ test("RFC 22 rule 13: an attribute of related records, for every one and for non
 test("RFC 22 rules 16 and 33: an attribute counts as one comparison, and 600 teams are no list of values", () => {
   const many = (count: number) =>
     agent(({ record, principal }: Given) =>
-      record.team.in(principal.teams).or(...Array.from({ length: count - 1 }, () => record.team.in(principal.teams))),
+      record.team.in(principal.teams).or(...Array.from({ length: count - 1 }, () => record.title.eq("a"))),
     );
   assert.equal(checkIn({ "a.ts agent": many(100), "a.ts teams": mine }).ok, true);
   assert.equal(problemsOf(checkIn({ "a.ts agent": many(101), "a.ts teams": mine })).length, 1);

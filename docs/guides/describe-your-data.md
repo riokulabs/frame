@@ -10,7 +10,7 @@ Everything on this page works today. A test follows it from top to bottom, so it
 ## What does not work yet
 
 - **Nothing is saved.** Your description is read and checked, but no page here needs a database, and no record can be created. [The build plan](../roadmap.md#build-plan) says when that comes.
-- **Starting an app does not look at your data yet.** Only the check on this page does. An app with a mistake in `schema/` still starts.
+- **An app with a mistake does not start.** `runApp` finds the same mistakes as the check on this page. `lockApp` and `startApp` do not look for them.
 - **No action can run,** neither yours nor those that the framework makes. You can define them, and check what they accept.
 - **There are no roles yet.** Anything in the folder `access/` is refused, so that nobody believes that it holds. Roles come to this page when they work.
 - **A field cannot point to several records,** and a plugin cannot add a field to a collection of yours.
