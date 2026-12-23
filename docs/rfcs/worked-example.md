@@ -60,7 +60,7 @@ REST turns this into a call of `ticket.close`. An AI agent using MCP would reach
 
 ## 3. One transaction
 
-This is the SQL of an early trial, shortened only in its values. We ran it on both databases. The tables have changed since: `sys_idempotency` is now `sys_request_key` ([RFC 23](./0023-running-an-action.md)), and `sys_commit`, `sys_change`, `sys_change_payload` and `sys_outbox` are as in [RFC 24](./0024-saving-records.md). The order of the steps is the same:
+This is the SQL of an early trial, shortened only in its values. We ran it on both databases. The tables have changed since: `sys_idempotency` is now `sys_request_key` ([RFC 23](./0023-running-an-action.md)), and `sys_commit`, `sys_change`, `sys_change_payload` and `sys_outbox` are as in [RFC 24](./0024-saving-records.md). The condition on the team is no longer a list of IDs: it asks for a seat of the member in that team, inside the same statement ([RFC 13](./0013-schema-files-and-the-model.md)). The order of the steps is the same:
 
 ```
 BEGIN ISOLATION LEVEL READ COMMITTED;

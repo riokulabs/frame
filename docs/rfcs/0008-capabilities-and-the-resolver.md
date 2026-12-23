@@ -91,8 +91,7 @@ With `"providers": { "comm.notify": "mail-b" }` it resolves, and `survey` reache
     A name that breaks RFC 9 rule 11 is not looked for, and its reason is `package_not_found`.
 11. For each plugin it gives the content and the folder of the manifest, or the reason why there is none: `package_not_found`, `no_manifest` when the file cannot be read, `not_json`, or `name_twice` when a name stands
     twice in one object. It is read by the reader of RFC 9 rule 49; more than 20 levels count as `not_json`. It
-    judges nothing else. A manifest that is no ordinary file, also a link, that has more than 1 MiB, or that cannot be read within
-    5 seconds counts as `no_manifest`. The folder of a package may be a link, because pnpm makes it so.
+    judges nothing else. A manifest that is no ordinary file, also a link, or that has more than 1 MiB counts as `no_manifest`. The folder of a package may be a link, because pnpm makes it so.
 12. Reading and resolving never load a plugin's code.
 ### Checking the manifests
 
@@ -365,6 +364,6 @@ temporary folder. One of them lists only `"."` under `exports`.
   second the package `one`, and for `node:fs` it throws.
 - 2026-12-22, rule 37: how the parts of a message are joined.
 - 2026-12-23, rule 50 and `PluginError`: code that lacks what its manifest states gives `plugin.manifest_mismatch`. `plugin.invalid_manifest` stands only for a manifest that is wrong by itself.
-- 2026-12-23, rule 11: a manifest has a limit for its size and for the time of reading. A link to a pipe would have kept a check of somebody else's app waiting for ever.
+- 2026-12-23, rule 11: a manifest has a limit for its size, and is an ordinary file. A link to a pipe would have kept a check of somebody else's app waiting for ever.
 - 2026-12-23, rule 46: a value that goes through a service is shared, so who may change it is said. In a trial, one plugin changed what another one got.
 - 2026-12-23, rule 14: a plugin that is not installed gives `plugin.not_installed`. An app developer looked for a mistake in a manifest that was not there.
