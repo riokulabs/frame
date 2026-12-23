@@ -13,7 +13,7 @@ assistant.
 The **command line** does each task of an app developer with one command. The **check** answers whether an app holds together, without
 starting it. A **target** is the database that a command works on.
 
-Follows DEV-01, DEV-02, DEV-03, DEV-06, OPS-01, BEH-01, CON-16, S-011, S-013, S-022 and S-025.
+Follows DEV-01, DEV-02, DEV-03, DEV-06, OPS-01, BEH-01, CON-16, S-011, S-013, S-022, S-025, S-036 and S-042.
 
 ## Stories
 
@@ -30,7 +30,9 @@ Acceptance criteria:
   same order
 - Given there is no database, when I check, then the answer names the steps that were not checked. With the option for all steps, it
   ends with 1
-- Given any app, when it is checked, then no file of the project and no database has changed
+- Given code of a plugin that does not end, when the app is checked, then the check stops after 60 seconds, names the plugin and ends
+  with 1
+- Given any app, when it is checked, then the check itself has changed no file of the project and no database
 
 ### S-032.2: Never wait for nobody
 
@@ -39,7 +41,7 @@ As an app developer, I can use every command on a build server, so that none han
 Acceptance criteria:
 
 - Given no person is at the terminal, when a command needs a yes or a value, then it changes nothing, ends with 3 within 1 second, and
-  names the option to pass
+  names the option that is missing. If the option has to hold the name of a target, the answer does not say that name
 - Given an unknown command or option, when I use it, then it ends with 2, changes nothing, and suggests the nearest name
 
 ### S-032.3: Read the answer with a program
@@ -51,8 +53,8 @@ Acceptance criteria:
 - Given any command with the option for programs, when it ends, then its output is one JSON object. It says whether it worked, the
   result and the problems. After a crash it holds `cli.internal_error`
 - Given a problem, when I read it, then it has a code, the place, what is wrong and how to repair it
-- Given a password in a setting, when any command prints something, then no part of it is in there. Text from a plugin is shown as S-011
-  says
+- Given a password in a setting, when any command prints something, also after a crash, then no part of it is in there. Text from a
+  plugin is shown as S-011 says
 
 ### S-032.4: Hit only what I meant
 
@@ -67,8 +69,10 @@ Acceptance criteria:
 - Given the option to try it, when I run such a command, then it says what it would do, and nothing has changed
 - Given a target marked as production, or one that does not say what it is, when I load test data into it or reset it, then it fails
   with `cli.production_target`, whatever the options
-- Given I run an action from the command line, when it runs, then I name the person or program for which it runs. If that one may not,
-  it fails with `access.denied`
+- Given I run an action from the command line, when it runs, then I name the person or program for which it runs, and what they may not
+  do fails with `access.denied`. On a production target I also have to sign in as that one
+- Given such an action ran for Olga, when I read the history, then it says "command line, for Olga", and never only Olga
+- Given such an action is risky, when it is sent, then it is held as for an agent (S-036). Neither a name nor a saved sign-in is a yes
 
 ### S-032.5: Start from nothing
 
@@ -85,8 +89,9 @@ Acceptance criteria:
 
 - A command ends with 0 for success, 1 for problems, 2 for wrong use and 3 for a missing yes or value (DEV-03).
 - The check runs code of the app and its plugins, because actions are described in code (S-022). Do not check the app of a stranger on a
-  computer that matters.
-- Whoever has the password of a database can do anything to it without these commands.
+  computer that matters, nor a change proposed by somebody outside on a build server that has passwords.
+- Whoever has the password of a database can do anything to it without these commands. An agent at the terminal can pass the name of a
+  target too.
 
 ## Both databases
 
@@ -100,4 +105,5 @@ The same commands and answers.
 
 - The result of Q-DEV-5.
 - Which rule decides that a target is production? Proposed: each says so in the settings outside the app.
+- How long may a check take? Proposed: 60 seconds.
 - The plan names a flag for a yes, not what it holds. Proposed: the name of the target, as above.
