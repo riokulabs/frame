@@ -1,9 +1,10 @@
 // The actions that an author defines in code (RFC 14 rules 1 to 8, 31, 33 to 35, 51 and 53).
-import { type CatalogAction, type Level, safeText } from "@unpublished/contracts";
+import { type CatalogAction, type CatalogField, type Level, safeText } from "@unpublished/contracts";
 import type { Collection, Model } from "@unpublished/schema";
 import { isPlain } from "../plain-object.ts";
 import { isLevel, type RiskFunction } from "../risk.ts";
 import { chooseAnother, fieldNameForm, isFieldName, isReserved, type ReadField, readFields } from "./fields.ts";
+import { stateSettings } from "./from-schema.ts";
 import { definitionPlace, inside, type Place } from "./place.ts";
 import { entriesOf, type Form, Report, readList, readObject } from "./read-object.ts";
 
@@ -153,8 +154,8 @@ export function actionFromCode(name: string, draft: Draft, model: Model): Catalo
   const risk = typeof draft.risk === "function" ? "by input" : draft.risk;
   return {
     ...{ name, owner: draft.author.owner, source: "code", version: 1, summary: draft.summary },
-    input: catalogFields(draft.input),
-    output: catalogFields(draft.output),
+    input: catalogFields(draft.input, collections),
+    output: catalogFields(draft.output, collections),
     ...(target === undefined ? {} : { target }),
     takesVersion:
       target !== undefined && own?.mode === "normal" && writes.some((entry) => isIn(entry, own, collections)),
@@ -171,7 +172,21 @@ export function actionFromCode(name: string, draft: Draft, model: Model): Catalo
 
 type Collections = ReadonlyMap<string, Collection>;
 
-const catalogFields = (read: Draft["input"]) => Object.fromEntries([...read].map(([name, { field }]) => [name, field]));
+const catalogFields = (read: Draft["input"], collections: Collections) =>
+  Object.fromEntries([...read].map(([name, { field }]) => [name, withStates(field, collections)]));
+
+/** The author names the state field only. Its states come from the model. */
+function withStates(field: CatalogField, collections: Collections): CatalogField {
+  if (field.type !== "state") {
+    return field;
+  }
+  const { collection: name, own } = splitName(`${field.settings["field"]}`);
+  const collection = collections.get(name);
+  const state = collection?.fields.find((entry) => entry.type === "state" && entry.name === own);
+  return collection === undefined || state?.type !== "state"
+    ? field
+    : { ...field, settings: stateSettings(collection, state) };
+}
 
 /** Each text once. */
 const sorted = (texts: readonly (string | undefined)[]) =>

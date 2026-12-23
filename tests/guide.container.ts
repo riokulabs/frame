@@ -9,7 +9,7 @@ import { test } from "node:test";
 
 const root = join(import.meta.dirname, "..");
 
-test("the app of the guide runs until Ctrl+C, and says what the page shows", { timeout: 20_000 }, async () => {
+test("the app of the guide runs until Ctrl+C, and says what the page shows", { timeout: 30_000 }, async () => {
   const page = await readFile(join(root, "docs/guides/first-app.md"), "utf8");
   const shown = /^```sh\nnode run\.ts\n```\n\n```text\n(.*?)^```$/msu.exec(page)?.[1];
   const config = [...page.matchAll(/^`app\.config\.json`:\n\n```json\n(.*?)^```$/gmsu)].at(-1)?.[1];

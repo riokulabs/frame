@@ -39,6 +39,10 @@ const statesIn = (file: CollectionFile): Part[] =>
       : [],
   );
 
+/** An entry has no name, so the field that it takes stands for it. */
+const takesIn = (file: CollectionFile): Part[] =>
+  (file.content.takes ?? []).map(({ id, thing }, index) => ({ file, place: ["takes", index], id, name: thing }));
+
 /** The parts with the same text at `key`, for each text and owner. */
 const groupsBy = <P extends Part>(parts: readonly P[], textOf: (part: P) => string): P[][] => [
   ...Map.groupBy(parts, (part) => JSON.stringify([part.file.owner, textOf(part)])).values(),
@@ -57,7 +61,7 @@ function isInCopies(parts: readonly Part[]): boolean {
 }
 
 function sameIds(files: readonly CollectionFile[]): Found[] {
-  const inFiles = files.flatMap((file) => [...fieldsIn(file), ...statesIn(file)]);
+  const inFiles = files.flatMap((file) => [...fieldsIn(file), ...statesIn(file), ...takesIn(file)]);
   return [
     ...groupsBy(files.map(partOf), ({ id }) => id),
     ...groupsBy(inFiles, ({ id }) => id).filter((parts) => !isInCopies(parts)),

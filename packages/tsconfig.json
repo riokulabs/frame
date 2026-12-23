@@ -36,6 +36,9 @@
     },
     {
       "path": "core/schema"
+    },
+    {
+      "path": "public/testing"
     }
   ]
 }
