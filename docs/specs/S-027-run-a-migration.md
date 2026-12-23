@@ -30,8 +30,8 @@ As an app developer, I can expand during working hours, so that a release needs 
 Acceptance criteria:
 
 - Given tickets are read and written all the time, when I expand, then no request fails because of it
-- Given a long transaction holds `ticket`, when a step needs it, then the step gives up after 3 seconds, so that others go on, and
-  tries again. After 10 tries it fails with `migration.blocked`
+- Given a long transaction holds `ticket`, when a step needs it, then the step gives up after 3 seconds, so that others go on, and tries again. After 10 tries it fails with `migration.blocked`. A step that
+  keeps nobody waiting, such as building an index on PostgreSQL, may wait for up to 4 minutes
 - Given the database could do a step only by copying the table, when it runs, then it fails with `migration.too_slow`, which
   names the reason, and the table is as before
 - Given `priority` becomes required with a fill value, when I expand, then each ticket without a priority gets it, also a locked one,
@@ -96,6 +96,9 @@ Acceptance criteria:
   are filled first, as in expanding, and contracting goes on
 - Given records still break a stricter rule, such as tickets without a team, when I contract, then it fails with `migration.records_left`,
   and nothing is removed. The error gives their number, and the workspace and ID of 20 at most
+- Given contracting had already made `team` required in the database when it fails with `migration.records_left` for another field, or is killed, when an older release starts, then it
+  reports `migration.release_too_old` and ends, because it could create a ticket without a team. The error says that the way back is closed. The next run goes on from there. If no step had
+  changed anything yet, the older release starts as before
 - Given none of these, when I contract, then the values of `resolution` are gone, from the tickets and from their history. That it
   changed, when and by whom stays. A removed collection goes in the same way. The database refuses a ticket without a team
 - Given two migrations were expanded and none contracted, when I contract, then each is judged by itself, the older one first. It stops
@@ -107,12 +110,12 @@ Acceptance criteria:
 
 - **A stricter rule** binds what the new release writes from its start, and the database after contracting. Until then `unique` is not
   certain.
-- **Going back** is possible as far as the release that brought the last contracted migration. Contracting cannot be undone.
+- **Going back** is possible as far as the release that brought the last contracted migration. One that stopped after its first change counts as contracted here. Contracting cannot be undone.
 - **A new access rule** does not bind the old release, which does not know it. The guide for app developers says: first release the
   rule, then rely on it.
 - **Backups** keep removed values until they expire.
 - **Errors and logs** hold no content of records and no password.
-- **Numbers:** 3 seconds, 10 tries, 1,000 records and 24 hours are starting values of the design plan. 60 seconds and 20 records are
+- **Numbers:** 3 seconds, 10 tries, 1,000 records and 24 hours are starting values of the design plan. 60 seconds, 4 minutes and 20 records are
   set here. No target for the length of a run.
 - Whoever holds a database account that may change tables can run a migration. There is no sign-in.
 
