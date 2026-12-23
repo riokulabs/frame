@@ -63,6 +63,9 @@ async function isEsModule(file: string): Promise<boolean> {
   if (file.endsWith(".mjs")) {
     return true;
   }
+  if (file.endsWith(".cjs")) {
+    return false; // Behind a link with another name.
+  }
   const manifest = findPackageJSON(pathToFileURL(file));
   try {
     return manifest !== undefined && JSON.parse(await readFile(manifest, "utf8")).type === "module";
@@ -71,7 +74,7 @@ async function isEsModule(file: string): Promise<boolean> {
   }
 }
 
-/** What keeps the file from being run at all, or undefined. */
+/** What keeps the file from being run at all, or undefined. Throws for a `package.json` that Node.js cannot read. */
 async function refusalOf({ folder, manifest }: Plugin): Promise<Reason | undefined> {
   const path = join(folder, manifest.module);
   // Node.js follows links as well, and judges a file by the place where it really is.
@@ -159,7 +162,7 @@ export async function loadPlugins(
   const code = new Map<string, PluginCode>();
   const problems: LoadProblem[] = [];
   for (const plugin of plugins.toSorted((a, b) => (a.name < b.name ? -1 : 1))) {
-    const refusal = await refusalOf(plugin);
+    const refusal = await refusalOf(plugin).catch((error: unknown) => ownError(plugin, error));
     const loaded = refusal === undefined ? await run(plugin, milliseconds) : { reason: refusal };
     if ("code" in loaded) {
       code.set(plugin.name, loaded.code);

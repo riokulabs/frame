@@ -35,6 +35,10 @@ const noPlugin = failed(
   "The code has no plugin as its default export, or one that is no plain object.",
   "the plugin's author has to export it: export default { key: ... }. Its services, if any, are a plain object too.",
 );
+const noModule = failed(
+  "The code is no ES module.",
+  'the plugin\'s author has to write "type": "module" in its package.json, or end the file in .mjs.',
+);
 
 async function problemsOf(...plugins: TestPlugin[]): Promise<LoadProblem[]> {
   const result = await loadPlugins(plugins, limit);
@@ -73,6 +77,13 @@ test("S-011.3 does not run a file that is missing, outside, TypeScript in node_m
     "index.js": `require("node:fs").writeFileSync(${JSON.stringify(mark)}, "");`,
   });
 
+  const linkedCommon = newFolder();
+  writeFiles(linkedCommon, {
+    "package.json": esModule,
+    "real.cjs": `require("node:fs").writeFileSync(${JSON.stringify(mark)}, "");`,
+  });
+  symlinkSync("real.cjs", join(linkedCommon, "index.js"));
+
   const isIn = (folder: string) =>
     [
       `The file is a link to ${folder}/index.js, outside the plugin's folder.`,
@@ -98,18 +109,28 @@ test("S-011.3 does not run a file that is missing, outside, TypeScript in node_m
         "./index.ts",
       ),
     ],
-    [
-      pluginIn(common),
-      failed(
-        "The code is no ES module.",
-        'the plugin\'s author has to write "type": "module" in its package.json, or end the file in .mjs.',
-      ),
-    ],
+    [pluginIn(common), noModule],
+    [pluginIn(linkedCommon), noModule],
   ];
   for (const [item, problem] of cases) {
     assert.deepEqual(await problemsOf(item), [problem]);
   }
   assert.equal(existsSync(mark), false);
+});
+
+test("S-011.3 a package.json beside the code that is no JSON is named, and so is the next plugin that fails", async () => {
+  const broken = newFolder();
+  writeFiles(broken, { "package.json": esModule, "dist/package.json": '{ "a": 1, }', "dist/index.js": good });
+  const result = await loadPlugins([pluginIn(broken, "a", "./dist/index.js"), plugin('throw new Error("x");', "b")]);
+  const problems = result.ok ? [] : result.problems;
+  assert.deepEqual(
+    problems.map(({ code, plugins }) => [code, plugins]),
+    [
+      ["plugin.load_failed", ["a"]],
+      ["plugin.load_failed", ["b"]],
+    ],
+  );
+  assert.ok(problems[0]?.message.includes(join(broken, "dist/package.json")), problems[0]?.message);
 });
 
 test("S-011.3 loads TypeScript of the app, .mjs without a type, a linked folder and a folder with odd characters", async () => {
