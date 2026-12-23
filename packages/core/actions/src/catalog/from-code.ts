@@ -25,6 +25,8 @@ export interface Draft {
   readonly place: Place;
   /** Absent if it has none that can be used (rule 4). */
   readonly name?: string;
+  /** The collection that rule 24 goes by, if it is not the one in the name: a hook has it from its `on`. */
+  readonly about?: string;
   readonly summary: string;
   readonly input: ReadonlyMap<string, ReadField>;
   readonly output: ReadonlyMap<string, ReadField>;
@@ -89,7 +91,15 @@ function isActionName(value: unknown): value is string {
 }
 
 export function readDefinition(author: Author, index: number): Draft {
-  const definition = author.definitions[index];
+  try {
+    return read(author, index, author.definitions[index]);
+  } catch {
+    // Only a proxy throws here. It is no definition, wherever in it that happened.
+    return read(author, index, undefined);
+  }
+}
+
+function read(author: Author, index: number, definition: unknown): Draft {
   const given = entriesOf(definition)?.get("name");
   const name = isActionName(given) ? given : undefined;
   const report = new Report(name === undefined ? [] : [name]);

@@ -93,3 +93,60 @@ test("RFC 23 rule 19: a plugin that gives other hooks once it was compared is re
     assert.deepEqual(await problemsOf(app), [["plugin.manifest_mismatch", `@kite/mail: hooks["${place}"]`]], change);
   }
 });
+
+test("RFC 23 rule 19: what was compared with the manifest is what counts, whatever the plugin changes later", async () => {
+  const lists = { writes: ["ticket"], calls: ["ticket.close"], emits: ["mail.note.sent"] };
+  const inManifest = [{ id: "mail.ask", on: "ticket.close", at: "inside", ...lists }];
+  const code = (list: string) => `const lists = ${JSON.stringify(lists)};
+    const listOf = (name) => ${list};
+    const ask = { id: "mail.ask", on: "ticket.close", at: "inside", run() {}, writes: listOf("writes"),
+      calls: listOf("calls"), emits: listOf("emits") };
+    globalThis.changeHooks = () => {
+      for (const list of Object.values(lists)) { list[0] = "plan"; list.push("message"); }
+      ask.on = "ticket.wait";
+      ask.at = "before";
+    };
+    export default { key: "mail", hooks: [ask] };`;
+  // The last one gives another text after so many reads.
+  const lying = (reads: number) => `new Proxy(lists[name], { getOwnPropertyDescriptor: (list, key) => {
+      const found = Object.getOwnPropertyDescriptor(list, key);
+      counts[name] ??= 0;
+      return key === "0" && counts[name]++ >= ${reads} ? { ...found, value: "plan" } : found;
+    } })`;
+  const cases = ["lists[name]", "new Proxy(lists[name], {})", ...Array.from({ length: 6 }, (_, reads) => lying(reads))];
+  const outcomes: boolean[] = [];
+  for (const list of cases) {
+    const prepared = await prepareApp(await withMail(`const counts = {};${code(list)}`, inManifest), {});
+    outcomes.push(prepared.ok);
+    if (prepared.ok) {
+      (globalThis as unknown as { changeHooks: () => void }).changeHooks();
+      const [{ hook: given } = assert.fail()] = prepared.value.hooks;
+      const { on, at, writes, calls, emits } = given as typeof lists & { on: string; at: string };
+      assert.deepEqual({ on, at, writes, calls, emits }, { on: "ticket.close", at: "inside", ...lists }, list);
+    }
+  }
+  assert.deepEqual([outcomes.slice(0, 3), outcomes.at(-1)], [[true, true, false], true]);
+});
+
+test("RFC 20 rule 25: a definition of the app that throws when it is read is named with its file", async () => {
+  const closed = `const no = () => { throw new Error("read"); };
+    export default new Proxy({}, { get: no, has: no, ownKeys: no, getPrototypeOf: no, getOwnPropertyDescriptor: no });`;
+  const files = { ...example, ...esModule };
+  assert.deepEqual(await problemsOf(await appWith({ ...files, "actions/a.js": closed })), [
+    ["action.invalid_definition", "actions/a.js: actions[0]"],
+  ]);
+  const noKeys = `export default new Proxy({}, { ownKeys() { throw new Error("read"); } });`;
+  const wrong = `export default { name: "ticket.reply", summary: "", input: {}, output: {}, risk: "low", run() {} };`;
+  assert.deepEqual(await problemsOf(await appWith({ ...files, "actions/a.js": noKeys, "actions/b.js": wrong })), [
+    ["action.invalid_definition", "actions/a.js: actions[0]"],
+    ["action.invalid_definition", "actions/b.js: ticket.reply: summary"],
+  ]);
+  // This one shows what it stores, and throws only when a value is asked for. Nobody asks.
+  const shy = `export default new Proxy({ name: "ticket.reply", summary: "x", input: {}, output: {}, risk: "low", run() {} },
+    { get() { throw new Error("read"); } });`;
+  assert.deepEqual(await problemsOf(await appWith({ ...files, "actions/a.js": shy })), []);
+  const prepared = await prepareApp(await appWith({ ...files, "hooks/a.js": closed }), {});
+  assert.ok(prepared.ok, JSON.stringify(prepared));
+  // Only the runner looks into it, and names this place.
+  assert.deepEqual(prepared.value.hooks, [{ owner: "app", place: "hooks/a.js", hook: undefined }]);
+});

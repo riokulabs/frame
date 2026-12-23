@@ -98,7 +98,7 @@ function checkOn({ model, actions, plugins }: HookWorld, drafts: readonly HookDr
       fields.map((field) => [name, ...(field.owner === owner ? [] : [field.owner]), field.name].join(".")),
     ),
   );
-  const collections = [...model.collections, ...model.core].map(({ name }) => name);
+  const collections = namesOf(model);
   return drafts.filter(({ report, place, at, on }) => {
     if (at === undefined || on === undefined) {
       return false;
@@ -110,7 +110,7 @@ function checkOn({ model, actions, plugins }: HookWorld, drafts: readonly HookDr
     if (isOfPlugin.test(on) && !["app", "core", "sys", ...plugins, ...collections].includes(keyOf(on))) {
       return true;
     }
-    const own = collections.find((name) => on.startsWith(`${name}.`));
+    const own = collectionOf(on, collections);
     const near = own === undefined ? [] : [...known].filter((name) => name.startsWith(`${own}.`));
     const what = `is ${safeText(on)}, and the app has no such ${at === "change" ? "field" : "action"}`;
     const fix = near.length > 0 ? oneOf(near) : "correct the name, or take the hook out";
@@ -119,18 +119,31 @@ function checkOn({ model, actions, plugins }: HookWorld, drafts: readonly HookDr
   });
 }
 
-/** Rule 52: in the form of an action, so what is wrong there is wrong here. */
+const namesOf = ({ collections, core }: Model) => [...collections, ...core].map(({ name }) => name);
+
+/** The collection that `on` is about. At most one fits, because none of the app has the name of a plugin. */
+const collectionOf = (on: string, collections: readonly string[]) =>
+  collections.find((name) => on.startsWith(`${name}.`));
+
+/**
+ * Rule 52: in the form of an action, so what is wrong there is wrong here. The collection in `on` decides
+ * what it may touch (RFC 14 rule 24), also when it belongs to others.
+ */
 function checkHookEffects({ model, actions }: HookWorld, drafts: readonly HookDraft[]): void {
   const authorOf = new Map<string, Author>(
     // The names of all actions come from the definitions of the authors.
     drafts.map(({ owner }) => [owner, { owner, definitions: actions.catalog }]),
   );
+  const collections = namesOf(model);
   const nothing = { summary: "", input: new Map(), output: new Map(), risk: "low" } as const;
   checkEffects(
     model,
-    drafts.flatMap(({ owner, report, place, effects }) => {
+    drafts.flatMap(({ owner, report, place, on = "", effects }) => {
       const author = authorOf.get(owner);
-      return author === undefined ? [] : [{ author, report, place, ...nothing, ...effects }];
+      const about = collectionOf(on, collections);
+      return author === undefined
+        ? []
+        : [{ author, report, place, ...(about === undefined ? {} : { about }), ...nothing, ...effects }];
     }),
   );
 }

@@ -38,7 +38,7 @@ export function catalogOf(
 ): { ok: true; value: Catalog } | { ok: false; problems: readonly (ActionProblem | LoadProblem)[] } {
   const codeOf = new Map(loaded.plugins.map(({ name, code }) => [name, code]));
   const authors: Author[] = [
-    { owner: "app", definitions, places },
+    { owner: "app", definitions: definitions.map(readOnce), places },
     ...plugins.map(({ name, key }) => ({
       ...{ owner: key, package: name, definitions: definitionsIn(codeOf.get(name), "actions") },
       mayWrite: allowedFor(config.mayWrite, name),
@@ -49,7 +49,7 @@ export function catalogOf(
     return made;
   }
   const hooks: OwnedHook[] = [
-    ...ownHooks.map((entry) => ({ owner: "app", ...entry })),
+    ...ownHooks.map(({ place, hook }) => ({ owner: "app", place, hook: readOnce(hook) })),
     ...plugins.flatMap(({ name, key }) =>
       definitionsIn(codeOf.get(name), "hooks").map((hook) => ({ owner: key, package: name, hook })),
     ),
@@ -75,11 +75,24 @@ function definitionsIn(code: object | undefined, field: "actions" | "hooks"): re
     : [];
 }
 
-/** So the name that is checked is also the one under which the function stands, even if the plugin gives a proxy. */
-const readOnce = (definition: unknown): unknown =>
-  typeof definition === "object" && definition !== null && !Array.isArray(definition)
-    ? Object.create(Object.getPrototypeOf(definition), Object.getOwnPropertyDescriptors(definition))
-    : definition;
+/**
+ * So the name that is checked is also the one under which the function stands, and the lists that are compared are those
+ * that count, even if the author gives a proxy or changes them later. Nothing for a proxy that throws.
+ */
+function readOnce(definition: unknown): unknown {
+  try {
+    if (typeof definition !== "object" || definition === null || Array.isArray(definition)) {
+      return definition;
+    }
+    const properties = Object.getOwnPropertyDescriptors(definition) as PropertyDescriptorMap;
+    for (const property of Object.values(properties).filter(({ value }) => Array.isArray(value))) {
+      property.value = Object.defineProperties([], Object.getOwnPropertyDescriptors(property.value));
+    }
+    return Object.create(Object.getPrototypeOf(definition), properties);
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * The lock file shows the actions that the manifest names. Loading compared these with the code already,
