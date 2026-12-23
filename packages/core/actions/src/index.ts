@@ -1,2 +1,2 @@
 // The action pipeline, hooks, states, holds and dry runs.
-export { makeCatalog } from "./catalog/catalog.ts";
+export { type Author, makeCatalog } from "./catalog/catalog.ts";
