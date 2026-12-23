@@ -36,15 +36,15 @@ const refused = (...faults: [field: string | undefined, message: string][]) => (
   faults: faults.map(([field, message]) => (field === undefined ? { message } : { field, message })),
 });
 const [missing, noNull, noEmpty, unknown] = [
-  "It is missing.",
-  "It cannot be null.",
-  "It cannot be empty.",
-  "There is no such field.",
+  "Expected: a value.",
+  "Expected: a value that is not null.",
+  "Expected: a text that is not empty.",
+  "Expected: no field with this name.",
 ];
 const anId =
   "Expected: an ID of version 7: 8, 4, 4, 4 and 12 digits from 0 to f in small letters, with hyphens between.";
 const aVersion = "Expected: a whole number from 1, in the safe range of JavaScript.";
-const anObject = "Expected: a plain object with the fields of this action.";
+const anObject = "Expected: an object with the fields of this action.";
 
 const full = { ticket: some, body: "Hello", internal: true };
 const created = { subject: "Help", requester: some };
@@ -143,7 +143,7 @@ const cases: [what: string, action: string, input: unknown, expected: object][] 
       `both in ${action}`,
       action,
       { id: some, version: "x", expectedEditVersion: 7 },
-      refused(["expectedEditVersion", "It cannot stand beside version."]),
+      refused(["expectedEditVersion", "Expected: only one of version and expectedEditVersion."]),
     ],
   ]),
   [

@@ -78,7 +78,7 @@ test("S-054.2 a value that is wrong gives one fault, which says where the first 
     [new Set([a]), listOrParts],
     [a, listOrParts],
     ["", listOrParts],
-    [null, "It cannot be null."],
+    [null, "Expected: a value that is not null."],
   ];
   for (const [devices, message] of cases) {
     assert.deepEqual(update(devices), refused("devices", message), message);
@@ -94,7 +94,7 @@ test("S-058.2 several files are given in the same two forms", () => {
 
 test("S-054.2 a transition that requires links takes no empty list, and they may be left out", () => {
   const close = (owners: unknown) => checkInput("service.close", { id: a, owners });
-  assert.deepEqual(close([]), refused("owners", "It cannot be empty."));
+  assert.deepEqual(close([]), refused("owners", "Expected: a list that is not empty."));
   // Whether that takes the last one is seen when it is saved (rule 74).
   for (const owners of [[b], { remove: [b] }, { add: [] }]) {
     assert.deepEqual(close(owners), { ok: true, values: { id: a, owners } });
