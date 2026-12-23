@@ -40,7 +40,7 @@ No decision depends on DAT-46. Those it rested on:
 | DAT-29   | Yes                           | The data package still enforces ownership of records and of fields that a connection owns                                                             |
 | BEH-04   | Yes                           | For actions, a lock now has no exception but the transitions that leave it. Erasing personal data must not stop at a lock; its own design settles how |
 
-RFC 1, 2, 3 and 5, the worked example and the pages on data and states follow in the same change. S-020, S-021 and S-022 already leave managed fields out.
+RFC 1, 2, 3 and 5 and the worked example follow in the same change. The pages on fields, writes and states, and the list of tests, are open work and follow right after it. S-020, S-021 and S-022 already leave managed fields out.
 
 ## What would change our mind
 

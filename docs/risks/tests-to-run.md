@@ -1,6 +1,6 @@
 # Tests to run
 
-Research could not settle these 47 points, so each has an experiment and a pass mark. None has been passed yet. One has failed: Q-DAT-25, so its fallback counts (DAT-46). Earlier small runs are described on the pages they belong to.
+Research could not settle these 47 points, so each has an experiment and a pass mark. None has been passed yet. Earlier small runs are described on the pages they belong to.
 
 They are ordered by the widest impact of the decisions they check. Numbers in the pass marks are targets we chose.
 
