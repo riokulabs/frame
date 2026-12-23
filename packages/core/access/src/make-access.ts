@@ -1,4 +1,4 @@
-// Checks the access rules of an app, all of them in one run (RFC 22 rules 1 to 3 and 23).
+// Checks the access rules of an app, all of them in one run (RFC 22 rules 1 to 3, 23 and 26).
 import type { Plain } from "@unpublished/conditions";
 import { type CatalogAction, type Ref, safeText, safeValue } from "@unpublished/contracts";
 import type { Model } from "@unpublished/schema";
@@ -10,6 +10,7 @@ import type { ReadCondition, Report } from "./read-function.ts";
 import { type ReadRestriction, readAttribute, readRestriction } from "./read-restriction.ts";
 import { entriesOf, type ReadGrant, readGrants } from "./read-rules.ts";
 import { type RuleOf, rulesOf } from "./rule-of.ts";
+import { type NamedRole, warningsOf } from "./warnings.ts";
 
 export interface AccessProblem {
   readonly code: "access.invalid_rule" | "access.needs_yes" | "access.wide_child" | "access.cannot_create";
@@ -59,7 +60,8 @@ const names = {
 export function makeAccess({ model, catalog, own, plugins, shown }: AccessOptions): AccessRead {
   const problems: AccessProblem[] = [];
   const written: Written[] = [];
-  const { roles, restrictions } = readOwn({ model, catalog, own }, problems, written);
+  const named: NamedRole[] = [];
+  const { roles, restrictions } = readOwn({ model, catalog, own }, { problems, written, named });
   const pluginRoles = new Map<string, readonly ReadGrant[]>();
   for (const plugin of plugins.filter(({ runsAs }) => runsAs !== undefined)) {
     const at = `${safeText(plugin.package)}: plugin.manifest.json`;
@@ -67,6 +69,7 @@ export function makeAccess({ model, catalog, own, plugins, shown }: AccessOption
     const needsYes = reporting(problems, at, "access.needs_yes");
     const grants = readPluginRole(plugin, { model, catalog, report, needsYes });
     pluginRoles.set(roleOf(plugin.key), grants);
+    named.push({ name: roleOf(plugin.key), at, isOfPlugin: true, grants });
     written.push(...grants.flatMap((grant) => writtenIn(at, grant.right, [grant.before, grant.after])));
   }
   const names = { roles: new Set(roles.keys()), pluginRoles: new Set(pluginRoles.keys()) };
@@ -80,7 +83,9 @@ export function makeAccess({ model, catalog, own, plugins, shown }: AccessOption
     return { ok: false, problems };
   }
   const ruleOf = rulesOf({ roles, pluginRoles, restrictions, shown, readingOf });
-  return { ok: true, access: { ruleOf, everywhere: everywhereIn(model, ruleOf) }, warnings: [] };
+  const restricted = new Set(restrictions.map(({ right }) => right));
+  const warnings = warningsOf({ model, roles: named, restricted });
+  return { ok: true, access: { ruleOf, everywhere: everywhereIn(model, ruleOf) }, warnings };
 }
 
 /** Each condition once: without a `check`, that after a change is the one before. */
@@ -92,9 +97,9 @@ const writtenIn = (at: string, right: string, conditions: readonly (ReadConditio
 /** What the files in `access/` say. */
 function readOwn(
   { model, catalog, own }: Pick<AccessOptions, "model" | "catalog" | "own">,
-  problems: AccessProblem[],
-  written: Written[],
+  found: { readonly problems: AccessProblem[]; readonly written: Written[]; readonly named: NamedRole[] },
 ) {
+  const { problems, written } = found;
   const all = own.map(({ file, name, value }) => {
     const at = `${safeText(file)}: ${safeText(name)}`;
     const given = entriesOf(value) ?? new Map<string, unknown>();
@@ -129,6 +134,7 @@ function readOwn(
       written.push(...grants.flatMap((grant) => writtenIn(one.at, grant.right, [grant.before, grant.after])));
       if (name !== undefined) {
         roles.set(name, grants);
+        found.named.push({ name, at: one.at, isOfPlugin: false, grants });
       }
     } else if (kind === "restriction") {
       const read = readRestriction(given, around);
