@@ -12,6 +12,9 @@ import { comparePlugin, isPlainObject } from "./compare-plugin.ts";
 import { type HoldsSecret, knownSecrets, secretsUnknown } from "./holds-secret.ts";
 import { lostDefinitions } from "./lost-definitions.ts";
 
+/** What is loaded next: the plugin with this name, or this file of the app itself. */
+export type Loading = { readonly plugin: string } | { readonly file: string };
+
 interface Plugin {
   name: string;
   folder: string;
@@ -227,11 +230,13 @@ export async function loadPlugins(
   plugins: readonly Plugin[],
   holdsSecret: HoldsSecret,
   milliseconds = 10_000,
+  onLoad: (next: Loading) => void = () => {},
 ): Promise<{ ok: true; code: ReadonlyMap<string, PluginCode> } | { ok: false; problems: LoadProblem[] }> {
   const code = new Map<string, PluginCode>();
   const lost = lostDefinitions(holdsSecret);
   const problems: LoadProblem[] = [];
   for (const plugin of plugins.toSorted((a, b) => (a.name < b.name ? -1 : 1))) {
+    onLoad({ plugin: plugin.name });
     const loaded = await lost.watch(plugin, () => load(pluginSource(plugin, holdsSecret), milliseconds, pluginIn));
     if ("problem" in loaded) {
       problems.push(loaded.problem);

@@ -36,13 +36,17 @@ function idsIn(value: unknown, place: string): (readonly [place: string, id: str
   return Object.entries(value ?? {}).flatMap(([part, list]) => idsIn(list, `${place}.${part}`));
 }
 
+/** Whose rights count for what the code of an action does (rule 2). */
+export const bearersOf = ({ runsAs }: CatalogAction, asking: readonly Principal[]): readonly Principal[] =>
+  runsAs === undefined ? asking : [{ kind: "system", roles: [runsAs] }];
+
 /** `asking` has to be allowed to read each record, or the role of the action where the definition says `asRole`. */
 export function readBy(
   names: readonly Name[],
-  { runsAs }: CatalogAction,
+  action: CatalogAction,
   asking: readonly Principal[],
 ): readonly NamedRecord[] {
-  const role: readonly Principal[] = runsAs === undefined ? asking : [{ kind: "system", roles: [runsAs] }];
+  const role = bearersOf(action, asking);
   return names.map(({ collection, id, asRole }) => ({ collection, id, readers: asRole ? role : asking }));
 }
 
@@ -76,6 +80,19 @@ export class Hidden extends Error {
     this.records = records;
   }
 }
+
+/** The conditions of the right to an action from code hold for its target, with the rights of whoever asked (rule 6). */
+export const withTarget = (
+  records: readonly NamedRecord[],
+  names: readonly Name[],
+  { name, source, target }: CatalogAction,
+  asking: readonly Principal[],
+): readonly NamedRecord[] =>
+  records.map((record, index) =>
+    source === "code" && target !== undefined && names[index]?.field === target
+      ? { ...record, action: { name, askers: asking } }
+      : record,
+  );
 
 /** Step 9. */
 export async function loadNamed(save: Save, records: readonly NamedRecord[]): Promise<void> {

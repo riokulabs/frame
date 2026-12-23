@@ -119,9 +119,9 @@ One migration serves both. Only the class of a change may differ, and the plan s
 
 - Running a migration (S-027).
 - Changing a type, one to several, digits, or where a collection belongs (DAT-27). It needs a conversion in both directions while
-  two releases run, and gets its own spec.
-- Removing an option or state, which needs a map from old to new (BEH-10).
-- Data upgrades with code (FND-14), and deleting the data of a disabled plugin, or finding personal
+  two releases run: S-088.
+- Removing an option or state, which needs a map from old to new (BEH-10): S-088.
+- Data upgrades with code (FND-14), of which S-088 has a first part, and deleting the data of a disabled plugin, or finding personal
   data in it (EVO-08).
 - What a package states about the one that it replaces (FND-16).
 - The development database, which follows each change at once (DEV-06).

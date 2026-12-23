@@ -172,6 +172,22 @@ test("RFC 20 rule 8: the collections of a plugin are compared with its manifest"
   ]);
 });
 
+test("RFC 49 rules 6 and 8: a plugin adds a field, and its manifest is compared with the file", async () => {
+  const addition = { format: 1, extends: "ticket", fields: [{ id: "fld_skip", name: "skip", type: "boolean" }] };
+  const readWith = async (inManifest: object) => {
+    const files = pluginFiles("@acme/csat", "csat", { schema: [], ...inManifest }, addition);
+    return readModel(await appWith({ ...example, ...withPlugins("@acme/csat"), ...files }));
+  };
+  const read = await readWith({ extends: { ticket: ["skip"] } });
+  assert.ok(read.ok, JSON.stringify(read));
+  const ticket = read.value.model.collections.find(({ name }) => name === "ticket");
+  assert.equal(ticket?.fields.at(-1)?.name, "csat_skip");
+  const wrong = await readWith({});
+  assert.deepEqual(wrong.ok ? [] : wrong.problems.map(({ code, where }) => [code, where]), [
+    ["schema.manifest_mismatch", [{ plugin: "@acme/csat", file: "schema/note.json", place: "extends" }]],
+  ]);
+});
+
 test("RFC 13 rule 90: the yes in `mayHold` belongs to a package, and not to the key of its plugin", async () => {
   const note = { ...noteOf("mail"), fields: [{ id: "fld_to", name: "to", type: "relation", target: "ticket" }] };
   const codesWith = async (mayHold: unknown) => {

@@ -1,4 +1,5 @@
-// What a failed statement does to a transaction, and when its function runs again (RFC 16, rules 14 and 16 to 19).
+// What a failed statement does to a transaction, and when its function runs again (RFC 16, rules 14, 16 to 19
+// and 23 to 26).
 import { setTimeout as wait } from "node:timers/promises";
 import type { Line } from "../connect/connect.ts";
 import { DatabaseError, type ServerCause } from "./errors.ts";
@@ -27,11 +28,18 @@ export const tryAgain = (): Error => new TryAgain("This transaction has to begin
 // PostgreSQL has texts, MariaDB has numbers.
 const conflicts: ReadonlySet<string | number> = new Set(["40001", "40P01", "55P03", 1213, 1205, 1020]);
 
-const isConflict = (error: unknown): error is DatabaseError =>
+export const isConflict = (error: unknown): error is DatabaseError =>
   error instanceof DatabaseError && error.cause !== undefined && conflicts.has(error.cause.code);
 
-/** Runs `run` in one transaction. Its first failed statement decides, also when `run` caught the error. */
-export async function runOnce<T>(transaction: Transaction, run: (work: Work) => Promise<T>): Promise<Ending<T>> {
+/**
+ * Runs `run` in one transaction. Its first failed statement decides, also when `run` caught the error. So does `signal`,
+ * until the saving begins: nobody waits any longer for `run` then, only for the statement that the server has.
+ */
+export async function runOnce<T>(
+  transaction: Transaction,
+  run: (work: Work) => Promise<T>,
+  signal?: AbortSignal,
+): Promise<Ending<T>> {
   // Only an error of this transaction counts as a conflict, and not each one that `run` throws.
   let failed: { readonly error: unknown } | undefined;
   const sent = async <A>(work: () => Promise<A>): Promise<A> => {
@@ -46,17 +54,31 @@ export async function runOnce<T>(transaction: Transaction, run: (work: Work) => 
   };
   let last: Promise<unknown> = Promise.resolve();
   let isOver = false;
+  let isStopped = false;
+  const stopped = Promise.withResolvers<never>();
+  // A `run` that throws at once leaves nobody who listens, and the reason would end the process.
+  stopped.promise.catch(() => {});
+  const stop = () => {
+    if (!isOver) {
+      isStopped = true;
+      failed = { error: signal?.reason };
+      stopped.reject(signal?.reason);
+    }
+  };
   // The whole work and not only what the driver says: a value that is refused before it is sent is a failure too.
   const inTurn: Work = (work) => {
     // One after another (rule 23). Each looks at its turn, and not when it is called, whether one before it failed: after
     // a deadlock MariaDB would save at once what still comes (rule 17). Once all is over, there is only the error that
-    // says so (rule 25).
-    const answer = isOver ? work() : last.then(() => sent(work));
+    // says so (rule 25). A function that was stopped may still go on, and hears why.
+    const answer = isStopped ? Promise.reject(signal?.reason) : isOver ? work() : last.then(() => sent(work));
     // Without the second function, the error of one that nobody waits for would end the process.
-    last = answer.then(
+    const done = answer.then(
       () => {},
       () => {},
     );
+    if (!isStopped) {
+      last = done;
+    }
     return answer;
   };
   /**
@@ -76,12 +98,17 @@ export async function runOnce<T>(transaction: Transaction, run: (work: Work) => 
     return end();
   };
   try {
-    const value = await run(inTurn);
+    signal?.throwIfAborted();
+    signal?.addEventListener("abort", stop);
+    const value = await Promise.race([run(inTurn), stopped.promise]);
     await finish(() => sent(ending(transaction.commit)));
     return { value };
   } catch (error) {
     // MariaDB undoes only the statement after 1205, so this is needed after a conflict too.
     await finish(ending(transaction.undo));
+    if (isStopped) {
+      throw signal?.reason;
+    }
     if (error instanceof TryAgain) {
       return { again: undefined };
     }
@@ -89,17 +116,25 @@ export async function runOnce<T>(transaction: Transaction, run: (work: Work) => 
       return { again: failed.error.cause };
     }
     throw error;
+  } finally {
+    signal?.removeEventListener("abort", stop);
   }
 }
 
 /** Each try takes a connection of its own, so that nobody holds one during a pause. */
-export async function repeat<T>(attempt: () => Promise<Ending<T>>, pause: (ms: number) => Promise<unknown> = wait) {
+export async function repeat<T>(
+  attempt: () => Promise<Ending<T>>,
+  signal?: AbortSignal,
+  pause: (ms: number) => Promise<unknown> = wait,
+) {
+  signal?.throwIfAborted();
   let ending = await attempt();
   for (const longest of [50, 100, 200]) {
     if ("value" in ending) {
       break;
     }
     await pause(Math.random() * longest);
+    signal?.throwIfAborted();
     ending = await attempt();
   }
   if ("value" in ending) {

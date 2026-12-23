@@ -1,8 +1,8 @@
 // Writes example packages for the tests of the import rules.
 import { posix } from "node:path";
 
-// Written by hand from the design, and not read from the check. `testing` may import all that a running app may use, and
-// the package that wires it together.
+// Written by hand from the design, and not read from the check. `testing` and
+// `cli` may import all that a running app may use, and the package that wires it together.
 const design = `
   contracts:
   conditions: contracts
@@ -15,7 +15,10 @@ const design = `
   jobs: contracts database data actions
   control-plane: contracts schema database data actions
   http: contracts kernel
+  calls: contracts
+  mail: contracts
   runtime: contracts conditions schema kernel database access data actions jobs control-plane http
+  cli: contracts conditions schema kernel database access data actions jobs control-plane http runtime
   testing: contracts conditions schema kernel database access data actions jobs control-plane http runtime
 `;
 /** Which of these packages may import which. */

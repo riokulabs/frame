@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type ActionContext, defineAction, string } from "@unpublished/contracts";
 import { DataError } from "@unpublished/data";
-import { ana, appOf } from "../support/runner.ts";
+import { ana, appOf, tom } from "../support/runner.ts";
 
 type Code = (ctx: ActionContext, input: { title?: string }) => Promise<unknown>;
 const actionOf = (run: Code, more: object = {}) =>
@@ -41,6 +41,25 @@ test("whatever the code throws, the caller gets a number, and the report has bot
     });
     assert.equal(error, thrown);
   }
+});
+
+test("a failure says what the caller can do (rule 55)", async () => {
+  const app = appOf({ definitions: [actionOf(async () => ({}))] });
+  const asked = { workspaceId: "A", asker: ana, cause: "request", action: "note.odd" } as const;
+  const fixes = [
+    await app.unchecked.runAction({ ...asked, action: "note.nothing", input: {} }),
+    await app.unchecked.runAction({
+      ...asked,
+      asker: tom,
+      input: {},
+    }),
+    await app.unchecked.dryRun({ ...asked, input: {} }),
+  ].map((answer) => !answer.ok && [answer.code, answer.fix]);
+  assert.deepEqual(fixes, [
+    ["action.unknown", "Look up the name of the action in the description of the app."],
+    ["access.denied", "Ask whoever manages the roles for the right to do this."],
+    ["action.not_available", "Do it without this part."],
+  ]);
 });
 
 test("a dry run that fails has the same number as its report, under the same name", async () => {
@@ -215,7 +234,6 @@ test("a collection of a plugin has its whole name", async () => {
 
 test("code reaches only what is built", async () => {
   const tries: [string, Code, object?][] = [
-    ["The framework cannot do this yet: ctx.run.", (ctx) => ctx.run("note.create", {}), { calls: ["note.create"] }],
     ["The framework cannot do this yet: ctx.use.", async (ctx) => ctx.use("mail" as never)],
     [
       "The framework cannot do this yet: ctx.emit.",

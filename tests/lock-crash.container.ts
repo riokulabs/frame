@@ -105,7 +105,7 @@ for (const [before, enough] of [
 
     const unfinished = unfinishedIn(folder);
     assert.equal((await lockApp(folder)).ok, true);
-    assert.equal((await loadApp(folder, {})).ok, true);
+    assert.equal((await loadApp(folder, { APP__CORE__ENVIRONMENT: "development" })).ok, true);
     assert.deepEqual(unfinishedIn(folder), unfinished);
     rmSync(folder, { recursive: true });
   });

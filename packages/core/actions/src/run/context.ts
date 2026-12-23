@@ -20,12 +20,26 @@ export interface Around {
   readonly settings: Settings;
   readonly now: string;
   readonly newId: () => string;
+  /** Runs another action. Its error is a `CallFailed`, unless it is one of the database. */
+  readonly run: ActionContext["run"];
   /** Hears of a use of `ctx` after its end. Nobody may be waiting for that call. */
   readonly late: (error: Error) => void;
 }
 
 /** The definition does not name what the code does. */
 export class Undeclared extends Error {}
+
+/** An action that the code called did not work. */
+export class CallFailed extends Error {
+  readonly code: string;
+  readonly failure: ActionFailure;
+
+  constructor(failure: ActionFailure) {
+    super(failure.message);
+    this.code = failure.code;
+    this.failure = failure;
+  }
+}
 
 /** `failure` is what the caller hears, as it was when `ctx` threw the error: code can change the error later. */
 export interface ContextError {
@@ -39,7 +53,7 @@ export interface Context {
   end(): { readonly first: ContextError | undefined; readonly running: readonly string[] };
 }
 
-export function contextFor({ action, data, collections, settings, now, newId, late }: Around): Context {
+export function contextFor({ action, data, collections, settings, now, newId, run, late }: Around): Context {
   const watch = watching(action, late);
   const open = <T>(value: () => T): T => watch.now(value);
   const ctx: ActionContext = {
@@ -56,7 +70,11 @@ export function contextFor({ action, data, collections, settings, now, newId, la
       return watch.now(() => own() && make(), make);
     },
     use: () => open(() => notYet("ctx.use")),
-    run: (name) => watch.call("ctx.run", async () => notYet("ctx.run", () => needs(action, "calls", [name]))),
+    run: (name, input) =>
+      watch.call("ctx.run", async () => {
+        needs(action, "calls", [name]);
+        return run(name, input);
+      }),
     emit: (name) =>
       watch.now(
         () => notYet("ctx.emit", () => needs(action, "emits", [name])),
@@ -79,7 +97,7 @@ function watching(action: CatalogAction, late: Around["late"]): Watch {
   let first: ContextError | undefined;
   let hasEnded = false;
   const noted = (error: unknown): unknown => {
-    first ??= error instanceof DataError ? { error: copyOf(error), ...toldOf(error, action) } : { error };
+    first ??= firstOf(error, action);
     return error;
   };
   const reportLate = () =>
@@ -128,7 +146,13 @@ function watching(action: CatalogAction, late: Around["late"]): Watch {
 /** For a call after the end of the code. Nobody may be waiting for it, and an error would then end the whole app. */
 const never = <T>(): Promise<T> => new Promise(() => {});
 
-/** Code can change an error that it catches. */
+/** Code can change an error that it catches, so this is a copy of what counts. */
+function firstOf(error: unknown, action: CatalogAction): ContextError {
+  if (error instanceof CallFailed) {
+    return { error, failure: structuredClone(error.failure) };
+  }
+  return error instanceof DataError ? { error: copyOf(error), ...toldOf(error, action) } : { error };
+}
 const copyOf = ({ code, message, fields, current, stack }: DataError) =>
   Object.assign(new DataError(code, message, [...fields], structuredClone(current)), { stack });
 

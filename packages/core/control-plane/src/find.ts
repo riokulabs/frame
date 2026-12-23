@@ -38,6 +38,8 @@ export interface Finder {
   readonly placeOf: PlaceOf;
 }
 
+/** The name of the only workspace that an app with `one` has (rule 6). */
+export const defaultName = "default";
 const askAgainAfter = 15_000;
 const keepFor = 60_000;
 const keepMissingFor = 5000;
@@ -116,7 +118,7 @@ export function makeFinder({ directory, workspaces, now }: FinderOptions): Finde
       if (by === "only" && workspaces === "many") {
         return undefined;
       }
-      const row = await rowOf(keyOf(by === "only" ? { name: "default" } : by), false);
+      const row = await rowOf(keyOf(by === "only" ? { name: defaultName } : by), false);
       return row && { id: row.id, name: row.name, isolated: row.database !== undefined, state: row.state };
     },
     async placeOf(workspaceId, fresh) {

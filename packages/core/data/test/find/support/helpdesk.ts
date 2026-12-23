@@ -23,8 +23,8 @@ const ticket = collection(
     field("status", "state", { initial: ref("st_open"), states: [opened], transitions: [] }),
     ...[field("body", "text"), field("cost", "money"), field("shift", "period"), field("photo", "file")],
     ...[link("customer", "customer"), link("devices", "customer", { many: true })],
-    { ...field("score", "integer"), owner: "csat" },
-    { ...field("label", "string"), owner: "csat" },
+    { ...field("csat_score", "integer"), id: "fld_score", owner: "csat" },
+    { ...field("csat_label", "string"), id: "fld_label", owner: "csat" },
   ],
   [pointing("message", "ticket")],
 );

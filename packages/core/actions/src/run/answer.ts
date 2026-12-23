@@ -1,6 +1,13 @@
 // What the caller hears of an action (RFC 23 rules 29, 34, 42 and 43).
-import type { ActionFailure, CatalogAction, CatalogField, ReadAccess } from "@unpublished/contracts";
-import { type Change, DataError } from "@unpublished/data";
+import type { Principal } from "@unpublished/access";
+import {
+  type ActionFailure,
+  type CatalogAction,
+  type CatalogField,
+  fixOf,
+  type ReadAccess,
+} from "@unpublished/contracts";
+import { type Change, type ChangePart, DataError, type Save } from "@unpublished/data";
 import { splitName } from "../catalog/catalog.ts";
 import { inputChecker } from "../input/input.ts";
 import { isPlain } from "../plain-object.ts";
@@ -18,27 +25,33 @@ const messages = {
   "action.failed": "The action failed, and nothing was saved. Tell the operator the number.",
   "action.undeclared":
     "The action did something that its definition does not name. Nothing was saved. Tell the operator the number.",
+  "action.too_deep":
+    "The action called others more than 8 levels deep. Nothing was saved. Tell the operator the number.",
   "action.too_slow": "The action took longer than 5 seconds. Nothing was saved.",
   "workspace.unavailable": "The workspace cannot be reached. Nothing was saved. Try again later.",
   "system.busy": "Too much is going on at once. Nothing was saved. Try again.",
   "system.outcome_unknown": "Nobody knows whether this was saved. Look before you try again.",
 };
 
-export const failure = (code: keyof typeof messages, more: Partial<ActionFailure> = {}): ActionFailure => ({
-  ...{ ok: false, code, message: messages[code] },
-  ...more,
-});
+/** Every failure of an action is made here, so each has its `fix` (rule 55). */
+export function refused(code: string, message: string, more: Partial<ActionFailure> = {}): ActionFailure {
+  const fix = fixOf(code);
+  return { ok: false, code, message, ...(fix === undefined ? {} : { fix }), ...more };
+}
+
+export const failure = (code: keyof typeof messages, more?: Partial<ActionFailure>): ActionFailure =>
+  refused(code, messages[code], more);
 
 /** For what a later part of the framework will do. Leaving it out without a word would do something else than was asked. */
-export const notAvailable = (what: string): ActionFailure => ({
-  ...{ ok: false, code: "action.not_available", message: `The framework cannot do this yet: ${what}.` },
-});
+export const notAvailable = (what: string): ActionFailure =>
+  refused("action.not_available", `The framework cannot do this yet: ${what}.`);
 
 const ofDatabase = {
   "database.unavailable": "workspace.unavailable",
   "database.busy": "system.busy",
   "database.conflict": "system.busy",
   "database.outcome_unknown": "system.outcome_unknown",
+  "database.too_slow": "action.too_slow",
 } as const;
 
 /** For an error of the database itself. Undefined for any other. */
@@ -58,14 +71,13 @@ export function failureOfData(
   { name, runsAs, source }: CatalogAction,
 ): ActionFailure {
   if (runsAs !== undefined) {
-    return { ok: false, code, message: "A part of the action was refused.", action: name };
+    return refused(code, "A part of the action was refused.", { action: name });
   }
   const isOfTarget = code === "data.version_conflict" && source !== "code";
-  return {
-    ...{ ok: false, code, message },
+  return refused(code, message, {
     ...(fields.length === 0 ? {} : { fields }),
     ...(isOfTarget && current !== undefined ? { current } : {}),
-  };
+  });
 }
 
 export type OutputCheck =
@@ -111,6 +123,11 @@ export interface Sight {
   readonly changes: readonly Change[];
   readonly read: ReadAccess;
 }
+
+export const sightOf = (save: Save, part: ChangePart, readers: readonly Principal[]): Sight => ({
+  changes: save.changed(readers),
+  read: (name) => save.part(part, readers).data(name),
+});
 
 interface Told {
   readonly given: Output;

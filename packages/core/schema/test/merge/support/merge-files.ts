@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { type Json, readJson } from "@unpublished/contracts";
 import { type MergeOutcome, type Model, mergeSchema, type PluginSchema, type SchemaVersion } from "@unpublished/schema";
-import { checkCollection, FileCheck } from "../../../src/check/check.ts";
+import { checkSchemaFile, FileCheck } from "../../../src/check/check.ts";
 import { versionOf } from "../../../src/version.ts";
 
 export type Files = Readonly<Record<string, object>>;
@@ -14,7 +14,7 @@ function versionWith(files: Files): SchemaVersion {
     assert(json.ok, file);
     const content = json.value as Record<string, Json>;
     const check = new FileCheck(file, { value: content, places: json.places, repeated: json.repeated });
-    checkCollection(check, content);
+    checkSchemaFile(check, content);
     assert.deepEqual(check.finish(), [], file);
     return { file, content };
   });
@@ -29,7 +29,19 @@ export const pluginWith = (key: string, files: Files, rest: Partial<PluginSchema
   name: `@kite/${key}`,
   key,
   read: { ok: true, version: versionWith(files) },
-  schema: Object.values(files).map((content) => (content as { name: string }).name),
+  schema: Object.values(files).flatMap((content) => ("name" in content ? [content.name] : [])),
+  extends: Object.fromEntries(
+    Object.values(files).flatMap((content) => {
+      const { extends: target, fields } = content as { extends?: string; fields: { name: string }[] };
+      return target === undefined ? [] : [[target, fields.map(({ name }) => name)]];
+    }),
+  ),
+  ...rest,
+});
+
+/** A file that adds these fields to the collection `target`. */
+export const addition = (target: string, fields: object[], rest: object = {}) => ({
+  ...{ format: 1, extends: target, fields },
   ...rest,
 });
 

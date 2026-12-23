@@ -5,7 +5,7 @@ import { type Checked, type CheckedCondition, type Part, type Plain, plainOf } f
 import type { Forms, Ref } from "@unpublished/contracts";
 import { maximumValues, type Session, type Table, whereOf } from "@unpublished/database";
 import type { AnyCollection, Field, Model } from "@unpublished/schema";
-import { DataError } from "../save/save.ts";
+import { DataError } from "../error.ts";
 import { columnsOf } from "./columns.ts";
 import { namesIn, type SortPart } from "./names.ts";
 import { type Half, type Joined, orderOf } from "./order.ts";
@@ -25,6 +25,8 @@ export interface Listed {
   /** Absent: every field. */
   readonly select?: readonly Part[];
   readonly sort: readonly SortPart[];
+  /** Absent: every record that the rule shows. */
+  readonly ids?: readonly string[];
   readonly limit: number;
   readonly offset: number;
 }
@@ -96,7 +98,7 @@ function givenIn(listed: Listed) {
 type Given = Pick<ReturnType<typeof givenIn>, "columns" | "flags"> & { joined: readonly Joined[]; half: Half };
 
 function statementOf(session: Session, listed: Listed, { columns, flags, joined, half }: Given) {
-  const { tables, table, rule, where, readable } = listed;
+  const { tables, table, rule, where, readable, ids } = listed;
   const at = { tables, collection: table.collection, name: "t" };
   let query = session.build
     .selectFrom(`${table.name} as t`)
@@ -105,7 +107,8 @@ function statementOf(session: Session, listed: Listed, { columns, flags, joined,
     .where("t.workspace_id", "=", session.workspaceId)
     .where(whereOf(at, rule.where, rule.params))
     // The rules of related records stand inside. They are those of the same people, so their params are the same.
-    .where(whereOf(at, where === undefined ? { and: [] } : plainOf(where, readable), rule.params));
+    .where(whereOf(at, where === undefined ? { and: [] } : plainOf(where, readable), rule.params))
+    .$if(ids !== undefined, (all) => all.where("t.id", "in", ids ?? []));
   for (const { name, table: related, from } of joined) {
     // One that is hidden is not joined, so its fields are empty like those of none (rule 17).
     const isReadable = whereOf(

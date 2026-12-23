@@ -1,0 +1,68 @@
+// The door of this folder: what `control-plane` gets for users, links and sign-ins (RFC 45 rule 38), and for tries.
+import { type Database, poolOf } from "../connect/connect.ts";
+import { type Calls, inTransaction } from "../transaction/transaction.ts";
+import { type FoundLink, findLink, putLink, useLink } from "./links.ts";
+import { type Send, sendTo } from "./send.ts";
+import { addSignIn, removeSignIn, userOfSignIn } from "./sign-ins.ts";
+import { addUser, type FoundUser, setPassword, userByAddress } from "./users.ts";
+
+export type { FoundLink, LinkKind } from "./links.ts";
+export { type Tries, triesOf } from "./tries.ts";
+export type { FoundUser } from "./users.ts";
+
+/** They take values, and never a statement or the name of a table. A database that is away is an error, not "nobody". */
+export interface AccountRows {
+  /** `address` has to be checked and made small already (rule 5). */
+  userByAddress(address: string): Promise<FoundUser | undefined>;
+  /** Gives the ID. If the address has a user, it fails, and so does its transaction. */
+  addUser(address: string): Promise<string>;
+  setPassword(user: string, hash: string): Promise<void>;
+  /** An older link of this kind for this address counts no more. */
+  putLink(link: FoundLink, secret: string): Promise<void>;
+  /** `undefined`: unknown, used, replaced or too old. */
+  findLink(secret: string): Promise<FoundLink | undefined>;
+  /** The same, and the link is gone, unless the transaction is undone. */
+  useLink(secret: string): Promise<FoundLink | undefined>;
+  addSignIn(user: string, secret: string): Promise<void>;
+  /** The ID of the user. `undefined`: unknown, closed or ended. */
+  userOfSignIn(secret: string): Promise<string | undefined>;
+  removeSignIn(secret: string): Promise<void>;
+}
+
+/** Called here, each one takes a connection for itself and gives it back. */
+export interface Accounts extends AccountRows {
+  /** All of it or nothing. After a conflict, `run` is called again (RFC 16 rule 18). */
+  transaction<T>(run: (rows: AccountRows) => Promise<T>): Promise<T>;
+}
+
+const rowsOn = (send: Send): AccountRows => ({
+  userByAddress: (address) => userByAddress(send, address),
+  addUser: (address) => addUser(send, address),
+  setPassword: (user, hash) => setPassword(send, user, hash),
+  putLink: (link, secret) => putLink(send, link, secret),
+  findLink: (secret) => findLink(send, secret),
+  useLink: (secret) => useLink(send, secret),
+  addSignIn: (user, secret) => addSignIn(send, user, secret),
+  userOfSignIn: (secret) => userOfSignIn(send, secret),
+  removeSignIn: (secret) => removeSignIn(send, secret),
+});
+
+/** `database` is that of the directory (RFC 35 rule 2). */
+export function accountsOf(database: Database): Accounts {
+  const pool = poolOf(database);
+  const { engine } = database;
+  const within = <T>(kind: keyof Calls, run: (rows: AccountRows) => Promise<T>) =>
+    inTransaction(engine, pool, kind, (query, work) => run(rowsOn(sendTo(engine, query, work))));
+  return {
+    transaction: (run) => within("transaction", run),
+    userByAddress: (address) => within("read", (rows) => rows.userByAddress(address)),
+    addUser: (address) => within("transaction", (rows) => rows.addUser(address)),
+    setPassword: (user, hash) => within("transaction", (rows) => rows.setPassword(user, hash)),
+    putLink: (link, secret) => within("transaction", (rows) => rows.putLink(link, secret)),
+    findLink: (secret) => within("read", (rows) => rows.findLink(secret)),
+    useLink: (secret) => within("transaction", (rows) => rows.useLink(secret)),
+    addSignIn: (user, secret) => within("transaction", (rows) => rows.addSignIn(user, secret)),
+    userOfSignIn: (secret) => within("read", (rows) => rows.userOfSignIn(secret)),
+    removeSignIn: (secret) => within("transaction", (rows) => rows.removeSignIn(secret)),
+  };
+}

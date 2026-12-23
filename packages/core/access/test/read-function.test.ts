@@ -108,7 +108,7 @@ test("RFC 22 rule 15: what is not refused", () => {
   const both = (record: RuleRecord) => is(record, "title").and(is(record, "billingNotes"));
   const good = [
     ({ record }: Given): RuleCondition => is(record, "title"),
-    ({ record, principal }: Given) => record.lead.eq(principal.member).or(field(record, "csat.skip").isEmpty()),
+    ({ record, principal }: Given) => record.lead.eq(principal.member).or(record.csat_skip.isEmpty()),
     ({ record }: Given) => both(record),
     ({ record }: Given) => record.team.notIn([]),
     ({ record }: Given) => related(record, "task.ticket").some((task) => task.state.eq("open")),

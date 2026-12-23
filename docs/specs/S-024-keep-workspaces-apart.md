@@ -68,7 +68,8 @@ nobody learns who my customers are.
 Acceptance criteria:
 
 - Given an address that names a workspace which does not exist, or one that they are no member of, when somebody asks there with a valid sign-in or token, then it fails with `workspace.not_found`,
-  the same for both. Without one, or with an invented token, it fails with `auth.required`, whatever the address: so nobody finds out who my customers are
+  the same for both. Without one, or with an invented token, it fails with `auth.required`, whatever the address: so nobody finds out who my customers are.
+  One exception: what an app with a single workspace opens to everybody can be read by all of them (S-091.1)
 - Given the app has one common address that names no workspace, when a token of Acme or an allowed header with Acme arrives there,
   then the request works for Acme. With neither, it fails with one of these two, in the same way
 - Given that address and an allowed header, when someone who is no member of Acme names Acme in it, and then a workspace that does

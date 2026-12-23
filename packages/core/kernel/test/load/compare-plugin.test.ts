@@ -80,7 +80,12 @@ test("S-011.4, RFC 9 rule 35: code and manifest that say the same", () => {
   assert.deepEqual(
     compare(
       { provides: { "comm.notify": "1.0.0", "comm.sms": "2.0.0" }, requires: {}, services, start() {}, stop() {} },
-      { provides: { "comm.sms": "2.0.0", "comm.notify": "1.0.0" }, settings: {}, schema: [] },
+      {
+        provides: { "comm.sms": "2.0.0", "comm.notify": "1.0.0" },
+        settings: {},
+        schema: [],
+        extends: { ticket: ["skip"] },
+      },
     ),
     [],
   );

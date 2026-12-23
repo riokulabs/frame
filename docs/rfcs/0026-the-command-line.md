@@ -62,10 +62,11 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
    | `database reset`                              | Rules 32 to 35. **Deletes for good**             |                   |
    | `action run <name> --workspace --as --input`  | Rules 36 to 41                                   | RFC 23            |
    | `create <folder> --engine`                    | Rules 42 to 46                                   |                   |
-   | `member add --roles --workspace`              | Makes a member with roles                        | RFC 38 rule 25    |
+   | `member add --name --roles --workspace`       | Makes a member with roles                        | RFC 38 rule 25    |
    | `token create`, `token replace`, `token stop` | With the asker of `--as`                         | RFC 39 rule 33    |
    | `api accept [--allow-breaking]`               | Writes `api.json`. Needs no database             | RFC 37            |
    | `api describe [--openapi 3.1]`                | Writes the description. Needs no database        | RFC 37            |
+   | `mail test <address>`                         | RFC 51 rule 22                                   | RFC 51            |
    | `start`                                       | `runApp`. Rules 9 to 16 do not hold for it       | RFC 11, RFC 20    |
 
 2. Every command takes `--help`, and every one but `start` takes `--json`: `start` goes on, and writes its log. Those that delete for good, and `action run`, take `--try`.
@@ -106,7 +107,7 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
 
     It also counts as `production` if the host, the port or the name of the database comes from another place than this word. The places are the four of rule 28; a port that is set nowhere does not count. So with `development` in `.env` and a host in a variable, the word does not speak of that host.
 
-    `databaseTls: false` does not count if the host comes from a place that wins over that of the `false`. The connection is then encrypted. So `false` in `.env` is not taken for a real database whose host somebody set in a variable, and its password does not go out in plain text. A variable with `false` counts for a host from any place.
+    `databaseTls: false` does not count if the host comes from a place that wins over that of the `false`. It then means `true`, and not "not set", so a `false` from a weaker place does not count either. So `false` in `.env` is not taken for a real database whose host somebody set in a variable, and its password does not go out in plain text. A variable with `false` counts for a host from any place.
 28. The settings of the target come from the places of RFC 10 rule 15, and the first that has one wins: the variables, `.env`, the file of `APP_SETTINGS_FILE`, `app.config.json`. No plugin is resolved for that, and no secret is followed. If the file is named and cannot be used, the answer is `settings.file_not_loaded`. What a command hands to its child process goes through the pipe, never as an argument or a variable: everybody on that computer can read the arguments.
 
     They are read once. The command connects with exactly the values that it showed, and a child process gets these instead of reading them again. So nothing can be shown that is not hit.
@@ -274,3 +275,6 @@ All problems of the RFCs that a command rests on: 1, except rule 8.
 - 2026-12-23, rule 20: `migrations` can be among what was not checked (RFC 20 rule 30).
 - 2026-12-23, rule 1: the commands for members and tokens (RFC 38 and 39).
 - 2026-12-23, rule 27: from where `databaseTls: false` counts. Rule 47: who reads `.env`, now that `start` comes before the other commands.
+- 2026-12-23, rule 27: a `databaseTls: false` that does not count means `true`.
+- 2026-12-23, by RFC 50, rule 1: `--name` for a new member.
+- 2026-12-23, by RFC 51: the command `mail test`.

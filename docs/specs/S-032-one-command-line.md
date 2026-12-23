@@ -108,6 +108,8 @@ Acceptance criteria:
   runs as in production. A target that does not say what it is, or says something unknown, counts as production. It also does if its
   address comes from another place than this word, such as a variable beside a file: the word may then speak of another database. Whoever can change these settings can
   change that.
+- **While somebody develops** (S-090), a plain yes is enough to lose values in a database that developing itself made. For every other one, the name
+  has to be typed.
 - The 60 seconds of a check are a first value.
 - The check runs code of the app and its plugins, because actions are described in code (S-022). Do not check the app of a stranger on a
   computer that matters, nor a change proposed by somebody outside on a build server that has passwords.

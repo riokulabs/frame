@@ -1,55 +1,16 @@
 // The help desk of the guides answers over REST, from a real request to a real answer, with its records in memory.
 // Its people are made up, and live in these tests alone: a real app has no way yet to say who asks.
 import assert from "node:assert/strict";
-import { randomInt } from "node:crypto";
-import { once } from "node:events";
-import { request } from "node:http";
-import { createServer } from "node:net";
 import { after, test } from "node:test";
+import { ana, failureIn, forAll, freePort, type Sent, sender, tom } from "./support/help-desk/client.ts";
 import { mia, personOf, toms } from "./support/help-desk/help-desk.ts";
 import { startHelpDesk } from "./support/help-desk/start.ts";
 
-/** Below the ports that the system gives out by itself. One of those could go to another test before it is opened again. */
-async function freePort(): Promise<number> {
-  const port = randomInt(20_000, 32_000);
-  const other = createServer();
-  try {
-    await once(other.listen(port, "::"), "listening");
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "EADDRINUSE") {
-      return freePort();
-    }
-    throw error;
-  }
-  await new Promise((closed) => other.close(closed));
-  return port;
-}
 const port = await freePort();
 const helpDesk = await startHelpDesk(port);
 after(() => helpDesk.stop());
-
-interface Sent {
-  readonly method?: string;
-  readonly path?: string;
-  readonly body?: object;
-  readonly headers?: Readonly<Record<string, string>>;
-}
-/** `fetch` sets `Host` and `Origin` itself. */
-async function send({ method = "POST", path = "/api/v1/tickets", body, headers }: Sent, to = port) {
-  const sent = request({
-    ...{ host: "127.0.0.1", port: to, path, method },
-    headers: { "Content-Type": "application/json", ...headers },
-  });
-  sent.end(JSON.stringify(body));
-  const [response] = await once(sent, "response");
-  const text = Buffer.concat(await response.toArray()).toString();
-  const { date: _, connection: _c, "keep-alive": _k, "content-length": _l, ...others } = response.headers;
-  return { status: response.statusCode, headers: others, text };
-}
-const ana = { Authorization: "Bearer ana" };
-const tom = { Authorization: "Bearer tom" };
+const send = sender(port);
 const ticket = { subject: "Die Tür schließt nicht 🚪", priority: "high", requester: mia };
-const forAll = { "x-content-type-options": "nosniff", "cache-control": "no-store" };
 /** All records, so that a change of any of them is seen. */
 const recordsNow = () => structuredClone(helpDesk.kept);
 
@@ -83,11 +44,6 @@ async function linkCookie({ window } = helpDesk): Promise<string> {
   return headers.get("set-cookie")?.split(";")[0] ?? assert.fail();
 }
 
-const cannotChange = {
-  title: "The records in memory cannot be changed. That needs a database.",
-  code: "action.not_available",
-};
-
 const refusals: Readonly<Record<string, [sent: Sent, status: number, body: object, more?: object]>> = {
   "no right to it": [{ body: ticket, headers: tom }, 403, { title: "You may not do this.", code: "access.denied" }],
   "a wrong input": [
@@ -117,27 +73,12 @@ const refusals: Readonly<Record<string, [sent: Sent, status: number, body: objec
     404,
     { title: "There is no such record: requester.", code: "data.not_found", fields: ["requester"] },
   ],
-  "a change": [
-    {
-      ...{ method: "PATCH", path: `/api/v1/tickets/${toms}`, body: { priority: "low" } },
-      headers: { ...ana, "Content-Type": "application/merge-patch+json", "If-Match": '"1"' },
-    },
-    409,
-    cannotChange,
-  ],
-  "to close a ticket": [
-    { path: `/api/v1/tickets/${toms}/close`, body: { resolution: "done" }, headers: { ...ana, "If-Match": '"1"' } },
-    409,
-    cannotChange,
-  ],
 };
 for (const [name, [sent, status, body, more]] of Object.entries(refusals)) {
   test(`refuses ${name}, and keeps nothing`, async () => {
     const before = recordsNow();
     const heard = await send(sent);
-    const { request: number, ...others } = JSON.parse(heard.text);
-    assert.match(number, /^[0-9a-f]{32}$/);
-    assert.deepEqual(others, { ...body, status, retry: false });
+    assert.deepEqual(failureIn(heard.text), { ...body, status, retry: false });
     assert.equal(heard.status, status);
     assert.deepEqual(heard.headers, { ...forAll, "content-type": "application/problem+json", ...more });
     assert.deepEqual(helpDesk.kept, before);
@@ -164,17 +105,17 @@ test("S-043: each person reads over REST what they may read, and hears nothing o
   const own = await freePort();
   const desk = await startHelpDesk(own);
   t.after(() => desk.stop());
-  const opened = await send({ body: { ...ticket, priority: "low" }, headers: ana }, own);
+  const sendThere = sender(own);
+  const opened = await sendThere({ body: { ...ticket, priority: "low" }, headers: ana });
   const { id } = JSON.parse(opened.text);
   const read = async (path: string, headers: Sent["headers"] = ana) => {
-    const heard = await send({ method: "GET", path: `/api/v1/${path}`, headers }, own);
+    const heard = await sendThere({ method: "GET", path: `/api/v1/${path}`, headers });
     return { ...heard, body: JSON.parse(heard.text) };
   };
   const json = { ...forAll, "content-type": "application/json" };
   const refused = async (path: string, headers: Sent["headers"]) => {
-    const { status, headers: answered, body } = await read(path, headers);
-    const { request: number, ...others } = body;
-    assert.match(number, /^[0-9a-f]{32}$/);
+    const { status, headers: answered, text } = await read(path, headers);
+    const others = failureIn(text);
     assert.equal(answered["content-type"], "application/problem+json");
     assert.equal(status, others.status);
     return others;

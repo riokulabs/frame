@@ -3,7 +3,7 @@
 // (RFC 24 rules 20, 22, 23 and 26).
 import { type RecordValues, safeText } from "@unpublished/contracts";
 import { type Collection, checkValue, entriesOf, type Field, nameIn } from "@unpublished/schema";
-import { DataError, notYet } from "./error.ts";
+import { DataError, notYet } from "../error.ts";
 
 type OfType<T extends Field["type"]> = Extract<Field, { type: T }>;
 type ValueField = Exclude<Field, OfType<"relation" | "file" | "number" | "state">>;
@@ -68,6 +68,7 @@ function readField(field: Field, given: unknown): Read {
     case "number":
       return given === undefined ? { value: null, isGiven: false } : { fault: "no value, it is counted" };
     case "relation":
+      return readLink(field, isUnavailable(given) ? undefined : given);
     case "file":
       return (given ?? null) === null && "required" in field && field.required
         ? { fault: "a value" }
@@ -75,6 +76,20 @@ function readField(field: Field, given: unknown): Read {
     default:
       return readValue(field, given);
   }
+}
+
+function readLink(field: OfType<"relation">, given: unknown): Read {
+  if ((given ?? null) === null) {
+    return "required" in field && field.required ? { fault: "a value" } : { value: null, isGiven: given !== undefined };
+  }
+  const fault = faultOf({ type: "id" }, given);
+  return fault === undefined ? { value: given, isGiven: true } : { fault };
+}
+
+/** What somebody got in place of a link that they may not see. It counts as not given (rule 57). */
+function isUnavailable(given: unknown): boolean {
+  const entries = entriesOf(given);
+  return entries?.size === 1 && entries.get("unavailable") === true;
 }
 
 function readValue(field: ValueField, given: unknown): Read {
@@ -128,7 +143,9 @@ function refuseLater({ name, fields }: Collection, filled: readonly Filled[], gi
     notYet(`a new record of ${name}, which has a number that is counted`);
   }
   const later = filled.find(
-    ({ name: own, field }) => ["relation", "file"].includes(field.type) && (given.get(own) ?? null) !== null,
+    ({ name: own, field, value }) =>
+      (field.type === "file" && (given.get(own) ?? null) !== null) ||
+      (field.type === "relation" && value !== null && (field.target.owner === "core" || "many" in field)),
   );
   if (later !== undefined) {
     notYet(`a value in ${later.name}, because nothing tests yet what it points to`);

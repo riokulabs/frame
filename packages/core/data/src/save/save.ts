@@ -2,8 +2,11 @@
 import type { Asker, Principal } from "@unpublished/access";
 import type { DataAccess, Json, ReadAccess, RecordValues, Ref, Seen } from "@unpublished/contracts";
 
+export { DataError, notYet } from "../error.ts";
 export { savesOf } from "./begin.ts";
-export { DataError } from "./error.ts";
+export { get } from "./get.ts";
+export { collectionIn } from "./places.ts";
+export { outOfReach } from "./reach.ts";
 
 /** The place in the database where something runs. `actions` only passes it on. */
 export interface At {
@@ -63,6 +66,12 @@ export interface PartAccess {
   ): Promise<{ readonly version: number }>;
 }
 
+/** The conditions of the right to the action hold for its target, with the rights of whoever asked. */
+export interface AskedAction {
+  readonly name: string;
+  readonly askers: readonly Principal[];
+}
+
 /** A record that the input of an action names. */
 export interface NamedRecord {
   /** Its whole name, as in `ctx.data`. */
@@ -70,6 +79,8 @@ export interface NamedRecord {
   readonly id: string;
   /** Each of them has to be allowed to read it. */
   readonly readers: readonly Principal[];
+  /** Only for the target of an action from code (RFC 23 rule 6). */
+  readonly action?: AskedAction;
 }
 
 /** One try of one action. */

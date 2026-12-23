@@ -78,27 +78,35 @@ The parts of a spec that come in another stage stand [at the end](#parts-that-co
 | [S-080](./S-080-who-was-in-our-data.md)                       | Who came in, was refused, or took data out                                 | What is noted about a company's service: Q-IDN-2                                      |
 | [S-084](./S-084-work-at-fixed-times.md)                       | Work that begins at fixed times, once each time                            | Rests on jobs: S-035                                                                  |
 | [S-086](./S-086-try-something-with-real-data.md)              | Trying something with the real data, without anybody outside hearing of it |                                                                                       |
+| [S-088](./S-088-change-the-records-in-a-migration.md)         | Giving old records another shape, such as another type of a field          |                                                                                       |
+| [S-089](./S-089-let-in-whoever-signs-up.md)                   | People who sign up get in by themselves, with one role for all             | Removing a member is not designed yet                                                 |
+| [S-090](./S-090-see-each-change-at-once.md)                   | The app follows each file that a developer saves                           | How fast: not measured yet                                                            |
+| [S-091](./S-091-look-without-signing-in.md)                   | Visitors see chosen collections and fields without signing in              | Closed in production until requests of visitors are limited (S-056)                   |
+| [S-092](./S-092-try-the-api-in-the-browser.md)                | A page to read and try the API while an app is built                       |                                                                                       |
+| [S-093](./S-093-open-a-workspace-of-my-own.md)                | Customers open their own workspace, within limits                          | Closed until the operator allows it, and in production until sign-ups are limited     |
+| [S-095](./S-095-sign-in-with-google-or-github.md)             | Signing in with an account at Google or GitHub                             | Opens together with the other ways to sign in (S-033)                                 |
+| [S-099](./S-099-begin-with-an-app-that-works.md)              | A new app begins empty or as a help desk                                   | Waits for sample data in a new app                                                    |
 
 ## Drafts: drafts and languages in the core
 
-| Spec                                                | What it settles                                     | Still open                          |
-| --------------------------------------------------- | --------------------------------------------------- | ----------------------------------- |
-| [S-062](./S-062-look-at-it-then-let-it-out.md)      | Who may look at a draft, agree to it and publish it | All of it: rests on S-026 and S-044 |
-| [S-063](./S-063-change-many-records-in-one-go.md)   | Changing many records in one go                     |                                     |
-| [S-064](./S-064-put-a-page-together.md)             | A page made of parts                                |                                     |
-| [S-065](./S-065-a-fork-takes-over-from-a-plugin.md) | A changed copy of a plugin takes over its data      |                                     |
+| Spec                                                   | What it settles                                        | Still open                                                                                   |
+| ------------------------------------------------------ | ------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| [S-026](./S-026-publish-many-changes-at-once.md)       | Publishing many changes at once                        | Change sets, S-026.2 to .4: Q-DAT-3 failed, and another way is still to be measured; Q-DAT-4 |
+| [S-044](./S-044-read-a-language-that-was-agreed-on.md) | Several languages, and which one stands in for another | Lists, S-044.2: Q-DAT-3, as for S-026                                                        |
+| [S-062](./S-062-look-at-it-then-let-it-out.md)         | Who may look at a draft, agree to it and publish it    | All of it: a design of its own. Sets also: Q-DAT-4                                           |
+| [S-063](./S-063-change-many-records-in-one-go.md)      | Changing many records in one go                        |                                                                                              |
+| [S-064](./S-064-put-a-page-together.md)                | A page made of parts                                   |                                                                                              |
+| [S-065](./S-065-a-fork-takes-over-from-a-plugin.md)    | A changed copy of a plugin takes over its data         |                                                                                              |
 
 ## Not here yet
 
 Other specs name these. Each rests as a whole on a test without a good result, so it is not published yet.
 
-| Spec  | About                                                  | Waits for                                                        |
-| ----- | ------------------------------------------------------ | ---------------------------------------------------------------- |
-| S-026 | Publishing many changes at once                        | Q-DAT-4. Q-DAT-3 failed, and another way is still to be measured |
-| S-045 | Signing in with the accounts of a company              | Q-IDN-2                                                          |
-| S-035 | Work that is done later, and not lost                  | Q-BEH-3, Q-BEH-4 and Q-SHR-4                                     |
-| S-036 | A person's yes to what an agent wants to do            | Q-AIN-8                                                          |
-| S-044 | Several languages, and which one stands in for another | Q-DAT-3 failed, and another way is still to be measured          |
+| Spec  | About                                       | Waits for                    |
+| ----- | ------------------------------------------- | ---------------------------- |
+| S-045 | Signing in with the accounts of a company   | Q-IDN-2                      |
+| S-035 | Work that is done later, and not lost       | Q-BEH-3, Q-BEH-4 and Q-SHR-4 |
+| S-036 | A person's yes to what an agent wants to do | Q-AIN-8                      |
 
 ## Parts that come in a later stage
 

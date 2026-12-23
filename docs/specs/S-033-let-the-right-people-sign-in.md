@@ -64,8 +64,9 @@ Acceptance criteria:
   fails with `limit.exceeded` until fewer than ten lie within the last 15 minutes. The same happens for an address without an
   account. Every other way in, such as a passkey, still works for its owner
 - Given somebody else keeps failing on my account, when I sign in with the right password from a browser in which I was signed in before,
-  then I get in: such a browser has a count of its own. When I choose a new password through my mail, then I am in at once, and that
-  browser counts as one of mine
+  then I get in: such a browser has a count of its own. When I choose a new password through my mail, then I am in at once, and from then
+  on only that browser counts as one of mine. Another one does so again once I signed in there with the new password. Otherwise somebody
+  who knew the old one could guess the new one from many browsers
 - Given 100 failures from one network address within 15 minutes, for whichever accounts, when another try comes from there, then it fails
   with `limit.exceeded`. The same holds for the sixth sign-up from there within an hour. An app can change both numbers
 - Given any link from a mail of this spec or of S-034, when it is used a second time, after a newer one of its kind was sent (for a changed
@@ -76,7 +77,8 @@ Acceptance criteria:
   A second proof that I had set up is still asked for
 - Given two sign-ups with one address at the same moment, when both are done, then only one of the two links works, and there is one
   account at most
-- Given I sign in another way with the same address, when I have not proven both, then they stay two accounts
+- Given I sign in another way with the same address, when I have not signed in to both, then they are never joined. That both
+  addresses are proven is not enough. For an account at Google or GitHub, S-095.2 says more
 - Given a page of another website, when it sends one of these requests with my browser, then it fails with `auth.cross_site`, and I am not signed in
   as somebody else
 
@@ -98,7 +100,7 @@ As an app developer, I can trust that signing in opens nothing, so that a new ac
 Acceptance criteria:
 
 - Given a user of `staff` who is no member of Acme, when they ask for anything in Acme, then the answer is the one for a workspace that
-  they may not see (S-024)
+  they may not see (S-024), except for what is open to everybody (S-091.1)
 - Given a plugin that is not the provider which the app chose, when it wants to sign somebody in, or to read a password or the secret of a sign-in, then it finds no way to do so
 - Given a new member without a role, when they read or change a record, then it fails with `access.denied`
 - Given I did not turn on that people register themselves, when somebody tries, then it fails with `access.denied`, whatever address they give
@@ -115,7 +117,7 @@ Acceptance criteria:
   framework cannot send mail to an address with such letters, signing up with it fails with `input.invalid`.
 - **The time** that an answer takes does not tell either whether an address has an account.
 - **A password** has at most 512 characters, where an emoji can count as two or more. A longer new one fails with `input.invalid`, and signing in with a longer one with `auth.failed`.
-- **An address** counts for an account only when it was proven, through a mail or by the service of a company for its own addresses (S-045). That holds also when somebody changes theirs. Until then the old one
+- **An address** counts for an account only when it was proven, through a mail, by the service of a company for its own addresses (S-045), or by a service that says it checked it (S-095.1). That holds also when somebody changes theirs. Until then the old one
   counts. A sign-up that nobody completed is forgotten after 7 days.
 - **The limit for a network address** also stops the other people behind it, such as a whole office, except in browsers in which they were
   signed in before. An app for offices should raise the number.
@@ -127,7 +129,7 @@ The answers are the same.
 ## Not included
 
 - How long somebody stays signed in, and where (S-034). What members may do (S-025, S-042).
-- The accounts of a company (S-045). Getting back in after losing a second proof.
+- The accounts of a company (S-045), and those that people have at Google or GitHub (S-095). Getting back in after losing a second proof.
 - Programs and assistants that act for a person, inviting people, and the screens.
 
 ## Open questions

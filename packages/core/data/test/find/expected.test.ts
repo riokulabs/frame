@@ -178,7 +178,7 @@ test("RFC 27 rule 1: neither a long list of mistakes nor a large collection make
 });
 
 test("RFC 27 rule 17: nobody sorts by a string yet, in no place and over no relation", () => {
-  for (const name of ["astring", "-astring", "customer.name", "csat.label"]) {
+  for (const name of ["astring", "-astring", "customer.name", "csat_label"]) {
     for (const place of [0, 1, 2]) {
       const sort = ["adate", "id"].toSpliced(place, 0, name);
       assert.deepEqual(

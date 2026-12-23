@@ -10,13 +10,15 @@ import {
 } from "@unpublished/schema";
 import type { Engine } from "../connect/connect.ts";
 import { columnsOf, memberColumns, type StoredNames } from "./columns.ts";
+import { foldTableOf } from "./folds.ts";
 import { indexCount, keysOf, memberKeys, type Table } from "./keys.ts";
-import { accessTables, accountTables, savingTables } from "./system.ts";
+import { accessTables, accountTables, directoryTables, jobTables, savingTables, workspaceTable } from "./system.ts";
 
 export type { Column, StoredNames } from "./columns.ts";
 export { addForeignKey, columnText, createIndex, createStatements, listed, literal, quoted } from "./create.ts";
 export { type Key, keyOf, systemNames, type Table } from "./keys.ts";
 export { keyName } from "./names.ts";
+export { jobIndexes } from "./system.ts";
 
 export interface DatabaseProblem {
   readonly code: "database.unsupported_collection" | "database.too_many_indexes" | "database.row_too_large";
@@ -60,7 +62,7 @@ const systemLength = 8 * otherWeight;
 export const columnsWeight = (fields: readonly Field[]): number =>
   fields.reduce((sum, { type }) => sum + (weights[type] ?? otherWeight), 0);
 
-/** One table for each collection, `sys_member`, and those that saving, access and accounts need. `names` gives the first name of what was renamed. */
+/** One table for each collection, behind it that of its folded forms, `sys_member`, and those that saving, access, accounts, jobs and workspaces need. `names` gives the first name of what was renamed. */
 export function tablesOf(engine: Engine, model: Model, names: StoredNames = () => undefined): TablesOutcome {
   const refText = ({ owner, id }: Ref) => JSON.stringify([owner, id]);
   const tableNames = new Map(model.core.map((core): [string, string] => [refText(core), member]));
@@ -76,8 +78,9 @@ export function tablesOf(engine: Engine, model: Model, names: StoredNames = () =
     const name = tableOf(collection);
     const columns = columnsOf(engine, collection, names);
     const table: Table = { name, collection: { owner, id }, columns, keys: keysOf(collection, name, columns, tableOf) };
+    const folds = foldTableOf(collection, table);
     return {
-      table,
+      tables: folds === undefined ? [table] : [table, folds],
       problems: [...unsupportedIn(collection), ...tooManyIn(collection, table), ...tooLargeIn(collection)],
     };
   });
@@ -93,8 +96,9 @@ export function tablesOf(engine: Engine, model: Model, names: StoredNames = () =
     : {
         ok: true,
         tables: [
-          ...[...built.map((one) => one.table), members],
+          ...[...built.flatMap((one) => one.tables), members],
           ...[...savingTables(engine), ...accessTables(engine, member), ...accountTables(engine)],
+          ...[...jobTables(engine), ...directoryTables(engine, "one"), workspaceTable(engine)],
         ],
       };
 }

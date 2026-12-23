@@ -2,6 +2,7 @@
 import type { Checked } from "@unpublished/conditions";
 import { type Ref, type RuleFunction, type RuleRead, readRule, safeText, safeValue } from "@unpublished/contracts";
 import { type Collection, type CoreCollection, type Field, type Model, readCondition } from "@unpublished/schema";
+import { fixForAdded, withDot } from "./added-name.ts";
 import { type Attributes, expand, readableParam } from "./expand.ts";
 import { type Size, sizeOf } from "./limits.ts";
 import type { Report } from "./report.ts";
@@ -131,7 +132,9 @@ function checkCondition(
       if (what === undefined && owner !== field && special.get(owner) === readable) {
         refuseReadable(owner);
       } else if (what === undefined) {
-        report(at(field), withPart(partAt(written, field), message), "correct this part of the condition.");
+        const comparison = partAt(written, field.replace(/\.?(?:field|relation)$/u, ""));
+        const fix = fixForAdded(model.collections, withDot(comparison)) ?? "correct this part of the condition.";
+        report(at(field), withPart(partAt(written, field), message), fix);
       } else if (what === readable) {
         report(at(field), "`isReadable` takes no value.", "write `isReadable()`.");
       } else {
@@ -212,13 +215,8 @@ type AnyCollection = Collection | CoreCollection;
 const collectionIn = ({ collections, core }: Model, { owner, id }: Ref): AnyCollection | undefined =>
   [...collections, ...core].find((one) => one.owner === owner && one.id === id);
 
-/** The fields by their names in a condition, which begin with the key of the plugin that added one (RFC 21 rule 2). */
 const fieldsOf = (collection: AnyCollection | undefined): ReadonlyMap<unknown, Field> =>
-  new Map(
-    collection !== undefined && "fields" in collection
-      ? collection.fields.map((one) => [one.owner === collection.owner ? one.name : `${one.owner}.${one.name}`, one])
-      : [],
-  );
+  new Map(collection !== undefined && "fields" in collection ? collection.fields.map((one) => [one.name, one]) : []);
 
 /** Where a relation leads, that of the record or one of others that points to it. A wrong name leads nowhere. */
 function relatedIn(model: Model, from: AnyCollection | undefined, name: unknown): AnyCollection | undefined {

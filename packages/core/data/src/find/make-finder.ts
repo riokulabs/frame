@@ -3,7 +3,7 @@ import type { Access, Asker, Principal } from "@unpublished/access";
 import type { Page, Ref } from "@unpublished/contracts";
 import { type Database, DatabaseError, type Session, type Table } from "@unpublished/database";
 import { collectionIn, entriesOf, type Model } from "@unpublished/schema";
-import { DataError } from "../save/save.ts";
+import { DataError } from "../error.ts";
 import { pageOf } from "./page.ts";
 import { type QuestionRead, type ReadQuestion, readQuestion } from "./read-question.ts";
 import { unreadableOf } from "./readable.ts";
@@ -57,13 +57,22 @@ export function makeFinder({ model, tables, access }: Options): Finder {
         ...{ model, collection, tables, table, rule, sort, limit, offset },
         ...(select === undefined ? {} : { select }),
         ...(where === undefined ? {} : { where }),
-        readable: (related: Ref) => access.ruleOf(bearers, `${collectionIn(model, related).name}.read`).where,
+        readable: readableBy({ model, access }, bearers),
       };
       const { wanted, rows } = await inSession(database, workspaceId, (session) => readRows(session, listed));
       return pageOf(wanted, rows, limit);
     },
   };
 }
+
+/** Which records of another collection each of them may read. */
+export const readableBy =
+  (
+    { model, access }: Pick<Options, "model"> & { readonly access: Pick<Access, "ruleOf"> },
+    bearers: readonly Principal[],
+  ) =>
+  (related: Ref) =>
+    access.ruleOf(bearers, `${collectionIn(model, related).name}.read`).where;
 
 /** Whether `from` is a text. Only then an unknown name is hidden like a collection that nobody may read. */
 const isText = (question: unknown) => typeof entriesOf(question)?.get("from") === "string";
@@ -89,6 +98,7 @@ const failures = {
   "database.unavailable": ["workspace.unavailable", "The workspace cannot be reached. Try again later."],
   "database.busy": ["system.busy", "Too much is going on at once. Try again."],
   "database.conflict": ["system.busy", "Too much is going on at once. Try again."],
+  "database.too_slow": ["data.query_too_slow", "This question took longer than 5 seconds."],
 } as const;
 
 async function inSession<T>(

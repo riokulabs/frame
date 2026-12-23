@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { LoadedApp } from "@unpublished/contracts";
 import { type LoadOptions, loadApp, lockApp } from "@unpublished/kernel";
+import { development } from "../support/environments.ts";
 import { newFolder, writeFiles } from "../support/plugin-folders.ts";
 
 const nothing: LoadOptions = { outside: false };
@@ -85,7 +86,7 @@ test("RFC 26 rule 18: with nothing from outside, a required setting without a va
   await loaded(app, {}, { ...nothing, required });
   // Without the option, and with it turned on, all is as before.
   for (const options of [{ required }, { required, outside: true }]) {
-    assert.deepEqual(await problemsOf(app, {}, options), [
+    assert.deepEqual(await problemsOf(app, development, options), [
       ["settings.missing", 'app.config.json: settings["core"]["databaseHost"]'],
       ["settings.missing", 'app.config.json: settings["mail"]["host"]'],
       ["settings.missing", 'app.config.json: settings["mail"]["password"]'],
@@ -105,7 +106,7 @@ test("RFC 26 rule 18: with nothing from outside, what is wrong in app.config.jso
     ["settings.unknown", inConfig('["mail"]["prot"]')],
   ]);
   // The same texts in the same order, but for what is absent.
-  const [checked, whole] = [await loadApp(app, {}, nothing), await loadApp(app, {})];
+  const [checked, whole] = [await loadApp(app, {}, nothing), await loadApp(app, development)];
   assert.ok(!checked.ok && !whole.ok);
   assert.deepEqual(
     checked.problems,

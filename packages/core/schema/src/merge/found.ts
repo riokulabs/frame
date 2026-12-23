@@ -2,13 +2,10 @@
 import { type JsonPlace, safeValue } from "@unpublished/contracts";
 import type { Place, SchemaCode, SchemaProblem } from "../problem.ts";
 import { placeText, shownPath } from "../shown.ts";
-import { configPath, manifestPath, type Source } from "./collection-file.ts";
+import { type At, configPath, manifestPath, type Source } from "./collection-file.ts";
 
-/** Without a place, the whole file is meant. */
-export interface At {
-  readonly file: Source;
-  readonly place: JsonPlace;
-}
+export type { At } from "./collection-file.ts";
+
 /** A plugin itself, and none of its files. */
 interface WholePlugin {
   readonly plugin: string;
@@ -70,12 +67,8 @@ function shownPlace(at: At | WholePlugin): Place {
 
 function placeIn(path: string, place: JsonPlace): string {
   const [first, ...inside] = place;
-  if (path === configPath) {
-    return `${first}${inside.map((part) => `[${safeValue(part)}]`).join("")}`; // Such as mayHold["@example/csat"][0].
-  }
-  return path === manifestPath ? placeInManifest(place) : placeText(place);
+  // Such as mayHold["@example/csat"][0], schema[0] and extends["ticket"][0].
+  return path === configPath || path === manifestPath
+    ? `${first}${inside.map((part) => `[${safeValue(part)}]`).join("")}`
+    : placeText(place);
 }
-
-/** Only `schema` and its entries can be meant. In a schema file, a key with this name is an unknown one. */
-const placeInManifest = (place: JsonPlace) =>
-  place.map((part) => (typeof part === "number" ? `[${part}]` : part)).join("");

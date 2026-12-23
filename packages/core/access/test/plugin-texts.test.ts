@@ -130,7 +130,7 @@ test("a mistake in a manifest can be corrected by its author only, and says so",
     invalid(
       "runsAs.grants[0].fields[0]",
       'ticket has no field "nothing".',
-      'correct the name. One that a plugin added has the key of the plugin in front, such as "csat.skip".',
+      'correct the name. One that a plugin added begins with the key of the plugin, such as "csat_skip".',
     ),
   ]);
   assert.deepEqual(about([{ right: "csat.survey.read", where: { field: "answer", op: "eq", value: 7 } }]), [

@@ -3,14 +3,19 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { type LoadOptions, loadApp } from "@unpublished/kernel";
+import { development, production } from "../support/environments.ts";
 import { newFolder, writeFiles } from "../support/plugin-folders.ts";
 
 type Environment = Record<string, string>;
-const development = { APP__CORE__ENVIRONMENT: "development" };
+const { APP__CORE__HOST: _, ...server } = production; // On which nobody chose a host.
 const app = newFolder("app");
 
 function load(core: object, environment: Environment = {}, options: LoadOptions = {}) {
-  return loadApp(app, environment, { config: { app: "helpdesk", plugins: [], settings: { core } }, ...options });
+  return loadApp(
+    app,
+    { ...server, ...environment },
+    { config: { app: "helpdesk", plugins: [], settings: { core } }, ...options },
+  );
 }
 /** The environment of a computer whose file has these settings. */
 function computerWith(core: object): Environment {
@@ -28,6 +33,7 @@ async function codesOf(...given: Parameters<typeof load>) {
   return outcome.ok ? [] : outcome.problems.map(({ code, where }) => [code, ...where]);
 }
 const invalid = (where: string) => [["settings.invalid_value", where]];
+const missing = [["settings.missing", 'app.config.json: settings["core"]["host"]']];
 const unsafe = ["security.unsafe_start", "core: host"];
 
 test("RFC 31 rule 11: in development, the app listens on this computer at port 3000", async () => {
@@ -35,7 +41,7 @@ test("RFC 31 rule 11: in development, the app listens on this computer at port 3
   assert.deepEqual(await listensAt({}, computerWith({ environment: "development" })), ["127.0.0.1", 3000]);
 });
 
-test("RFC 31 rule 11: nobody chose a host in production, so there is none", async () => {
+test("RFC 31 rule 11: nobody chose a host in production, so the app does not start", async () => {
   const elsewhere = { ...computerWith({ databaseHost: "db.internal" }), ...development };
   for (const environment of [
     {},
@@ -44,9 +50,9 @@ test("RFC 31 rule 11: nobody chose a host in production, so there is none", asyn
     // The word does not speak of a database that is named in another place (RFC 26 rule 27).
     elsewhere,
   ]) {
-    assert.deepEqual(await listensAt({}, environment), [undefined, 3000]);
+    assert.deepEqual(await codesOf({}, environment), missing);
   }
-  assert.deepEqual(await listensAt({ databaseName: "helpdesk" }, development), [undefined, 3000]);
+  assert.deepEqual(await codesOf({ databaseName: "helpdesk" }, development), missing);
   assert.deepEqual(await listensAt({}, development, { outside: false }), [undefined, 3000]);
 });
 
@@ -88,13 +94,17 @@ test("RFC 31 rules 5 and 9: it comes with the other problems, and names no value
 test("RFC 31 rule 11: a port that is none is refused", async () => {
   const inConfig = 'app.config.json: settings["core"]["port"]';
   for (const port of [0, 65_536, -1, 80.5, "3000", "http"]) {
-    assert.deepEqual(await codesOf({ port }), invalid(inConfig), `${port}`);
+    assert.deepEqual(await codesOf({ port }, production), invalid(inConfig), `${port}`);
   }
   for (const port of ["0", "65536", "http", "0x50", " 80", ""]) {
-    assert.deepEqual(await codesOf({}, { APP__CORE__PORT: port }), invalid("environment: APP__CORE__PORT"), port);
+    assert.deepEqual(
+      await codesOf({}, { ...production, APP__CORE__PORT: port }),
+      invalid("environment: APP__CORE__PORT"),
+      port,
+    );
   }
   for (const port of [1, 65_535]) {
-    assert.deepEqual(await listensAt({ port }), [undefined, port]);
+    assert.deepEqual(await listensAt({ port }, production), ["127.0.0.1", port]);
   }
 });
 

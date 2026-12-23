@@ -1,4 +1,14 @@
 // SQL dialects, pools, conditions as SQL, and migrations.
+export {
+  type AccountRows,
+  type Accounts,
+  accountsOf,
+  type FoundLink,
+  type FoundUser,
+  type LinkKind,
+  type Tries,
+  triesOf,
+} from "./accounts/accounts.ts";
 export { type ConditionAt, conditionOn as whereOf } from "./conditions/conditions.ts";
 export {
   type Database,
@@ -8,6 +18,13 @@ export {
   type KeyUse,
   openDatabase,
 } from "./connect/connect.ts";
+export {
+  type HeldJob,
+  type JobStore,
+  jobStoreOf,
+  type TakenBack,
+  type TakenJob,
+} from "./jobs/jobs.ts";
 export {
   type Adopted,
   type Answers,
@@ -27,6 +44,7 @@ export {
   readHistory,
   storedNames,
 } from "./plan/plan.ts";
+export { announce, expand, fits, type RunOptions, type RunResult, withdraw } from "./run/run.ts";
 export {
   type Column,
   createStatements,
@@ -41,6 +59,7 @@ export {
 } from "./tables/tables.ts";
 export { makeTestDatabase, type TestDatabase } from "./test-database.ts";
 export {
+  type CallOptions,
   DatabaseError,
   maximumValues,
   type Row,
@@ -49,4 +68,4 @@ export {
   stored,
   tryAgain,
 } from "./transaction/transaction.ts";
-export type { Directory, DirectoryRow } from "./workspaces/workspaces.ts";
+export { type Directory, type DirectoryRow, openDirectory, writeMember } from "./workspaces/workspaces.ts";

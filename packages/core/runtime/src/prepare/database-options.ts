@@ -51,6 +51,7 @@ export function databaseOf(
   core: Settings,
   model: Model,
   history: History,
+  forMigrations: boolean,
 ): Outcome<{ readonly database?: AppDatabase }, DatabaseProblem | LoadProblem> {
   if (!usesDatabase(model)) {
     return { ok: true };
@@ -66,14 +67,12 @@ export function databaseOf(
   if (problems.length > 0) {
     return { ok: false, problems };
   }
-  const [host, name, user] = ["databaseHost", "databaseName", "databaseUser"].map((setting) =>
-    core.get<string | undefined>(setting),
-  );
+  const [host, name] = ["databaseHost", "databaseName"].map((setting) => core.get<string | undefined>(setting));
+  const { user, password } = accountOf(core, forMigrations);
   if (engine === undefined || host === undefined || name === undefined || user === undefined) {
     return { ok: true };
   }
   const port = core.get<number | undefined>("databasePort");
-  const password = core.get<Secret | undefined>("databasePassword");
   const database: AppDatabase = {
     ...{ engine, host, name, user, max: core.get<number>("databaseConnections") },
     ...(port === undefined ? {} : { port }),
@@ -82,6 +81,19 @@ export function databaseOf(
     keyOf: keyOf(outcomes.flatMap((one) => (one.ok ? one.tables : []))),
   };
   return { ok: true, database };
+}
+
+/**
+ * Who opens the database (RFC 26 rule 48). The two for migrations belong together: the password of the app never goes to
+ * the server with the name of the other account.
+ */
+function accountOf(core: Settings, forMigrations: boolean): { user: string | undefined; password: Secret | undefined } {
+  const user = core.get<string | undefined>("databaseUser");
+  const own = core.get<string | undefined>("databaseMigrationUser");
+  const password = core.get<Secret | undefined>("databaseMigrationPassword");
+  return forMigrations && (own !== undefined || password !== undefined)
+    ? { user: own ?? user, password }
+    : { user, password: core.get<Secret | undefined>("databasePassword") };
 }
 
 function tlsOf(core: Settings): Pick<DatabaseOptions, "tls"> {
@@ -102,7 +114,7 @@ const socketProblems = (core: Settings): LoadProblem[] =>
           plugins: [],
           message: '"databaseHost" of core is the path of a socket, and a connection over one is never encrypted.',
           where: ['settings["core"]["databaseHost"]'],
-          fix: 'name a host, or set "databaseTls" to false.',
+          fix: 'name a host, or set "databaseTls" to false in the same place.',
         },
       ]
     : [];

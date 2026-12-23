@@ -1,20 +1,23 @@
 // The settings of the framework itself, which stand under the key `core` beside those of the plugins (RFC 20 rules 27 to 33).
 // Those for requests: RFC 36 rules 10 and 14. `signUp`: RFC 45 rule 4.
-// `host` and `port`: RFC 31 rule 11.
+// `host` and `port`: RFC 31 rule 11 and RFC 47 rule 3. `publicUrl`: RFC 31 rule 7.
 import { isIP } from "node:net";
-import { type CoreValues, isSafe, modeOf, type Origins, type Place } from "../safety/safety.ts";
+import { type CoreValues, isSafe, type Mode, modeOf, type Origins, type Place } from "../safety/safety.ts";
 import { shownSteps } from "../shown.ts";
 import type { Chosen, KnownPlugin } from "./check-given.ts";
 import type { Given } from "./check-places.ts";
 import type { Statement } from "./check-statement.ts";
 import { variableOf } from "./environment.ts";
 import type { SettingsProblem } from "./problem.ts";
+import { isSecret } from "./secret.ts";
 
 export interface CoreRequest {
   /** The names of those that this app cannot do without. */
   required?: readonly string[];
   /** Follows no reference, because a check of a plugin needs no secret of the framework (rule 33). */
   isForCheck: boolean;
+  /** Follows the password of the account for migrations, and not that of the app (RFC 26 rule 48). */
+  forMigrations?: boolean;
 }
 
 // The drivers take an empty text for none, and then use a value from the environment, such as PGDATABASE.
@@ -38,6 +41,20 @@ const host = {
   described: 'an IP address or the name of a host, such as "127.0.0.1": small letters, digits and hyphens, and no port',
 };
 
+const port = "(?::(?:[1-9]\\d{0,3}|[1-5]\\d{4}|6[0-4]\\d{3}|65[0-4]\\d{2}|655[0-2]\\d|6553[0-5]))?";
+/** Also one with `http`: whether that is safe, another rule says, and only in production. */
+const address = new RegExp(`^https?://(\\[[0-9a-f:.]+\\]|[^\\[\\]:/]+)${port}$`);
+const publicUrl = {
+  pattern: {
+    test(given: string) {
+      const [, name] = address.exec(given) ?? [];
+      return name !== undefined && host.pattern.test(name.replace(/^\[|\]$/g, ""));
+    },
+  },
+  described:
+    'an address such as "https://desk.example.com", perhaps with a port, in small letters, and nothing behind it, also no "/"',
+};
+
 const properties: Statement["properties"] = {
   // No default: whoever reads it takes an absent one for `production` (RFC 26 rule 27).
   environment: { ...text, enum: ["development", "test", "production"] },
@@ -47,15 +64,18 @@ const properties: Statement["properties"] = {
   databaseName: text,
   databaseUser: text,
   databasePassword: secret,
+  // For migrations under another account (RFC 26 rule 48).
+  databaseMigrationUser: text,
+  databaseMigrationPassword: secret,
   databaseTls: { type: "boolean", default: true },
   databaseCa: secret,
   databaseConnections: { type: "integer", minimum: 1, maximum: 1000, default: 10 },
-  databaseAppUser: text,
   databaseAppHost: text,
   appKey: secret,
   // Its default is in `withHost`, because it holds in development alone.
   host: { type: "string", maxLength: 253, form: host },
   port: { type: "integer", minimum: 1, maximum: 65_535, default: 3000 },
+  publicUrl: { type: "string", maxLength: 300, form: publicUrl },
   bodyLimit: { type: "integer", minimum: 1, maximum: 16 * megabyte, default: megabyte },
   workspaceHost: { type: "string", maxLength: 253, form: workspaceHost },
   workspaceHeader: { type: "boolean", default: false },
@@ -90,25 +110,78 @@ export const withoutEnvironment = (fromConfig: readonly Given[], where: string):
     return { target: given.target, checked: { ok: false, problems: [problem] } };
   });
 
+/** Those of a setting that has a value. A secret is not among them. */
+const valuesIn = (chosen: ReadonlyMap<string, Chosen>): CoreValues =>
+  Object.fromEntries([...chosen].flatMap(([setting, given]) => ("value" in given ? [[setting, given.value]] : [])));
+
 /**
- * In development, the host that holds when none is set, and what is wrong with one that is. In production an absent one
- * stays absent: nobody may listen at an address that the operator did not choose.
+ * The mode, and in development the host that holds when none is set. In production an absent one is missing: nobody may
+ * listen at an address that the operator did not choose.
  */
 export function withHost(
   chosen: ReadonlyMap<string, Chosen>,
   from: ReadonlyMap<string, Place>,
-): { chosen: ReadonlyMap<string, Chosen>; problems: SettingsProblem[] } {
-  const values: CoreValues = Object.fromEntries(
-    [...chosen].flatMap(([setting, given]) => ("value" in given ? [[setting, given.value]] : [])),
-  );
+): { chosen: ReadonlyMap<string, Chosen>; mode: Mode; missing: readonly string[] } {
   const origins: Origins = Object.fromEntries(from);
-  const { mode } = modeOf(values, origins);
-  return {
-    chosen:
-      mode === "development" && !from.has("host") ? new Map([...chosen, ["host", { value: "127.0.0.1" }]]) : chosen,
-    problems: isSafe(values, mode).map((problem) => ({ ...problem, plugins: [], where: [...problem.where] })),
-  };
+  const mode = modeOf(valuesIn(chosen), origins);
+  if (from.has("host")) {
+    return { chosen, mode, missing: [] };
+  }
+  return mode.mode === "development"
+    ? { chosen: new Map([...chosen, ["host", { value: "127.0.0.1" }]]), mode, missing: [] }
+    : { chosen, mode, missing: ["host"] };
 }
+
+/**
+ * The password that nobody needs, so its reference is not followed: a running app never learns that of the account for
+ * migrations, and a migration that has an account of its own never learns that of the app (RFC 26 rule 48).
+ */
+export function unusedPassword(chosen: ReadonlyMap<string, Chosen>, forMigrations: boolean): string | undefined {
+  if (!forMigrations) {
+    return "databaseMigrationPassword";
+  }
+  return chosen.has("databaseMigrationUser") || chosen.has("databaseMigrationPassword")
+    ? "databasePassword"
+    : undefined;
+}
+
+/** What makes a start unsafe, once every secret was looked for. A setting with another problem already gets no second one. */
+export function risksOf(
+  { chosen, from, mode }: { chosen: ReadonlyMap<string, Chosen>; from: ReadonlyMap<string, Place>; mode: Mode },
+  values: ReadonlyMap<string, { value: unknown }>,
+): SettingsProblem[] {
+  const key = values.get("appKey")?.value;
+  const judged = { ...valuesIn(chosen), ...(isSecret(key) ? { appKey: key.reveal() } : {}) };
+  const unknown = new Set([...from.keys()].filter((setting) => !values.has(setting)));
+  return isSafe(judged, mode, unknown).map((problem) => ({ ...problem, plugins: [], where: [...problem.where] }));
+}
+
+/** The first one wins (RFC 26 rule 28). */
+const inOrder: readonly Place[] = ["variables", ".env", "settings file", "app.config.json"];
+
+/**
+ * `databaseTls: false` was meant for the host that its place knows. If another place that wins names the host, the
+ * connection is encrypted, or the password of that database would go out for everybody on the way to read.
+ */
+export function withTls(
+  chosen: ReadonlyMap<string, Chosen>,
+  from: ReadonlyMap<string, Place>,
+): ReadonlyMap<string, Chosen> {
+  const [host, tls] = [from.get("databaseHost"), from.get("databaseTls")];
+  const isForOther = host !== undefined && tls !== undefined && inOrder.indexOf(host) < inOrder.indexOf(tls);
+  return isForOther ? new Map([...chosen, ["databaseTls", { value: true }]]) : chosen;
+}
+
+/** Whether one of these places says that the app runs in production. */
+export const saysProduction = (all: readonly Given[]): boolean =>
+  all.some(
+    ({ target, checked }) =>
+      target?.plugin.name === noPackage &&
+      target.setting === "environment" &&
+      checked.ok &&
+      "value" in checked.chosen &&
+      checked.chosen.value === "production",
+  );
 
 /** The problem without the framework among the plugins that it is about. */
 export const withoutCore = (problem: SettingsProblem): SettingsProblem => ({

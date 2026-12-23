@@ -34,8 +34,9 @@ export async function openPostgres(options: DatabaseOptions, socket: Socket): Pr
   });
   // Otherwise PGOPTIONS, PGREPLICATION and PGAPPNAME go to the server too. An empty value here would not stop them.
   Object.assign(client, { getStartupConf: () => ({ user, database: name }) });
-  // A connection that breaks while nobody uses it would end the process. connect.ts sees it at the socket.
-  client.on("error", () => {});
+  // Without a listener, a connection that breaks while nobody uses it would end the process. The driver takes no statement
+  // any more, but the server may close the line only later. connect.ts looks at the socket.
+  client.on("error", () => socket.destroy());
   await client.connect();
   return {
     async query(text, values) {

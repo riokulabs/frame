@@ -5,7 +5,7 @@ import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { type PreparedApp, type PrepareOptions, prepareApp } from "@unpublished/runtime";
-import { address, appWith, example, migrated } from "../support/example-app.ts";
+import { address, appWith, example, migrated, noServer } from "../support/example-app.ts";
 
 const contracts = join(import.meta.dirname, "../../../contracts");
 const imports = 'import { allow, defineRestriction, defineRole } from "@unpublished/contracts";\n';
@@ -114,11 +114,18 @@ test("runApp never makes test.all, whatever it is given and whatever the environ
       'export default { key: "survey", start() { console.log("started"); throw new Error("enough"); } };',
   };
   const folder = await migrated(await app(files));
-  const env = { ...process.env, ...address, testRole: "true", TEST_ROLE: "true", NODE_ENV: "test" };
-  const outputOf = (how: string) =>
-    spawnSync(process.execPath, ["--input-type=module", "--eval", script, how, folder, "--testRole"], {
-      ...{ cwd: import.meta.dirname, encoding: "utf8", timeout: 10_000, env },
-    }).stdout;
-  assert.equal(outputOf("kit"), "made\n");
-  assert.equal(outputOf("run"), "started\n");
+  const env = { ...process.env, ...noServer, testRole: "true", TEST_ROLE: "true", NODE_ENV: "test" };
+  const outputOf = (how: string) => {
+    const { stdout, stderr } = spawnSync(
+      process.execPath,
+      ["--input-type=module", "--eval", script, how, folder, "--testRole"],
+      {
+        ...{ cwd: import.meta.dirname, encoding: "utf8", timeout: 10_000, env },
+      },
+    );
+    return [stdout, ...stderr.split("\n", 1)];
+  };
+  assert.deepEqual(outputOf("kit"), ["made\n", ""]);
+  // So it was prepared, and only then found no server.
+  assert.deepEqual(outputOf("run"), ["", "error database.unavailable"]);
 });

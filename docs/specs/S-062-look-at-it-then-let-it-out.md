@@ -4,7 +4,9 @@ Status: accepted
 
 Decisions used: AUT-01, AUT-03, BEH-03, CON-16 (Agreed); DAT-12, DAT-22, DAT-40, EVO-07 (Recommended); DAT-23 (Needs a test)
 
-**Waits for tests, nobody builds it before.** It stands on S-026 and S-044, which wait for the measurements of DAT-22 and DAT-23.
+**Waits for a design of its own, and nobody builds it before.** [RFC 44](../rfcs/0044-drafts-and-languages.md) has separate rights to read, write and publish
+drafts, which this stands on. It leaves out what comes here: rights for one language or for one's own drafts, a second person, and a set time. What
+speaks of a change set also waits for the test of DAT-23, as in S-026.
 
 ## Purpose
 

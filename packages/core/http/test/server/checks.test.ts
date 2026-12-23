@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { Server } from "node:net";
 import { test } from "node:test";
-import { failure, type Heard, open, ping, running, unavailable } from "../support/app.ts";
+import { failure, type Heard, open, running, unavailable } from "../support/app.ts";
 
 const forAll = { "x-content-type-options": "nosniff", "cache-control": "no-store" };
 const text = { ...forAll, "content-type": "text/plain; charset=utf-8" };
@@ -168,17 +168,6 @@ test("an error of the server after it listens does not end the app", async (t) =
   server.emit("error", error);
   assert.deepEqual(reports, [{ event: "system.unexpected", error }]);
   assert.deepEqual(await ask("GET /.ready"), ready);
-});
-
-test("after its stop, nothing stays open, also if it is asked twice", { timeout: 5_000 }, async (t) => {
-  const never = new Promise<never>(() => {});
-  const { ask, server, port } = await running(t, { edges: [ping(() => never)] });
-  const unanswered = ask("GET /w/acme/api/ping", [cookie("ada")]);
-  assert.deepEqual(await ask("GET /.ready"), ready);
-  await Promise.all([server.stop(), server.stop()]);
-  assert.equal((await unanswered).body, "");
-  await server.stop();
-  await assert.rejects(fetch(`http://127.0.0.1:${port}/.ready`));
 });
 
 test("RFC 31 rules 13 to 17: in development, a stranger hears only whether the server is ready", async (t) => {

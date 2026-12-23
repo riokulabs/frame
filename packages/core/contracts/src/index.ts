@@ -92,6 +92,7 @@ export type {
   Collection,
   CollectionName,
   DataAccess,
+  Entry,
   Got,
   ReadAccess,
   ReadCollection,
@@ -128,6 +129,7 @@ export {
 } from "./define-action.ts";
 export type { Described, DescribedCollection, DescribedField, Description } from "./described.ts";
 export type { EdgeAnswer, EdgeContext, EdgeRequest, Failure } from "./edge.ts";
+export { fixOf } from "./fix-of.ts";
 export type { JsonMistake } from "./json-text.ts";
 export type { LockCode, LockDifference, LockFile, LockOutcome, LockProblem } from "./lock.ts";
 export type { FieldRef, Form, Forms, Ref, SystemField } from "./model.ts";

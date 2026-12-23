@@ -10,7 +10,7 @@ import {
   watchDefinitions,
   watchRules,
 } from "@unpublished/contracts";
-import { loadFiles, shownPath } from "@unpublished/kernel";
+import { type LoadOptions, loadFiles, shownPath } from "@unpublished/kernel";
 
 interface Export {
   readonly file: string;
@@ -151,9 +151,10 @@ function misplacedRules(file: string, exports: readonly Export[]): LoadProblem[]
   return [problem("app.unexpected_file", file, message, "move that to a file in access/.")];
 }
 
-/** The step `code`. `folder` is the full path of the folder of the app. */
+/** The step `code`. `folder` is the full path of the folder of the app. `onLoad` is called before each file runs. */
 export async function readOwnCode(
   folder: string,
+  onLoad?: LoadOptions["onLoad"],
 ): Promise<{ ok: true; code: OwnCode } | { ok: false; problems: readonly LoadProblem[] }> {
   const problems = await checkUnsupported(folder);
   const files: string[] = [];
@@ -167,6 +168,7 @@ export async function readOwnCode(
   const defined: OwnCode["defined"][number][] = [];
   // Also after a problem, so that one run gives them all. Watched in each folder: any file can import one of `access/`.
   for (const file of files) {
+    onLoad?.({ file });
     const [stop, stopDefinitions] = [watchRules(), watchDefinitions()];
     const loaded = await loadFiles(folder, [file]);
     made.push(...stop().map((rule) => ({ file, rule })));
