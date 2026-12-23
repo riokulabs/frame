@@ -1,9 +1,11 @@
 // A plugin that uses what its manifest does not name is told its own line, and what to write where.
 import assert from "node:assert/strict";
+import { symlinkSync } from "node:fs";
 import { test } from "node:test";
 import type { RunProblem } from "@unpublished/contracts";
 import { loadApp, lockApp, startApp } from "@unpublished/kernel";
 import { newFolder, writeFiles } from "../support/plugin-folders.ts";
+import { appOf } from "../support/running-apps.ts";
 
 const secret = `hunter2${"x".repeat(300)}`;
 const settings = {
@@ -12,9 +14,13 @@ const settings = {
 };
 
 /** Runs an app with one plugin, and stops it. Its folder is shown as <plugin>. */
-async function problemsOf(files: Record<string, string>, manifest: object = {}): Promise<RunProblem[]> {
+async function problemsOf(files: Record<string, string>, manifest: object = {}, isLink = false): Promise<RunProblem[]> {
   const app = newFolder("app");
-  const folder = `${app}/node_modules/survey`;
+  const folder = isLink ? newFolder("elsewhere") : `${app}/node_modules/survey`;
+  if (isLink) {
+    writeFiles(app, { "node_modules/.keep": "" });
+    symlinkSync(folder, `${app}/node_modules/survey`);
+  }
   writeFiles(app, {
     "app.config.json": JSON.stringify({
       ...{ app: "helpdesk", plugins: ["survey"] },
@@ -84,6 +90,25 @@ test("S-012.4 a setting that the manifest does not name: the plugin's own line, 
   ]);
 });
 
+test("only our own lines are passed over: a package that the plugin uses is named, also behind a link", async () => {
+  const files = {
+    "index.js": startWith("help();", 'import { help } from "helper";'),
+    "node_modules/helper/package.json": '{ "type": "module", "exports": "./help.js" }',
+    "node_modules/helper/help.js": 'export function help() {\n  throw new Error("x");\n}\n',
+  };
+  const expected = [
+    notStarted(
+      "survey says: x",
+      "file://<plugin>/node_modules/helper/help.js:2:9",
+      "correct what survey says, or disable it.",
+    ),
+  ];
+  assert.deepEqual(await problemsOf(files), expected);
+  assert.deepEqual(await problemsOf(files, {}, true), expected);
+  const own = await problemsOf({ "index.js": startWith('ctx.use("mail.sent");') }, {}, true);
+  assert.deepEqual(own[0]?.where, ["survey: file://<plugin>/index.js:5:9"]);
+});
+
 test("where no line of the plugin is known, the report says so and names none of ours", async () => {
   const noStack = "const most = Error.stackTraceLimit;\n    Error.stackTraceLimit = 0;";
   const files = {
@@ -128,4 +153,20 @@ test("RFC 11 rules 41 and 42: once the app has run, only the code and the plugin
       fix: "correct what survey says.",
     },
   ]);
+});
+
+test("an error of ours that nobody caught has the same fix", async () => {
+  const app = appOf({ survey: {} });
+  const run = startApp(app);
+  assert.throws(
+    () => app.contextOf("survey").use("mail.sent" as never),
+    (error) => {
+      run.fail(error); // As `runApp` does, before the app has run.
+      return true;
+    },
+  );
+  assert.deepEqual(
+    (await run.ended).map(({ code, fix }) => [code, fix]),
+    [["app.uncaught_error", `${addMail} These stand there now: "run.notify".`]],
+  );
 });
