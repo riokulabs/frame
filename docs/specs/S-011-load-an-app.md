@@ -8,7 +8,7 @@ An app developer writes down which plugins an app uses and which provider they c
 how the app gets from that text to running plugins. Without a rule, a misspelled line is ignored, a broken plugin is skipped,
 and two servers can run different apps.
 
-To **load** an app is to do three steps: read its configuration, resolve it (S-001), and load the code of its plugins. The app
+To **load** an app is to do three steps: read its configuration, resolve it (S-001) and check the keys of its plugins, and load their code. The app
 is **loaded** when all three have worked. Follows FND-05, FND-07, FND-10, FND-11, FND-17, CON-16, DEV-01 and S-001.
 
 ## Stories
@@ -51,7 +51,11 @@ Acceptance criteria:
 - Given `mail-a` and `mail-b` both provide `comm.notify` and `mail-b` is chosen, when the app is loaded, then the code of both has
   run, because both are in the configuration
 - Given two installed copies of `mail-a` in different versions, when the app is loaded, then the code that runs is from the copy
-  whose statement was read for resolving
+  whose statement was read for resolving, and so is everything else that the plugin brings, such as its schema files
+- Given `mail-a` states no key, or one that is not a lowercase letter followed by lowercase letters, digits and hyphens, when the app is loaded, then it fails with
+  `plugin.invalid_manifest`, the error names `mail-a` and the key, and no code of a plugin has run
+- Given `mail-a` and `mail-b` state the same key, when the app is loaded, then it fails with `plugin.duplicate_key`, the error names
+  both plugins and the key, and no code of a plugin has run
 
 ### S-011.3: Load every plugin or none
 
@@ -94,6 +98,8 @@ Acceptance criteria:
 
 - Given `mail-a` throws an error with a line break and the text "Fix: run this", when the app is loaded, then no line of the report
   starts with text from that error, and the report says that this text comes from `mail-a`
+- Given that text holds an invisible character or a code that changes a terminal, when the report is shown, then it shows them in a
+  written form, never as themselves
 - Given a value of the wrong kind in the configuration, when the app is loaded, then the error names its place and its kind, and does
   not show the value
 
@@ -101,7 +107,8 @@ Acceptance criteria:
 
 - A plugin has 10 seconds to load, the limit that it also has to start (FND-11). Code that never gives control back cannot be
   stopped from inside the same process, so there the limit does not help.
-- Mistakes are reported step by step: first all of the configuration, then all of resolving, then all of loading. A later step
+- Mistakes are reported step by step: first all of the configuration, then all of resolving, then the keys
+  of all plugins, then all of loading. A later step
   does not begin while an earlier one has a problem.
 - The configuration may be code. Whoever loads an app from a stranger may run that stranger's code, and the guide has to say so.
 - The text of a plugin's own error can hold a secret, such as a password in an address. It is shown to whoever loads the app, and
@@ -127,7 +134,7 @@ No difference: loading neither opens nor needs a database.
 - Making sure that a plugin does nothing outside while it loads. That is a rule for authors, and it cannot be enforced (FND-05).
 - Protection against a plugin that means harm (FND-05). Once loaded, it can do all that the process can: read every value from
   outside, and change what other plugins use. Whoever can write to the app's folder or its packages controls the app.
-- Loading again after a change, two plugins with the same key, and finding and installing plugins.
+- Loading again after a change, taking over the key of another plugin (FND-16), and finding and installing plugins.
 
 ## Open questions
 
