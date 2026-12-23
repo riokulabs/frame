@@ -83,17 +83,17 @@ WWW-Authenticate: Bearer
 
 12. The first one that does not pass gives the answer:
 
-    | Step | Checked                                                       | Answer                                                    |
-    | ---- | ------------------------------------------------------------- | --------------------------------------------------------- |
-    | 1    | Is it `/.ready`?                                              | Rule 5                                                    |
-    | 2    | Can it be read (rule 7)?                                      | `request.invalid`                                         |
-    | 3    | In development: is it a stranger's (RFC 31 rules 13 to 18)?   | That of `/.ready`                                         |
-    | 4    | Does an edge have this address?                               | `request.unknown_address`                                 |
-    | 5    | Does it come from a page of another website (rules 18 to 21)? | `auth.cross_site`                                         |
-    | 6    | Who asks (rule 22)?                                           | `auth.required`, or another code that begins with `auth.` |
-    | 7    | Which workspace (rules 13 to 17), and is the asker in it?     | `workspace.not_found`                                     |
-    | 8    | Can the workspace be used now?                                | `workspace.unavailable`, later also `workspace.suspended` |
-    | 9    | Is there room for it? Until the design of limits, always      | Later: `limit.exceeded`, `system.busy`                    |
+    | Step | Checked                                                       | Answer                                                                            |
+    | ---- | ------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+    | 1    | Is it `/.ready`?                                              | Rule 5                                                                            |
+    | 2    | Can it be read (rule 7)?                                      | `request.invalid`                                                                 |
+    | 3    | In development: is it a stranger's (RFC 31 rules 13 to 18)?   | That of `/.ready`                                                                 |
+    | 4    | Does an edge have this address?                               | `request.unknown_address`                                                         |
+    | 5    | Does it come from a page of another website (rules 18 to 21)? | `auth.cross_site`                                                                 |
+    | 6    | Who asks (rule 22)?                                           | `auth.required`, another code that begins with `auth.`, or `system.busy` (RFC 39) |
+    | 7    | Which workspace (rules 13 to 17), and is the asker in it?     | `workspace.not_found`                                                             |
+    | 8    | Can the workspace be used now?                                | `workspace.unavailable`, later also `workspace.suspended`                         |
+    | 9    | Is there room for it? Until the design of limits, always      | Later: `limit.exceeded`, `system.busy`                                            |
 
     Between steps 2 and 3, `http` answers the question of a browser by rule 21, because a browser never sends a cookie with it. In development, its `Host` has to be right too (RFC 31 rule 16).
 
@@ -130,7 +130,7 @@ WWW-Authenticate: Bearer
 ### Edges
 
 24. `answers` in the manifest lists 1 to 10 addresses, each of 1 to 4 parts of `a-z`, `0-9` and `-`. A wrong one, or one whose first part is `w`, gives `plugin.invalid_manifest`. If the address of one plugin is that of another, or begins with all its parts, both give `plugin.address_taken`, which names the two. Whole parts are compared: `/webhooks` is allowed, and `/api/pinger` stands beside `/api/ping`. A check finds this too.
-25. A plugin with `answers` has the function `answer`, and one without has none. Otherwise it is `plugin.manifest_mismatch`.
+25. A plugin with `answers` has the function `answer`, and one without has none. One without has no `describe` either. Otherwise it is `plugin.manifest_mismatch`.
 26. `answer` gets a context for this request alone. `run`, `dryRun` and the questions of RFC 27 work for the asker and the workspace of steps 6 and 7, with the cause `request`. The edge learns neither from the context. There is no way to name another.
 27. `request.path` has the parts after the address of the edge, each decoded. `request.query` is the list of names and values in their order, so one that stands twice is seen. `request.headers` has neither `cookie` nor `authorization` nor `x-workspace`.
 28. `request.signal` is aborted when the other side is gone, or by rule 38. An action that runs then is not stopped: it ends within its 5 seconds.
@@ -240,10 +240,11 @@ export interface EdgeContext extends PluginContext {
 
 ```ts
 // http
+/** `code` begins with `auth.`, or is `system.busy`. */
 export type Who =
   | { readonly kind: "user"; readonly user: string }
   | { readonly kind: "token"; readonly asker: Asker; readonly workspaceId: string }
-  | { readonly kind: "nobody"; readonly code: string }; // begins with `auth.`
+  | { readonly kind: "nobody"; readonly code: string };
 export interface Credentials {
   readonly cookies: Readonly<Record<string, string>>;
   readonly bearer?: string;
@@ -361,5 +362,6 @@ A server on a free port, with an edge and functions made up in the test. No data
 
 - 2026-12-23, rule 33: `fix` is in the answer. Without it, DEV-01 did not hold. Rule 10: the bytes, and what a trial with a program showed that reads only at the end.
 - 2026-12-23, by RFC 37: `describe` in place of `routes`, `linkTo`, `failureOf`, and 405. Rule 19 says that the common address is a neighbour of the workspaces.
+- 2026-12-23, rule 12: whether a token is right cannot be said while the directory is not reachable (RFC 39).
 - 2026-12-23, by RFC 40: codes with `allocation.` have the status 409.
 - 2026-12-23, rule 40: a second `stop()` does not make the server a problem.
