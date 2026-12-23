@@ -43,12 +43,18 @@ Acceptance criteria:
   fails. All blocks keep their IDs
 - Given Eva and Olga opened version 7, and Olga saved the quote, when Eva saves the picture with version 7, then it fails with `data.version_conflict`, which names the
   block that changed, if she may read `content`. When she sends the same change with version 8, then both changes are there
-- Given a change names a block that is not in this page, or adds one with an ID that is there already, when it is saved, then it fails with `input.invalid`
+- Given a change names a block that is no longer in this page, when it is saved, then it fails with `data.block_gone`, also if it never was. A new one with an ID that
+  is there already gives `input.invalid`
 - Given an existing page, when somebody sends the whole list instead of single changes, then it fails with `input.invalid`: that could remove what they never saw. A new
   page is sent with its whole list
+- Given `intro` of an existing page, when Eva changes a word, then she sends that paragraph alone: each part at the top of a formatted text, and each block in it, has a permanent
+  ID, and all that is said here about blocks holds for them. The whole text for an existing page fails with `input.invalid`
+- Given a field holds one component, when Eva changes it, then she sends the fields of it that change, and the others stay. A list of blocks or a formatted text inside it changes by single
+  steps too. Another component in its place is sent whole, and needs the version as well
 - Given two blocks have mistakes, when she saves, then one error names both, each with its block and field, and repeats no value
 - Given a block of a component that `content` does not name, when it is saved, then it fails with `input.invalid`
-- Given Eva changed a page, when Olga reads its history, then it says which blocks were added, moved, changed or removed, with the old and new values
+- Given Eva changed a page, when Olga reads its history, then it says which blocks were added, moved, changed or removed, with the old and new values. A link
+  in them shows as in the page (S-064.4), and a block whose component is gone shows no values there either
 
 ### S-064.3: Let no program in
 
@@ -84,8 +90,11 @@ As an app developer, I can change a component, so that old pages still open.
 
 Acceptance criteria:
 
-- Given a release adds a field to `quote`, or renames one, when it runs, then every old page can be read and saved. A required new field needs a default, as in a
-  collection (S-023), and old quotes have that
+- Given a release adds a field to `quote`, or renames one, when it runs, then every old page can be read and saved. A required new field needs a default,
+  and old quotes are read with that. So a field of a type without a default (S-020), such as a relation, can only be added as one that may be empty
+- Given `person` changes from a text to a relation, when that release runs after the yes below, then an old quote is read without a `person` and with a mark that its value did not fit. No value of
+  the old type is ever given out for the new one. The quote can be moved as before. If `person` is required, the next change of this
+  quote has to send one
 - Given a release removes a field, changes its type, or takes away `quote`, when I plan it, then the plan says in how many pages it stands, as far as the database was asked, and
   finishing needs a yes (S-023.3)
 - Given a page has a block whose component is gone, such as that of a removed plugin, when it is read, then the block is there with its ID and the name of its
@@ -109,7 +118,7 @@ Acceptance criteria:
 
 - **A component** stands in a file of its own in the schema, with an ID, a name and fields, by the rules that S-020 has for a collection. Its ID begins with
   `cmp_`. One of a plugin has the key of the plugin and a dot before its name.
-- **One field** holds at most 500 blocks, those inside others included, and 1 MB. Formatted text has at most 12 levels. More fails with `input.invalid`, which names
+- **One field** holds at most 500 blocks, those inside others included, and 1 MB. Formatted text has at most 12 levels. One change has at most 200 steps. More fails with `input.invalid`, which names
   the limit. These are starting values.
 - **At most 20 fields** of a collection inside components can be looked for, and 100 values of each in one page.
 - **Rights and `personal`** hold for the whole field. A block has no rights of its own. Whoever may read `content` reads the words of a link too, also when

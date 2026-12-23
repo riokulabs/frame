@@ -129,8 +129,8 @@ Acceptance criteria:
 - **Finding:** a condition can ask whether a field has a file. Nobody can sort or group by it.
 - **The place where a photo was taken** stays in the original: for whoever may read the field, and for a public one only for whoever may change it. So
   `personal` should be true.
-- **Copying a record** copies the files whose original the person could fetch, and no others (S-058.3). One that is still being checked comes along, and is ready or
-  rejected in both when the check ends. Afterwards neither depends on the other.
+- **Copying a record** copies the files whose original the person could fetch, and no others (S-058.3). One that is still being checked comes along only if
+  the person could fetch its original once it is ready. It is ready or rejected in both when the check ends. Afterwards neither depends on the other.
 - **How much a workspace stores** can have a limit, which answers `limit.exceeded`.
 - **A storage on the disk of one computer** suits an app with one server. A server that finds another storage than the one of its database does
   not start, and reports `file.wrong_storage`.
