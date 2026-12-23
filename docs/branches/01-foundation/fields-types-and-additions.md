@@ -4,17 +4,17 @@ A plugin can add almost anything, but it can never change or remove what another
 
 ## What a plugin can add
 
-| Addition                         | Rule                                                                                                                        |
-| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Collections                      | Named under its `key`, with stable IDs. Scope is explicit                                                                   |
-| Fields on another collection     | Allowed unless the owner closed it. Rules below                                                                             |
-| Actions                          | `key.collection.verb`. Each declares input, output and risk. Its permission has its name                                    |
-| States                           | None on the collection of another owner. A slot that the owner opens may come later (BEH-04)                                |
-| Admin screens                    | Ready-built files, listed in the manifest and loaded at run time (EXP-04)                                                   |
-| Workspace steps                  | Setup, export and purge. A plugin that keeps personal data outside collections must also provide `privacy.subject` (TRU-08) |
-| Field types, condition operators | Entries in two registries. Rules below                                                                                      |
-| Edges                            | An entry in the `core.edges` registry. An edge receives the action catalog and can only run actions (CON-01)                |
-| Jobs, timers, events, settings   | Declared in the manifest under its `key`                                                                                    |
+| Addition                         | Rule                                                                                                                           |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Collections                      | Named under its `key`, with stable IDs. Scope is explicit                                                                      |
+| Fields on another collection     | Allowed unless the owner closed it. Rules below                                                                                |
+| Actions                          | `key.collection.verb`. Each declares input, output and risk. Its permission has its name                                       |
+| States                           | None on the collection of another owner. A slot that the owner opens may come later (BEH-04)                                   |
+| Admin screens                    | Ready-built files, listed in the manifest and loaded at run time (EXP-04)                                                      |
+| Workspace steps                  | Setup, export and purge. A plugin that keeps personal data outside collections must also provide `privacy.subject` (TRU-08)    |
+| Field types, condition operators | Entries in two registries. Rules below                                                                                         |
+| Edges                            | An entry in the `core.edges` registry. An edge receives the action catalog and can only run actions and ask questions (CON-01) |
+| Jobs, timers, events, settings   | Declared in the manifest under its `key`                                                                                       |
 
 ## Field types and condition operators
 
