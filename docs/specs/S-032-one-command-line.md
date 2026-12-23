@@ -1,9 +1,9 @@
 # S-032: One command line for people and programs
 
-Status: draft
+Status: accepted
 
-**Waits for Q-DEV-5,** which has no result yet: does somebody new get to a running app within 3 minutes? Only S-032.5 depends on it.
-DEV-03 is only Recommended, and the command has no final name.
+**One part waits for a test:** the 3 and 5 minutes in S-032.5 (Q-DEV-5). Nobody builds towards these numbers before. All the rest does not
+depend on it.
 
 ## Purpose
 
@@ -66,6 +66,8 @@ Acceptance criteria:
   name. "Yes" is not enough
 - Given nobody is at the terminal, when such a command runs, then an option has to hold the name of the target. A wrong name ends with
   2, and nothing is lost
+- Given such a command was stopped halfway, when I run it again, then the result equals a run without a stop
+- Given such a command is going on, when a second one starts on the same target, then it fails with `cli.busy`, and the first goes on
 - Given the option to try it, when I run such a command, then it says what it would do, and nothing has changed
 - Given a target marked as production, or one that does not say what it is, when I load test data into it or reset it, then it fails
   with `cli.production_target`, whatever the options
@@ -83,11 +85,17 @@ Acceptance criteria:
 - Given a computer with Node.js, a container program and the image of the database, when I create an app and start it, then I can open
   it after at most 3 minutes, and after at most 5 without that image
 - Given a new app, when I look at its files, then its secrets are random, and the file that holds them is not saved with the app's text
-- Given a folder that is not empty, when I create an app there, then it fails with `cli.folder_not_empty`, and nothing in it has changed
+- Given a new app, when I look at the settings outside it, then its target says that it is for development
+- Given creating an app was stopped halfway, when I create it there again, then it succeeds as if it had not been stopped
+- Given a folder that holds anything else, when I create an app there, then it fails with `cli.folder_not_empty`, and nothing in it has changed
 
 ## Limits
 
-- A command ends with 0 for success, 1 for problems, 2 for wrong use and 3 for a missing yes or value (DEV-03).
+- A command ends with 0 for success, 1 for problems, 2 for wrong use and 3 for a missing yes or value (DEV-03). If several hold, the first
+  of these counts: an unknown command or option, `cli.production_target`, a missing yes or value, a wrong name, `cli.busy`.
+- **Production** is what the settings outside the app call so. A target that does not say what it is counts as production. Whoever can
+  change these settings can change that.
+- The 60 seconds of a check are a first value.
 - The check runs code of the app and its plugins, because actions are described in code (S-022). Do not check the app of a stranger on a
   computer that matters, nor a change proposed by somebody outside on a build server that has passwords.
 - Whoever has the password of a database can do anything to it without these commands. An agent at the terminal can pass the name of a
@@ -100,10 +108,8 @@ The same commands and answers.
 ## Not included
 
 - Working with records every day, saying yes to an agent (S-036), commands of plugins, updates, and reloading.
+- The name of the command, which is not decided yet.
 
 ## Open questions
 
-- The result of Q-DEV-5.
-- Which rule decides that a target is production? Proposed: each says so in the settings outside the app.
-- How long may a check take? Proposed: 60 seconds.
-- The plan names a flag for a yes, not what it holds. Proposed: the name of the target, as above.
+None.
