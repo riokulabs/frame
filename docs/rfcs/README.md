@@ -22,6 +22,7 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 10](./0010-settings-and-secrets.md): Settings and secrets                  | What can a plugin be told from outside, and how does a password stay secret? |
 | [RFC 11](./0011-starting-and-stopping.md): Starting and stopping                | In which order do plugins start and stop, and how long may it take?          |
 | [RFC 12](./0012-contract-runs.md): Contract runs                                | How do you know that a provider does what its capability promises?           |
+| [RFC 13](./0013-schema-files-and-the-model.md): Schema files and the model      | How do many schema files become one checked model?                           |
 | [RFC 14](./0014-action-definitions-and-the-catalog.md): Action definitions      | What does an action accept and promise, and who checks that?                 |
 
 ## The example app
