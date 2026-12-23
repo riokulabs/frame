@@ -63,6 +63,28 @@ export function describe({ collections }: Described): Description {
 }
 export default definePlugin({ key: "list", describe });
 `,
+  // The example of RFC 36, cut into functions that others can use. So each type of a request and its answer has a name.
+  "ping.ts": `
+import { definePlugin } from "@unpublished/sdk";
+import type { ActionAnswer, ActionFailure, Actions, EdgeAnswer, EdgeContext, EdgeRequest, Failure } from "@unpublished/sdk";
+
+export const unknown: Failure = { code: "request.unknown_address" };
+export const keyOf = ({ headers }: EdgeRequest) => headers["idempotency-key"];
+export const isRefused = (answer: ActionAnswer): answer is ActionFailure => !answer.ok;
+export const check = (actions: Actions, input: unknown) => actions.checkInput("ticket.create", input);
+export async function create(ctx: EdgeContext, request: EdgeRequest): Promise<EdgeAnswer> {
+  try {
+    const answer = await ctx.run("ticket.create", await request.json(), keyOf(request));
+    return isRefused(answer) ? ctx.failed(answer) : { status: 201, body: JSON.stringify(answer.output) };
+  } catch (error) {
+    return ctx.failed(ctx.failureOf(error) ?? unknown);
+  }
+}
+export default definePlugin({
+  key: "ping",
+  answer: async (ctx, request) => (request.path.length > 0 ? ctx.failed(unknown) : create(ctx, request)),
+});
+`,
   "actions.ts": `
 import { AmountError, Decimal, defineAction, defineHook, flag, id, money, state, target, text } from "@unpublished/sdk";
 
@@ -111,15 +133,20 @@ const mistakes = [
   ...["readRule", "watchRules", "watchDefinitions", "readJson", "divideExactly", "safeText"].map(
     (name) => `import { ${name} } from "@unpublished/sdk";`,
   ),
-  ...["LoadedApp", "AppConfig", "PluginManifest", "Promises", "LockFile"].map(
+  // `Asker`: an edge does not see who asks.
+  ...["LoadedApp", "AppConfig", "PluginManifest", "Promises", "LockFile", "Asker"].map(
     (name) => `import type { ${name} } from "@unpublished/sdk";`,
   ),
   'export const a = (ctx: PluginContext) => ctx.use("comm.notifi");',
   'export const b = (ctx: PluginContext) => ctx.use("comm.notify").send({ to: "a" });',
   'export const c = (ctx: PluginContext) => ctx.use("comm.notify").send(mail).then(({ id }) => id.nothing);',
   'export const d = definePlugin({ key: "d", services: { "comm.notify": {} } });',
+  // An edge gets neither who asks nor the workspace, and its answer has a status.
+  "export const e = (ctx: EdgeContext) => ctx.principal;",
+  "export const f = (ctx: EdgeContext) => ctx.workspace;",
+  "export const g = (): EdgeAnswer => ({});",
 ];
-const head = `import { definePlugin, type PluginContext } from "@unpublished/sdk";
+const head = `import { definePlugin, type EdgeAnswer, type EdgeContext, type PluginContext } from "@unpublished/sdk";
 import type {} from "./notify.ts";
 declare const mail: { to: string; template: string; key: string };
 `;
@@ -147,7 +174,7 @@ function compile(names: readonly string[]): Promise<string[]> {
   });
 }
 
-test("the code of an app, two plugins with a capability and an edge compile against `sdk` alone", async () => {
+test("the code of an app, two plugins with a capability and two edges compile against `sdk` alone", async () => {
   assert.deepEqual(await compile(Object.keys(files)), []);
   const types = await Promise.all(
     Object.keys(files).map((name) => readFile(join(folder, "dist", name.replace(".ts", ".d.ts")), "utf8")),

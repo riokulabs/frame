@@ -174,7 +174,7 @@ Once it was applied, the app starts by itself.
 ### What an author writes with
 
 49. `definePlugin` returns what it gets. It checks nothing and never throws, as `defineAction` (RFC 14 rule 2).
-50. `sdk` gives `definePlugin`, `defineAction`, the helpers of RFC 14 and the types that they need. All of them are in `contracts`, and `sdk` passes them on.
+50. `sdk` gives `definePlugin`, `defineAction`, the helpers of RFC 14, `closestName`, with which a plugin suggests the right name for a wrong one, and the types that they need. All of them are in `contracts`, and `sdk` passes them on.
 
 ### Where it lives
 
@@ -342,6 +342,7 @@ The times of rules 37, 41 and 43 are arguments of an inner function, so tests do
 
 ## Changes
 
+- 2026-12-23, rule 50: `closestName`, for RFC 37 rule 6.
 - 2026-12-23, rule 15: a template, and a plugin that forgets to list what it made. Rule 28: three settings of RFC 36.
 - 2026-12-23, by RFC 37: the step `api` in rule 1.
 - 2026-12-23, by RFC 23: `hooks/` is a folder of the app, loaded like `actions/`, and the manifest of a plugin may have `hooks` (rules 16 to 19 and 52 there).

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { Secret } from "@unpublished/contracts";
@@ -45,6 +45,21 @@ test("RFC 10 rule 40: every mistake in the settings is reported at once, and no 
     ["settings.secret_missing", 'app.config.json: settings["mail-a"]["password"]'],
   ]);
   assert.deepEqual(ran(), []);
+});
+
+test("RFC 37 rule 6 and RFC 10 rule 52: what the environment says about the addresses of REST stops the start", async () => {
+  const manifest = new URL("../../../../plugins/edge-rest/plugin.manifest.json", import.meta.url);
+  const { settings } = JSON.parse(readFileSync(manifest, "utf8"));
+  for (const own of [{}, { rest: { off: ["ticket.create"] } }]) {
+    const { app, ran } = appWith({ rest: settings }, own);
+    await lockApp(app);
+    const refused = await loadApp(app, { APP__REST__OFF: '["ticket.create"]' });
+    assert.deepEqual(refused.ok ? [] : refused.problems.map(({ code, where }) => [code, ...where]), [
+      ["settings.invalid_value", "environment: APP__REST__OFF"],
+    ]);
+    assert.deepEqual(ran(), []);
+    assert.equal((await loadApp(app, {})).ok, true);
+  }
 });
 
 test("S-012.4 a plugin of a loaded app has its settings, from the environment of the process unless told otherwise", async () => {

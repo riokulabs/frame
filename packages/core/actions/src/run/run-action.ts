@@ -4,6 +4,7 @@ import type { Principal } from "@unpublished/access";
 import type { CatalogAction, Checked, Json } from "@unpublished/contracts";
 import type { Attempt, NamedRecord } from "@unpublished/data";
 import { hashOf, plainForm } from "@unpublished/schema";
+import { howItFailed } from "../risk.ts";
 import { type ActionAnswer, type ActionFailure, cutFor, failure, failureOfDatabase, notAvailable } from "./answer.ts";
 import { Hidden, loadNamed, missingFrom, namesIn, readBy } from "./names.ts";
 import { type ActionRequest, type Call, Ended, failed, outputOf, perform, type World, within } from "./perform.ts";
@@ -120,7 +121,10 @@ function tooRisky(
   }
   const risk = world.actions.riskOf(name, values);
   if (!risk.ok || risk.failed) {
-    world.report({ action: name, error: new Error("The function for the risk gave no level, so nobody may do this.") });
+    world.report({
+      action: name,
+      error: new Error(`The function for the risk of ${name} ${howItFailed(risk)}, so nobody may do this.`),
+    });
   }
   if (!risk.ok || risk.level === "forbidden") {
     return failure("action.forbidden");

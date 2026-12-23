@@ -234,7 +234,7 @@ warning access.wide_child
   Where: access/roles.ts: customer: grants[0]
   Fix: add `record.requester.isReadable()` to the condition, with `and` if there is one already.
 Ana:
-  Report: customer.register does something that its definition does not name: customer under writes.
+  Report: customer.register writes customer, and its definition does not say so. Add "customer" to writes.
   action.undeclared: The action did something that its definition does not name. Nothing was saved. Tell the operator the number.
 Ana, without an address:
   input.invalid: The input does not fit the action. email
@@ -270,6 +270,8 @@ export const register = defineAction("customer.register", {
 - **A wrong name in `input`.** `input.emial` is simply `undefined`. A check such as `if (input.emial === …)` then never refuses anything. TypeScript finds this, but Node.js runs the file without asking it. So let your editor or `tsc` look at your code.
 - **A wrong name of a collection.** With `ctx.data("custmer")` the action fails each time it runs and saves nothing, and the report names the collections there are. But nothing finds it earlier: neither TypeScript nor the check of the app. So run each action once after you write it.
 - **A wrong name in a function for `risk`.** `risk` can be a function, `({ input }) => …`. With a mistake in it, the answer can be `low` each time.
+
+**An action has 5 seconds.** If it takes longer, nothing is saved, and the person gets `action.too_slow`.
 
 **An error of `ctx` ends the action also when you catch it.** So you cannot try whether a record is there and go on if it is not.
 

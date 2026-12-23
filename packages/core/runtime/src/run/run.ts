@@ -42,7 +42,7 @@ export async function runApp(appFolder: string): Promise<never> {
 
   const prepared = await prepareApp(appFolder);
   if (!prepared.ok) {
-    report(prepared.problems);
+    report(prepared.problems, prepared.warnings);
     return end(1);
   }
   const { app, resting } = prepared.value;

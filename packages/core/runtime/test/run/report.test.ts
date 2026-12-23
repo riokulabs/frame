@@ -120,3 +120,26 @@ test("S-057.4 no message of the start shows a secret that stands in a hook", asy
     delete process.env.SURVEY_PASSWORD;
   }
 });
+
+test("a folder that nobody reads is named behind the error that it causes", async () => {
+  const access = import.meta.resolve("@unpublished/contracts");
+  const files = {
+    "action/register.ts": "export {};",
+    "access/phone.ts": `import { allow, defineRole } from "${access}";
+export const phone = defineRole("phone", { grants: [allow("customer.register")] });`,
+  };
+  const { status, stdout, stderr } = run(await appOf(files));
+  assert.deepEqual([status, stdout], [1, ""]);
+  assert.equal(
+    stderr,
+    `error access.invalid_rule
+  No collection and no action gives the right "customer.register".
+  Where: access/phone.ts: phone: grants[0].right
+  Fix: write one of these: "customer.read", "customer.create", "customer.delete", "customer.restore", "customer.update". There is no sign for "all".
+warning app.similar_folder
+  The framework does not read the folder "action". Its name is close to "actions".
+  Where: action/
+  Fix: if you mean "actions", move the files there. Otherwise choose a name that is less close.
+`,
+  );
+});
