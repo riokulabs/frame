@@ -1,5 +1,5 @@
 // Runs each test file in a container of its own: these tests send signals, end processes or are ended themselves.
-import { spawn } from "node:child_process";
+import { type SpawnOptions, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { stripVTControlCharacters } from "node:util";
 import { checkTestRun } from "../test-files/test-files.ts";
@@ -31,17 +31,21 @@ export interface Settings {
   report: (line: string) => void;
 }
 
-interface Called {
+export interface Called {
   code: number | null;
   output: string;
 }
 
 const mostOutput = 1_000_000;
 
-/** Rejects when the program cannot be started. */
-function call(program: string, args: string[]): Promise<Called> {
+/** Rejects when the program cannot be started. The code is null when a signal ended it, such as that of `timeout`. */
+export function call(
+  program: string,
+  args: string[],
+  options: Pick<SpawnOptions, "cwd" | "env" | "timeout" | "killSignal"> = {},
+): Promise<Called> {
   return new Promise((resolve, reject) => {
-    const child = spawn(program, args, { stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(program, args, { ...options, stdio: ["ignore", "pipe", "pipe"] });
     let output = "";
     for (const stream of [child.stdout, child.stderr]) {
       stream.setEncoding("utf8").on("data", (text: string) => {
@@ -92,10 +96,14 @@ async function runFile(program: string, root: string, file: string, seconds: num
   }
 }
 
-const indent = (output: string) => output.trimEnd().replace(/^/gmu, "       ");
+export const indent = (output: string) => output.trimEnd().replace(/^/gmu, "       ");
 
-/** Undefined when everything is there. */
-async function prepare(program: string, report: Settings["report"]): Promise<string | undefined> {
+/** Undefined when the image is there. */
+export async function fetchImage(
+  program: string,
+  image: string,
+  report: Settings["report"],
+): Promise<string | undefined> {
   try {
     if ((await call(program, ["image", "exists", image])).code !== 0) {
       const { code, output } = await call(program, ["pull", "--quiet", image]);
@@ -145,7 +153,7 @@ async function runTests({ program, root, seconds, report }: Settings, file: stri
 /** One after the other, so that they do not take each other's time. The last line says how it ended. */
 export async function testInContainers(settings: Settings): Promise<boolean> {
   const { program, files, cases, report } = settings;
-  const missing = await prepare(program, report);
+  const missing = await fetchImage(program, image, report);
   if (missing !== undefined) {
     report(`test:container FAILED: ${missing}`);
     return false;

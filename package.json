@@ -14,6 +14,7 @@
     "check": "node scripts/check/node-version.js && node scripts/check/index.ts",
     "test:check": "node scripts/check/node-version.js && node scripts/check/exit-code.ts",
     "test:container": "node scripts/check/node-version.js && node scripts/check/containers/run.ts \"tests/*.container.ts\"",
+    "test:db": "node scripts/check/node-version.js && node scripts/check/databases/run.ts \"tests/**/*.db-test.ts\" \"packages/*/*/test/**/*.db-test.ts\"",
     "fix": "biome check --write"
   },
   "devDependencies": {
