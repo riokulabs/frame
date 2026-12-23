@@ -22,7 +22,7 @@ The test failed, and in a way that does not lead to side tables either:
 | List that shows one field from a side table              | -4 and -13%              | +5 and +22%              |
 | List that shows one field from each of three side tables | +92 and +55%             | +130 and +111%           |
 
-All of that is for a table that is larger than the memory of the database. Where it fits, even 100 filled columns cost nothing that could be seen. The whole report is Q-FND-2 in `docs/spikes`.
+All of that is for a table that is larger than the memory of the database. Where it fits, the test gave no clear answer: single rounds lay too far apart. So it does not show that 100 filled columns are free there. The whole report is Q-FND-2 in `docs/spikes`.
 
 ## Options
 
@@ -39,7 +39,7 @@ All of that is for a table that is larger than the memory of the database. Where
 2. A collection has at most 20 added fields, from all enabled plugins together. More gives `schema.too_many_fields`, which names each plugin with its number of fields. Every added field counts, because nobody knows beforehand which ones will be filled.
 3. The app can raise the limit for one collection by name in `app.config.json`, to 100 at most. The error says so, and says what it costs. A plugin cannot raise it.
 4. Beyond that, and for anything with many fields, a plugin has a collection of its own with a relation to the record.
-5. Added fields are ordinary fields: whoever may change the record may change them, and a lock holds for them too (ADR 0003).
+5. A grant for the collection does not cover an added field, neither for reading nor for changing, until somebody names the field in a role (S-025.3). A lock holds for added fields as for all others (ADR 0003).
 6. Adding a column waits for its lock at most 1 second and then tries again (RFC 19). In the test, writes stood still for as long as a change waited behind an open transaction, up to its limit of 3 seconds.
 
 ## What this affects
@@ -59,6 +59,7 @@ RFC 1, 2 and 5, the page on fields and the risk R-FND-4 change with this. Open w
 - **Galera.** A change of a table runs on every node one after the other with all writes. It is instant there too, but nobody measured it. That has to happen before the first release.
 - Between 20 and 50 filled columns on PostgreSQL. The limit is the last number that was seen to be fine, not the edge.
 - Whether the number of columns costs something, or only their size. Empty ones cost nothing, so it is probably the size. Twenty long texts would then cost more than the twenty fields of the test.
+- **Fields of a disabled plugin.** They do not count, but their columns and values stay in the table (RFC 5). An app that disables a plugin with 20 filled fields and enables another with 20 has 40 filled columns and gets no error.
 
 ## What would change our mind
 
