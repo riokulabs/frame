@@ -36,13 +36,13 @@ The `where` callback builds a condition tree. It is not arbitrary code, so the s
 ## Where access is enforced
 
 1. The workspace comes from the hostname or token. A request body can never select it.
-2. The `data` package requires a workspace context. Cross-workspace access is a separate, audited interface.
+2. The `data` package requires a workspace context. Code that runs for one workspace has no way to reach another ([S-024.1](../../specs/S-024-keep-workspaces-apart.md)).
 3. Policies belong to the record type and apply on every query path, including relations and counts.
-4. Internal calls enforce access by default. Bypassing it requires an explicit system context.
+4. Internal calls enforce access by default. An action or plugin that uses the rights of a system role has to declare it ([S-022](../../specs/S-022-define-actions.md), [S-025.3](../../specs/S-025-one-rule-for-every-way-to-a-record.md)).
 5. PostgreSQL adds row-level security for workspaces, using a database role that cannot bypass it.
 6. Cache keys, sessions, jobs, file paths, logs and agent tokens all carry the workspace.
 
-A leak test tries every public action across two workspaces. Every plugin must pass it.
+A leak test tries every collection, relation and action across two workspaces ([S-024.2](../../specs/S-024-keep-workspaces-apart.md)). Every plugin must pass it.
 
 ## Rules that prevent leaks
 
@@ -51,13 +51,15 @@ A leak test tries every public action across two workspaces. Every plugin must p
 - **Updates are checked twice,** against the record before and after the change. A user cannot move a record somewhere they have no access to.
 - **Unreadable records look missing.** The API returns 404, not 403.
 - **Missing values fail closed.** A rule never passes on an empty value, even when negated, unless it asks for emptiness.
-- **Role editors cannot escalate.** A person can only give out grants they hold themselves, with the same or stricter conditions.
+- **Role editors cannot escalate.** A person can only give out grants they hold themselves, with the same or stricter conditions ([S-042.1](../../specs/S-042-hand-out-and-explain-access.md)).
 
 ## Who defines roles
 
 Developers define permissions and default roles in Git, in the folder access/ (DEV-13). Workspace admins can create custom roles from the available permissions, stored as workspace data. A default role can be locked or offered as a copyable template.
 
-An assignment can be scoped to a record such as a project or team, which avoids creating one role per project. The admin offers named conditions by default, and puts the full condition builder behind an advanced setting.
+A role made in a workspace does not cover a field that a later release adds, until somebody says yes to it (S-042.1).
+
+Planned: an assignment can be scoped to a record such as a project or team, which avoids creating one role per project. The admin offers named conditions by default, and puts the full condition builder behind an advanced setting.
 
 Every workspace starts with Owner, Admin, Member and Viewer. The last owner cannot be removed. A custom role that names a removed permission keeps working, but that grant has no effect and is reported.
 

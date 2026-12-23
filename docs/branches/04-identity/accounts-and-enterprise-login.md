@@ -26,11 +26,11 @@ Removal never deletes the record, because content refers to it. Privacy erasure 
 
 Suspending or removing a member emits `member.access_ended` through the outbox. Jobs, timers, connections and open streams react to it.
 
-**Invitations** are single use, last seven days and are stored as a hash. The invited email must be verified by the account that accepts. Roles are checked twice: when the invitation is sent and when it is accepted, so an inviter who lost a role cannot still hand it out.
+[S-059](../../specs/S-059-get-the-first-person-in-and-invite-others.md) decides how invitations work, and how the first person gets in. **Invitations** are single use, last seven days and are stored as a hash. The invited email must be verified by the account that accepts. Roles are checked twice: when the invitation is sent and when it is accepted, so an inviter who lost a role cannot still hand it out.
 
 ## Large outside audiences
 
-Customers, vendors or applicants can number 100,000 or more in one workspace. They are ordinary members with narrow roles.
+Customers, vendors or applicants can number 100,000 or more in one workspace. They are ordinary members with narrow roles. All of this section is planned.
 
 - **Self-registration** is off by default. When on, it gives one named role and needs a verified email.
 - New accounts are limited to 5 per hour for each network address, with an optional challenge plugin. Unverified accounts are removed after 7 days.

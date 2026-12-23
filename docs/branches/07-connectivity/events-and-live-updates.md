@@ -2,6 +2,8 @@
 
 One ordered feed per workspace supplies webhooks, replay and live updates, so all three agree on what happened. It is built from the commit record and outbox (DAT-13, BEH-02). Numbers are starting defaults.
 
+[S-060](../../specs/S-060-tell-another-program.md) decides what a receiver gets, who hears of what, and what happens when a call fails.
+
 ## Event catalog
 
 Every collection emits `created`, `updated`, `deleted` and `restored`. An action can declare named events, such as `ticket.closed`. `inspect` lists each event with its schema. An undeclared event cannot be emitted. The start of every type, com.example below, comes from eventPrefix in app.config.json (CON-08). Start-up fails if it is missing. A subscription may declare a delay (BEH-20).
@@ -26,7 +28,8 @@ The body is a CloudEvents 1.0 JSON event (CON-08):
 
 - [CloudEvents](https://github.com/cloudevents/spec/blob/main/cloudevents/spec.md) treats `source` plus `id` as the identity of an event. A retry or replay keeps the same `id`.
 - `timestamp` repeats `time`, because [Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md) expects `type`, `timestamp` and `data` in the body.
-- Events are thin by default: record ID, version and changed field names. An endpoint can ask for full data. Above 20 KB the event falls back to thin.
+- Events are thin: record ID, version and the names of the changed fields that the receiver may read. They never hold a value. The receiver reads the record.
+- A named event, such as `ticket.closed`, reaches only a receiver that may read everything its action may change (S-060.2).
 - Classified personal data never goes in the outer attributes, since proxies may log them.
 
 ## Feed order
@@ -39,29 +42,29 @@ A database sequence is assigned before commit. A slow transaction can therefore 
 | Same record                    | Positions follow record versions                                                                                                  |
 | Retention                      | 30 days, configurable. Entries come from commit records, not from outbox rows, which are removed 7 days after their job completes |
 | Reading                        | GET /api/v1/events?after=f3.48211&types=ticket.\*                                                                                 |
-| Expired position               | `410` with the oldest available position                                                                                          |
+| Expired position               | `410` with the code `feed.expired`                                                                                                |
 | Record deleted or hidden since | A `removed` entry with only the ID, and only if the reader could see it before                                                    |
 | Values erased                  | The entry stays, without values                                                                                                   |
 
-A cursor names the feed and the position. Restoring a workspace starts a new feed ID, because old positions may describe changes that no longer exist. An old cursor then gets `410` with the code `feed.resync_required` and the new feed ID. The reader must reload its data and start from the new feed. A live stream receives `reset` for the same reason.
+A cursor names the feed and the position. Restoring a workspace starts a new feed ID, because old positions may describe changes that no longer exist. An old cursor then gets `410` with the code `feed.restarted`. The reader must load its records again and start from the new feed. A live stream receives `reset` for the same reason.
 
 ## Outgoing webhooks
 
-An endpoint belongs to a service account (CON-10). Each event is checked against that account's access before sending, and hidden fields are removed (AUT-02, AUT-03). For a deleted record, the check uses the last saved values. If those were erased, a thin event goes only to accounts that can read the whole collection.
+An endpoint belongs to a service account (CON-10). Each event is checked against that account's access before sending, and the names of hidden fields are removed (AUT-02, AUT-03). For a deleted record, the check uses the last saved values. If those were erased, an event goes only to accounts that can read the whole collection.
 
 | Topic                         | Behavior                                                                        |
 | ----------------------------- | ------------------------------------------------------------------------------- |
 | Signing                       | Standard Webhooks headers with HMAC-SHA256. Ed25519 is optional                 |
-| Secret change                 | Both secrets sign for 24 hours                                                  |
+| Secret change                 | Both secrets sign for 24 hours. A leaked one can be ended at once               |
 | Success                       | Any `2xx` within 15 seconds                                                     |
 | Redirect                      | Failure. It is never followed                                                   |
 | 410                           | Endpoint is disabled                                                            |
-| `429`, `502`, `504`           | The endpoint slows down, and `Retry-After` is obeyed                            |
+| `429`, `502`, `504`           | The endpoint slows down, and `Retry-After` is obeyed, up to one hour            |
 | Retries                       | The standard's schedule, reaching 24 hours after the first attempt, with jitter |
 | Continuous failure for 5 days | Endpoint is disabled and its owner is told                                      |
 | Order                         | Not guaranteed. Receivers compare `version`, or read the feed                   |
 
-An optional `ordered` mode sends one event at a time per record. A failure then delays later events for that record only. Each attempt is stored for 30 days with its status and duration. Response bodies are cut at 4 KB.
+An `ordered` mode is planned (CON-10). It sends one event at a time per record. A failure then delays later events for that record only. Each attempt is stored for 30 days with its status and duration. The text that the other side answers is not shown.
 
 ## Outbound network rules
 
