@@ -30,6 +30,7 @@ const messages = {
   "action.unknown": "There is no such action.",
   "access.denied": "You may not do this.",
   "input.invalid": "The input does not fit the action.",
+  "data.not_found": "There is no such record.",
   "action.forbidden": "Nobody may do this.",
   "action.failed": "The action failed, and nothing was saved. Tell the operator the number.",
   "action.undeclared":

@@ -45,7 +45,7 @@ export interface RunnerOptions {
   readonly run: ReadonlyMap<string, ActionDefinition["run"]>;
   readonly hooks: readonly { readonly owner: string; readonly hook: unknown }[];
   readonly access: Pick<Access, "ruleOf" | "everywhere">;
-  readonly data: Pick<RecordStore, "attempt" | "at">;
+  readonly data: Pick<RecordStore, "attempt" | "at" | "missing">;
   /** Whoever asks, with the roles of now in the workspace of `at`. */
   readonly principalsOf: (at: At, asker: Asker) => Promise<readonly Principal[]>;
   /** A new one for each call. `plugin` is the owner of the action: the key of a plugin, or "app". */

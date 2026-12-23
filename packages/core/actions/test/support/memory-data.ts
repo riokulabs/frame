@@ -2,7 +2,15 @@
 import type { Asker, Principal } from "@unpublished/access";
 import type { RunnerOptions } from "@unpublished/actions";
 import type { Collection, RecordValues } from "@unpublished/contracts";
-import { type Attempt, type Change, type ChangePart, type CommitHead, DataError, type Save } from "@unpublished/data";
+import {
+  type Attempt,
+  type Change,
+  type ChangePart,
+  type CommitHead,
+  DataError,
+  type NamedRecord,
+  type Save,
+} from "@unpublished/data";
 
 export interface Saved {
   readonly workspaceId: string;
@@ -26,14 +34,18 @@ export interface MemoryOptions {
   readonly refuse?: (bearers: readonly Principal[], values: RecordValues) => Error | undefined;
   /** Whether the reader may read the new record. */
   readonly shows?: (readers: readonly Principal[], values: RecordValues) => boolean;
+  /** Whether each of these may read this record, and it is there. */
+  readonly holds?: (record: NamedRecord) => boolean;
 }
 
-export function memoryData({ names, refuse = () => undefined, shows = () => true }: MemoryOptions): Memory {
+export function memoryData(options: MemoryOptions): Memory {
+  const { names, refuse = () => undefined, shows = () => true, holds = () => false } = options;
   const saved: Saved[] = [];
   const memory: Memory = {
     saved,
     begun: 0,
     at: (workspaceId, work) => work({ workspaceId }),
+    missing: async (_, named) => named.flatMap((record, index) => (holds(record) ? [] : [index])),
     attempt: async (workspaceId, work, signal) => {
       signal.throwIfAborted();
       memory.begun += 1;
@@ -72,7 +84,11 @@ export function memoryData({ names, refuse = () => undefined, shows = () => true
         const data = Object.fromEntries(names.map((name) => [name, collectionOf(name)]));
         return { data, repeated: false, move: notHere };
       },
-      load: notHere,
+      load: async (named) => {
+        if (!named.every(holds)) {
+          throw new DataError("data.not_found", "secret-text");
+        }
+      },
       changed: (readers) => records.filter((values) => shows(readers, values)).map(changeOf),
       end: async () => {},
     };
