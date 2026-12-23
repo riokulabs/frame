@@ -57,7 +57,7 @@ The same for Tom gives `data.not_found` or `access.denied`, as for a ticket that
 2. It belongs to the member and not to the user. So a person can have another name in each workspace, and no workspace learns a name from another one.
 3. `core` of the model (RFC 13 rule 69) has `core.member` in the form of a `Collection`: the plural `members`, `mode` `normal`, `extendable` `false`, the field `name` with the ID `fld_name` as its only one, and as `title`.
 4. The column is `name` in `sys_member`, and may be empty. `sys_member` gets a table of folded forms by RFC 28 rules 4 to 8. So a list can be sorted by the name, and searched without regard to case and accents.
-5. `addMember` (RFC 35 rule 32) takes an optional `name`, and so do `member add`, as `--name`, and `member` of the kit for tests. For a user who is a member already, it changes nothing. A name that breaks rule 1 is refused before anything is written: `cli.invalid_value` from the command, a `TypeError` from the two functions.
+5. `addMember` (RFC 35 rule 32) takes an optional `name`, and so do `member add`, as `--name`, and `member` of the kit for tests. For a user who is a member already, it changes nothing. A name that breaks rule 1 is refused before anything is written: `cli.invalid_value` from the command, `input.invalid` from the two functions.
 6. A member without a name has `null` there. Nothing is put in its place, least of all the address.
 
 ### Who may see it
@@ -108,7 +108,12 @@ export interface CoreCollection extends Collection {
 export function addMember(
   database: Database,
   workspaceId: string,
-  member: { readonly roles: readonly string[]; readonly user?: string; readonly name?: string },
+  member: {
+    readonly roles: readonly string[];
+    readonly known: readonly string[]; // the names from `access/`
+    readonly user?: string;
+    readonly name?: string;
+  },
 ): Promise<string>;
 ```
 

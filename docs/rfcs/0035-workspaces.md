@@ -94,7 +94,7 @@ The code in the last line does not know where Hospital is. If the database of Ho
 
 ### Members
 
-32. `addMember` writes one row into `sys_member`, `active` and of the kind `person`, with the name if one is given (RFC 50), and one for each of the given roles (RFC 38 rule 26), in the database of the workspace. It gives the ID of the member. If the user has a row there already, it gives the ID of that one and changes nothing.
+32. `addMember` writes one row into `sys_member`, `active` and of the kind `person`, with the name if one is given (RFC 50), and one for each of the given roles (RFC 38 rule 26), in the database of the workspace. A role that is neither `owner` nor among `known` gives `input.invalid`, which names it, before anything is written. It gives the ID of the member. If the user has a row there already, it gives the ID of that one and changes nothing.
 33. Only the kit of RFC 33 and the command `member add` (RFC 38) call it for now. How a person gets in, their roles and the history of that are up to the RFC on signing in (S-059).
 
 ### To which app a database belongs
@@ -215,7 +215,12 @@ export interface ControlPlane {
 export function addMember(
   database: Database,
   workspaceId: string,
-  member: { readonly roles: readonly string[]; readonly user?: string; readonly name?: string },
+  member: {
+    readonly roles: readonly string[];
+    readonly known: readonly string[]; // the names from `access/`
+    readonly user?: string;
+    readonly name?: string;
+  },
 ): Promise<string>;
 ```
 
