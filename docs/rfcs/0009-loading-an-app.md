@@ -75,7 +75,7 @@ error app.invalid_config
 
 ### Checking the keys
 
-19. After resolving, each enabled plugin needs a `key` in its manifest: a text that matches `^[a-z][a-z0-9-]*$`. Otherwise it gets `plugin.invalid_manifest`.
+19. After resolving, each enabled plugin needs a `key` in its manifest: a text that matches `^[a-z][a-z0-9-]*$`, with at most 64 characters. Otherwise it gets `plugin.invalid_manifest`.
 20. The keys `sys`, `core` and `app` give the same: they belong to the framework and to the app itself.
 21. A key that rules 19 and 20 accept and that several enabled plugins have gives one `plugin.duplicate_key`, which names all of them.
 22. The manifest names the plugin's code under `module`: `./`, then names joined by `/`. Each name has only letters from a to z in both sizes, digits, `.`, `_`, `-`, `+` and `@`, and is neither `.` nor
@@ -264,3 +264,4 @@ A test with 50 plugins has to show how long an app takes to load (Q-FND-6). It i
 - 2026-12-23, the fixes of `plugin.load_failed` and `plugin.manifest_mismatch` speak to the author too: most plugins are first written by whoever writes the app.
 - 2026-12-23, by RFC 13 and 22: rule 5 gets `mayUse` and `mayHold`.
 - 2026-12-23, by RFC 33: the manifest may have `samples`, a path as in rule 22, and `databases`, a list of `postgres` and `mariadb` with at least one.
+- 2026-12-23, rule 19: a key has at most 64 characters. Names made from it stand in columns with a limit, and the first record would have failed there.

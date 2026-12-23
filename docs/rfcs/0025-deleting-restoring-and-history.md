@@ -58,7 +58,7 @@ Ticket 1041 belongs to team Blue. It has two messages and three tasks, and one o
 
 ### The trash
 
-16. Each deleted record gives one row in `sys_trash`, with all its values, and leaves its table. Its row in `sys_record` gets the state `deleted`. For that, `data` reads every column of the row, also one that no field of the model has: a newer release may have added it (S-027.2). If such a column has a value, it goes into `columns`, by its name. So nothing is lost when an older release deletes.
+16. Each deleted record gives one row in `sys_trash`, with all its values, and leaves its table. Its row in `sys_record` gets the state `deleted`. For that, `data` reads every column of the row, also one that no field of the model has: a newer release may have added it (S-027.2). `whole` gives them (RFC 16 rule 71). If such a column has a value, it goes into `columns`, by its name and as `others` has it. So nothing is lost when an older release deletes.
 17. `deletion` is the ID of the commit. `along_with` is the record that took it along, and is empty for the one that somebody deleted. If two could have, it is the first by collection and ID.
 18. Each link that was emptied gives one row in `sys_trash_link`: the record that lost it, the field, the target, and the version after that.
 19. The history has an entry of the kind `delete` for each deleted record, and one of the kind `update` for each that lost a link. Both raise the version. The first has no values: they are in the trash, with the version after the deletion.
@@ -67,25 +67,25 @@ Ticket 1041 belongs to team Blue. It has two messages and three tasks, and one o
 ### Restoring
 
 21. Restoring locks the row in `sys_record`. If its state is not `deleted`, or the deletion is older than 30 days, the answer is `data.not_found`.
-22. The rule for reading and that for `restore` are tested on the last values, as they stand in the trash. If the first does not fit, it is `data.not_found`, otherwise `access.denied`. Then both are tested on the values with which the record comes back (rules 26 and 27), and one that does not fit gives `access.denied`.
+22. The rule for reading and that for `restore` are tested on the last values, as they stand in the trash. If the first does not fit, it is `data.not_found`, otherwise `access.denied`. This comes before every other answer about the record, also before `migration.release_too_old` and `migration.unknown_state`: these would tell that it exists. Then both are tested on the values with which the record comes back (rules 26 and 27), and one that does not fit gives `access.denied`.
 
     If a field comes back with another value than it had in the trash, and a condition uses it (`uses`), each bearer needs what rule 13 asks for: the right to read every record of this collection, and to change this field on every one. Without it, the answer is `access.denied`. It names the field only if each bearer may read it on this record. So nobody opens a record to more people by restoring it, unless they could do so by changing it. This holds for each record that comes back.
 23. What comes back is this record, and each one of the same deletion that it took along, directly or through others. Rules 10 to 12 hold for them, and rules 13 and 14 for the links, with `restore` in place of `delete`.
 24. Each comes back with its ID, its values, its number and its state. Its version is one higher than in the trash, and `edit_version` is the same number. So no old copy fits. A state that the model does not have gives `migration.unknown_state`, as in RFC 24 rule 18.
 25. A link from `sys_trash_link` comes back if its record is not deleted, no entry of its history since then names this field, and the field has no mark (rule 36) from then or later. That raises the version and `edit_version` of that record, also if it is locked.
 26. If a relation of a record that comes back points to one that is gone, it is emptied, and the entry of rule 28 names it. If it is required, the answer is `data.conflict`, which names the field. A unique value that is taken gives the same.
-27. The record may be older than the model, or newer. Each value in `values` and `columns` goes to the field that it belongs to. If the model has no such field, the migrations of this release say what became of it. If they removed it, the value is left out. If they do not know it, it comes from a newer release, and restoring fails with `migration.release_too_old`: nothing is changed, and a server of that release can do it. A new field gets its default or the value with which its migration filled the others. A required one without either gives `data.conflict`, which names it.
+27. The record may be older than the model, or newer. Each value in `values` and `columns` goes to the field that it belongs to, one in `columns` through `fromOther` (RFC 16 rule 72). If the model has no such field, the migrations of this release say what became of it. If they removed it, the value is left out. If they do not know it, it comes from a newer release, and restoring fails with `migration.release_too_old`: nothing is changed, and a server of that release can do it. A new field gets its default or the value with which its migration filled the others. A required one without either gives `data.conflict`, which names it.
 28. The history has an entry of the kind `restore` for each record that comes back, and one of the kind `update` for each link. The rows in the trash go.
 
 ### Reading the history
 
 29. `history` gives the entries of one record, the newest first, at most 100 at a time, and says whether there are more. It needs the right to read the record, and is decided by today's rules. It is no action, and `ctx` does not have it: whoever takes the question, such as the RFC on REST, calls it with the principals that `principalsOf` gives for the asker (RFC 23).
 30. For a deleted record, the rule for reading is tested on its last values in the trash. If these are gone, only somebody may read it who may read every record of the collection: with a grant without a condition, and with no restriction on reading there (`wholly`).
-31. An entry has the time, the version, the kind, the action, who made it, the action that caused it, and the changed fields with old and new value.
+31. An entry has the time, the version, the kind, the action, who made it, the way it came (`cause` of `sys_commit`), the action that caused it, and the changed fields with old and new value.
 32. A field that each bearer may not read today is left out, with its name. An entry of the kind `update` without any field left is left out.
 33. An old or new target of a relation that the reader may not read, or that is gone, shows as unavailable. It does not say which of the two.
 34. If the values are not kept any more, the entry has the names of the fields and `kept: false`. Rule 32 comes first, so the name of a hidden field is not there either.
-35. For fields that the model does not have, the entry has `other: true`, once, without a name or a value. Then rule 32 does not leave it out. Either the field was removed, or a newer release has it, and nobody here knows who may see it (S-027.2). An entry in a higher form than this release knows (RFC 24 rule 58) shows its time, version, kind, action and author, and `other: true` for the rest.
+35. For fields that the model does not have, the entry has `other: true`, once, without a name or a value. Then rule 32 does not leave it out. Either the field was removed, or a newer release has it, and nobody here knows who may see it (S-027.2). An entry in a higher form than this release knows (RFC 24 rule 58) shows its time, version, kind, action, author and cause, and `other: true` for the rest.
 
 ### Removing old values for good
 
@@ -156,7 +156,8 @@ export interface HistoryEntry {
   readonly kind: "create" | "update" | "delete" | "restore" | "remove";
   readonly action: string; // or the hook
   readonly by: Asker; // RFC 23
-  readonly causedBy?: { readonly action: string; readonly by: Asker };
+  readonly cause: "request" | "job" | "import" | "command" | "migration"; // with "command": "command line, for Olga"
+  readonly causedBy?: { readonly action: string; readonly by: Asker; readonly cause: HistoryEntry["cause"] };
   readonly other?: true; // rule 35
   readonly kept: boolean;
   readonly fields: readonly {
@@ -265,6 +266,7 @@ Rules 16, 24, 27, 35 and 38 with two releases, of which only the newer one has t
 | 16 to 20 | After a deletion, every value can be found in the trash. A list, a count and the unique value know nothing of it                                                                                                                                                                                                                                              |
 | 13, 22   | A customer takes its team along, and a condition uses `ticket.team`: refused without the right to all tickets. A contract is closed by an active hold that goes along with a case: refused without the right to delete every hold. Ticket 1041 comes back without its team: Tom may only with that right, and the same with a new field that a condition uses |
 | 21 to 28 | The example above, step by step. Delete and restore a generated tree: all is as before but the versions. The same for two records that point to each other. A removed value of a field with a default: empty after restoring. A field removed, one added and one made required in between. 30 days and one more. Two restore at once                          |
+| 22       | A deleted record that needs a newer release, asked for by somebody who may not read it: `data.not_found`                                                                                                                                                                                                                                                      |
 | 29 to 35 | Marked values in each hidden field and record: in no answer. A right that ended. A deleted record before and after its values went. A target that is hidden, and one that is gone: the same answer                                                                                                                                                            |
 | 36 to 43 | A marked name, then removed: the text is in no table, except as the current value. A lost link whose field was removed: it does not come back. The same while ten others change the record. The name in an append-only record, and a required number there. Stopped after each transaction, then called again                                                 |
 | 44 to 46 | Each limit, one day before and after. Stopped halfway. Two workspaces: the other one stays                                                                                                                                                                                                                                                                    |
@@ -276,3 +278,5 @@ What was asked of rules 3 and 4: PostgreSQL lets somebody add a record that poin
 ## Changes
 
 - 2026-12-23, after the review: rules 4, 19, 20 and 41, and an index. A circle had no way back, and a value that was removed could have come back as the default of its field.
+- 2026-12-23, by RFC 26: rules 31 and 35, an entry has its `cause`. Without it, nobody could see that an action came from the command line (S-032.4).
+- 2026-12-23, rules 16 and 27: how a value of an unknown column is read, kept and given back. Rule 22: whoever may not read the record hears nothing else about it.

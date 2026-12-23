@@ -113,7 +113,7 @@ export const noReply = defineHook("legal.no-reply", {
 37. The key is saved in the transaction of the action, with the hash of the input and later the answer. So a failed action leaves none.
 38. The hash is made as in RFC 13 rule 31 from the values and the version that came in, before any hook.
 39. Step 8 first deletes a row older than 24 hours, but never for a request whose `cause` is `job`, in the same transaction and with the same wait, so `claim` does not find it. If somebody else is saving the same key, step 8 waits for up to 2 seconds. If that one was saved, its answer is given. If it failed, this one goes on. After 2 seconds, the answer is `request.in_progress`.
-40. If step 5, 6 or 7 fails for a request with a key, the key is looked at once more, with the same wait, before the caller hears of it. So nobody reads "refused" about a reply that has just been saved by their first request.
+40. If step 5, 6 or 7 fails for a request with a key, the key is looked at once more, with the same wait, before the caller hears of it. So nobody reads "refused" about a reply that has just been saved by their first request. After `database.outcome_unknown`, it is looked at in the same way, within the time that is left. If the answer is there, it is given. If not, or without a key, the answer is `system.outcome_unknown` (S-052.1).
 41. A saved answer is given only after steps 1 to 3, and is cut by rule 43 with the rights of now.
 
 ### The answer
@@ -159,7 +159,7 @@ CREATE TABLE "sys_request_key" (
   "saved_at"     timestamptz(3)             NOT NULL,
   PRIMARY KEY ("workspace_id", "caller", "action", "key")
 );
-CREATE INDEX "sys_ix_request_key_saved_at" ON "sys_request_key" ("workspace_id", "saved_at");
+CREATE INDEX "sys_ix_sys_request_key_ed01d32da5" ON "sys_request_key" ("workspace_id", "saved_at");
 ```
 
 A row older than 24 hours counts as absent, except for a job (rule 39). A job removes old rows. It leaves each one whose key is the ID of a job that is still kept: the row of a job goes when the job goes. Otherwise a job that waited for ten days, or that somebody starts again by hand, could run twice (S-035.2).
@@ -231,7 +231,7 @@ export type Asker =
   | { readonly kind: "member"; readonly member: string }
   | { readonly kind: "token"; readonly token: string; readonly member: string }
   | { readonly kind: "agent"; readonly agents: readonly string[]; readonly member: string } // the first to the last
-  | { readonly kind: "service"; readonly service: string; readonly token: string } // the ID of the token
+  | { readonly kind: "service"; readonly service: string; readonly token?: string } // the ID of the token; absent only with the cause `command`
   | { readonly kind: "system"; readonly role: string };
 ```
 
@@ -384,3 +384,5 @@ A small `data` in memory is enough for most of it. Rules 26 to 41 and 45 run on 
 
 - 2026-12-23, rules 35 and 39: the key of a job counts as long as the job is kept.
 - 2026-12-23, by RFC 34: `ctx.round`, `ctx.divide`, `rounds` of a hook, and two codes that reach the caller.
+- 2026-12-23, by RFC 26: rule 40 also looks for the answer after `database.outcome_unknown`, and a service has no token on the command line.
+- 2026-12-23, the index of `sys_request_key` has its name by RFC 17 rule 18.
