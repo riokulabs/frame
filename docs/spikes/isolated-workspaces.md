@@ -27,6 +27,16 @@ How the mark is read, fixed before the first run:
 - **The pool is a sketch,** written from rules 25 and 26 and rule 5 of RFC 16. It shows whether the rules can hold, not that later code does.
 - **Deliberate faults,** each of which has to be noticed: the right to connect stays with PUBLIC; the app gets the right to change tables; the pools have no common limit; the pools never close an idle connection of another one; a connection counts as closed before the server closed it.
 
+### Changed before the first run
+
+Written on 2026-12-23 at 14:08 UTC. Nothing had run yet. Rules 22 and 23 are as they were. Rule 26 says more now, and is tested in this form:
+
+- **Who gets a connection that becomes free,** while all 50 are open: the call that has waited longest, whichever workspace it is for. If the connection belongs to another pool, it is closed and a new one opened. A workspace that has 5 already cannot get a sixth, so its calls are passed over.
+- **The connection that asks the server** (RFC 16 rule 5) does not count among the 50. There is one at most for all isolated pools together. So the server may count 51, and only while such a question is open. Any other count above 50 is a miss.
+- **The other way is measured beside it:** a free connection goes to its own pool first. That is no part of the mark. It shows what closing and opening costs, and whether a workspace is left without a connection.
+- **The local row** `sys_workspace` is only read by the app in an isolated database, never written. That belongs to rule 23.
+- **One more deliberate fault:** each pool asks the server for itself.
+
 ## Results
 
 Not run yet.
