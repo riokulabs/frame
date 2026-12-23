@@ -47,6 +47,7 @@ test("S-022.2 the catalog holds an action from code, beside those from the model
         creates: ["message"],
         changes: [],
         deletes: [],
+        restores: [],
         calls: ["ticket.wait"],
         emits: ["ticket.replied"],
         permissions: ["ticket.reply", "ticket.wait"],
@@ -88,6 +89,11 @@ test("S-022.3 what an action from code writes, and whether it takes a version", 
     [
       { calls: ["ticket.wait", "ticket.test", "ticket.close"] },
       { permissions: ["ticket.test", "ticket.close", "ticket.wait"] },
+    ],
+    // Only calling it restores, and writing the whole collection does not (rule 68).
+    [
+      { writes: ["ticket"], calls: ["ticket.restore"] },
+      { restores: [], permissions: ["ticket.test", "ticket.restore"] },
     ],
     [{ writes: ["ticket", "customer.name"] }, { changes: ["customer.name", "ticket"] }],
     [onTicket, { target: "at", takesVersion: false }],

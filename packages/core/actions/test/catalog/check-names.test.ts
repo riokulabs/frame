@@ -141,11 +141,11 @@ test("S-022.2 and RFC 14 rules 20 and 21: names that are taken or reserved", () 
       [byApp({ input: { a: target("invoice") } })],
       ["action.unknown_collection", ["ticket.test"], "app: ticket.test: input.a.collection"],
     ],
-    ...["ticket.update", "message.create"].map((name): [Author[], unknown[]] => [
+    ...["ticket.update", "ticket.restore", "message.create"].map((name): [Author[], unknown[]] => [
       [byApp({ name })],
       ["action.duplicate_name", [name], `app: ${name}: name`, `${name.split(".")[0]} (schema)`],
     ]),
-    ...["message.update", "message.delete", "ticket.restore"].map((name): [Author[], unknown[]] => [
+    ...["message.update", "message.delete", "message.restore", "ticket.read"].map((name): [Author[], unknown[]] => [
       [byApp({ name })],
       ["action.reserved_name", [name], `app: ${name}: name`],
     ]),
@@ -205,11 +205,11 @@ test("RFC 14 rule 18: an action with a name of others still has its writes check
 test("S-022.2 four mistakes in three definitions, in the same order for every order of the authors", () => {
   const authors = [
     byCsat({ name: "ticket.rate" }),
-    byApp({ name: "ticket.restore", input: { a: id("invoice") } }, { name: "ticket.close" }),
+    byApp({ name: "ticket.read", input: { a: id("invoice") } }, { name: "ticket.close" }),
   ];
   const expected = [
-    ["action.reserved_name", ["ticket.restore"], "app: ticket.restore: name"],
-    ["action.unknown_collection", ["ticket.restore"], "app: ticket.restore: input.a.collection"],
+    ["action.reserved_name", ["ticket.read"], "app: ticket.read: name"],
+    ["action.unknown_collection", ["ticket.read"], "app: ticket.read: input.a.collection"],
     ["action.duplicate_name", ["ticket.close"], "app: ticket.close: name", "ticket (schema)"],
     ["action.wrong_owner", ["ticket.rate"], "csat (@example/csat): ticket.rate: name"],
   ];
