@@ -39,6 +39,9 @@ export const formOf = (kind: NameKind): string =>
 export const hasForm = (kind: NameKind, value: unknown): value is string =>
   typeof value === "string" && value.length <= longestName && kinds[kind].form.test(value);
 
+/** `app` has this form too. */
+export const isKey = (value: string): boolean => /^[a-z][a-z0-9-]*$/.test(value);
+
 /** The key of a plugin before the first dot, and the name behind it. Only a collection can have a key. */
 function partsOf(kind: NameKind, name: string): { key?: string; own: string } {
   const dot = kind === "collection" ? name.indexOf(".") : -1;
@@ -52,7 +55,7 @@ export function checkName(file: FileCheck, place: JsonPlace, kind: NameKind, val
   if (isOfFramework || (own !== undefined && inJavaScript.includes(own))) {
     const message = `${shownValue(value)} is a name that ${isOfFramework ? "the framework" : "JavaScript"} uses itself.`;
     file.refuse("schema.reserved_name", [place], message, "choose another name.");
-  } else if (!hasForm(kind, own) || (key !== undefined && !/^[a-z][a-z0-9-]*$/.test(key))) {
+  } else if (!hasForm(kind, own) || (key !== undefined && !isKey(key))) {
     const before = kind === "collection" ? ". In a plugin, its key and a dot stand before it" : "";
     const message = `${shownValue(value)} cannot be a name here. It has to be ${formOf(kind)}${before}.`;
     file.refuse("schema.invalid_value", [place], message, "write such a name.");
@@ -62,13 +65,14 @@ export function checkName(file: FileCheck, place: JsonPlace, kind: NameKind, val
 export const idFormOf = (prefix: "col" | "fld" | "st"): string =>
   `"${prefix}_" and then small letters, digits and underscores, with at most ${longestId} characters in all`;
 
+export const isId = (prefix: "col" | "fld" | "st", value: unknown): boolean =>
+  typeof value === "string" &&
+  value.length <= longestId &&
+  /^[a-z]+_[a-z0-9_]+$/.test(value) &&
+  value.startsWith(`${prefix}_`);
+
 export function checkId(file: FileCheck, place: JsonPlace, prefix: "col" | "fld" | "st", value: unknown): void {
-  const isId =
-    typeof value === "string" &&
-    value.length <= longestId &&
-    /^[a-z]+_[a-z0-9_]+$/.test(value) &&
-    value.startsWith(`${prefix}_`);
-  if (!isId) {
+  if (!isId(prefix, value)) {
     const message = `${shownValue(value)} cannot be an ID here. It has to be ${idFormOf(prefix)}.`;
     file.refuse("schema.invalid_value", [place], message, "write such an ID.");
   }
