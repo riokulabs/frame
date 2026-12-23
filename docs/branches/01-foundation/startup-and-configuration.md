@@ -4,36 +4,26 @@ A process either starts completely or exits with one clear error. It never runs 
 
 ## Startup order
 
-The same phases run in every role (FND-02, FND-11).
+The same steps run in every role (FND-02, FND-11). [S-014](../../specs/S-014-start-and-stop-plugins.md) lists them in order under "Limits", with what happens when one fails. In short: everything that can be checked without a network or a database is checked first, then the app waits for its databases, and then the plugins start one after another.
 
-| #   | Phase     | What happens                                                                                                    | On failure                      |
-| --- | --------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------- |
-| 1   | Configure | Read settings, validate all of them, resolve secret references                                                  | Exit and list every bad setting |
-| 2   | Health    | Open the health listener. Live is true, ready is false                                                          | Exit                            |
-| 3   | Verify    | Check the Node.js version, then compare installed plugins with the committed lock file (FND-08)                 | Exit and name what differs      |
-| 4   | Register  | Load the compiled IR and plugin code. Plugins hand over factories and contributions. No network or database use | Exit and name the plugin        |
-| 5   | Freeze    | Registries become read-only                                                                                     | Not applicable                  |
-| 6   | Connect   | Read the workspace directory, or its snapshot, and reach one database with a compatible schema                  | Stay unready and keep retrying  |
-| 7   | Start     | Call each plugin's `start` in dependency order, 10 seconds each                                                 | Exit and name the plugin        |
-| 8   | Serve     | Web listens. Worker begins claiming jobs. Ready becomes true                                                    | Exit                            |
-
+- The health listener opens early. It says no until the app is running ([S-055.2](../../specs/S-055-replace-a-server-while-people-work.md)).
 - Web and worker accept the schema version they were built for and the one beside it, while the change is still in its expand stage (OPS-01).
-- Workspace databases open on first use. One that is too far behind fails only for its own workspaces and does not block startup.
+- The database of an isolated workspace never holds up the start. If it is down or too far behind, only that workspace is unavailable.
 - `start` must not require an outside service to be up. A search engine that is down makes that capability degraded, not the process dead.
-- The 10-second limit matches Fastify, which [stops waiting for a plugin after 10,000 ms](https://fastify.dev/docs/latest/Reference/Server/) by default.
+- Each plugin has 10 seconds to start. That matches Fastify, which [stops waiting for a plugin after 10,000 ms](https://fastify.dev/docs/latest/Reference/Server/) by default.
 - The control plane has its own connection name, even when single mode keeps it in the same physical database (TEN-15).
 - Several machines need shared file storage. Processes compare a storage ID at startup and refuse a mismatch.
-- `migrate` runs phases 1 to 6, does its work and exits. It never serves.
+- `migrate` does its work and exits. It starts no plugin and never serves.
 - Web and worker may share one process for development and small installs. `migrate` always stays separate.
 
 ## Shutdown order
 
-Operations sets the time limits: 5 seconds to leave the load balancer, 25 seconds to finish work and 40 seconds in total (OPS-04). Foundation sets the order:
+[S-055](../../specs/S-055-replace-a-server-while-people-work.md) says what people notice when a server stops, and [S-014](../../specs/S-014-start-and-stop-plugins.md) how the plugins stop. The limits are 5 seconds of still answering, 25 seconds to finish work and 40 seconds in total (OPS-04). The order:
 
 1. On the stop signal, ready becomes false while requests are still served.
 2. Web closes long-lived streams, then drains. [Fastify runs its pre-close hooks while requests are still active and answers late arrivals with 503](https://fastify.dev/docs/latest/Reference/Server/), so streams close there.
 3. Worker stops claiming. Running jobs get an abort signal. Unfinished ones release their lease and run again elsewhere (BEH-03).
-4. Plugins' `stop` runs in reverse start order, at most 5 seconds each and within the total.
+4. Plugins stop in reverse start order, at most 5 seconds each and within the total.
 5. Database pools close, telemetry flushes, and the process exits.
 
 At the hard limit, the process exits and names what was still running. A second signal exits at once. An uncaught exception takes the same path with a 5-second limit, because process state can no longer be trusted.
@@ -46,7 +36,7 @@ Fastify ships with [no request, connection or handler timeout](https://fastify.d
 
 |                              | Structure                                                     | Deployment                             |
 | ---------------------------- | ------------------------------------------------------------- | -------------------------------------- |
-| Examples                     | Enabled plugins, chosen providers, hook order, field aliases  | URLs, pool sizes, secrets, log level   |
+| Examples                     | Enabled plugins, chosen providers, what a plugin may write    | URLs, pool sizes, secrets, log level   |
 | Source                       | `app.config.json` in Git, read as data and never run (FND-21) | Environment variables or mounted files |
 | Differs between environments | Never                                                         | Yes                                    |
 | Changing it                  | Pull request and build                                        | Restart                                |
@@ -57,28 +47,26 @@ Values are applied in this order, and later ones win: plugin default, `app.confi
 
 ## Validation
 
-- Each plugin publishes a JSON Schema for its settings in its manifest (FND-10).
-- All settings are checked before anything connects, and all errors appear together.
-- An unknown setting is an error, with the closest valid name suggested.
-- A plugin can read only its own settings.
-- A fingerprint of the settings, without secrets, appears in health output. Two replicas with different fingerprints are easy to spot.
-- Workspace preferences are data, not settings. They live in the database and change through actions.
+[S-012](../../specs/S-012-settings-and-secrets.md) has the rules. A plugin states its settings in its manifest (FND-10), all of them are checked before any plugin runs, and a plugin gets only its own.
+
+- A short mark shows whether two servers have the same settings. It says nothing about a secret.
+- What a workspace sets for itself is data. It lives in the database and changes through actions ([S-046](../../specs/S-046-settings-of-a-workspace.md)).
 
 ## Secrets
 
 A setting never holds a secret. It holds a reference such as `env:SMTP_PASSWORD` or `file:/run/secrets/smtp`.
 
-- `env` and `file` are built in. Vault-style stores are drivers, and a driver's own credentials may use only `env` or `file`. That prevents a startup loop.
+- `env` and `file` are the only two for now ([S-012.3](../../specs/S-012-settings-and-secrets.md)). Stores such as a vault may follow as drivers.
 - The value arrives wrapped. Printing, logging or serializing it shows `[secret]`. Code must call `reveal()` to use it.
-- File references are read again every 60 seconds. A plugin that subscribes can rotate without a restart. All others need one.
+- A new value needs a new start. Changing a secret while the app runs comes later.
 - A missing or empty secret stops startup. The error names the reference, never the value.
 
-Secrets that users enter at runtime are record fields, not settings (TRU-01).
+Secrets that a workspace types in while the app runs follow [S-048](../../specs/S-048-secrets-and-addresses-of-a-workspace.md).
 
 ## Depends on
 
 - FND-02: defines the three roles.
-- FND-08: supplies the lock file that phase 3 checks.
+- FND-08: supplies the lock file that is checked at the start.
 - FND-10: supplies each plugin's settings schema.
 - OPS-01: decides which schema versions a process accepts.
 - BEH-03: provides job leases for a clean worker stop.

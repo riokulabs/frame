@@ -4,6 +4,8 @@ A record can have several state fields, and every move goes through one guarded 
 
 ## What a state field declares
 
+[S-020](../../specs/S-020-read-the-schema-files.md) has what a schema file can say today: states with a category and effects, and transitions with `require` and an event. Labels, guards and reasons come later.
+
 | Part       | Rule                                                                                     |
 | ---------- | ---------------------------------------------------------------------------------------- |
 | State      | Stable ID, translatable label and one category                                           |
@@ -46,27 +48,29 @@ States are part of the collection’s schema file, as a field of type `state` (B
 
 Real records have parallel states. An article has an editorial state and a translation state. An order has payment and shipping.
 
+[S-020](../../specs/S-020-read-the-schema-files.md) does not have the first three of these yet.
+
 - One transition action may move several fields at once.
 - Guards see the record as it was. Invariants see the final combination.
 - An invariant can forbid a combination, such as `shipped` with `unpaid`.
 - `locked` and `archived` apply if any field sets them. `live` applies only if every field that declares it agrees.
-- A lock refuses every write to the record itself, except transitions that leave the lock. Other records that point to it can still be written, such as the answer to a survey about a closed ticket. Erasing personal data must not stop at a lock.
+- A lock refuses changing and deleting the record itself. [S-049](../../specs/S-049-save-a-record-and-know-its-history.md) has the exceptions: a transition out of the locked state, and a link that is emptied because its target was deleted, or that comes back with it. Other records that point to it can still be written, such as the answer to a survey about a closed ticket. Erasing personal data must not stop at a lock.
 
 Three small fields are easier to maintain than one field with every combination. The compiler warns above 30 states in one field.
 
 ## Changing a workflow with live records
 
-Records always follow the current definition. We do not pin each record to an old workflow, because rules, reports and screens would then need every old version.
+[S-023](../../specs/S-023-plan-a-migration.md) decides what a migration accepts today. Records always follow the current definition. We do not pin each record to an old workflow, because rules, reports and screens would then need every old version.
 
-| Change                         | Safe at once? | Steps                                                            |
-| ------------------------------ | ------------- | ---------------------------------------------------------------- |
-| New label, state or transition | Yes           | Deploy                                                           |
-| Stricter guard                 | Yes           | Applies to the next move. Existing records are not rechecked     |
-| New invariant                  | No            | A check counts violations first                                  |
-| Remove a state                 | No            | Mark it `retired`, map its records, then remove it               |
-| Change a category              | No            | Treated as remove and add, since reports and clocks depend on it |
+| Change                         | Safe at once?   | Steps                                                              |
+| ------------------------------ | --------------- | ------------------------------------------------------------------ |
+| New label, state or transition | Yes             | Deploy                                                             |
+| Stricter guard                 | Yes             | Applies to the next move. Existing records are not rechecked       |
+| New invariant                  | No              | A check counts violations first                                    |
+| Remove a state                 | Refused for now | Later: mark it `retired`, map its records, then remove it (BEH-10) |
+| Change a category or an effect | Yes             | The plan lists it. It holds from the start of the new release      |
 
-A `retired` state accepts no new records but can be left. The state map names a target for each removed state. A bulk job moves the records with the cause `migration`. It does not run rules unless asked. The contract step is refused while any record still has the old state. This follows expand and contract (OPS-01).
+The plan for removing a state: a `retired` state accepts no new records but can be left. The state map names a target for each removed state. A bulk job moves the records with the cause `migration`. It does not run rules unless asked. The contract step is refused while any record still has the old state. This follows expand and contract (OPS-01).
 
 The same map is required when a record moves to a collection or queue with another workflow. A missing entry refuses the move.
 
