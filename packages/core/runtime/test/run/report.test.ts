@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { prepareApp } from "@unpublished/runtime";
-import { address, appWith, example, migrated } from "../support/example-app.ts";
+import { appWith, example, migrated, noServer } from "../support/example-app.ts";
 
 const script = 'import { runApp } from "@unpublished/runtime"; await runApp(process.argv[1]);';
 
-/** An app with a plugin that says that it was started, and then fails, so that the process ends without a signal. */
+/** An app with a plugin that would say that it was started. There is no server, so the process ends before that. */
 const appOf = (files: Readonly<Record<string, unknown>>) =>
   appWith({
     ...example,
@@ -24,7 +24,7 @@ async function run(app: string) {
     process.execPath,
     ["--input-type=module", "--eval", script, await migrated(app)],
     {
-      env: { ...process.env, ...address },
+      env: { ...process.env, ...noServer },
       ...{ cwd: import.meta.dirname, encoding: "utf8", timeout: 10_000 }, // From here, the name of the package is found.
     },
   );
@@ -72,10 +72,10 @@ test("RFC 20 rules 29 and 30: an app that passes a check with nothing from outsi
   ]);
 });
 
-test("RFC 20 rule 9: a warning of merging is not printed, and the app is started", async () => {
+test("RFC 20 rule 9: a warning of merging is not printed, and the start goes on to the database", async () => {
   const { status, stdout, stderr } = await run(await appOf({}));
-  assert.deepEqual([status, stdout], [1, "started\n"]);
-  assert.match(stderr, /^error plugin\.start_failed\n(?: {2}[^\n]+\n)+$/u);
+  assert.deepEqual([status, stdout], [1, ""]);
+  assert.match(stderr, /^error database\.unavailable\n(?: {2}[^\n]+\n)+$/u);
 });
 
 test("RFC 23 rule 17: a hook that would have to run stops the start, and one that rests is named", async () => {
@@ -91,10 +91,10 @@ test("RFC 23 rule 17: a hook that would have to run stops the start, and one tha
 `,
   });
   const { stdout, stderr } = await run(await appOf({ "hooks/guard.ts": hook("crm.deal.close") }));
-  assert.equal(stdout, "started\n");
+  assert.equal(stdout, "");
   assert.match(
     stderr,
-    /^The hook app\.guard on crm\.deal\.close rests, because the app has no plugin crm\.\nerror plugin\.start_failed\n/u,
+    /^The hook app\.guard on crm\.deal\.close rests, because the app has no plugin crm\.\nerror database\.unavailable\n/u,
   );
 });
 
@@ -124,11 +124,11 @@ test("S-057.4 no message of the start shows a secret that stands in a hook", asy
     assert.deepEqual(reports, [
       [
         "The hook hooks/guard.ts: hooks[0] on crm.deal.close rests, because the app has no plugin crm.",
-        "error plugin.start_failed",
+        "error database.unavailable",
       ],
       [
         "The hook app.guard rests, because the app does not have the plugin that it is about.",
-        "error plugin.start_failed",
+        "error database.unavailable",
       ],
       ["error action.invalid_hook", "  The text of the problem is left out, because it contains a secret."],
     ]);
