@@ -36,6 +36,7 @@ interface Call {
   readonly request: ActionRequest;
   readonly action: CatalogAction;
   readonly values: Checked["values"];
+  readonly makeId: () => string;
 }
 
 /** Undoes the transaction. `answer` is what the caller hears. */
@@ -52,6 +53,7 @@ const mostMs = 5_000;
 
 export async function runAction(world: World, given: ActionRequest): Promise<ActionAnswer> {
   const request = { ...given }; // Nobody can change it while the action runs.
+  const makeId = world.newIds?.(request.workspaceId) ?? (() => randomUUIDv7());
   if (request.key !== undefined) {
     return notAvailable("a request with a key");
   }
@@ -73,7 +75,7 @@ export async function runAction(world: World, given: ActionRequest): Promise<Act
     if (refused !== undefined) {
       return refused;
     }
-    const tryOnce = tries({ world, request, action, values: checked.values });
+    const tryOnce = tries({ world, request, action, values: checked.values, makeId });
     return await world.data.attempt(request.workspaceId, tryOnce, AbortSignal.timeout(mostMs));
   } catch (error) {
     return error instanceof Ended ? error.answer : outside(world, action, error);
@@ -128,16 +130,17 @@ function tooRisky(
 const notApproved = (message: string): ActionFailure => ({ ok: false, code: "approval.not_available", message });
 
 /** The function for each try. Time and IDs are the same in all of them (rule 27). */
-function tries({ world, request, action, values }: Call): (attempt: Attempt) => Promise<ActionAnswer> {
+function tries({ makeId, ...call }: Call): (attempt: Attempt) => Promise<ActionAnswer> {
+  const { world, request, action } = call;
   const { asker, cause } = request;
-  const [id, now] = [randomUUIDv7(), new Date().toISOString()];
+  const [id, now] = [makeId(), (world.now?.() ?? new Date()).toISOString()];
   const ids: string[] = [];
   const caller = `${asker.kind}:${hashOf(plainForm(asker as unknown as Json)).replace("sha256:", "")}`;
   const member = "member" in asker ? { member: asker.member } : {};
   return async (attempt) => {
     let next = 0;
     const newId = (): string => {
-      const own = ids[next] ?? randomUUIDv7();
+      const own = ids[next] ?? makeId();
       ids[next] = own;
       next += 1;
       return own;
@@ -151,7 +154,7 @@ function tries({ world, request, action, values }: Call): (attempt: Attempt) => 
       action.runsAs === undefined ? asking : [{ kind: "system", roles: [action.runsAs] }];
     const asked = action.source === "code" ? {} : ({ asked: true } as const);
     const part = save.part({ name: action.name, by: asker, ...asked }, bearers);
-    const checked = await perform({ world, request, action, values }, part, { bearers, now, newId });
+    const checked = await perform(call, part, { bearers, now, newId });
     const output = outputOf(world, action, checked);
     if (!part.repeated) {
       await save.end([]);
@@ -167,7 +170,11 @@ interface Run {
 }
 
 /** Step 10. Only a new record gets here from the model: everything else names one. */
-async function perform({ world, request, action, values }: Call, part: PartAccess, run: Run): Promise<OutputCheck> {
+async function perform(
+  { world, request, action, values }: Omit<Call, "makeId">,
+  part: PartAccess,
+  run: Run,
+): Promise<OutputCheck> {
   const { bearers, ...times } = run;
   const { workspaceId } = request;
   const { settings } = world.contextOf(action.owner, { workspaceId, bearers, data: part.data });

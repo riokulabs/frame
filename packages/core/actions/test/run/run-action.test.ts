@@ -94,6 +94,31 @@ test("each try has the same time and the same IDs, and reads the roles again (ru
   assert.equal(asked, 3);
 });
 
+test("a test can give the time and the IDs, one list for each request (RFC 33)", async () => {
+  const asked: string[] = [];
+  const newIds = (workspaceId: string) => {
+    asked.push(workspaceId);
+    const request = asked.length;
+    let count = 0;
+    return () => {
+      count += 1;
+      return `0197f0c2-0000-7000-800${request}-00000000000${count}`;
+    };
+  };
+  const now = () => new Date("2026-01-05T09:00:00Z");
+  const { run, data } = appOf({ definitions: [addNote], more: { now, newIds } });
+  const [first, second] = [run("note.add", { title: "1" }), run("note.create", { title: "2" })];
+  assert.deepEqual(asked, ["A", "A"]); // In the order in which they came in.
+  assert.ok((await first).ok && (await second).ok);
+  assert.deepEqual(
+    data.saved.map(({ head, records }) => [head.id, head.now, records[0]?.id, records[0]?.title]).sort(),
+    [
+      ["0197f0c2-0000-7000-8001-000000000001", "2026-01-05T09:00:00.000Z", "0197f0c2-0000-7000-8001-000000000002", "1"],
+      ["0197f0c2-0000-7000-8002-000000000001", "2026-01-05T09:00:00.000Z", "0197f0c2-0000-7000-8002-000000000002", "2"],
+    ],
+  );
+});
+
 test("with runsAs the code has the role alone, and the right stays with who asks (rule 2)", async () => {
   const onlyAna = appOf({
     definitions: [robotNote],

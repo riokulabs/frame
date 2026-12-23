@@ -51,6 +51,10 @@ export interface RunnerOptions {
   /** A new one for each call. `plugin` is the owner of the action: the key of a plugin, or "app". */
   readonly contextOf: (plugin: string, run: PluginRun) => PluginContext;
   readonly report: (entry: ActionReport) => void;
+  /** For tests, like `newIds`. Without it, the clock of the computer. */
+  readonly now?: () => Date;
+  /** Called once for each request, when it comes in. What it gives makes every ID of this request. */
+  readonly newIds?: (workspaceId: string) => () => string;
 }
 
 export function makeRunner(
