@@ -1,6 +1,6 @@
 # Spike: how large may a table on Galera be for a new index?
 
-Decision: OPS-11     Result: not run yet     Date: 2026-12-22
+Decision: OPS-11 Result: not run yet Date: 2026-12-22
 
 ## Question and pass mark
 
