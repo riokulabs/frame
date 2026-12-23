@@ -43,7 +43,7 @@ export async function prepareApp(appFolder: string, environment?: Environment): 
   const access = accessOf({
     ...{ model: model.value.model, catalog: catalog.value.actions.catalog, own: own.code.access },
     made: own.code.made,
-    ...{ plugins: read.app.plugins, holdsSecret: loaded.app.holdsSecret },
+    ...{ plugins: read.app.plugins, mayUse: read.app.config.mayUse, holdsSecret: loaded.app.holdsSecret },
   });
   if (!access.ok) {
     return { ok: false, problems: access.problems, notRun: [] };
