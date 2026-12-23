@@ -94,7 +94,7 @@ A client that replaces values must send one of them. With neither, the reply is 
 
 **A nested action is checked on its own.** `ticket.reply` calls `ticket.wait`, so the role needs both. Our first draft of the role forgot this, and every public reply to an open ticket would have failed. The build warns when a role can run an action but not one that it calls.
 
-**What only a plugin may write stays with the plugin.** A customer rates a closed ticket. On the ticket, the score would meet three obstacles: the customer may not edit tickets, a closed ticket is locked, and the change would break a form that someone has open. So the score stands in `csat.survey`, which points to the ticket (DAT-46, ADR 3). A list of tickets that shows or sorts by the score needs a join.
+**What a plugin keeps about a record stays with the plugin.** A customer rates a closed ticket. On the ticket, the score would meet three obstacles: the customer may not edit tickets, a closed ticket is locked, and the change would break a form that someone has open. So the score stands in `csat.survey`, which points to the ticket (DAT-46, ADR 3). It is not reserved for the plugin: whoever has the right `csat.survey.update` can change it. A list of tickets that shows or sorts by the score needs a join.
 
 **Lock first, then insert.** An action that changes a record and also adds one that points to it locks the first record before it adds the second. The other way round, two such actions wait for each other: on PostgreSQL 16, 23 of 40 were refused after 3 repeats.
 

@@ -1,4 +1,4 @@
-# ADR 0003: A value that only a plugin may write stays in the plugin's own collection
+# ADR 0003: A value that a plugin keeps about a record stays in the plugin's own collection
 
 Status: accepted, 2026-12-22
 
@@ -16,16 +16,16 @@ times on PostgreSQL and 987 times on MariaDB, in 3 runs each. Edits that name `e
 
 ## Options
 
-| Option                                                                                    | For                                                                                                           | Real cost                                                                                                                                                                  |
-| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The value stays in the plugin's collection (chosen)                                       | No new kind of field and no exception to the lock. A write of the plugin never disturbs an edit of the record | A list of tickets that shows, filters or sorts by the score needs a join, and no index covers both tables. Two plugins cannot share such a value                           |
-| Managed fields with a smaller promise: only edits that name `edit_version` are left alone | Lists stay simple and fast                                                                                    | A client that uses `If-Match` has to read again and repeat, each time a plugin wrote. Every write path has to know which code is running, also in hooks and nested actions |
-| Managed fields that leave `version` alone                                                 | No edit is disturbed                                                                                          | The `ETag` stays the same although the record shows something else, so caches serve an old score. Not tested                                                               |
+| Option                                                                                    | For                                                                                                           | Real cost                                                                                                                                                                                                                      |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The value stays in the plugin's collection (chosen)                                       | No new kind of field and no exception to the lock. A write of the plugin never disturbs an edit of the record | A list of tickets that shows, filters or sorts by the score needs a join, and no index covers both tables. Two plugins cannot share such a value. Whoever has the right to change the plugin's collection can change the value |
+| Managed fields with a smaller promise: only edits that name `edit_version` are left alone | Lists stay simple and fast, and nobody but the plugin's code can change the value                             | A client that uses `If-Match` has to read again and repeat, each time a plugin wrote. Every write path has to know which code is running, also in hooks and nested actions                                                     |
+| Managed fields that leave `version` alone                                                 | No edit is disturbed                                                                                          | The `ETag` stays the same although the record shows something else, so caches serve an old score. Not tested                                                                                                                   |
 
 ## Decision
 
 1. There are no managed fields. `managed` is an unknown key in a schema file.
-2. A value that only a plugin may write stands in a collection of that plugin, with a relation to the record.
+2. A value that a plugin keeps about a record of another owner stands in a collection of that plugin, with a relation to the record. **This does not reserve it for the plugin's code.** The collection has the actions `create`, `update` and `delete` like any other, and actions of the app may write it too. Access rules decide who may do that: a person whose role includes `csat.survey.update` can turn a score of 1 into 5. The history shows who did it.
 3. A field that a plugin adds to a collection of another owner (FND-13) is an ordinary field: whoever may change the record may change it, and a lock holds for it too. This still waits for its own test.
 4. An action that changes a record and also adds one that points to it locks the first before it adds the second. In the test, the other way round was refused by deadlocks: 23 of 40 on PostgreSQL after 3 repeats.
 
@@ -33,12 +33,12 @@ times on PostgreSQL and 987 times on MariaDB, in 3 runs each. Edits that name `e
 
 No decision depends on DAT-46. Those it rested on:
 
-| Decision | Still holds?                  | Why                                                                                                    |
-| -------- | ----------------------------- | ------------------------------------------------------------------------------------------------------ |
-| FND-13   | Yes, and still needs its test | DAT-46 no longer rests on it. Added fields lose one use, not their purpose                             |
-| DAT-19   | Yes                           | `edit_version` stays for counters and tags. The order of the two assignments was confirmed by the test |
-| DAT-29   | Yes                           | The data package still enforces ownership of records and of fields that a connection owns              |
-| BEH-04   | Yes                           | A lock now has no exception but the transitions that leave it                                          |
+| Decision | Still holds?                  | Why                                                                                                                                                   |
+| -------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| FND-13   | Yes, and still needs its test | DAT-46 no longer rests on it. Added fields lose one use, not their purpose                                                                            |
+| DAT-19   | Yes                           | `edit_version` stays for counters and tags. The order of the two assignments was confirmed by the test                                                |
+| DAT-29   | Yes                           | The data package still enforces ownership of records and of fields that a connection owns                                                             |
+| BEH-04   | Yes                           | For actions, a lock now has no exception but the transitions that leave it. Erasing personal data must not stop at a lock; its own design settles how |
 
 RFC 1, 2, 3 and 5, the worked example and the pages on data and states follow in the same change. S-020, S-021 and S-022 already leave managed fields out.
 

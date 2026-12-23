@@ -34,9 +34,9 @@ Native enums are not used. Removing or reordering options would become a table c
 
 String columns are always 512 wide. The smaller limit an author declares is checked by the validator, so changing it needs no table change. The width is chosen to fit the index limits of both engines.
 
-### Values that only a plugin writes
+### Values that a plugin keeps about a record
 
-They stay in the plugin’s own collection, which points to the record (DAT-46). A field on the record itself was tested. Its writes made edits fail that name the full `version`. A list that shows or sorts by such a value needs a join.
+They stay in the plugin’s own collection, which points to the record (DAT-46). Access rules decide who else may change them there. A field on the record itself was tested. Its writes made edits fail that name the full `version`. A list that shows or sorts by such a value needs a join.
 
 ### Names in the database
 

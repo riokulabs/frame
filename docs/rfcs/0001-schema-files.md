@@ -137,9 +137,9 @@ A second kind of file adds fields to someone else's collection:
 }
 ```
 
-The merged field is called `csat_skip`. The plugin writes only `skip`, and the compiler adds the prefix. Whoever may change a ticket can set it, and that ticket gets no survey.
+The merged field is called `csat_skip`. The plugin writes only `skip`, and the compiler adds the prefix. Whoever may change a ticket can set it, and that ticket gets no survey. That includes the person who handled it badly, so an app that minds leaves this field out of the grant (RFC 4).
 
-Such a field is an ordinary field of the ticket. A value that only the plugin may write, such as the score, stays in the plugin's own collection (DAT-46, ADR 3). [RFC 3](./0003-actions.md) says why.
+Such a field is an ordinary field of the ticket. A value that the plugin keeps about the ticket, such as the score, stays in the plugin's own collection (DAT-46, ADR 3). [RFC 3](./0003-actions.md) says why.
 
 ## Merging
 

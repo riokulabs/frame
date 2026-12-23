@@ -50,7 +50,7 @@ Real records have parallel states. An article has an editorial state and a trans
 - Guards see the record as it was. Invariants see the final combination.
 - An invariant can forbid a combination, such as `shipped` with `unpaid`.
 - `locked` and `archived` apply if any field sets them. `live` applies only if every field that declares it agrees.
-- A locked record refuses all writes except transitions that leave the lock.
+- A locked record refuses every action except transitions that leave the lock. Erasing personal data must not stop at it.
 
 Three small fields are easier to maintain than one field with every combination. The compiler warns above 30 states in one field.
 

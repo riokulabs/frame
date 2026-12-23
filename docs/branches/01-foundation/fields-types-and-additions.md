@@ -38,7 +38,7 @@ Both are registries (FND-19). An entry must work the same in both databases and 
 A plugin may add to a collection, never alter or remove (FND-13).
 
 - The field gets its own stable ID and records its owner.
-- It must be nullable or have a default, so writes still work when the plugin is gone. A value that only the plugin may set is no such field. It stays in the plugin’s own collection (DAT-46).
+- It must be nullable or have a default, so writes still work when the plugin is gone. Whoever may change the record may change it. What the plugin keeps about the record stays in the plugin’s own collection (DAT-46).
 - The column lives in the same table. Filters, access and versions then work without joins, and the record keeps one version (DAT-06). The column is named after the plugin’s key and the field, such as csat\_skip (DAT-45).
 - Its API name starts with the plugin's `key`, such as `seo_title`. The application may give it an alias.
 - The plugin may add indexes on its own fields. A unique rule on another plugin's field is refused.
