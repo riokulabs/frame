@@ -13,8 +13,8 @@ import type { Engine } from "../connect/connect.ts";
 import { asParameter, sqlOf } from "./values.ts";
 
 const compilers = { postgres: PostgresQueryCompiler, mariadb: MysqlQueryCompiler };
-/** Both servers take at most 65,535 in one statement. */
-const maximumValues = 60_000;
+/** In one statement. Both servers take at most 65,535. */
+export const maximumValues = 60_000;
 
 export function toSql(statement: RootOperationNode, engine: Engine) {
   const queryId = createQueryId();
