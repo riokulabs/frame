@@ -1,15 +1,20 @@
 # RFC 8: Capabilities and the resolver
+
 Status: accepted
 Stories: S-001.1 to S-001.5
 Decisions used: FND-04, FND-08, FND-09, FND-10, FND-17, FND-18, TRU-13, CON-16, DEV-01
 Decisions added or changed: none
+
 ## Summary
+
 Plugins state in their manifests which capabilities they provide and need. The **resolver** reads the manifests, never the code, and
 settles one provider for each capability, or lists every problem. **Connecting** then lets each plugin call the providers that were
 settled, and only those that it said it needs.
 
 `@scope` stands in for the final package scope. `@scope/sdk` does not exist yet: see "Left out".
+
 ## Example
+
 **The contract** is a package of types. It adds the capability's name and its operations to `Capabilities`. Its own version, here 1.2.0, is
 the version of the contract.
 
@@ -18,7 +23,9 @@ export interface Notify {
   send: { input: { to: string; template: string; key: string }; output: { id: string } };
 }
 declare module "@scope/sdk" {
-  interface Capabilities { "comm.notify": Notify }
+  interface Capabilities {
+    "comm.notify": Notify;
+  }
 }
 ```
 
@@ -30,7 +37,9 @@ export default definePlugin({
   provides: { "comm.notify": "1.2.0" },
   services: {
     "comm.notify": {
-      async send(ctx, mail) { return { id: mail.key }; },
+      async send(ctx, mail) {
+        return { id: mail.key };
+      },
     },
   },
 });
@@ -58,8 +67,11 @@ error plugin.several_providers
 ```
 
 With `providers: { "comm.notify": "mail-b" }` it resolves, and `survey` reaches `mail-b`. No code has changed.
+
 ## Rules
+
 ### Declaring
+
 1. A contract package declares a capability by adding its name and its operations to `Capabilities`.
 2. A capability's name has two or more parts, joined by dots. Each part starts with a letter from a to z and goes on with such letters, digits or hyphens. The
    name has at most 100 characters.
@@ -71,6 +83,7 @@ With `providers: { "comm.notify": "mail-b" }` it resolves, and `survey` reaches 
    `{}` too, and for a function, a date or a map at any depth.
 7. Resolving never asks whether a capability, or its version, was declared.
 ### Reading the manifests
+
 8. A plugin is known by its package name, as written in `plugins`. The choice, the result and all errors use that name.
 9. A name that stands twice in `plugins` counts once.
 10. `readManifests` reads the file `plugin.manifest.json` beside the `package.json` that `findPackageJSON` of `node:module` gives for the package, seen from the
@@ -79,6 +92,7 @@ With `providers: { "comm.notify": "mail-b" }` it resolves, and `survey` reaches 
     judges nothing else.
 12. Reading and resolving never load a plugin's code.
 ### Checking the manifests
+
 13. `resolve` uses only its input. It reads no file and writes none.
 14. A plugin whose manifest cannot be used gives one `plugin.invalid_manifest`, for the first of these that applies:
     1. `resolve` got nothing for it, or the reason `package_not_found`
@@ -94,6 +108,7 @@ With `providers: { "comm.notify": "mail-b" }` it resolves, and `survey` reaches 
 17. While there is one, no capability is resolved, and no other problem is reported: it could be a result of this one.
 18. A manifest of a plugin that is not in `plugins` is ignored.
 ### Resolving
+
 19. `resolve` checks every capability that stands in `provides` or `requires` of an enabled plugin, or in the app's `providers`.
 20. A provided version is valid when it is a text and `semver.valid(value) === value`. So `1.2.0` is, and `^1.0`, `1.2`, `v1.2.0`, `1.2.0+b1` and `null` are not.
 21. A need is valid when it is a text and `semver.validRange(value)` is not `null`. So `^1.0` and `*` are, and `latest` is not.
@@ -102,17 +117,18 @@ With `providers: { "comm.notify": "mail-b" }` it resolves, and `survey` reaches 
 24. Without a choice, the only provider is the provider.
 25. For one capability, only the first line that applies is reported:
 
-    | # | Code | Applies when |
-    | --- | --- | --- |
-    | 1 | `plugin.invalid_manifest` | A provided version or a need of this capability is not valid |
-    | 2 | `plugin.invalid_choice` | The chosen plugin is not enabled, or does not provide it |
-    | 3 | `plugin.missing_capability` | No enabled plugin provides it |
-    | 4 | `plugin.several_providers` | More than one provides it, and none is chosen |
-    | 5 | `plugin.incompatible_capability` | The provider's version does not fit every need |
+    | #   | Code                             | Applies when                                                 |
+    | --- | -------------------------------- | ------------------------------------------------------------ |
+    | 1   | `plugin.invalid_manifest`        | A provided version or a need of this capability is not valid |
+    | 2   | `plugin.invalid_choice`          | The chosen plugin is not enabled, or does not provide it     |
+    | 3   | `plugin.missing_capability`      | No enabled plugin provides it                                |
+    | 4   | `plugin.several_providers`       | More than one provides it, and none is chosen                |
+    | 5   | `plugin.incompatible_capability` | The provider's version does not fit every need               |
 26. One run reports the problems of all capabilities.
 27. With any problem, the outcome holds no resolution.
 28. The outcome does not depend on the order of `plugins`: every list in it is sorted by capability, then by plugin, then by field, comparing with `<`.
 ### What a problem says
+
 29. `capability` is the capability. For rule 14 it is absent, `plugin` names the plugin instead, and all lists except `where` are empty.
 30. `chosen` is the app's choice for the capability, whatever the code. It is absent when the app chose nothing.
 31. `providers` lists every enabled plugin that provides the capability in a valid version.
@@ -128,6 +144,7 @@ With `providers: { "comm.notify": "mail-b" }` it resolves, and `survey` reaches 
     characters, and `...` follows. So no valid name is cut: npm allows 214 for a package.
 40. An invalid value, and a name that breaks rule 2, is always written in its safe form.
 ### Connecting
+
 41. `ctx.use(name)` gives an object that stands for the service of the provider in the resolution.
 42. That object has one method for each function that is an own entry of the provider's service, and nothing else: nothing inherited, and no `then`
     unless the service has it.
@@ -144,8 +161,10 @@ With `providers: { "comm.notify": "mail-b" }` it resolves, and `survey` reaches 
 51. `connect` calls no method of a service.
 52. `connect` takes a resolution that `resolve` returned. What it does with one written by hand is not promised.
 ### Where it lives
+
 53. The types and error codes are in `contracts`. `readManifests`, `resolve` and `connect` are in `kernel`.
 ## Tables and types
+
 No tables. In `contracts`:
 
 ```ts
@@ -153,19 +172,35 @@ export interface Capabilities {}
 export type CapabilityName = keyof Capabilities & string;
 
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
-type Plain<T> = 0 extends 1 & T ? never                                  // any
-  : [Json] extends [T] ? ([T] extends [Json | undefined] ? T : never)    // Json itself, but not unknown
-  : T extends string | number | boolean | null | undefined ? T
-  : T extends (...args: never) => unknown ? never
-  : T extends object ? (keyof T extends never ? never : { [K in keyof T]: Plain<T[K]> } & NoAny<T>) : never;
-type NoAny<T> = { [K in keyof T as 0 extends 1 & T[K] ? K : never]-?: never };  // without it, an optional any passes
-type Call<O, Before extends unknown[]> = 0 extends 1 & O ? never
+type Plain<T> = 0 extends 1 & T
+  ? never // any
+  : [Json] extends [T]
+    ? [T] extends [Json | undefined]
+      ? T
+      : never // Json itself, but not unknown
+    : T extends string | number | boolean | null | undefined
+      ? T
+      : T extends (...args: never) => unknown
+        ? never
+        : T extends object
+          ? keyof T extends never
+            ? never
+            : { [K in keyof T]: Plain<T[K]> } & NoAny<T>
+          : never;
+type NoAny<T> = { [K in keyof T as 0 extends 1 & T[K] ? K : never]-?: never }; // without it, an optional any passes
+type Call<O, Before extends unknown[]> = 0 extends 1 & O
+  ? never
   : O extends { input: infer I; output: infer R }
-    ? 0 extends (1 & I) | (1 & R) ? never
-    : [I] extends [readonly unknown[]] ? never
-    : undefined extends R ? never
-    : [I, I, R] extends [object, Plain<I>, Plain<R>] ? (...args: [...Before, input: I]) => Promise<R> : never
-  : never;
+    ? 0 extends (1 & I) | (1 & R)
+      ? never
+      : [I] extends [readonly unknown[]]
+        ? never
+        : undefined extends R
+          ? never
+          : [I, I, R] extends [object, Plain<I>, Plain<R>]
+            ? (...args: [...Before, input: I]) => Promise<R>
+            : never
+    : never;
 
 export type Client<C> = { [M in keyof C]-?: Call<C[M], []> };
 export type Service<C> = { [M in keyof C]-?: Call<C[M], [ctx: PluginContext]> };
@@ -176,17 +211,17 @@ export interface PluginCode {
   services?: { [N in CapabilityName]?: Service<Capabilities[N]> };
 }
 
-export interface PluginManifest {            // what a usable manifest holds, as far as this RFC reads it
+export interface PluginManifest {
+  // what a usable manifest holds, as far as this RFC reads it
   format: 1;
-  provides?: Record<string, unknown>;        // capability: exact version
-  requires?: Record<string, unknown>;        // capability: range
+  provides?: Record<string, unknown>; // capability: exact version
+  requires?: Record<string, unknown>; // capability: range
 }
 export type ManifestRead =
-  | { ok: true; content: unknown }
-  | { ok: false; reason: "package_not_found" | "no_manifest" | "not_json" };
+  { ok: true; content: unknown } | { ok: false; reason: "package_not_found" | "no_manifest" | "not_json" };
 export interface AppPlugins {
   plugins: readonly string[];
-  providers?: Record<string, string>;        // capability: package name
+  providers?: Record<string, string>; // capability: package name
 }
 
 export interface Resolution {
@@ -194,11 +229,14 @@ export interface Resolution {
   needs: { capability: string; plugin: string; range: string }[];
 }
 export type ResolveCode =
-  | "plugin.invalid_manifest" | "plugin.invalid_choice" | "plugin.missing_capability"
-  | "plugin.several_providers" | "plugin.incompatible_capability";
+  | "plugin.invalid_manifest"
+  | "plugin.invalid_choice"
+  | "plugin.missing_capability"
+  | "plugin.several_providers"
+  | "plugin.incompatible_capability";
 export interface ResolveProblem {
   code: ResolveCode;
-  capability?: string;                       // this one, or plugin (rule 29)
+  capability?: string; // this one, or plugin (rule 29)
   plugin?: string;
   chosen?: string;
   providers: { plugin: string; version: string; misfits: string[] }[];
@@ -211,7 +249,8 @@ export interface ResolveProblem {
 }
 export type ResolveOutcome = { ok: true; resolution: Resolution } | { ok: false; problems: ResolveProblem[] };
 
-export class PluginError extends Error {     // thrown by connect and by ctx.use
+export class PluginError extends Error {
+  // thrown by connect and by ctx.use
   readonly code: "plugin.undeclared_capability" | "plugin.invalid_manifest";
   readonly fix: string;
 }
@@ -222,28 +261,35 @@ In `kernel`:
 ```ts
 export function readManifests(appFolder: string, app: AppPlugins): Promise<ReadonlyMap<string, ManifestRead>>;
 export function resolve(app: AppPlugins, manifests: ReadonlyMap<string, ManifestRead>): ResolveOutcome;
-export function connect(resolution: Resolution, code: ReadonlyMap<string, PluginCode>): (plugin: string) => PluginContext;
+export function connect(
+  resolution: Resolution,
+  code: ReadonlyMap<string, PluginCode>,
+): (plugin: string) => PluginContext;
 ```
 
 `kernel` gets one package from outside, `semver`, because needs are read as npm reads them and Node.js has no reader of its own. It is npm's, and needs no other
 package when it runs. Whoever maintains `kernel` owns it. It brings no types, so `@types/semver` is added for development.
+
 ## Errors
+
 `message` has up to three parts: what is wrong, the providers, and the needs. `N` is the capability and `P` a plugin. In `where`, the
 brackets hold `N` in its safe form (rule 39), so for `comm.notify` the text is `app: providers["comm.notify"]`. `resolve` does not know the name of the app's file; a command that prints a problem may put it there.
+
 - **Providers:** each with its version, and "does not fit" with the names in `misfits`. Without any: "No enabled plugin provides it."
 - **Needs:** each plugin with its range. Without any: "No plugin needs it."
 
-| Code | What is wrong | Other parts | `where` | `fix` |
-| --- | --- | --- | --- | --- |
-| `plugin.invalid_manifest`, for a value | Each plugin, `N` and the value | None | For each value `P: provides[N]` or `P: requires[N]` | Write an exact version under `provides`, a range under `requires` |
-| The same, for rule 14 | `P`, and what is wrong. For line 8, each name that breaks rule 2 | None | For line 1 `app: plugins`, otherwise `P: plugin.manifest.json` | Install the package, or correct the manifest |
-| `plugin.invalid_choice` | `N`, the choice, and whether it is not enabled or does not provide `N` | Both | `app: providers[N]` | Choose one of the providers. Without any: there is no plugin to choose, so enable one |
-| `plugin.missing_capability` | `N` has no provider | Both | For each need `P: requires[N]`. Rule 25 leaves no case without a need | Enable a plugin that provides it, or disable those that need it, by name |
-| `plugin.several_providers` | `N`, how many, none chosen | Both | `app: providers[N]` | Choose one of the providers |
-| `plugin.incompatible_capability` | `N`, and the settled provider | Both | `P: requires[N]` for each plugin that it does not fit | With `solvedBy`: choose one of those. Without: one must change, the provider or the plugins that it does not fit |
-| `plugin.undeclared_capability` | The calling plugin and `N` | None | Not a file: the call | Add the missing line under `requires`: `N: "<range>"`, with `N` in its safe form |
-| `plugin.invalid_manifest`, from `connect` | The provider, `N`, and that its code has no usable service | None | Not a file: the code | Write the service as an object with its methods, not as a class, or take `N` out of `provides` |
+| Code                                      | What is wrong                                                          | Other parts | `where`                                                               | `fix`                                                                                                            |
+| ----------------------------------------- | ---------------------------------------------------------------------- | ----------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `plugin.invalid_manifest`, for a value    | Each plugin, `N` and the value                                         | None        | For each value `P: provides[N]` or `P: requires[N]`                   | Write an exact version under `provides`, a range under `requires`                                                |
+| The same, for rule 14                     | `P`, and what is wrong. For line 8, each name that breaks rule 2       | None        | For line 1 `app: plugins`, otherwise `P: plugin.manifest.json`        | Install the package, or correct the manifest                                                                     |
+| `plugin.invalid_choice`                   | `N`, the choice, and whether it is not enabled or does not provide `N` | Both        | `app: providers[N]`                                                   | Choose one of the providers. Without any: there is no plugin to choose, so enable one                            |
+| `plugin.missing_capability`               | `N` has no provider                                                    | Both        | For each need `P: requires[N]`. Rule 25 leaves no case without a need | Enable a plugin that provides it, or disable those that need it, by name                                         |
+| `plugin.several_providers`                | `N`, how many, none chosen                                             | Both        | `app: providers[N]`                                                   | Choose one of the providers                                                                                      |
+| `plugin.incompatible_capability`          | `N`, and the settled provider                                          | Both        | `P: requires[N]` for each plugin that it does not fit                 | With `solvedBy`: choose one of those. Without: one must change, the provider or the plugins that it does not fit |
+| `plugin.undeclared_capability`            | The calling plugin and `N`                                             | None        | Not a file: the call                                                  | Add the missing line under `requires`: `N: "<range>"`, with `N` in its safe form                                 |
+| `plugin.invalid_manifest`, from `connect` | The provider, `N`, and that its code has no usable service             | None        | Not a file: the code                                                  | Write the service as an object with its methods, not as a class, or take `N` out of `provides`                   |
 ## Security and tenancy
+
 - **Who may do this:** whoever can change the app's files. Nothing here is reached by a request.
 - **Plugins are trusted code.** Rules 47 to 49 catch mistakes, not attacks: code in the same process can get around them.
 - **Rights: a provider can lend its own.** It works with its own context (rule 43), is not told who calls, and its answer goes back unchanged (rule 46). So a plugin,
@@ -256,18 +302,20 @@ brackets hold `N` in its safe form (rule 39), so for `comm.notify` the text is `
 - **Error texts** name plugins and versions of the app. They are for its developer, not for a reply to a request. The other fields of a problem hold the raw texts, so whoever
   prints them has to follow rules 38 to 40.
 ## What we did not choose, and why
-| Alternative | Why not |
-| --- | --- |
-| Reading version ranges ourselves | It saves a package, but every difference from npm would be a fault, and the rules for versions such as `1.3.0-beta.1` are easy to get wrong |
+
+| Alternative                                                          | Why not                                                                                                                                                                        |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Reading version ranges ourselves                                     | It saves a package, but every difference from npm would be a fault, and the rules for versions such as `1.3.0-beta.1` are easy to get wrong                                    |
 | A provider is a function that is called once and returns the service | It would keep one context for all calls. RFC 5 passes the context with every call of a hook, and this does the same. What a provider must open belongs in its `start` (FND-11) |
-| Asking the plugin's code what it provides | It runs code of a plugin that may not even fit (FND-10) |
-| The plugin's `key` as its name in the choice | A fork keeps the key, so the key cannot tell the two apart. The app already lists package names |
-| Contracts as interfaces with ordinary methods | They allow several signatures, type parameters and callbacks, and TypeScript cannot refuse all of them. A wrong provider then compiles, and fails at run time |
-| Letting contracts pass live objects | A callback or a map works today and fails for every provider and user once a plugin runs in a process of its own. Loosening rule 4 later breaks nobody, tightening it does |
-| Classes as services | They bring inherited names that are no part of the contract, and some would work and others not |
-| Any text as a capability's name | A name could hold a line break with a false "Fix", or a character that nobody sees |
-| Refusing a capability that nobody declared | A manifest does not say where a contract is. A misspelled name still fails, as a missing capability |
+| Asking the plugin's code what it provides                            | It runs code of a plugin that may not even fit (FND-10)                                                                                                                        |
+| The plugin's `key` as its name in the choice                         | A fork keeps the key, so the key cannot tell the two apart. The app already lists package names                                                                                |
+| Contracts as interfaces with ordinary methods                        | They allow several signatures, type parameters and callbacks, and TypeScript cannot refuse all of them. A wrong provider then compiles, and fails at run time                  |
+| Letting contracts pass live objects                                  | A callback or a map works today and fails for every provider and user once a plugin runs in a process of its own. Loosening rule 4 later breaks nobody, tightening it does     |
+| Classes as services                                                  | They bring inherited names that are no part of the contract, and some would work and others not                                                                                |
+| Any text as a capability's name                                      | A name could hold a line break with a false "Fix", or a character that nobody sees                                                                                             |
+| Refusing a capability that nobody declared                           | A manifest does not say where a contract is. A misspelled name still fails, as a missing capability                                                                            |
 ## Left out
+
 - **Named here because builders will meet it:** `@scope/sdk` later passes on these types with `export * from "@scope/contracts"`, and adds
   `definePlugin` and `defineApp`. Until then tests import from `contracts` and write manifests by hand.
 - **Whose rights count when one plugin calls another.** FND-20 does not cover it. It has to be decided before the first plugin that reads records.
@@ -280,19 +328,21 @@ brackets hold `N` in its safe form (rule 39), so for `comm.notify` the text is `
 - Contract tests. Until they exist, a swap is not proven safe.
 - Loading the app's configuration and the plugins' code, a command to resolve, and calls from the app's own code.
 ## How to test it
+
 Expected results are written by hand. `resolve` needs only plain objects, and `connect` gets its resolution from it. Rules 10 and 11 need small packages in a
 temporary folder. One of them lists only `"."` under `exports`.
 
-| Criteria | Rules | Test |
-| --- | --- | --- |
-| S-001.1 | 1, 5, 7, 12, 20, 21, 41 to 51 | The call arrives with the provider's own context, and its answer returns. An undeclared call, and `constructor`, are refused before the provider runs. A package that writes a file when loaded leaves none. A service that uses `this`; `await ctx.use(...)`; a class instance with one function of its own |
-| S-001.2 | 8, 9, 19, 23, 24, 28, 30 | The example with each choice. The list in every order and with a name twice gives a deeply equal outcome. Plugins named `a` and `a-b` |
-| S-001.3 | 22, 25, 29 to 37 | No provider, too old, and chosen too old. With `alerts` needing `~1.2.0` beside `survey` needing `^1.3`, `solvedBy` is empty |
-| S-001.4 | 25, 31, 33, 37 | Two providers with a need, without one, and with one version that fits |
-| S-001.5 | 14 to 18, 25 to 37 | Each criterion as written. In rule 25, lines 1 and 2, 2 and 3, and 4 and 5 apply at once, and only the first is reported. Each line of rule 14, and two plugins with different ones. A need `latest` beside a valid one: `misfits` is empty |
-| Limits | 20 to 22 | `^1.2` with 1.2.0, 1.9.0, 2.0.0; `^0.3` with 0.3.5, 0.4.0; `null` and a number as version and as range |
-| Contracts | 3 to 6 | Must not compile, for caller and provider: `any`, `unknown`, `object`, `{}`, a function, a class, a date, a map and bytes, each as input or output, inside a field and inside an optional field; an input that is a text or a list; an output that is or may be `undefined`; an ordinary method in place of a pair. A service without an operation, or with a wrong output. Compiled with `exactOptionalPropertyTypes` on and off, because `strict` leaves it off |
-| Error texts | 2, 38 to 40 | A name with a line break and a false "Fix", with an escape character, and with U+200B at its end. A valid range with a line break, `">=1.0.0\n  <2.0.0"`. A text of 214 and one of 215 characters. No printed line comes from a manifest |
+| Criteria    | Rules                         | Test                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ----------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S-001.1     | 1, 5, 7, 12, 20, 21, 41 to 51 | The call arrives with the provider's own context, and its answer returns. An undeclared call, and `constructor`, are refused before the provider runs. A package that writes a file when loaded leaves none. A service that uses `this`; `await ctx.use(...)`; a class instance with one function of its own                                                                                                                                                      |
+| S-001.2     | 8, 9, 19, 23, 24, 28, 30      | The example with each choice. The list in every order and with a name twice gives a deeply equal outcome. Plugins named `a` and `a-b`                                                                                                                                                                                                                                                                                                                             |
+| S-001.3     | 22, 25, 29 to 37              | No provider, too old, and chosen too old. With `alerts` needing `~1.2.0` beside `survey` needing `^1.3`, `solvedBy` is empty                                                                                                                                                                                                                                                                                                                                      |
+| S-001.4     | 25, 31, 33, 37                | Two providers with a need, without one, and with one version that fits                                                                                                                                                                                                                                                                                                                                                                                            |
+| S-001.5     | 14 to 18, 25 to 37            | Each criterion as written. In rule 25, lines 1 and 2, 2 and 3, and 4 and 5 apply at once, and only the first is reported. Each line of rule 14, and two plugins with different ones. A need `latest` beside a valid one: `misfits` is empty                                                                                                                                                                                                                       |
+| Limits      | 20 to 22                      | `^1.2` with 1.2.0, 1.9.0, 2.0.0; `^0.3` with 0.3.5, 0.4.0; `null` and a number as version and as range                                                                                                                                                                                                                                                                                                                                                            |
+| Contracts   | 3 to 6                        | Must not compile, for caller and provider: `any`, `unknown`, `object`, `{}`, a function, a class, a date, a map and bytes, each as input or output, inside a field and inside an optional field; an input that is a text or a list; an output that is or may be `undefined`; an ordinary method in place of a pair. A service without an operation, or with a wrong output. Compiled with `exactOptionalPropertyTypes` on and off, because `strict` leaves it off |
+| Error texts | 2, 38 to 40                   | A name with a line break and a false "Fix", with an escape character, and with U+200B at its end. A valid range with a line break, `">=1.0.0\n  <2.0.0"`. A text of 214 and one of 215 characters. No printed line comes from a manifest                                                                                                                                                                                                                          |
 
 ## Changes
+
 None.
