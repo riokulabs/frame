@@ -116,6 +116,8 @@ Acceptance criteria:
 
 ## Limits
 
+- **Sizes:** a field names at most 20, each with its own name, which follows the rules for names of fields (S-020), and with a width and a height from 1 to 10,000 points.
+  Anything else fails with `schema.invalid_value`. These are starting values.
 - **The size of a file** is at most 100 MB if a field says nothing, and at most 5 GB. A MB is 1,000,000 bytes, and a GB 1,000 MB. **One field** holds at
   most 100 files. More fails with `file.too_many`, which names the limit.
 - **Kinds** are `jpg`, `png`, `gif`, `webp`, `avif`, `svg`, `pdf`, `txt`, `csv`, `html`, `docx`, `xlsx`, `pptx`, `odt`, `ods`, `zip`, `mp3`, `mp4` and `eml`.
