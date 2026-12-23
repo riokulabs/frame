@@ -21,6 +21,8 @@ type Relation = Extract<Plain, { collection: Ref }>;
 interface Source {
   readonly table: Table;
   readonly name: string;
+  /** The nearest table that is tied to the workspace: this one, or one around it. */
+  readonly tied: string | undefined;
 }
 interface Statement {
   readonly tables: readonly Table[];
@@ -50,7 +52,8 @@ export function whereOf(at: ConditionAt, plain: Plain, stored: StoredValue, para
     return `sys_r${count}`;
   };
   const { tables, collection, name } = at;
-  return partOf({ tables, params, stored, newName }, { table: tableOf(tables, collection), name }, plain);
+  const table = tableOf(tables, collection);
+  return partOf({ tables, params, stored, newName }, { table, name, tied: isGlobal(table) ? undefined : name }, plain);
 }
 
 function partOf(statement: Statement, source: Source, plain: Plain): Expression<SqlBool> {
@@ -81,17 +84,19 @@ function related(statement: Statement, source: Source, plain: Relation): Express
   if (inner === undefined) {
     throw new TypeError("The plain form asks about related records only with `some` and `none`.");
   }
-  const other: Source = { table: tableOf(statement.tables, collection), name: statement.newName() };
+  const table = tableOf(statement.tables, collection);
+  const name = statement.newName();
+  const other: Source = { table, name, tied: isGlobal(table) ? source.tied : name };
+  if (!isGlobal(table) && source.tied === undefined) {
+    throw new TypeError(`Nothing ties the table ${table.name} to a workspace.`);
+  }
   const [from, to] =
     "to" in relation
       ? [`${other.name}.id`, columnOf(source, relation.to)]
       : [columnOf(other, relation.from.field), `${source.name}.id`];
-  const records = build
-    .selectFrom(`${other.table.name} as ${other.name}`)
-    .select(`${other.name}.id`)
-    .whereRef(`${other.name}.workspace_id`, "=", `${source.name}.workspace_id`)
-    .whereRef(from, "=", to)
-    .where(partOf(statement, other, inner));
+  const all = build.selectFrom(`${table.name} as ${name}`).select(`${name}.id`);
+  const own = isGlobal(table) ? all : all.whereRef(`${name}.workspace_id`, "=", `${source.tied}.workspace_id`);
+  const records = own.whereRef(from, "=", to).where(partOf(statement, other, inner));
   return "some" in plain ? build.exists(records) : build.not(build.exists(records));
 }
 
@@ -114,6 +119,9 @@ function compared(statement: Statement, source: Source, plain: Comparison): Expr
   const column = build.ref(columnOf(source, plain.field, form));
   if (op === "isEmpty" || op === "isPresent") {
     return build(column, op === "isEmpty" ? "is" : "is not", null);
+  }
+  if (columnsOf(source.table, plain.field).length > 1) {
+    throw new TypeError("An amount is not compared without its currency.");
   }
   const isList = op === "in" || op === "notIn";
   const comparison = Object.hasOwn(comparisons, op) ? comparisons[op] : undefined;
@@ -196,13 +204,17 @@ function tableOf(tables: readonly Table[], { owner, id }: Ref): Table {
   return table;
 }
 
+/** The table of a `global` collection. */
+const isGlobal = ({ columns }: Table) => !columns.some(({ name }) => name === "workspace_id");
+
+const columnsOf = ({ columns }: Table, part: Part): readonly Column[] =>
+  columns.filter(({ name, field }) =>
+    "system" in part ? name === systemNames[part.system] : field?.owner === part.owner && field.id === part.id,
+  );
+
 /** With the name of its table in front. A field with several columns is empty when its first one is. */
-function columnOf({ table, name }: Source, field: Part, form: Form = "id"): string {
-  const isIt = (column: Column) =>
-    "system" in field
-      ? column.name === systemNames[field.system]
-      : column.field?.owner === field.owner && column.field.id === field.id;
-  const column = table.columns.find(isIt);
+function columnOf({ table, name }: Source, part: Part, form: Form = "id"): string {
+  const [column] = columnsOf(table, part);
   if (column?.form !== form) {
     throw new TypeError(`The table ${table.name} has no column of the form ${form} for this field.`);
   }
