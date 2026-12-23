@@ -8,7 +8,8 @@ import { checkString, checkText } from "./texts.ts";
 
 export type { ValueShape } from "./shape.ts";
 
-const id = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** Version 7 stands at the start of the third group, the variant at the start of the fourth. */
+const id = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 /** What is expected, when the value does not have this form. */
 type Check = (value: unknown, shape: ValueShape) => string | undefined;
@@ -29,7 +30,7 @@ const checks: Readonly<Record<Exclude<ValueType, PartedType>, Check>> = {
   id: (value) =>
     typeof value === "string" && id.test(value)
       ? undefined
-      : "an ID: 8, 4, 4, 4 and 12 digits from 0 to f in small letters, with hyphens between",
+      : "an ID of version 7: 8, 4, 4, 4 and 12 digits from 0 to f in small letters, with hyphens between",
 };
 
 /** The model always has these settings, so one that is absent is a mistake of the caller and not of the value. */

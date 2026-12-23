@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { inspect, isDeepStrictEqual } from "node:util";
 import { checkValue, type ValueShape } from "@unpublished/schema";
@@ -66,14 +67,16 @@ test("RFC 14 rules 45 and 62: texts", () => {
     ],
     [
       { type: "id" },
-      ["0190a5c4-7b1e-7000-8000-0123456789ab", "00000000-0000-0000-0000-000000000000"],
+      ["0190a5c4-7b1e-7000-8000-0123456789ab", "0190a5c4-7b1e-7fff-bfff-0123456789ab"],
       same(
         [
           ...["0190A5C4-7B1E-7000-8000-0123456789AB", "0190a5c47b1e700080000123456789ab", "", 5, null],
           ...["0190a5c4-7b1e-7000-8000-0123456789a", "0190a5c4-7b1e-7000-8000-0123456789ab\n"],
           "{0190a5c4-7b1e-7000-8000-0123456789ab}",
+          ...[randomUUID(), "00000000-0000-0000-0000-000000000000"], // Version 4, new in each run, and zeros only.
+          ...["0190a5c4-7b1e-7000-7000-0123456789ab", "0190a5c4-7b1e-7000-c000-0123456789ab"],
         ],
-        "an ID: 8, 4, 4, 4 and 12 digits from 0 to f in small letters, with hyphens between",
+        "an ID of version 7: 8, 4, 4, 4 and 12 digits from 0 to f in small letters, with hyphens between",
       ),
     ],
   ]);
