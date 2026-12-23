@@ -71,7 +71,7 @@ The extra run repeats only this part, with more CPU for the providers and nothin
 
 ### A second count of the conflicts, added after MariaDB 12.3
 
-Written on 2026-12-23 at 13:08 UTC, after PostgreSQL, MariaDB 11.8 and MariaDB 12.3. The nodes of Galera were starting, and no request had gone to them.
+Written on 2026-12-23 at 13:07 UTC, after PostgreSQL, MariaDB 11.8 and MariaDB 12.3. The nodes of Galera were starting, and no request had gone to them.
 
 The wording above calls a conflict missed when it ends as another error. It forgot one case. The same link for a new password is sent twice at the same moment, and both requests want the same row. One loses, is repeated, finds the link used and is refused with `INVALID_TOKEN`. That is the right answer, because a link works once. MariaDB 12.3 had 2 of these among 202 conflicts, and all 200 links worked exactly once. MariaDB 11.8 had 1 case among 339, probably the same, but its error was not logged.
 
