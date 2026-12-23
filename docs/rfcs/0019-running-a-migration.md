@@ -1,6 +1,6 @@
 # RFC 19: Running a migration
 
-Status: draft
+Status: accepted
 
 Stories: S-027.1 to S-027.3, without the fields that a plugin adds to a collection of another owner
 
@@ -42,31 +42,32 @@ On PostgreSQL, this is what runs:
 1. The steps are made from the file when it runs, for the engine in use. The file has no SQL, so a fault in ours is corrected without changing a finished file.
 2. These steps run. A change that is not listed changes nothing stored:
 
-   | Change              | Expand                                                                | Contract                                          |
-   | ------------------- | --------------------------------------------------------------------- | ------------------------------------------------- |
-   | Add a collection    | Table, then foreign keys                                              |                                                   |
-   | Add a field         | Column that may be empty, then its default, index and foreign key     | As "make required" and "make unique", if it is so |
-   | Add an index        | Index                                                                 |                                                   |
-   | Change a default    | Default                                                               |                                                   |
-   | Make required       | Fill, if there is a fill value                                        | Fill again, count, then `NOT NULL`                |
-   | Make unique         |                                                                       | Count, then unique index                          |
-   | Make optional       | Column may be empty                                                   |                                                   |
-   | No longer unique    | Unique index goes. A relation gets its ordinary index before that     |                                                   |
-   | Remove a field      | Foreign key goes. The column may be empty, or gets a default (rule 6) | Values in the history, indexes, column            |
-   | Remove a collection | Its foreign keys go                                                   | Values in the history, table                      |
-   | Remove an index     |                                                                       | Index                                             |
-   | Disable a plugin    | Foreign keys of its collections go                                    |                                                   |
-   | Enable it again     | Nothing for the keys                                                  | Count broken links, then foreign keys             |
+   | Change              | Expand                                                            | Contract                                          |
+   | ------------------- | ----------------------------------------------------------------- | ------------------------------------------------- |
+   | Add a collection    | Table, then foreign keys                                          |                                                   |
+   | Add a field         | Column that may be empty, then its default, index and foreign key | As "make required" and "make unique", if it is so |
+   | Add an index        | Index                                                             |                                                   |
+   | Change a default    | Default                                                           |                                                   |
+   | Make required       | Fill, if there is a fill value                                    | Fill again, count, then `NOT NULL`                |
+   | Make unique         |                                                                   | Count, then unique index                          |
+   | Make optional       | Column may be empty                                               |                                                   |
+   | No longer unique    | Unique index goes. A relation gets its ordinary index before that |                                                   |
+   | Remove a field      | Foreign key goes. The column may be empty (rules 6 and 7)         | Values in the history, indexes, column            |
+   | Remove a collection | Its foreign keys go                                               | Values in the history, table                      |
+   | Remove an index     |                                                                   | Index                                             |
+   | Disable a plugin    | Foreign keys of its collections go                                |                                                   |
+   | Enable it again     | Nothing for the keys                                              | Count broken links, then foreign keys             |
 
 3. A default is set in a step of its own, after the column was added. In one step, both databases would write it into every record that exists.
 4. A stricter rule reaches the database only while contracting. On PostgreSQL even a check that is `NOT VALID` refuses each change of an old record, and so would break the old release.
 5. A foreign key that the new release does not know goes while expanding. Otherwise a hidden or removed record would keep the new release from deleting what it points to.
-6. The old column of a removed required field would refuse every record of the new release, which does not know it. On PostgreSQL it may be empty from then on. On MariaDB it gets a default, or, if it is unique, may be empty.
-7. No other table or column is touched, and none is ever renamed.
+6. The old column of a removed required field would refuse every record of the new release, which does not know it. So it may be empty from then on, unless it has a default.
+7. The column of a removed `unique` field loses its default, and may be empty. Otherwise the second new record would get the same value as the first.
+8. No other table or column is touched, and none is ever renamed.
 
 ### What a step may cost
 
-8. On MariaDB each step names its `ALGORITHM` and, where writes go on, `LOCK=NONE`. A server that would do more refuses it, and that gives `migration.too_slow`:
+9. On MariaDB each step names its `ALGORITHM` and, where writes go on, `LOCK=NONE`. A server that would do more refuses it, and that gives `migration.too_slow`:
 
    | Step                                        | MariaDB                                     | PostgreSQL                                           |
    | ------------------------------------------- | ------------------------------------------- | ---------------------------------------------------- |
@@ -76,61 +77,62 @@ On PostgreSQL, this is what runs:
    | Make a column required                      | `INPLACE`: rebuilds the table, writes go on | A check `NOT VALID`, `VALIDATE`, then `SET NOT NULL` |
    | Let a column be empty                       | `INPLACE`: the same                         | Instant                                              |
 
-9. A rebuild is allowed only for the last two lines. The plan gives it the cost `every-record`.
-10. On a Galera cluster, a rebuild, and an index on a table that has records, give `migration.too_slow`. The error names the cluster as the reason.
-11. MariaDB does not check old records when it adds a foreign key this way. So the links that point nowhere are counted before and after. If there are any, the key goes again.
-12. MariaDB does not drop an index that a foreign key needs. So a new index that serves the key is made first.
+10. A rebuild is allowed only for the last two lines. The plan gives it the cost `every-record`.
+11. On a Galera cluster, a rebuild, and an index on a table that has records, give `migration.too_slow`. The error names the cluster as the reason.
+12. MariaDB does not check old records when it adds a foreign key this way. So the links that point nowhere are counted before and after. If there are any, the key goes again.
+13. MariaDB does not drop an index that a foreign key needs. So a new index that serves the key is made first.
 
 ### Running
 
-13. `expand` and `contract` use an account that may change tables. It can be another one than that of the app. Its connections go straight to the server: a pooler that shares them between transactions loses their settings.
-14. A run first makes a small table with an index, changes it, and drops it. If that is refused, or it does not own a table that it has to change, it gives `migration.not_allowed`.
-15. A run has the only lease of the database. It ends 60 seconds after it was last renewed, and is renewed every 15 seconds on a connection of its own.
-16. While another run has the lease, a run gives `migration.running`.
-17. Before each step, and before each batch of filling, the run checks that it still has the lease. Without it, it stops.
-18. After it took over a lease that had run out, a run waits until the server shows no change of a table that the old one began.
-19. For each step: write that it started, look what is there, do what is missing, write that it finished. No engine can do all of this at once.
-20. A finished step does not run again.
-21. An index that PostgreSQL left behind as invalid is dropped before it is built again.
-22. A table or column that a step would add, that is there, and for which the journal has no start, gives `migration.unknown_table`. Tables that no migration needs are not looked at.
-23. A step waits 3 seconds for a table. It is tried 10 times, with a pause of 1 second that doubles up to 30. Then it gives `migration.blocked`.
-24. Building an index on PostgreSQL is tried once and waits up to 4 minutes, because others go on while it waits.
-25. The time limit for statements (RFC 16 rule 27) does not hold here.
-26. A run gives `migration.changed` or `migration.wrong_start` before its first step, as in RFC 18 rules 8 and 9. That also holds when the hash in the journal is in no file, while a file has not run yet.
-27. `expand` gives the same before its first step when columns of earlier migrations, not contracted yet, are what makes it too large.
-28. In a database without a journal, `expand` creates the tables of the last model, and writes every migration down as expanded and contracted.
-29. A `signal` that is aborted stops the run after the step that is running, and gives back the lease.
+14. `expand` and `contract` use an account that may change tables. It can be another one than that of the app. Its connections go straight to the server: a pooler that shares them between transactions loses their settings.
+15. A run first makes a small table with an index, changes it, and drops it. If that is refused, or it does not own a table that it has to change, it gives `migration.not_allowed`.
+16. A run has the only lease of the database. It ends 60 seconds after it was last renewed, and is renewed every 15 seconds on a connection of its own.
+17. While another run has the lease, a run gives `migration.running`.
+18. Before each step, and before each batch of filling, the run checks that it still has the lease. Without it, it stops.
+19. After it took over a lease that had run out, a run waits until the server shows no change of a table that the old one began.
+20. For each step: write that it started, look what is there, do what is missing, write that it finished. No engine can do all of this at once.
+21. A finished step does not run again.
+22. An index that PostgreSQL left behind as invalid is dropped before it is built again.
+23. A table or column that a step would add, that is there, and for which the journal has no start, gives `migration.unknown_table`. Tables that no migration needs are not looked at.
+24. A step waits 3 seconds for a table. It is tried 10 times, with a pause of 1 second that doubles up to 30. Then it gives `migration.blocked`.
+25. Building an index on PostgreSQL is tried once and waits up to 4 minutes, because others go on while it waits.
+26. The time limit for statements (RFC 16 rule 27) does not hold here.
+27. A run gives `migration.changed` or `migration.wrong_start` before its first step, as in RFC 18 rules 8 and 9. That also holds when the hash in the journal is in no file, while a file has not run yet.
+28. `expand` gives `migration.too_large` before its first step when columns or indexes of earlier migrations, not contracted yet, are what makes it too large.
+29. In a database without a journal, `expand` creates the tables of the last model and of its `hidden` collections, these without foreign keys. It writes every migration down as expanded and contracted.
+30. A `signal` that is aborted stops the run after the step that is running, and gives back the lease.
 
 ### Filling
 
-30. `database` does not change records itself. `work.fill` gets the workspace, the collection, the field, the value and at most 1,000 IDs, and does them in one transaction. `data` provides it, and `runtime` connects the two.
-31. The run walks through the table by workspace and ID, and passes on the records whose field is empty.
-32. `work.fill` changes only those that are still empty then.
-33. It raises `version` and not `edit_version`. So a person who had the record open can save.
-34. It writes the history with the cause `migration`, and asks no permission, hook or guard. How is up to the RFC on writes.
+31. `database` does not change records itself. `work.fill` gets the workspace, the collection, the field, the value and at most 1,000 IDs, and does them in one transaction. `data` provides it, and `runtime` connects the two.
+32. The run walks through the table by workspace and ID, and passes on the records whose field is empty.
+33. `work.fill` changes only those that are still empty then.
+34. It raises `version` and not `edit_version`. So a person who had the record open can save.
+35. It writes the history with the cause `migration`, and asks no permission, hook or guard. How is up to the RFC on writes.
 
 ### Two releases
 
-35. A release is the hash of the last migration in its files.
-36. Each web and worker process writes a row with it when it starts, and every 15 seconds after that. A row that is 60 seconds old counts as gone, and one that stops takes its own away.
-37. `fits` compares a release with the database. A migration of its files that was not expanded to the end gives `migration.not_applied`. One in the journal whose contracting began, and which its files do not have, gives
+36. A release is the hash of the last migration in its files.
+37. Each web and worker process writes a row with it when it starts, and every 15 seconds after that. A row that is 60 seconds old counts as gone, and one that stops takes its own away.
+38. `fits` compares a release with the database. A migration of its files that was not expanded to the end gives `migration.not_applied`. One in the journal whose contracting began, and which its files do not have, gives
     `migration.release_too_old`.
-38. A process writes its row before it asks `fits`. `contract` writes that it begins before it looks at these rows. So one of the two always sees the other.
-39. A process asks `fits` again each time it writes its row. If it is too old, it stops.
-40. A process never changes the schema.
+39. A process writes its row before it asks `fits`. `contract` looks at these rows before it writes that it begins, and again after that. So one of the two always sees the other, and a release that is in use is not told to stop.
+40. A process asks `fits` again each time it writes its row. If it is too old, it stops.
+41. A process never changes the schema.
 
 ### Contracting
 
-41. `contract` takes the migrations that were expanded and not contracted, the oldest first.
-42. For each, it checks in this order, and stops at the first that fails: a process whose release does not have it (`migration.still_in_use`), less than 24 hours since it was expanded (`migration.too_early`), records that break a
+42. `contract` takes the migrations that were expanded and not contracted, the oldest first.
+43. For each, it checks in this order, and stops at the first that fails: a process whose release does not have it (`migration.still_in_use`), less than 24 hours since it was expanded (`migration.too_early`), records that break a
     stricter rule after filling (`migration.records_left`). A release that is in no file counts as one that does not have it.
-43. The clock of the database counts for all times.
-44. If a check fails, the beginning of rule 38 is taken back, and the migration can still be used by the older release.
-45. Steps that make a rule stricter run before those that remove something.
-46. If a record breaks a rule between the check and its step, that step is undone, and the run gives `migration.records_left`.
-47. `work.forget` removes the values of a field or collection from the history, before the column or table goes.
-48. The outcome lists the migrations that were contracted, and why the next one was not. It is an error only when there was none.
-49. The journal keeps, for each thing removed, what it was, when, and the yes.
+44. The clock of the database counts for all times.
+45. If a check fails and nothing but filling was done, the beginning of rule 39 is taken back, and the older release can still be used.
+46. After any other step of contracting, the beginning stays. No older release can start then, and the next run goes on where this one stopped.
+47. Steps that make a rule stricter run before those that remove something.
+48. If a record breaks a rule between the check and its step, that step is undone, and the run gives `migration.records_left`.
+49. `work.forget` removes the values of a field or collection from the history, before the column or table goes.
+50. The outcome lists the migrations that were contracted, and why the next one was not. It is an error only when there was none.
+51. The journal keeps, for each thing removed, what it was, when, and the yes.
 
 ## Tables and types
 
@@ -154,7 +156,7 @@ CREATE TABLE "sys_migration_lease" (
 );
 CREATE TABLE "sys_process" (
   "id"        uuid           NOT NULL PRIMARY KEY,
-  "migration" varchar(71) COLLATE "C" NOT NULL,     -- the release, rule 35
+  "migration" varchar(71) COLLATE "C" NOT NULL,     -- the release, rule 36
   "seen_at"   timestamptz(3) NOT NULL
 );
 ```
@@ -197,20 +199,20 @@ packages/core/database/src/
 
 | Code                        | When                    | What the person can do                                                                |
 | --------------------------- | ----------------------- | ------------------------------------------------------------------------------------- |
-| `migration.too_large`       | Rule 27, RFC 18 rule 22 | Contract first. Or remove now, and add in a later migration                           |
-| `migration.wrong_start`     | Rule 26, RFC 18 rule 8  | Take one of the two files away and plan again                                         |
-| `migration.changed`         | Rule 26, RFC 18 rule 9  | Bring the file back from Git, or plan and finish again                                |
-| `migration.not_allowed`     | Rule 14                 | Use an account that may change tables                                                 |
-| `migration.running`         | Rule 16                 | Wait for the other run                                                                |
-| `migration.lost_lease`      | Rule 17                 | Start again. It goes on where it stopped                                              |
-| `migration.unknown_table`   | Rule 22                 | Rename that table, or the collection                                                  |
-| `migration.too_slow`        | Rules 8 and 10          | On a cluster: wait for a version that can do it. Otherwise report it: a fault in ours |
-| `migration.blocked`         | Rules 23 and 24         | Find the long transaction, and start again                                            |
-| `migration.not_applied`     | Rule 37                 | Expand                                                                                |
-| `migration.release_too_old` | Rule 37                 | Start a newer release, or go back to a backup                                         |
-| `migration.still_in_use`    | Rule 42                 | Stop the processes of the release that it names                                       |
-| `migration.too_early`       | Rule 42                 | Wait until the time that it names                                                     |
-| `migration.records_left`    | Rules 11, 42 and 46     | Correct these records. It gives their number, and workspace and ID of 20 at most      |
+| `migration.too_large`       | Rule 28, RFC 18 rule 22 | Contract first. Or remove now, and add in a later migration                           |
+| `migration.wrong_start`     | Rule 27, RFC 18 rule 8  | Take one of the two files away and plan again                                         |
+| `migration.changed`         | Rule 27, RFC 18 rule 9  | Bring the file back from Git, or plan and finish again                                |
+| `migration.not_allowed`     | Rule 15                 | Use an account that may change tables                                                 |
+| `migration.running`         | Rule 17                 | Wait for the other run                                                                |
+| `migration.lost_lease`      | Rule 18                 | Start again. It goes on where it stopped                                              |
+| `migration.unknown_table`   | Rule 23                 | Rename that table, or the collection                                                  |
+| `migration.too_slow`        | Rules 9 and 11          | On a cluster: wait for a version that can do it. Otherwise report it: a fault in ours |
+| `migration.blocked`         | Rules 24 and 25         | Find the long transaction, and start again                                            |
+| `migration.not_applied`     | Rule 38                 | Expand                                                                                |
+| `migration.release_too_old` | Rule 38                 | Start a newer release, or go back to a backup                                         |
+| `migration.still_in_use`    | Rule 43                 | Stop the processes of the release that it names                                       |
+| `migration.too_early`       | Rule 43                 | Wait until the time that it names                                                     |
+| `migration.records_left`    | Rules 12, 43 and 48     | Correct these records. It gives their number, and workspace and ID of 20 at most      |
 
 A lost connection gives the error of RFC 16. After it, the run can be started again.
 
@@ -218,8 +220,8 @@ A lost connection gives the error of RFC 16. After it, the run can be started ag
 
 - **Who may do this:** whoever has the account that may change tables. There is no sign-in.
 - **The app keeps the weaker account.** A fault in a web process then cannot drop a table.
-- **Workspaces:** filling works for one workspace at a time (rule 30). `migration.records_left` shows IDs and no content.
-- **Killed, repeated, twice at once:** rules 15 to 22.
+- **Workspaces:** filling works for one workspace at a time (rule 31). `migration.records_left` shows IDs and no content.
+- **Killed, repeated, twice at once:** rules 16 to 23.
 
 ## What we did not choose, and why
 
@@ -232,25 +234,20 @@ A lost connection gives the error of RFC 16. After it, the run can be started ag
 
 ## How to test it
 
-| Rules    | Test                                                                                                                                                     |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2 to 12  | Each line on both databases, with records. The tables at the end equal those that `tablesOf` gives for the new model, except for what was not contracted |
-| 4 to 6   | The old and the new release write in turn after expanding: a removed required field, a unique one, a relation, a removed collection                      |
-| 15 to 21 | A run is killed before, in and after each step, in a container. The end equals a run without a stop                                                      |
-| 22       | A table `note` made by hand: before the first run, and before a later one                                                                                |
-| 23       | A transaction holds `ticket` for the whole test. Other reads wait 3 seconds at most                                                                      |
-| 30 to 34 | 2,500 records in two workspaces, with a locked one, and one that a person has open                                                                       |
-| 37 to 39 | Three releases against three states of the database. A process that starts while contracting begins                                                      |
-| 42 to 49 | Each check alone, and two migrations of which only the older can go                                                                                      |
+| Rules    | Test                                                                                                                                                                         |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2 to 13  | Each line on both databases, with records. The tables at the end equal those that `tablesOf` gives for the new model, except for what was not contracted                     |
+| 4 to 7   | The old and the new release write in turn after expanding: a removed required field, a unique one with a default, a relation, a removed collection                           |
+| 16 to 22 | A run is killed before, in and after each step, in a container. The end equals a run without a stop                                                                          |
+| 23       | A table `note` made by hand: before the first run, and before a later one                                                                                                    |
+| 24       | A transaction holds `ticket` for the whole test. Other reads wait 3 seconds at most                                                                                          |
+| 29       | A new database while a plugin is disabled. The plugin comes back later                                                                                                       |
+| 31 to 35 | 2,500 records in two workspaces, with a locked one, and one that a person has open                                                                                           |
+| 38 to 40 | Three releases against three states of the database. A process that starts while contracting begins                                                                          |
+| 43 to 51 | Each check alone, and two migrations of which only the older can go. A run that stops after its first `NOT NULL`: the older release does not start, and the next run ends it |
 
-**Tried so far,** on small tables without load: the steps of rule 8 on MariaDB 11.8 with the method named, except dropping a foreign key; on PostgreSQL 16 or its build for Node.js rules 3, 4 and 21, and foreign keys and checks.
-**Not tried:** any step while others write, Galera, and rules 6 and 24.
-
-## Open questions
-
-- **Rule 8, last line.** Letting a required column be empty rebuilds the table on MariaDB, and that has to happen while expanding, because the new release writes empty values from its start. The alternative is to refuse this change
-  on MariaDB. Proposal: allow it.
-- **Rule 24** differs from S-027.1, where every step gives up after 3 seconds. Proposal: the spec speaks of steps that hold up others.
+**Tried so far,** on small tables without load: the steps of rule 9 on MariaDB 11.8 with the method named, except dropping a foreign key; on PostgreSQL 16 or its build for Node.js rules 3, 4 and 22, and foreign keys and checks.
+**Not tried:** any step while others write, Galera, and rules 6, 7 and 25.
 
 ## Left out
 
@@ -258,7 +255,6 @@ A lost connection gives the error of RFC 16. After it, the run can be started ag
 - Many databases in one run (OPS-10), and what a release does when only the database of one workspace does not fit.
 - A new index or a rebuild on a Galera cluster.
 - Changes of the framework's own tables between two of its versions. This needs an answer before the first release.
-- Changing a type, and upgrades with code (S-023).
 - The commands, and what they show while a run goes on.
 - What an older release does with an option, a state or a field that it does not know (S-027.2, with `migration.unknown_state`), and that a stricter rule is checked only for the fields that a change writes. That is part of the RFCs on
   reads and writes.

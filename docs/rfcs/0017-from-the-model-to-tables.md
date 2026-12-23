@@ -1,6 +1,6 @@
 # RFC 17: From the model to tables
 
-Status: draft
+Status: accepted
 
 Stories: S-024.1 (a link into another workspace). It is the base of S-023 and S-027
 
@@ -61,12 +61,15 @@ CREATE INDEX "sys_ix_ticket_17926293fb" ON "ticket" ("workspace_id", "team_id" N
 12. An index starts with `workspace_id` and ends with `id`. An `id` that is there already is not added again.
 13. A `unique` field and a `number` get a unique index on `workspace_id` and their column, with nothing behind.
 14. Each relation gets an index on its column, unless another index of the table starts with `workspace_id` and that column. So no database makes one by itself.
-15. On PostgreSQL, each column of an index that may be empty is `NULLS FIRST`. Without it, PostgreSQL does not use the index for a list in which empty values are lowest (DAT-21).
-16. Each relation gets a foreign key on `(workspace_id, <column>)` to `(workspace_id, id)`, always with `RESTRICT`. So a row cannot point into another workspace, even when the code has a fault.
-17. The name of an index or key is `sys_<kind>_<table>_<hash>`. The kind is `pk`, `ix`, `uq` or `fk`. The table is cut to 40 characters.
-18. The hash is the first 10 hexadecimal digits of the SHA-256 of `JSON.stringify([kind, table, ...columns])`, with the whole name of the table.
-19. Every name in SQL is quoted (DAT-45).
-20. `createStatements` gives the tables first, then all foreign keys. So two collections can point to each other.
+15. A table has at most 63 indexes beside its primary key, because MariaDB takes no more. More gives `database.too_many_indexes`, on both databases.
+16. On PostgreSQL, each column of an index that may be empty is `NULLS FIRST`. Without it, PostgreSQL does not use the index for a list in which empty values are lowest (DAT-21).
+17. Each relation gets a foreign key on `(workspace_id, <column>)` to `(workspace_id, id)`, always with `RESTRICT`. So a row cannot point into another workspace, even when the code has a fault.
+18. The name of an index or key is `sys_<kind>_<table>_<hash>`. The kind is `pk`, `ix`, `uq` or `fk`. The table is cut to 40 characters.
+19. The hash is the first 10 hexadecimal digits of the SHA-256 of `JSON.stringify([kind, table, ...columns])`, with the whole name of the table.
+20. Every name in SQL is quoted (DAT-45).
+21. `createStatements` gives the tables first, then all foreign keys. So two collections can point to each other.
+22. `keyOf` finds a `uq` or `fk` by its name, and gives its collection and the fields of its columns.
+23. For a primary key it gives the collection and no field. MariaDB calls each of them `PRIMARY`, so that name is found by the table.
 
 ## Tables and types
 
@@ -118,10 +121,10 @@ export type TablesOutcome =
 
 export function tablesOf(engine: Engine, model: Model, names?: StoredNames): TablesOutcome;
 export function createStatements(engine: Engine, tables: readonly Table[]): readonly string[];
-export function keyOf(tables: readonly Table[]): (name: string) => KeyUse | undefined;
+export function keyOf(tables: readonly Table[]): (constraint: string, table: string) => KeyUse | undefined;
 ```
 
-`Ref` and `Model` are those of RFC 13. `Engine`, `Forms` and `KeyUse` are those of RFC 16, and `keyOf` gives what its `openDatabase` takes. `DatabaseProblem` has `code`, `message`, `where` and `fix`, as in RFC 13.
+`Ref` and `Model` are those of RFC 13. `Engine`, `Forms` and `KeyUse` are those of RFC 16, whose `openDatabase` takes what `keyOf` gives. `DatabaseProblem` has `code`, `message`, `where` and `fix`, as in RFC 13.
 
 ```
 packages/core/database/src/
@@ -130,14 +133,15 @@ packages/core/database/src/
 
 ## Errors
 
-| Code                              | When   | What the caller can do                    |
-| --------------------------------- | ------ | ----------------------------------------- |
-| `database.unsupported_collection` | Rule 2 | Give the collection the scope `workspace` |
+| Code                              | When                                | What the caller can do                               |
+| --------------------------------- | ----------------------------------- | ---------------------------------------------------- |
+| `database.unsupported_collection` | Rule 2                              | Give the collection the scope `workspace`            |
+| `database.too_many_indexes`       | Rule 15, with the number of indexes | Remove relations or indexes, or split the collection |
 
 ## Security and tenancy
 
-- **What keeps workspaces apart here:** the foreign keys of rule 16. They hold for whoever writes, also past the framework.
-- **Names from a schema file** reach SQL only quoted (rule 19). RFC 13 allows letters, digits, underscores and, in a key, hyphens.
+- **What keeps workspaces apart here:** the foreign keys of rule 17. They hold for whoever writes, also past the framework.
+- **Names from a schema file** reach SQL only quoted (rule 20). RFC 13 allows letters, digits, underscores and, in a key, hyphens.
 - **Two at once, a repeat, a crash:** nothing here writes. RFC 19 runs the statements.
 
 ## What we did not choose, and why
@@ -150,17 +154,18 @@ packages/core/database/src/
 
 ## How to test it
 
-Expected tables are written by hand and compared whole. Rules 12, 15, 16 and 20 also run on both databases.
+Expected tables are written by hand and compared whole. Rules 12, 15 to 17 and 21 also run on both databases.
 
 | Rules    | Test                                                                                                                       |
 | -------- | -------------------------------------------------------------------------------------------------------------------------- |
 | 1 to 11  | `ticket` and `csat__survey` of RFC 2, and one collection with every type                                                   |
-| 12 to 15 | A list sorted by an optional field reads its index, up and down                                                            |
-| 16       | A message of one workspace that points to a ticket of another, written past the framework: refused                         |
-| 17, 18   | Collections named `order` and like an index, and one of 63 characters. Generated: two different indexes never share a name |
-| 20       | Two collections that point to each other, and one that points to itself                                                    |
+| 12 to 16 | 63 indexes, created on MariaDB, and 64. A list sorted by an optional field reads its index, up and down                    |
+| 17       | A message of one workspace that points to a ticket of another, written past the framework: refused                         |
+| 18, 19   | Collections named `order` and like an index, and one of 63 characters. Generated: two different indexes never share a name |
+| 21       | Two collections that point to each other, and one that points to itself                                                    |
+| 22, 23   | One key of each kind, `PRIMARY` with its table, and a name that nobody knows                                               |
 
-**Tried so far,** on small tables: the statements for tables, names, the order of IDs and foreign keys on PostgreSQL 16 and MariaDB 11.8, and rule 15 on PostgreSQL.
+**Tried so far,** on small tables: the statements for tables, names, the order of IDs and foreign keys on PostgreSQL 16 and MariaDB 11.8, rule 16 on PostgreSQL, and rule 15 on MariaDB.
 
 ## Left out
 
