@@ -1,6 +1,7 @@
 // A plugin as its author writes it: the code and the manifest (RFC 8, 9, 11, 20 and 37).
 
 import type { HookDefinition, HookEffects } from "./actions/actions.ts";
+import type { AuthProvider } from "./auth-provider.ts";
 import type { Capabilities, CapabilityName, PluginContext, Service } from "./capabilities.ts";
 import type { ActionDefinition } from "./define-action.ts";
 import type { Described, Description } from "./described.ts";
@@ -20,7 +21,7 @@ export interface PluginCode {
   requires?: Record<string, string>;
   actions?: readonly ActionDefinition[];
   hooks?: readonly HookDefinition[];
-  services?: { [N in CapabilityName]?: Service<Capabilities[N]> };
+  services?: { [N in CapabilityName]?: Service<Capabilities[N]> } & { "core.auth"?: AuthProvider };
   /** The plugin is ready when this has finished. The signal is aborted when nobody waits any more. */
   start?(ctx: PluginContext, signal: AbortSignal): unknown;
   stop?(ctx: PluginContext): unknown;
