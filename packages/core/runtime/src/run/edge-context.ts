@@ -80,7 +80,7 @@ function contextFor(
   };
 }
 
-const away: readonly string[] = ["database.unavailable", "database.conflict", "database.too_slow"];
+const away: readonly string[] = ["database.unavailable", "database.busy", "database.conflict", "database.too_slow"];
 
 /** Whoever asks can only try again later. Any other error is a fault of the app or of the framework. */
 async function reached<T>(work: Promise<T>): Promise<T> {
