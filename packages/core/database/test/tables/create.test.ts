@@ -177,7 +177,11 @@ test("RFC 17 rule 21: every table stands before the first foreign key, also when
       [
         ...["CREATE TABLE post", "CREATE TABLE thread", "CREATE TABLE sys_member", "CREATE TABLE sys_fold1_sys_member"],
         ...ofFramework.map((name) => `CREATE TABLE ${name}`),
-        ...["CREATE INDEX sys_ix_post", "CREATE INDEX sys_ix_thread", "CREATE INDEX sys_ix_sys_fold1_sys_member_6609a5c022"],
+        ...[
+          "CREATE INDEX sys_ix_post",
+          "CREATE INDEX sys_ix_thread",
+          "CREATE INDEX sys_ix_sys_fold1_sys_member_6609a5c022",
+        ],
         ...withIndex.map((name) => `CREATE INDEX sys_ix_${name}`),
         ...[
           "ALTER TABLE post",
