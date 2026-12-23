@@ -97,6 +97,10 @@ Acceptance criteria:
 - Given a plugin says that it protects something, such as the one that asks for a second person before a page is public (S-062.2), when Ben turns it off, then he needs the right to turn off that
   protection too, and it fails with `access.denied` without it. Where the app asks for the protection, it fails with `settings.operator_only`. So nobody gets around a rule by turning off what
   holds it
+- Given Ben has that right and last proved who he is more than 10 minutes ago, when he turns such a plugin off, then it fails with `auth.step_up_required`, as for a restriction (S-042.1).
+  Turning it on needs no such proof
+- Given a grant or a restriction uses a field of `survey`, when `survey` is off in Acme, then the field counts as a missing value (S-025.4): the grant allows nothing, and the restriction refuses.
+  So turning a plugin off never opens a record
 - Given Ben sets the time zone of Acme to `Europe/Berlin`, when somebody asks for "due today", then that day counts (S-050.1). A new workspace has `UTC`, and it is never empty. A zone that does
   not exist fails with `settings.invalid_value`
 - Given somebody without the right to it, when they change the name, the time zone or a plugin of Acme, then it fails with `access.denied`. An agent, a token or an account for a service gets
@@ -106,6 +110,7 @@ Acceptance criteria:
 ## Limits
 
 - **A workspace** has one name of 1 to 100 characters and one time zone. Its languages come with the spec on languages.
+- **A plugin that protects something and does not say so** can be turned off by whoever may turn plugins off. The app can forbid it for each plugin.
 - **Data of a plugin that is off** is still found when a person's data is exported or erased. What `onDelete` says of its links still holds, unlike for a disabled plugin
   (S-023.3), because the tables are the same for all workspaces. If such a link keeps a record from being deleted, the error names the plugin that is off.
 
