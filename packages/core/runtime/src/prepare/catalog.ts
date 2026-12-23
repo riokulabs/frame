@@ -34,6 +34,8 @@ export interface OwnedHook {
   readonly package?: string;
   /** The file of a hook of the app. */
   readonly place?: string;
+  /** What the app lets this plugin write. */
+  readonly mayWrite?: readonly string[];
   readonly hook: unknown;
 }
 
@@ -59,7 +61,9 @@ export function catalogOf(
   const hooks: OwnedHook[] = [
     ...ownHooks.map(({ place, hook }) => ({ owner: "app", place, hook: readOnce(hook) })),
     ...plugins.flatMap(({ name, key }) =>
-      definitionsIn(codeOf.get(name), "hooks").map((hook) => ({ owner: key, package: name, hook })),
+      definitionsIn(codeOf.get(name), "hooks").map((hook) => ({
+        ...{ owner: key, package: name, mayWrite: allowedFor(config.mayWrite, name), hook },
+      })),
     ),
   ];
   const problems = plugins.flatMap((plugin) => [...notNamed(plugin, made.actions), ...otherHooks(plugin, hooks)]);

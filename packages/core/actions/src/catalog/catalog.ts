@@ -4,7 +4,7 @@ import type { Model } from "@unpublished/schema";
 import { freeze } from "../freeze.ts";
 import { inputChecker } from "../input/input.ts";
 import { type RiskFunction, riskAssessor } from "../risk.ts";
-import { checkAllowed } from "./check-allowed.ts";
+import { type Callable, checkAllowed } from "./check-allowed.ts";
 import { checkEffects } from "./check-effects.ts";
 import { checkNames } from "./check-names.ts";
 import { withConsequences } from "./consequences.ts";
@@ -12,7 +12,7 @@ import { type Author, actionFromCode, type Draft, readDefinition } from "./from-
 import { actionsFromSchema } from "./from-schema.ts";
 import { definitionPlace, type Found, toProblems } from "./place.ts";
 
-export { allowedFor } from "./check-allowed.ts";
+export { allowedFor, checkAllowed } from "./check-allowed.ts";
 export { checkEffects } from "./check-effects.ts";
 export { oneOf } from "./check-names.ts";
 export type { Author } from "./from-code.ts";
@@ -36,7 +36,8 @@ export function makeCatalog(
   const drafts = authors.flatMap((author) => author.definitions.map((_, index) => readDefinition(author, index)));
   checkNames(model, drafts);
   checkEffects(model, drafts, { holdsSecret });
-  const found = checkAllowed(model, authors, drafts);
+  const fromSchema = actionsFromSchema(model);
+  const found = checkAllowed(model, authors, drafts, [...fromSchema, ...drafts.flatMap(callableFrom)]);
   const problems = toProblems([...found, ...drafts.flatMap((draft) => foundIn(draft, holdsSecret))]);
   if (problems.length > 0) {
     return { ok: false, problems };
@@ -44,7 +45,7 @@ export function makeCatalog(
   const fromCode = drafts.flatMap((draft) =>
     draft.name === undefined ? [] : [actionFromCode(draft.name, draft, model)],
   );
-  const catalog = [...actionsFromSchema(model), ...fromCode]
+  const catalog = [...fromSchema, ...fromCode]
     .map((action) => withConsequences(model, action))
     .sort((a, b) => (a.name < b.name ? -1 : 1));
   const functions = new Map(
@@ -77,6 +78,11 @@ function foundIn({ author, index, report }: Draft, holdsSecret: HoldsSecret): re
     },
   ];
 }
+
+/** Also with a mistake in it, so that whoever calls it gets every problem in one run. */
+const callableFrom = ({ name, author, writes, calls }: Draft): Callable[] =>
+  name === undefined ? [] : [{ name, owner: author.owner, writes: textsIn(writes), calls: textsIn(calls) }];
+const textsIn = (entries: Draft["writes"]) => entries.filter((entry) => entry !== undefined);
 
 /** That is a mistake of the caller and not of an author. */
 function refuseSameOwner(authors: readonly Author[]): void {

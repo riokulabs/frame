@@ -46,7 +46,7 @@ test("RFC 23 rule 19: the hooks of the app and of its plugins are there, each wi
     [
       [{ owner: "app", place: "hooks/legal/a.ts" }, "app.one"],
       [{ owner: "app", place: "hooks/z.js" }, "app.z"],
-      [{ owner: "mail", package: "@kite/mail" }, "mail.ask"],
+      [{ owner: "mail", package: "@kite/mail", mayWrite: [] }, "mail.ask"],
     ],
   );
   // Whoever starts the app can say that these never run.
@@ -212,4 +212,17 @@ test("RFC 23 rule 17: a hook that rests is no reason to refuse, and one that may
     ["action.invalid_hook", "hooks/b.js: app.guard"],
     ["action.invalid_hook", "hooks/c.js: app.hint"],
   ]);
+});
+
+test("RFC 14 rule 26: a hook of a plugin needs the yes that app.config.json gives to its package", async () => {
+  const inManifest = [{ id: "mail.ask", on: "ticket.close", at: "inside", writes: ["ticket"] }];
+  const code = `export default { key: "mail", hooks: [{ ...${JSON.stringify(inManifest[0])}, run() {} }] };`;
+  const withYes = (mayWrite: object) =>
+    withMail(code, inManifest, { "app.config.json": { app: "helpdesk", plugins: ["@kite/mail"], mayWrite } });
+  const head = "mail (@kite/mail): mail.ask";
+  for (const mayWrite of [{}, { "@kite/mail": ["message"] }, { mail: ["ticket"] }]) {
+    assert.deepEqual(await problemsOf(await withYes(mayWrite)), [["action.invalid_hook", `${head}: writes[0]`]]);
+  }
+  // With the yes, only what every hook gets as long as none can run.
+  assert.deepEqual(await problemsOf(await withYes({ "@kite/mail": ["ticket"] })), [["action.invalid_hook", head]]);
 });
