@@ -31,6 +31,8 @@ export interface ConditionOptions {
   readonly kind: Kind;
   /** What `{ param }` can stand for, in the kind `access`. */
   readonly params?: KnownParams;
+  /** The question is about another collection, and this one only comes along. Then no fault names what it has (rule 10). */
+  readonly isRelated?: boolean;
 }
 export type ConditionRead =
   | { readonly ok: true; readonly condition: Condition; readonly checked: Checked }
@@ -57,7 +59,7 @@ export const readStored = (model: Model, collection: Ref, input: unknown, option
 /** Where a condition stands. */
 interface Around {
   readonly collection: AnyCollection;
-  /** How many relations lead here. */
+  /** How many relations lead here, from the collection that is asked. */
   readonly nested: number;
 }
 /** The same condition twice: to be stored, and with what `plainOf` needs. */
@@ -80,7 +82,7 @@ class Reading {
 
   read(ref: Ref, input: unknown): ConditionRead {
     this.#faults.push(...limitFaults(input, this.#options.kind));
-    const around = { collection: collectionIn(this.#model, ref), nested: 0 };
+    const around = { collection: collectionIn(this.#model, ref), nested: this.#options.isRelated ? 1 : 0 };
     // One that is too large is not read, so that nobody waits for it.
     const both = this.#faults.length > 0 ? undefined : this.#condition(input, "", around);
     if (both === undefined || this.#faults.length > 0) {

@@ -71,7 +71,7 @@ Each screen supports the same set, supplied by the kit:
 | Restricted value  | A lock and a label, not a blank                                         |
 | Fallback language | A mark with the language shown (DAT-40)                                 |
 | Read-only         | State the reason, such as an archived record or a workspace being moved |
-| Error             | Plain text, code, trace ID and next step                                |
+| Error             | Plain text, code, number of the request and next step                   |
 
 "No access" and "does not exist" use the same words for a single record. This keeps the server's rule that the two look alike.
 

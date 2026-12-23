@@ -28,3 +28,9 @@ test("RFC 13 rule 61: no field can have a name that gives a column of the framew
     ...["createdAt", "createdBy", "updatedAt", "updatedBy"],
   ]);
 });
+
+test("RFC 13 rule 18: no field can be called restricted, which names the fields that an answer leaves out", async () => {
+  const fields = [{ ...customer.fields[0], name: "restricted" }];
+  const problems = await problemsIn({ "schema/a.json": JSON.stringify({ ...customer, fields }) });
+  assert.deepEqual(problems, [["schema.reserved_name", ["schema/a.json", "fields[0].name"]]]);
+});

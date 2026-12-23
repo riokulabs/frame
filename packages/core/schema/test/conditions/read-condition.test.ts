@@ -286,3 +286,15 @@ test("RFC 21: a collection that the model does not have is a mistake of the call
     ["some.field", "Expected: a field of the related collection."],
   ]);
 });
+
+test("RFC 21 rule 10: with isRelated, no fault names what the collection has", () => {
+  const wrong: [input: unknown, fault: string[]][] = [
+    [{ field: "zz", op: "isEmpty" }, ["field", "Expected: a field of the related collection."]],
+    [{ relation: "zz", some: { and: [] } }, ["relation", "Expected: a relation of the related collection."]],
+    [{ field: "status", op: "eq", value: "zz" }, ["value", "Expected: a state of this field."]],
+    [{ field: "priority", op: "eq", value: "zz" }, ["value", "Expected: one of the options."]],
+  ];
+  for (const [input, fault] of wrong) {
+    assert.deepEqual(faultsOf(read(input, { ...filter, isRelated: true })), [fault]);
+  }
+});

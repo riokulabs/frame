@@ -72,7 +72,7 @@ test("RFC 22 rule 1: it is found too if a file in actions/ loaded that file firs
 
 test("RFC 22 rule 1: it is found too if a file in hooks/ loaded that file first", async () => {
   const hook = `import "../access/a.ts";
-    export const check = { id: "app.check", on: "ticket.reply", at: "before", run() {} };`;
+    export const check = { id: "app.check", on: "crm.deal.close", at: "before", run() {} };`;
   assert.deepEqual(
     await problemsOf({ "hooks/a.ts": hook, "access/a.ts": `export const agent = ${agent}; ${noDelete};` }),
     [lost("hooks/a.ts", 'restriction "ticket.delete"')],
