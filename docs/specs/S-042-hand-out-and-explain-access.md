@@ -70,6 +70,10 @@ Acceptance criteria:
 - Given Ana is suspended, when her agent, token or a waiting job acts for her, then it fails with `auth.principal_inactive`. The same holds in every workspace when the operator blocks
   her as a user. Both count from the next request on every server: none goes by what it looked up before
 - Given her token or agent is stopped, when work that it began is still waiting or running, then that stops too (S-061.4)
+- Given Ana's agent hands work to a second agent and that one to a third, and each of the three lacks another right that Ana has, when the
+  third acts for her, then it has none of these three rights: every agent in the chain counts, not only the last
+- Given such a chain, when the first agent is stopped, then the second and third do nothing more for Ana through it from the next request on,
+  and work that they began for her stops too (S-061.4)
 - Given the agent closed a ticket, when I read its history, then it names both Ana and the agent
 
 ### S-042.3: Ask why
