@@ -13,7 +13,11 @@ export interface SortPart {
   readonly over?: { readonly relation: Ref; readonly collection: Ref };
 }
 
-const withoutOrder: readonly string[] = ["text", "money", "period"];
+const withoutOrder: ReadonlyMap<string, string> = new Map([
+  ["text", "a text"],
+  ["money", "an amount"],
+  ["period", "a period"],
+]);
 
 export const refOf = ({ owner, id }: Ref): Ref => ({ owner, id });
 
@@ -49,9 +53,23 @@ export function sortPart(model: Model, collection: AnyCollection, given: string)
   return undefined;
 }
 
+export const orderedNames = (collection: AnyCollection): string[] =>
+  fieldsIn(collection).flatMap(({ name }) => (orderedIn(collection, name) === undefined ? [] : [name]));
+
+/** What a field is that nobody can sort by. Nothing for one that is not there, or that has an order. */
+export function withoutOrderIn(collection: AnyCollection, name: string): string | undefined {
+  if (!partsIn(collection).has(name) || orderedIn(collection, name) !== undefined) {
+    return undefined;
+  }
+  const found = fieldsIn(collection).find((one) => one.name === name);
+  const isFile =
+    "fields" in collection && collection.fields.some((one) => one.type === "file" && nameIn(collection, one) === name);
+  return (found && withoutOrder.get(found.type)) ?? (isFile ? "a file" : "a relation");
+}
+
 function orderedIn(collection: AnyCollection, name: string): Pick<SortPart, "field" | "type"> | undefined {
   const found = fieldsIn(collection).find((one) => one.name === name);
-  if (found === undefined || found.target !== undefined || withoutOrder.includes(found.type)) {
+  if (found === undefined || found.target !== undefined || withoutOrder.has(found.type)) {
     return undefined;
   }
   const { part, type } = found;

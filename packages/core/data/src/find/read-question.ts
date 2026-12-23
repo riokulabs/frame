@@ -1,6 +1,6 @@
 // Reads a question from outside, and gives it with owners and IDs in place of names (RFC 27 rules 1 to 10).
 import type { Checked, Part, Way } from "@unpublished/conditions";
-import { type Ref, safeText } from "@unpublished/contracts";
+import type { Ref } from "@unpublished/contracts";
 import {
   type AnyCollection,
   type ConditionFault,
@@ -11,6 +11,7 @@ import {
   placeIn,
   relationsOf,
 } from "@unpublished/schema";
+import { expectedField, expectedKey, expectedOrder, expectedRelation, orLeaveOut, placeOf } from "./expected.ts";
 import { partsIn, refOf, type SortPart, sortPart } from "./names.ts";
 import { type Asked, askedNow, readFilter } from "./times.ts";
 
@@ -46,16 +47,12 @@ export type QuestionRead =
     };
 
 const mostFaults = 20;
-const longestName = 100;
 const most = { limit: 200, records: 10_000, sort: 3, levels: 3 };
 const usualLimit = 25;
-const noOrder =
-  'Expected: the name of a field that has an order: "text", "money", "period", a relation, "createdBy" and ' +
-  '"updatedBy" have none.';
 
 const ofOne = ["select", "include"];
-const ofSeveral = [...ofOne, "where", "sort", "limit"];
-const ofQuestion = [...ofSeveral, "from", "after", "offset", "count", "strong"];
+const ofSeveral = ["where", ...ofOne, "sort", "limit"];
+const ofQuestion = ["from", ...ofSeveral, "after", "offset", "count", "strong"];
 
 /** All faults at once. They name what there is only in the collection that is asked, and never show a value. */
 export function readQuestion(model: Model, input: unknown, asked: Asked = askedNow()): QuestionRead {
@@ -124,7 +121,7 @@ class Reading {
     const { collection, place, allowed } = around;
     for (const key of given.keys()) {
       if (!allowed.includes(key)) {
-        this.refuse(placeIn(place, shown(key)), "There is no such key here.");
+        this.refuse(placeOf(place, key), expectedKey(allowed));
       }
     }
     const usable = new Map([...given].filter(([key]) => allowed.includes(key)));
@@ -155,6 +152,7 @@ class Reading {
     this.faults.push(
       ...outcome.faults.map((fault) => ({
         ...fault,
+        message: orLeaveOut(given, fault.message),
         field: fault.field === undefined ? there : placeIn(there, fault.field),
       })),
     );
@@ -162,14 +160,14 @@ class Reading {
     return undefined;
   }
 
-  #select(given: unknown, { collection, place }: Around): Part[] | undefined {
+  #select(given: unknown, { collection, place, level }: Around): Part[] | undefined {
     if (given === undefined) {
       return undefined;
     }
     const there = placeIn(place, "select");
     const names = itemsOf(given);
     if (names === undefined) {
-      return this.refuse(there, "Expected: a list with names of fields.");
+      return this.refuse(there, orLeaveOut(given, "Expected: a list with names of fields."));
     }
     if (collection === undefined) {
       return undefined;
@@ -177,7 +175,7 @@ class Reading {
     const parts = partsIn(collection);
     for (const [at, name] of names.entries()) {
       if (typeof name !== "string" || !parts.has(name)) {
-        this.refuse(`${there}[${at}]`, "Expected: the name of a field of this collection.");
+        this.refuse(`${there}[${at}]`, expectedField(collection, level > 0));
       }
     }
     return [...new Set(names)].flatMap((name) => parts.get(name as string) ?? []);
@@ -195,15 +193,18 @@ class Reading {
     }
     const entries = entriesOf(given);
     if (entries === undefined) {
-      this.refuse(there, "Expected: an object with a question for each relation.");
+      this.refuse(there, orLeaveOut(given, "Expected: an object with a question for each relation."));
       return [];
     }
-    const relations = collection && new Map(relationsOf(this.#model, collection).map((one) => [one.name, one]));
+    if (collection === undefined) {
+      return [];
+    }
+    const relations = new Map(relationsOf(this.#model, collection).map((one) => [one.name, one]));
     return [...entries].flatMap(([name, inside]) => {
-      const at = placeIn(there, shown(name));
-      const relation = relations?.get(name);
+      const at = placeOf(there, name);
+      const relation = relations.get(name);
       if (relation === undefined) {
-        return relations === undefined ? [] : (this.refuse(at, "Expected: a relation of this collection.") ?? []);
+        return this.refuse(at, expectedRelation(this.#model, collection, level > 0)) ?? [];
       }
       const inner = entriesOf(inside);
       if (inner === undefined) {
@@ -218,14 +219,15 @@ class Reading {
     });
   }
 
-  #sort(given: unknown, { collection, place }: Around): SortPart[] {
+  #sort(given: unknown, { collection, place, level }: Around): SortPart[] {
     if (given === undefined) {
       return [];
     }
     const there = placeIn(place, "sort");
     const names = itemsOf(given);
     if (names === undefined) {
-      this.refuse(there, 'Expected: a list with names of fields, with "-" in front for the opposite direction.');
+      const list = 'Expected: a list with names of fields, with "-" in front for the opposite direction.';
+      this.refuse(there, orLeaveOut(given, list));
       return [];
     }
     if (names.length > most.sort) {
@@ -242,7 +244,10 @@ class Reading {
         parts.set(part.name, part);
         continue;
       }
-      this.refuse(`${there}[${at}]`, part === undefined ? noOrder : "The same field stands before it.");
+      this.refuse(
+        `${there}[${at}]`,
+        part ? "The same field stands before it." : expectedOrder(this.#model, collection, name, level > 0),
+      );
       refused += 1;
       // More are not named, and nobody waits for a very long list.
       if (refused > mostFaults) {
@@ -254,7 +259,7 @@ class Reading {
 
   /** Which part of the list, and what is said about the whole of it. */
   #pages(given: Given, place: string): Pick<ReadQuestion, "limit" | "after" | "offset" | "count" | "strong"> {
-    const limit = this.#whole(given.get("limit"), 1, placeIn(place, "limit"));
+    const limit = this.#whole(given.get("limit"), 1, placeIn(place, "limit"), ` to ${most.limit}`);
     if (limit !== undefined && limit > most.limit) {
       this.#tooLarge(placeIn(place, "limit"), "", { most: most.limit, found: limit });
     }
@@ -278,19 +283,16 @@ class Reading {
     };
   }
 
-  #whole(given: unknown, least: number, place: string): number | undefined {
+  #whole(given: unknown, least: number, place: string, upTo = ""): number | undefined {
     const isWhole = (value: unknown): value is number => Number.isInteger(value) && Number(value) >= least;
-    return this.#one(given, isWhole, place, `a whole number from ${least}`);
+    return this.#one(given, isWhole, place, `a whole number from ${least}${upTo}`);
   }
 
   #one<T>(given: unknown, fits: (value: unknown) => value is T, place: string, expected: string): T | undefined {
-    return given === undefined || fits(given) ? given : this.refuse(place, `Expected: ${expected}.`);
+    return given === undefined || fits(given) ? given : this.refuse(place, orLeaveOut(given, `Expected: ${expected}.`));
   }
 }
 
 const isText = (value: unknown): value is string => typeof value === "string";
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
 const isCount = (value: unknown): value is "capped" | "exact" => value === "capped" || value === "exact";
-
-/** A name comes from outside, so it can have any length. */
-const shown = (name: string) => safeText(name.slice(0, longestName));
