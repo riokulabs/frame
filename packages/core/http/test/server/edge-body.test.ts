@@ -172,3 +172,27 @@ test("RFC 36 rule 28: an edge hears when the other side is gone, and that is no 
     [],
   );
 });
+
+test("RFC 36 rule 28: nobody waits for a first piece when the other side is gone", inTime, async (t) => {
+  const { promise: isAsked, resolve: asks } = Promise.withResolvers<void>();
+  const { promise: isGivenUp, resolve: givesUp } = Promise.withResolvers<void>();
+  const pieces: AsyncIterator<Uint8Array> = {
+    next() {
+      asks();
+      return new Promise(() => {});
+    },
+    async return() {
+      givesUp();
+      return { done: true, value: undefined };
+    },
+  };
+  const edge = ping(async () => ({ status: 200, body: { [Symbol.asyncIterator]: () => pieces } }));
+  const { port, reports, ask } = await running(t, { edges: [edge] });
+  const { socket } = await connected(t, port);
+  socket.write(`${head}\r\n`);
+  await isAsked;
+  socket.destroy();
+  await isGivenUp;
+  await ask("GET /.ready");
+  assert.ok(reports.every(({ event }) => event !== "system.unexpected"));
+});

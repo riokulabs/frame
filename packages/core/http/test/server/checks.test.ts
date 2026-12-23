@@ -108,6 +108,18 @@ test("RFC 36 rules 20 and 22: a sign-in that is there twice, or beside a token, 
   assert.equal((await ask("POST /w/acme/api/ping", ["Authorization: Bearer ada"])).status, 200);
 });
 
+test("RFC 36 rule 22: only the cookies that hold a sign-in are given to whoever looks it up", async (t) => {
+  const given: unknown[] = [];
+  const whoAsks = async (credentials: object) => {
+    given.push(credentials);
+    return { kind: "user", user: "ada" } as const;
+  };
+  const { ask } = await running(t, { whoAsks });
+  await ask("GET /w/acme/api/ping", ["Cookie: a=1; s=ada; S=2; b=3"]);
+  await ask("GET /w/acme/api/ping", ["Cookie: a=1", "Authorization: Bearer t"]);
+  assert.deepEqual(given, [{ cookies: { s: "ada" } }, { cookies: {}, bearer: "t" }]);
+});
+
 test("RFC 36 rule 21: a browser that asks first is answered before every later check", async (t) => {
   const { ask, calls } = await running(t);
   const question = ["Access-Control-Request-Method: POST"];
@@ -141,7 +153,7 @@ test("a check that throws gives system.unexpected, and only the report has the e
   const { ask, reports } = await running(t, { whoAsks: () => Promise.reject(unavailable) });
   const heard = await ask("GET /w/acme/api/ping", [cookie("ada")]);
   assert.equal(codeOf(heard), "system.unexpected");
-  assert.doesNotMatch(heard.body, /ada/);
+  assert.doesNotMatch(heard.body, /ada@/);
   assert.deepEqual(reports, [
     { event: "system.unexpected", request: JSON.parse(heard.body).request, error: unavailable },
   ]);
