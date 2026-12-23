@@ -34,6 +34,8 @@ Acceptance criteria:
   tell that it is. A change that only adds to an
   amount needs none, and neither does deleting. A version that is sent always counts. A program that names a record by an outside ID can say that it overwrites (S-068.5)
 - Given Ana saves the values that the ticket already has, when it is saved, then its version stays, and its history has no new entry
+- Given she may change a field and not read it, when she saves or tries a value there (S-051.5), then the answer, the version and all else that she sees are the same whether or
+  not that value was there already. So nobody finds a hidden value by guessing
 - Given a closed ticket is locked by its state, when anybody changes it, or deletes it, also along with another record, then it fails
   with `data.locked`, which names only the collection. A transition out of that state succeeds
 - Given a closed ticket of team Blue, when somebody deletes the team, then it succeeds, and the ticket has no team and stays closed. A
