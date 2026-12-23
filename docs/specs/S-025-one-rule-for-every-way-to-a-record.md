@@ -83,8 +83,8 @@ Acceptance criteria:
 - Given `task` goes along with a deleted ticket (`cascade`), when Ana deletes a Red ticket, then she needs the right to delete tickets like this
   one, and a grant to delete tasks, whatever its condition. With both, all its tasks go, also those that she may not read. Without the
   second, it fails with `access.denied` for every ticket, with or without tasks, and names only the collection
-- Given the collection that goes along is append-only, such as `message`, or belongs to a plugin, when she deletes the ticket, then the right to delete the
-  ticket is enough (DAT-47)
+- Given the collection that goes along is append-only, such as `message`, or belongs to a plugin, when she deletes
+  the ticket, then she needs no grant for that collection beside the right to delete the ticket (DAT-47). Restrictions still hold
 - Given a restriction on deleting tasks that one of them does not meet, when Ana deletes the ticket, then it fails with
   `access.restricted`, which names the collection and not the task, and nothing is deleted. That holds for every collection that
   goes along, also an append-only one or one of a plugin: a restriction is never passed over, only the grant is not asked for there
