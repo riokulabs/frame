@@ -1,5 +1,6 @@
 // Reads the objects and lists of a definition without running any code in them (RFC 14 rule 3).
 import type { ActionCodeName } from "@unpublished/contracts";
+import { isPlain } from "../plain-object.ts";
 import { entryAt, type Found, inside, type Place } from "./place.ts";
 
 export interface Form {
@@ -37,14 +38,6 @@ export function entriesOf(value: unknown): Map<string, unknown> | undefined {
   }
   const entries = Object.keys(value).map((name) => [name, ownValue(value, name)] as const);
   return new Map(entries.filter(([, entry]) => entry !== undefined));
-}
-
-export function isPlain(value: unknown): value is object {
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
-  const prototype: unknown = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
 }
 
 function ownValue(holder: object, name: string | number): unknown {

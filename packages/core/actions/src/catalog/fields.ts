@@ -1,17 +1,9 @@
 // Checks the fields in the input and the output of a definition (RFC 14 rules 6 to 8 and 59 to 61).
 import type { CatalogField } from "@unpublished/contracts";
 import { checkValue, type ValueShape } from "@unpublished/schema";
+import { isPlain } from "../plain-object.ts";
 import { inside, isWord, type Place } from "./place.ts";
-import {
-  entriesOf,
-  type Form,
-  type Forms,
-  hasForm,
-  isPlain,
-  type Report,
-  readList,
-  readObject,
-} from "./read-object.ts";
+import { entriesOf, type Form, type Forms, hasForm, type Report, readList, readObject } from "./read-object.ts";
 
 export interface ReadField {
   readonly place: Place;
