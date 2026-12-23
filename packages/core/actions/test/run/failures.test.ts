@@ -114,25 +114,17 @@ test("the workspace never comes from the input or from the code", async () => {
   assert.deepEqual(app.data.saved, []);
 });
 
-test("code reaches only what its action names, and what is built", async () => {
-  const onlyTitle = { writes: ["note.title"] };
+test("code reaches only the collections that there are, and what is built", async () => {
   const tries: [string, Code, object?][] = [
-    [
-      'note.odd uses a collection that it does not name under "writes". There it names: note.',
-      async (ctx) => ctx.data.task,
-    ],
-    [
-      'note.odd uses a collection that it does not name under "writes". There it names: note.',
-      async (ctx) => Reflect.get(ctx.data, "__proto__"),
-    ],
-    [
-      'The action creates a record, and names only fields of this collection under "writes".',
-      async (ctx) => ctx.data.note?.create({ title: "a" }),
-      onlyTitle,
-    ],
-    ["The framework cannot do this yet: ctx.run.", (ctx) => ctx.run("note.create", {})],
+    ["There is no collection nothing.", async (ctx) => ctx.data.nothing],
+    ["There is no collection __proto__.", async (ctx) => Reflect.get(ctx.data, "__proto__")],
+    ["The framework cannot do this yet: ctx.run.", (ctx) => ctx.run("note.create", {}), { calls: ["note.create"] }],
     ["The framework cannot do this yet: ctx.use.", async (ctx) => ctx.use("mail" as never)],
-    ["The framework cannot do this yet: ctx.emit.", async (ctx) => ctx.emit("note.added", "")],
+    [
+      "The framework cannot do this yet: ctx.emit.",
+      async (ctx) => ctx.emit("note.added", ""),
+      { emits: ["note.added"] },
+    ],
   ];
   for (const [message, code, more] of tries) {
     assert.equal(messageOf(await failing(code, more)), message);
