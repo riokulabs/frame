@@ -183,19 +183,21 @@ test("RFC 24 rule 57: a link that comes back as unavailable counts as not given"
   assert.deepEqual(data.asked[0]?.values, { subject: "Now" });
 
   const app = appOf();
-  const faulty = async (action: string, input: object, field: string) =>
+  const anId = "an ID of version 7: 8, 4, 4, 4 and 12 digits from 0 to f in small letters, with hyphens between";
+  const faulty = async (action: string, input: object, field: string, expected = anId) =>
     assert.deepEqual(await app.run(action, input), {
       ...{ ok: false, code: "input.invalid", message: "The input does not fit the action.", fields: [field] },
+      faults: [{ field, expected }],
     });
   for (const requester of [false, 1, "true", null].map((value) => ({ unavailable: value }))) {
     await faulty("ticket.update", { ...good, requester }, "requester");
   }
   await faulty("ticket.update", { ...good, requester: { unavailable: true, id: secret } }, "requester");
   await faulty("ticket.update", { ...good, requester: {} }, "requester");
-  await faulty("ticket.update", { ...good, subject: unavailable }, "subject");
+  await faulty("ticket.update", { ...good, subject: unavailable }, "subject", "a text");
   await faulty("ticket.update", { ...good, id: unavailable }, "id");
   // A new ticket needs a requester, so there it is missing.
-  await faulty("ticket.create", { subject: "New", requester: unavailable }, "requester");
+  await faulty("ticket.create", { subject: "New", requester: unavailable }, "requester", "a value");
   nothingAsked(app);
 });
 
