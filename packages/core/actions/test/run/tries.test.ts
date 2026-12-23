@@ -1,0 +1,257 @@
+import assert from "node:assert/strict";
+import { mock, test } from "node:test";
+import { setImmediate as nextTurn } from "node:timers/promises";
+import { type ActionContext, defineAction, id } from "@unpublished/contracts";
+import { collision } from "../support/memory-data.ts";
+import { type AppOptions, appOf, codeOf } from "../support/runner.ts";
+
+const actionOf = (run: (ctx: ActionContext) => Promise<unknown>) =>
+  defineAction("note.odd", {
+    ...{ summary: "Test", input: {}, output: {}, risk: "low", writes: ["note"] },
+    run: run as never,
+  });
+const busy = {
+  ...{ ok: false, code: "system.busy", message: "Too much is going on at once. Nothing was saved. Try again." },
+};
+const tooSlow = {
+  ...{ ok: false, code: "action.too_slow", message: "The action took longer than 5 seconds. Nothing was saved." },
+};
+
+/** Runs this code, whose time ends when the test calls `end`. No test waits for 5 seconds. */
+function timed(run: (ctx: ActionContext, end: () => void) => Promise<unknown>, options: AppOptions = {}) {
+  const time = new AbortController();
+  const asked = mock.method(AbortSignal, "timeout", () => time.signal);
+  const end = () => time.abort(new DOMException("The time is over.", "TimeoutError"));
+  const app = appOf({ definitions: [actionOf((ctx) => run(ctx, end))], ...options });
+  const answer = app.run("note.odd", {});
+  return { app, asked, answer, end };
+}
+const closed = "note.odd has ended, so its ctx is closed. Write await before each call.";
+const lateTexts = ({ reports }: ReturnType<typeof appOf>) =>
+  reports.map(({ error }) => (error instanceof Error ? error.message : error));
+test.afterEach(() => mock.restoreAll());
+
+test("after a collision the action runs again, 3 times at most, so 4 times in all (rule 26)", async () => {
+  const cases = [
+    { collisions: 1, runs: 2, saved: 1 },
+    { collisions: 3, runs: 4, saved: 1 },
+    { collisions: 4, runs: 4, saved: 0 },
+  ];
+  for (const { collisions, runs, saved } of cases) {
+    const ids: string[] = [];
+    const code = async (ctx: ActionContext) => {
+      ids.push((await ctx.data("note").create({ title: "a" })).id);
+      return {};
+    };
+    const app = appOf({ definitions: [actionOf(code)], collisions });
+    const answer = await app.run("note.odd", {});
+    assert.deepEqual([ids.length, new Set(ids).size], [runs, 1]);
+    assert.equal(app.data.saved.length, saved);
+    // What the tries before had written is gone.
+    assert.deepEqual(app.data.saved.flatMap(({ records }) => records).length, saved);
+    if (saved === 0) {
+      assert.deepEqual(answer, busy);
+    } else {
+      assert.equal(answer.ok, true);
+    }
+  }
+});
+
+test("only a collision leads to another try, also one that the code caught", async () => {
+  let runs = 0;
+  const create = async (ctx: ActionContext) => {
+    runs += 1;
+    await ctx
+      .data("note")
+      .create({ title: "a" })
+      .catch(() => {});
+    return {};
+  };
+  const caught = appOf({ definitions: [actionOf(create)], refuse: () => (runs === 1 ? collision() : undefined) });
+  assert.equal((await caught.run("note.odd", {})).ok, true);
+  assert.deepEqual([runs, caught.data.saved.length, caught.reports], [2, 1, []]);
+
+  runs = 0;
+  const error = new Error("of the code");
+  const throwing = appOf({
+    definitions: [
+      actionOf(async () => {
+        runs += 1;
+        throw error;
+      }),
+    ],
+  });
+  assert.equal(codeOf(await throwing.run("note.odd", {})), "action.failed");
+  assert.deepEqual([runs, throwing.reports.map((report) => report.error)], [1, [error]]);
+});
+
+test("a right that ends between two tries no longer counts (rule 28)", async () => {
+  let runs = 0;
+  const principalsOf = async () => [{ kind: "member", member: "ana", roles: runs === 0 ? ["writer"] : [] } as const];
+  const code = async () => {
+    runs += 1;
+    return {};
+  };
+  const app = appOf({ definitions: [actionOf(code)], collisions: 1, more: { principalsOf } });
+  assert.deepEqual(await app.run("note.odd", {}), {
+    ok: false,
+    code: "access.denied",
+    message: "You may not do this.",
+  });
+  assert.deepEqual([runs, app.data.saved], [1, []]);
+});
+
+test("an action goes on to its end when nobody waits for the answer (rule 9)", async () => {
+  const gate = Promise.withResolvers<void>();
+  const app = appOf({
+    definitions: [
+      actionOf(async (ctx) => {
+        await gate.promise;
+        await ctx.data("note").create({ title: "a" });
+        return {};
+      }),
+    ],
+  });
+  app.run("note.odd", {});
+  await nextTurn();
+  gate.resolve();
+  await nextTurn();
+  assert.equal(app.data.saved[0]?.records.length, 1);
+});
+
+test("an action has 5 seconds, all tries together, and then nothing is saved (rule 10)", async () => {
+  const never = timed(async (ctx, end) => {
+    await ctx.data("note").create({ title: "a" });
+    setImmediate(end);
+    return new Promise(() => {}); // It never gives back control.
+  });
+  assert.deepEqual(await never.answer, tooSlow);
+  assert.deepEqual(never.app.data.saved, []);
+  assert.deepEqual(
+    never.asked.mock.calls.map((call) => call.arguments),
+    [[5000]],
+  );
+  mock.restoreAll();
+
+  let runs = 0;
+  const again = timed(
+    async (_, end) => {
+      runs += 1;
+      if (runs === 2) {
+        end();
+      }
+      return {};
+    },
+    { collisions: 2 },
+  );
+  assert.deepEqual(await again.answer, tooSlow);
+  assert.deepEqual([runs, again.app.data.saved], [2, []]);
+  assert.equal(again.asked.mock.callCount(), 1);
+});
+
+test("a function that nobody waits for may also use ctx only after the end (rule 31)", async () => {
+  let hasGoneOn = false;
+  const add = async (ctx: ActionContext) => {
+    await nextTurn();
+    await ctx.data("note").create({ title: "late" });
+    hasGoneOn = true;
+  };
+  const app = appOf({
+    definitions: [
+      actionOf(async (ctx) => {
+        add(ctx);
+        return {};
+      }),
+    ],
+  });
+  assert.equal((await app.run("note.odd", {})).ok, true);
+  await nextTurn();
+  await nextTurn();
+  assert.deepEqual([hasGoneOn, app.data.saved[0]?.records, lateTexts(app)], [false, [], [closed, closed]]);
+});
+
+test("code that is still running after its time changes nothing any more", async () => {
+  const gate = Promise.withResolvers<void>();
+  let hasGoneOn = false;
+  const { answer, app } = timed(async (ctx, end) => {
+    setImmediate(end);
+    await gate.promise;
+    await ctx.data("note").create({ title: "late" });
+    hasGoneOn = true;
+  });
+  assert.deepEqual(await answer, tooSlow);
+  gate.resolve();
+  await nextTurn();
+  assert.deepEqual([hasGoneOn, app.data.saved], [false, []]);
+  assert.deepEqual(lateTexts(app), [closed, closed]);
+});
+
+test("a connection lost while saving stays the answer, also when the time ends then", async () => {
+  const lost = Object.assign(new Error("lost"), { code: "database.outcome_unknown" });
+  const base = appOf();
+  const { answer, end } = timed(async () => ({}), {
+    more: {
+      data: {
+        ...base.data,
+        attempt: async (...of) => {
+          await base.data.attempt(...of);
+          end();
+          throw lost;
+        },
+      },
+    },
+  });
+  assert.equal(((await answer) as { code?: string }).code, "system.outcome_unknown");
+});
+
+test("the time counts from the look for the records of the input on, also if that never answers (rule 10)", async () => {
+  const time = new AbortController();
+  mock.method(AbortSignal, "timeout", () => time.signal);
+  const link = defineAction("note.link", {
+    ...{ summary: "Test", input: { note: id("note") }, output: {}, risk: "low" },
+    run: async () => assert.fail(),
+  });
+  const { data } = appOf();
+  const missing = () => new Promise<never>(() => {});
+  const app = appOf({ definitions: [link], more: { data: { ...data, missing } } });
+  const answer = app.run("note.link", { note: "0197f0c2-0000-7000-8000-000000000001" });
+  await nextTurn();
+  time.abort(new DOMException("The time is over.", "TimeoutError"));
+  assert.deepEqual(await answer, tooSlow);
+  assert.deepEqual([data.begun, app.reports], [0, []]);
+});
+
+test("the time can also end outside the code: before a try, and while `data` saves", async () => {
+  let runs = 0;
+  const code = async () => {
+    runs += 1;
+    return runs === 1 ? {} : new Promise(() => {});
+  };
+  let asked = 0;
+  const principalsOf = async () => {
+    asked += 1;
+    if (asked === 3) {
+      between.end(); // In the second try, before its code.
+    }
+    return [{ kind: "member", member: "ana", roles: ["writer"] } as const];
+  };
+  const between = timed(code, { collisions: 1, more: { principalsOf } });
+  assert.deepEqual(await between.answer, tooSlow);
+  assert.deepEqual([runs, between.app.data.saved], [1, []]);
+  mock.restoreAll();
+
+  const { data } = appOf();
+  const attempt: typeof data.attempt = (workspaceId, work, signal) =>
+    data.attempt(
+      workspaceId,
+      async (own) => {
+        const answer = await work(own);
+        saving.end();
+        return answer;
+      },
+      signal,
+    );
+  const saving = timed(async () => ({}), { more: { data: { ...data, attempt } } });
+  assert.deepEqual(await saving.answer, tooSlow);
+  assert.deepEqual([saving.app.reports, data.saved], [[], []]);
+});

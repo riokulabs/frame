@@ -9,7 +9,7 @@ import { type AskingPlugin, checkActionRoles, readPluginRole, roleOf } from "./p
 import type { ReadCondition } from "./read-function.ts";
 import { type ReadRestriction, readAttribute, readRestriction } from "./read-restriction.ts";
 import { type Around, entriesOf, type ReadGrant, readGrants, readRuleOf, rightOf } from "./read-rules.ts";
-import { type Report, reporting, secretText, withoutSecret } from "./report.ts";
+import { type Report, reporting, secretText, toAuthor, withoutSecret } from "./report.ts";
 import { type RuleOf, rulesOf } from "./rule-of.ts";
 import { type AboutRecord, type Uses, usesIn, type Wholly, whollyIn } from "./uses.ts";
 import { type NamedRole, warningsOf } from "./warnings.ts";
@@ -75,10 +75,12 @@ export function makeAccess(options: AccessOptions): AccessRead {
   const named: NamedRole[] = [];
   const { roles, restrictions } = readOwn({ model, catalog, own, holdsSecret }, { problems, written, named });
   const pluginRoles = new Map<string, readonly ReadGrant[]>();
+  const ofPlugins = new Set<string>();
   for (const plugin of plugins.filter(({ runsAs }) => runsAs !== undefined)) {
     const at = `${safeText(plugin.package)}: plugin.manifest.json`;
     const reportAs = (code: AccessProblem["code"]) => {
-      const report = reporting(problems, at, { file: at, holdsSecret, code });
+      const isOfPlugin = code === "access.invalid_rule";
+      const report = reporting(problems, at, { file: at, holdsSecret, code, isOfPlugin });
       report.saw(plugin);
       return report;
     };
@@ -86,11 +88,19 @@ export function makeAccess(options: AccessOptions): AccessRead {
     const grants = readPluginRole(plugin, { model, catalog, report, needsYes });
     pluginRoles.set(roleOf(plugin.key), grants);
     named.push({ name: roleOf(plugin.key), at, isOfPlugin: true, grants });
-    written.push(...grants.flatMap((grant) => writtenIn(at, grant.right, [grant.before, grant.after])));
+    const conditions = grants.flatMap((grant) => writtenIn(at, grant.right, [grant.before, grant.after]));
+    written.push(...conditions);
+    for (const one of conditions) {
+      ofPlugins.add(one.at);
+    }
   }
   const names = { roles: new Set(roles.keys()), pluginRoles: new Set(pluginRoles.keys()) };
+  const packages = new Map(plugins.map((plugin) => [plugin.key, plugin.package]));
   checkActionRoles(catalog, names, ({ name, owner, runsAs }) => {
-    const report = reporting(problems, safeText(name), { file: `actions of ${safeText(owner)}`, holdsSecret });
+    const from = packages.get(owner);
+    const at = from === undefined ? safeText(name) : `${safeText(owner)} (${safeText(from)}): ${safeText(name)}`;
+    const file = `actions of ${safeText(owner)}`;
+    const report = reporting(problems, at, { file, holdsSecret, isOfPlugin: owner !== "app" });
     report.saw([name, runsAs]);
     return report;
   });
@@ -99,7 +109,8 @@ export function makeAccess(options: AccessOptions): AccessRead {
   checkTogether(written, readingOf, ({ where, message, fix, rights }) => {
     // The rights as they are: in the message they are cut, and half a secret would not be found.
     const text = rights.some(holdsSecret) ? secretText : message;
-    problems.push({ code: "access.invalid_rule", message: text, where, fix });
+    const isOfPlugin = where.every((at) => ofPlugins.has(at));
+    problems.push({ code: "access.invalid_rule", message: text, where, fix: isOfPlugin ? toAuthor(fix) : fix });
   });
   // After the check of the actions: one that runs as this role is refused in a test as it is anywhere else.
   if (testRole === true) {
@@ -147,6 +158,12 @@ function everyGrant(around: Around): readonly ReadGrant[] {
   });
 }
 
+/** An export with a name, and where that stands. */
+interface Named {
+  readonly at: string;
+  readonly value: unknown;
+}
+
 /** What the files in `access/` say. */
 function readOwn(
   { model, catalog, own, holdsSecret }: Pick<AccessOptions, "model" | "catalog" | "own" | "holdsSecret">,
@@ -158,16 +175,16 @@ function readOwn(
     const report = reporting(problems, at, { file, holdsSecret });
     report.saw(value); // Before anything of it is made safe and cut. Half a secret would not be found.
     const given = entriesOf(value) ?? new Map<string, unknown>();
-    return { at, given, kind: kindOf(given), report };
+    return { at, value, given, kind: kindOf(given), report };
   });
   const attributes = new Map<string, ReadAttribute>();
   const roles = new Map<string, readonly ReadGrant[]>();
   const restrictions: ReadRestriction[] = [];
-  const named = { role: new Map<string, string[]>(), attribute: new Map<string, string[]>() };
-  const nameIn = (kind: keyof typeof named, { at, given, report }: (typeof all)[number]) => {
+  const named = { role: new Map<string, Named[]>(), attribute: new Map<string, Named[]>() };
+  const nameIn = (kind: keyof typeof named, { at, value, given, report }: (typeof all)[number]) => {
     const name = given.get("name");
     if (checkName(report, kind, name)) {
-      named[kind].set(name, [...(named[kind].get(name) ?? []), `${at}: name`]);
+      named[kind].set(name, [...(named[kind].get(name) ?? []), { at: `${at}: name`, value }]);
     }
     return typeof name === "string" ? name : undefined;
   };
@@ -198,14 +215,24 @@ function readOwn(
         written.push(...writtenIn(one.at, read.right, [read.must]));
       }
     } else {
-      const fix = "export only what `defineRole`, `defineRestriction` or `defineAttribute` gives.";
+      const fix =
+        "export only what `defineRole`, `defineRestriction` or `defineAttribute` gives. What several files share stands outside access/.";
       report("", "This export is no role, restriction or attribute.", fix);
     }
   }
   for (const kind of ["attribute", "role"] as const) {
-    for (const [name, where] of [...named[kind]].filter(([, places]) => places.length > 1)) {
-      const message = holdsSecret(name) ? secretText : `${where.length} ${kind}s are called ${safeValue(name)}.`;
-      problems.push({ code: "access.invalid_rule", message, where, fix: `give each ${kind} a name of its own.` });
+    for (const [name, all] of [...named[kind]].filter(([, places]) => places.length > 1)) {
+      const isOne = all.every(({ value }) => value === all[0]?.value);
+      const text = isOne
+        ? `The ${kind} ${safeValue(name)} is exported ${all.length} times.`
+        : `${all.length} ${kind}s are called ${safeValue(name)}.`;
+      problems.push({
+        ...{ code: "access.invalid_rule", message: holdsSecret(name) ? secretText : text },
+        where: all.map(({ at }) => at),
+        fix: isOne
+          ? "export it once. A file in access/ needs no other one to pass it on."
+          : `give each ${kind} a name of its own.`,
+      });
     }
   }
   return { roles, restrictions };

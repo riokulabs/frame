@@ -22,13 +22,14 @@ const file = "mail: plugin.manifest.json";
 const correct = "correct the manifest of mail.";
 const install = "install mail, or take it out of the plugins.";
 
-for (const [what, manifest, message, where = file, fix = correct] of [
+for (const [what, manifest, message, where = file, fix = correct, code = "plugin.invalid_manifest"] of [
   [
     "the package is not found",
     none("package_not_found"),
     "mail is not among the installed packages.",
     "app: plugins",
     install,
+    "plugin.not_installed",
   ],
   ["there is no manifest", none("no_manifest"), "mail has no plugin.manifest.json that can be read."],
   ["it is not JSON", none("not_json"), "The manifest of mail is not valid JSON, or it has more than 20 levels."],
@@ -75,7 +76,7 @@ for (const [what, manifest, message, where = file, fix = correct] of [
     const manifests = new Map(Object.entries({ survey: need, mail: manifest }));
     assert.deepEqual(resolve({ plugins: ["survey", "mail"] }, manifests), {
       ok: false,
-      problems: [{ ...unusable("mail"), providers: [], needs: [], solvedBy: [], message, where: [where], fix }],
+      problems: [{ ...unusable("mail"), code, providers: [], needs: [], solvedBy: [], message, where: [where], fix }],
     });
   });
 }
@@ -96,10 +97,20 @@ test("RFC 8 rule 38: the name of a plugin without a usable manifest stays on its
 });
 
 test("S-001.5 one run names every plugin without a usable manifest, also one that nothing was read for", () => {
-  const manifests = { survey: need, "mail-b": holds({ format: 2 }), "mail-a": none("no_manifest") };
-  assert.deepEqual(resolved(manifests, { plugins: ["unread", "survey", "mail-b", "mail-a"] }), {
+  const manifests = {
+    survey: need,
+    "mail-b": holds({ format: 2 }),
+    "mail-a": none("no_manifest"),
+    gone: none("package_not_found"),
+  };
+  assert.deepEqual(resolved(manifests, { plugins: ["unread", "gone", "survey", "mail-b", "mail-a"] }), {
     ok: false,
-    problems: [unusable("mail-a"), unusable("mail-b"), unusable("unread")],
+    problems: [
+      { ...unusable("gone"), code: "plugin.not_installed" },
+      unusable("mail-a"),
+      unusable("mail-b"),
+      { ...unusable("unread"), code: "plugin.not_installed" },
+    ],
   });
 });
 

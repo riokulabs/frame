@@ -98,6 +98,25 @@ test("an error of `data` reaches the caller as it was thrown, and only if `data`
   });
 });
 
+test("a wrong value that the code gave to ctx is no fault of the caller (rule 34)", async () => {
+  const code: Code = async (ctx) => ctx.data("note").create({ title: "a", workspaceId: "B" });
+  const hiding: Code = async (ctx, input) => {
+    await code(ctx, input).catch((error) => Object.assign(error, { code: "changed", fields: [], stack: "" }));
+    return {};
+  };
+  for (const [run, more] of [[code], [hiding], [code, { runsAs: "robot" }]] as [Code, object?][]) {
+    const error = await failing(run, more);
+    assert.ok(error instanceof DataError);
+    assert.deepEqual([error.code, error.fields], ["input.invalid", ["workspaceId"]]);
+    assert.match(error.stack ?? "", /failures\.test\.ts/); // The place in the code.
+  }
+  // In an action of the model, no code stands in between.
+  const app = appOf({ refuse: () => new DataError("input.invalid", "Too long.", ["title"]) });
+  assert.deepEqual(await app.run("note.create", { title: "a" }), {
+    ...{ ok: false, code: "input.invalid", message: "Too long.", fields: ["title"] },
+  });
+});
+
 test("the workspace never comes from the input or from the code", async () => {
   const app = appOf({
     definitions: [actionOf(async (ctx) => ctx.data("note").create({ title: "a", workspaceId: "B" }))],
@@ -109,7 +128,11 @@ test("the workspace never comes from the input or from the code", async () => {
   ] as const) {
     const answer = await app.run(name, input);
     assert.ok(!answer.ok);
-    assert.deepEqual([answer.code, answer.fields], ["input.invalid", ["workspaceId"]]);
+    const ofCode = name === "note.odd" && !("workspaceId" in input);
+    assert.deepEqual(
+      [answer.code, answer.fields],
+      ofCode ? ["action.failed", undefined] : ["input.invalid", ["workspaceId"]],
+    );
   }
   assert.deepEqual(app.data.saved, []);
 });

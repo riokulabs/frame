@@ -257,7 +257,7 @@ export async function loadPlugins(
       problems.push(loaded.problem);
       continue;
     }
-    problems.push(...comparePlugin({ ...plugin, code: loaded.value }));
+    problems.push(...comparePlugin({ ...plugin, code: loaded.value }, holdsSecret));
     code.set(plugin.name, loaded.value);
   }
   problems.push(...lost.problems());

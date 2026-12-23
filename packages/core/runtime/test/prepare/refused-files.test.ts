@@ -130,3 +130,17 @@ test("S-057.4 with a mistake in the settings, no error of the app's own files sh
     ["actions/reply.ts", "actions/send.ts", "actions/xyzzy.ts"].map((file) => ({ ...leftOut, where: [file] })),
   );
 });
+
+test("a file of actions or hooks with access rules is one problem, and not one for each part of each rule", async () => {
+  const rules = `export const agent = { kind: "role", name: "agent", written: { grants: [] } };
+    export const urgent = { kind: "restriction", right: "ticket.read", written: {} };`;
+  const folder = await app({ "actions/roles.ts": rules, "actions/reply.ts": good, "hooks/roles.ts": rules });
+  const prepared = await prepareApp(folder, {});
+  const refused = (file: string, what: string) => ({
+    ...{ code: "app.unexpected_file", plugins: [], where: [file] },
+    message: `${file} exports a role, a restriction or an attribute, and no ${what}.`,
+    fix: "move that to a file in access/.",
+  });
+  const both = [refused("actions/roles.ts", "action"), refused("hooks/roles.ts", "hook")];
+  assert.deepEqual(prepared.ok ? [] : prepared.problems, both);
+});

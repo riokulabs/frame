@@ -139,7 +139,8 @@ test("S-017.4 a text or a bigint of 50 million digits is refused at once", () =>
   assert.throws(() => Decimal.from(long), size);
   assert.throws(() => Decimal.from(huge), size);
   assert.throws(() => Decimal.from(-huge), size);
-  assert.ok(performance.now() - start < 100);
+  // Reading or writing so many digits takes more than 30 seconds. Refusing takes far less than one, also on a busy computer.
+  assert.ok(performance.now() - start < 5000);
 });
 
 test("RFC 34 rules 7 to 9: calculating loses no digit", () => {

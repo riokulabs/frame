@@ -11,8 +11,8 @@ Everything on this page works today. A test follows it from top to bottom, so it
 
 - **Nothing is saved.** Your description is read and checked, but no page here needs a database, and no record can be created. [The build plan](../roadmap.md#build-plan) says when that comes.
 - **An app with a mistake does not start.** `runApp` finds the same mistakes as the check on this page. `lockApp` and `startApp` do not look for them.
-- **No action can run,** neither yours nor those that the framework makes. You can define them, and check what they accept.
-- **Roles have no effect yet.** The files in the folder `access/` are read and checked, and a mistake in them stops the check on this page. But no action can run, so nobody asks the roles. [Say who may do what](./who-may-do-what.md) shows how to write them, and what they will allow.
+- **A running app offers no action,** neither yours nor those that the framework makes. Here you define them, and check what they accept. [Write and run an action](./write-an-action.md) runs one, without a database.
+- **Roles have no effect yet.** The files in the folder `access/` are read and checked, and a mistake in them stops the check on this page. But a running app offers no action, so nobody asks the roles. [Say who may do what](./who-may-do-what.md) shows how to write them, and what they will allow.
 - **A field cannot point to several records.** Until it can, a book with two authors needs a third collection, `authorship`, with a relation to `book` and one to `author`: one record for each author of a book.
 - **A plugin cannot add a field** to a collection of yours.
 - **The framework cannot be installed, and has no license.** [A first app with plugins](./first-app.md) says what that means.
@@ -425,15 +425,15 @@ export const escalate = defineAction("ticket.escalate", {
 });
 ```
 
-| Key       | Meaning                                                                                                                      |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| The name  | The collection, a dot, and a word of your own                                                                                |
-| `summary` | What it does, in one sentence for people                                                                                     |
-| `input`   | What it accepts. `target` is the ID of the ticket that it is about                                                           |
-| `output`  | What it answers. Nothing, here                                                                                               |
-| `writes`  | Everything that it may change, as a collection or one of its fields                                                          |
-| `risk`    | How bad a mistake would be: `low`, `risky` or `forbidden`                                                                    |
-| `run`     | The work itself. What it needs for that, such as reading and changing a record, does not exist yet, so this one only says so |
+| Key       | Meaning                                                                          |
+| --------- | -------------------------------------------------------------------------------- |
+| The name  | The collection, a dot, and a word of your own                                    |
+| `summary` | What it does, in one sentence for people                                         |
+| `input`   | What it accepts. `target` is the ID of the ticket that it is about               |
+| `output`  | What it answers. Nothing, here                                                   |
+| `writes`  | Everything that it may change, as a collection or one of its fields              |
+| `risk`    | How bad a mistake would be: `low`, `risky` or `forbidden`                        |
+| `run`     | The work itself. It cannot take an existing ticket yet, so this one only says so |
 
 ```sh
 node check.ts
@@ -558,4 +558,5 @@ For the same reason, a copied field needs an ID of its own. If you forget it, th
 | Which actions there are, and what each accepts    | [S-022](../specs/S-022-define-actions.md)                  |
 | How the tables will change when your files change | [S-023](../specs/S-023-plan-a-migration.md)                |
 | Who may do what                                   | [Say who may do what](./who-may-do-what.md)                |
+| The code of an action, and what happens to it     | [Write and run an action](./write-an-action.md)            |
 | Plugins                                           | [A first app with plugins](./first-app.md)                 |

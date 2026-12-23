@@ -35,6 +35,7 @@ const messages = {
   "action.failed": "The action failed, and nothing was saved. Tell the operator the number.",
   "action.undeclared":
     "The action did something that its definition does not name. Nothing was saved. Tell the operator the number.",
+  "action.too_slow": "The action took longer than 5 seconds. Nothing was saved.",
   "workspace.unavailable": "The workspace cannot be reached. Nothing was saved. Try again later.",
   "system.busy": "Too much is going on at once. Nothing was saved. Try again.",
   "system.outcome_unknown": "Nobody knows whether this was saved. Look before you try again.",

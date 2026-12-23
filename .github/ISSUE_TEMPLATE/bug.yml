@@ -1,0 +1,38 @@
+name: Bug
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Everybody can read this page. Leave out passwords, keys and data of real people.
+
+        **A security problem?** Say only that you found one, and no details. We then agree on a private way.
+  - type: textarea
+    id: happens
+    attributes:
+      label: What happens
+      description: Copy the message as it is, if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen
+    validations:
+      required: true
+  - type: textarea
+    id: see-it
+    attributes:
+      label: The shortest way to see it
+      description: The files and commands that somebody else needs.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: The commit of the framework, Node.js, and the database if one is used.
+      placeholder: 3f2e371, Node.js 26.15.1, PostgreSQL 16
+    validations:
+      required: true

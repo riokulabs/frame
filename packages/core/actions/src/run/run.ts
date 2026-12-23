@@ -8,4 +8,4 @@ export {
   type Runner,
   type RunnerOptions,
 } from "./make-runner.ts";
-export type { ActionRequest } from "./run-action.ts";
+export type { ActionRequest } from "./perform.ts";

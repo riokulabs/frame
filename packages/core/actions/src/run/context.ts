@@ -50,17 +50,25 @@ export function contextFor({ action, data, collections, settings, now, newId, la
       return open(() => settings);
     },
     newId: () => open(newId),
-    data: (name) => open(() => collectionOf(action, name, collectionIn(data, collections, name), watch)),
+    data: (name) => {
+      const own = () => collectionIn(data, collections, name);
+      const make = () => collectionOf(action, name, own, watch);
+      return watch.now(() => own() && make(), make);
+    },
     use: () => open(() => notYet("ctx.use")),
     run: (name) => watch.call("ctx.run", async () => notYet("ctx.run", () => needs(action, "calls", [name]))),
-    emit: (name) => open(() => notYet("ctx.emit", () => needs(action, "emits", [name]))),
+    emit: (name) =>
+      watch.now(
+        () => notYet("ctx.emit", () => needs(action, "emits", [name])),
+        () => {},
+      ),
   };
   return { ctx: Object.freeze(ctx), end: watch.end };
 }
 
 interface Watch {
-  /** For what gives its answer at once. */
-  now<T>(work: () => T): T;
+  /** For what gives its answer at once. `late` does it after the end, where nothing may throw or have an effect. */
+  now<T>(work: () => T, late?: () => T): T;
   /** `name` says in a report which call it was. */
   call<T>(name: string, work: () => Promise<T>): Promise<T>;
   readonly end: Context["end"];
@@ -71,31 +79,29 @@ function watching(action: CatalogAction, late: Around["late"]): Watch {
   let first: ContextError | undefined;
   let hasEnded = false;
   const noted = (error: unknown): unknown => {
-    first ??= error instanceof DataError ? { error: copyOf(error), failure: failureOfData(error, action) } : { error };
+    first ??= error instanceof DataError ? { error: copyOf(error), ...toldOf(error, action) } : { error };
     return error;
   };
-  const refuseLate = () => {
-    if (hasEnded) {
-      const error = new Error(`${action.name} has ended, so its ctx is closed. Write await before each call.`);
-      late(error);
-      throw error;
-    }
-  };
+  const reportLate = () =>
+    late(new Error(`${action.name} has ended, so its ctx is closed. Write await before each call.`));
   const begin = async <T>(name: string, work: () => Promise<T>): Promise<T> => {
-    refuseLate();
     const call = Symbol(name);
     running.set(call, name);
     try {
-      return await work();
+      const value = await work();
+      return hasEnded ? await never<T>() : value;
     } catch (error) {
-      throw noted(error);
+      return hasEnded ? await never<T>() : Promise.reject(noted(error));
     } finally {
       running.delete(call);
     }
   };
   return {
-    now(work) {
-      refuseLate();
+    now(work, afterEnd = work) {
+      if (hasEnded) {
+        reportLate();
+        return afterEnd();
+      }
       try {
         return work();
       } catch (error) {
@@ -103,6 +109,10 @@ function watching(action: CatalogAction, late: Around["late"]): Watch {
       }
     },
     call(name, work) {
+      if (hasEnded) {
+        reportLate();
+        return never();
+      }
       const answer = begin(name, work);
       // Whoever waits still gets the error. Without this, a forgotten `await` would end the whole app.
       answer.catch(() => {});
@@ -115,7 +125,16 @@ function watching(action: CatalogAction, late: Around["late"]): Watch {
   };
 }
 
-const copyOf = ({ code, message, fields }: DataError) => new DataError(code, message, [...fields]);
+/** For a call after the end of the code. Nobody may be waiting for it, and an error would then end the whole app. */
+const never = <T>(): Promise<T> => new Promise(() => {});
+
+/** Code can change an error that it catches. */
+const copyOf = ({ code, message, fields, stack }: DataError) =>
+  Object.assign(new DataError(code, message, [...fields]), { stack });
+
+/** A wrong value is the caller's only where no code stands in between (rule 34). */
+const toldOf = (error: DataError, action: CatalogAction): Pick<ContextError, "failure"> =>
+  error.code === "input.invalid" && action.source === "code" ? {} : { failure: failureOfData(error, action) };
 
 /** `check` comes first, so that a mistake in the definition is not hidden until the framework can do it. */
 function notYet(what: string, check: () => void = () => {}): never {
@@ -140,7 +159,7 @@ function collectionIn(data: DataAccess, collections: readonly string[], name: st
   throw new Error(`There is no collection ${safeValue(name)}. These are the collections: ${names}.`);
 }
 
-function collectionOf(action: CatalogAction, name: string, own: Collection, watch: Watch): Collection {
+function collectionOf(action: CatalogAction, name: string, own: () => Collection, watch: Watch): Collection {
   /** Those of the core change only by its own actions (RFC 24 rule 42). */
   const isChangeable = () => {
     if (name.startsWith("core.")) {
@@ -162,24 +181,24 @@ function collectionOf(action: CatalogAction, name: string, own: Collection, watc
     watch.call(`ctx.data(${safeValue(name)}).${method}`, work);
   // Each gets a copy of the values, so that what was checked is what is saved.
   return Object.freeze<Collection>({
-    get: (id, options) => call("get", async () => own.get(id, options)),
+    get: (id, options) => call("get", async () => own().get(id, options)),
     create: (given) =>
       call("create", async () => {
         isChangeable();
         needs(action, "writes", [name]);
-        return own.create({ ...given });
+        return own().create({ ...given });
       }),
     update: (id, given, seen) =>
       call("update", async () => {
         const values = { ...given };
         mayChange(values);
-        return own.update(id, values, seen);
+        return own().update(id, values, seen);
       }),
     add: (id, given, seen) =>
       call("add", async () => {
         const amounts = { ...given };
         mayChange(amounts);
-        return own.add(id, amounts, seen);
+        return own().add(id, amounts, seen);
       }),
   });
 }

@@ -1,6 +1,5 @@
 // Settings from the variables of the environment (RFC 10 rules 14, 17, 18, 24 and 25).
-import { safeText } from "@unpublished/contracts";
-import { closestName } from "../closest-name.ts";
+import { closestName, safeText } from "@unpublished/contracts";
 import { quoted } from "../shown.ts";
 import { type Checked, checkGiven, type KnownPlugin, type Target } from "./check-given.ts";
 import type { Setting } from "./check-statement.ts";

@@ -5,6 +5,7 @@ export interface Resolution {
   needs: { capability: string; plugin: string; range: string }[];
 }
 export type ResolveCode =
+  | "plugin.not_installed"
   | "plugin.invalid_manifest"
   | "plugin.invalid_choice"
   | "plugin.missing_capability"

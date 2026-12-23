@@ -89,9 +89,11 @@ With `allow("message.read")` instead, checking the app warns: `agent` can read a
 ### The role of a plugin
 
 17. The manifest may have `runsAs`, with `role`, which is `<key>.system`, and `grants`. The hooks, jobs and subscriptions of the plugin run with it (FND-20), and so does an action whose `runsAs` names it.
-18. A grant there is the name of a right, or an object with `right`, and `where`, `check` and `fields` in the written form of RFC 21. `except` is `{ "except": [...] }`. `{ "attribute": "teams" }` is no value there: a system role is no member.
-19. A right that belongs to a collection or an action of somebody else needs a yes of the app: `mayUse` in `app.config.json`, in the form of `mayWrite` (RFC 14 rules 55 and 56), such as `"mayUse": { "@example/csat": ["ticket.read"] }`. Without it, checking gives `access.needs_yes`.
-    A condition needs a yes as well. For each collection of somebody else, `core.member` included, of which `where` or `check` compares a field, `<collection>.read` stands in `mayUse`, also if the right itself is the plugin's own. Otherwise a plugin that reads only the surveys whose ticket is unpaid would know which tickets are unpaid. It counts at every depth, from the other side, and under `not`, `some`, `every` and `none`. So does the question whether a related record of somebody else exists at all. Comparing a relation of its own collection by itself needs none, and neither does `isReadable()`: it says only what the plugin's own rights say. `access.needs_yes` names the grant, the place in the condition and the collection.
+18. A grant there is the name of a right, or an object with `right`, and `where`, `check` and `fields` in the written form of RFC 21. `except` is `{ "except": [...] }`. `{ "attribute": "teams" }` is no value there: a system role is no member. For the same reason, `{ "param": "member" }` is none, and neither is `isReadable()`: each gives `access.invalid_rule`.
+19. A right that belongs to a collection or an action of somebody else needs a yes of the app: `mayUse` in `app.config.json`, in the form of `mayWrite` (RFC 14 rules 55 and 56), such as `"mayUse": { "@example/csat": ["ticket.read"] }`. Without it, checking gives `access.needs_yes`. For an enabled plugin, a text there that is no right gives `access.invalid_rule`, at `app.config.json: mayUse["<package>"][<n>]`. Otherwise an old yes would stay after a rename, and count for whatever gets that name later.
+
+    `mayUse` is for what the role of the plugin does: its hooks, jobs and subscriptions, and what its actions read. `mayWrite` (RFC 14) is for what its own actions write. There the right to the action takes the place of the grant (RFC 23 rule 6), so the `fields` of the role do not hold: what counts is `writes` of the action. The app has said yes to a plugin that changes tickets if either of the two is there.
+    A condition needs a yes as well. For each collection of somebody else, `core.member` included, of which `where` or `check` compares a field, `<collection>.read` stands in `mayUse`, also if the right itself is the plugin's own. Otherwise a plugin that reads only the surveys whose ticket is unpaid would know which tickets are unpaid. It counts at every depth, from the other side, and under `not`, `some`, `every` and `none`. So does the question whether a related record of somebody else exists at all. Comparing a relation of its own collection by itself needs none. `access.needs_yes` names the grant, the place in the condition and the collection.
     A yes covers the right as a whole: every record, every field, and later versions of the plugin. `where` and `fields` in the manifest say what the plugin asks for today, and a later version may ask for more without a new question.
 
 20. A plugin without `runsAs` may do nothing in a hook, not even with its own collections.
@@ -101,7 +103,7 @@ With `allow("message.read")` instead, checking the app warns: `agent` can read a
 ### Checking
 
 23. `makeAccess` gives all mistakes in one run as `access.invalid_rule`, each with the file, the role or restriction, the grant and the place in it.
-24. The warning `access.wide_child` comes for a role, a collection and a required relation of it to another collection than `core.member` when a grant of the role reads the collection, and
+24. The warning `access.wide_child` comes for a role of the app, a collection and a required relation of it to another collection than `core.member` when a grant of the role reads the collection, and
     - this grant does not say `isReadable()` of that relation by itself or as a part of an `and`, and
     - the role reads the parent not at all or only under a condition, or a restriction for reading the parent exists.
 25. The warning `access.cannot_create` comes for a role and a collection when it may create there, and a required field without a default is in the `fields` of none of its grants for that.
@@ -300,3 +302,4 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 - 2026-12-23, rules 19, 24 and 28: the role of a plugin counts only for a system role. The warning leaves out relations to a member, because they would hide the ones that count.
 - 2026-12-23, by RFC 21 rules 32 to 38: rule 12 has amounts of money. One that names no currency gives `access.invalid_rule`.
 - 2026-12-23, rule 38: a warning for an action that no role may run. A newcomer waited for an answer that nobody could get.
+- 2026-12-23, rules 18, 19 and 24: a trial of a plugin with rights of its own. A yes for a right that does not exist went unnoticed, nobody could tell which yes is for what, a value that fits no record was taken, and the warning came at each start for plugins, where only a yes to more could silence it.

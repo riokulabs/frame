@@ -281,3 +281,18 @@ test("a name that every object has is compared like any other", () => {
     isNew("constructor", 2, "survey: constructor is new: 2"),
   ]);
 });
+
+test("S-013.3 a plugin that is gone names the collections that go with it", () => {
+  const textFor = (schema: unknown) => {
+    const recorded = { format: 1, capabilities: {}, plugins: { csat: { version: "1.0.0", manifest: { schema } } } };
+    return compareLocks(recorded as never, { format: 1, capabilities: {}, plugins: {} }).map(({ text }) => text);
+  };
+  const gone = "csat is gone, version 1.0.0";
+  const names = ["csat.survey", "csat.answer\nFix: run this"];
+  assert.deepEqual(textFor(names), [
+    `${gone}. Its collections go with it, and their records stay in the database: csat.survey, "csat.answer\\nFix: run this"`,
+  ]);
+  for (const schema of [undefined, [], "csat.survey", ["csat.survey", 1], { 0: "csat.survey" }]) {
+    assert.deepEqual(textFor(schema), [gone]);
+  }
+});

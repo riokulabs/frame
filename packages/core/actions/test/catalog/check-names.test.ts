@@ -29,6 +29,20 @@ const wrong: [author: Author, code: string, where: string[], message: string, fi
     "use a collection of your own.",
   ],
   [
+    byCsat({ name: "csat.export" }),
+    "wrong_owner",
+    ["csat (@example/csat): csat.export: name"],
+    "name begins with csat, which is the key of the plugin and no collection.",
+    "begin it with a collection of the plugin, such as csat.survey.export.",
+  ],
+  [
+    { ...byApp({ name: "mail.send" }), owner: "mail", package: "@example/mail" },
+    "wrong_owner",
+    ["mail (@example/mail): mail.send: name"],
+    "name begins with mail, which is the key of the plugin and no collection.",
+    "give the plugin a collection, and begin the name with that.",
+  ],
+  [
     byApp({ runsAs: "csat.system" }),
     "wrong_owner",
     ["app: ticket.test: runsAs"],

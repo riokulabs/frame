@@ -55,7 +55,7 @@ test("RFC 22 rules 2, 5 and 23: every mistake in an attribute, also if no role u
     ),
     problem(
       "access/b.ts: wrong: where.field",
-      `Expected: one of these: ${names}.`,
+      `"nome" cannot stand here. Expected: one of these: ${names}.`,
       "correct this part of the condition.",
     ),
     problem("access/b.ts: empty: from", "The collection is missing.", whose),

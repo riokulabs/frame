@@ -143,6 +143,16 @@ const undecided = (name: string) => ({ id: `fld_${name.toLowerCase()}`, name, ty
 
 test("S-021.7 warns about many states and fields that nobody classified, with a model and with problems", () => {
   const status = field("state", { initial: "s0", states: states(31) });
+  // Neither says something about a person, but without the mark both count as if they did (RFC 13 rules 53 and 65).
+  const exempt = (step: string, count: string) => [
+    {
+      ...field("state"),
+      ...undecided(step),
+      type: "state",
+      personal: undefined,
+    },
+    { ...undecided(count), type: "number" },
+  ];
   const warnings = [
     {
       code: "schema.personal_not_set",
@@ -166,10 +176,22 @@ test("S-021.7 warns about many states and fields that nobody classified, with a 
   ];
   const files = {
     "schema/b.json": collection("b", [status, undecided("four")]),
-    "schema/a.json": collection("a", [undecided("one"), field("text"), undecided("two"), undecided("three")]),
+    "schema/a.json": collection("a", [
+      undecided("one"),
+      field("text"),
+      undecided("two"),
+      undecided("three"),
+      ...exempt("step", "number"),
+    ]),
+    "schema/d.json": collection("d", exempt("phase", "count")),
   };
   const good = merge(files);
   assert.deepEqual([good.ok, good.warnings], [true, warnings]);
+  const { fields = [] } = (good.ok ? good.model.collections : []).find(({ name }) => name === "a") ?? {};
+  assert.deepEqual(
+    fields.filter(({ name }) => name === "step" || name === "number").map((one) => one.personal),
+    [undefined, undefined],
+  );
   const bad = merge({ ...files, "schema/c.json": collection("c", [], { title: "ghost" }) });
   assert.deepEqual([bad.ok, bad.warnings], [false, warnings]);
 });

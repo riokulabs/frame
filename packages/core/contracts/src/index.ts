@@ -65,6 +65,7 @@ export {
 } from "./amounts/amounts.ts";
 export type { AppCode, AppConfig, AppPlugins, LoadCode, LoadedApp, LoadProblem, SettingsCode } from "./app.ts";
 export type { Capabilities, CapabilityName, Client, Json, PluginContext, Service } from "./capabilities.ts";
+export { closestName } from "./closest-name.ts";
 export type {
   FoundRecord,
   GroupPart,
@@ -120,9 +121,11 @@ export { definePlugin, type ManifestHook, type ManifestRead, type PluginCode, ty
 export { PluginError } from "./plugin-error.ts";
 export type { Promises } from "./promises.ts";
 export { type JsonPlace, type JsonRead, readJson } from "./read-json.ts";
+export { isUsedByJavaScript } from "./reserved-names.ts";
 export type { Resolution, ResolveCode, ResolveOutcome, ResolveProblem } from "./resolution.ts";
 export type { AppRun, RunCode, RunProblem } from "./run.ts";
 export { safeText, safeValue } from "./safe-text.ts";
 export type { Secret, Settings, SettingValue } from "./settings.ts";
 export { someText } from "./some-text.ts";
+export type { AppMode } from "./state.ts";
 export { numberText, writeJson } from "./write-json.ts";
