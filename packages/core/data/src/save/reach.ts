@@ -2,7 +2,7 @@
 import type { Session } from "@unpublished/database";
 import { readableBy, readRows } from "../find/find.ts";
 import type { Place } from "./lock.ts";
-import { collectionIn, isId, tableIn } from "./places.ts";
+import { isId, readableIn, tableIn } from "./places.ts";
 import type { NamedRecord } from "./save.ts";
 
 /**
@@ -15,7 +15,7 @@ export async function outOfReach(
   named: readonly NamedRecord[],
 ): Promise<readonly number[]> {
   const records = named.map(({ collection, id, readers }, index) => ({
-    ...{ index, id, readers, collection: collectionIn(model, collection) },
+    ...{ index, id, readers, collection: readableIn(model, collection) },
   }));
   const missing: number[] = [];
   const groups = Map.groupBy(records, ({ collection, readers }) => JSON.stringify([collection.name, readers]));
