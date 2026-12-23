@@ -325,7 +325,7 @@ brackets hold `N` in its safe form (rule 39), so for `comm.notify` the text is `
 - `optional` needs, one provider with two major versions, and capabilities that the core supplies. The plugin in RFC 5 needs `core.jobs`, so it does not resolve yet. Which core
   names no plugin may provide has to be settled before the first of them exists.
 - The lock file. It has to show when an update moved a capability to another provider, because `resolve` does not report that.
-- The start order, circles of needs, and two plugins with the same key.
+- The start order and circles of needs (RFC 11), and two plugins with the same key (RFC 9).
 - Streams and large files in a contract. They are not plain data, so the design of file storage has to say how they pass.
 - Contract tests. Until they exist, a swap is not proven safe.
 - Loading the app's configuration and the plugins' code, a command to resolve, and calls from the app's own code.
@@ -353,3 +353,4 @@ temporary folder. One of them lists only `"."` under `exports`.
 - 2026-12-22, rule 10: the package is looked for from a file in the app's folder. Tried on Node.js 26: from the folder itself, a copy in the folder above is found.
 - 2026-12-22, rules 11 and 14: a name that stands twice in a manifest is refused. A person reads the first, and `JSON.parse` takes the last.
 - 2026-12-22, rule 44: a context also holds the plugin's own settings, which RFC 10 adds.
+- 2026-12-22, by RFC 11: `resolve` also gives `plugin.circular_need`, when it found no other problem. `PluginError` gets the code `plugin.not_running`.
