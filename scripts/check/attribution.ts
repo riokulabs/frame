@@ -29,83 +29,102 @@ export function attributionLines(text: string): { line: number; text: string }[]
     .filter(({ text: line }) => patterns.some((pattern) => pattern.test(line)));
 }
 
-export function checkCommits(folder: string): Result {
+export interface Commit {
+  id: string;
+  /** Two or more for a merge. */
+  parents: string[];
+  author: string;
+  committer: string;
+  message: string;
+}
+
+/** Every commit up to HEAD. Throws when it cannot see them all. */
+export function readCommits(folder: string): Commit[] {
   const git = (...args: string[]) =>
     execFileSync("git", ["-C", folder, ...args], {
       encoding: "utf8",
       maxBuffer: 1024 * 1024 * 1024,
       stdio: ["ignore", "pipe", "pipe"],
     });
+  if (git("rev-parse", "--is-shallow-repository").trim() !== "false") {
+    throw new Error("This is a shallow clone, so not every commit can be read. Run: git fetch --unshallow");
+  }
+  // Each commit gives five values.
+  const format = "--format=%H%x00%P%x00%an <%ae>%x00%cn <%ce>%x00%B";
+  const values = git("log", "-z", "--no-show-signature", format, "HEAD").split("\0");
+  const commits: Commit[] = [];
+  for (let index = 0; index + 4 < values.length; index += 5) {
+    const [id = "", parents = "", author = "", committer = "", message = ""] = values.slice(index, index + 5);
+    commits.push({ id, parents: parents.split(" ").filter(Boolean), author, committer, message });
+  }
+  if (commits.length === 0) {
+    throw new Error("git log gave none");
+  }
+  return commits;
+}
+
+export function checkCommits(folder: string): Result {
+  let commits: Commit[];
   try {
-    if (git("rev-parse", "--is-shallow-repository").trim() !== "false") {
-      return {
-        problems: ["This is a shallow clone, so not every commit can be read. Run: git fetch --unshallow"],
-        note: "",
-      };
-    }
-    // Each commit gives four values: its ID, the author, the committer and the message.
-    const values = git("log", "-z", "--no-show-signature", "--format=%H%x00%an <%ae>%x00%cn <%ce>%x00%B", "HEAD").split(
-      "\0",
-    );
-    const problems: string[] = [];
-    let commits = 0;
-    for (let index = 0; index + 3 < values.length; index += 4) {
-      const [id = "", author = "", committer = "", message = ""] = values.slice(index, index + 4);
-      const name = `commit ${id.slice(0, 12)}`;
-      commits += 1;
-      for (const found of attributionLines(message)) {
-        problems.push(
-          `${name}, line ${found.line}: "${found.text}". ${howToFix} Rewrite the commit: git rebase -i ${id.slice(0, 12)}^`,
-        );
-      }
-      for (const person of new Set([author, committer])) {
-        if (attributionLines(`Co-authored-by: ${person}`).length > 0) {
-          problems.push(`${name} has the author or committer "${person}". Commit again under a person's name.`);
-        }
-      }
-    }
-    if (commits === 0) {
-      problems.push("cannot read the commits: git log gave none.");
-    }
-    return { problems, note: `${commits} commits read` };
+    commits = readCommits(folder);
   } catch (error) {
     return {
       problems: [`cannot read the commits: ${(error as Error).message.trim()}. Run this in a full git clone.`],
       note: "",
     };
   }
+  const problems: string[] = [];
+  for (const { id, author, committer, message } of commits) {
+    const name = `commit ${id.slice(0, 12)}`;
+    for (const found of attributionLines(message)) {
+      problems.push(
+        `${name}, line ${found.line}: "${found.text}". ${howToFix} Rewrite the commit: git rebase -i ${id.slice(0, 12)}^`,
+      );
+    }
+    for (const person of new Set([author, committer])) {
+      if (attributionLines(`Co-authored-by: ${person}`).length > 0) {
+        problems.push(`${name} has the author or committer "${person}". Commit again under a person's name.`);
+      }
+    }
+  }
+  return { problems, note: `${commits.length} commits read` };
 }
 
-export function checkPullRequestText(env: NodeJS.ProcessEnv): Result {
+/** The pull request of this CI run, or a note that says why there is none. Throws when it cannot be read. */
+export function readPullRequest(env: NodeJS.ProcessEnv): { title: string; body: string } | string {
   if (env.GITHUB_ACTIONS !== "true") {
-    return {
-      problems: [],
-      note: "the text of the pull request is not visible here, only CI checks it",
-    };
+    return "the text of the pull request is not visible here, only CI checks it";
   }
   let event: { pull_request?: { title?: string | null; body?: string | null } };
   try {
     event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH ?? "", "utf8"));
   } catch (error) {
-    return {
-      problems: [`cannot read the event of this CI run: ${(error as Error).message}`],
-      note: "",
-    };
+    throw new Error(`cannot read the event of this CI run: ${(error as Error).message}`);
   }
   if (event.pull_request === undefined) {
-    return {
-      problems: [],
-      note: "this run is not for a pull request, so there is no text to check",
-    };
+    return "this run is not for a pull request, so there is no text to check";
   }
-  const { title, body } = event.pull_request;
+  return { title: event.pull_request.title ?? "", body: event.pull_request.body ?? "" };
+}
+
+export function checkPullRequestText(env: NodeJS.ProcessEnv): Result {
+  let pullRequest: ReturnType<typeof readPullRequest>;
+  try {
+    pullRequest = readPullRequest(env);
+  } catch (error) {
+    return { problems: [(error as Error).message], note: "" };
+  }
+  if (typeof pullRequest === "string") {
+    return { problems: [], note: pullRequest };
+  }
+  const { title, body } = pullRequest;
   const problems = (
     [
       ["title", title],
       ["text", body],
     ] as const
   ).flatMap(([part, text]) =>
-    attributionLines(text ?? "").map(
+    attributionLines(text).map(
       (found) => `pull request ${part}, line ${found.line}: "${found.text}". ${howToFix} Edit it on GitHub.`,
     ),
   );
