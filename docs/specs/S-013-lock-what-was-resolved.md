@@ -9,7 +9,10 @@ plugin, or a server with other versions can do something else than the developer
 
 The **lock file** records what was resolved. It is saved with the app's text, so people see a change before they agree to it, and
 an app runs only as it was recorded. Follows FND-07, FND-08, FND-10, FND-11, EVO-12, CON-16, DEV-01, S-001 and S-011. To **lock** an
-app is to resolve it and write the result to the lock file.
+app is to read its configuration, resolve it, check the keys of its plugins, and write the result to the lock file.
+
+This spec adds a step to loading an app (S-011): after the check of the keys, and before anything else, the app is compared with its
+lock file. From then on an app without one is not loaded.
 
 ## Stories
 
@@ -40,6 +43,8 @@ Acceptance criteria:
 
 - Given any app, when it is loaded, checked or started, then the lock file is unchanged, and none is created
 - Given an app that does not resolve, when I lock it, then it reports the problems of S-001, and an earlier lock file is unchanged
+- Given a mistake in the configuration, or a plugin with a missing, wrong or shared key, when I lock the app, then it fails with the code
+  of S-011, and an earlier lock file is unchanged. No code of a plugin has run
 - Given the computer stops while the file is written, when I look afterwards, then I find the whole old file or the whole new one
 - Given I may not write to the app's folder, when I lock the app, then it fails with `app.lock_not_written` and the reason
 
@@ -67,7 +72,9 @@ Acceptance criteria:
 
 - One lock file for each app. It holds no date, no path of a computer, no setting and no secret.
 - Its text has one fact on each line and a fixed order, so that two changes to different plugins can be merged.
-- When an app is loaded, the comparison comes after resolving. An app that does not resolve reports only the problems of S-001.
+- As in S-011, a later step does not begin while an earlier one has a problem. A plugin whose version differs and whose key is shared
+  gives only `plugin.duplicate_key`.
+- Checking one provider alone (S-010) needs no app, and so no lock file.
 - Line ends that a tool changed on the way are not a difference.
 - The file carries the number of its form. The framework reads the current one and the one before it (EVO-12). There is only one so far.
 - Any text from outside the framework, such as a name, a version or the lock file itself, is shown in a report as S-011 says, and is
