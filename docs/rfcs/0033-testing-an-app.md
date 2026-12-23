@@ -268,6 +268,8 @@ export interface OpenOptions {
   readonly now?: () => Date;
   readonly newIds?: (workspaceId: string) => () => string; // called once for each request: rule 12
   readonly principalsOf: (at: At, asker: Asker) => Promise<readonly Principal[]>; // RFC 23
+  /** Each error of an action that `makeRunner` reports. `error` is as in RFC 30 rule 11: code and places, never its text. */
+  readonly report: (entry: { readonly action: string; readonly number: string; readonly error: ShownError }) => void;
 }
 export interface OpenApp {
   readonly runner: Runner; // RFC 23. Each later way is one more entry
@@ -346,3 +348,4 @@ Tried on Node.js 26.15.1: a guard on `Socket.prototype.connect` and on the datag
 - 2026-12-23, rule 5: the form of `makeTestDatabase`.
 - 2026-12-23, rule 13: the design of workspaces is RFC 35.
 - 2026-12-23, rules 14 and 33: roles are saved with the member, and the framework tests its own actions itself (RFC 38).
+- 2026-12-23, `OpenOptions` has `report`. Without it, nobody would learn why an action failed.
