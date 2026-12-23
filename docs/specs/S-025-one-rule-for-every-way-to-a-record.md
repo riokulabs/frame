@@ -133,6 +133,7 @@ Acceptance criteria:
 
 - **A restriction on deleting** can tell that a hidden record exists: whoever deletes a ticket hears that one of its tasks may not
   go. The other way would be to delete it.
+- **The limit for the records of one action** (S-049) counts all that are there, also hidden ones. So whoever adds hundreds of their own can learn how many hidden ones there are, and never what they hold.
 - **A condition** has at most 100 comparisons, 8 levels, 500 values in a list, and crosses at most 2 relations. More gives
   `access.invalid_rule`. The numbers are starting values of the design plan. All conditions for one right in one collection, those of every role and
   restriction counted, have at most 500 values together. More gives the same error.
