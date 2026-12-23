@@ -144,7 +144,7 @@ async run(ctx, input) {
 ### For the package `actions`
 
 51. `attempt` runs its function in one `transaction` (RFC 16), and again after a collision as RFC 23 rule 26 says. It gives the function a new `Attempt` each time. What the function throws undoes everything. So a dry run ends by throwing.
-52. `claimKey` takes the row of a repeat key with `claim` (RFC 16 rule 70), and `saveAnswer` writes the answer into it. `answerOf` reads a saved one with its hash, outside of any transaction. A row older than 24 hours counts as absent for all three, and `claimKey` deletes it first.
+52. `claimKey` takes the row of a repeat key with `claim` (RFC 16 rule 70), and `saveAnswer` writes the answer into it. `answerOf` reads a saved one with its hash, outside of any transaction. A row older than 24 hours counts as absent for all three, and `claimKey` deletes it first. For a key with `ofJob` neither is so, however old the row is: a job runs once, also when it is tried again after days (RFC 23 rule 39).
 53. `missing` is for step 5 of RFC 23. It reads the named records before the transaction with the rule for reading of each reader, one statement for each collection, and says which of them are missing, hidden or deleted, but not which of these it is. For `restore`, it looks among the deleted ones.
 54. `read` gives a before hook its `ctx.data`. Each call there is a `read` of RFC 16 by itself, so two calls can see two states.
 
@@ -310,6 +310,7 @@ export interface RequestKey {
   readonly caller: string; // RFC 23 rule 36
   readonly action: string;
   readonly key: string;
+  readonly ofJob: boolean; // the request has the cause `job`: rule 52
 }
 export interface Attempt {
   readonly at: At; // for the roles of the caller, read again
@@ -401,7 +402,7 @@ The `access` errors are those of RFC 22, `system.busy` that of RFC 23.
 
 ## Left out
 
-- When a row of `sys_outbox` goes: the RFC on events. Removing for good need not reach it, because it holds no values. The answers saved by RFC 23 end after 24 hours.
+- When a row of `sys_outbox` goes: the RFC on events. Removing for good need not reach it, because it holds no values. The answers saved by RFC 23 end after 24 hours, and that of a job when the job goes.
 - Deleting, what goes along or loses its link, restoring, reading the history, and removing for good: the next RFC.
 - Relations with `many`, files and links to any record. Rules 11 and 39 and `sys_record` leave room for them.
 - Merging, outside IDs and a program that says that it overwrites (S-068). `leads_to` and `'merged'` are there for them.
@@ -427,7 +428,7 @@ All of it on both databases, except where a rule speaks only of memory.
 | 56, 57   | A column and an option that the model does not have, before and after a change. A ticket with a hidden customer, saved as it was given, by a request and by code                                                                                                                                                                                                                     |
 | 58 to 60 | A row with `form` 2 in each of the four tables                                                                                                                                                                                                                                                                                                                                       |
 | 43, 55   | An event about the target, about one that the action moves out of reach, about a new, a deleted and a hidden record, one of another collection, and one from an action that changes nothing                                                                                                                                                                                          |
-| 51 to 54 | A function that fails twice with a collision. A key that is new, there and busy, and one after 24 hours. A hidden, a deleted and an unknown record beside one that is there: the places of the three                                                                                                                                                                                 |
+| 51 to 54 | A function that fails twice with a collision. A key that is new, there and busy, and one after 24 hours, for a request and for a job. A hidden, a deleted and an unknown record beside one that is there: the places of the three                                                                                                                                                    |
 | 49, 50   | A text of 8,192 bytes and one more. The same long text again after another one: one row for it. The 101st                                                                                                                                                                                                                                                                            |
 
 **Tried so far,** on PostgreSQL 16 and MariaDB 11.8, the first two of the trials below. Both passed.
@@ -446,3 +447,4 @@ All of it on both databases, except where a rule speaks only of memory.
 ## Changes
 
 - 2026-12-23, rule 24: a sum that does not fit gives `action.failed`, as S-017.2 has it.
+- 2026-12-23, rule 52: the row of a job has no end of 24 hours, as in RFC 23.

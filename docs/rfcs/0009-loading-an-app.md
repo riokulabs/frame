@@ -55,7 +55,7 @@ error app.invalid_config
    passed over.
 4. For text that is not JSON, the error also names the line and the column of the first character with which it cannot be JSON any more. Both count from 1, in Unicode
    characters. It shows nothing of the text, so the message of `JSON.parse` is not passed on.
-5. The file holds an object. Its names are `app`, `plugins`, `providers`, `settings` (RFC 10), `mayWrite` (RFC 14) and `$schema`, and no others.
+5. The file holds an object. Its names are `app`, `plugins`, `providers`, `settings` (RFC 10), `mayWrite` (RFC 14), `mayUse` (RFC 22), `mayHold` (RFC 13) and `$schema`, and no others.
 6. `app` and `plugins` are required.
 7. `app` is a text of 1 to 100 Unicode characters.
 8. `plugins` is a list of package names. It may be empty.
@@ -262,3 +262,4 @@ A test with 50 plugins has to show how long an app takes to load (Q-FND-6). It i
 - 2026-12-23, by RFC 20: rules 38 and 39 get `actions`, and both sides are compared by name. `loadApp` also takes `read` and `required`. The part up to the lock file is `readApp`. The rules for loading a file also hold for the app's own code.
 - 2026-12-23, rule 37: a missing or unusable service gives `plugin.manifest_mismatch`, as every other difference between the code and its manifest does.
 - 2026-12-23, the fixes of `plugin.load_failed` and `plugin.manifest_mismatch` speak to the author too: most plugins are first written by whoever writes the app.
+- 2026-12-23, by RFC 13 and 22: rule 5 gets `mayUse` and `mayHold`.
