@@ -12,7 +12,7 @@ export { tryAgain, type Work } from "./repeat.ts";
 export type { Row, Session, Shape } from "./session.ts";
 export { checkedStatement } from "./tied.ts";
 export { maximumValues } from "./to-sql.ts";
-export { stored } from "./values.ts";
+export { fromDriver, stored } from "./values.ts";
 
 /** The two ways to reach records. Both name one workspace (rule 9). */
 export interface Calls {
