@@ -35,6 +35,7 @@ export type {
   Ref,
   State,
   SystemField,
+  Take,
   Transition,
 } from "./model.ts";
 export { columnNames, tableName } from "./names/names.ts";

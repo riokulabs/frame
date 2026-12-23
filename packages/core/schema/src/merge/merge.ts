@@ -9,6 +9,7 @@ import { compareFiles, type Found, problemsFrom } from "./found.ts";
 import { checkPlugins, filesOfPlugins, type PluginSchema, problemsOfReading } from "./plugins.ts";
 import { checkReferences } from "./references.ts";
 import { findSizes, findWarnings } from "./sizes.ts";
+import { checkTaken } from "./takes.ts";
 
 // What a check of a finished model needs too (rule 75).
 export { buildModel } from "./build.ts";
@@ -27,6 +28,7 @@ export type MergeOutcome = { readonly warnings: readonly SchemaProblem[] } & (
 export const findBetween = (files: readonly CollectionFile[], targets: Targets): Found[] => [
   ...findClashes(files),
   ...checkReferences(files, targets),
+  ...checkTaken(files, targets),
   ...findSizes(files),
 ];
 
