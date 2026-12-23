@@ -82,7 +82,8 @@ Acceptance criteria:
 - Given a setting was changed while the app runs, when I ask again, then I see the new state
 - Given a member without the right to see the state of the app, when they ask, then it fails with `access.denied`. No role in an
   ordinary workspace gives that right
-- Given a change could be lost, when the app is started, then it starts, with a warning
+- Given a change could be lost already in a crash, or the app cannot find out, when it is started, then it starts, with a warning. That the loss of the
+  only server loses changes stands in the state alone
 
 ## Limits
 
