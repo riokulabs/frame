@@ -2,7 +2,8 @@
 import { type Params, type Plain, plainOf } from "@unpublished/conditions";
 import type { Ref } from "@unpublished/contracts";
 import { paramsOf } from "@unpublished/schema";
-import { knownParams } from "./read-function.ts";
+import { writtenOut } from "./expand.ts";
+import { knownParams, type ReadCondition } from "./read-function.ts";
 import type { ReadRestriction } from "./read-restriction.ts";
 import type { ReadGrant } from "./read-rules.ts";
 
@@ -54,41 +55,54 @@ interface Written {
   readonly pluginRoles: Roles;
   readonly restrictions: readonly ReadRestriction[];
   readonly shown: (collection: Ref) => Plain;
+  /** The name of the right for reading this collection. */
+  readonly readingOf: (collection: Ref) => string;
 }
 
-export function rulesOf({ roles, pluginRoles, restrictions, shown }: Written): RuleOf {
-  // Once for all requests. A copy, because freezing would reach what the caller gave.
-  const plainIn = (condition: ReadGrant["before"]) =>
-    frozen(JSON.parse(JSON.stringify(plainOf(condition, shown))) as Plain);
-  const partsIn = (all: Roles) =>
-    new Map(
-      [...all].map(([name, grants]) => [
-        name,
-        grants.map(({ right, before, after, fields }) => ({
-          right,
-          part: { before: plainIn(before), ...(after === undefined ? {} : { after: plainIn(after) }), fields },
-        })),
-      ]),
-    );
-  const granted = partsIn(roles);
-  const grantedToPlugins = partsIn(pluginRoles);
-  const restricted = restrictions.map(({ right, must, message }) => ({ right, must: plainIn(must), message }));
+export function rulesOf({ roles, pluginRoles, restrictions, shown, readingOf }: Written): RuleOf {
+  const grantsOf = ({ roles: names, isSystem = false }: Asker, right: string) =>
+    [...new Set(names)]
+      .flatMap((role) => roles.get(role) ?? (isSystem ? pluginRoles.get(role) : undefined) ?? [])
+      .filter((grant) => grant.right === right);
+  const restricted = Map.groupBy(restrictions, ({ right }) => right);
+  /** The rule for reading, as one side has it. What it follows itself is not written out yet (rule 14). */
+  const readingFor = (asker: Asker) => (collection: Ref) => {
+    const right = readingOf(collection);
+    const all = (restricted.get(right) ?? []).map(({ must }) => must.condition);
+    return { and: [{ or: grantsOf(asker, right).map(({ before }) => before.condition) }, ...all] };
+  };
+  // A copy, because freezing would reach what the caller gave.
+  const plainIn = (condition: ReadCondition["condition"]) =>
+    frozen(JSON.parse(JSON.stringify(plainOf({ kind: "access", condition }, shown))) as Plain);
+  // Once for all requests, unless it depends on the roles of whoever asks.
+  const ready = new Map<ReadCondition, Plain>();
+  const plainFor = (asker: Asker, one: ReadCondition): Plain => {
+    if (one.size.readable.length > 0) {
+      return plainIn(writtenOut(one.condition, readingFor(asker)));
+    }
+    const plain = ready.get(one) ?? plainIn(one.condition);
+    ready.set(one, plain);
+    return plain;
+  };
   return (principals, right) => {
-    // Each has a name of its own for its member, so that nobody passes with the ID of another one (rule 28).
     // `Array.from` also visits a hole in the list, which is then somebody who may do nothing.
     const asking = Array.from(principals, (principal, index) =>
       // Each has a name of its own for its member, so that nobody passes with the ID of another one (rule 28).
       askersOf(principal).map((asker) => ({ ...asker, param: index === 0 ? "member" : `member${index + 1}` })),
     ).flat();
-    const sides = asking.map(({ roles: names, isSystem = false, param }): Side => {
-      const grants = names
-        .flatMap((role) => granted.get(role) ?? (isSystem ? grantedToPlugins.get(role) : undefined) ?? [])
-        .filter((grant) => grant.right === right);
-      return { parts: joined(grants.map(({ part }) => part)).map(naming(param)) };
+    const sides = asking.map((asker): Side => {
+      const parts = grantsOf(asker, right).map(
+        ({ before, after, fields }): Part => ({
+          before: plainFor(asker, before),
+          ...(after === undefined ? {} : { after: plainFor(asker, after) }),
+          fields,
+        }),
+      );
+      return { parts: joined(parts).map(naming(asker.param)) };
     });
-    const must = restricted
-      .filter((one) => one.right === right)
-      .flatMap((one) => asking.map(({ param }): Must => ({ must: renamed(one.must, param), message: one.message })));
+    const must = (restricted.get(right) ?? []).flatMap((one) =>
+      asking.map((asker): Must => ({ must: renamed(plainFor(asker, one.must), asker.param), message: one.message })),
+    );
     const never = sides.length === 0 || sides.some(({ parts }) => parts.length === 0);
     const all = [
       ...sides.map(({ parts }) => ({ or: parts.map(({ before }) => before) })),

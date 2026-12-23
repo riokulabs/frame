@@ -26,7 +26,7 @@ const settings = (folder: string, references: string[]) =>
     ...(folder === "apps/shop" ? { extends: "../../tsconfig.base.json" } : {}),
   });
 const files: Record<string, string> = {
-  ...corePackages({ contracts: [], kernel: ["contracts"], testing: ["contracts", "kernel"] }),
+  ...corePackages(),
   ...Object.fromEntries(
     Object.entries(example).flatMap(([folder, { imports, references }]) => [
       [`${folder}/package.json`, manifest({ dependencies: workspace(imports) })],
