@@ -1,8 +1,16 @@
-// What the schema files of plugins have to keep to, beside the rules for every file (RFC 13 rules 34 to 38 and 43).
+// What the schema files of plugins have to keep to, beside the rules for every file (RFC 13 rules 34 to 38, 43 and 90).
 import type { SchemaProblem } from "../problem.ts";
-import { shownPath, shownValue } from "../shown.ts";
+import { listOf, shownPath, shownValue } from "../shown.ts";
 import type { ReadOutcome } from "../version.ts";
-import { type CollectionFile, filesOf, manifestPath, type Source } from "./collection-file.ts";
+import {
+  type CollectionFile,
+  configPath,
+  filesOf,
+  manifestPath,
+  type Source,
+  type Targets,
+  targetsIn,
+} from "./collection-file.ts";
 import { type At, compareTexts, type Found } from "./found.ts";
 
 /** An enabled plugin. Its key was checked before: no two have the same, and none has that of the app or the core. */
@@ -12,6 +20,8 @@ export interface PluginSchema {
   readonly key: string;
   /** `schema` as the manifest has it. */
   readonly schema: unknown;
+  /** The collections of others whose records it may keep from being deleted, as the app says for its package. */
+  readonly mayHold?: readonly string[];
   readonly read: ReadOutcome;
 }
 
@@ -36,10 +46,13 @@ export const filesOfPlugins = (plugins: readonly PluginSchema[]): CollectionFile
 /** `files` are those of the app and of all `plugins`. */
 export function checkPlugins(files: readonly CollectionFile[], plugins: readonly PluginSchema[]): Found[] {
   const byOwner = Map.groupBy(files, ({ owner }) => owner);
+  const targets = targetsIn(files);
   return [
     ...files.flatMap(wrongOwner),
     ...plugins.flatMap((plugin) => mismatches(plugin, byOwner.get(plugin.key) ?? [])),
     ...takenKeys(byOwner.get("app") ?? [], plugins),
+    ...plugins.flatMap((plugin) => holding(plugin, byOwner.get(plugin.key) ?? [], targets)),
+    ...unknownHeld(plugins, targets),
   ];
 }
 
@@ -130,4 +143,56 @@ function takenKeys(files: readonly CollectionFile[], plugins: readonly PluginSch
     const message = `${shownValue(key)} is a name in the app and the key of a plugin. Nobody could tell them apart.`;
     return [{ code: "schema.duplicate_name", where, message, fix: "choose another name in the app." }];
   });
+}
+
+/** Each relation that would keep a record of somebody else from being deleted, without a yes of the app. */
+function holding({ name, mayHold = [] }: PluginSchema, files: readonly CollectionFile[], targets: Targets): Found[] {
+  return files.flatMap((file) =>
+    file.content.fields.flatMap((field, index): Found[] => {
+      if (field.type !== "relation" || (field.onDelete ?? "restrict") !== "restrict") {
+        return [];
+      }
+      const target = targets.get(field.target);
+      // Deleting a global record never asks who points to it.
+      const isFree = target === undefined || target.ref.owner === file.owner || target.scope === "global";
+      if (isFree || mayHold.includes(field.target)) {
+        return [];
+      }
+      const [from, held] = [shownValue(file.content.name), shownValue(field.target)];
+      const others = field.required === true ? '"cascade"' : '"cascade" or "unlink"';
+      return [
+        {
+          code: "schema.needs_yes",
+          where: [{ file, place: ["fields", index, "onDelete"] }],
+          message:
+            `${shownValue(field.name)} of ${from} would keep each record of ${held} that it points to from being ` +
+            `deleted, and the app does not let ${shownPath(name)} do that.`,
+          fix:
+            `if you want this, add ${held} to mayHold[${shownValue(name)}] in ${configPath}. ` +
+            `Otherwise tell the author of the plugin to write ${others}.`,
+        },
+      ];
+    }),
+  );
+}
+
+/** The names in `mayHold` that are no collection. Those of a plugin that is not enabled do not get here. */
+function unknownHeld(plugins: readonly PluginSchema[], targets: Targets): Found[] {
+  const lists = plugins
+    .toSorted((a, b) => compareTexts(a.name, b.name))
+    .map(({ name, mayHold = [] }) => [name, mayHold] as const);
+  const file: Source = { owner: "app", path: configPath, content: { mayHold: Object.fromEntries(lists) } };
+  const collections = listOf([...targets.keys()].sort(compareTexts));
+  return lists.flatMap(([name, mayHold]) =>
+    [...mayHold.entries()]
+      .filter(([, held]) => !targets.has(held))
+      .map(([index, held]) => ({
+        code: "schema.unknown_collection",
+        where: [{ file, place: ["mayHold", name, index] }],
+        message:
+          `The app lets ${shownPath(name)} hold back ${shownValue(held)}, and no collection has this name. ` +
+          `These are the collections: ${collections}.`,
+        fix: "write one of these, or take it out.",
+      })),
+  );
 }
