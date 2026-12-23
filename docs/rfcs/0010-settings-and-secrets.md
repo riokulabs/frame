@@ -64,7 +64,7 @@ error settings.unknown
 
 ### What a plugin states
 
-1. The manifest may have `settings`. Without it, the plugin takes none.
+1. The manifest may have `settings`. In RFC 9, rule 39 gets this name. Without it, the plugin takes none.
 2. `settings` is an object with `type` (`"object"`) and `properties`. It may have `required` and `additionalProperties` (`false`), and nothing else.
 3. `properties` names each setting and says what it takes.
 4. A setting's name matches `^[a-z][a-zA-Z0-9]*$` and has at most 40 characters. It is no name that every JavaScript object has, such as `constructor`.
@@ -86,11 +86,11 @@ error settings.unknown
 
 ### Where values come from
 
-11. `app.config.json` may have `settings`: an object with the keys of plugins, each with an object of its settings. If `settings` itself is no object, that is `app.invalid_config`. In RFC 9, rule 5 gets this name. Its rule 12 does not hold inside
-    `settings`: there, such a name is an unknown setting.
+11. `app.config.json` may have `settings`: an object with the keys of plugins, each with an object of its settings. In RFC 9, rule 5 gets this name. If `settings` itself is no object, or a name stands twice in it, that is
+    `app.invalid_config`. All else inside it is checked here.
 12. The file on the computer is named by the environment variable `APP_SETTINGS_FILE`, with its full path. It holds JSON of the form that `settings` has. Without the variable
     there is none.
-13. A file that is named and cannot be used gives `settings.file_not_loaded`: a path that is not full, content that is no object, or a break of rules 3, 4 or 13 of RFC 9. It is
+13. A file that is named and cannot be used gives `settings.file_not_loaded`: a path that is not full, content that is no object, or a break of rules 3, 4, 13 or 18 of RFC 9. It is
     read as rule 29 says, with up to 1 MiB.
 14. In the environment, a setting is `APP__<KEY>__<NAME>`. In the key, letters become capitals and each hyphen becomes `_`. In the name, each capital gets a `_` before it, and
     then all letters become capitals. So `delayHours` of `survey` is `APP__SURVEY__DELAY_HOURS`. No two settings get the same name.
@@ -138,10 +138,14 @@ error settings.unknown
 
 ### Reporting
 
-40. One run reports all problems of rules 10, 13, 17, 26 and 31. With any of them, no plugin code has run.
-41. No text of a problem holds a value. A reference that rule 27 accepts is shown.
-42. All other texts from outside are shown as in RFC 9 rule 39.
-43. The types are in `contracts`. `readSettings` is in `kernel`.
+40. One run reports all problems of rules 10, 13, 17, 26 and 31. With any of them, no plugin code has run. First come those of the manifests, by the plugin's package name. Then come the file, the
+    configuration's values, the file's values and the environment's, each in the order of its text and the environment sorted by name. Then come missing settings and secrets, by key and name. All
+    comparing with `<`.
+41. Each name and each value gives one problem at most: that it is unknown, or else what is wrong with it. In a manifest, that holds for each place in `settings`. Nothing is checked inside what is
+    wrong.
+42. No text of a problem holds a value. A reference that rule 27 accepts is shown.
+43. All other texts from outside are shown as in RFC 9 rule 45. A place inside an object is written as in RFC 9 rule 17.
+44. The types are in `contracts`. `readSettings` is in `kernel`. It takes the 10 seconds of rule 29 as its last argument, for tests. `loadApp` offers no way to change them.
 
 ## Tables and types
 
@@ -185,6 +189,7 @@ export function readSettings(
   config: AppConfig,
   manifests: ReadonlyMap<string, PluginManifest>,
   environment: Environment,
+  milliseconds?: number, // 10_000
 ): Promise<
   { ok: true; settings: ReadonlyMap<string, Settings>; mark: string } | { ok: false; problems: LoadProblem[] }
 >;
@@ -234,7 +239,7 @@ The place of a value is `app.config.json: settings["<key>"]["<name>"]`, `<path o
 - Changing a secret while the app runs, and other stores than the environment and files.
 - The lock file. Once there is one, an app is compared with it before its settings are checked.
 - Settings of the framework itself, and the output that shows the mark.
-- Types for `get` made from the manifest. They come with building a manifest from code. Until then `settings` in a plugin's code gives `plugin.manifest_mismatch` (RFC 9 rule 34).
+- Types for `get` made from the manifest. They come with building a manifest from code. Until then `settings` in a plugin's code gives `plugin.manifest_mismatch` (RFC 9 rule 38).
 
 ## How to test it
 
@@ -244,10 +249,10 @@ Most tests call `readSettings` with plain objects. Files and pipes are in a temp
 | -------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | S-012.1  | 1 to 10, 19 to 26 | Each line of rule 6 with a value at the edge and one beyond. `1e999`, `2.0`, 2 to the power of 53. All mistakes in one run. A default that breaks each rule                                                                                  |
 | S-012.2  | 11 to 18, 24, 25  | One setting in all four places, taken away one by one. A list in two. `APP__PLUGINS`, `APP__PROVIDERS__X` and `APP__MAIL_A__PROT`. A key `a-` beside `a`. `__proto__` in the configuration and in the file, as a key and as a setting's name |
-| S-012.3  | 23, 27 to 32, 41  | A file with no, one and two line breaks; empty; 65,537 bytes; a folder. A pipe without a writer, with the limit set to 50 ms: the test's own process ends. A `Secret` in a text, in JSON and in each format of `util.format`                 |
+| S-012.3  | 23, 27 to 32, 42  | A file with no, one and two line breaks; empty; 65,537 bytes; a folder. A pipe without a writer, with the limit set to 50 ms: the test's own process ends. A `Secret` in a text, in JSON and in each format of `util.format`                 |
 | S-012.4  | 33 to 37          | `survey` asks for `password` and for `constructor`. Changing a list throws, and the next `get` gives the old one                                                                                                                             |
 | S-012.5  | 38, 39            | The same values from other places; one other value; another secret; an optional secret set and not set. One mark is written out by hand                                                                                                      |
-| Texts    | 41, 42            | Each error with a marked value: it stands in no field of the result. A setting's name with a line break                                                                                                                                      |
+| Reports  | 40 to 43          | Each error with a marked value: it stands in no field of the result. A setting's name with a line break. The whole list for one app with a mistake of each kind, in order                                                                    |
 
 ## Changes
 
