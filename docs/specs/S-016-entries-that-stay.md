@@ -1,9 +1,11 @@
 # S-016: Entries that stay, and totals that can be counted again
 
-Status: draft
+Status: accepted
 
-**Waits for Q-UCS-6,** which has no result yet (totals stay right and at most 5 seconds late while programs are killed). If it fails,
-DAT-26 is decided again. Only S-016.3 depends on it.
+Decisions used: DAT-11, DAT-47, BEH-03 (Agreed); DAT-19, DAT-26, TRU-07, UCS-03 (Recommended)
+
+**Two criteria and one number wait for a test** (Q-UCS-6), marked "(waits)": are totals right and at most 5 seconds late while programs are killed? Nobody promises
+them before. If it fails, DAT-26 decides anew how a total is kept. All the rest does not wait.
 
 ## Purpose
 
@@ -13,7 +15,7 @@ A collection can be **append-only** (UCS-03): records are added and never edited
 puts right. A **stored total** is a field of one record that adds up a field of many others. In the examples, `entry` is append-only and
 belongs to an `account`, whose `balance` is its total.
 
-Follows UCS-03, DAT-26, DAT-47, BEH-03, TRU-07, CON-16, S-020, S-022 and S-025.
+S-049 says how records are saved, deleted and restored, S-050 how one asks for a total without storing it, and S-025 who may read what.
 
 ## Stories
 
@@ -23,15 +25,13 @@ As a member, I can read what was once entered, so that today's answer is last mo
 
 Acceptance criteria:
 
-- Given an entry, when anybody asks to change, delete or merge it, then it fails with `data.append_only`. That holds also for an owner,
-  a plugin, a system role, a job and an import
-- Given an entry is imported a second time, when its content is the same, then nothing changes, and it counts as done. Otherwise, and
-  always if I may not read all of that entry, the row fails with the same code, which tells only that the ID is taken
+- Given an entry, when anybody asks to change it, or to delete, restore or merge it by itself, then it fails with `data.append_only`. That holds
+  also for an owner, a plugin, a system role, a job and an import
+- Given I add an entry a second time with the ID that I gave it, when its content is the same and I may read it, then it counts as done, and
+  nothing new is saved. Otherwise it fails with `data.conflict`, which tells only that the ID is taken (S-049.1)
 - Given I may not add entries, when I add one, then it fails with `access.denied`. A wrong amount gives `input.invalid`
-- Given an account with entries whose relation says nothing about deleting, when I delete the account, then it fails with `data.in_use`.
-  The answer names no entry and no number, whether I may see them or not
-- Given that relation says `cascade`, when I delete the account, then its entries go to the trash with it. Restoring brings them back
-  unchanged, with the same balance
+- Given an account with entries whose relation says nothing about deleting, when I delete the account, then it fails with `data.in_use`. The error names the collection `entry`, and neither an entry nor how many
+- Given that relation says `cascade`, when I delete the account, then its entries go to the trash with it. Restoring the account brings them back unchanged, with the same balance
 
 ### S-016.2: Put a mistake right in the open
 
@@ -53,19 +53,26 @@ As a member, I can read a balance and prove it, so that I can answer a customer 
 
 Acceptance criteria:
 
+- Given `balance` says that it adds up `amount` of the entries of an account, when the files are merged, then it is there on each account. If it names
+  a field that is no `integer`, `bigint`, `decimal` or `money`, or a collection that does not point to `account`, it fails with
+  `schema.invalid_value`
+- Given an account has entries already when the total is added, when it is shown for the first time, then it counts all of them. Until then the account
+  says that its balance is not ready, and never 0
+- Given an account without entries, when I read its balance, then it is 0, and for `money` there is no amount
 - Given entries of 40 and -15, when the total has caught up, then the balance is 25, and it says up to which moment it counts
-- Given 1 million new entries over 1,000 accounts, when they are added by 50 programs, then 95 of 100 are in the balance after at most 5
+- (waits) Given 1 million new entries over 1,000 accounts, when they are added by 50 programs, then 95 of 100 are in the balance after at most 5
   seconds
-- Given the program that updates a total is killed or runs twice, when all work is done, then each entry counts once, and a new count
+- (waits) Given the program that updates a total is killed or runs twice, when all work is done, then each entry counts once, and a new count
   from the entries gives the same
 - Given an account with 1 million entries, when I read its balance, then no entry is read for it
 - Given a balance was changed directly in the database, when the nightly count has run, then it is right again, and a report names the
   account
-- Given anybody, also a plugin, writes the balance, when it is saved, then it fails with `input.invalid`
-- Given a member who may read the account and not its balance, when they read, sort or filter by it, then they learn nothing about it,
-  nor up to which moment it counts
-- Given a role may read the balance, but not all entries, also because of a restriction, when the app is checked, then it gives the
-  warning `access.wide_total`, with the role and the total
+- Given anybody sends a balance, then it fails with `input.invalid`. An action or plugin that says that it writes it fails with
+  `action.forbidden_write` when the catalog is made (S-022)
+- Given a member who may read the account and not its balance, when they read the account, then neither the balance nor its moment is there. Sorting or
+  filtering by it fails with `access.field_not_readable` (S-025)
+- Given a role may read the balance, but not all entries, also because of a restriction, when the app is checked, or such a role is saved in a workspace, then there is
+  the warning `access.wide_total`, with the role and the total
 - Given all my roles together do not let me read every entry, when I read the balance, then it says that it can include entries that I
   may not see, also when there are none
 
@@ -75,20 +82,26 @@ As a member, I can remove a person's name, so that their wish is met and the boo
 
 Acceptance criteria:
 
-- Given entries with the name of a customer in a personal field, when an approved erasure runs, then the name is gone, the amounts,
-  dates and corrections are unchanged, and a new count gives the same balance
-- Given an erasure has run, when I look at the history, then I see when and by whom, and not the name
+- Given entries with the name of a customer in a personal field, when that name is removed for good (S-049.5), then it is gone from the entries and
+  their history, although they are append-only. The amounts, dates and corrections are unchanged, and a new count gives the same balance
+- Given `amount` or the account of an entry, when somebody asks to remove it for good, then it fails with `data.append_only`: the balance could
+  no longer be counted
 
 ## Limits
 
-- A balance can be up to 5 seconds late (Q-UCS-6), and more after a program was killed. So it never decides whether something is
+- (waits) 95 of 100 entries are in the balance after 5 seconds. After a program was killed it can take longer. So it never decides whether something is
   allowed, such as "not below zero" (UCS-02 does).
 - A total includes every entry, also those that the reader may not see. Whoever reads it often learns the amount and time of each hidden
   one, unless they lose the right to the total.
-- The version of an account can rise with its balance. So whoever may read the account can notice that something was entered.
+- **The version of an account** rises with its balance, and what S-049 compares with `expectedEditVersion` does not. So whoever edits an account
+  sends that one, and no entry stands in the way. Whoever may read the account can notice that something was entered.
+- **The history of an account** has no entry for its balance: its entries are that history.
+- **An account with more than 500 entries** cannot be deleted with them: that fails with `data.too_many_records` until large deletions run as jobs (S-049).
 - A total of money has one amount for each currency (S-017).
 - With `cascade`, entries are gone for good once the trash is emptied.
-- An erasure can miss a name in free text.
+- Removing a name for good can miss it in free text.
+- **An entry is corrected once.** The correction can be corrected in its turn, so the chain has an order and an end.
+- **If several errors apply,** the order of S-049 holds.
 
 ## Both databases
 
@@ -96,10 +109,10 @@ The same entries give the same balances, corrections and errors.
 
 ## Not included
 
-- The erasure itself, with its approval.
+- Who asks for a removal for good and agrees to it.
+- How a schema file says what a total adds up, and which relation names the corrected entry. It comes with the design, as an addition to S-020.
 - Totals by month, reports, taxes, and stopping or proving a change made directly in the database.
 
 ## Open questions
 
-- The result of Q-UCS-6.
-- UCS-03 does not say how often one entry can be corrected. Proposed: once.
+None.
