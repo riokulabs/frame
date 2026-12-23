@@ -19,6 +19,8 @@ failed. Each problem names the place and how to fix it. Only CI can see the text
 - Tests are fast: `check` takes less than 60 seconds and all unit tests less than 10, without waiting or the network.
 - A core package imports only what the table in `scripts/check/imports.ts` allows, by name, and lists it in its
   `package.json`. A change to the table is a pull request of its own.
+- An outside package that a core package imports stands in that package's own `package.json`: under `dependencies` for
+  `src`, under `devDependencies` for its tests, and for an `import type` that no published type names.
 - No copied code: 8 lines and 70 tokens or more fail. A copy that must stay goes in `scripts/check/accepted-copies.json`
   with a reason. Tests and files that end in `.generated.ts` do not count.
 - Do not weaken a check to make a change pass. Change a check in a pull request of its own.
