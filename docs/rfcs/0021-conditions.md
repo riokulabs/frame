@@ -66,7 +66,7 @@ The words `some`, `every` and `none` ask about related records:
 7. In the kind `access`, `{ "param": "<name>" }` can stand for a value. Who reads the condition says which names there are, and the type of each. Its type has to be that of the field. A list of values is only for `in`. A `param` never stands for the value of a `state` or an `enum`.
 8. A condition has at most 100 comparisons, 200 objects of rule 1 in all, 8 levels, and 10 relations, at most 2 of them one inside the other. A list has at most 500 values for `access` and 1,000 for `filter`, and all lists together 10,000. Each object of rule 1 is a level, and `isEmpty` is a comparison.
 9. `readCondition` gives the condition with owners and IDs in place of names, also for states. So it can be stored, and a new name changes nothing. With `readStored` such a one is read again and checked in the same way.
-10. Otherwise it gives faults: the place, such as `and[1].value`, and what is expected there. A fault never holds the value. There are at most 20, and `more` says whether there would be others. The names that exist stand only in a fault about the collection of the question, never about a related one.
+10. Otherwise it gives faults: the place, such as `and[1].value`, and what is expected there. A fault never holds the value. There are at most 20, and `more` says whether there would be others. A fault about a limit of rule 8 also has `limit`, with the highest number allowed and the one found, so that a question can answer `data.query_too_large` (S-050.5). Levels are counted only up to the first one too many. The names that exist stand only in a fault about the collection of the question, never about a related one.
 11. The caller chooses the error: `access.invalid_rule` or `input.invalid`.
 
 ### What fits
@@ -99,7 +99,7 @@ The words `some`, `every` and `none` ask about related records:
 28. Related records are asked for with `exists` and `not exists`, and never with a join. So no record comes twice. Each related table gets a name of its own, which differs from every other one in the statement, also when a condition leads back to the same collection.
 29. On MariaDB, a `bigint` is sent as `cast(? as signed)`, and a `decimal` as `cast(? as decimal(38,s))`, where `s` is the number of its digits after the point. Otherwise MariaDB compares it with the column as a `double`, and `9007199254740993` equals `9007199254740992`. `stored` does that (RFC 16 rule 40), also for a value that is saved, and rule 56 of RFC 16 allows this one `cast`.
 30. `contains` and `startsWith` become `like`, with a `\` before each `%`, `_` and `\` of the value. That counts on the `sql_mode` of RFC 16 rule 42.
-31. An empty list sends no `in ()`, which is no SQL: it never fits, and its opposite is `is not null`.
+31. An empty list sends no `in ()`, which is no SQL: it never fits, and its opposite is `is not null`. An empty `and` becomes `true`, an empty `or` `false` (RFC 16 rule 66).
 
 ## Tables and types
 
@@ -162,7 +162,10 @@ export interface ConditionOptions {
 }
 export type ConditionRead =
   | { readonly ok: true; readonly condition: Condition; readonly checked: Checked }
-  | { readonly ok: false; readonly faults: readonly Fault[]; readonly more: boolean };
+  | { readonly ok: false; readonly faults: readonly ConditionFault[]; readonly more: boolean };
+export interface ConditionFault extends Fault {
+  readonly limit?: { readonly most: number; readonly found: number }; // rule 10
+}
 export function readCondition(model: Model, collection: Ref, input: unknown, options: ConditionOptions): ConditionRead;
 export function readStored(model: Model, collection: Ref, input: unknown, options: ConditionOptions): ConditionRead;
 ```

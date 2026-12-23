@@ -37,8 +37,8 @@ A write that already passed its check may finish while access is being removed. 
 | Read marked as eventual                     | Replica delay, for both data and access                                                                  |
 | Live connection                             | 30 seconds                                                                                               |
 | Bulk job                                    | One batch                                                                                                |
-| OAuth access token                          | None, because the member is still checked                                                                |
-| Personal token of a user disabled centrally | None. If it cannot be looked up, the request fails ([S-061.4](../../specs/S-061-the-life-of-a-token.md)) |
+| OAuth access token                          | None, because the token, its chain and the member are still checked                                      |
+| Token or agent of a user disabled centrally | None. If it cannot be looked up, the request fails ([S-061.4](../../specs/S-061-the-life-of-a-token.md)) |
 | File link already issued                    | 5 minutes                                                                                                |
 
 ## Many roles

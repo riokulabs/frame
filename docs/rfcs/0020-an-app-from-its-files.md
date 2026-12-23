@@ -90,7 +90,7 @@ Once it was applied, the app starts by itself.
 15. Each export of a file is one definition of an action, in the order of `Object.keys` of the module. An export that is something else gives `action.invalid_definition` (RFC 14). Code that several actions share stands outside `actions/`.
 16. A file without an export gives `app.load_failed`.
 17. The app's code is loaded after that of the plugins.
-18. A folder `access/` or `collections/` with anything in it gives `app.unsupported_folder`, until a design says what it does. Otherwise somebody would write a restriction there and believe that it holds.
+18. A folder `collections/` with anything in it gives `app.unsupported_folder`, until a design says what it does. Otherwise somebody would write a restriction there and believe that it holds.
 
 ### Actions of plugins
 
