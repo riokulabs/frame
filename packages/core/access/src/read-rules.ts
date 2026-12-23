@@ -4,16 +4,17 @@ import { type CatalogAction, type Ref, safeText, safeValue } from "@unpublished/
 import type { Collection, CoreCollection, Model, SystemField } from "@unpublished/schema";
 import { type Report, readFunction } from "./read-function.ts";
 
-/** One grant of a role. A condition or a set of fields that is absent lets everything through. */
+/** One grant of a role. */
 export interface ReadGrant {
   readonly right: string;
   /** Of the record that it is about. Absent for an action without a target. */
   readonly collection?: Ref;
-  readonly before?: Checked;
-  /** Only for a change. */
+  /** Without a `where`, one that every record fits. */
+  readonly before: Checked;
+  /** Only for a change: `check`, or the same as before. */
   readonly after?: Checked;
-  /** Only for reading, creating and changing: the owner and the ID of each, with a dot. */
-  readonly fields?: ReadonlySet<string>;
+  /** The owner and the ID of each, with a dot. Empty where the right is not about fields. */
+  readonly fields: ReadonlySet<string>;
 }
 
 interface Around {
@@ -99,6 +100,8 @@ function readGrant(given: unknown, place: string, around: Around): ReadGrant | u
   return readRuleOf(rule, right, place, around);
 }
 
+const everyRecord: Checked = { kind: "access", condition: { and: [] } };
+
 function readRuleOf(
   rule: ReadonlyMap<string, unknown>,
   right: Right | undefined,
@@ -120,22 +123,28 @@ function readRuleOf(
   const conditionIn = (key: "where" | "check") =>
     has(key)
       ? readFunction(rule.get(key), `${place}.${key}`, { model, collection: right?.collection, report })
-      : undefined;
+      : everyRecord;
   const before = conditionIn("where");
-  const after = conditionIn("check") ?? (right?.keys.includes("check") ? before : undefined);
+  const check = conditionIn("check");
   const list = has("fields") ? rule.get("fields") : undefined;
   if (right === undefined) {
     return undefined;
   }
   const { name, collection, isReading = false, keys } = right;
+  const fields =
+    collection !== undefined && keys.includes("fields")
+      ? fieldsOf(list, collection, { place: `${place}.fields`, isReading, report })
+      : new Set<string>();
+  // One with a fault is never taken for one that is not there.
+  if (before === undefined || check === undefined) {
+    return undefined;
+  }
   return {
     right: name,
     ...(collection === undefined ? {} : { collection: { owner: collection.owner, id: collection.id } }),
-    ...(before === undefined ? {} : { before }),
-    ...(after === undefined ? {} : { after }),
-    ...(collection !== undefined && keys.includes("fields")
-      ? { fields: fieldsOf(list, collection, { place: `${place}.fields`, isReading, report }) }
-      : {}),
+    before,
+    ...(keys.includes("check") ? { after: rule.has("check") ? check : before } : {}),
+    fields,
   };
 }
 

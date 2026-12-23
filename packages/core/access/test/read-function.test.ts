@@ -236,6 +236,8 @@ test("RFC 22 rules 6 and 10: a grant keeps its conditions, before and after", ()
     kind: "access",
     condition: { field: { owner: "app", id: "fld_title" }, op: "eq", value: "x", form: "text" },
   };
+  const all = { kind: "access", condition: { and: [] } };
+  const none = new Set<string>();
   const empty = {
     kind: "access",
     condition: { field: { owner: "app", id: "fld_title" }, op: "isEmpty", form: "text" },
@@ -247,6 +249,8 @@ test("RFC 22 rules 6 and 10: a grant keeps its conditions, before and after", ()
     allow("ticket.close", { where } as never),
     allow("ticket.close", { where, check: after } as never),
     allow("ticket.close", { check: after } as never),
+    allow("ticket.update"),
+    allow("ticket.delete"),
     allow("report.send"),
   ];
   const outcome = check({ "a.ts agent": defineRole("agent", { grants }) });
@@ -254,9 +258,11 @@ test("RFC 22 rules 6 and 10: a grant keeps its conditions, before and after", ()
   const fields = new Set(["app.fld_title", "app.fld_billingNotes", "app.fld_team", "app.fld_lead"]);
   assert.deepEqual(outcome.ok && outcome.access.roles.get("agent"), [
     { right: "ticket.read", collection: ticket, before: byTitle, fields },
-    { right: "ticket.close", collection: ticket, before: byTitle, after: byTitle },
-    { right: "ticket.close", collection: ticket, before: byTitle, after: empty },
-    { right: "ticket.close", collection: ticket, after: empty },
-    { right: "report.send" },
+    { right: "ticket.close", collection: ticket, before: byTitle, after: byTitle, fields: none },
+    { right: "ticket.close", collection: ticket, before: byTitle, after: empty, fields: none },
+    { right: "ticket.close", collection: ticket, before: all, after: empty, fields: none },
+    { right: "ticket.update", collection: ticket, before: all, after: all, fields },
+    { right: "ticket.delete", collection: ticket, before: all, fields: none },
+    { right: "report.send", before: all, fields: none },
   ]);
 });

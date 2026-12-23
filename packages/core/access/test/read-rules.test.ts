@@ -100,6 +100,21 @@ test("RFC 22 rules 1 to 3, 8, 9 and 23: every mistake of all files in one run, e
   assert.deepEqual(problemsOf(check(wrong)), expected);
 });
 
+test("RFC 22 rule 23: one grant with a mistake in each of its parts gives all of them", () => {
+  const where = "a text" as never;
+  const grant = (right: string) => allow(right, { where, check: where, fields: ["titel"] } as never);
+  const noFunction = "This is no function.";
+  assert.deepEqual(allMessages(grant("ticket.update"), grant("order.read")), [
+    ["access/a.ts: agent: grants[0].where", noFunction],
+    ["access/a.ts: agent: grants[0].check", noFunction],
+    ["access/a.ts: agent: grants[0].fields[0]", 'ticket has no field "titel".'],
+    // Nobody knows the fields of this one.
+    ["access/a.ts: agent: grants[1].right", 'No collection and no action gives the right "order.read".'],
+    ["access/a.ts: agent: grants[1].where", noFunction],
+    ["access/a.ts: agent: grants[1].check", noFunction],
+  ]);
+});
+
 test("RFC 22 rule 2: names that are right", () => {
   const names = ["constructor", "a", "a-1", "a".repeat(40)];
   const outcome = check(Object.fromEntries(names.map((name) => [`a.ts ${name}`, defineRole(name, { grants: [] })])));
