@@ -1,6 +1,8 @@
 import { test } from "node:test";
+import { checkedParams, type Plain } from "@unpublished/conditions";
 import { paramsOf } from "@unpublished/schema";
-import { check, compare, label, type Written } from "../support/conditions.ts";
+import { app } from "../fixtures/helpdesk-model.ts";
+import { type Comparison, check, compare, label, type Written } from "../support/conditions.ts";
 
 test("RFC 21 rules 20 and 27: each comparison and its opposite, with the value apart from the text", () => {
   check({
@@ -115,4 +117,45 @@ test("RFC 21 rules 7 and 21: a param with a value, without one, and with an empt
     );
   }
   check({ "a name of every object": [{ isMissing: "constructor" }, "true", "true"] }, params);
+});
+
+test("RFC 21 rule 38: an amount is compared with those in its own currency", () => {
+  const fee = (op: string, value: Comparison["value"]) => compare("fld_fee", op, "decimal", value);
+  const amount = { amount: "100.50", currency: "EUR" };
+  const params = { [checkedParams]: { most: amount } };
+  const written: Record<string, Written> = {};
+  for (const [op, sign] of Object.entries({ lt: "<", lte: "<=", gt: ">", gte: ">=" })) {
+    written[op] = [
+      fee(op, amount),
+      `("t"."fee_currency" = $2 and "t"."fee_amount" ${sign} $3)`,
+      `(\`t\`.\`fee_currency\` = ? and \`t\`.\`fee_amount\` ${sign} cast(? as decimal(38, 2)))`,
+      ...["EUR", "decimal 100.50"],
+    ];
+  }
+  const currency = (op: "eq" | "notIn", value: Comparison["value"]): Plain => ({
+    ...{ field: { currencyOf: app("fld_fee") }, op, form: "text" },
+    ...(value === undefined ? {} : { value }),
+  });
+  check(
+    {
+      ...written,
+      isOther: [fee("isOther", amount), '"t"."fee_currency" <> $2', "`t`.`fee_currency` <> ?", "EUR"],
+      "a param": [
+        fee("lte", { param: "most" }),
+        '("t"."fee_currency" = $2 and "t"."fee_amount" <= $3)',
+        "(`t`.`fee_currency` = ? and `t`.`fee_amount` <= cast(? as decimal(38, 2)))",
+        ...["EUR", "decimal 100.50"],
+      ],
+      "a param without a value": [fee("lte", { param: "none" }), "false", "false"],
+      "isOther of one without a value": [fee("isOther", { param: "none" }), "false", "false"],
+      "the currency": [currency("eq", "EUR"), '"t"."fee_currency" = $2', "`t`.`fee_currency` = ?", "EUR"],
+      "none of two currencies": [
+        currency("notIn", ["EUR", "USD"]),
+        '"t"."fee_currency" not in ($2, $3)',
+        "`t`.`fee_currency` not in (?, ?)",
+        ...["EUR", "USD"],
+      ],
+    },
+    params,
+  );
 });

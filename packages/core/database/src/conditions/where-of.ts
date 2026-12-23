@@ -1,4 +1,4 @@
-// A condition as the `where` of a statement (RFC 21 rules 27 to 31).
+// A condition as the `where` of a statement (RFC 21 rules 27 to 31 and 38).
 import { checkedParams, type Item, type Params, type Part, type Plain } from "@unpublished/conditions";
 import type { Form, Ref } from "@unpublished/contracts";
 import { type ComparisonOperatorExpression, type Expression, expressionBuilder, type SqlBool } from "kysely";
@@ -115,26 +115,22 @@ const comparisons: Readonly<Record<string, readonly [ComparisonOperatorExpressio
 };
 
 function compared(statement: Statement, source: Source, plain: Comparison): Expression<SqlBool> {
-  const { op, form, value: wanted } = plain;
+  const { op, form } = plain;
   const column = build.ref(columnOf(source, plain.field, form));
   if (op === "isEmpty" || op === "isPresent") {
     return build(column, op === "isEmpty" ? "is" : "is not", null);
   }
+  const value = valueIn(statement.params, plain);
   if (columnsOf(source.table, plain.field).length > 1) {
-    throw new TypeError("An amount is not compared without its currency.");
+    return comparedAmount(statement, source, plain, value);
   }
   const isList = op === "in" || op === "notIn";
   const comparison = Object.hasOwn(comparisons, op) ? comparisons[op] : undefined;
   if (!isList && comparison === undefined) {
     throw new TypeError("Nobody knows this comparison.");
   }
-  const isParam = typeof wanted === "object" && "param" in wanted;
-  const value = isParam ? paramIn(statement.params, wanted.param) : wanted;
   if (value === undefined) {
-    if (isParam) {
-      return always(false); // Rule 21: also for each opposite.
-    }
-    throw new TypeError(`The comparison ${op} needs a value.`);
+    return always(false);
   }
   if (Array.isArray(value) !== isList) {
     throw new TypeError(`The comparison ${op} ${isList ? "needs a list" : "takes no list"}.`);
@@ -149,6 +145,41 @@ function compared(statement: Statement, source: Source, plain: Comparison): Expr
   }
   const [operator, pattern] = comparison;
   return build(column, operator, sent(stored, form, pattern === undefined ? value : pattern(plainText(form, value))));
+}
+
+/** Nothing for a param without a value, which passes no comparison, also none of the opposites (rule 21). */
+function valueIn(params: Params | undefined, { op, value }: Comparison): Item | readonly Item[] | undefined {
+  if (value === undefined) {
+    throw new TypeError(`The comparison ${op} needs a value.`);
+  }
+  return typeof value === "object" && "param" in value ? paramIn(params, value.param) : value;
+}
+
+const orders: Readonly<Record<string, ComparisonOperatorExpression>> = { lt: "<", lte: "<=", gt: ">", gte: ">=" };
+
+/** Only with an amount in the same currency (rule 38). */
+function comparedAmount(
+  { stored }: Statement,
+  source: Source,
+  { field, op, form }: Comparison,
+  value: Item | readonly Item[] | undefined,
+): Expression<SqlBool> {
+  const order = Object.hasOwn(orders, op) ? orders[op] : undefined;
+  if (order === undefined && op !== "isOther") {
+    throw new TypeError("An amount does not have this comparison.");
+  }
+  const amount = columnOf(source, field, form);
+  const currency = "system" in field || "currencyOf" in field ? "" : columnOf(source, { currencyOf: field }, "text");
+  if (value === undefined) {
+    return always(false);
+  }
+  if (typeof value !== "object" || !("currency" in value)) {
+    throw new TypeError("An amount is compared with an amount and its currency.");
+  }
+  const given = sent(stored, "text", value.currency);
+  return order === undefined
+    ? build(currency, "<>", given)
+    : build.and([build(currency, "=", given), build(amount, order, sent(stored, form, value.amount))]);
 }
 
 /** In a `like`, these three mean something else than themselves (rule 30). */
@@ -207,10 +238,15 @@ function tableOf(tables: readonly Table[], { owner, id }: Ref): Table {
 /** The table of a `global` collection. */
 const isGlobal = ({ columns }: Table) => !columns.some(({ name }) => name === "workspace_id");
 
-const columnsOf = ({ columns }: Table, part: Part): readonly Column[] =>
-  columns.filter(({ name, field }) =>
-    "system" in part ? name === systemNames[part.system] : field?.owner === part.owner && field.id === part.id,
-  );
+function columnsOf({ columns }: Table, part: Part): readonly Column[] {
+  if ("system" in part) {
+    return columns.filter(({ name }) => name === systemNames[part.system]);
+  }
+  const { owner, id } = "currencyOf" in part ? part.currencyOf : part;
+  const own = columns.filter(({ field }) => field?.owner === owner && field.id === id);
+  // Only an amount has a second column behind a decimal.
+  return "currencyOf" in part ? own.slice(1).filter(() => own[0]?.form === "decimal") : own;
+}
 
 /** With the name of its table in front. A field with several columns is empty when its first one is. */
 function columnOf({ table, name }: Source, part: Part, form: Form = "id"): string {

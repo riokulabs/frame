@@ -82,16 +82,17 @@ test("RFC 21: a condition from outside, all the way to its text", () => {
   ]);
 });
 
-test("RFC 21 rules 27 and 32: what it does not know throws a TypeError, and is never left out", () => {
-  const amount = { amount: "100", currency: "EUR" } as unknown as Item;
+test("RFC 21 rules 27 and 38: what it does not know throws a TypeError, and is never left out", () => {
+  const amount = { amount: "100", currency: "EUR" };
   const { params } = paramsOf({ word: { type: "string", list: false } }, "access", { word: "x" });
   const wrong: Record<string, unknown> = {
-    "an amount": compare("fld_fee", "lte", "decimal", amount),
     "an amount without its currency": compare("fld_fee", "lte", "decimal", "100"),
-    "a param for an amount": compare("fld_fee", "lte", "decimal", { param: "none" }),
-    isOther: compare("fld_fee", "isOther", "decimal", amount),
-    "isOther of a param without a value": compare("fld_fee", "isOther", "decimal", { param: "none" }),
-    currencyOf: { field: { currencyOf: app("fld_fee") }, op: "eq", form: "text", value: "EUR" },
+    "an amount in a param that has none": compare("fld_fee", "lte", "decimal", { param: "word" }),
+    "a comparison that no amount has": compare("fld_fee", "eq", "decimal", amount),
+    "the same with a param without a value": compare("fld_fee", "ne", "decimal", { param: "none" }),
+    "an amount for a decimal": compare("fld_price", "lte", "decimal", amount),
+    "isOther for a decimal": compare("fld_price", "isOther", "decimal", amount),
+    "the currency of a decimal": { field: { currencyOf: app("fld_price") }, op: "eq", form: "text", value: "EUR" },
     "another operator": label("toString", "x"),
     "another part": { not: label("eq", "x") },
     "no value": label("eq"),
