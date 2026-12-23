@@ -1,4 +1,5 @@
 // SQL dialects, pools, conditions as SQL, and migrations.
+export { type ConditionAt, conditionOn as whereOf } from "./conditions/conditions.ts";
 export {
   type Database,
   type DatabaseOptions,
@@ -33,6 +34,7 @@ export {
   type Key,
   keyOf,
   type StoredNames,
+  systemNames,
   type Table,
   type TablesOutcome,
   tablesOf,
