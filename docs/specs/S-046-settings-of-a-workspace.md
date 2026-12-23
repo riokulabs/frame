@@ -92,6 +92,10 @@ Acceptance criteria:
   Events from the time between are not made up for
 - Given another plugin that is on in Acme needs `survey`, or nothing else provides a capability of it that is used there, when Ben turns it off, then it fails with `plugin.still_needed`, which
   names what needs it
+- Given `survey` is off in Acme, when Ben turns on `report`, which needs it, then it fails with `plugin.missing_capability`, which names `survey`, and nothing else is turned on. An app that says that
+  `survey` starts as off and `report` as on does not load, with the same code
+- Given `report` is on in Acme and `survey` is off, when a new version of `report` needs `survey`, then `survey` is turned on in Acme with that release, and the history says why. So a plugin that is on
+  always has what it needs
 - Given nobody said anything, when a workspace is created or a plugin is added to the app, then the plugin is on, unless the app says that it starts as off. The app can also say that no workspace
   may turn it off: then it fails with `settings.operator_only`
 - Given a plugin says that it protects something, such as the one that asks for a second person before a page is public (S-062.2), when Ben turns it off, then he needs the right to turn off that
@@ -99,8 +103,9 @@ Acceptance criteria:
   holds it
 - Given Ben has that right and last proved who he is more than 10 minutes ago, when he turns such a plugin off, then it fails with `auth.step_up_required`, as for a restriction (S-042.1).
   Turning it on needs no such proof
-- Given a grant or a restriction uses a field of `survey`, when `survey` is off in Acme, then the field counts as a missing value (S-025.4): the grant allows nothing, and the restriction refuses.
-  So turning a plugin off never opens a record
+- Given a grant or a restriction uses a field or a collection of `survey`, when `survey` is off in Acme, then it is as if a release had removed that field (S-025.4): the grant allows nothing, and the
+  restriction refuses, also where the condition asks for an empty field. The same holds within a larger condition. So turning a plugin off never opens a record. Ben sees beforehand which roles and
+  restrictions that concerns
 - Given Ben sets the time zone of Acme to `Europe/Berlin`, when somebody asks for "due today", then that day counts (S-050.1). A new workspace has `UTC`, and it is never empty. A zone that does
   not exist fails with `settings.invalid_value`
 - Given somebody without the right to it, when they change the name, the time zone or a plugin of Acme, then it fails with `access.denied`. An agent, a token or an account for a service gets
@@ -111,6 +116,7 @@ Acceptance criteria:
 
 - **A workspace** has one name of 1 to 100 characters and one time zone. Its languages come with the spec on languages.
 - **A plugin that protects something and does not say so** can be turned off by whoever may turn plugins off. The app can forbid it for each plugin.
+- **A job that waits because its plugin is off** is not due, so it raises no alarm (S-057.3).
 - **Data of a plugin that is off** is still found when a person's data is exported or erased. What `onDelete` says of its links still holds, unlike for a disabled plugin
   (S-023.3), because the tables are the same for all workspaces. If such a link keeps a record from being deleted, the error names the plugin that is off.
 
@@ -129,7 +135,7 @@ No difference.
 ## Not included
 
 - Secrets, addresses and accounts of a workspace (S-048), who gets a right (S-042), and signing in through a company (S-045).
-- Choosing plugins, and what each person prefers.
+- Choosing the plugins of the app (S-011), and what each person prefers.
 
 ## Open questions
 
