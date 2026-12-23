@@ -22,8 +22,11 @@ As a user, I can sign in with my account at a service, so that I need no new pas
 
 Acceptance criteria:
 
-- Given Ana has no account here, and Google says that it checked her address, when she comes in through Google, then she has an account with
+- Given a realm that requires no second proof, and Ana has no account here, and Google says that it checked her address, when she comes in
+  through Google, then she has an account with
   this address and is signed in. The address counts as proven, and she gets no mail with a link
+- Given a realm that requires one, when somebody new comes in through Google, then there is no account yet and they are not let in. They get
+  a link at the address, and only with it do they have an account and set up their second proof. Google's word alone is not enough for that
 - Given she comes in the next time, when Google names the same account there, then she is in the same account here, also if her address at
   Google is another one by now. Her address here does not change
 - Given the service names no address, or does not say that it checked it, when somebody new comes in, then they first prove an address
@@ -54,7 +57,10 @@ Acceptance criteria:
   anybody is sent to the service
 - Given Ana was suspended in Acme, when she comes in through a service, then she stays suspended there
 - Given a realm that requires a second proof, or Ana set one up where it is optional, when she comes in through a service, then the app asks
-  for her own second proof, whatever the service says about one
+  for her own second proof, whatever the service says about one. If she has none where it is required, for example because the realm changed,
+  she is not let in, and sets it up with a link to her address here (S-034.3)
+- Given somebody who has only come in through a service, when they set up a second proof or a passkey, then they first open a link to
+  their address here. So nothing that Eve could add stays when Ana takes the account back
 
 ### S-095.3: Choose my ways in
 
