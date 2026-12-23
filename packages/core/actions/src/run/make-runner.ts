@@ -44,7 +44,7 @@ export interface RunnerOptions {
   /** The function of each action from code, by its name. */
   readonly run: ReadonlyMap<string, ActionDefinition["run"]>;
   readonly hooks: readonly { readonly owner: string; readonly hook: unknown }[];
-  readonly access: Access;
+  readonly access: Pick<Access, "ruleOf" | "everywhere">;
   readonly data: Pick<RecordStore, "attempt" | "at">;
   /** Whoever asks, with the roles of now in the workspace of `at`. */
   readonly principalsOf: (at: At, asker: Asker) => Promise<readonly Principal[]>;
