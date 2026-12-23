@@ -37,6 +37,10 @@ and correct each place it lists. Then run the install command to update the lock
 
 ## Commits and pull requests
 
-- Subjects look like `feat(schema): merge two field lists`. Types: feat, fix, docs, test, build, ci, refactor.
+- Commit subjects and pull request titles look like `feat(schema): merge two field lists`, with 72 characters at most.
+  Types: feat, fix, docs, test, build, ci, refactor, revert. The scope may be left out. It is a folder in `packages/`,
+  or specs, rfcs, decisions, spikes, checks or deps.
+- A breaking change has `!` before the colon and a line `BREAKING CHANGE: <what breaks>` in the text. The title and text of
+  a pull request become the commit on `main`.
 - No AI attribution: no co-author line for a tool, no "Generated with" line, no link to a conversation.
 - This repository is public. Nothing private goes in a commit, a pull request or an issue.
