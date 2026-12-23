@@ -144,7 +144,7 @@ error contract.broken_promise
 
 ### Where it lives
 
-41. All of this is in a new package `testing`, which may import `contracts` and `kernel`. It uses `semver`, as `kernel` does.
+41. All of this is in a new package `testing`, which may import `contracts` and `kernel`, and for RFC 33 what its rule 51 says. It uses `semver`, as `kernel` does.
 
 ## Tables and types
 
@@ -273,3 +273,4 @@ Small packages in a temporary folder, with a limit of 300 ms. Most rules need no
 
 - 2026-12-23, by RFC 15: what a check does about the lock file.
 - 2026-12-23, rule 23: an object that a provider gives twice breaks the promise (RFC 8 rule 46).
+- 2026-12-23, by RFC 33: rule 41, what `testing` may import.
