@@ -53,6 +53,7 @@ const problem = (code: string, choice?: string) => ({
   code,
   capability: "comm.notify",
   ...(choice === undefined ? {} : { chosen: choice }),
+  invalid: [],
 });
 
 const refused: Record<string, [manifests: Record<string, object>, app: Partial<AppPlugins>, problem: object]> = {
@@ -105,7 +106,10 @@ test("S-001.5 one run reports every capability with a problem, and gives no reso
     }),
     {
       ok: false,
-      problems: [{ code: "plugin.missing_capability", capability: "ai.model" }, problem("plugin.several_providers")],
+      problems: [
+        { code: "plugin.missing_capability", capability: "ai.model", invalid: [] },
+        problem("plugin.several_providers"),
+      ],
     },
   );
 });
@@ -151,8 +155,8 @@ test("S-001.2 the order of the plugins changes nothing, and a plugin that stands
     assert.deepEqual(resolved(bad, { plugins }), {
       ok: false,
       problems: [
-        { code: "plugin.missing_capability", capability: "x.one" },
-        { code: "plugin.several_providers", capability: "x.two" },
+        { code: "plugin.missing_capability", capability: "x.one", invalid: [] },
+        { code: "plugin.several_providers", capability: "x.two", invalid: [] },
       ],
     });
   }
