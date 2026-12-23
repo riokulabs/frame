@@ -12,11 +12,11 @@ Taken by the letter, both sentences say that a list of tickets is an action too.
 
 ## Options
 
-| Option                         | What it costs                                                                                                |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------ |
-| Leave the words                | Each new design has to explain why it does not follow them                                                   |
+| Option                         | What it costs                                                                                               |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| Leave the words                | Each new design has to explain why it does not follow them                                                  |
 | Make reading an action as well | One word for all. But then each list has a place for hooks, a repeat key and a risk, and none of them helps |
-| **Say what is meant**          | Two sentences change, and nothing that is built                                                              |
+| **Say what is meant**          | Two sentences change, and nothing that is built                                                             |
 
 ## Decision
 
