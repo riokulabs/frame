@@ -53,6 +53,7 @@ test("RFC 13 rule 90: what goes along with a ticket holds the ticket too, so it 
     ],
     ["a circle of its own", { ...holds, ...survey("csat.visit"), ...visit("csat.survey") }, undefined, 0],
     ["with two of the app", { ...holds, ...survey("ticket", "invoice") }, undefined, 2],
+    ["with one ticket by two relations", { ...holds, ...survey("ticket", "ticket") }, undefined, 1],
     ["with two of the app, and one yes", { ...holds, ...survey("ticket", "invoice") }, ["invoice"], 1],
     ["a hold that is deleted too", { [holdFile]: hold("csat", "cascade"), ...survey("ticket") }, undefined, 0],
     ["a hold that is emptied", { [holdFile]: hold("csat", "unlink"), ...survey("ticket") }, undefined, 0],
