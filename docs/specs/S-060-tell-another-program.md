@@ -50,7 +50,7 @@ Acceptance criteria:
 - Given an event with a name of its own, such as `ticket.closed`, when Sync may not read everything that its action may change (S-022), also through actions
   that it calls, then Sync does not get it, whatever changed this time: the name could tell what a hidden field holds. If it may read one of the
   fields that did change, it gets `ticket.updated` with that one
-- Given a Red ticket becomes Blue, or is deleted, when Sync asks, then it gets one entry that this ID is gone, and nothing else, also no earlier event of it.
+- Given a Red ticket becomes Blue, or is deleted, when Sync asks, then it gets one entry that this ID is gone, and nothing else, also no earlier event of it. Only after a merge the entry can say more (S-068.3).
   If it could not have read the ticket as it was before, there is no entry
 - Given a Blue ticket becomes Red, when Sync asks, then it gets `ticket.updated` like any other change
 - Given Sync lost a right after an event and before it asks, or before the call goes out, when that happens, then today's rights count, and also
@@ -120,7 +120,7 @@ Acceptance criteria:
 - **If several errors apply,** the order is `access.person_only`, `access.denied`, `auth.step_up_required`, `input.invalid`, `access.not_held`, `address.not_allowed`.
 - **Every name of an event** that goes out starts with the prefix of the app, such as `com.example.`. An app without one does not start, and the error says
   which setting is missing, with an example.
-- **An address** can hold a secret in its path. So logs and errors show only its host, and only who may change receivers sees all of it.
+- **An address** can hold a secret in its path. So an error shows only its host, and only who may change receivers sees all of it. The log names the receiver by its ID, and nothing of the address: somebody typed it (S-057.4).
 
 ## Both databases
 

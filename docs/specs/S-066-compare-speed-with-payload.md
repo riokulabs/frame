@@ -67,10 +67,11 @@ Acceptance criteria:
 - Given both apps run as their own docs say for production, when I start the comparison, then each operation is one request, with a token, and the answer holds
   the same fields on both sides
 - Given 1, 10 and 50 requests at once, when it ran, then each step has the median, the 95th percentile, the requests in a second and the share of errors, for each app
-- Given one side answered more than 1 in 1,000 requests of a step with an error, when the result is shown, then this step has no ratio, and says why: an error is quick. For the refused change, the refusal is the right answer, and everything else counts as an error
+- Given one side answered more than 1 in 1,000 requests of a step with an error, when the result is shown, then this step has no ratio, and says why: an error is quick. For the refused change, only the answer for a ticket that the person may not see is right. Everything else counts as an error, also that a token has ended
 - Given a side refuses requests because of a limit on calls, when that happens, then the run stops with `compare.wrong_settings`. Such limits are set so high on both that they
   never count, and the result says so
 - Given it ran, when I read the result, then it also has the highest memory of each app, and how long each took from its start to its first answer
+- Given the ratio of a step with its interval, when the result is shown, then the aim is "met", "missed" or "unclear" for each step by itself, by the rules of S-066.2. A step without a ratio is "unclear"
 
 ### S-066.4: Believe it (Data)
 

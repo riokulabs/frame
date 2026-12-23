@@ -113,7 +113,7 @@ Acceptance criteria:
   whether it does or not. That goes by what the action and its hooks state and by her rights, never by the data. An event or a job shows its name and its
   record, and one that is about no record counts as something that she may not read
 - Given the action would let her read a ticket that she may not read now, such as by giving it to her, when she asks for a dry run, then nothing of that ticket is shown:
-  for a record that exists, her rights as it is now count
+  for a record that exists, she has to be allowed to read it both as it is now and as it would be
 - Given anything would follow outside the app, such as a mail, when she sees the result, then it says only that nothing outside was tried. It
   says so for every action, whether or not something would follow
 - Given the ticket changes after the dry run, when she does it with the version that she saw there, then it fails with `data.version_conflict`
@@ -132,7 +132,7 @@ Acceptance criteria:
   | Levels of actions that call actions                         | 8                                             |
   | How long a repeat key counts                                | 24 hours                                      |
 
-- **If several errors apply,** the first of these comes: those with `auth.` (S-042) and `workspace.not_found`, the limits of S-056, `request.invalid` and `request.too_large` (S-043), `action.unknown`, `access.denied` for the action, `input.invalid`,
+- **If several errors apply,** the first of these comes: those with `auth.` that say who asks (S-042), `workspace.not_found`, `workspace.suspended` (S-040), the limits of S-056, `request.invalid` and `request.too_large` (S-043), `action.unknown`, `access.person_only`, `auth.missing_scope`, `access.denied` for the action, `auth.step_up_required`, `input.invalid`,
   `request.key_reused`, `request.in_progress`, `data.not_found` for what the caller names, those of before hooks, and then the order of S-049. After these come `action.refused` and `action.hook_failed` of the other hooks. An error of the code itself comes when it happens.
 - **An action that takes longer** than its time fails with `action.too_slow`, nothing is saved, and the database no longer works on it.
 - **A repeat key** counts for one workspace, one caller and one action. S-043 says who is one caller, and what holds for a secret in the answer.

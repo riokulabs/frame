@@ -54,13 +54,13 @@ As an app developer, I can rely on promised work, so that each customer gets the
 Acceptance criteria:
 
 - Given a server is asked to stop, when a job waits, then this server does not begin it, and another one does
-- Given a job is running there, when it does not end within 25 seconds, then another server can begin it at once, and this does not
+- Given a job is running there, when it has not ended 30 seconds after the server was asked to stop, then another server can begin it at once, and this does not
   count as a try. From then on the first server saves nothing more for it. If it ends in time, no other server runs it
 - Given a server is killed while it runs a job, when 2 minutes have passed, then another one has begun it, if one is free. Nobody has to
   do anything
 - Given a job may run twice because of this, when its code is safe to repeat, then its effect is there once
 - Given the old and the new release run together, when a server finds a job that only the other release knows, then it leaves it there.
-  The job neither fails nor gets lost, also when the operator goes back to the old release
+  The job neither fails nor gets lost, also when the operator goes back to the old release. Only when no server that knows it has run for 24 hours, it has failed (S-035.3)
 
 ### S-055.4: Keep a fault where it is
 
