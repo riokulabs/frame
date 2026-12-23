@@ -48,21 +48,24 @@ export const agent = (roles: string[], ofAna: string[]): Principal => ({
   ...{ kind: "agent", chain: [{ roles }], actsFor: { member: ana, roles: ofAna } },
 });
 
+/** Reading these fields of a collection, on all records or on those that fit. */
+export const readsOf = (name: string, fields: readonly string[], where?: (record: Fields) => unknown) =>
+  allow(`${name}.read`, {
+    fields,
+    ...(where === undefined ? {} : { where: ({ record }: { record: Fields }) => where(record) }),
+  } as never);
+type Fields = Readonly<Record<string, { eq(value: string): unknown; in(values: readonly string[]): unknown }>>;
 /** Reading tickets, all of them or those of one team, with these fields. */
 export const reads = (fields: readonly string[], team?: string) =>
-  allow("ticket.read", {
-    fields,
-    ...(team === undefined ? {} : { where: ({ record }: { record: Record<string, never> }) => teamIs(record, team) }),
-  } as never);
-const teamIs = (record: Record<string, never>, team: string) =>
-  (record.team as unknown as { eq(value: string): unknown }).eq(team);
+  readsOf("ticket", fields, team === undefined ? undefined : (record) => record.team?.eq(team));
 
 type Grants = Readonly<Record<string, readonly ReturnType<typeof reads>[]>>;
-export type Saved = Readonly<Record<string, unknown>>;
+type Rows = readonly (readonly [number: number, columns: Saved])[];
+type Saved = Readonly<Record<string, unknown>>;
 const moment = stored("datetime", "2026-12-23T10:00:00Z");
 
-export async function desk(t: TestContext, roles: Grants) {
-  const { database, tables } = await databaseFor(t, model);
+export async function desk(t: TestContext, roles: Grants, options?: { foreignKeys: boolean }) {
+  const { database, tables } = await databaseFor(t, model, options);
   const outcome = makeAccess({
     ...{ model, catalog: [], plugins: [], shown: () => ({ and: [] }), holdsSecret: () => false },
     own: Object.entries(roles).map(([name, grants]) => ({
@@ -74,25 +77,19 @@ export async function desk(t: TestContext, roles: Grants) {
   const asking = (bearers: readonly Principal[]): Asking => ({
     ...{ asker: { kind: "member", member: ana }, bearers, now: "2026-12-23T10:00:00.000Z", zone: "UTC" },
   });
-  const now = (session: Session) => ({
-    workspace_id: session.workspaceId,
-    version: 1,
-    edit_version: 1,
-    status: "st_open",
-  });
   /** By their numbers, in the order in which they stand. The columns are those of the table. */
-  const save = async (session: Session, rows: readonly (readonly [number: number, columns: Saved])[]) => {
+  const save = async (session: Session, rows: Rows, table: "ticket" | "customer" = "ticket") => {
+    const always = { version: 1, edit_version: 1, created_at: moment, updated_at: moment };
+    const own = table === "ticket" ? { status: "st_open" } : {};
     for (const [number, columns] of rows) {
-      const times = { created_at: moment, updated_at: moment };
-      await session.run(
-        session.build.insertInto("ticket").values({ ...now(session), ...times, id: idOf(number), ...columns }),
-      );
+      const record = { workspace_id: session.workspaceId, id: idOf(number), ...always, ...own, ...columns };
+      await session.run(session.build.insertInto(table).values(record));
     }
   };
   return {
     ...{ database, save },
-    saveIn: (workspace: string, rows: Parameters<typeof save>[1]) =>
-      database.transaction(workspace, (session) => save(session, rows)),
+    saveIn: (workspace: string, rows: Rows, table?: "ticket" | "customer") =>
+      database.transaction(workspace, (session) => save(session, rows, table)),
     find: (
       bearers: readonly Principal[],
       question: object = {},

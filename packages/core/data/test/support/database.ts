@@ -13,8 +13,8 @@ const server: { engine: Engine; host: string; port: number; user: string; passwo
 
 export const { engine } = server;
 
-/** Closed and removed after the test. */
-export async function databaseFor(t: TestContext, model: Model) {
+/** Closed and removed after the test. Without foreign keys, a record can also point to one that is gone. */
+export async function databaseFor(t: TestContext, model: Model, { foreignKeys = true } = {}) {
   const { host, port, user, password } = server;
   const options: DatabaseOptions = {
     ...{ engine, host, port, user, tls: false, password: { reveal: () => password } },
@@ -22,7 +22,11 @@ export async function databaseFor(t: TestContext, model: Model) {
   };
   const built = tablesOf(engine, model);
   assert.ok(built.ok, JSON.stringify(built));
-  const { name, remove } = await makeTestDatabase(options, built.tables);
+  const tables = built.tables.map((table) => ({
+    ...table,
+    keys: table.keys.filter(({ kind }) => foreignKeys || kind !== "fk"),
+  }));
+  const { name, remove } = await makeTestDatabase(options, tables);
   t.after(remove);
   const database = await openDatabase({ ...options, name, max: 2 });
   t.after(() => database.close(AbortSignal.timeout(2000)));
