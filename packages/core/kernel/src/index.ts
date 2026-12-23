@@ -10,8 +10,10 @@ export {
   loadApp,
   loadFiles,
   lockApp,
+  type OrdinaryRead,
   type ReadApp,
   readApp,
+  readOrdinary,
 } from "./load/load.ts";
 export { isCapabilityName, resolve } from "./resolve/resolve.ts";
 export {
