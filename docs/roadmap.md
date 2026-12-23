@@ -1,26 +1,26 @@
-# Phases and exit tests
+# Stages and exit tests
 
 > **This is a plan.** Nothing in it is built unless the code in this repository shows it. An accepted RFC or spec wins over it.
 
-The first public release follows phase 3. It is an early 0.x release with the APIs, MCP, command line and sign-in, and no admin (EVO-13). Version 1 is phases 1 to 5. Each phase ends when its exit test passes, not on a date.
+The first public release follows the third stage, APIs and sign-in. It is an early 0.x release with the APIs, MCP, command line and sign-in, and no admin (EVO-13). Version 1 is complete after the fifth, First apps. Each stage ends when its exit test passes, not on a date.
 
 ## Build plan
 
-Before phase 1, plugin fields get an early test (Q-FND-2 and Q-DAT-25).
+Before Foundation, plugin fields get an early test (Q-FND-2 and Q-DAT-25).
 
-1. **Schema, actions and capabilities**
+1. **Foundation:** schema, actions and capabilities
    - Build the schema source interface with its file source, the IR compiler, action definitions and the capability resolver.
    - _Exit:_ two plugins offering the same capability can be swapped by configuration alone.
-2. **Database, data and tenancy**
+2. **Data:** databases, access and tenancy
    - Build both engines, migrations, the control plane, workspace scoping, access policies, layer storage, allocation, append-only collections and exact decimals.
    - _Exit:_ the conformance and leak tests pass on PostgreSQL, MariaDB and three-node Galera, in shared and isolated modes. Field renames keep their data. Race tests show no double allocation and no lost confirmation. Ledger totals can be rebuilt, and decimals give equal results on both engines.
-3. **Surfaces and services**
+3. **APIs and sign-in:** surfaces and services
    - Build the edge contract, REST with OpenAPI, MCP, CLI, authentication, cache, sessions and jobs. Build Better Auth and an outside OpenID Connect provider as two sign-in implementations. Prototype a small gRPC edge to test the contract. Build the approvals plugin with command-line approval.
    - _Exit:_ three replicas survive a rolling deploy under load with no lost jobs and no duplicate effects from idempotent handlers.
-4. **Drafts plugin and a deliberate fork**
+4. **Drafts:** the drafts plugin and a deliberate fork
    - The core already stores, plans and publishes layers. Build the drafts plugin with its screens, policy and workflow, then fork that plugin.
    - _Exit:_ neither version needs a core change, and the fork passes the contract tests.
-5. **Three sample applications and the first admin**
+5. **First apps:** three sample applications and the first admin
    - Build small equipment inventory, rental desk and ticketing applications, in that order, with basic admin screens. They test the framework. Build the slot contract, the UI SDK and a small local schema builder with them.
    - _Exit:_ all three run on public interfaces only, and an agent can complete the fixed task set in each. A plugin adds a screen through the slot contract, and the local builder makes a schema change with its migration.
 6. **After version 1**
@@ -43,7 +43,7 @@ The three applications stress different parts on purpose. The equipment inventor
 These now have their own pages:
 
 - Risks: the ten that matter most, and the full register
-- Tests to run: experiments with pass marks. Those that touch storage, access and jobs belong in phases 1 to 3
+- Tests to run: experiments with pass marks. Those that touch storage, access and jobs belong in the first three stages
 - Questions we answered: everything settled along the way, with reasons
 
 ## General sources

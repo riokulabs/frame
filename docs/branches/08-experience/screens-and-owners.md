@@ -77,7 +77,7 @@ Each screen supports the same set, supplied by the kit:
 
 ## Which release has what
 
-- **Phase 5, version 1:** sign-in, members, roles, tokens, agent grants, jobs, batches, files, audit, status, local schema builder, approval inbox.
+- **Version 1, with the first apps:** sign-in, members, roles, tokens, agent grants, jobs, batches, files, audit, status, local schema builder, approval inbox.
 - **After version 1:** guided SSO setup, access preview, privacy requests, rule and workflow editors, sync conflicts.
 
 A feature in the second group still works in version 1 through its actions and the command line. Only its screen comes later.

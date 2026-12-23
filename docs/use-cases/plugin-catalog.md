@@ -117,7 +117,7 @@ The catalog has 50 plugins, of which 19 belong in version 1. A plugin enters ver
 
 1. Business calendars, notifications, threads and saved views. Many others use them.
 2. Categories, approvals and agent runs, for the equipment inventory.
-3. Drafts, for the phase 4 fork test, then releases for the rental price lists.
+3. Drafts, for the fork test of that stage, then releases for the rental price lists.
 4. Ledger entries, strict numbering, reservations, invoices and portal access, for the rental desk.
 5. Rules, clocks, assignment, email and record sharing, for ticketing.
 
@@ -137,4 +137,4 @@ The catalog has 50 plugins, of which 19 belong in version 1. A plugin enters ver
 
 - Foundation: capability names, extension points and plugin order.
 - Behavior: the interfaces used by rules, clocks and assignment.
-- Build plan: phases 4 and 5 gain a named plugin list.
+- Build plan: the stages Drafts and First apps gain a named plugin list.
