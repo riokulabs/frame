@@ -16,7 +16,7 @@ A decision combines every matching grant, then removes whatever a restriction fo
 | 8    | Every changed field is covered                                | 422 naming the field                                                                |
 | 9    | The new record state is allowed                               | 403                                                                                 |
 
-Steps 1 to 5 need no record, so they run before any data is read. Nobody is asked for a second proof for something that they may not do ([S-042](../../specs/S-042-hand-out-and-explain-access.md), "Limits"). Steps 6 and 7 are part of the SQL. For a delegated request, steps 5 to 9 must pass for both the subject and the actor.
+Steps 1 to 5 need no record, so they run before any data is read. Nobody is asked for a second proof for something that they may not do ([S-042](../../specs/S-042-hand-out-and-explain-access.md), "Limits"). Steps 6 and 7 are part of the SQL. For a delegated request, step 4 and steps 6 to 9 must pass for both the subject and the actor. Step 5 is for a person alone: an agent or a token cannot give that proof.
 
 ## Examples
 
