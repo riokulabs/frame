@@ -27,7 +27,7 @@ export interface ActionReport {
   readonly action: string;
   readonly hook?: string;
   /** The one that the caller got. */
-  readonly number?: string;
+  readonly request?: string;
   readonly error: unknown;
 }
 
