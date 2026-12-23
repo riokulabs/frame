@@ -42,6 +42,7 @@ export {
   zonedDatetime,
 } from "./define-action.ts";
 export type { LockCode, LockDifference, LockFile, LockOutcome, LockProblem } from "./lock.ts";
+export type { FieldRef, Form, Forms, Ref, SystemField } from "./model.ts";
 export { definePlugin, type ManifestRead, type PluginCode, type PluginManifest } from "./plugin.ts";
 export { PluginError } from "./plugin-error.ts";
 export type { Promises } from "./promises.ts";

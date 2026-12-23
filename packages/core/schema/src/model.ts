@@ -1,13 +1,7 @@
 // The model: all schema files of an app and its plugins, checked and merged into one (RFC 13).
-export interface Ref {
-  readonly owner: string; // "app", "core" or a plugin's key
-  readonly id: string;
-}
+import type { FieldRef, Ref, SystemField } from "@unpublished/contracts";
 
-export interface FieldRef {
-  readonly collection: Ref;
-  readonly field: Ref;
-}
+export type { FieldRef, Ref, SystemField } from "@unpublished/contracts";
 
 export interface Model {
   readonly format: 1;
@@ -36,7 +30,6 @@ export interface Collection extends Ref {
 }
 
 export type IndexPart = { readonly field: Ref } | { readonly system: SystemField };
-export type SystemField = "id" | "version" | "createdAt" | "createdBy" | "updatedAt" | "updatedBy";
 
 interface Base extends Ref {
   readonly name: string;
