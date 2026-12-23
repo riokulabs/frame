@@ -13,7 +13,7 @@ A plugin can add almost anything, but it can never change or remove what another
 | Admin screens                    | Ready-built files, listed in the manifest and loaded at run time (EXP-04)                                                   |
 | Workspace steps                  | Setup, export and purge. A plugin that keeps personal data outside collections must also provide `privacy.subject` (TRU-08) |
 | Field types, condition operators | Entries in two registries. Rules below                                                                                      |
-| Edges                            | An entry in the `core.edges` registry. An edge receives the action catalog and can only run actions (CON-01)                |
+| Edges                            | An entry in the `core.edges` registry. An edge receives the action catalog and can only run actions and ask questions (CON-01)                |
 | Jobs, timers, events, settings   | Declared in the manifest under its `key`                                                                                    |
 
 ## Field types and condition operators

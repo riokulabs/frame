@@ -32,7 +32,7 @@ All that rests on the two still holds, because it speaks of changes or of what a
 - **On BEH-01:** AIN-01, AIN-02, AIN-05, BEH-04, BEH-06, BEH-08, BEH-19, CON-04, DAT-18, DAT-19, DAT-37, DEV-03, DEV-07, DEV-08, DSN-10, EXP-05, FND-12, OPS-05, TEN-11, UCS-03 and UCS-07.
 - **On CON-01:** AIN-01, CON-02, CON-04, DAT-20 and EXP-01. DAT-20, the document for questions, was at odds with the old words and is not with the new ones.
 - **RFC 23, 25, 27, 36 and 37** stay as they are.
-- **Two pages still have the old words** and follow in a change of their own: `branches/11-trust/threats-and-defaults.md` and `branches/01-foundation/fields-types-and-additions.md`.
+- **Two pages** get the new words with this: `branches/11-trust/threats-and-defaults.md` and `branches/01-foundation/fields-types-and-additions.md`.
 
 ## What would change our mind
 
