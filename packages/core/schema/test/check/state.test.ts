@@ -249,7 +249,16 @@ test("RFC 13 rule 15: what stands twice and is wrong is only reported as standin
     at(invalid, ".states[0].effects[0]", ".states[0].effects[1]"),
   ]);
   const old = { ...open, category: "old" };
-  assert.deepEqual(await checkField({ states: [old, old, closed] }), [at(sameState, ".states[0]", ".states[1]")]);
+  assert.deepEqual(await checkField({ states: [old, old, closed] }), [
+    at(sameState, ".states[0]", ".states[1]"),
+    at(invalid, ".states[0].category"),
+    at(invalid, ".states[1].category"),
+  ]);
+  const wrong = { ...open, id: "ST", name: "B b" };
+  assert.deepEqual(
+    await checkField({ states: [closed, wrong, { ...wrong, category: "old" }], initial: "closed", transitions: [] }),
+    [at(sameState, ".states[1]", ".states[2]"), at(invalid, ".states[2].category")],
+  );
   // A key that stands twice in one object is compared with nothing else, and the name still counts as there.
   const twice = file([{ ...status, transitions: [close, { ...close, action: "other" }] }])
     .replace('"name":"open"', '"name":"closed","name":"open"')

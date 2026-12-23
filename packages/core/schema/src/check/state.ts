@@ -65,7 +65,7 @@ function checkStateField(file: FileCheck, { place, value }: FieldEntry) {
     states = Array.isArray(value.states) ? objects.map((state) => state.value.name) : undefined;
     refuseReserved(file, objects, "name", "state");
     refuseSameStates(file, objects);
-    for (const state of objects.filter((entry) => !file.isClosed(entry.place))) {
+    for (const state of objects) {
       checkState(file, state);
     }
   }
@@ -108,12 +108,14 @@ function refuseSameStates(file: FileCheck, states: FieldEntry[]): void {
 }
 
 function checkState(file: FileCheck, { place, value }: FieldEntry): void {
+  // Its ID and name are reported already, but nothing else of it.
+  const isTwice = file.isClosed(place);
   const found = new Set(file.keysOf(place, value, ofState));
   const at = (key: string): Entry => ({ place: [...place, key], value: value[key] });
-  if (found.has("id")) {
+  if (found.has("id") && !isTwice) {
     checkId(file, [...place, "id"], "st", value.id);
   }
-  if (found.has("name")) {
+  if (found.has("name") && !isTwice) {
     checkName(file, [...place, "name"], "state", value.name);
   }
   if (found.has("category") && !categories.includes(value.category as string)) {
