@@ -1,9 +1,10 @@
 // The path of a request (RFC 23 rule 7). The first step that fails is the answer.
 import { randomUUIDv7 } from "node:crypto";
 import type { Principal } from "@unpublished/access";
-import type { CatalogAction, Checked, Json } from "@unpublished/contracts";
+import type { CatalogAction, Checked, Json, Refusal } from "@unpublished/contracts";
 import type { Attempt, NamedRecord } from "@unpublished/data";
 import { hashOf, plainForm } from "@unpublished/schema";
+import { howItFailed } from "../risk.ts";
 import { type ActionAnswer, type ActionFailure, cutFor, failure, failureOfDatabase, notAvailable } from "./answer.ts";
 import { Hidden, loadNamed, missingFrom, namesIn, readBy } from "./names.ts";
 import { type ActionRequest, type Call, Ended, failed, outputOf, perform, type World, within } from "./perform.ts";
@@ -76,11 +77,19 @@ async function checkedFor(world: World, request: ActionRequest, action: CatalogA
   }
   const checked = world.actions.checkInput(action.name, request.input);
   if (!checked.ok) {
-    const fields = checked.code === "input.invalid" ? checked.faults.flatMap(({ field }) => field ?? []) : [];
-    throw new Ended(failure("input.invalid", { fields: [...new Set(fields)] }));
+    throw new Ended(failure("input.invalid", checked.code === "input.invalid" ? wrongIn(checked) : {}));
   }
   return { asking, values: checked.values };
 }
+
+type InvalidInput = Extract<Refusal, { readonly code: "input.invalid" }>;
+
+/** What the caller hears of their input (RFC 37 rule 16). The check wrote these texts, and no value is in them. */
+const wrongIn = ({ faults, more }: InvalidInput): Pick<ActionFailure, "fields" | "faults" | "more"> => ({
+  fields: [...new Set(faults.flatMap(({ field }) => field ?? []))],
+  faults: faults.map(({ field = "", message }) => ({ field, expected: message.replace(/^Expected: (.*)\.$/su, "$1") })),
+  ...(more ? { more } : {}),
+});
 
 /** Deleting and restoring do not exist yet (rule 49), nor does the workspace that global collections stand in. */
 function find({ byName }: World, name: string): CatalogAction | undefined {
@@ -120,7 +129,10 @@ function tooRisky(
   }
   const risk = world.actions.riskOf(name, values);
   if (!risk.ok || risk.failed) {
-    world.report({ action: name, error: new Error("The function for the risk gave no level, so nobody may do this.") });
+    world.report({
+      action: name,
+      error: new Error(`The function for the risk of ${name} ${howItFailed(risk)}, so nobody may do this.`),
+    });
   }
   if (!risk.ok || risk.level === "forbidden") {
     return failure("action.forbidden");

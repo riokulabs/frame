@@ -37,4 +37,4 @@ export {
   type TablesOutcome,
   tablesOf,
 } from "./tables/tables.ts";
-export { DatabaseError } from "./transaction/transaction.ts";
+export { DatabaseError, type Row, type Session, type Shape, stored } from "./transaction/transaction.ts";

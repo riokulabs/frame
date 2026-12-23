@@ -62,12 +62,14 @@ function choose(plugin: KnownPlugin, places: readonly (readonly Given[])[]) {
   return { plugin, chosen, missing };
 }
 
-const missingProblem = ({ name, key }: KnownPlugin, setting: string): SettingsProblem => ({
+const missingProblem = ({ name, key, properties }: KnownPlugin, setting: string): SettingsProblem => ({
   code: "settings.missing",
   plugins: [name],
   message: `${key} needs the setting "${setting}", and it has no value.`,
   where: [inConfig + shownSteps([key, setting])],
-  fix: `write it there, or in the variable ${variableOf(key, setting)}.`,
+  fix: properties[setting]?.onlyInConfig
+    ? "write it there."
+    : `write it there, or in the variable ${variableOf(key, setting)}.`,
 });
 
 /** The values of one plugin, and by the names of its settings what is missing. */
@@ -98,24 +100,34 @@ function finish({ plugin, chosen, missing }: ReturnType<typeof choose>, followed
   return { plugin, values, counted, problems: sorted.map(([, problem]) => problem) };
 }
 
-/** Reads the settings of every plugin in `manifests`, whose keys are checked already, and those of the framework if they are asked for. */
+/**
+ * Reads the settings of every plugin in `manifests`, whose keys are checked already, and those of the framework if they
+ * are asked for. With `outside: false` only `settings` counts, and what has no value there is no problem (RFC 26 rule 18).
+ */
 export async function readSettings(
-  { settings = {}, core }: { settings?: Readonly<Record<string, unknown>>; core?: CoreRequest },
+  {
+    settings = {},
+    core,
+    outside = true,
+  }: { settings?: Readonly<Record<string, unknown>>; core?: CoreRequest; outside?: boolean },
   manifests: ReadonlyMap<string, PluginManifest>,
-  environment: Environment,
+  given: Environment,
   milliseconds = longestWait,
 ): Promise<SettingsRead> {
+  const environment = outside ? given : {};
   const { plugins: fromManifests, unchecked, problems } = checkManifests(manifests);
   const framework = coreWith(core?.required);
   const plugins = core === undefined ? fromManifests : [...fromManifests, framework];
-  const isFollowed = (plugin: KnownPlugin) => plugin !== framework || core?.isForCheck === false;
+  const isFollowed = (plugin: KnownPlugin) => outside && (plugin !== framework || core?.isForCheck === false);
   const path = environment.APP_SETTINGS_FILE;
   const file = path === undefined ? undefined : await readSettingsFile(path, milliseconds);
   const isFileBroken = file !== undefined && !file.ok;
   const fromConfig = withoutEnvironment(checkPlaces(settings, inConfig, plugins, unchecked, false), inConfig);
   const fromFile = file?.ok ? checkPlaces(file.content, `${shownPath(path ?? "")}: `, plugins, unchecked, true) : [];
   const fromEnvironment = readEnvironment(environment, plugins, unchecked);
-  const chosen = plugins.map((plugin) => choose(plugin, [fromEnvironment, fromFile, fromConfig]));
+  const chosen = plugins
+    .map((plugin) => choose(plugin, [fromEnvironment, fromFile, fromConfig]))
+    .map((one) => (outside ? one : { ...one, missing: [] }));
   // What a broken file holds is not known: it might have named another reference (rule 28).
   const references = isFileBroken
     ? []

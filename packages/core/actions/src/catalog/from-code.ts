@@ -1,5 +1,5 @@
 // The actions that an author defines in code (RFC 14 rules 1 to 8, 31, 33 to 35, 51 and 53).
-import { type CatalogAction, type CatalogField, type Level, safeText } from "@unpublished/contracts";
+import { type CatalogAction, type CatalogField, type Level, safeText, safeValue } from "@unpublished/contracts";
 import type { Collection, Model } from "@unpublished/schema";
 import { isPlain } from "../plain-object.ts";
 import { isLevel, type RiskFunction } from "../risk.ts";
@@ -19,6 +19,8 @@ export interface Author {
   readonly exports?: readonly string[];
   /** The collections that the app lets this plugin write. */
   readonly mayWrite?: readonly string[];
+  /** A name in the app's `mayWrite` that is no plugin of the app, and is close to the one of this package. */
+  readonly closeInMayWrite?: string;
 }
 
 /** What could be read of a definition. What has a mistake is absent or empty here, and the report names it. */
@@ -77,6 +79,23 @@ const entries = {
   runsAs: { expected: "the name of a role", fits: text.fits },
 } satisfies Record<string, Form>;
 
+/** The place says only which definition it is, so the message says what was written, and in which export. */
+const nameForm = (exported: string | undefined): Form => ({
+  ...entries.name,
+  explain: (value) => {
+    const from = exported === undefined ? "" : ` of the export ${safeText(exported)}`;
+    return (
+      entries.name.explain(value) ??
+      (typeof value === "string"
+        ? {
+            what: `${from.trimStart()}${from === "" ? "" : " "}is ${safeValue(value)}, and no action can have that name`,
+            fix: `write ${entries.name.expected}`,
+          }
+        : undefined)
+    );
+  },
+});
+
 /** The place of an entry such as "writes". */
 export const entryPlace = ({ place }: Pick<Draft, "place">, name: keyof typeof entries): Place =>
   inside(place, name, Object.keys(entries));
@@ -111,8 +130,13 @@ function read(author: Author, index: number, definition: unknown): Draft {
   const place = definitionPlace(author, index, name);
   const at = (entry: keyof typeof entries) => entryPlace({ place }, entry);
   let good: ReadonlyMap<string, unknown> = new Map();
-  if (isPlain(definition)) {
-    good = readObject(report, place, definition, entries);
+  if (isPlain(given)) {
+    // `defineAction({ ... })`: every other entry stands in the place of the name.
+    const inner = entriesOf(given)?.get("name");
+    const shown = safeValue(isActionName(inner) ? inner : "ticket.reply");
+    report.refuse(at("name"), "is missing", `write it first, before the object: defineAction(${shown}, { ... })`);
+  } else if (isPlain(definition)) {
+    good = readObject(report, place, definition, { ...entries, name: nameForm(author.exports?.[index]) });
   } else {
     const exported = author.exports?.[index];
     if (exported === undefined) {

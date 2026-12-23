@@ -27,7 +27,7 @@ export interface EdgeAnswer {
 }
 
 /** The number of the request is not in it, because `http` knows that itself. */
-export type Failure = Pick<ActionFailure, "code"> & Partial<Omit<ActionFailure, "ok" | "code" | "number">>;
+export type Failure = Pick<ActionFailure, "code"> & Partial<Omit<ActionFailure, "ok" | "code" | "request">>;
 
 /** For one request. Whoever asks and the workspace are fixed, and the edge does not see them. */
 export interface EdgeContext extends PluginContext {
@@ -36,6 +36,11 @@ export interface EdgeContext extends PluginContext {
   readonly described: Described;
   /** `key` makes a repeat safe. */
   run(action: string, input: unknown, key?: string): Promise<ActionAnswer>;
+  /**
+   * The path from the root to an address of this edge, with `/w/<name>` in front if the request had it. `parts` stand
+   * behind the address of the edge, not encoded, and `query` behind the `?`, encoded. It throws for one that no request can have.
+   */
+  linkTo(parts: readonly string[], query?: string): string;
   /** Undefined for an error that is not one of `json` or `bytes`. */
   failureOf(error: unknown): Failure | undefined;
   /** The answer that all edges give to this failure. */

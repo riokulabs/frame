@@ -1,7 +1,7 @@
 // The driver for MariaDB.
 import type { Socket } from "node:net";
 import { getCACertificates } from "node:tls";
-import { type ConnectionConfig, createConnection } from "mariadb";
+import { type ConnectionConfig, createConnection, type FieldInfo, type UpsertResult } from "mariadb";
 import type { DatabaseOptions, Line } from "./connect.ts";
 
 /** What the driver is told. A test looks at it, because no result shows whether `pipelining` is off. */
@@ -19,11 +19,20 @@ export function settingsOf(options: DatabaseOptions, socket: Socket) {
     pipelining: false,
     // As a Date, a time would be read in the time zone of the computer (RFC 16, rule 42).
     dateStrings: true,
+    // A column that comes twice is refused in session.ts, as on PostgreSQL.
+    checkDuplicate: false,
+    // values.ts reads JSON. The driver parses only what it knows to be JSON, so a text could be either.
+    jsonStrings: true,
     // connect.ts has the only time limit.
     connectTimeout: 0,
-    stream: (use: (error: undefined, stream: Socket) => void) => use(undefined, socket.connect(port, host)),
+    // Without `setNoDelay`, which the driver calls only for a socket of its own, a call waits 40 milliseconds for TCP.
+    stream: (use: (error: undefined, stream: Socket) => void) =>
+      use(undefined, socket.setNoDelay(true).connect(port, host)),
   } satisfies ConnectionConfig;
 }
+
+/** The driver puts what it knows of the columns beside the rows. */
+type Rows = Record<string, unknown>[] & { readonly meta: readonly FieldInfo[] };
 
 export async function openMariadb(options: DatabaseOptions, socket: Socket): Promise<Line> {
   const connection = await createConnection(settingsOf(options, socket));
@@ -31,9 +40,12 @@ export async function openMariadb(options: DatabaseOptions, socket: Socket): Pro
   connection.on("error", () => {});
   return {
     async query(text, values) {
-      const answer = await connection.execute(text, [...values]);
-      return Array.isArray(answer) ? { rows: answer, count: answer.length } : { rows: [], count: answer.affectedRows };
+      const answer = await connection.execute<Rows | UpsertResult>(text, [...values]);
+      return Array.isArray(answer)
+        ? { rows: answer, columns: answer.meta.map((column) => column.name()), count: answer.length }
+        : { rows: [], columns: [], count: answer.affectedRows };
     },
+    clean: () => connection.reset(),
     end: () => connection.end(),
   };
 }

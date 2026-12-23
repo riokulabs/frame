@@ -2,11 +2,22 @@
 import type { AppRun, LoadedApp, RunProblem } from "@unpublished/contracts";
 import { refuseCalls } from "../connect.ts";
 import { showError } from "../show-error.ts";
-import { endedProcess, notAsked, type Plugin, type Show, type Step, startPlugin, stopPlugin } from "./plugin-steps.ts";
+import {
+  endedProcess,
+  notAsked,
+  orItsProvider,
+  type Plugin,
+  type Show,
+  type Step,
+  startPlugin,
+  stopPlugin,
+} from "./plugin-steps.ts";
 import { showAfterRun } from "./show-after-run.ts";
 import { ServerStop, StopClock, type StopServer } from "./stop-clock.ts";
 import { UncaughtErrors } from "./uncaught-errors.ts";
 
+export { type FoundPlace, placeFinder } from "./find-place.ts";
+export { isOwnCode } from "./own-codes.ts";
 export { endedProcess } from "./plugin-steps.ts";
 export type { StopServer } from "./stop-clock.ts";
 export { uncaughtError } from "./uncaught-errors.ts";
@@ -67,7 +78,7 @@ async function startAll(progress: Progress): Promise<Plugin[]> {
       ready.push(plugin);
     }
     if (problem !== undefined) {
-      problems.push(problem);
+      problems.push(orItsProvider(problem, plugin.name, app.resolution));
       clock.ask(limits.wholeStop);
       progress.server.tell("asked", serverLimits.wholeStop);
     }

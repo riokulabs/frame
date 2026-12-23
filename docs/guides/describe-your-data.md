@@ -17,8 +17,8 @@ Everything on this page works today. A test follows it from top to bottom, so it
 - **A plugin cannot add a field** to a collection of yours.
 - **The framework cannot be installed, and has no license.** [A first app with plugins](./first-app.md) says what that means.
 
-**Where to import from:** the packages have names for the time being, such as `@unpublished/runtime`. The [RFCs](../rfcs/README.md) write `@scope/sdk` in their examples. That package does not exist yet. What it
-will offer, such as `defineAction`, is in `@unpublished/contracts` today.
+**Where to import from:** the packages have names for the time being, such as `@unpublished/runtime`. The [RFCs](../rfcs/README.md) write `@scope/sdk` in their examples: that is `@unpublished/sdk`. The code of
+an app or a plugin imports from it. The other packages, such as `kernel`, are only for the small files that stand in for the command line.
 
 ## Before you begin
 
@@ -77,7 +77,7 @@ if (outcome.ok) {
 }
 ```
 
-The second one is the check. `prepareApp` reads the whole app and starts nothing. If all is well, this file prints each collection with its actions:
+The second one is the check. `prepareApp` reads the whole app and starts nothing. With `outside: false` it reads no variable and no password, so the check works before the app has any. If all is well, this file prints each collection with its actions:
 
 `check.ts`:
 
@@ -85,7 +85,7 @@ The second one is the check. `prepareApp` reads the whole app and starts nothing
 import { inWords, warningInWords } from "@unpublished/kernel";
 import { prepareApp } from "@unpublished/runtime";
 
-const prepared = await prepareApp(import.meta.dirname);
+const prepared = await prepareApp(import.meta.dirname, {}, { outside: false });
 if (!prepared.ok) {
   process.stderr.write(prepared.problems.map(inWords).join(""));
   process.exit(1);
@@ -148,7 +148,7 @@ node check.ts
 customer: create, delete, restore, update
 ```
 
-You wrote no action, and there are four. Every way to change data is an action, and these four come with each collection. If no line begins with `customer`, no file was found: the folder has to be called `schema/`. For a name that is close to it, such as `schemas/`, a warning says so.
+You wrote no action, and there are four. Every way to change data is an action, and these four come with each collection. If no line begins with `customer`, no file was found: the folder has to be called `schema/`. For a name that is close to it, such as `schemas/`, a warning says so. The check shows warnings only when it finds no mistake.
 
 ## 3. Describe the tickets
 
@@ -411,7 +411,7 @@ The actions so far come from your description. For anything else you write one y
 `actions/escalate.ts`:
 
 ```ts
-import { defineAction, target, text } from "@unpublished/contracts";
+import { defineAction, target, text } from "@unpublished/sdk";
 
 export const escalate = defineAction("ticket.escalate", {
   summary: "Give a ticket a high priority, and say why",
@@ -420,7 +420,7 @@ export const escalate = defineAction("ticket.escalate", {
   writes: ["ticket.priority"],
   risk: "low",
   run() {
-    throw new Error("Actions cannot run yet.");
+    throw new Error("This action cannot take a ticket yet.");
   },
 });
 ```
@@ -451,7 +451,7 @@ Now let it claim that it changes the status:
 `actions/escalate.ts`:
 
 ```ts
-import { defineAction, target, text } from "@unpublished/contracts";
+import { defineAction, target, text } from "@unpublished/sdk";
 
 export const escalate = defineAction("ticket.escalate", {
   summary: "Give a ticket a high priority, and say why",
@@ -460,7 +460,7 @@ export const escalate = defineAction("ticket.escalate", {
   writes: ["ticket.status"],
   risk: "low",
   run() {
-    throw new Error("Actions cannot run yet.");
+    throw new Error("This action cannot take a ticket yet.");
   },
 });
 ```
@@ -481,7 +481,7 @@ The status moves only by its transitions, also for your own code. Put the priori
 `actions/escalate.ts`:
 
 ```ts
-import { defineAction, target, text } from "@unpublished/contracts";
+import { defineAction, target, text } from "@unpublished/sdk";
 
 export const escalate = defineAction("ticket.escalate", {
   summary: "Give a ticket a high priority, and say why",
@@ -490,14 +490,14 @@ export const escalate = defineAction("ticket.escalate", {
   writes: ["ticket.priority"],
   risk: "low",
   run() {
-    throw new Error("Actions cannot run yet.");
+    throw new Error("This action cannot take a ticket yet.");
   },
 });
 ```
 
 ## 6. See what an action accepts
 
-An action cannot run yet, but it can already tell whether an input fits. This file asks twice, once with a good input and once with two mistakes in it:
+This page does not run the action, but the framework can already tell whether an input fits. This file asks twice, once with a good input and once with two mistakes in it:
 
 `try-input.ts`:
 
@@ -505,7 +505,7 @@ An action cannot run yet, but it can already tell whether an input fits. This fi
 import { inWords } from "@unpublished/kernel";
 import { prepareApp } from "@unpublished/runtime";
 
-const prepared = await prepareApp(import.meta.dirname);
+const prepared = await prepareApp(import.meta.dirname, {}, { outside: false });
 if (!prepared.ok) {
   process.stderr.write(prepared.problems.map(inWords).join(""));
   process.exit(1);
@@ -538,8 +538,8 @@ node try-input.ts
 The input fits.
 input.invalid
 ticket: Expected: an ID of version 7: 8, 4, 4, 4 and 12 digits from 0 to f in small letters, with hyphens between.
-reason: It is missing.
-reson: There is no such field.
+reason: Expected: a value.
+reson: Expected: no field with this name.
 ```
 
 Again one answer names everything that is wrong, and it repeats no value that was sent, only the name of a field that it does not know. `checkInput` looks at the form alone. It does not know whether there is such a ticket, or who asks.

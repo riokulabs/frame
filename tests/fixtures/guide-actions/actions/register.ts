@@ -1,4 +1,4 @@
-import { defineAction, string } from "@unpublished/contracts";
+import { defineAction, string } from "@unpublished/sdk";
 
 export const register = defineAction("customer.register", {
   summary: "Add a customer who called",

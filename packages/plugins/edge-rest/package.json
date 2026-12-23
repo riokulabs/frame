@@ -1,0 +1,21 @@
+{
+  "name": "@unpublished/edge-rest",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Actions and collections over HTTP, each at an address that follows from its name.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "plugin.manifest.json"
+  ],
+  "dependencies": {
+    "@unpublished/sdk": "workspace:*"
+  }
+}
