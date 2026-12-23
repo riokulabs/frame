@@ -46,7 +46,7 @@ Requests expire after 24 hours. The same agent grant can have 20 waiting. Simila
 
 MCP lets a server ask the client for more input during a call. We do not count that answer as approval. It arrives through the client, so the server cannot prove a person gave it.
 
-**Before the admin exists,** approval happens on the command line (AIN-14). The command shows the exact plan, then asks for a passkey or one-time code for that request. A coding agent can run commands too, so a signed-in terminal is not enough. Tokens cannot approve, and the code is never read from a flag, a variable or a file. The approvals plugin ships in phase 3 for this reason.
+**Before the admin exists,** approval happens on the command line (AIN-14). The command shows the exact plan, then asks for a passkey or one-time code for that request. A coding agent can run commands too, so a signed-in terminal is not enough. Tokens cannot approve, and the code is never read from a flag, a variable or a file. For this reason, the approvals plugin ships in the stage APIs and sign-in.
 
 ## Dry run limits
 

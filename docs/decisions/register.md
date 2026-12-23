@@ -302,7 +302,7 @@ This page lists all 264 decisions with what each depends on and what it affects.
 | EVO-10 | Experiments need opt-in by name, stay at 0.x and expire                | Recommended | EVO-02                                         | None                                           |     |
 | EVO-11 | At most one major yearly, each supported at least 24 months            | Agreed      | EVO-03, EVO-09, EVO-13                         | TRU-14                                         | 1   |
 | EVO-12 | Stored and queued formats carry a format number                        | Recommended | DAT-03, DAT-05, DAT-13, BEH-02, BEH-03, BEH-08 | None                                           |     |
-| EVO-13 | The first public release follows phase 3, without an admin             | Agreed      | EVO-01, IDN-03                                 | AIN-14, EVO-11                                 | 3   |
+| EVO-13 | The first public release follows APIs and sign-in, without an admin    | Agreed      | EVO-01, IDN-03                                 | AIN-14, EVO-11                                 | 3   |
 
 ## 13. Developer experience
 

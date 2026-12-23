@@ -49,7 +49,7 @@ function testFiles(): Result {
 
 function imports(): Result {
   const files = repositoryFiles(root).filter(
-    (file) => isCode(file) || /^(?:package|packages\/[^/]+\/(?:package|tsconfig))\.json$/u.test(file),
+    (file) => isCode(file) || /^(?:package|tsconfig\.base|packages\/[^/]+\/(?:package|tsconfig))\.json$/u.test(file),
   );
   return checkImports(readFiles(root, files), readJson("identity.json").scope);
 }
