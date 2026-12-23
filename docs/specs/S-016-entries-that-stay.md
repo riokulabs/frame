@@ -13,7 +13,7 @@ A collection can be **append-only** (UCS-03): records are added and never edited
 puts right. A **stored total** is a field of one record that adds up a field of many others. In the examples, `entry` is append-only and
 belongs to an `account`, whose `balance` is its total.
 
-Follows UCS-03, DAT-26, DAT-47, BEH-03, TRU-07, CON-16, S-020 and S-022.
+Follows UCS-03, DAT-26, DAT-47, BEH-03, TRU-07, CON-16, S-020, S-022 and S-025.
 
 ## Stories
 
@@ -26,12 +26,12 @@ Acceptance criteria:
 - Given an entry, when anybody asks to change, delete or merge it, then it fails with `data.append_only`. That holds also for an owner,
   a plugin, a system role, a job and an import
 - Given an entry is imported a second time, when its content is the same, then nothing changes, and it counts as done. Otherwise, and
-  always if I may not read all of that entry, the row fails with the same code
+  always if I may not read all of that entry, the row fails with the same code, which tells only that the ID is taken
 - Given I may not add entries, when I add one, then it fails with `access.denied`. A wrong amount gives `input.invalid`
 - Given an account with entries whose relation says nothing about deleting, when I delete the account, then it fails with `data.in_use`.
   The answer names no entry and no number, whether I may see them or not
 - Given that relation says `cascade`, when I delete the account, then its entries go to the trash with it. Restoring brings them back
-  unchanged
+  unchanged, with the same balance
 
 ### S-016.2: Put a mistake right in the open
 
@@ -41,7 +41,7 @@ Acceptance criteria:
 
 - Given a wrong entry of 40, when I add a correction of -40 that names it, then both are there, and the first is unchanged
 - Given a corrected entry, when I read either of the two, then I see the other, if I may read it. That the first was corrected I always
-  see
+  see, as an exception to S-025: otherwise I would trust a wrong amount
 - Given an entry gets two corrections, also at the same moment, when both are saved, then the second fails with `data.conflict`. The
   correction itself can be corrected
 - Given a correction names itself or an entry of another account, when it is saved, then it fails with `input.invalid`. For an entry
@@ -62,11 +62,12 @@ Acceptance criteria:
 - Given a balance was changed directly in the database, when the nightly count has run, then it is right again, and a report names the
   account
 - Given anybody, also a plugin, writes the balance, when it is saved, then it fails with `input.invalid`
-- Given a member who may read the account and not its balance, when they read, sort or filter by it, then they learn nothing about it
-- Given a role may read the balance, but not all entries, when the app is checked, then it gives the warning `access.wide_total`, with
-  the role and the total
-- Given I have only such a role, when I read the balance, then it says that it can include entries that I may not see, also when there
-  are none
+- Given a member who may read the account and not its balance, when they read, sort or filter by it, then they learn nothing about it,
+  nor up to which moment it counts
+- Given a role may read the balance, but not all entries, also because of a restriction, when the app is checked, then it gives the
+  warning `access.wide_total`, with the role and the total
+- Given all my roles together do not let me read every entry, when I read the balance, then it says that it can include entries that I
+  may not see, also when there are none
 
 ### S-016.4: Forget a person and keep the sums
 
@@ -84,6 +85,7 @@ Acceptance criteria:
   allowed, such as "not below zero" (UCS-02 does).
 - A total includes every entry, also those that the reader may not see. Whoever reads it often learns the amount and time of each hidden
   one, unless they lose the right to the total.
+- The version of an account can rise with its balance. So whoever may read the account can notice that something was entered.
 - A total of money has one amount for each currency (S-017).
 - With `cascade`, entries are gone for good once the trash is emptied.
 - An erasure can miss a name in free text.
