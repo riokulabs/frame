@@ -1,7 +1,9 @@
+<!-- A test runs the commands on this page, so review a change here like code. -->
+
 # A first app with plugins
 
 You build a small app with three plugins. Two of them offer the same service, a greeting, and the third one uses it. Then you swap one for
-the other: you change one line of the app's configuration and lock the app again. No code changes.
+the other: you change one line of the app's configuration and lock the app again. No code changes. At the end, the app runs until you stop it.
 
 Everything on this page works today. A test follows it from top to bottom, so it stays true.
 
@@ -9,10 +11,9 @@ Everything on this page works today. A test follows it from top to bottom, so it
 
 - **You cannot install the framework.** Its packages are not published, so this works only inside a clone of this repository. The names that begin with
   `@unpublished/` will change. The first release comes after [the third stage](../roadmap.md).
-- **An app does not keep running.** The one on this page starts, greets and stops. A program that runs until you stop it is planned in [S-014](../specs/S-014-start-and-stop-plugins.md).
 - **There is no command line.** A few small files of your own take its place. The plan for it: [project and command line](../branches/13-developer-experience/project-and-command-line.md).
 - **There is no data, no sign-in and no API.** A plugin can offer a service and use one. [The build plan](../roadmap.md#build-plan) says when the rest comes.
-- **There is no license.** You may read and try the code, but not use it ([README](../../README.md)).
+- **There is no license.** You may read the code, but not use it ([README](../../README.md)).
 
 ## Before you begin
 
@@ -26,6 +27,8 @@ node --run build
 mkdir my-app
 cd my-app
 ```
+
+The build prints nothing when it worked.
 
 All files below go in `my-app`, and all commands run there. You also find them in [`tests/fixtures/guide/`](../../tests/fixtures/guide).
 
@@ -47,7 +50,7 @@ declare module "@unpublished/contracts" {
 export {};
 ```
 
-Only TypeScript reads this file, to check the plugins. Node.js never runs it.
+This file is only for TypeScript, for example in your editor. No command on this page uses it, and Node.js never runs it.
 
 ## 2. Write two plugins that offer it
 
@@ -92,7 +95,8 @@ export default definePlugin({
 });
 ```
 
-`provides` stands in both places and has to be the same. `1.0.0` is the version of the service, not of the plugin.
+`provides` stands in both places and has to be the same. `1.0.0` is the version of the service, not of the plugin. `format` is the version of the manifest's own
+form, and so far there is only 1.
 
 The second plugin differs only in its name and its text.
 
@@ -187,7 +191,7 @@ export default definePlugin({
 });
 ```
 
-`start` runs when the app starts, and `stop` when it stops.
+`^1.0` means any version of the service from 1.0 on, but not 2.0. `start` runs when the app starts, and `stop` when it stops.
 
 ## 4. Put the app together
 
@@ -218,6 +222,8 @@ The configuration names the plugins, says which one gives the greeting, and hold
   "settings": { "welcome": { "guest": "Ana" } }
 }
 ```
+
+`plugins` and `providers` hold the names of packages, and `settings` holds the `key` of each plugin's manifest. Here both are the same word.
 
 Without the line `providers`, the app would not load: two plugins offer the greeting, and the framework does not choose one for you.
 
@@ -288,8 +294,8 @@ Install the plugins:
 npm install
 ```
 
-An app only loads if it is what its **lock file** records: the same plugins, versions and choices. So lock it first. This writes `plugins.lock.json`, which you
-commit with your code.
+An app only loads if it is what its **lock file** records: the same plugins, versions and choices. So lock it first. This writes `plugins.lock.json`. In
+an app of your own, you commit it with your code.
 
 ```sh
 node lock.ts
@@ -312,6 +318,8 @@ Goodbye!
 ```
 
 `Ana` comes from the configuration, and `Goodbye!` is the default. A setting can have another value on another computer, without a change to the app. The lock file does not hold the values of settings.
+The next command is for the shell of Linux and macOS. In PowerShell, first set the variable with `$env:APP__WELCOME__GUEST = "Ben"`, and take it away afterwards with
+`Remove-Item Env:APP__WELCOME__GUEST`.
 
 ```sh
 APP__WELCOME__GUEST=Ben node start.ts
@@ -407,14 +415,53 @@ Where: app.config.json: settings["welcome"]["guest"]
 Fix: write it there, or in the variable APP__WELCOME__GUEST.
 ```
 
-Again no code of a plugin has run. Put the line back, and the app starts.
+Again no code of a plugin has run. Put the line back:
+
+`app.config.json`:
+
+```json
+{
+  "app": "my-app",
+  "plugins": ["hello-short", "hello-long", "welcome"],
+  "providers": { "text.greeting": "hello-long" },
+  "settings": { "welcome": { "guest": "Ana" } }
+}
+```
+
+## 8. Keep it running
+
+`start.ts` stops the app at once, so that each step above ends by itself. A real app runs until somebody stops it. `runApp` does that: it is the whole program, and
+also prints what is wrong.
+
+`run.ts`:
+
+```ts
+import { runApp } from "@unpublished/runtime";
+
+await runApp(import.meta.dirname);
+```
+
+Start it, and press Ctrl+C when it says that it is running:
+
+```sh
+node run.ts
+```
+
+```text
+Good morning, Ana. It is nice to see you.
+my-app is running
+Goodbye!
+```
+
+The app stopped its plugins before it ended. It does the same when a server asks it to end with the signal `SIGTERM`. A plugin has 5 seconds to stop, and all of them together 40. If you
+press Ctrl+C a second time, the app ends at once.
 
 ## Where to read on
 
-| What                                  | Where                                                   |
-| ------------------------------------- | ------------------------------------------------------- |
-| Choosing between plugins              | [S-010](../specs/S-010-providers-keep-their-promise.md) |
-| Loading an app, and what can go wrong | [S-011](../specs/S-011-load-an-app.md)                  |
-| Settings and secrets                  | [S-012](../specs/S-012-settings-and-secrets.md)         |
-| The lock file                         | [S-013](../specs/S-013-lock-what-was-resolved.md)       |
-| Starting and stopping                 | [S-014](../specs/S-014-start-and-stop-plugins.md)       |
+| What                                  | Where                                                       |
+| ------------------------------------- | ----------------------------------------------------------- |
+| Choosing between plugins              | [S-001](../specs/S-001-one-provider-for-each-capability.md) |
+| Loading an app, and what can go wrong | [S-011](../specs/S-011-load-an-app.md)                      |
+| Settings and secrets                  | [S-012](../specs/S-012-settings-and-secrets.md)             |
+| The lock file                         | [S-013](../specs/S-013-lock-what-was-resolved.md)           |
+| Starting and stopping                 | [S-014](../specs/S-014-start-and-stop-plugins.md)           |

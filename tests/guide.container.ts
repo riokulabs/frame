@@ -1,0 +1,45 @@
+import "../scripts/check/containers/in-container.ts";
+// Runs the last step of docs/guides/first-app.md: the app that goes on until Ctrl+C. tests/guide.test.ts follows the rest.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { cp, mkdir, mkdtemp, readFile, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+
+const root = join(import.meta.dirname, "..");
+
+test("the app of the guide runs until Ctrl+C, and says what the page shows", { timeout: 20_000 }, async () => {
+  const page = await readFile(join(root, "docs/guides/first-app.md"), "utf8");
+  const shown = /^```sh\nnode run\.ts\n```\n\n```text\n(.*?)^```$/msu.exec(page)?.[1];
+  const config = [...page.matchAll(/^`app\.config\.json`:\n\n```json\n(.*?)^```$/gmsu)].at(-1)?.[1];
+  assert.ok(shown !== undefined && config !== undefined);
+
+  // As the page leaves it: in a clone, with the plugins linked by npm. The folder is gone with the container.
+  const clone = await mkdtemp(join(tmpdir(), "guide-"));
+  const app = join(clone, "my-app");
+  await cp(join(import.meta.dirname, "fixtures/guide"), app, { recursive: true });
+  await writeFile(join(app, "app.config.json"), config);
+  await mkdir(join(clone, "node_modules"));
+  await symlink(join(root, "node_modules/@unpublished"), join(clone, "node_modules/@unpublished"));
+  await mkdir(join(app, "node_modules"));
+  for (const name of ["hello-short", "hello-long", "welcome"]) {
+    await symlink(join(app, "plugins", name), join(app, "node_modules", name));
+  }
+
+  const run = (file: string) => {
+    const child = spawn(process.execPath, [file], { cwd: app, stdio: ["ignore", "pipe", "pipe"] });
+    const said = { output: "" };
+    for (const stream of [child.stdout, child.stderr]) {
+      stream.setEncoding("utf8").on("data", (text: string) => {
+        said.output += text;
+        if (file === "run.ts" && said.output.endsWith("my-app is running\n")) {
+          child.kill("SIGINT"); // What Ctrl+C sends.
+        }
+      });
+    }
+    return new Promise((resolve) => child.on("close", (exitCode) => resolve({ ...said, exitCode })));
+  };
+  assert.deepEqual(await run("lock.ts"), { output: "The app is locked.\n", exitCode: 0 });
+  assert.deepEqual(await run("run.ts"), { output: shown, exitCode: 0 });
+});
