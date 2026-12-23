@@ -117,7 +117,7 @@ test("S-001.5 one run reports every capability with a problem, and gives no reso
 
 test("S-001.2 the order of the plugins changes nothing, and a plugin that stands twice counts once", () => {
   const good = {
-    "a-b": offers({ "x.two": "1.0.0", "x.one": "1.0.0" }, { "y.one": "^1.0" }),
+    "a-b": offers({ "x.two": "1.0.0", "x.one": "1.0.0" }),
     a: offers({ "y.one": "1.1.0" }, { "x.two": "^1.0", "x.one": "^1.0" }),
     B: needs({ "x.two": "*", "y.one": "1.1.0" }),
   };
@@ -149,7 +149,6 @@ test("S-001.2 the order of the plugins changes nothing, and a plugin that stands
           { capability: "x.two", plugin: "B", range: "*" },
           { capability: "x.two", plugin: "a", range: "^1.0" },
           { capability: "y.one", plugin: "B", range: "1.1.0" },
-          { capability: "y.one", plugin: "a-b", range: "^1.0" },
         ],
       },
     });

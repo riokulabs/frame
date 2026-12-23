@@ -12,6 +12,9 @@ export interface Capability {
   invalid: ResolveProblem["invalid"];
 }
 
+/** What can be wrong with one capability. A circle has several. */
+export type CapabilityCode = Exclude<ResolveCode, "plugin.circular_need">;
+
 type Texts = Pick<ResolveProblem, "message" | "where" | "fix">;
 
 const list = (plugins: readonly string[]) => plugins.map(safeText).join(", ");
@@ -46,7 +49,7 @@ export function describeManifest(plugin: string, { line, names }: ManifestFault)
 
 /** A capability that `code` is reported for. */
 export function describeProblem(
-  code: ResolveCode,
+  code: CapabilityCode,
   name: string,
   { offers, needs, chosen, invalid }: Capability,
   isEnabled: (plugin: string) => boolean,
@@ -69,8 +72,29 @@ export function describeProblem(
   return { ...problem, ...textsOf(problem, name, isEnabled) };
 }
 
+/** Plugins that need each other in a circle (RFC 11 rule 4). */
+export function describeCircle(circle: NonNullable<ResolveProblem["circle"]>): ResolveProblem {
+  const names = circle.map(({ plugin }) => safeText(plugin));
+  const steps = circle.map(({ capability }, at) => {
+    const next = names[(at + 1) % names.length];
+    return `${names[at]} needs ${capability} from ${next}`;
+  });
+  return {
+    code: "plugin.circular_need",
+    ...(circle[0] === undefined ? {} : { plugin: circle[0].plugin }),
+    providers: [],
+    needs: [],
+    invalid: [],
+    solvedBy: [],
+    circle,
+    message: [`${names.slice(0, -1).join(", ")} and ${names.at(-1)} need each other in a circle.`, ...steps].join("\n"),
+    where: circle.map(({ capability }, at) => `${names[at]}: requires[${safeValue(capability)}]`),
+    fix: "choose another provider for one of these capabilities, or disable one of the plugins.",
+  };
+}
+
 function textsOf(
-  problem: Omit<ResolveProblem, keyof Texts>,
+  problem: Omit<ResolveProblem, keyof Texts> & { code: CapabilityCode },
   name: string,
   isEnabled: (plugin: string) => boolean,
 ): Texts {

@@ -1,17 +1,18 @@
 // Settles one provider for each capability, from the manifests alone (RFC 8 rules 13 to 28).
-import type {
-  AppPlugins,
-  ManifestRead,
-  Resolution,
-  ResolveCode,
-  ResolveOutcome,
-  ResolveProblem,
-} from "@unpublished/contracts";
+import type { AppPlugins, ManifestRead, Resolution, ResolveOutcome, ResolveProblem } from "@unpublished/contracts";
 import semver from "semver";
 import { checkManifests, type Declared } from "./check-manifests.ts";
-import { type Capability, describeManifest, describeProblem } from "./describe-problem.ts";
+import {
+  type Capability,
+  type CapabilityCode,
+  describeCircle,
+  describeManifest,
+  describeProblem,
+} from "./describe-problem.ts";
+import { findCircles } from "./start-order.ts";
 
 export { isCapabilityName } from "./check-manifests.ts";
+export { startOrder } from "./start-order.ts";
 
 export function resolve(app: AppPlugins, manifests: ReadonlyMap<string, ManifestRead>): ResolveOutcome {
   // sort() compares as "<" does (rule 28).
@@ -29,6 +30,9 @@ export function resolve(app: AppPlugins, manifests: ReadonlyMap<string, Manifest
       resolution.capabilities.push({ name, provider: settled.plugin, version: settled.version });
       resolution.needs.push(...capability.needs.map((need) => ({ capability: name, ...need })));
     }
+  }
+  if (problems.length === 0) {
+    problems.push(...findCircles([...usable.keys()], resolution).map(describeCircle));
   }
   return problems.length === 0 ? { ok: true, resolution } : { ok: false, problems };
 }
@@ -67,7 +71,7 @@ function collectCapabilities(
 }
 
 /** The provider, or the first line of rule 25 that applies. */
-function settle({ offers, needs, chosen, invalid }: Capability): Capability["offers"][number] | ResolveCode {
+function settle({ offers, needs, chosen, invalid }: Capability): Capability["offers"][number] | CapabilityCode {
   if (invalid.length > 0) {
     return "plugin.invalid_manifest";
   }
