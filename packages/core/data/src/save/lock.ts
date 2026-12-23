@@ -7,7 +7,7 @@ import type { Collection, Model } from "@unpublished/schema";
 import { DataError, notFound } from "../error.ts";
 import { readableBy, readRows } from "../find/find.ts";
 import { loadedFor } from "./loaded.ts";
-import { collectionIn, tableIn } from "./places.ts";
+import { collectionIn, isId, tableIn } from "./places.ts";
 import type { NamedRecord, Save } from "./save.ts";
 
 export interface Place {
@@ -26,7 +26,8 @@ export function locksOf({ tables, session }: Pick<Place, "tables" | "session">):
   return async (wanted) => {
     const byName = Map.groupBy(wanted, ({ collection }) => collection.name);
     for (const [name, records] of [...byName].toSorted(([a], [b]) => (a < b ? -1 : 1))) {
-      const ids = [...new Set(records.map(({ id }) => id))].filter((id) => !held.has(`${name} ${id}`));
+      // A text that is no ID would end the transaction on PostgreSQL. Nobody has it, so there is nothing to lock.
+      const ids = [...new Set(records.map(({ id }) => id))].filter((id) => isId(id) && !held.has(`${name} ${id}`));
       const [first] = records;
       if (first !== undefined && ids.length > 0) {
         await session.lock(tableIn(tables, first.collection).name, ids);

@@ -186,7 +186,9 @@ test(`${engine}: \`get\` gives the fields that all of them may read, and throws 
     await assert.rejects(get(first, { select: ["nothing"] }), /ticket has no field nothing/);
     for (const id of [idOf(8), idOf(9), kim, "no ID"]) {
       await assert.rejects(get(id), notFound);
+      await assert.rejects(get(id, { lock: true }), notFound);
     }
+    assert.equal((await get(first)).title, "first"); // The action can go on.
   });
   for (const bearers of [[member("closer-of-support"), member()], []]) {
     await act(does("ticket.watch", bearers), ({ data }) => assert.rejects(data("ticket").get(first), notFound));

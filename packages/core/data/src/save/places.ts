@@ -1,6 +1,6 @@
 // Where the records of a collection stand (RFC 24 rule 42).
 import type { Table } from "@unpublished/database";
-import type { Collection, Model } from "@unpublished/schema";
+import { type Collection, checkValue, type Model } from "@unpublished/schema";
 
 /** The tables of the framework are no collections, so nobody can name one of them here. */
 export function collectionIn({ collections, core }: Model, name: string): Collection {
@@ -22,3 +22,5 @@ export function tableIn(tables: readonly Table[], { owner, id }: Collection): Ta
   }
   return table;
 }
+
+export const isId = (value: unknown): boolean => checkValue({ type: "id" }, value).ok;

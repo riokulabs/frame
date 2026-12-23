@@ -1,11 +1,11 @@
 // Gives one record to code (RFC 24, `get`).
 import type { Principal } from "@unpublished/access";
 import { type Got, type ReadCollection, safeText } from "@unpublished/contracts";
-import { type Collection, checkValue } from "@unpublished/schema";
+import type { Collection } from "@unpublished/schema";
 import { DataError, notFound } from "../error.ts";
 import { namesIn, pageOf, readableBy, readRows } from "../find/find.ts";
 import type { Place } from "./lock.ts";
-import { tableIn } from "./places.ts";
+import { isId, tableIn } from "./places.ts";
 
 type Options = NonNullable<Parameters<ReadCollection["get"]>[1]>;
 
@@ -21,7 +21,7 @@ export async function get(
   const parts = select && partsOf(collection, select);
   const rule = access.ruleOf(bearers, `${collection.name}.read`);
   // A text that is no ID would be an error of PostgreSQL. Nobody has it.
-  if (rule.never || !checkValue({ type: "id" }, id).ok) {
+  if (rule.never || !isId(id)) {
     throw notFound();
   }
   const { wanted, rows } = await readRows(session, {
