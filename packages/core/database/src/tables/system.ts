@@ -1,6 +1,6 @@
 // The tables of the framework that saving a record needs (RFC 24), the one for repeat keys (RFC 23), and those of the
-// trash (RFC 25). And those that say who has which role (RFC 38) and which tokens (RFC 39), and who can sign in (RFC
-// 45).
+// trash (RFC 25). And those that say which workspaces there are (RFC 35), who has which role (RFC 38) and which tokens
+// (RFC 39), and who can sign in (RFC 45).
 import type { Engine } from "../connect/connect.ts";
 import { type Column, id, moment, type Typed, text } from "./columns.ts";
 import { type Key, key, type Table } from "./keys.ts";
@@ -126,6 +126,32 @@ export function accountTables(engine: Engine): Table[] {
     }),
   ];
 }
+
+/**
+ * The list of all workspaces (RFC 35). It has no `workspace_id`, so no session can read it. With `many` it stands in a
+ * database of its own, beside the one row with the names of that database and of the shared one (rule 36).
+ */
+export function directoryTables(engine: Engine, workspaces: "one" | "many"): Table[] {
+  const name = text(engine, "varchar(63)");
+  const server = text(engine, "varchar(64)");
+  const directory = shared("sys_directory", ["id"], [key("uq", "sys_directory", ["name"])], {
+    ...{ id, name },
+    database: optional(name), // left out for the shared one
+    ...{ state: text(engine, "varchar(16)"), epoch: { form: "integer", type: "bigint" }, created_at: moment(engine) },
+  });
+  const home = shared("sys_directory_home", ["one"], [], {
+    one: { form: "integer", type: "smallint" }, // always 1
+    ...{ directory: server, shared: server },
+  });
+  return workspaces === "one" ? [directory] : [directory, home];
+}
+
+/** Has one row for each workspace whose records stand in this database (RFC 35 rule 15). */
+export const workspaceTable = (engine: Engine): Table =>
+  table("sys_workspace", [], [], {
+    ...{ state: text(engine, "varchar(16)"), epoch: { form: "integer", type: "bigint" } },
+    home: optional(text(engine, "varchar(64)")), // left out in the shared one
+  });
 
 type MaybeEmpty = Typed & { readonly required?: false };
 type Columns = Readonly<Record<string, MaybeEmpty>>;
