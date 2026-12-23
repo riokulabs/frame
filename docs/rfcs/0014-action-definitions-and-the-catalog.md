@@ -114,7 +114,7 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 59. `required` means that the caller has to give the value, or that an output always has it. With a default, or where rule 13 makes a field optional, it is false. In an output of rule 13, it is true.
 60. `notEmpty` is true for a `text` or `string` that the model or the definition requires, also when it has a default, and for the fields of a transition. In an output, `notEmpty` and `nullable` are false.
 61. `settings` has only these, for actions from the model and from code alike: `max`, `min`, `precision`, `scale` and `options` of the type, with what S-020 sets when nothing is written; `default` where rule 40
-    fills it in; `collection` of an ID, and `target: true` of the target; `field` of a state. The output `version` is an `integer` with `{}`.
+    fills it in; `collection` of an ID, and `target: true` of the target; `field` of a state, and `states`, the names of all its states in the order of the model. The output `version` is an `integer` with `{}`.
 
 ### Checking input
 
@@ -457,3 +457,4 @@ A list of names in a text ends after 20 with "and N more".
 - 2026-12-23, by RFC 34: `rounds` in a definition and in the catalog.
 - 2026-12-23, rule 26: a call counts through the actions of the app. A plugin could delete tickets by an action of the app that only calls `ticket.delete`.
 - 2026-12-23, rule 49: a misspelled name in a function for the risk throws. It always gave `low`.
+- 2026-12-23, by RFC 37, rule 61: a state says which states there are. Without that, nobody saw that a new one was added.
