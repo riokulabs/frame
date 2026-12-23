@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { checkImports } from "./imports.ts";
 import { corePackages, manifest, tsconfig, workspace } from "./imports-example.ts";
 
-const files = corePackages({ contracts: [], kernel: ["contracts"], testing: ["contracts", "kernel"] });
+const files = corePackages();
 const problems = (changes: Record<string, string>) => checkImports({ ...files, ...changes }, "@kite").problems;
 
 // No code that runs in an app may need `testing`. The tests of a package may (ADR 2, rule 3), also in `kernel`, which
@@ -12,6 +12,10 @@ const kernelLists = (field: string) => {
   const own = { dependencies: workspace(["contracts"]) };
   const others = field === "dependencies" ? workspace(["contracts", "testing"]) : workspace(["testing"]);
   return { "packages/core/kernel/package.json": manifest({ ...own, [field]: others }) };
+};
+const passedOn = {
+  ...kernelLists("devDependencies"),
+  "packages/core/kernel/test/pass-on.ts": 'export * from "@kite/testing";',
 };
 const testingRefused = /kernel may not import testing \(import rule\)/;
 const usesTesting: [name: string, changes: Record<string, string>, problem: RegExp | undefined][] = [
@@ -46,6 +50,21 @@ const usesTesting: [name: string, changes: Record<string, string>, problem: RegE
     /\(relative path rule\)/,
   ],
   [
+    "a dynamic import in src",
+    { "packages/core/kernel/src/a.ts": 'export const load = () => import("@kite/testing");' },
+    testingRefused,
+  ],
+  [
+    "a test that passes it on to src",
+    { ...passedOn, "packages/core/kernel/src/a.ts": 'export * from "../test/pass-on.ts";' },
+    /src\/a\.ts:1: "\.\.\/test\/pass-on\.ts" leaves packages\/core\/kernel\/src \(relative path rule\)/,
+  ],
+  [
+    "a test that passes it on to src, with a dynamic import",
+    { ...passedOn, "packages/core/kernel/src/a.ts": 'export const load = () => import("../test/pass-on.ts");' },
+    /src\/a\.ts:1: "\.\.\/test\/pass-on\.ts" leaves packages\/core\/kernel\/src \(relative path rule\)/,
+  ],
+  [
     "a reference, although kernel is built first",
     {
       "packages/core/kernel/tsconfig.json": tsconfig(["contracts"], {
@@ -66,3 +85,18 @@ for (const [name, changes, problem] of usesTesting) {
     }
   });
 }
+
+test("testing may import only what runtime may, and so neither sdk nor cli", () => {
+  const from = "packages/public/testing";
+  const others = ["sdk", "cli"];
+  const added = others.flatMap((name) => [
+    [`packages/public/${name}/package.json`, manifest({ dependencies: workspace(["contracts"]) })],
+    [`packages/public/${name}/tsconfig.json`, tsconfig([], { references: [{ path: "../../core/contracts" }] })],
+    [`${from}/src/${name}.ts`, `import "@kite/${name}";`],
+  ]);
+  const found = problems(Object.fromEntries(added)).filter((problem) => problem.startsWith(`${from}/`));
+  assert.deepEqual(
+    found.map((problem) => problem.split(". ")[0]).sort(),
+    ["cli", "sdk"].map((name) => `${from}/src/${name}.ts:1: testing may not import ${name} (import rule)`),
+  );
+});

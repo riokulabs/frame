@@ -111,21 +111,22 @@ Once it was applied, the app starts by itself.
 27. The framework has settings of its own, under the key `core`, which no plugin can have (RFC 9 rule 20). Everything in RFC 10 holds for them: the three places, the checks, the references, the variables such as `APP__CORE__DATABASE_HOST`.
 28. These are its settings:
 
-    | Setting                     | Type                                                    | Meaning                                                                              |
-    | --------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-    | `environment`               | `string`, one of `development`, `test` and `production` | RFC 26 rule 27. Never from `app.config.json`. Absent: `production`                   |
-    | `databaseEngine`            | `string`, one of `postgres` and `mariadb`               |                                                                                      |
-    | `databaseHost`              | `string`                                                |                                                                                      |
-    | `databasePort`              | `integer`, 1 to 65535                                   | Absent: the usual one of the engine                                                  |
-    | `databaseName`              | `string`                                                |                                                                                      |
-    | `databaseUser`              | `string`                                                |                                                                                      |
-    | `databasePassword`          | `string`, a secret                                      |                                                                                      |
-    | `databaseTls`               | `boolean`, by default `true`                            | Whether the connection is encrypted                                                  |
-    | `databaseCa`                | `string`, a secret                                      | A reference to the certificate of the authority. Read like a secret, so a file works |
-    | `databaseConnections`       | `integer`, 1 to 1000, by default 10                     | `max` of RFC 16                                                                      |
-    | `databaseMigrationUser`     | `string`                                                | For migrations under another account (RFC 26 rule 48). Absent: that of the app       |
-    | `databaseMigrationPassword` | `string`, a secret                                      | The same                                                                             |
-    | `databaseAppHost`           | `string`                                                | The host of the app's account for RFC 19 rule 52, only on MariaDB                    |
+    | Setting                     | Type                                                    | Meaning                                                                                                          |
+    | --------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+    | `environment`               | `string`, one of `development`, `test` and `production` | RFC 26 rule 27. Never from `app.config.json`. Absent: `production`                                               |
+    | `databaseEngine`            | `string`, one of `postgres` and `mariadb`               |                                                                                                                  |
+    | `databaseHost`              | `string`                                                |                                                                                                                  |
+    | `databasePort`              | `integer`, 1 to 65535                                   | Absent: the usual one of the engine                                                                              |
+    | `databaseName`              | `string`                                                |                                                                                                                  |
+    | `databaseUser`              | `string`                                                |                                                                                                                  |
+    | `databasePassword`          | `string`, a secret                                      |                                                                                                                  |
+    | `databaseTls`               | `boolean`, by default `true`                            | Whether the connection is encrypted                                                                              |
+    | `databaseCa`                | `string`, a secret                                      | A reference to the certificate of the authority. Read like a secret, so a file works                             |
+    | `databaseConnections`       | `integer`, 1 to 1000, by default 10                     | `max` of RFC 16                                                                                                  |
+    | `databaseMigrationUser`     | `string`                                                | For migrations under another account (RFC 26 rule 48). Absent: that of the app                                   |
+    | `databaseMigrationPassword` | `string`, a secret                                      | The same                                                                                                         |
+    | `databaseAppHost`           | `string`                                                | The host of the app's account for RFC 19 rule 52, only on MariaDB                                                |
+    | `appKey`                    | `string`, a secret, at least 32 bytes                   | Keys for single purposes are made from it, such as for marks (RFC 27 rule 25). An app with a collection needs it |
 
     Each `string` here has `minLength: 1`. The drivers take an empty text for none, and would then use a value from the environment, such as `PGDATABASE`, or their own default.
 
@@ -341,3 +342,4 @@ The times of rules 37, 41 and 43 are arguments of an inner function, so tests do
 - 2026-12-23, by RFC 33: `prepareApp` has a third argument with more roles, only for tests, and gives `plugin.unsupported_database`. `runApp` puts the app together with `openApp`.
 - 2026-12-23, by RFC 26: an account for migrations in rule 28, in place of `databaseAppUser`.
 - 2026-12-23, by RFC 26: `environment` in rule 28.
+- 2026-12-23, by RFC 27: `core.appKey` in rule 28.

@@ -11,10 +11,10 @@ type Environment = Record<string, string>;
 const inConfig = (name: string) => `app.config.json: settings["core"]["${name}"]`;
 
 /** An app with these settings, and with a plugin whose package has the name `core`. */
-function appWith(core: unknown, ofPlugin: object = {}) {
+function appWith(core: unknown, ofPlugin: object = {}, more: object = {}) {
   const app = newFolder("app");
   const module = "./index.js";
-  const properties = { host: { type: "string" }, password: { type: "string", secret: true } };
+  const properties = { host: { type: "string" }, password: { type: "string", secret: true }, ...more };
   writeFiles(join(app, "node_modules/core"), {
     "package.json": '{ "type": "module" }',
     "plugin.manifest.json": JSON.stringify({
@@ -101,6 +101,48 @@ test("RFC 20 rule 28: a wrong value of each setting is refused, and so is a name
       fix: 'write "APP__CORE__DATABASE_NAME", or take it out.',
     },
   ]);
+});
+
+test("RFC 26 rule 27: the kind of environment comes from a variable or the file of the computer", async () => {
+  const load = appWith({});
+  // Absent, so that a reader can take it for production.
+  assert.equal((await loaded(load)).core.get("environment"), undefined);
+  const file = join(newFolder("computer"), "settings.json");
+  for (const word of ["development", "test", "production"]) {
+    assert.equal((await loaded(load, { APP__CORE__ENVIRONMENT: word })).core.get("environment"), word);
+    writeFiles(join(file, ".."), { "settings.json": JSON.stringify({ core: { environment: word } }) });
+    assert.equal((await loaded(load, { APP_SETTINGS_FILE: file })).core.get("environment"), word);
+  }
+  for (const word of ["staging", "Test", ""]) {
+    const outcome = await load({ APP__CORE__ENVIRONMENT: word });
+    const [problem, ...others] = outcome.ok ? [] : outcome.problems;
+    assert.deepEqual(
+      [problem?.code, problem?.where, others],
+      ["settings.invalid_value", ["environment: APP__CORE__ENVIRONMENT"], []],
+    );
+    assert.match(problem?.fix ?? "", /"development", "test"(?:,| or| and) "production"/);
+    assert.ok(word === "" || !JSON.stringify(outcome).includes(word));
+  }
+});
+
+test("RFC 26 rule 27: the configuration of the app never says in which kind of environment it runs", async () => {
+  const expected = {
+    ...{ code: "settings.invalid_value", plugins: [], where: [inConfig("environment")] },
+    message: '"environment" of core comes only from outside the app, and never from app.config.json.',
+    fix: 'take it out, and write "development", "test" or "production" in the variable APP__CORE__ENVIRONMENT.',
+  };
+  for (const given of ["development", "test", "production", "staging", 1, "env:KIND"]) {
+    for (const environment of [{}, { APP__CORE__ENVIRONMENT: "test" }]) {
+      const outcome = await appWith({ environment: given })(environment);
+      assert.deepEqual(outcome.ok ? [] : outcome.problems, [expected]);
+    }
+  }
+  // A plugin may have a setting of this name, and it stands where the others of the plugin stand.
+  const properties = { environment: { type: "string" } };
+  assert.equal(
+    (await loaded(appWith({}, { environment: "sandbox" }, properties))).contextOf("core").settings.get("environment"),
+    "sandbox",
+  );
 });
 
 test("RFC 20 rule 29: a setting that the app cannot do without is missing", async () => {

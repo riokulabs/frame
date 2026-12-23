@@ -61,7 +61,7 @@ The words `some`, `every` and `none` ask about related records:
    | `contains`, `startsWith`   | `string`, `text`                                                                                                       |
 
    `id`, `createdBy`, `updatedBy` and a relation are compared with an ID, and only by `isEmpty`, `eq` and `in`. `version` counts as `integer`, `createdAt` and `updatedAt` as `datetime`.
-5. A value has the form of RFC 14 rule 45. It is never `null`. A text is brought into the form NFC, and one with the character U+0000 is refused, because PostgreSQL takes none.
+5. A value has the form of RFC 14 rule 45. It is never `null`. A question can also have a time such as "now", which is worked out before (RFC 27 rule 3). A text is brought into the form NFC, and one with the character U+0000 is refused, because PostgreSQL takes none.
 6. The value for a `state` is the name of a state, and for an `enum` an option.
 7. In the kind `access`, `{ "param": "<name>" }` can stand for a value. Who reads the condition says which names there are, and the type of each. Its type has to be that of the field. A list of values is only for `in`. A `param` never stands for the value of a `state` or an `enum`.
 8. A condition has at most 100 comparisons, 200 objects of rule 1 in all, 8 levels, and 10 relations, at most 2 of them one inside the other. A list has at most 500 values for `access` and 1,000 for `filter`, and all lists together 10,000. Each object of rule 1 is a level, and `isEmpty` is a comparison.
