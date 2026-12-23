@@ -17,7 +17,7 @@ const quoted = (text: string): string =>
     .replace(/["\\]/g, "\\$&")
     .replace(/[^ -~]/g, (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`)}"`;
 
-function numberText(value: number): string {
+export function numberText(value: number): string {
   if (Number.isFinite(value)) {
     return String(value);
   }
