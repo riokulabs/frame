@@ -69,10 +69,10 @@ Acceptance criteria:
 
 - Given Ben may explain access, when he asks why Ana cannot close a ticket that he can see, then he gets the grants, conditions and
   restrictions that decided, and which of them failed
-- Given any person and action, and a record that Ben may see with all its fields, when Ben asks and the person tries, then both give the same yes or no
+- Given any person and action, and a record that Ben may see, when he may also read everything that the conditions use, and Ben asks and the person tries, then both give the same yes or no
 - Given a ticket that Ben may not see and Ana may, when he asks about Ana and this ticket, then the answer equals the one for an ID
   that nobody has
-- Given a condition uses a field that Ben may not read on this ticket, when he asks, then he sees that such a condition exists, and not
+- Given a condition uses something that Ben may not read, on this ticket or on a related record such as its customer, when he asks, then he sees that such a condition exists, and not
   whether it passed. If the answer depends on it, he gets neither yes nor no, but that he may not know
 - Given Ana, when she asks about herself, then she gets yes or no and a general reason, but no conditions. For a ticket that she may
   not see, the answer equals the one for an ID that nobody has
