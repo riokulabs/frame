@@ -1,11 +1,20 @@
 // Speaks to a server over a real connection, so that a test sends exactly what it says.
+import { randomInt } from "node:crypto";
 import { once } from "node:events";
-import { type AddressInfo, connect, createServer } from "node:net";
+import { connect, createServer } from "node:net";
 
+/** Below the ports that the system gives out by itself. One of those could go to another test before it is opened again. */
 export async function freePort(): Promise<number> {
-  const other = createServer().listen(0, "::");
-  await once(other, "listening");
-  const { port } = other.address() as AddressInfo;
+  const port = randomInt(20_000, 32_000);
+  const other = createServer();
+  try {
+    await once(other.listen(port, "::"), "listening");
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "EADDRINUSE") {
+      return freePort();
+    }
+    throw error;
+  }
   await new Promise((closed) => other.close(closed));
   return port;
 }
