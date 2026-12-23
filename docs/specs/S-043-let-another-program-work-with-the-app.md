@@ -20,13 +20,13 @@ As an app developer, I can hand out a description that is always right, so that 
 
 Acceptance criteria:
 
-- Given the app with the plugin `csat`, when I make the description, then it has every action of the catalog and the reading of every
+- Given the app with the plugin `csat`, when I make the description, then it has every action that can run outside the system workspace, and the reading of every
   collection, each with its address, summary, input, output and possible errors
 - Given a client that a common tool for another language made from the description alone, when it creates, lists and reads a
   ticket, then all three succeed
 - Given an action that I keep off REST, when I make the description, then it is not in it, and its address does not exist
 - Given a member with the right to read the description, when they ask the running app for it, then they get the whole description, the
-  same for each of them. It never holds records, settings, secrets, or actions that only the system workspace can run
+  same for each of them. It never holds records, settings or secrets
 - Given a member without that right, when they ask, then it fails with `access.denied`
 - Given anyone who is no member of Acme, when they ask at the address of Acme, and then at one of a workspace that does not exist, then
   both answers are the same (S-024). To make the description public, I publish the file elsewhere
