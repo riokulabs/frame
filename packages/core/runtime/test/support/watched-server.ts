@@ -49,7 +49,12 @@ export async function watched(t: TestContext, target?: Server) {
   const seen = { opened: 0, open: 0, goodbyes: 0 };
   const sent: Buffer[] = [];
   const sockets = new Set<Socket>();
+  let isAway = false;
   const between = createServer({ noDelay: true }, (client) => {
+    if (isAway) {
+      client.on("error", () => {}).destroy();
+      return;
+    }
     seen.opened += 1;
     seen.open += 1;
     sockets.add(client);
@@ -74,16 +79,26 @@ export async function watched(t: TestContext, target?: Server) {
   });
   between.listen(0, "127.0.0.1");
   await once(between, "listening");
-  t.after(() => {
-    between.close();
+  const cutAll = () => {
     for (const socket of sockets) {
       socket.destroy();
     }
+  };
+  t.after(() => {
+    between.close();
+    cutAll();
   });
+  /** Cuts every connection, and each new one, until the server is back. */
+  const away = (value: boolean) => {
+    isAway = value;
+    if (value) {
+      cutAll();
+    }
+  };
   // No boundary in front: the length of a message stands there, and can look like a letter.
   const changes = () =>
     Buffer.concat(sent)
       .toString("latin1")
       .match(/(?:CREATE|ALTER|DROP) \w+|(?:INSERT INTO|DELETE FROM|UPDATE) \w+(?= SET| WHERE| \()/gi) ?? [];
-  return { seen, changes, port: (between.address() as AddressInfo).port };
+  return { seen, changes, away, port: (between.address() as AddressInfo).port };
 }

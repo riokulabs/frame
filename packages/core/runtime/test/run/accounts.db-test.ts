@@ -1,0 +1,274 @@
+// People sign up and in, in an app that runs as a process of its own (RFC 45 rules 1 to 4, 13, 14, 22 and 27 to 31).
+// The provider is made up here. It is also an edge, so that a request can show who it came from.
+import assert from "node:assert/strict";
+import { type TestContext, test } from "node:test";
+import { addMember } from "@unpublished/control-plane";
+import { openDatabase } from "@unpublished/database";
+import { appWith, example, migrated, notListening, production } from "../support/example-app.ts";
+import { addressFor, connected, development, freePort, get, run } from "../support/started-app.ts";
+import { setup } from "../support/watched-server.ts";
+
+const people = (start = "") => `import { createHash, randomBytes } from "node:crypto";
+const hashOf = (password) => createHash("sha256").update(password).digest("hex");
+async function enter(store, user) {
+  const secret = randomBytes(32).toString("base64url");
+  await store.makeSignIn(user, secret);
+  return secret;
+}
+const service = {
+  async signUp(ctx, { store, address, password }) {
+    if (await store.userByAddress(address)) return undefined;
+    const user = await store.makeUser(address);
+    await store.setPassword(user, hashOf(password));
+    return enter(store, user);
+  },
+  async signIn(ctx, { store, address, password }) {
+    const found = await store.userByAddress(address);
+    return found?.passwordHash === hashOf(password) ? enter(store, found.id) : undefined;
+  },
+};
+async function answer(ctx) {
+  const body = JSON.stringify(await ctx.run("ticket.create", { name: "Door" }));
+  return { status: 200, headers: { "Content-Type": "application/json" }, body };
+}
+export default { key: "people", provides: { "core.auth": "1.0.0" }, services: { "core.auth": service }, answer, ${start} };`;
+
+const chosen = { app: "helpdesk", plugins: ["people"], providers: { "core.auth": "people" } };
+const appOf = async (config: object = chosen, start?: string) =>
+  migrated(
+    await appWith({
+      ...example,
+      "app.config.json": config,
+      "package.json": { type: "module" },
+      "node_modules/people/package.json": { type: "module", version: "1.0.0" },
+      "node_modules/people/plugin.manifest.json": {
+        ...{ format: 1, key: "people", module: "./index.js" },
+        ...{ provides: { "core.auth": "1.0.0" }, answers: ["/api/door"] },
+      },
+      "node_modules/people/index.js": people(start),
+    }),
+  );
+/** A line on its input stops it like a signal. */
+const script = `import { runApp } from "@unpublished/runtime";
+  process.stdin.setEncoding("utf8").on("data", (line) => process.emit(line.trim()));
+  await runApp(process.argv[1]);`;
+const signUpOn = { APP__CORE__SIGN_UP: "true" };
+const [ana, ben] = ["ana@example.com", "ben@example.com"];
+const [ofAna, ofBen] = ["the password of Ana", "the password of Ben"];
+
+type Place = Pick<Awaited<ReturnType<typeof addressFor>>, "variables" | "name" | "workspaces" | "away"> & {
+  readonly app: string;
+  readonly port: number;
+};
+async function placeFor(t: TestContext, app: string): Promise<Place> {
+  return { ...(await addressFor(t, app)), app, port: await freePort() };
+}
+
+async function started(t: TestContext, place: Place, more: Readonly<Record<string, string>> = signUpOn) {
+  const { app, port, variables } = place;
+  const running = run(t, app, port, { ...development, ...variables, ...more }, script);
+  await running.said("helpdesk is running\n");
+  return {
+    ...running,
+    async stop() {
+      running.tell("SIGTERM");
+      assert.equal((await running.ended).status, 0);
+    },
+  };
+}
+type Output = Awaited<ReturnType<typeof started>>["output"];
+
+/** Keeps its cookies like a browser, and says from which page it asks. `mails` gives what the window shows after a request. */
+async function browserAt(port: number, output: Output, cookies = new Map<string, string>()) {
+  const keep = (set: readonly string[] = []) => {
+    for (const one of set) {
+      const [, name = "", value = ""] = /^([^=]+)=([^;]*)/.exec(one) ?? [];
+      value === "" ? cookies.delete(name) : cookies.set(name, value);
+    }
+  };
+  const [link = assert.fail(output.stderr)] = /\/\.try\/\S+/.exec(output.stderr) ?? [];
+  keep((await get(port, link, { Cookie: textOf(cookies) })).headers["set-cookie"]);
+  async function post(path: string, body: object = {}) {
+    const headers = {
+      ...{ Cookie: textOf(cookies), Origin: `http://localhost:${port}`, Host: `localhost:${port}` },
+      "Content-Type": "application/json",
+    };
+    const answer = await get(port, path, headers, "POST", JSON.stringify(body));
+    keep(answer.headers["set-cookie"]);
+    const { data, code } = JSON.parse(answer.body);
+    return [answer.status, data ?? code];
+  }
+  return { post, cookies, signIn: () => cookies.get(`sign-in-${port}`) };
+}
+const textOf = (cookies: ReadonlyMap<string, string>) =>
+  [...cookies].map(([name, value]) => `${name}=${value}`).join("; ");
+type Browser = Awaited<ReturnType<typeof browserAt>>;
+
+/** What the window shows from here on, once `text` is in it. */
+async function shown(output: Output, from: number, text: string): Promise<string> {
+  while (!output.stderr.includes(text, from)) {
+    await new Promise((goOn) => setImmediate(goOn)); // The process ends by itself after a while, and the test with it.
+  }
+  return output.stderr.slice(from);
+}
+/** Asks to sign up, and gives the code that the window shows. */
+async function codeFor({ post }: Browser, output: Output, address: string): Promise<string> {
+  const before = output.stderr.length;
+  assert.deepEqual(await post("/.auth/sign-up", { address }), [200, { sent: true }]);
+  const mail = await shown(output, before, "7 days.\n");
+  const [, code = assert.fail(mail)] = /^ {2}Your code: ([A-Za-z0-9_-]{43})$/m.exec(mail) ?? [];
+  assert.equal(mail, `Mail to ${address}: Sign up for helpdesk\n  Your code: ${code}\n  It counts once, for 7 days.\n`);
+  return code;
+}
+async function signedUp(browser: Browser, output: Output, address: string, password: string): Promise<string> {
+  const link = await codeFor(browser, output, address);
+  const [status, data] = await browser.post("/.auth/finish", { link, password });
+  assert.equal(status, 200);
+  return data.user;
+}
+const door = "/api/door";
+/** A user who is known and no member yet. */
+const known = [404, "workspace.not_found"];
+const unknown = [401, "auth.required"];
+
+test("somebody signs up with the code from the window, and is this user until they sign out, also after a new start", async (t) => {
+  const place = await placeFor(t, await appOf());
+  const { port, name } = place;
+  const app = await started(t, place);
+  const browser = await browserAt(port, app.output);
+  assert.deepEqual(await browser.post(door), unknown);
+
+  const link = await codeFor(browser, app.output, ana);
+  assert.deepEqual(await browser.post(door), unknown);
+  const [status, { user }] = await browser.post("/.auth/finish", { link, password: ofAna });
+  assert.equal(status, 200);
+  assert.deepEqual(await browser.post(door), known);
+
+  const [{ id: workspace } = assert.fail()] = await place.workspaces();
+  const database = await openDatabase({ ...setup, name });
+  t.after(() => database.close());
+  const member = await addMember(database, workspace, { user, roles: ["owner"], known: [] });
+  assert.equal((await browser.post(door))[0], 200);
+  const authors = await database.read(workspace, ({ build, rows }) =>
+    rows(build.selectFrom("ticket").select("created_by as by").where("workspace_id", "=", workspace), { by: "id" }),
+  );
+  assert.deepEqual(authors, [{ by: member }]);
+
+  // (S) A code counts once, and a wrong password lets nobody in.
+  const other = await browserAt(port, app.output);
+  assert.deepEqual(await other.post("/.auth/finish", { link, password: ofBen }), [401, "auth.failed"]);
+  assert.deepEqual(await other.post("/.auth/sign-in", { address: ana, password: ofBen }), [401, "auth.failed"]);
+  assert.deepEqual([other.signIn(), await other.post(door)], [undefined, unknown]);
+  await app.stop();
+
+  const again = await started(t, place);
+  const same = await browserAt(port, again.output, browser.cookies);
+  assert.equal((await same.post(door))[0], 200);
+  const stolen = await browserAt(port, again.output, new Map(same.cookies));
+  assert.deepEqual(await same.post("/.auth/sign-out"), [200, { signedOut: true }]);
+  assert.deepEqual([same.signIn(), await same.post(door), await stolen.post(door)], [undefined, unknown, unknown]);
+  await again.stop();
+
+  // (S) The code is in the window, once. The password is nowhere, and nothing of both is on standard output.
+  assert.deepEqual([app.output.stdout, again.output.stdout], ["helpdesk is running\n", "helpdesk is running\n"]);
+  assert.equal(app.output.stderr.split(link).length, 2);
+  for (const secret of [ofAna, ofBen, browser.signIn() ?? "none", stolen.signIn() ?? assert.fail()]) {
+    assert.equal((app.output.stderr + again.output.stderr).includes(secret), false, secret);
+  }
+});
+
+test("Ben signs in where Ana was signed in: from then on it is Ben, and the old cookie of Ana is worth nothing", async (t) => {
+  const place = await placeFor(t, await appOf());
+  const { output } = await started(t, place);
+  const browser = await browserAt(place.port, output);
+  const benId = await signedUp(browser, output, ben, ofBen);
+  await signedUp(browser, output, ana, ofAna);
+  const ofAnaBefore = await browserAt(place.port, output, new Map(browser.cookies));
+  assert.deepEqual(await browser.post("/.auth/sign-in", { address: ben, password: ofBen }), [200, { user: benId }]);
+  assert.deepEqual([await browser.post(door), await ofAnaBefore.post(door)], [known, unknown]);
+});
+
+test("(S) an address that is taken gets the same answer, and the window shows no code for it", async (t) => {
+  const place = await placeFor(t, await appOf());
+  const { output } = await started(t, place);
+  const browser = await browserAt(place.port, output);
+  await signedUp(browser, output, ana, ofAna);
+  const before = output.stderr.length;
+  assert.deepEqual(await browser.post("/.auth/sign-up", { address: ana }), [200, { sent: true }]);
+  assert.equal(
+    await shown(output, before, "nothing.\n"),
+    `Mail to ${ana}: You have an account for helpdesk already\n` +
+      "  Somebody asked to sign up with this address. If it was you, sign in. If not, do nothing.\n",
+  );
+});
+
+test("without a provider the app starts, and has no address for signing in", async (t) => {
+  const place = await placeFor(t, await appOf({ app: "helpdesk", plugins: [] }));
+  const { output } = await started(t, place);
+  const { post } = await browserAt(place.port, output);
+  for (const address of ["sign-up", "link", "finish", "sign-in", "sign-out"]) {
+    assert.deepEqual(await post(`/.auth/${address}`), [404, "request.unknown_address"], address);
+  }
+});
+
+test("(S) a provider that is installed and not chosen lets nobody in: the app does not start", async (t) => {
+  const { app, port, variables } = await placeFor(t, await appOf({ app: "helpdesk", plugins: ["people"] }));
+  const { status, stdout, stderr } = await run(t, app, port, { ...development, ...variables, ...signUpOn }).ended;
+  assert.deepEqual([status, stdout], [1, ""]);
+  assert.match(stderr, /^error plugin\.not_chosen\n/);
+});
+
+test("(S) without core.signUp nobody can sign up, and a link that was sent before still works", async (t) => {
+  const place = await placeFor(t, await appOf());
+  const open = await started(t, place);
+  const link = await codeFor(await browserAt(place.port, open.output), open.output, ana);
+  await open.stop();
+  const closed = await started(t, place, {});
+  const { post } = await browserAt(place.port, closed.output);
+  const window = closed.output.stderr;
+  assert.deepEqual(await post("/.auth/sign-up", { address: ben }), [403, "access.denied"]);
+  assert.equal((await post("/.auth/finish", { link, password: ofAna }))[0], 200);
+  assert.deepEqual(await post(door), known);
+  assert.equal(closed.output.stderr, window); // No mail.
+});
+
+test("while the database is away everybody is told to try again, and the same cookie counts when it is back", async (t) => {
+  const place = await placeFor(t, await appOf());
+  const { output } = await started(t, place);
+  const browser = await browserAt(place.port, output);
+  await signedUp(browser, output, ana, ofAna);
+  const busy = [503, "system.busy"];
+  place.away(true);
+  assert.deepEqual(await browser.post(door), busy);
+  assert.deepEqual(await browser.post("/.auth/sign-in", { address: ana, password: ofAna }), busy);
+  assert.deepEqual(await browser.post("/.auth/sign-up", { address: ben }), busy);
+  assert.deepEqual(await browser.post("/.auth/sign-out"), busy);
+  place.away(false);
+  assert.deepEqual(await browser.post(door), known);
+});
+
+test("while the provider still starts, nobody can sign in", async (t) => {
+  const start = `async start() {
+    console.log("starting");
+    await new Promise((goOn) => process.once("goOn", goOn));
+  }`;
+  const { app, port, variables } = await placeFor(t, await appOf(chosen, start));
+  const { said, tell, output } = run(t, app, port, { ...development, ...variables, ...signUpOn }, script);
+  await said("starting\n");
+  const cookies = new Map<string, string>();
+  const early = await browserAt(port, output, cookies);
+  assert.deepEqual(await early.post("/.auth/sign-in", { address: ana, password: ofAna }), [503, "system.busy"]);
+  tell("goOn");
+  await said("helpdesk is running\n");
+  const { post } = await browserAt(port, output, cookies);
+  assert.deepEqual(await post("/.auth/sign-in", { address: ana, password: ofAna }), [401, "auth.failed"]);
+});
+
+test("(S) an app that does not say where it runs is in production, so nobody can reach the addresses", async (t) => {
+  const { app, port, variables } = await placeFor(t, await appOf());
+  const { said, tell, ended } = run(t, app, port, { ...production, ...variables, ...signUpOn }, script);
+  await said("helpdesk is running\n");
+  assert.equal(await connected("127.0.0.1", port), "ECONNREFUSED");
+  tell("SIGTERM");
+  assert.deepEqual(await ended, { status: 0, stdout: "helpdesk is running\n", stderr: notListening });
+});
