@@ -121,6 +121,7 @@ Acceptance criteria:
 | Levels of related records that come along                  | 3                              |
 | Records in one answer, with related ones                   | 10,000                         |
 | Page numbers in place of marks                             | up to the 10,000th record      |
+| Fields to sort by                                          | 3                              |
 | Fields to group by, and groups                             | 3 and 1,000                    |
 
 - **Together with the access rules,** a question within these limits can still be too large. Then it fails with `data.query_too_large` as well. The error has the numbers of the question, says that it is too
@@ -129,11 +130,15 @@ Acceptance criteria:
   question allows, not from those that exist. Too many groups show only while counting. Then it fails too, and no group is left out in
   silence.
 - **Order:** after the fields asked for, the ID decides, in the direction of the last of them. Without any field, the oldest ID comes first.
-- **Groups** of text go by the exact characters. They come in the order of the fields grouped by.
+- **Groups** of a `string` go by the exact characters. They come in the order of the fields grouped by. For groups by day, week, month or year, all of them
+  from the first to the last value count, also those without a record. Nobody groups by `text`, `float`, `money` or `period`, and by a
+  `zonedDatetime` only for a day, week, month or year. That fails with `input.invalid`.
 - **No order** has `text`, `money`, `period` and a relation itself. A list is sorted by a field of the related record instead, and a hidden
   one counts as empty (S-025). A `float` cannot be asked for an exact value. A secret can be in no question.
 - **Case and accents:** `ß` and `ø` stay letters of their own, so `strasse` does not find `Straße`. Only a `string` can be compared that way.
   For a `text` it fails with `input.invalid`. A `unique` value counts by its exact characters: `X1` and `x1` are two.
+- **"Smaller" and "larger"** go by the exact characters of a text, and the order of a list does not. So in a list by name, "larger than `M`" also finds `anna` and
+  `müller`, since all small letters come after the capitals, and leaves out `Anna`.
 - **If several errors apply,** the first of these comes: `access.denied`, `input.invalid`, `data.page_mark_invalid`, `data.query_too_large`,
   `access.field_not_readable` (S-025).
 - **A mark** shows nobody what it holds, such as a value of a field sorted by.

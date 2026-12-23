@@ -46,7 +46,8 @@ Acceptance criteria:
 
 - Given no person is at the terminal, when a command needs a yes or a value, then it changes nothing, ends with 3 within 1 second, and
   names the option that is missing. If the option has to hold the name of a target, the answer does not say that name
-- Given an unknown command or option, when I use it, then it ends with 2, changes nothing, and suggests the nearest name
+- Given an unknown command or option, when I use it, then it ends with 2, changes nothing, and suggests the nearest name if one
+  differs in at most 2 letters
 
 ### S-032.3: Read the answer with a program
 
@@ -55,7 +56,7 @@ As an app developer, I can let a program read the answer, so that a changed word
 Acceptance criteria:
 
 - Given any command with the option for programs, when it ends, then its output is one JSON object. It says whether it worked, the
-  result and the problems. After a crash it holds `cli.internal_error`
+  result and the problems. After a crash it holds `cli.internal_error`. Starting the app is no such command: it goes on, and writes its log (S-057)
 - Given a problem, when I read it, then it has a code, the place, what is wrong and how to repair it
 - Given a password in a setting, when any command prints something, also after a crash, then no part of it is in there. Text from a
   plugin is shown as S-011 says
@@ -103,7 +104,9 @@ Acceptance criteria:
 - **The same answer everywhere** holds for a check without the option for all steps. With it, the values and the database of the computer
   count too.
 - **Production** is what the settings outside the app call so. It is the setting by which the app itself knows how to run
-  (S-057.5), and there is no second one. A target that does not say what it is counts as production. Whoever can change these settings can
+  (S-057.5), and there is no second one. A target that does not say what it is counts as production. For a command, a target
+  also does if its address comes from another place than this word, such as a variable beside a file: the word may then speak of another
+  database. Whoever can change these settings can
   change that.
 - The 60 seconds of a check are a first value.
 - The check runs code of the app and its plugins, because actions are described in code (S-022). Do not check the app of a stranger on a

@@ -148,7 +148,8 @@ No difference. On a Galera cluster, all changes go to one server (DAT-15).
 
 - Deleting more than 500 records at once, which needs jobs (BEH-03).
 - Saving both when two people changed different fields.
-- Who asks for a removal for good and agrees to it, and copies in files, search, jobs and backups.
+- Who asks for a removal for good and agrees to it, and copies in files, search, jobs, events, backups, and in the answers that are kept
+  for 24 hours for a repeat (S-043.4).
 - What an event holds and who receives it, drafts, merging two records (S-068), and emptying the trash early.
 - Deleting a `global` record: it is retired (S-021).
 
