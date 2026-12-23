@@ -86,9 +86,9 @@ Acceptance criteria:
 - Given `csat` was disabled and comes back, also in a newer version, when I plan, then the migration holds only the difference to what
   `csat` last stored, and its hidden records are used again. That their links count again is listed as a stricter rule
 - Given `csat` now comes from another package than in the last finished migration that knew it, also after it was disabled, when I
-  plan, then the migration names both packages for each collection of `csat`, and for each one to which it adds fields. Finishing needs
-  my yes for each, or fails with `migration.confirm_loss`: the new package gets what the old one stored. A yes holds for this package
-  alone, and going back needs a new one. Another version of the same package needs none
+  plan, then the migration names `csat` and both packages. Finishing needs one yes for this plugin, or fails with
+  `migration.confirm_package`: the new package gets all that the old one stored, also the fields that it added to other collections. The
+  yes holds for this package alone, and going back needs a new one. Another version of the same package needs none
 
 ## Limits
 
