@@ -62,8 +62,8 @@ Acceptance criteria:
   the same fields on both sides
 - Given 1, 10 and 50 requests at once, when it ran, then each step has the median, the 95th percentile, the requests in a second and the share of errors, for each app
 - Given one side answered more than 1 in 1,000 requests of a step with an error, when the result is shown, then this step has no ratio, and says why: an error is quick
-- Given a side refuses requests because of a limit on calls, when that happens, then the run stops with `compare.wrong_settings`. Such limits are off on both, and the
-  result says so
+- Given a side refuses requests because of a limit on calls, when that happens, then the run stops with `compare.wrong_settings`. Such limits are set so high on both that they
+  never count, and the result says so
 - Given it ran, when I read the result, then it also has the highest memory of each app, and how long each took from its start to its first answer
 
 ### S-066.4: Believe it (Data)
