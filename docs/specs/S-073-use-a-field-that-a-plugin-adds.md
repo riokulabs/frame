@@ -2,7 +2,7 @@
 
 Status: accepted
 
-Decisions used: DAT-05, DAT-06, CON-16 (Agreed); FND-13, DAT-45, DAT-46, EVO-08 (Recommended)
+Decisions used: DAT-05, DAT-06, DAT-45, CON-16 (Agreed); FND-13, DAT-46, EVO-08 (Recommended)
 
 **One measurement is missing:** how long writes stand still on a Galera cluster while such a field is added (ADR 4). It has to be done before the first release. Nothing here waits for it.
 
@@ -25,8 +25,8 @@ Acceptance criteria:
 
 - Given a million tickets, when I enable `csat` and plan, then the migration has the new field, with `csat` as its owner (S-023). While it runs, people go on working (S-027)
 - Given tickets from before, when the migration is done, then `csat_skip` is empty there, also if it has a default. A new ticket gets the default
-- Given no role names `csat_skip`, when anybody reads, lists, creates or changes a ticket, then each answer is the same as before, field by field. The person who runs an action does not
-  learn that the field is there
+- Given no role names `csat_skip`, when anybody reads, lists, creates or changes a ticket, then it works as before, and each answer has the same values.
+  Only where an answer names what the person may not read (S-025.2), `csat_skip` is named too: a name is no secret, and what is in it stays hidden
 - Given I check the app, when a plugin adds fields and no role names them, then a hint names the plugin and its fields. It is no error
 - Given a role names `csat_skip`, when its holder reads the description of the app for other programs, then the field stands there, with its type and its plugin
 
@@ -39,7 +39,8 @@ Acceptance criteria:
 - Given Ana's role names the field for reading and changing, when she creates or changes a ticket with it, then it is saved in one step with the fields of the app, or nothing is
 - Given her role names it for reading alone, when she sends it, then it fails with `access.field_denied`, also with the value that it already has
 - Given a value that does not fit the field, when she sends it, then it fails with `input.invalid`, which names `csat_skip`
-- Given she may read it, when she filters or sorts by it, then it works as for a field of the app. If she may not, the answer is the one for a field that does not exist
+- Given she may read it, when she filters or sorts by it, then it works as for a field of the app. If she may not, on every ticket or on
+  some, then it fails with `access.field_not_readable`, as for a field of the app (S-025.2)
 - Given Ana changed `csat_skip`, when Ben then saves the same ticket with the version from before, then it fails with `data.version_conflict`: a ticket has one version
 - Given it was changed, when somebody who may read it reads the history, then it says who changed it, from what to what. For everybody else the entry does not show it
 - Given a state in which the app locks the ticket, when Ana changes `csat_skip` there, then it fails as for a field of the app
