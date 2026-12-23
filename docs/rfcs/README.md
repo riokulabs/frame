@@ -39,6 +39,7 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 27](./0027-finding-records.md): Finding records                                | How does somebody ask for a list, a count or a total, without learning of what is hidden? |
 | [RFC 28](./0028-text-without-case-and-accents.md): Text without case and accents    | How does `muller` find `Müller`, in the same way on both databases?                       |
 | [RFC 29](./0029-relations-to-several-records.md): Relations to several records      | How do two people each add a link, without losing one or learning of a hidden one?        |
+| [RFC 30](./0030-what-a-running-app-shows.md): What a running app shows              | How does the operator see what is wrong, without seeing what customers typed?             |
 
 ## The example app
 

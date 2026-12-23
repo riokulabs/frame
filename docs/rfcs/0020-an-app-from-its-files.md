@@ -340,3 +340,4 @@ The times of rules 37, 41 and 43 are arguments of an inner function, so tests do
 - 2026-12-23, rules 53 and 54: a folder with a similar name, such as `schemas/`, gives a warning. Nothing in it is read, and nobody was told.
 - 2026-12-23, by RFC 26: an account for migrations in rule 28, in place of `databaseAppUser`.
 - 2026-12-23, by RFC 27: `core.appKey` in rule 28.
+- 2026-12-23, by RFC 30: what rules 40 and 46 write is an entry of the log when the app runs for real.

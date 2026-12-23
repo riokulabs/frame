@@ -261,3 +261,4 @@ A test with 50 plugins has to show how long an app takes to load (Q-FND-6). It i
 - 2026-12-23, by RFC 15: after the keys are checked, the app is compared with its lock file. Without one, it is not loaded. A check (RFC 12) needs none. `loadApp` gets four more codes for that, three of which it gives.
 - 2026-12-23, by RFC 20: rules 38 and 39 get `actions`, and both sides are compared by name. `loadApp` also takes `read` and `required`. The part up to the lock file is `readApp`. The rules for loading a file also hold for the app's own code.
 - 2026-12-23, rule 37: a missing or unusable service gives `plugin.manifest_mismatch`, as every other difference between the code and its manifest does.
+- 2026-12-23, by RFC 30: the manifest and `app.config.json` may have `logs`.

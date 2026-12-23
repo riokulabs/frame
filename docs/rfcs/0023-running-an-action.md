@@ -376,4 +376,4 @@ A small `data` in memory is enough for most of it. Rules 26 to 41 and 45 run on 
 
 ## Changes
 
-None.
+- 2026-12-23, by RFC 30: `ActionFailure` has `request`. The text of rule 34 reaches the log only when the app is tried out.
