@@ -1,0 +1,83 @@
+# S-028: Place workspaces and run the platform
+
+Status: accepted
+
+**Waits for a test:** one pool of connections for many isolated databases on MariaDB (TEN-13). Nobody builds isolated workspaces on
+MariaDB before.
+
+## Purpose
+
+Most customers share a database. One demands its own, and nobody wants a second version of the app for it. The people who keep the
+platform running need to know which customers there are, and not what they store.
+
+A workspace (S-024) is **shared**, in one database with others, or **isolated**, in a database of its own. The **control plane** knows
+every workspace and holds no customer records. The people who run the platform are members of a reserved **system workspace**.
+
+The example is the ticketing app of RFC 2 with the workspaces Acme and Birch, which are shared, and Hospital, which is isolated.
+
+Follows TEN-02, TEN-03, TEN-15, IDN-02, CON-16 and RFC 2.
+
+## Stories
+
+### S-028.1: Give one customer its own database
+
+As an app developer, I can keep the data of one customer in a separate database, so that I can win a customer who demands it.
+
+Acceptance criteria:
+
+- Given Hospital is created as isolated, when its members work, then all its records, history and jobs are in its own
+  database, and none are in the shared one
+- Given the same app and plugins, when they run for Acme and for Hospital, then every action gives the same result, with no change
+  to code or configuration of a plugin
+- Given the database of Hospital cannot be reached, when a member of Acme works, then it succeeds. A member of Hospital gets
+  `workspace.unavailable`
+- Given creating a workspace stops half way, when someone asks for it, then it is not open to anyone. When creating is started
+  again, then it goes on, and there is one workspace
+
+### S-028.2: Run the platform without reading along
+
+As a member of a customer's workspace, I can trust that the people who run the platform do not read my records, so that I can store
+confidential things.
+
+Acceptance criteria:
+
+- Given a member of the system workspace who is not a member of Acme, when they list the workspaces, then they see that Acme exists,
+  its state and where it is stored, but no record of it
+- Given the same person, when they ask for a ticket of Acme, then the answer equals the one for a workspace that does not exist
+- Given the same person, when they add themselves as a member of Acme, then it fails with `access.denied`
+- Given a member of Acme with the right to do so adds that person, when an owner of Acme looks at its members, then they see that person
+- Given a member of Acme without a membership in the system workspace, when they create or list workspaces, then it fails with
+  `access.denied`
+- Given a person is a member of Acme and Birch, when they work in Acme, then they see nothing of Birch
+
+### S-028.3: Start with one customer
+
+As an app developer with one single company, I get one workspace by itself, so that I need not learn about workspaces first.
+
+Acceptance criteria:
+
+- Given a new app without any setting for workspaces, when it starts, then there is one workspace, and no request has to name it
+- Given that app has data, when I allow more workspaces and create a second, then the records of the first are as before, with the
+  same IDs
+
+## Limits
+
+- **Isolated** separates the data, not the running app: processes, plugins and shared sign-in stay common.
+- **What this does not stop:** a person with the account of a database can read it.
+- No target yet for the number of workspaces.
+
+## Both databases
+
+The results are the same on PostgreSQL, MariaDB and a Galera cluster.
+
+## Not included
+
+- Freezing, suspending, deleting, exporting and moving a workspace (TEN-06, TEN-07, TEN-10).
+- Support access for a limited time.
+- Spreading workspaces over many databases, and choosing the database (TEN-04, TEN-08).
+- Limits, prices and fairness (TEN-14), and organizations that group workspaces (TEN-05).
+- Working while the control plane is down.
+
+## Open questions
+
+None.
