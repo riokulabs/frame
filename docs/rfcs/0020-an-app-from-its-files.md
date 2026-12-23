@@ -147,7 +147,7 @@ Once it was applied, the app starts by itself.
 
 43. Every 15 seconds, `runApp` calls `announce` and `fits` again. `migration.release_too_old` asks for a stop. The problem stands in the report, and the exit code is 1.
 44. Any other answer changes nothing. A database that fails does not end the app (S-052.3).
-45. When the last plugin has stopped, or the stop is cut off, the row is withdrawn and the database closed. Both get the time that the stop has left (RFC 11 rules 18 and 23), and 1 second at least. What is not done then is broken off, and is no problem.
+45. When the last plugin has stopped, or the stop is cut off, the row is withdrawn and the database closed. Both get the time that the stop has left (RFC 11 rules 18 and 23). What is not done then is broken off when the process ends, and is no problem: the row counts as gone after 60 seconds.
 46. `onState` (RFC 16 rule 51) writes one line to standard error: that the database no longer works, with its code, or that it works again.
 
 ### Warnings at the start

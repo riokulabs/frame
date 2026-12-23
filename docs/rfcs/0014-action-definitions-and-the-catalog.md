@@ -425,7 +425,7 @@ A list of names in a text ends after 20 with "and N more".
 ## Left out
 
 - Whether an action has to be held. Whoever decides that (RFC 3) looks at `deletes` and at the risk of its `calls` too, because an action with the level `low` may delete, and asks for the risk after the before hooks, which may change the input.
-- Loading `actions/` of the app, and `actions` in a plugin (RFC 9 rules 38 and 39 refuse it today).
+- Loading `actions/` of the app, and `actions` in a plugin: RFC 20.
 - Fields that plugins add: they wait for the test of FND-13.
 - The app's yes to a system role that a plugin uses (`runsAs`). The RFC on access brings it, before any action runs with such a role.
 - Comparing what `run` returns with `output`. TypeScript lets more fields through.
