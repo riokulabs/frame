@@ -67,7 +67,9 @@ Acceptance criteria:
 - Given an agent or token of Ben or Olga, when it gives or takes a role, or makes or changes a role, restriction, token or account for a
   service, then it fails with `access.person_only`, whatever its person may do. The same holds for an account for a service
 - Given Ana loses a role, when her agent or token uses it, then it is refused, with no change to either
-- Given Ana is suspended, when her agent, token or a waiting job acts for her, then it fails with `auth.principal_inactive`
+- Given Ana is suspended, when her agent, token or a waiting job acts for her, then it fails with `auth.principal_inactive`. The same holds in every workspace when the operator blocks
+  her as a user. Both count from the next request on every server: none goes by what it looked up before
+- Given her token or agent is stopped, when work that it began is still waiting or running, then that stops too (S-061.4)
 - Given the agent closed a ticket, when I read its history, then it names both Ana and the agent
 
 ### S-042.3: Ask why
@@ -114,6 +116,10 @@ Acceptance criteria:
   `auth.principal_inactive` before `auth.missing_scope`. Only `auth.step_up_required` comes after `access.denied`: nobody is asked to prove who they are for something that they may not do. Then the first of these is given: `access.person_only`, `access.denied`,
   `access.own_roles`, `access.not_held`, `access.last_owner`, `access.too_many_rules`. An agent of a suspended person that gives a role
   gets `auth.principal_inactive`, and a token for reading only gets `auth.missing_scope`.
+- **When sign-ins cannot be looked up,** because the place where they are stored cannot be reached, a server lets a person go on whose sign-in it checked less than 15 minutes
+  ago. A sign-in that was closed meanwhile can still work there for that time, and so can that of a user whom the operator blocked. Everything else in this spec counts at once even then. Whoever changes roles, makes a
+  token or needs a second proof gets `system.busy`, and so does everybody where the app asks for the highest security. The operator can take the 15 minutes away. Tokens and agents never have them (S-061.4).
+- **A connection that stays open** gets nothing more after 30 seconds at most, once its sign-in, token, person or right is gone.
 - **The secret** of a token or of an account for a service is shown once, when it is made or replaced. It never stands in a list, the
   history, an error or a log.
 - **Rules with a condition:** after joining those that are alike, one person can have at most 50 for one action. A change that would
