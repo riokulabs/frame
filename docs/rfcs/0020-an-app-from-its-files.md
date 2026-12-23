@@ -126,6 +126,7 @@ Once it was applied, the app starts by itself.
     | `databaseMigrationPassword` | `string`, a secret                        | The same                                                                                                         |
     | `databaseAppHost`           | `string`                                  | The host of the app's account for RFC 19 rule 52, only on MariaDB                                                |
     | `appKey`                    | `string`, a secret, at least 32 bytes     | Keys for single purposes are made from it, such as for marks (RFC 27 rule 25). An app with a collection needs it |
+    | `feedDays`                  | `integer`, 1 to 400, by default 30        | How long the feed is kept (RFC 32 rule 31)                                                                       |
 
     Each `string` here has `minLength: 1`. The drivers take an empty text for none, and would then use a value from the environment, such as `PGDATABASE`, or their own default.
 
@@ -342,3 +343,4 @@ The times of rules 37, 41 and 43 are arguments of an inner function, so tests do
 - 2026-12-23, by RFC 27: `core.appKey` in rule 28.
 - 2026-12-23, by RFC 30: what rules 40 and 46 write is an entry of the log when the app runs for real.
 - 2026-12-23, by RFC 31: `publicUrl`, `host`, `port` and five settings that allow a risk in rule 28. `appKey` is needed by every app that runs for real, and by none that is tried out.
+- 2026-12-23, by RFC 32: the setting `feedDays`.

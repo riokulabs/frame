@@ -41,6 +41,7 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 29](./0029-relations-to-several-records.md): Relations to several records      | How do two people each add a link, without losing one or learning of a hidden one?        |
 | [RFC 30](./0030-what-a-running-app-shows.md): What a running app shows              | How does the operator see what is wrong, without seeing what customers typed?             |
 | [RFC 31](./0031-a-safe-start.md): A safe start                                      | What must hold before an app answers, and how is a risk allowed?                          |
+| [RFC 32](./0032-events-and-the-feed.md): Events and the feed                        | How does another program hear of every change once, and of none that it may not know?     |
 
 ## The example app
 
@@ -52,7 +53,7 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | team        | Groups of agents           | The app    |
 | csat.survey | The customer's rating      | The plugin |
 
-You write four schema files, one role file, one action and one configuration file. This is the configuration, `app.config.json`. It is plain data: the framework reads it and never runs it (FND-21). `eventPrefix` and `settings` come later: until a spec describes them, they are refused.
+You write four schema files, one role file, one action and one configuration file. This is the configuration, `app.config.json`. It is plain data: the framework reads it and never runs it (FND-21). `eventPrefix` is described in RFC 32. `settings` comes later: until a spec describes it, it is refused.
 
 ```json
 {

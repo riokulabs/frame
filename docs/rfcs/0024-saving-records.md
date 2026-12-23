@@ -243,8 +243,10 @@ CREATE TABLE "sys_outbox" (
   "at"           timestamptz(3)            NOT NULL,
   "events"       jsonb                     NOT NULL,
   "form"         bigint                    NOT NULL, -- rule 58
+  "position"     bigint,                              -- RFC 32 rule 1
   PRIMARY KEY ("workspace_id", "commit")
 );
+CREATE INDEX "sys_ix_outbox_position" ON "sys_outbox" ("workspace_id", "position", "at", "commit");
 ```
 
 None has a foreign key. They are **not split by month**, unlike in RFC 2: that needs new parts every month, and the account of the app may not change tables (RFC 19). A job removes what is older than DAT-24 says, in small steps.

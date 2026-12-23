@@ -137,6 +137,7 @@ No tables. In `contracts`:
 ```ts
 export interface AppConfig extends AppPlugins {
   app: string;
+  eventPrefix?: string; // RFC 32 rules 29 and 30
 }
 // RFC 8, each with the fields that this RFC adds:
 export interface PluginManifest {
@@ -262,3 +263,4 @@ A test with 50 plugins has to show how long an app takes to load (Q-FND-6). It i
 - 2026-12-23, by RFC 20: rules 38 and 39 get `actions`, and both sides are compared by name. `loadApp` also takes `read` and `required`. The part up to the lock file is `readApp`. The rules for loading a file also hold for the app's own code.
 - 2026-12-23, rule 37: a missing or unusable service gives `plugin.manifest_mismatch`, as every other difference between the code and its manifest does.
 - 2026-12-23, by RFC 30: the manifest and `app.config.json` may have `logs`.
+- 2026-12-23, by RFC 32: `app.config.json` may have `eventPrefix`. An app with a collection needs it.
