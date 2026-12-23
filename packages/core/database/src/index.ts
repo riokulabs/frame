@@ -11,7 +11,9 @@ export {
   type MigrationCode,
   type MigrationProblem,
   type Outcome,
+  type Past,
   readHistory,
+  storedNames,
 } from "./plan/plan.ts";
 export {
   type Column,

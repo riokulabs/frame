@@ -1,6 +1,13 @@
 // Schema files, merging them, and the resulting model.
 export { type CheckOutcome, checkModel } from "./check/check.ts";
-export { type MergeOutcome, mergeSchema, type PluginSchema } from "./merge/merge.ts";
+export {
+  fieldsWeight,
+  type MergeOutcome,
+  mergeSchema,
+  mostFields,
+  mostWeight,
+  type PluginSchema,
+} from "./merge/merge.ts";
 export type {
   Collection,
   CoreCollection,
