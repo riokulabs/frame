@@ -43,7 +43,7 @@ It ends with 1. The build server runs `fw check --json` on the same files and ge
 }
 ```
 
-Later she empties her test database. The program shows `kontor_dev@localhost`, its 12 tables and 4,310 records, and she types that name. On the build server the same command gets `--target kontor_dev@localhost`.
+Later she empties her test database. The program shows `kontor_dev@localhost:5432`, its 12 tables and 4,310 records, and she types that name. On the build server the same command gets `--target kontor_dev@localhost:5432`.
 
 ## Rules
 
@@ -91,17 +91,17 @@ Later she empties her test database. The program shows `kontor_dev@localhost`, i
 20. The answer has `notRun`, the steps that could not run because of a problem, and `notChecked`: `outside` and `database`.
 21. With `--all`, values from outside are read and checked. If that worked, the database is opened and compared with `fits` (RFC 19). Whatever is in `notRun` or `notChecked` then means exit code 1.
 22. Warnings are shown and do not change the exit code. With `--json` they are in `result.warnings`.
-23. The child writes the name of each plugin, or of the file of the app, to the pipe before it loads it, with a write that waits. After 60 seconds, the parent ends the child with `SIGKILL`. The answer is `plugin.load_failed` or `app.load_failed` for the last name.
+23. The child writes the name of each plugin, or of the file of the app, to the pipe before it loads it, with a write that waits. After 60 seconds, the parent ends the child with `SIGKILL`. The answer is `plugin.load_failed` or `app.load_failed` for the last name. The text says that this was loading then, and that any code in the process may have done it, such as a timer of another plugin or a condition of an access rule.
 24. The parent then gives the problems of the steps that were done before. The child sends them after each step.
 25. `check` writes no file and changes no database. Code of the app and its plugins runs, and could.
 
 ### The target
 
 26. The target is the database that the settings under `core` name. Its name is `<databaseName>@<databaseHost>:<databasePort>`, always with the port. Two databases behind `localhost` would otherwise have one name.
-27. `core.environment` is a new setting: `development`, `test` or `production`. It can only come from outside the app. In `app.config.json` it gives `settings.invalid_value`. If it is absent, the target counts as `production`.
+27. `core.environment` is a new setting: `development`, `test` or `production`. It can only come from outside the app. In `app.config.json` it gives `settings.invalid_value`. If it is absent, or is another word, the target counts as `production`; `check` and `start` give `settings.invalid_value` for another word.
 
     It also counts as `production` if the host, the port or the name of the database comes from another place than this word. The places are the four of rule 28; a port that is set nowhere does not count. So with `development` in `.env` and a host in a variable, the word does not speak of that host.
-28. The settings of the target come from the places of RFC 10 rule 15, and the first that has one wins: the variables, `.env`, the file of `APP_SETTINGS_FILE`, `app.config.json`. No plugin is resolved for that, and no secret is followed. If the file is named and cannot be used, the answer is `settings.file_not_loaded`.
+28. The settings of the target come from the places of RFC 10 rule 15, and the first that has one wins: the variables, `.env`, the file of `APP_SETTINGS_FILE`, `app.config.json`. No plugin is resolved for that, and no secret is followed. If the file is named and cannot be used, the answer is `settings.file_not_loaded`. What a command hands to its child process goes through the pipe, never as an argument or a variable: everybody on that computer can read the arguments.
 
     They are read once. The command connects with exactly the values that it showed, and a child process gets these instead of reading them again. So nothing can be shown that is not hit.
 29. A command that deletes for good shows the name of the target and what will be lost, and the person types the name. Anything else, also "yes", gives `cli.wrong_target`.
@@ -112,12 +112,12 @@ Later she empties her test database. The program shows `kontor_dev@localhost`, i
 
 32. `database reset` gives `cli.production_target` for a production target, with any options.
 33. It takes the lease of RFC 19. If another run has it, the answer is `cli.busy`. `migrate contract` gives this too, in place of `migration.running`.
-34. It removes the tables of every model in the journal, then those of the framework, the journal after them, and the lease at the very end. The links between tables go first. A table that was made by hand stays, and is named in the answer.
+34. It removes the tables of every model in the journal, then those of the framework, the journal after them, and the lease at the very end. The links between tables go first. A table that was made by hand stays, and is named in the answer. If one of those has a foreign key to a table that has to go, the answer is `cli.table_in_use` before anything is removed, and names both.
 35. If it was stopped, the journal still says what is left, so running it again does the rest. Without a journal there is only the lease to remove.
 
 ### Running an action
 
-36. `--as` names a member or a service of the workspace: `member:<ID>` or `service:<name>`. `--input` names a JSON file, or `-` for standard input.
+36. `--as` names a member or a service of the workspace: `member:<ID>` or `service:<name>`. `--input` names a JSON file, or `-` for standard input. A file that is not there or holds no JSON gives `cli.invalid_value`, also for `--answers`.
 37. The request has the cause `command`, and its asker (RFC 23 rule 36) is the member or the service that `--as` names. So what they may not do gives `access.denied`. The history keeps the cause with the asker, and whoever shows it says "command line, for Olga", never only "Olga". A service has no token here.
 38. On a production target the person has to be signed in as the one that `--as` names. Until there is a design for that, every such call gives `cli.sign_in_required`, before the workspace or the name is looked at.
 39. A `risky` action gives `approval.not_available`, until S-036 is built (RFC 23 rule 44).
@@ -189,17 +189,18 @@ packages/core/cli/src/
 
 ## Errors
 
-| Code                                                             | Exit | When         | What to do                                                           |
-| ---------------------------------------------------------------- | ---- | ------------ | -------------------------------------------------------------------- |
-| `cli.unknown_command`, `cli.unknown_option`, `cli.invalid_value` | 2    | Rules 4, 5   | Use the suggested name                                               |
-| `cli.wrong_target`                                               | 2    | Rules 29, 30 | Look at what the settings name                                       |
-| `cli.missing_value`                                              | 3    | Rule 13      | Give the named option                                                |
-| `cli.sign_in_required`                                           | 3    | Rule 38      | Use a target for development, until signing in exists                |
-| `cli.production_target`                                          | 1    | Rule 32      | Nothing here. If it is a test database, say so in `core.environment` |
-| `cli.busy`                                                       | 1    | Rule 33      | Wait for the other run                                               |
-| `cli.folder_not_empty`                                           | 1    | Rule 42      | Choose another folder                                                |
-| `cli.foreign_folder`                                             | 2    | Rule 3       | Look whose folder it is, then name it with `--app`                   |
-| `cli.internal_error`                                             | 1    | Rule 15      | Report it                                                            |
+| Code                                                             | Exit | When           | What to do                                                           |
+| ---------------------------------------------------------------- | ---- | -------------- | -------------------------------------------------------------------- |
+| `cli.unknown_command`, `cli.unknown_option`, `cli.invalid_value` | 2    | Rules 4, 5, 36 | Use the suggested name                                               |
+| `cli.wrong_target`                                               | 2    | Rules 29, 30   | Look at what the settings name                                       |
+| `cli.missing_value`                                              | 3    | Rule 13        | Give the named option                                                |
+| `cli.sign_in_required`                                           | 3    | Rule 38        | Use a target for development, until signing in exists                |
+| `cli.production_target`                                          | 1    | Rule 32        | Nothing here. If it is a test database, say so in `core.environment` |
+| `cli.busy`                                                       | 1    | Rule 33        | Wait for the other run                                               |
+| `cli.table_in_use`                                               | 1    | Rule 34        | Remove the named foreign key, then run it again                      |
+| `cli.folder_not_empty`                                           | 1    | Rule 42        | Choose another folder                                                |
+| `cli.foreign_folder`                                             | 2    | Rule 3         | Look whose folder it is, then name it with `--app`                   |
+| `cli.internal_error`                                             | 1    | Rule 15        | Report it                                                            |
 
 All problems of the RFCs that a command rests on: 1, except rule 8.
 
@@ -216,10 +217,10 @@ All problems of the RFCs that a command rests on: 1, except rule 8.
 ## Changes to other RFCs
 
 - **RFC 20 rule 28:** `databaseMigrationUser` and `databaseMigrationPassword` take the place of `databaseAppUser`: the account of the app is `databaseUser`, everywhere.
-- **RFC 10 and 20:** `core.environment` (rule 27), and where each value came from, and `outside: false` in `LoadOptions` and `prepareApp`. `prepareApp` also takes `onStep` and `onLoad` for rules 23 and 24.
+- **RFC 10 and 20:** `core.environment` (rule 27), `.env` for a command (rule 28), and where each value came from, and `outside: false` in `LoadOptions` and `prepareApp`. `prepareApp` also takes `onStep` and `onLoad` for rules 23 and 24.
 - **RFC 19:** `database` gets `resetDatabase(options)` for rules 33 to 35.
 - **RFC 23:** the asker of a service has no `token` if the cause is `command`. Rule 40 also looks for the answer after `database.outcome_unknown`.
-- **RFC 25:** an entry of the history has its `cause`.
+- **RFC 25:** an entry of the history has its `cause`, and so has `causedBy`: a job that came from the command line says so.
 
 ## What we did not choose, and why
 
@@ -259,4 +260,4 @@ All problems of the RFCs that a command rests on: 1, except rule 8.
 
 ## Changes
 
-None.
+- 2026-12-23, after the reviews: the example has the port, rules 23, 27, 28, 34 and 36 say more, and RFC 10, 19 and 20 have what this one adds to them.

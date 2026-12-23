@@ -157,7 +157,7 @@ export interface HistoryEntry {
   readonly action: string; // or the hook
   readonly by: Asker; // RFC 23
   readonly cause: "request" | "job" | "import" | "command" | "migration"; // with "command": "command line, for Olga"
-  readonly causedBy?: { readonly action: string; readonly by: Asker };
+  readonly causedBy?: { readonly action: string; readonly by: Asker; readonly cause: HistoryEntry["cause"] };
   readonly other?: true; // rule 35
   readonly kept: boolean;
   readonly fields: readonly {

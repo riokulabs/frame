@@ -133,15 +133,17 @@ Locking the app says the same lines, and writes the file. In the review, each of
 37. The text of a difference is the one of this table. `N` is the capability, `P` the package, `X` the place as in RFC 9 rule 17, seen from the capability, or for a plugin from its manifest. Texts are shown as in RFC 8
     rules 38 and 39, values always in their safe form, which for a number is that of rule 12.
 
-    | Difference                         | Text                                                               |
-    | ---------------------------------- | ------------------------------------------------------------------ |
-    | Another provider                   | `N moved from P to P`                                              |
-    | A capability is new, or gone       | `N is new, provided by P <version>`, or `N is gone, P provided it` |
-    | A plugin is new, or gone           | `P is new, version <version>`, or `P is gone, version <version>`   |
-    | A value differs                    | `N: X was <value>, is <value>`, or `P: X was <value>, is <value>`  |
-    | A value is new, or gone            | `P: X is new: <value>`, or `P: X is gone: <value>`                 |
-    | A text in a list is new, or gone   | `P: X now has <value>`, or `P: X no longer has <value>`            |
-    | The texts of a list changed places | `P: X has another order`                                           |
+    | Difference                         | Text                                                                                                                    |
+    | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+    | Another provider                   | `N moved from P to P`                                                                                                   |
+    | A capability is new, or gone       | `N is new, provided by P <version>`, or `N is gone, P provided it`                                                      |
+    | A plugin is new, or gone           | `P is new, version <version>`, or `P is gone, version <version>`, for a plugin with collections with the addition below |
+    | A value differs                    | `N: X was <value>, is <value>`, or `P: X was <value>, is <value>`                                                       |
+    | A value is new, or gone            | `P: X is new: <value>`, or `P: X is gone: <value>`                                                                      |
+    | A text in a list is new, or gone   | `P: X now has <value>`, or `P: X no longer has <value>`                                                                 |
+    | The texts of a list changed places | `P: X has another order`                                                                                                |
+
+    If the recorded manifest of a plugin that is gone has a `schema` that is a list of texts with at least one, the text goes on: `. Its collections go with it, and their records stay in the database: <names>`, with commas between the names. That is what taking a plugin out does (RFC 18 rule 17).
 
     The version of a plugin has the place `version`. A version that is `null` is shown as `none`.
 
@@ -250,4 +252,4 @@ The problems of `loadApp` get `LockProblem` too. `LoadedApp` gets `lock?: "fits"
 
 ## Changes
 
-None.
+- 2026-12-23, rule 37: a plugin that is gone names its collections. Nobody saw that `csat.survey` went with it.

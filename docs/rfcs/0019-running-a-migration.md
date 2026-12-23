@@ -161,7 +161,7 @@ On PostgreSQL, this is what runs:
 62. At its end, also when no step was left, a run looks whether `app` has the rights of rules 52 and 53 for each table of RFC 17 in the last expanded model, and gives those that are missing. So an account can be named later. One that was named before keeps its rights, because a release may still use it. The operator takes them away by hand.
 63. The name and host in `app` are quoted like every other text or name in SQL (RFC 17 rules 20 and 24). An empty name and `public`, in capital letters too, give `migration.not_allowed` before the first step: also with quotes, `public` means every account of the server. On MariaDB the host is always written, also when it is `%`.
 64. On PostgreSQL, a unique field is a constraint (RFC 17). If a run stops between its index and its constraint, the next one takes the valid index that is there and adds the constraint.
-65. While contracting, an ordinary index of a relation goes when a new index or unique key serves the relation. A run ends with the tables that `tablesOf` gives, whatever way led there. The check of rule 9 for `NOT NULL` is called `sys_ck_<table>_<hash>`, by RFC 17 rules 18 and 19, and goes at the end of its step. On MariaDB, `NO ACTION` and `RESTRICT` are the same foreign key when tables are compared.
+65. While contracting, an ordinary index of a relation goes when a new index or unique key serves the relation. When `contract` ends, the tables are those that `tablesOf` gives, whatever way led there. Those of a disabled plugin stay besides. The check of rule 9 for `NOT NULL` is called `sys_ck_<table>_<hash>`, by RFC 17 rules 18 and 19, and goes at the end of its step. On MariaDB, `NO ACTION` and `RESTRICT` are the same foreign key when tables are compared.
 
 ## Tables and types
 
@@ -219,6 +219,14 @@ export interface RunResult {
 export function expand(options: RunOptions): Promise<Outcome<RunResult>>;
 export function contract(options: RunOptions): Promise<Outcome<RunResult>>;
 export function fits(database: Database, history: History): Promise<MigrationProblem | undefined>;
+/** RFC 26 rules 33 to 35. `kept` are the tables that were made by hand. */
+export function resetDatabase(options: {
+  readonly database: Omit<DatabaseOptions, "keyOf" | "max">;
+  readonly signal?: AbortSignal;
+}): Promise<
+  | { readonly removed: readonly string[]; readonly kept: readonly string[] }
+  | { readonly problem: { readonly code: "cli.busy" | "cli.table_in_use"; readonly tables: readonly string[] } }
+>;
 export function announce(database: Database, history: History, processId: string): Promise<void>; // the row of rule 37
 export function withdraw(database: Database, processId: string): Promise<void>;
 ```
@@ -307,3 +315,4 @@ A lost connection gives the error of RFC 16. After it, the run can be started ag
 - 2026-12-23, rule 63: `public` is refused. In a trial on PostgreSQL 17, `GRANT ... TO "public"` gave an account without any right all tickets.
 - 2026-12-23, by RFC 25: rule 49 also takes the trash, one workspace at a time.
 - 2026-12-23, rules 9, 64 and 65: a unique field is a constraint on PostgreSQL, and `DROP INDEX` refuses to drop its index.
+- 2026-12-23, by RFC 26: `resetDatabase`. Rule 65 speaks of the end of `contract`.

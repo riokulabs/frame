@@ -64,7 +64,14 @@ CREATE INDEX "sys_ix_ticket_17926293fb" ON "ticket" ("workspace_id", "team_id" N
 13. A `unique` field and a `number` get a unique index on `workspace_id` and their column, with nothing behind.
 14. Each relation gets an index on its column, unless another index of the table starts with `workspace_id` and that column. So no database makes one by itself.
 15. A table has at most 63 indexes beside its primary key, because MariaDB takes no more. More gives `database.too_many_indexes`, on both databases.
-16. On PostgreSQL, each field in an ordinary index is `NULLS FIRST`, also a required one. A list says the same: `NULLS FIRST` upwards and `NULLS LAST` downwards. PostgreSQL uses the index for a sorted list only if both agree, also when no value is empty (DAT-21). So an index still fits when its field becomes required or optional. Primary and unique keys, and the columns of the framework, have the order of the server.
+16. On PostgreSQL, each field in an ordinary index is `NULLS FIRST`, also a required one. So an index still fits when its field becomes required or optional. Primary and unique keys, and the columns of the framework, have the order of the server. PostgreSQL uses an index for a sorted list only if the list names the same place for empty values, also when none is empty (DAT-21). So a list says:
+
+    | Sorted by                                                                | Upwards           | Downwards         |
+    | ------------------------------------------------------------------------ | ----------------- | ----------------- |
+    | A field that is not unique                                               | `asc nulls first` | `desc nulls last` |
+    | A unique field, such as a `number`, and `id`, `created_at`, `updated_at` | `asc`             | `desc`            |
+
+    Empty values are lowest, and no key can give that order for a unique field that may be empty. So such a list is read in two statements: one for the records without a value, by their ID, and one for the others.
 17. Each relation gets a foreign key on `(workspace_id, <column>)` to `(workspace_id, id)`, always with `RESTRICT`. So a row cannot point into another workspace, even when the code has a fault.
 18. The name of an index or key is `sys_<kind>_<table>_<hash>`. The kind is `pk`, `ix`, `uq` or `fk`. The table is cut to 40 characters.
 19. The hash is the first 10 hexadecimal digits of the SHA-256 of `JSON.stringify([kind, table, ...columns])`, with the whole name of the table.
@@ -191,3 +198,4 @@ Expected tables are written by hand and compared whole. Rules 12, 15 to 17 and 2
 
 - 2026-12-23, before it is built: rule 2 also names a relation with `many` and a file. Otherwise a table would lack the field without a word.
 - 2026-12-23, rule 16: `NULLS FIRST` also for a required field. After a field became required or optional, a list would have sorted the whole workspace.
+- 2026-12-23, rule 16 says which list names the place of empty values. With the same words everywhere, a list by a unique field or by `updated_at` would have sorted everything.
