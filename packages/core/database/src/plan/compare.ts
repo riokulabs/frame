@@ -130,12 +130,12 @@ function compareLists<T>(before: readonly T[], after: readonly T[], keyOf: (one:
 const moved = (spot: Spot, part: string, from: readonly unknown[], to: readonly unknown[]) =>
   change({ ...spot, part }, "rule", work.nothing, { from, to });
 
-/** The keys whose values differ. An absent value differs from every other. */
+/** The keys whose values differ, sorted: a file has another order than the model. An absent value differs from others. */
 function differingKeys(before: object, after: object): string[] {
   const [old, next] = [plain(before), plain(after)] as [Record<string, Json>, Record<string, Json>];
-  return [...new Set([...Object.keys(next), ...Object.keys(old)])].filter(
-    (key) => !isDeepStrictEqual(old[key], next[key]),
-  );
+  return [...new Set([...Object.keys(next), ...Object.keys(old)])]
+    .filter((key) => !isDeepStrictEqual(old[key], next[key]))
+    .sort();
 }
 
 const valueAt = (holder: object, key: string): unknown => (holder as Record<string, unknown>)[key];
