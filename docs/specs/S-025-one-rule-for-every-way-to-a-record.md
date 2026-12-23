@@ -71,6 +71,10 @@ Acceptance criteria:
   `access.field_denied`, which names the field, and nothing is saved. It also fails when she sends the value it already has
 - Given Ana also has `billing`, when she changes both fields on a Red ticket, then it succeeds. When she changes the `subject` of
   ticket B, then it fails with `access.field_denied`: no single grant covers this record and this field
+- Given Ana's grant covers all fields of a ticket except `billingNotes`, when `csat` adds the field `skip` to tickets, then the grant does not cover it, neither for reading nor for changing,
+  until somebody names it there. That holds as well for a grant that names no fields
+- Given such a grant in a role of the app, when a later release adds the app's own field `internalMargin`, then the grant covers it, and the plan of the migration says so (S-023). In a
+  role that was made in a workspace, it does not (S-042)
 - Given a Red ticket, when Ana moves it to team Blue, then it fails with `access.denied`: the rule must hold before and after
 - Given a role allows a wider state after the change, when Ana moves the ticket to Blue, then it succeeds
 - Given Ana creates a ticket for team Blue, when she saves it, then it fails with `access.denied`

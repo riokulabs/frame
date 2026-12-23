@@ -37,6 +37,8 @@ Acceptance criteria:
   with the owner `csat`
 - Given a change that "Limits" refuses, such as another type for a field, when I plan, then it fails with
   `migration.unsupported_change`, and names the field
+- Given a new field that a role of the app covers without naming it, because its grant covers all fields or all except some, when I plan, then the migration names
+  the field and each such role, and whether it may read or change it (S-025.3)
 - Given only a rule changed, such as a transition or `onDelete`, when I plan, then the migration lists it, and says that nothing
   stored changes. No difference between the two models is ever left out
 - Given `subject` was renamed or removed in any earlier migration, when I add another field `subject`, then planning fails with

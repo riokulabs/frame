@@ -34,6 +34,8 @@ Acceptance criteria:
   `billingNotes`, then it fails with `access.not_held`: who sees which ticket would tell him the text
 - Given Ben changes or removes a role, when he does not hold all that it gave before, or somebody has it who holds more than he does,
   then it fails with `access.not_held`
+- Given Ben made a role that covers all fields of a ticket, or all except some, when a later release adds a field, then the role does not cover it until somebody saves
+  the role again. Whoever opens the role sees which fields were added since, before they save
 - Given Ben makes, changes or removes a restriction, when it is sent, then it fails with `access.denied`. Only an owner can, and
   nobody can change one that the app brings with it
 - Given Ana, who may not assign roles, when she gives one, then it fails with `access.denied`

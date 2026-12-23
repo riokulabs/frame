@@ -105,8 +105,8 @@ Acceptance criteria:
   the limit, the number and the part of the question
 - Given a question that takes longer than 5 seconds in the database, or 60 in a job, when the time is over, then it fails with
   `data.query_too_slow`, and the database no longer works on it. No part of an answer is given
-- Given Tom looks for a word anywhere in the `subject`, when no other condition that also has to hold narrows the list by an index, then it fails with
-  `data.query_too_large`, which says so
+- Given Tom looks for a word anywhere in the `subject`, when no other condition of his question that also has to hold narrows the list by an index,
+  then it fails with `data.query_too_large`, which says so. What his rights leave out does not count, so the answer is the same for everybody
 - Given a question fails or is slow, when the app reports it, then the report has no value from its conditions
 
 ## Limits
