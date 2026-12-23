@@ -131,7 +131,7 @@ function checkCondition(
       if (what === undefined && owner !== field && special.get(owner) === readable) {
         refuseReadable(owner);
       } else if (what === undefined) {
-        report(at(field), message, "correct this part of the condition.");
+        report(at(field), withPart(partAt(written, field), message), "correct this part of the condition.");
       } else if (what === readable) {
         report(at(field), "`isReadable` takes no value.", "write `isReadable()`.");
       } else {
@@ -164,11 +164,13 @@ export function readWritten(
     return { ...outcome.checked, place, size: sizeOf(outcome.checked.condition, new Map()) };
   }
   for (const { field, message } of outcome.faults) {
-    if (field !== undefined && isAttribute(given, field)) {
-      const fix = "take this comparison out, or compare with a value that stands in the manifest.";
-      report(`${place}.${field}`, "A plugin cannot use an attribute, because it is no member.", fix);
+    const at = field === undefined ? place : `${place}.${field}`;
+    const part = partAt(given, field ?? "");
+    if (partAt(part, "attribute") === undefined) {
+      report(at, withPart(part, message), "correct this part of the condition.");
     } else {
-      report(field === undefined ? place : `${place}.${field}`, message, "correct this part of the condition.");
+      const fix = "take this comparison out, or compare with a value that stands in the manifest.";
+      report(at, "A plugin cannot use an attribute, because it is no member.", fix);
     }
   }
   if (outcome.more) {
@@ -177,19 +179,21 @@ export function readWritten(
   return undefined;
 }
 
-/** Whether an attribute stands at this place of a written condition, such as `and[0].value`. Runs no getter. */
-function isAttribute(given: unknown, place: string): boolean {
-  let part = given;
-  for (const key of [...(place.match(/[^.[\]]+/gu) ?? []), "attribute"]) {
-    part = typeof part === "object" && part !== null ? Object.getOwnPropertyDescriptor(part, key)?.value : undefined;
-  }
-  return part !== undefined;
-}
+/** What stands at this place of a written condition, such as `and[0].value`. Runs no getter. */
+const partAt = (written: unknown, place: string): unknown =>
+  (place.match(/[^.[\]]+/gu) ?? []).reduce<unknown>(
+    (inside, key) => Object.getOwnPropertyDescriptor(Object(inside), key)?.value,
+    written,
+  );
 
 const notBehindRelation = [
   "`isReadable()` stands only behind a relation.",
   "ask it of a relation, such as `record.ticket.isReadable()`.",
 ] as const;
+
+/** Names what stands there: whoever wrote `record.prio.ne("a")` never wrote "field" or "value". */
+const withPart = (part: unknown, message: string): string =>
+  ["string", "number", "boolean"].includes(typeof part) ? `${safeValue(part)} cannot stand here. ${message}` : message;
 
 function misplaced(name: string, attributes: Attributes | undefined): [message: string, fix: string] {
   const shown = `principal.${safeText(name)}`;

@@ -114,7 +114,8 @@ test("RFC 22 rule 37: files of both folders fail in one run, and each earlier st
 });
 
 test("RFC 22 rules 1 and 2: every mistake in access/ is named in one run, with its file and export", async () => {
-  const only = "export only what `defineRole`, `defineRestriction` or `defineAttribute` gives.";
+  const only =
+    "export only what `defineRole`, `defineRestriction` or `defineAttribute` gives. What several files share stands outside access/.";
   const folder = await app({
     "access/a.ts": `${imports} export const agent = ${role("agent", "nothing.read")}; export const helper = 7;`,
     "access/b.ts": `${imports} export const again = ${role("agent")};`,

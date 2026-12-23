@@ -97,10 +97,20 @@ test("RFC 8 rule 38: the name of a plugin without a usable manifest stays on its
 });
 
 test("S-001.5 one run names every plugin without a usable manifest, also one that nothing was read for", () => {
-  const manifests = { survey: need, "mail-b": holds({ format: 2 }), "mail-a": none("no_manifest") };
-  assert.deepEqual(resolved(manifests, { plugins: ["unread", "survey", "mail-b", "mail-a"] }), {
+  const manifests = {
+    survey: need,
+    "mail-b": holds({ format: 2 }),
+    "mail-a": none("no_manifest"),
+    gone: none("package_not_found"),
+  };
+  assert.deepEqual(resolved(manifests, { plugins: ["unread", "gone", "survey", "mail-b", "mail-a"] }), {
     ok: false,
-    problems: [unusable("mail-a"), unusable("mail-b"), { ...unusable("unread"), code: "plugin.not_installed" }],
+    problems: [
+      { ...unusable("gone"), code: "plugin.not_installed" },
+      unusable("mail-a"),
+      unusable("mail-b"),
+      { ...unusable("unread"), code: "plugin.not_installed" },
+    ],
   });
 });
 

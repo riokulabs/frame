@@ -210,7 +210,7 @@ node who-may.ts
 
 ```text
 error access.invalid_rule
-  Expected: one of these: "subject", "priority", "requester", "resolution", "status", "id", "version", "createdAt", "createdBy", "updatedAt", "updatedBy".
+  "prio" cannot stand here. Expected: one of these: "subject", "priority", "requester", "resolution", "status", "id", "version", "createdAt", "createdBy", "updatedAt", "updatedBy".
   Where: access/limits.ts: keepUrgent: must.not.field
   Fix: correct this part of the condition.
 ```

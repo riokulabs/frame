@@ -144,14 +144,14 @@ const undecided = (name: string) => ({ id: `fld_${name.toLowerCase()}`, name, ty
 test("S-021.7 warns about many states and fields that nobody classified, with a model and with problems", () => {
   const status = field("state", { initial: "s0", states: states(31) });
   // Neither says something about a person, but without the mark both count as if they did (RFC 13 rules 53 and 65).
-  const exempt = [
+  const exempt = (step: string, count: string) => [
     {
       ...field("state"),
-      ...undecided("step"),
+      ...undecided(step),
       type: "state",
       personal: undefined,
     },
-    { ...undecided("number"), type: "number" },
+    { ...undecided(count), type: "number" },
   ];
   const warnings = [
     {
@@ -181,8 +181,9 @@ test("S-021.7 warns about many states and fields that nobody classified, with a 
       field("text"),
       undecided("two"),
       undecided("three"),
-      ...exempt,
+      ...exempt("step", "number"),
     ]),
+    "schema/d.json": collection("d", exempt("phase", "count")),
   };
   const good = merge(files);
   assert.deepEqual([good.ok, good.warnings], [true, warnings]);
