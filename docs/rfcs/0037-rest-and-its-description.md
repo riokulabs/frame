@@ -199,15 +199,15 @@ packages/core/runtime/src/api/
 
 ## Errors
 
-| Code                   | When                        | What to do                                                           |
-| ---------------------- | --------------------------- | -------------------------------------------------------------------- |
-| `request.invalid`      | Rules 8, 11 to 13, 17 to 23 | The place is named, never the value                                  |
-| `request.wrong_method` | Rule 4                      | Use one that `Allow` names. 405, a line of its own in RFC 36 rule 35 |
-| `input.invalid`        | Rules 7, 10, 23             | The fields are named                                                 |
-| `access.denied`        | Rule 28                     | Ask for a role with `core.description.read`                          |
-| `api.unknown_name`     | Rule 6                      | Correct `off`. The closest name is suggested                         |
-| `api.breaking_change`  | Rules 36 and 38             | Take the change back, or accept it                                   |
-| `api.not_accepted`     | Rule 35                     | A warning: run `api accept`                                          |
+| Code                   | When                    | What to do                                                           |
+| ---------------------- | ----------------------- | -------------------------------------------------------------------- |
+| `request.invalid`      | Rules 8 to 13, 17 to 26 | The place is named, never the value                                  |
+| `request.wrong_method` | Rule 4                  | Use one that `Allow` names. 405, a line of its own in RFC 36 rule 35 |
+| `input.invalid`        | Rules 7, 10, 23         | The fields are named                                                 |
+| `access.denied`        | Rule 28                 | Ask for a role with `core.description.read`                          |
+| `api.unknown_name`     | Rule 6                  | Correct `off`. The closest name is suggested                         |
+| `api.breaking_change`  | Rules 36 and 38         | Take the change back, or accept it                                   |
+| `api.not_accepted`     | Rule 35                 | A warning: run `api accept`                                          |
 
 ## Security and tenancy
 
