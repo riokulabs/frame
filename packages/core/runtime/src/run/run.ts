@@ -4,6 +4,7 @@ import { endedProcess, isLoadingCode, startApp, uncaughtError } from "@unpublish
 import { prepareApp } from "../prepare/prepare.ts";
 import { open, StopTime } from "./open.ts";
 import { report, sayResting, write } from "./report.ts";
+import { serve } from "./serve.ts";
 
 /** Prepares and starts an app, and ends the process when the app has stopped. Call it once in a process. */
 export async function runApp(appFolder: string): Promise<never> {
@@ -56,8 +57,17 @@ export async function runApp(appFolder: string): Promise<never> {
     report([opened.problem]);
     return end(1);
   }
-  run = startApp(app);
+  const served = await serve(app);
+  if (!served.ok) {
+    stopTime.begin();
+    await (opened === undefined ? undefined : stopTime.close(opened.open));
+    report([served.problem]);
+    return end(1);
+  }
+  const { server } = served;
+  run = startApp(app, {}, server && ((how) => server.stop(how)));
   if (await run.running) {
+    server?.running();
     write(1, `${safeText(app.config.app)} is running\n`);
   } else {
     stopTime.begin();

@@ -47,7 +47,7 @@ export interface RunnerOptions {
   readonly run: ReadonlyMap<string, ActionDefinition["run"]>;
   readonly hooks: readonly GivenHook[];
   readonly access: Pick<Access, "ruleOf" | "everywhere">;
-  readonly data: Pick<RecordStore, "attempt" | "at" | "missing">;
+  readonly data: Pick<RecordStore, "attempt" | "at" | "missing" | "read">;
   /** Whoever asks, with the roles of now in the workspace of `at`. */
   readonly principalsOf: (at: At, asker: Asker) => Promise<readonly Principal[]>;
   /** A new one for each call. `plugin` is the owner of the action: the key of a plugin, or "app". */
@@ -78,6 +78,7 @@ export function makeRunner(
     run: new Map(run),
     byName: new Map(actions.catalog.map((action) => [action.name, action])),
     checkOutput: outputChecker(actions.catalog),
+    before: (action: string) => checked.hooks.of("before", action),
     collections: [...model.core, ...model.collections].map(({ name }) => name).sort(),
   };
   return {

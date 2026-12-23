@@ -95,16 +95,17 @@ test("S-057.4 what a hook is on is left out of a circle if it is a secret", () =
 
 test("S-057.4 a hook that rests or would have to run is named by its place if its ID is a secret", () => {
   const rests = { ...good, id: "app.hunter2", on: "crm.deal.close" };
-  assert.deepEqual(checkHooks(worldOf("hunter2", [rests])), {
-    ok: true,
-    resting: [{ id: "hooks/a.ts: hooks[0]", on: "crm.deal.close" }],
-  });
-  assert.deepEqual(checkHooks(worldOf("deal", [rests])), { ok: true, resting: [{ id: "app.hunter2" }] });
-  const runs = checkHooks(worldOf("hunter2", [{ ...good, id: "app.hunter2" }]));
+  const restingOf = (secret: string) => {
+    const outcome = checkHooks(worldOf(secret, [rests]));
+    return outcome.ok && outcome.resting;
+  };
+  assert.deepEqual(restingOf("hunter2"), [{ id: "hooks/a.ts: hooks[0]", on: "crm.deal.close" }]);
+  assert.deepEqual(restingOf("deal"), [{ id: "app.hunter2" }]);
+  const runs = checkHooks(worldOf("hunter2", [{ ...good, at: "inside", id: "app.hunter2" }]));
   assert.deepEqual(runs.ok ? [] : runs.problems, [
     {
       code: "action.invalid_hook",
-      message: "hooks/a.ts: hooks[0] would have to run, and the framework cannot run a hook yet.",
+      message: 'hooks/a.ts: hooks[0] would have to run, and the framework cannot run a hook with "at": "inside" yet.',
       where: ["hooks/a.ts: hooks[0]"],
       fix: "take the hook out until it can.",
     },

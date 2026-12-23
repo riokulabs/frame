@@ -3,6 +3,7 @@ import type { CatalogAction, Refusal } from "@unpublished/contracts";
 import type { NamedRecord, Save } from "@unpublished/data";
 import { type ActionFailure, cutFor, failure, failureOfDatabase, refused, sightOf } from "./answer.ts";
 import { CallFailed } from "./context.ts";
+import { type Before, runBefore } from "./hooks.ts";
 import { bearersOf, Hidden, loadNamed, type Name, namesIn, readBy, withTarget } from "./names.ts";
 import { type ActionRequest, type Caller, Ended, failed, outputOf, perform, type Run, type World } from "./perform.ts";
 import { find, mayAsk, notBuilt, refusedIn, testsEnd, tooRisky } from "./steps.ts";
@@ -14,6 +15,7 @@ export interface Shared extends Pick<Run, "now" | "newId"> {
   readonly world: World;
   readonly request: ActionRequest;
   readonly save: Save;
+  readonly once: NonNullable<Before["once"]>;
 }
 
 /** What it returns gives the output, as far as the code that called may know it. */
@@ -41,14 +43,16 @@ function named({ current: _, ...answer }: ActionFailure, name: string): ActionFa
 }
 
 async function called(
-  { world, request, save, ...run }: Shared & Pick<Run, "call">,
+  { world, request, save, once, ...run }: Shared & Pick<Run, "call">,
   from: Caller,
   name: string,
   input: unknown,
 ): ReturnType<Run["call"]> {
-  const { action, values, seen } = await ready({ world, request, save }, from, name, input).catch((error: unknown) => {
-    throw error instanceof Ended && from.action.runsAs !== undefined ? partOf(world, name, error) : error;
-  });
+  const { action, values, seen } = await ready({ world, request, save, once, now: run.now }, from, name, input).catch(
+    (error: unknown) => {
+      throw error instanceof Ended && from.action.runsAs !== undefined ? partOf(world, name, error) : error;
+    },
+  );
   const bearers = bearersOf(action, from.bearers);
   const about = { name, by: request.asker };
   const ran = await perform(
@@ -63,8 +67,9 @@ async function called(
 /** The code that called has a role, so it knows more than whoever asked. The report has what they do not hear (rule 29). */
 function partOf({ report }: World, action: string, error: Ended): Ended {
   const { code, message, fields = [], request } = error.answer;
-  if (request !== undefined) {
-    return error; // It tells nothing but a number, and is in the report already.
+  // One tells nothing but a number, and is in the report already. The other was written for whoever asked (rule 23).
+  if (request !== undefined || code === "action.refused") {
+    return error;
   }
   report({ action, error: new Error([`${code}: ${message}`, ...fields].join(" ")) });
   return new Ended(refused(code, "A part of the action was refused."));
@@ -72,7 +77,7 @@ function partOf({ report }: World, action: string, error: Ended): Ended {
 
 /** Steps 1 to 9. */
 async function ready(
-  { world, request, save }: Omit<Shared, "now" | "newId">,
+  { world, request, save, once, now }: Omit<Shared, "newId">,
   from: Caller,
   name: string,
   input: unknown,
@@ -95,16 +100,28 @@ async function ready(
   if (!checked.ok) {
     throw new Ended(failed(world, action, wrongInput(from.action.name, name, checked))); // The code sent it (rule 34).
   }
-  const { values, seen } = checked;
-  const refusal =
-    testsEnd(world, from.bearers, action) ??
-    notBuilt(action, values) ??
-    (await notThere(save, from.bearers, action, namesIn(action, values))) ??
-    tooRisky(world, request, action, values);
+  const asking = from.bearers;
+  endIf(
+    testsEnd(world, asking, action) ??
+      notBuilt(action, checked.values) ??
+      (await notThere(save, asking, action, namesIn(action, checked.values))),
+  );
+  const { values } = await runBefore(
+    {
+      ...{ world, request, action, asking, now, once, signal: from.signal },
+      readAs: (bearers) => (collection) => save.part({ name, by: request.asker }, bearers).data(collection),
+      isMissing: (records) => isHidden(save, records), // It locks them as well, so nothing is left for step 9.
+    },
+    checked,
+  );
+  endIf(notBuilt(action, values) ?? tooRisky(world, request, action, values));
+  return { action, values, seen: checked.seen };
+}
+
+function endIf(refusal: ActionFailure | undefined): void {
   if (refusal !== undefined) {
     throw new Ended(refusal);
   }
-  return { action, values, seen };
 }
 
 /**

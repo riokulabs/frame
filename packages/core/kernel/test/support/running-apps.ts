@@ -16,6 +16,7 @@ export function appOf(plugins: Record<string, Partial<PluginCode>>, more: Partia
     plugins: [...code].map(([name, own]) => ({ name, key: name, folder: `/app/${name}`, code: own })),
     contextOf: connect(resolution, code, new Map()),
     core: noSettings("core"),
+    mode: { mode: "development" },
     settingsMark: "",
     folder: "/app",
     holdsSecret: () => false,
