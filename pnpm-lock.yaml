@@ -254,6 +254,13 @@ importers:
   packages/core/data: {}
 
   packages/core/database:
+    dependencies:
+      '@unpublished/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@unpublished/schema':
+        specifier: workspace:*
+        version: link:../schema
     devDependencies:
       '@types/node':
         specifier: 26.6.12
