@@ -83,14 +83,27 @@ PostgreSQL 16.16 and MariaDB 11.8.10 in containers, with 4 CPUs and 6 GB for one
 
 With a server that confirms before it saves, 2 confirmed rows were missing on PostgreSQL and 187 on MariaDB, each in the first run. In every result one confirmed row was taken out, and the count of missing rows rose by one. With no rows at all, every refused request counted as wrongly refused.
 
+**Collisions.** A collision is a transaction that the database ends because another one was faster. The single servers had none. Two writers had many. The two-writer cases ran once more afterwards, because the first runs had only the sum and not the number for each request. That second time also met every count of the mark:
+
+| Case | Requests | Collisions, 1 writer | Collisions, 2 writers | The same, second time | Requests with more than 3, second time | Most for one request |
+| --- | --- | --- | --- | --- | --- | --- |
+| One item | 5,000 | 87 | 67,086 | 32,833 | 922 (18%) | 41 |
+| Pool | 5,000 | 197 | 29,304 | 46,896 | 2,900 (58%) | 40 |
+| Seat | 10,000 | 182 | 18,175 | 10,962 | 888 (9%) | 43 |
+| Chairs | 5,000 | 0 | 31,992 | 35,213 | 2,287 (46%) | 40 |
+
+The client of this test goes on for up to 60 seconds for one item, and up to 120 seconds for the others. The framework repeats 3 times at most and then answers `system.busy` (RFC 16 rule 19, RFC 23 rule 26). So with two writers, about as many requests as in the last but one column would have been answered "busy" when everybody wants the same thing at once. It is not the exact share: the framework waits up to 50, 100 and 200 milliseconds between its tries, and this client up to 20 after the first, 40 after the second and so on up to 200.
+
 | Part of the mark | Met |
 | --- | --- |
 | One item: 0 overlaps, 0 missing | Yes, on all four |
-| Pool, seat and chairs: never too much, 0 missing, each gets an answer, exactly 100 and exactly 1, no wrong refusal | Yes, on all four |
+| Pool, seat and chairs: never too much, 0 missing, each gets an answer, exactly 100 and exactly 1, no wrong refusal | Yes, on all four, for a client that asks until it has an answer. With two writers that takes many more than 3 repeats |
 | Mixed load: 0 overlaps, 0 missing, p95 under 250 ms | Not run yet |
 
 ## What was not tested, and why
 
 - **The mixed load,** because it needs a quiet computer. Until then the whole is at most "partly tested".
 - **A kill just after the seat was given.** The kill came at random within 50 ms after the first request, as fixed before. In all 40 rounds nobody had an answer by then. In the pool and the chairs, 30 clients had one at each kill.
+- **The 3 repeats of the framework.** With two writers it is not shown that each person gets "booked" or "refused": many would get "busy" and have to ask again.
+- **Another way of reading.** All was measured at READ COMMITTED, and what was read after the guard row was raised was read with a lock: `FOR SHARE` on PostgreSQL, `LOCK IN SHARE MODE` on MariaDB. Reading without a lock, or at another level, was not tested.
 - **A power failure, and a slow network between the nodes.** A stopped process loses nothing that the operating system has, and all nodes stood on one computer.
