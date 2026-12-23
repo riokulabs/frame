@@ -48,7 +48,7 @@ CREATE INDEX "sys_ix_ticket_17926293fb" ON "ticket" ("workspace_id", "team_id" N
    | `period`                      | `timestamptz(3)`, `timestamptz(3)`              | `datetime(3)`, `datetime(3)`                |
    | `zonedDatetime`               | `timestamp(3)`, `varchar(64)`, `timestamptz(3)` | `datetime(3)`, `varchar(64)`, `datetime(3)` |
    | `relation`                    | `uuid`                                          | `uuid`                                      |
-   | any other                     | as in RFC 16 rule 38                            | as in RFC 16 rule 38                        |
+   | any other                     | as in RFC 16 rule 40                            | as in RFC 16 rule 40                        |
 
 7. Each text column compares by its characters: `COLLATE "C"` on PostgreSQL, `utf8mb4_nopad_bin` on MariaDB. That holds for `sys_` tables too.
 8. A `required` field, a `number` and a `state` are `NOT NULL`. In a required `period`, only the start is.
