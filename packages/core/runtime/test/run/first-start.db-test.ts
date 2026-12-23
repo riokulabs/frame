@@ -30,8 +30,21 @@ const server: Server = JSON.parse(given);
 const { engine } = server;
 /** The database that each server has from the beginning. */
 const first = { postgres: "postgres", mariadb: "mysql" }[engine];
-/** The whole last message of a client before it goes. Without it, the connection was only cut. A statement may end like it. */
+/** The last message of a client before it goes. Without it, the connection was only cut. */
 const goodbye = { postgres: Buffer.from([0x58, 0, 0, 0, 4]), mariadb: Buffer.from([1, 0, 0, 0, 1]) }[engine];
+/** How long the message is that begins at `at`. The first one to PostgreSQL has no letter in front. */
+const lengthAt = {
+  postgres: (sent: Buffer, at: number) => (at === 0 ? sent.readInt32BE(0) : 1 + sent.readInt32BE(at + 1)),
+  mariadb: (sent: Buffer, at: number) => 4 + sent.readUIntLE(at, 3),
+}[engine];
+/** Several messages can arrive as one piece: MariaDB gets one that needs no answer right before the goodbye. */
+function saidGoodbye(sent: Buffer): boolean {
+  let at = 0;
+  while (at + goodbye.length < sent.length) {
+    at += lengthAt(sent, at);
+  }
+  return sent.subarray(at).equals(goodbye);
+}
 
 const plugin = (body: string) => ({
   "package.json": { type: "module" },
@@ -53,16 +66,16 @@ async function watched(t: TestContext, target?: Server) {
     seen.opened += 1;
     seen.open += 1;
     sockets.add(client);
-    let last = Buffer.alloc(0);
+    const own: Buffer[] = [];
     client.on("data", (data: Buffer) => {
-      last = Buffer.from(data);
-      sent.push(last);
+      own.push(data);
+      sent.push(data);
     });
     client
       .on("error", () => {})
       .on("close", () => {
         seen.open -= 1;
-        seen.goodbyes += last.equals(goodbye) ? 1 : 0;
+        seen.goodbyes += saidGoodbye(Buffer.concat(own)) ? 1 : 0;
       });
     if (target !== undefined) {
       const real = connect(target.port, target.host);
