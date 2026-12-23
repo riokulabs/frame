@@ -252,3 +252,15 @@ test("RFC 22 rule 21: an action runs as a role of its own author, and only as on
     assert.deepEqual(run("csat", other, asks), [refused("csat (@kite/csat): csat.survey.sweep", other, ofPlugin)]);
   }
 });
+
+test("RFC 22 rule 18: a mistake in a condition of a manifest is named with what stands there", () => {
+  const grant = { right: "csat.survey.read", where: { field: "anser", op: "eq", value: "x" } };
+  const [problem] = problemsOf(check([plugin("csat", [grant])]));
+  assert.deepEqual(problem?.where, ["@kite/csat: plugin.manifest.json: runsAs.grants[0].where.field"]);
+  assert.match(problem?.message ?? "", /^"anser" cannot stand here\. Expected: one of these: "answer", /);
+});
+
+test("RFC 22 rule 18: a grant of a plugin with a right that is close to none names those of the same collection", () => {
+  const [problem] = problemsOf(check([plugin("csat", [{ right: "csat.survey.incinerate" }])]));
+  assert.match(problem?.fix ?? "", /write one of these: "csat\.survey\.read", "csat\.survey\./);
+});

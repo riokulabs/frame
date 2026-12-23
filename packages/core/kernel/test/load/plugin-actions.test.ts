@@ -11,11 +11,14 @@ import { loadPlugins } from "../../src/load/load-plugins.ts";
 import { newFolder, plugin, writeFiles } from "../support/plugin-folders.ts";
 
 const compare = (inCode: unknown, inManifest?: unknown) =>
-  comparePlugin({
-    name: "mail",
-    code: { key: "mail", actions: inCode },
-    manifest: { format: 1, key: "mail", module: "./index.js", actions: inManifest },
-  });
+  comparePlugin(
+    {
+      name: "mail",
+      code: { key: "mail", actions: inCode },
+      manifest: { format: 1, key: "mail", module: "./index.js", actions: inManifest },
+    },
+    () => false,
+  );
 const named = (...names: unknown[]) => names.map((name) => ({ name }));
 const mismatch = (name: string, message: string, what: string): LoadProblem => ({
   code: "plugin.manifest_mismatch",

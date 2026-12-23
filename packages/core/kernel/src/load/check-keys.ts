@@ -9,7 +9,7 @@ export interface PluginToCheck {
   manifest: Readonly<Record<string, unknown>>;
 }
 
-const keyForm = /^[a-z][a-z0-9-]*$/;
+const keyForm = /^[a-z][a-z0-9-]{0,63}$/;
 const reservedKeys: readonly unknown[] = ["sys", "core", "app"];
 // No name is "." or "..": the first lookahead stands before each name.
 const moduleForm = /^\.(?:\/(?!\.{1,2}(?:\/|$))[a-zA-Z0-9._+@-]+)+(?<=\.(?:js|mjs|ts))$/;
@@ -36,7 +36,8 @@ function checkKey(plugin: string, key: unknown): LoadProblem | undefined {
     return undefined;
   }
   const message = key === undefined ? "has no key." : `has the key ${safeValue(key)}, which cannot be one.`;
-  const fix = "a key starts with a letter from a to z and goes on with these, digits and hyphens.";
+  const fix =
+    "a key starts with a letter from a to z and goes on with these, digits and hyphens, 64 characters at most.";
   return invalid(plugin, "key", message, fix);
 }
 

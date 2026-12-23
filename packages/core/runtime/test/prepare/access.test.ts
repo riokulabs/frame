@@ -114,7 +114,8 @@ test("RFC 22 rule 37: files of both folders fail in one run, and each earlier st
 });
 
 test("RFC 22 rules 1 and 2: every mistake in access/ is named in one run, with its file and export", async () => {
-  const only = "export only what `defineRole`, `defineRestriction` or `defineAttribute` gives.";
+  const only =
+    "export only what `defineRole`, `defineRestriction` or `defineAttribute` gives. What several files share stands outside access/.";
   const folder = await app({
     "access/a.ts": `${imports} export const agent = ${role("agent", "nothing.read")}; export const helper = 7;`,
     "access/b.ts": `${imports} export const again = ${role("agent")};`,
@@ -236,6 +237,37 @@ test("S-057.4 no problem of actions/ shows a secret that is used as a name", asy
   } finally {
     delete process.env.TEST_SECRET;
   }
+});
+
+test("S-057.4 an action that a plugin adds late and calls like a secret is refused without its name", async () => {
+  const secret = "mail.note.xyzzy";
+  const files = withSecret({}, []);
+  const manifest = "node_modules/mail/plugin.manifest.json";
+  const folder = await app({
+    ...files,
+    [manifest]: { ...files[manifest], schema: ["mail.note"] },
+    "node_modules/mail/schema/note.json": {
+      ...{ format: 1, id: "col_note", name: "mail.note", plural: "notes", scope: "workspace" },
+      fields: [{ id: "fld_text", name: "text", type: "text" }],
+    },
+    "node_modules/mail/index.js": `const actions = []; const run = () => {};
+      const late = { name: "${secret}", summary: "Does it.", input: {}, output: {}, risk: "low", run };
+      setImmediate(() => setImmediate(() => actions.push(late)));
+      export default { key: "mail", actions };`,
+    "actions/slow.ts": `await new Promise((resolve) => setTimeout(resolve, 20));
+      export const a = { name: "ticket.reply", summary: "Does it.", input: {}, output: {}, risk: "low", run() {} };`,
+  });
+  const { problems } = await failed(folder, { MAIL_PASSWORD: secret });
+  assert.deepEqual(
+    problems.map(({ code, message, where }) => ({ code, message, where })),
+    [
+      {
+        code: "plugin.manifest_mismatch",
+        message: "The text of the problem is left out, because it contains a secret.",
+        where: ["mail"],
+      },
+    ],
+  );
 });
 
 test("RFC 20 rule 5: readModel runs no file of access/, also not a broken one", async () => {

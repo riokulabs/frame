@@ -128,6 +128,29 @@ async function findFiles(folder: string, name: string): Promise<{ files: string[
   return { files: found.files.sort(), problems: refused.map((entry) => entry.problem) };
 }
 
+const ruleKinds: readonly unknown[] = ["role", "restriction", "attribute"];
+/** What `defineRole` and the others give. Elsewhere it would be read as an action or a hook, with a mistake in every part. */
+function isRule(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  try {
+    return ruleKinds.includes(Object.getOwnPropertyDescriptor(value, "kind")?.value) && Object.hasOwn(value, "written");
+  } catch {
+    return false; // A proxy. Whoever reads the actions or hooks says what is wrong.
+  }
+}
+
+/** One problem for a file of `actions/` or `hooks/` with a rule in it, however many it has. */
+function misplacedRules(file: string, exports: readonly Export[]): LoadProblem[] {
+  if (file.startsWith("access/") || !exports.some(({ value }) => isRule(value))) {
+    return [];
+  }
+  const what = file.startsWith("hooks/") ? "hook" : "action";
+  const message = `${shownPath(file)} exports a role, a restriction or an attribute, and no ${what}.`;
+  return [problem("app.unexpected_file", file, message, "move that to a file in access/.")];
+}
+
 /** The step `code`. `folder` is the full path of the folder of the app. */
 export async function readOwnCode(
   folder: string,
@@ -150,6 +173,7 @@ export async function readOwnCode(
     defined.push(...stopDefinitions().map((one) => ({ ...one, file })));
     problems.push(...(loaded.ok ? [] : loaded.problems));
     exports.push(...(loaded.ok ? loaded.exports : []));
+    problems.push(...(loaded.ok ? misplacedRules(file, loaded.exports) : []));
   }
   if (problems.length > 0) {
     return { ok: false, problems };

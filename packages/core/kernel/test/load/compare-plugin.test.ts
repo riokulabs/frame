@@ -4,12 +4,13 @@ import type { LoadProblem } from "@unpublished/contracts";
 import { comparePlugin } from "../../src/load/compare-plugin.ts";
 
 type Fields = Record<string, unknown>;
+/** So long that only its beginning would be shown. */
+const secret = "0123456789".repeat(300);
 const compare = (code: Fields, manifest: Fields, name = "mail") =>
-  comparePlugin({
-    name,
-    code: { key: "mail", ...code },
-    manifest: { format: 1, key: "mail", module: "./index.js", ...manifest },
-  });
+  comparePlugin(
+    { name, code: { key: "mail", ...code }, manifest: { format: 1, key: "mail", module: "./index.js", ...manifest } },
+    (text) => text.includes(secret),
+  );
 
 const ifYours = (what: string) => `if the plugin is yours, ${what}. Otherwise tell its author.`;
 const mismatch = (place: string, message: string, what: string): LoadProblem => ({
@@ -226,4 +227,43 @@ test("RFC 9 rule 40: code that throws when it is read is a problem of its plugin
     assert.deepEqual(compare({ provides, services }, { provides }), [noService("comm.notify", missing)]);
   }
   assert.equal(compare({ provides: closed.proxy }, { provides }).length, 2);
+});
+
+test("S-057.4 a secret that a plugin uses as a name or a value is not shown, and the other problems are", () => {
+  const leftOut: LoadProblem = {
+    code: "plugin.manifest_mismatch",
+    plugins: ["mail"],
+    message: "The text of the problem is left out, because it contains a secret.",
+    where: ["mail"],
+    fix: ifYours("take the secret out of it. Then the problem is shown"),
+  };
+  const service = { send() {} };
+  const cases: Readonly<Record<string, Fields>> = {
+    "the name of an action": { actions: [{ name: secret }] },
+    "two names of actions": { actions: [{ name: `a${secret}` }, { name: `b${secret}` }] },
+    "the name of a service": { services: { [secret]: service } },
+    "a capability": { provides: { [secret]: "1.0.0" } },
+    "a version": { provides: { "comm.notify": secret } },
+    "a value in place of a version": { requires: { "comm.notify": { a: [1n, secret] } } },
+    "a value in place of a list": { provides: [secret] },
+    "the key": { key: secret },
+    "an unknown field": { [secret]: 1 },
+    "the ID of a hook": { hooks: [{ id: secret }] },
+  };
+  for (const [what, code] of Object.entries(cases)) {
+    assert.deepEqual(compare(code, {}), [leftOut], what);
+  }
+  assert.deepEqual(compare({}, { [secret]: 1 }), [leftOut]);
+  const [hook, wait] = [{ id: "mail.a", on: "ticket.close" }, { on: "ticket.wait" }];
+  assert.deepEqual(compare({ hooks: [{ ...hook, on: secret }] }, { hooks: [hook] }), [leftOut]);
+  assert.deepEqual(compare({ hooks: [{ ...hook, calls: ["a", secret] }] }, { hooks: [hook] }), [leftOut]);
+  assert.deepEqual(compare({ hooks: [{ ...hook, id: secret }] }, { hooks: [{ ...wait, id: secret }] }), [leftOut]);
+  assert.deepEqual(compare({ actions: [{ name: secret }, { name: "mail.send" }] }, {}), [
+    leftOut,
+    mismatch(
+      'actions["mail.send"]',
+      "The code of mail has the action mail.send, and its manifest does not name it.",
+      'add "mail.send" to "actions" in plugin.manifest.json, or take it out of its code',
+    ),
+  ]);
 });

@@ -4,7 +4,7 @@ import { allowedFor } from "@unpublished/actions";
 import type { LoadProblem, PluginManifest } from "@unpublished/contracts";
 import { type ReadApp, readApp } from "@unpublished/kernel";
 import { type Model, mergeSchema, type PluginSchema, readSchema, type SchemaProblem } from "@unpublished/schema";
-import type { Prepared } from "./prepared.ts";
+import type { AppProblem, Prepared } from "./prepared.ts";
 import { similarFolders } from "./similar-folders.ts";
 
 export interface AppModel {
@@ -15,10 +15,25 @@ export interface AppModel {
   readonly warnings: readonly (SchemaProblem | LoadProblem)[];
 }
 
-/** The step `schema`. `folder` is the full path of the folder of the app. */
+/** The step `app`. `folder` is the full path of the folder of the app. */
+export async function configOf(
+  folder: string,
+): Promise<
+  { ok: true; app: ReadApp; warnings: readonly LoadProblem[] } | { ok: false; problems: readonly AppProblem[] }
+> {
+  const read = await readApp(folder);
+  const { problems, warnings } = await similarFolders(folder);
+  if (!read.ok || problems.length > 0) {
+    return { ok: false, problems: [...(read.ok ? [] : read.problems), ...problems] };
+  }
+  return { ok: true, app: read.app, warnings };
+}
+
+/** The step `schema`. `similar` are the warnings of the step `app`, which stand behind those of merging. */
 export async function modelOf(
   folder: string,
   { plugins, config }: ReadApp,
+  similar: readonly LoadProblem[],
 ): Promise<{ ok: true; value: AppModel } | { ok: false; problems: readonly SchemaProblem[] }> {
   const own = await readSchema(folder);
   const read: PluginSchema[] = [];
@@ -36,7 +51,7 @@ export async function modelOf(
     return merged;
   }
   const packages = Object.fromEntries(plugins.map(({ key, name }) => [key, name]));
-  const warnings = [...merged.warnings, ...(await similarFolders(folder))];
+  const warnings = [...merged.warnings, ...similar];
   return { ok: true, value: { model: merged.model, packages, warnings } };
 }
 
@@ -50,10 +65,10 @@ function problemsOf(plugins: readonly PluginSchema[]): readonly SchemaProblem[] 
 /** Gives the model of an app alone. It runs no code, reads no setting and no secret, and writes nothing. */
 export async function readModel(appFolder: string): Promise<Prepared<AppModel>> {
   const folder = resolve(appFolder); // Once: the current folder may change between the steps.
-  const read = await readApp(folder);
+  const read = await configOf(folder);
   if (!read.ok) {
     return { ok: false, problems: read.problems, notRun: ["schema"] };
   }
-  const model = await modelOf(folder, read.app);
+  const model = await modelOf(folder, read.app, read.warnings);
   return model.ok ? model : { ok: false, problems: model.problems, notRun: [] };
 }

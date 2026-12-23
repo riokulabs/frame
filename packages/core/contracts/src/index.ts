@@ -127,4 +127,5 @@ export type { AppRun, RunCode, RunProblem } from "./run.ts";
 export { safeText, safeValue } from "./safe-text.ts";
 export type { Secret, Settings, SettingValue } from "./settings.ts";
 export { someText } from "./some-text.ts";
+export type { AppMode } from "./state.ts";
 export { numberText, writeJson } from "./write-json.ts";
