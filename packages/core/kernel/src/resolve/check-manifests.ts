@@ -19,6 +19,9 @@ export interface ManifestFault {
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+/** Whoever provides it lets people in. So the app always chooses the plugin, and only the framework calls it (RFC 45 rules 2 and 3). */
+export const authCapability = "core.auth";
+
 /** Rule 2. */
 export const isCapabilityName = (name: string) =>
   name.length <= 100 && /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/.test(name);
