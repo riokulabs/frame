@@ -8,8 +8,9 @@ import { goodCatalog } from "../support/good-catalog.ts";
 
 const catalogOf = (collections: readonly Collection[]) => goodCatalog(modelOf([...collections]));
 
-test("S-022.1 the catalog of a helpdesk, sorted by name, without actions of the core", () => {
-  const catalog = goodCatalog(model);
+test("S-022.1 the catalog of a helpdesk, sorted by name, without actions for the collections of the core", () => {
+  const [give, take, ...catalog] = goodCatalog(model);
+  assert.deepEqual([give?.name, take?.name], ["core.role.give", "core.role.take"]);
   const isOfCustomer = ({ name }: CatalogAction) => name.startsWith("customer.");
   assert.deepEqual(
     catalog.filter((action) => !isOfCustomer(action)),

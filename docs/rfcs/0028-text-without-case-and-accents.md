@@ -53,7 +53,7 @@ Sorted by `name`, the list is `Äpfel`, `apple`, `Zebra`: `f` comes before the s
 
 ### Keeping it right
 
-11. Whoever writes a `string` of a record writes its folded form in the same transaction, in the row that the lock of the record covers. In `data`, one function does both, and no other writes to either table.
+11. Whoever writes a `string` of a record writes its folded form in the same transaction, in the row that the lock of the record covers. If there is no such row yet (rule 15), it makes one with all the texts of the record. In `data`, one function does both, and no other writes to either table.
 12. `fill` of RFC 19 does the same.
 13. If no `string` of a record changes, its row here is not written.
 14. A record always has its row here, also if all its texts are empty.
@@ -66,7 +66,7 @@ Sorted by `name`, the list is `Äpfel`, `apple`, `Zebra`: `f` comes before the s
 18. RFC 21 gets `ieq`, `icontains` and `istartsWith`, for `string` and only in the kind `filter`. Both sides are folded, and then compared as `eq`, `contains` and `startsWith` do.
 19. Conditions for access have none of these: a right should not depend on what counts as the same letter.
 20. A value whose folded form is empty, such as a lone accent, is `input.invalid` for `icontains` and `istartsWith`: it would fit everything.
-21. A list can now be sorted by a `string`, also one of a related record. It goes by the folded form. If two are the same there, the next field of `sort` decides, and the ID at the end.
+21. A list can now be sorted by a `string`, also one of a related record. It goes by the folded form. If two are the same there, the next field of `sort` decides, and the ID at the end. That holds for a `unique` text too, because `X1` and `x1` are two values with one folded form. So it never stands alone in the order, as a unique field of another type does (RFC 27 rule 22), and it says where its empty values stand, like any other text.
 22. `lt`, `lte`, `gt` and `gte` go by the exact characters, as before.
 23. Groups stay as RFC 27 rule 34 has them: by the exact text, and in its order.
 24. The mark of a page holds the folded form of the last record. The number of rule 3 is part of the order's number (RFC 27 rule 23).
@@ -117,7 +117,7 @@ fold(task: { readonly workspaceId: string; readonly collection: Ref; readonly id
 - **RFC 18 and 19:** adding, removing and renaming a `string` does the same here, in the same step. A rename keeps the first name. `work.fold` for rule 15.
 - **RFC 21:** the three operators of rule 18.
 - **RFC 24 and 25:** saving, restoring and removing for good write both tables (rule 11).
-- **RFC 27:** rules 17, 23, 24 and 41 there follow rules 21, 24 and 25 here.
+- **RFC 27:** rules 17, 22, 23, 24 and 41 there follow rules 21, 24 and 25 here. In rule 22, a unique `string` no longer stands alone.
 - **RFC 37:** nothing. A filter in the address and the description take the three operators from RFC 21 rule 4.
 
 ## What we did not choose, and why
@@ -140,15 +140,15 @@ fold(task: { readonly workspaceId: string; readonly collection: Ref; readonly id
 
 ## How to test it
 
-| Rules    | Test                                                                                                                        |
-| -------- | --------------------------------------------------------------------------------------------------------------------------- |
-| 1 to 3   | `fold` itself has the tests of RFC 40. A name of 512 characters of which each has an accent is saved                        |
-| 4 to 10  | The statements for a collection with none, one and 31 texts, on both databases. A default of `Äpfel`                        |
-| 11 to 14 | After 1,000 generated changes, also with two at once and with some undone: each row equals what `fold` gives for the record |
-| 15, 16   | A first `string` for 10,000 records while an older release adds more                                                        |
-| 18 to 20 | Each operator on both databases and in memory: the same records. A lone accent                                              |
-| 21, 24   | `Zebra`, `apple`, `Äpfel`, an empty one, `Apple`: in both directions, in pages of one                                       |
-| 26       | A hidden customer with the name that is looked for: not found, also not by the order                                        |
+| Rules    | Test                                                                                                                                                              |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 to 3   | `fold` itself has the tests of RFC 40. A name of 512 characters of which each has an accent is saved                                                              |
+| 4 to 10  | The statements for a collection with none, one and 31 texts, on both databases. A default of `Äpfel`                                                              |
+| 11 to 14 | After 1,000 generated changes, also with two at once and with some undone: each row equals what `fold` gives for the record                                       |
+| 15, 16   | A first `string` for 10,000 records while an older release adds more. One of those is changed by the newer release before contracting: its row is there and whole |
+| 18 to 20 | Each operator on both databases and in memory: the same records. A lone accent                                                                                    |
+| 21, 24   | `Zebra`, `apple`, `Äpfel`, an empty one, `Apple`: in both directions, in pages of one. The same with a `unique` text that has `X1`, `x1` and an empty one         |
+| 26       | A hidden customer with the name that is looked for: not found, also not by the order                                                                              |
 
 **Tried with `fold` as it is built:** over all characters of Unicode, none gets longer, and folding twice changes nothing. In 400,000 random texts, the folded form of a part was always a part of the folded form of the whole, so `icontains` finds what `contains` finds. One exception is known: where a stray accent sign stands inside a Korean syllable, its first half alone is not found.
 

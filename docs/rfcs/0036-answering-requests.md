@@ -59,7 +59,7 @@ WWW-Authenticate: Bearer
 1. `http` listens at `core.host` and `core.port` (RFC 31 rule 11), with `node:http`. In development, that is both `127.0.0.1` and `::1`, as that rule says. In production, `core.host` is `0.0.0.0` by default. An app without an edge listens too, because of rule 5.
 2. It listens after the database fits and before the first plugin starts. If it cannot listen at each of its addresses, `runApp` ends with `server.cannot_listen`, which names `core.port` or `core.host` and the code of the system, such as `EADDRINUSE`. No plugin was started then.
 3. Until the app is running, each request gets `system.busy`.
-4. A connection without a request stays open for 75 seconds. The guide says that whatever stands in front has to close its own earlier. Otherwise it sends a request into a connection that is just being closed.
+4. A connection stays open for 75 seconds after an answer. A new one that has sent nothing yet falls under rule 9: after 10 seconds it gets 408 and is closed. So a program in front that opens connections ahead can see this 408, and the guide says so. The guide says that whatever stands in front has to close its own earlier. Otherwise it sends a request into a connection that is just being closed.
 5. `GET /.ready` gives 200 with `ready`, or 503 with `not ready`, as text and with nothing else. It is `ready` as RFC 30 rule 43 says. `HEAD` gets the same without the text. Both are answered before every check, also when everything else is full. If code computes without a pause, there is no answer meanwhile, and the guide has the one who asks wait for half a second.
 6. Every address whose first part begins with a dot belongs to the framework. No plugin can have one.
 
@@ -366,3 +366,4 @@ A server on a free port, with an edge and functions made up in the test. No data
 - 2026-12-23, by RFC 40: codes with `allocation.` have the status 409.
 - 2026-12-23, rule 40: a second `stop()` does not make the server a problem.
 - 2026-12-23, rule 22: `whoAsks` can also give `system.busy`. Rule 12 allowed it already.
+- 2026-12-23, rule 4: a new connection without a request. Node.js counts it as a late one, and building showed it.

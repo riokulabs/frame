@@ -10,10 +10,10 @@ type Tables = Record<string, Record<string, unknown>>;
 type E = ExpressionBuilder<Tables, string>;
 type Query = SelectQueryBuilder<Tables, string, Record<string, unknown>>;
 type Column = "workspace_id" | "id" | "mark";
-type Pick = <T>(items: readonly T[]) => T;
+export type Pick = <T>(items: readonly T[]) => T;
 
 /** The same choices for the same seed, so that a failure can be repeated. */
-function pickFrom(seed: number): Pick {
+export function pickFrom(seed: number): Pick {
   let count = 0;
   return (items) => {
     count += 1;

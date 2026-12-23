@@ -10,6 +10,11 @@ export interface ActionFailure {
   readonly faults?: readonly { readonly field: string; readonly expected: string }[];
   /** There are more than those in `faults`. */
   readonly more?: true;
+  /**
+   * With `data.version_conflict`, only for the record that the request is about: its version now, and the fields that
+   * changed since the one that was sent, as far as the caller may read them.
+   */
+  readonly current?: { readonly version: number; readonly changed: readonly string[] };
   readonly hook?: string;
   readonly action?: string;
   /** The report has the same one. */

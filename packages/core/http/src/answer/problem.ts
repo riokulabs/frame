@@ -10,6 +10,7 @@ const shown: Readonly<Record<Exclude<keyof Failure, "code" | "message">, true>> 
   fields: true,
   faults: true,
   more: true,
+  current: true,
   hook: true,
   action: true,
 };

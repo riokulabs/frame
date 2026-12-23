@@ -89,6 +89,7 @@ const titles: [title: string, labels: string[]][] = [
   ["fix(data)!: a thing", ["area:core", "breaking", "bug"]],
   ["feat(sdk): a thing", ["feature"]],
   ["fix(edge-rest): a thing", ["bug"]],
+  ["feat(auth-better): a thing", ["feature"]],
   ["docs(cli): a thing", ["docs"]],
   [`fix: $(touch a) \`touch b\` "c" 'd' \${{ e }}\n::error::f`, ["bug"]],
 ];
