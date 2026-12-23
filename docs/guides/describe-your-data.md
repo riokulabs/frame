@@ -549,6 +549,10 @@ Again one answer names everything that is wrong, and it repeats no value that wa
 You can change a `name` at any time and keep the `id`. Change it in every place that uses it too, such as `target` and `title`: the check names those that it finds. The framework then knows that it is the same field, and its data stays. If you change the `id` too, you say that the old field is gone and a new one has come.
 For the same reason, a copied field needs an ID of its own. If you forget it, the check says so.
 
+## Add a text later
+
+If you add a text (`string`) with a default, the records that a release from before still makes meanwhile have that text empty, not with the default. So a required one needs a fill value for them.
+
 ## Where to read on
 
 | What                                              | Where                                                      |

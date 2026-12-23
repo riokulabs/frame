@@ -318,7 +318,10 @@ test("RFC 35 rule 36: the table with the names of both databases exists only wit
 test("RFC 24, 35, 38, 39 and 45: they stand once for all collections, those of the workspaces last", () => {
   assert.deepEqual(
     tablesIn("postgres").map(({ name }) => name),
-    ["csat__survey", "customer", "team", "ticket", "sys_member", ...names, ...accounts, ...workspaces],
+    [
+      ...["csat__survey", "customer", "sys_fold1_customer_068e0e66e4", "team", "sys_fold1_team_a505259b9f"],
+      ...["ticket", "sys_fold1_ticket_9d63f9365f", "sys_member", ...names, ...accounts, ...workspaces],
+    ],
   );
 });
 
