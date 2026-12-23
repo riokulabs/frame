@@ -105,7 +105,7 @@ Acceptance criteria:
 - Given a workspace or a person whose name holds a web address or a line break, when the mail is made, then the name is plain text in
   one line and no link. The person who invites cannot add a text of their own
 - Given such a mail, when anyone looks at the log, the jobs, the state or an error, then the link is not there
-- Given no mail account is set, when Ben invites, then it fails with `mail.not_set_up`, and nothing is saved. An app in development (S-057)
+- Given no mail account is set, when Ben invites, then it fails with `settings.not_set_up`, as in S-048.2, and nothing is saved. An app in development (S-057)
   can show the mail in the window where it was started, instead of sending it
 - Given I want to know whether mail works, when I send a test mail to an address with a command on the server, then I hear that it was
   handed over, or why not, without the password of the account
@@ -121,7 +121,7 @@ Acceptance criteria:
 - **Handed over is not read.** The app knows only what the mail server says.
 - **Whoever reads a mailbox can use its links.** The app cannot tell them from the owner.
 - **If several errors apply to an invitation,** the order is `access.person_only`, `access.denied`, `auth.step_up_required`, `input.invalid`,
-  `access.not_held`, `access.already_member`, `mail.not_set_up`, `limit.exceeded`. So whoever may not invite never learns who is a member.
+  `access.not_held`, `access.already_member`, `settings.not_set_up`, `limit.exceeded`. So whoever may not invite never learns who is a member.
 - An invitation names the group of users that the workspace accepts (IDN-01).
 
 ## Both databases
