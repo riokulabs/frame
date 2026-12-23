@@ -87,8 +87,11 @@ test("a role that ends before the transaction no longer counts (rule 28)", async
 
 test("S-031 an agent changes nothing, and the command line does nothing risky (rule 44)", async () => {
   const made = appOf({ definitions: [low, risky] });
-  // Says yes to everybody. The real one does not know agents yet.
-  const access = { ruleOf: () => ({ never: false, sides: [], must: [], where: { and: [] }, params: {} }) as never };
+  // Says yes to everybody, so that only rule 44 is left to refuse.
+  const access = {
+    ruleOf: () => ({ never: false, sides: [], must: [], where: { and: [] }, params: {} }) as never,
+    everywhere: () => true,
+  };
   const app = appOf({ definitions: [low, risky], more: { access } });
   const agent = { kind: "agent", agents: ["bot"], member: "ana" } as const;
   await assertNothingRan(app, async () => {

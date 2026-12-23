@@ -192,7 +192,13 @@ test("a state is left out until it is known of which record it is", async () => 
 test("no runner is made for an app with a hook, or without the function of an action", () => {
   const { actions, data } = appOf({ definitions: [addNote] });
   const options = {
-    ...{ actions, data, hooks: [], access: { ruleOf: () => assert.fail() }, run: new Map([["note.add", addNote.run]]) },
+    ...{
+      actions,
+      data,
+      hooks: [],
+      access: { ruleOf: () => assert.fail(), everywhere: () => assert.fail() },
+      run: new Map([["note.add", addNote.run]]),
+    },
     ...{ principalsOf: async () => [], contextOf: () => assert.fail(), report: () => {} },
   };
   assert.equal(makeRunner(options).ok, true);
