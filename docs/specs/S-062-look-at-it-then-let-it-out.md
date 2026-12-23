@@ -52,10 +52,12 @@ Acceptance criteria:
 - Given Olga does not agree, when she says why, then the draft stays as it is, and whoever may read it sees her reason
 - Given somebody tries another way, such as changing the public page directly, restoring an earlier version, a set time, an agent, a job, another
   plugin, or deleting a category that takes its public pages along, when nobody else agreed, then it fails with `publish.not_ready`, and nothing changes for readers. Only taking back a set needs no second person: it brings back what was public
-- Given the rule itself fails or gives no answer within 10 seconds, when somebody publishes, then nothing is published
+- Given the rule itself fails or gives no answer within 10 seconds, when somebody publishes, then it fails with `action.hook_failed` (S-051.3), and nothing is published
+
 - Given the app asks for a second person, when a workspace turns that off, then it fails with `access.denied`. A workspace can ask for one where the app does not
 - Given a workspace asked for a second person itself, when somebody turns that off, then they need a right of its own, which neither publishing nor changing settings
-  includes. The history shows who turned it off or on, and when. An agent or a token cannot do it (`access.denied`)
+  includes. The history shows who turned it off or on, and when. An agent, a token or an account for a service
+  gets `access.person_only` (S-042.2)
 
 ### S-062.3: Let it out at the right time
 
@@ -86,7 +88,7 @@ Acceptance criteria:
 - Given it asks for drafts, or for the pages as a certain set will make them, when it may read them, then it gets them, and each says whether it is a draft, and in
   which language. If it may read no drafts, it fails with `access.denied`
 - Given a change of a page that does not say where it belongs, when it is sent, then it becomes a draft, and the answer says so. A deletion is such a change: the page stays public until the
-  deletion is published. So a program from before that changes a price every night writes into the draft that a colleague has open, and nothing of it becomes public until somebody
+  deletion is published. A page that was never public is deleted at once. So a program from before that changes a price every night writes into the draft that a colleague has open, and nothing of it becomes public until somebody
   publishes. The check of S-043.5 says this
 - Given an app in which `page` had no drafts, when a release turns them on, then the check of S-043.5 names it as a change that can break a program
 - Given a draft is saved, when Sync reads the feed (S-060), then it gets an event only if it may read that draft, and the event says that it is a draft. If not,
@@ -108,14 +110,14 @@ Acceptance criteria:
 - Given a plugin that asks for two people instead of one, when it is checked, then it passes: the promises say that nothing gets out without another person, and
   not how many there have to be
 - Given our plugin, when it is built, then it uses only what every plugin may use
-- Given the plugin is taken out of the app, when that release runs, then drafts and sets are still there, and S-026 works without a second person or a time.
+- Given the plugin is disabled, or a workspace turns it off (S-046.4), when that release runs, then drafts and sets are still there, and S-026 works without a second person or a time.
   The check of the app says before the release that nobody has to look any more.
   A set that had a time has failed as in S-035.3, and does not go out
 
 ## Limits
 
 - **The list** of a member holds what waits for their yes, and what failed or lost its time. Mails about it come with the plugin for messages.
-- **A time** is at most one year away. A set has one time. If the workspace is paused when it comes, the same holds as for an app that stood still.
+- **A time** is at most one year away. A set has one time. If the workspace is suspended when it comes, the same holds as for an app that stood still.
 - **If several errors apply,** the order of S-026 holds. `publish.needs_other_person` comes right after `access.denied`.
 - **For an agent,** everything after which something becomes public or stops being public is `risky` (S-022), so a person has to say yes: publishing, taking offline,
   taking back a set, and setting or moving a time. Adding a draft to a set with a time takes the time away, as any change does. Writing a draft and removing a time are `low`.
