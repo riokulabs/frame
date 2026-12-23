@@ -81,6 +81,7 @@ Fixed on 2026-12-23, before the first run on a server. Whether something is miss
 
 - **Smaller servers:** 4 CPUs for a single server, and three times 1.33 CPUs with 5 GB and a buffer of 2 GB for the cluster. A slow server gives more overlaps in time, not fewer.
 - **Q-BEH-4** runs whole. Its mark has no time but the 3 hours.
+  The first run had 1,000,000 jobs and was over after 15 minutes, with 2 kills: a node needs up to 6 minutes until it is in step again. So it does not count, and the run is repeated with 4,000,000 jobs. Whatever comes out, both are reported.
 - **Q-CON-7:** missing and duplicate events, in runs as long as the real ones. One missing or duplicate event is a miss for good. None is a result only if the load was reached. If it was not, the run says nothing yet, and the later one with times decides.
 - **Q-BEH-3:** the count of each lane after worker kills, and beside it that no job is lost, finished twice, or wrongly marked in the outbox. One run for each database, with 100 workspaces, the whole backlog, 10 minutes and a kill every 20 seconds. A wrong lane is a miss for good. Correct lanes are a result for these runs, and the nine long ones count them again.
 - **Every time in these runs is left out,** also a good one.
