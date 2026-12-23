@@ -131,7 +131,7 @@ is unknown.
 - **No list has an entry twice:** not `options`, `from`, `require`, `effects`, an index, or the list of indexes.
 
 **A field** needs `id`, `name` and `type`. It may have `personal` and, except `number` and `state`, `required` and `default`. A
-default must be a valid value of the field. A relation and a file have none.
+default must be a valid value of the field. A relation, a file and a `json` field have none.
 
 **`personal`** is true or false, and says whether the field holds data about a person (TRU-07). It has no default: a field without it is
 valid here, is treated as personal everywhere, and gives a warning when the files are merged (S-021.7).
@@ -145,6 +145,7 @@ valid here, is treated as personal everywhere, and gives a warning when the file
 | relation                                           | Needs `target`. `onDelete`: `restrict`, the default, `unlink` or `cascade`; not `unlink` if required. `many` (S-054). `unique` |
 | state                                              | Needs `initial`, `states` (at least one) and `transitions`                                                                     |
 | file                                               | Needs `kinds`. `many`, `maxSize`, `sizes`, `public` (S-058)                                                                    |
+| json | Needs `form`: its parts and their types (S-070) |
 | number, bigint, date, time, datetime               | `unique`                                                                                                                       |
 | text, float, boolean, money, zonedDatetime, period | None                                                                                                                           |
 
@@ -168,7 +169,7 @@ No difference: the same files are accepted and refused for both, and nothing her
 
 - Whether files fit together: targets, IDs and names used twice, and the fields that `title`, `indexes` and `require` name.
 - Rewriting files to a newer format. There is no older one yet.
-- The other field types of DAT-16: `json`, `richText`, `component`, `blocks` and `secret`. The same goes for relations
+- The other field types of DAT-16: `richText`, `component`, `blocks` and `secret`. The same goes for relations
   to any record or with data of their own, and for trees. No decision says yet how a file describes them.
 - The schema files of plugins, which are read by the same rules when all files are combined.
 - The class `special` of TRU-07, for data such as health, and the way from a collection to the person it is about. Until a file can say so,
