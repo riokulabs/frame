@@ -23,8 +23,8 @@ test("each command of the page gives what the page shows, in the app of the page
   assert.equal((await runIn(app, "node lock.ts")).exitCode, 0);
   assert.deepEqual(await followPage(app, blocks), [
     "Ana, read. Tom's ticket: data.not_found, Eva's ticket: data.not_found 0",
-    "Ana, read. Tom's ticket: yes, Eva's ticket: yes 0",
-    "Ana, read. Tom's ticket: yes, Eva's ticket: yes 0",
+    "warning access.wide_child 0",
+    "warning access.wide_child 0",
     "error access.invalid_rule 1",
   ]);
 });

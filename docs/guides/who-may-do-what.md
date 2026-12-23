@@ -129,6 +129,10 @@ node who-may.ts
 ```
 
 ```text
+warning access.wide_child
+  "customer" can read a ticket whose requester it may not read: a record of customer.
+  Where: access/roles.ts: customer: grants[0]
+  Fix: add `record.requester.isReadable()` to the condition, with `and` if there is one already.
 Ana, read. Tom's ticket: yes, Eva's ticket: yes
 Ana, read the priority. Tom's ticket: yes, Eva's ticket: yes
 Ana, reopen. Tom's ticket: yes, Eva's ticket: yes
@@ -138,6 +142,8 @@ Tom, read the priority. Tom's ticket: access.field_denied, Eva's ticket: data.no
 Tom, reopen. Tom's ticket: yes, Eva's ticket: data.not_found
 Tom, delete. Tom's ticket: access.denied, Eva's ticket: data.not_found
 ```
+
+**The warning stops nothing,** and here it is no mistake. Each ticket names a customer in `requester`, and the role `customer` may not read customers. So the framework asks whether its members should see such a ticket at all. Tom should: he wrote it himself. What `requester` shows him is only an ID, not the record of the customer. In your own app, follow the advice where a hidden record has to hide what belongs to it.
 
 Ana may do everything that the file asks about. Tom sees his own ticket, but not its priority (`access.field_denied`), and he may not delete it (`access.denied`). Eva's ticket is not there for him.
 
@@ -167,6 +173,10 @@ node who-may.ts
 ```
 
 ```text
+warning access.wide_child
+  "customer" can read a ticket whose requester it may not read: a record of customer.
+  Where: access/roles.ts: customer: grants[0]
+  Fix: add `record.requester.isReadable()` to the condition, with `and` if there is one already.
 Ana, read. Tom's ticket: yes, Eva's ticket: yes
 Ana, read the priority. Tom's ticket: yes, Eva's ticket: yes
 Ana, reopen. Tom's ticket: yes, Eva's ticket: yes
