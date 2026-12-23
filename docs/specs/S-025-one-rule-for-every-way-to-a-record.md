@@ -10,9 +10,9 @@ rule allows something, or a value is missing, the answer is no.
 A **role** is a named set of grants. A **grant** allows an action, perhaps under a condition, and perhaps for some fields. A
 **restriction** is a condition that everyone must meet. An **attribute** is a fact about the person, such as their teams.
 
-The example is RFC 4. Ana is in team Red. Her role `agent` lets her read and change tickets of her teams, except `billingNotes`. Her
-role `billing` lets her read all tickets and change only `billingNotes`, where a criterion says that she has it. Ticket B belongs
-to team Blue.
+The example is the app of RFC 4 with roles of its own. Ana is in team Red. Her role `agent` lets her read and change tickets of her
+teams, except the field `billingNotes`. Where a criterion says so, she also has `billing`: it reads all tickets with all fields, and
+changes only `billingNotes`. Ticket B belongs to team Blue.
 
 Follows AUT-01, AUT-02, AUT-05, AUT-06, AUT-08, AUT-17, BEH-19, FND-20, CON-16 and RFC 4. S-042 says who may hand out roles.
 
@@ -24,7 +24,8 @@ As an app developer, I write each rule once and hear about its mistakes before t
 
 Acceptance criteria:
 
-- Given a new collection that no role names, when anyone but a system role reads or changes it, then it fails with `access.denied`
+- Given a new collection that no role names, when anyone reads or changes it, also a plugin with its own role, then it fails with
+  `access.denied`
 - Given a role names an action, field or attribute that does not exist, or a condition that the database cannot check, when the app
   is checked, then it fails with `access.invalid_rule`. One run reports all such mistakes, each with its role and place
 - Given a role may read every `message`, but only some of the tickets that they belong to, when the app is checked, then it
@@ -40,14 +41,18 @@ As a member, I can trust that a record hidden from others shows nowhere, so that
 
 Acceptance criteria:
 
+- Given a Red ticket, when Ana opens or lists it, then `billingNotes` is not in the answer, which names it as a field that she may not
+  read. It is never shown as empty. When she saves the ticket, the notes stay as they are
 - Given 10 Red and 7 Blue tickets, when Ana lists, counts, searches, groups or exports them, or picks them for a bulk change, then each
   way gives the same 10
 - Given ticket B, when Ana reads, changes, deletes or links to it by its ID, then the answer equals the one for an ID that nobody has
 - Given a message of ticket B, when Ana lists messages, and her grant follows the ticket, then it is not there
 - Given a Red ticket has a customer whom Ana may not see, when she reads the ticket, then the customer is marked as unavailable, as a
   deleted one would be. When she saves the ticket with that mark, the link stays
-- Given Ana may read `billingNotes` on some tickets only, when she filters, sorts, searches or groups by it, then it fails with
-  `access.field_not_readable`: the order alone would tell
+- Given Ana may read `billingNotes` on no ticket, or on some only, when she filters, sorts, searches or groups by it, or asks for its
+  sum, smallest or largest value, then it fails with `access.field_not_readable`: the order alone would tell
+- Given a Red ticket has a customer whom Ana may not see, when she filters tickets by the name of the customer, then it is never
+  found that way. When she sorts by it, the name counts as empty
 - Given ticket B has the unique reference `X1`, when Ana saves `X1` on hers, then the error says that the value is not available, and
   nothing of B
 - Given a ticket was Blue and is Red now, when Ana reads its history, then she sees it by today's rule. A field that she may not
@@ -62,15 +67,19 @@ Acceptance criteria:
 - Given a Red ticket, when Ana changes its `subject`, then it succeeds. When she changes `billingNotes`, then it fails with
   `access.field_denied`, which names the field, and nothing is saved. It also fails when she sends the value it already has
 - Given Ana also has `billing`, when she changes both fields on a Red ticket, then it succeeds. When she changes the `subject` of
-  ticket B, then it fails: no single grant covers this record and this field
+  ticket B, then it fails with `access.field_denied`: no single grant covers this record and this field
 - Given a Red ticket, when Ana moves it to team Blue, then it fails with `access.denied`: the rule must hold before and after
 - Given a role allows a wider state after the change, when Ana moves the ticket to Blue, then it succeeds
 - Given Ana creates a ticket for team Blue, when she saves it, then it fails with `access.denied`
 - Given a restriction on `ticket.close`, when someone with every grant closes a ticket that does not meet it, then it fails with
-  `access.denied` and the message of the restriction
+  `access.restricted` and the message of the restriction. If they may not read the ticket, the answer is the one for an ID that
+  nobody has, without the message
 - Given somebody moves a ticket to Blue while Ana saves it, when both arrive together, then Ana's change is never made on a Blue ticket
 - Given Ana may run `ticket.reply`, and has no right to `message.create`, when she replies, then it succeeds. If the reply calls
   `ticket.wait`, she needs the right to that too
+- Given Ana may run `ticket.merge`, when she sends a Red ticket and the ID of ticket B, then the answer is the one for an ID that nobody
+  has, and nothing is saved. The code of an action reads with the rights of the person, and what it writes covers only new
+  records and those that the person may read. An action that runs with a system role (S-022) uses the rights of that role
 
 ### S-025.4: Close when a value is missing
 
@@ -80,7 +89,7 @@ Acceptance criteria:
 
 - Given a ticket without a team, when Ana lists tickets, then it is not there
 - Given a grant for tickets whose team is not Blue, when its holder lists tickets, then the one without a team is not there. A grant
-  for tickets that have no team does show it
+  for tickets that have no team does show it. A restriction "the team is not Blue" refuses the ticket without a team
 - Given a grant for tickets whose approvers are all active, when a ticket has no approver, then it is not there
 - Given Ana's teams cannot be loaded, when she reads tickets, then grants that use them allow nothing, and restrictions that use
   them refuse
@@ -91,8 +100,8 @@ Acceptance criteria:
 
 - **A condition** has at most 100 comparisons, 8 levels, 500 values in a list, and crosses at most 2 relations. More gives
   `access.invalid_rule`. The numbers are starting values of the design plan.
-- **Order:** if no grant names the action, the answer is `access.denied` before any record is read. If one does, a record that the
-  person may not read looks as if it did not exist, and one that they may read gives `access.denied`.
+- **Order:** if no grant names the action, the answer is `access.denied` before any record is read. After that, a record that the
+  person may not read always looks as if it did not exist.
 - **What this does not stop:** someone who may see totals can compare two of them and work out a value.
 
 ## Both databases
