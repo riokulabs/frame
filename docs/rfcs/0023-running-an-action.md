@@ -159,7 +159,7 @@ CREATE TABLE "sys_request_key" (
   "saved_at"     timestamptz(3)             NOT NULL,
   PRIMARY KEY ("workspace_id", "caller", "action", "key")
 );
-CREATE INDEX "sys_ix_request_key_saved_at" ON "sys_request_key" ("workspace_id", "saved_at");
+CREATE INDEX "sys_ix_sys_request_key_ed01d32da5" ON "sys_request_key" ("workspace_id", "saved_at");
 ```
 
 A row older than 24 hours counts as absent, except for a job (rule 39). A job removes old rows. It leaves each one whose key is the ID of a job that is still kept: the row of a job goes when the job goes. Otherwise a job that waited for ten days, or that somebody starts again by hand, could run twice (S-035.2).
@@ -376,3 +376,4 @@ A small `data` in memory is enough for most of it. Rules 26 to 41 and 45 run on 
 ## Changes
 
 - 2026-12-23, rules 35 and 39: the key of a job counts as long as the job is kept.
+- 2026-12-23, the index of `sys_request_key` has its name by RFC 17 rule 18.
