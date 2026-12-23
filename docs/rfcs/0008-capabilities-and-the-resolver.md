@@ -122,9 +122,10 @@ With `providers: { "comm.notify": "mail-b" }` it resolves, and `survey` reaches 
 35. `solvedBy` lists the providers without `misfits`. It is filled only for `plugin.incompatible_capability`.
 36. `where` holds the texts of the table under "Errors".
 37. `message` and `fix` say what that table asks for.
-38. In `message`, `where` and `fix`, every text that comes from a manifest, from the app or from a call stands as it is when it has 1 to 100 characters, all of them
+38. In `message`, `where` and `fix`, every text that comes from a manifest, from the app or from a call stands as it is when it has 1 to 214 characters, all of them
     from space to `~` in ASCII. Any other text is written in its **safe form**.
-39. The safe form is JSON, in which every character outside that range is written as `\u` and four hexadecimal digits. After 100 characters it is cut, and `...` follows.
+39. The safe form is what `JSON.stringify` gives, in which every character that is still outside that range is written as `\u` and four hexadecimal digits. It is cut after 216
+    characters, and `...` follows. So no valid name is cut: npm allows 214 for a package.
 40. An invalid value, and a name that breaks rule 2, is always written in its safe form.
 ### Connecting
 41. `ctx.use(name)` gives an object that stands for the service of the provider in the resolution.
@@ -156,7 +157,8 @@ type Plain<T> = 0 extends 1 & T ? never                                  // any
   : [Json] extends [T] ? ([T] extends [Json | undefined] ? T : never)    // Json itself, but not unknown
   : T extends string | number | boolean | null | undefined ? T
   : T extends (...args: never) => unknown ? never
-  : T extends object ? (keyof T extends never ? never : { [K in keyof T]: Plain<T[K]> }) : never;
+  : T extends object ? (keyof T extends never ? never : { [K in keyof T]: Plain<T[K]> } & NoAny<T>) : never;
+type NoAny<T> = { [K in keyof T as 0 extends 1 & T[K] ? K : never]-?: never };  // without it, an optional any passes
 type Call<O, Before extends unknown[]> = 0 extends 1 & O ? never
   : O extends { input: infer I; output: infer R }
     ? 0 extends (1 & I) | (1 & R) ? never
@@ -244,35 +246,31 @@ brackets hold `N` in its safe form (rule 39), so for `comm.notify` the text is `
 ## Security and tenancy
 - **Who may do this:** whoever can change the app's files. Nothing here is reached by a request.
 - **Plugins are trusted code.** Rules 47 to 49 catch mistakes, not attacks: code in the same process can get around them.
-- **Rights: a provider can lend its own.** It works with its own context, never with its caller's (rule 43), and its answer goes back unchanged (rule 46). So a plugin,
-  and the person behind it, can get through a provider what they could not get themselves. The provider is not told who calls. Today nothing hangs on this,
-  because a context gives no access to data (rule 44). Whose rights count in a call is an open decision: see "Left out". Until it is made, no context may give access to data.
+- **Rights: a provider can lend its own.** It works with its own context (rule 43), is not told who calls, and its answer goes back unchanged (rule 46). So a plugin,
+  and the person behind it, can get through a provider what they could not get themselves. Today nothing hangs on this, because a context gives no access to
+  data (rule 44). Until it is decided whose rights count, no context may.
 - **Workspaces:** there are none yet. A provider gets a context with each call and none when it is loaded, so it has no older one to mix it up with. It can still hand the
   same list from its memory to two callers. The design that brings workspaces has to rule that out.
 - **A manifest is read before anyone trusts the plugin.** Rules 2 and 38 to 40 keep it from writing lines of its own into an error, or from hiding part of a name.
-- **Repeat, retry, two at once:** resolving changes nothing, so each run stands alone. A call is not repeated here.
-- **A crash halfway** leaves nothing behind, because nothing is written.
+- **Repeat, retry, two at once, a crash:** resolving changes and writes nothing, so each run stands alone. A call is not repeated here.
 - **Error texts** name plugins and versions of the app. They are for its developer, not for a reply to a request. The other fields of a problem hold the raw texts, so whoever
   prints them has to follow rules 38 to 40.
 ## What we did not choose, and why
 | Alternative | Why not |
 | --- | --- |
 | Reading version ranges ourselves | It saves a package, but every difference from npm would be a fault, and the rules for versions such as `1.3.0-beta.1` are easy to get wrong |
-| A provider is a function that is called once and returns the service | It would keep one context, so each call would need a second way to learn its workspace. RFC 5 already passes the context with every call of a hook or subscription, and this does the same. What a provider must open belongs in its `start` (FND-11) |
+| A provider is a function that is called once and returns the service | It would keep one context for all calls. RFC 5 passes the context with every call of a hook, and this does the same. What a provider must open belongs in its `start` (FND-11) |
 | Asking the plugin's code what it provides | It runs code of a plugin that may not even fit (FND-10) |
 | The plugin's `key` as its name in the choice | A fork keeps the key, so the key cannot tell the two apart. The app already lists package names |
-| Searching for versions that fit together | The package manager has already chosen one version of each plugin, so there is nothing to search |
-| Contracts as interfaces with ordinary methods | Closer to what developers know. But a method can have several signatures, type parameters and callbacks, and TypeScript cannot refuse all of them. A provider that handles only one signature then compiles, and fails at run time |
+| Contracts as interfaces with ordinary methods | They allow several signatures, type parameters and callbacks, and TypeScript cannot refuse all of them. A wrong provider then compiles, and fails at run time |
 | Letting contracts pass live objects | A callback or a map works today and fails for every provider and user once a plugin runs in a process of its own. Loosening rule 4 later breaks nobody, tightening it does |
 | Classes as services | They bring inherited names that are no part of the contract, and some would work and others not |
 | Any text as a capability's name | A name could hold a line break with a false "Fix", or a character that nobody sees |
-| Stopping at the first problem | The developer would need one run for each fault |
 | Refusing a capability that nobody declared | A manifest does not say where a contract is. A misspelled name still fails, as a missing capability |
 ## Left out
 - **Named here because builders will meet it:** `@scope/sdk` later passes on these types with `export * from "@scope/contracts"`, and adds
   `definePlugin` and `defineApp`. Until then tests import from `contracts` and write manifests by hand.
-- **Whose rights count when one plugin calls another.** FND-20 settles it for hooks, subscriptions and jobs, not for these calls. It has to be decided before a context
-  gives access to data, together with what a provider learns about its caller.
+- **Whose rights count when one plugin calls another.** FND-20 does not cover it. It has to be decided before the first plugin that reads records.
 - Known providers that are installed but not enabled. RFC 5 shows them in its example, and that stays the aim.
 - `optional` needs, one provider with two major versions, and capabilities that the core supplies. The plugin in RFC 5 needs `core.jobs`, so it does not resolve yet. Which core
   names no plugin may provide has to be settled before the first of them exists.
@@ -287,14 +285,14 @@ temporary folder. One of them lists only `"."` under `exports`.
 
 | Criteria | Rules | Test |
 | --- | --- | --- |
-| S-001.1 | 1, 5, 7, 12, 20, 21, 41 to 51 | The call arrives with the provider's own context, and its answer returns. An undeclared call, and `constructor`, are refused and the provider was not called. A package that writes a file when loaded leaves no file. A service that uses `this`; `await ctx.use(...)`; three classes: only methods, only functions as fields, and both |
+| S-001.1 | 1, 5, 7, 12, 20, 21, 41 to 51 | The call arrives with the provider's own context, and its answer returns. An undeclared call, and `constructor`, are refused before the provider runs. A package that writes a file when loaded leaves none. A service that uses `this`; `await ctx.use(...)`; a class instance with one function of its own |
 | S-001.2 | 8, 9, 19, 23, 24, 28, 30 | The example with each choice. The list in every order and with a name twice gives a deeply equal outcome. Plugins named `a` and `a-b` |
 | S-001.3 | 22, 25, 29 to 37 | No provider, too old, and chosen too old. With `alerts` needing `~1.2.0` beside `survey` needing `^1.3`, `solvedBy` is empty |
 | S-001.4 | 25, 31, 33, 37 | Two providers with a need, without one, and with one version that fits |
-| S-001.5 | 14 to 18, 25 to 37 | Each criterion as written. In rule 25, lines 1 and 2, 2 and 3, and 4 and 5 apply at once, and only the first is reported. Each line of rule 14, a plugin to which two apply, and two plugins with different ones. A need `latest` beside a valid one: `misfits` is empty |
+| S-001.5 | 14 to 18, 25 to 37 | Each criterion as written. In rule 25, lines 1 and 2, 2 and 3, and 4 and 5 apply at once, and only the first is reported. Each line of rule 14, and two plugins with different ones. A need `latest` beside a valid one: `misfits` is empty |
 | Limits | 20 to 22 | `^1.2` with 1.2.0, 1.9.0, 2.0.0; `^0.3` with 0.3.5, 0.4.0; `null` and a number as version and as range |
-| Contracts | 3 to 6 | Must not compile, for caller and provider: `any`, `unknown`, `object`, `{}`, a function, a class, a date, a map and bytes, each as input or output and inside a field; an input that is a text or a list; an output that is or may be `undefined`; an ordinary method in place of a pair. A service without an operation, or with a wrong output |
-| Error texts | 2, 38 to 40 | A name with a line break and a false "Fix", with an escape character, and with U+200B at its end. A valid range with a line break, `">=1.0.0\n  <2.0.0"`. A text of 100 and one of 101 characters. No printed line comes from a manifest |
+| Contracts | 3 to 6 | Must not compile, for caller and provider: `any`, `unknown`, `object`, `{}`, a function, a class, a date, a map and bytes, each as input or output, inside a field and inside an optional field; an input that is a text or a list; an output that is or may be `undefined`; an ordinary method in place of a pair. A service without an operation, or with a wrong output. Compiled with `exactOptionalPropertyTypes` on and off, because `strict` leaves it off |
+| Error texts | 2, 38 to 40 | A name with a line break and a false "Fix", with an escape character, and with U+200B at its end. A valid range with a line break, `">=1.0.0\n  <2.0.0"`. A text of 214 and one of 215 characters. No printed line comes from a manifest |
 
 ## Changes
 None.
