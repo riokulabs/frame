@@ -8,7 +8,12 @@ import { filesIn, followPage, placeForApp, readGuide, runIn, shownFiles } from "
 const { blocks, unseen } = await readGuide("write-an-action.md");
 const fixtures = join(import.meta.dirname, "fixtures");
 const installed = join(import.meta.dirname, "../node_modules");
-const example = await filesIn(join(fixtures, "guide-actions"));
+const settings = "tsconfig.json";
+/** Its settings for TypeScript stand on the page alone. The last test writes them into its app and runs `tsc` with them. */
+const example = {
+  ...(await filesIn(join(fixtures, "guide-actions"))),
+  [settings]: blocks.find(({ file }) => file === settings)?.content,
+};
 
 /** A clone has TypeScript and the types of Node.js beside the packages. */
 async function addTypeScript(app: string): Promise<void> {
