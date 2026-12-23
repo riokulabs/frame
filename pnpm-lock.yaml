@@ -234,7 +234,17 @@ importers:
         specifier: 7.0.2
         version: 7.0.2
 
-  packages/core/access: {}
+  packages/core/access:
+    dependencies:
+      '@unpublished/conditions':
+        specifier: workspace:*
+        version: link:../conditions
+      '@unpublished/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@unpublished/schema':
+        specifier: workspace:*
+        version: link:../schema
 
   packages/core/actions:
     dependencies:

@@ -146,12 +146,15 @@ function asValue(value: unknown): unknown {
   return typeof value === "object" && value !== null && values.has(value) ? value : itemOf(value);
 }
 
-/** What a word was given. One value too many is kept, as a list, and so are none where one is needed. */
+/**
+ * What a word was given. One value too many is kept, as a list. None where one is needed is null, and no empty list:
+ * `notIn()` would then fit every record that has a value.
+ */
 function given(op: string, all: readonly unknown[]): { readonly value?: unknown } {
   if ((op === "isEmpty" || op === "isReadable") && all.length === 0) {
     return {};
   }
-  return { value: all.length === 1 ? asValue(all[0]) : asValue(all) };
+  return { value: all.length < 2 ? asValue(all[0]) : asValue(all) };
 }
 
 function wordOf({ about, path }: Place, word: string): ((...all: readonly unknown[]) => RuleCondition) | undefined {

@@ -161,9 +161,25 @@ test("RFC 21 rule 5: what is no value becomes null, which every check refuses", 
     );
   }
   // Too few and too many. None is dropped: `ne` would then allow more.
+  for (const [word, op] of [
+    ["eq", "eq"],
+    ["in", "in"],
+    ["lt", "lt"],
+    ["contains", "contains"],
+  ] as const) {
+    assert.deepEqual(
+      right(({ record }) => record.a[word]()),
+      is("a", op, null),
+    );
+  }
+  // An empty list would fit every record that has a value.
   assert.deepEqual(
-    right(({ record }) => record.a.eq()),
-    is("a", "eq", []),
+    right(({ record }) => record.a.notIn()),
+    { not: is("a", "in", null) },
+  );
+  assert.deepEqual(
+    right(({ record }) => record.a.notIn([])),
+    { not: is("a", "in", []) },
   );
   assert.deepEqual(
     right(({ record }) => record.a.ne("x", "y")),

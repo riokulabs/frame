@@ -13,5 +13,10 @@
   },
   "files": [
     "dist"
-  ]
+  ],
+  "dependencies": {
+    "@unpublished/conditions": "workspace:*",
+    "@unpublished/contracts": "workspace:*",
+    "@unpublished/schema": "workspace:*"
+  }
 }
