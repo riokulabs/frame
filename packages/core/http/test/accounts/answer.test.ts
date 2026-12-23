@@ -198,3 +198,17 @@ test("RFC 36 rule 10: the other side is told to send its body only when somebody
   assert.match(await heard("link", '{"link":"x"}'), /^HTTP\/1\.1 100 Continue\r\n\r\nHTTP\/1\.1 200 /);
   assert.match(await heard("sign-up", '{"address":"x"}'), /^HTTP\/1\.1 403 /);
 });
+
+test("RFC 36 rule 38: a sign-in that was broken off sets no cookie, also when it succeeds later", async (t) => {
+  const gate = Promise.withResolvers<void>();
+  const signIn = async () => {
+    await gate.promise;
+    return { ok: true, user: "user-ana", secret } as const;
+  };
+  const { post, reports } = await signingIn(t, { accounts: { signIn }, limits: { answer: 50 } });
+  const { headers, ...answer } = await post("sign-in");
+  gate.resolve();
+  await setImmediate();
+  assert.deepEqual([codeOf({ headers, ...answer }), headers["set-cookie"]], ["system.busy", undefined]);
+  assert.deepEqual(reports, [{ event: "server.broken_off", requests: 1, actions: {} }]);
+});

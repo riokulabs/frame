@@ -2,14 +2,14 @@
 // takes only types, because connect/ needs this file: no circle.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { checkValue } from "@unpublished/schema";
-import type { Connection, Engine, Pool } from "../connect/connect.ts";
+import type { Connection, Engine, Line, Pool } from "../connect/connect.ts";
 import { DatabaseError } from "./errors.ts";
 import { repeat, runOnce, type Transaction, type Work } from "./repeat.ts";
 import { makeSession, type Session } from "./session.ts";
 
 export { forbiddenPart } from "./allowed.ts";
 export { DatabaseError, type Refusal, refused, unavailable } from "./errors.ts";
-export { tryAgain } from "./repeat.ts";
+export { tryAgain, type Work } from "./repeat.ts";
 export type { Row, Session, Shape } from "./session.ts";
 export { checkedStatement } from "./tied.ts";
 export { maximumValues } from "./to-sql.ts";
@@ -66,36 +66,53 @@ function checkedMs(statementMs: number): number {
 }
 
 export function callsOf(engine: Engine, pool: Pool): Calls {
-  // What runs inside the function of a call. It outlives the call in whatever the function left behind.
-  const outer = new AsyncLocalStorage<{ holds: boolean }>();
   const call =
     (kind: keyof Calls): Calls["read"] =>
-    async (workspaceId, run, { statementMs = 5000, signal } = {}) => {
+    async (workspaceId, run, options) => {
       if (!checkValue({ type: "id" }, workspaceId).ok) {
         throw new DatabaseError(
           "workspace.missing",
           "No workspace was named, or not by its ID. Run this code for a request, a job or an event.",
         );
       }
-      const beginning = beginnings[engine](kind, checkedMs(statementMs));
-      if (outer.getStore()?.holds) {
-        // It would wait for a second connection while it holds the first (rule 22).
-        throw new TypeError("A call stands inside the function of another one on the same database. Use its session.");
-      }
-      return repeat(async () => {
-        const own = { holds: true };
-        try {
-          return await pool.use(async (connection) => {
-            const transaction = await begin(connection, beginning);
-            const ask = (work: Work) => run(makeSession(engine, workspaceId, transaction.query, work));
-            return runOnce(transaction, (work) => outer.run(own, ask, work), signal);
-          });
-        } finally {
-          own.holds = false;
-        }
-      }, signal);
+      const inSession = (query: Line["query"], work: Work) => run(makeSession(engine, workspaceId, query, work));
+      return inTransaction(engine, pool, kind, inSession, options);
     };
   return { read: call("read"), transaction: call("transaction") };
+}
+
+/** For each pool, what runs inside the function of a call. It outlives the call in whatever the function left behind. */
+const outer = new WeakMap<Pool, AsyncLocalStorage<{ holds: boolean }>>();
+
+/**
+ * One transaction, begun again after a conflict. Inside this package only: nothing here looks for the workspace in a
+ * statement, so whoever calls it does that, or reaches only tables that belong to none.
+ */
+export async function inTransaction<T>(
+  engine: Engine,
+  pool: Pool,
+  kind: keyof Calls,
+  run: (query: Line["query"], work: Work) => Promise<T>,
+  { statementMs = 5000, signal }: CallOptions = {},
+): Promise<T> {
+  const beginning = beginnings[engine](kind, checkedMs(statementMs));
+  const inside = outer.get(pool) ?? new AsyncLocalStorage();
+  outer.set(pool, inside);
+  if (inside.getStore()?.holds) {
+    // It would wait for a second connection while it holds the first (rule 22).
+    throw new TypeError("A call stands inside the function of another one on the same database. Use its session.");
+  }
+  return repeat(async () => {
+    const own = { holds: true };
+    try {
+      return await pool.use(async (connection) => {
+        const transaction = await begin(connection, beginning);
+        return runOnce(transaction, (work) => inside.run(own, run, transaction.query, work), signal);
+      });
+    } finally {
+      own.holds = false;
+    }
+  }, signal);
 }
 
 async function begin(connection: Connection, statements: readonly string[]): Promise<Transaction> {

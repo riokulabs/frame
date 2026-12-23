@@ -1,8 +1,9 @@
 // Lets an edge answer one request, for the workspace and the asker that the checks found (RFC 36 rules 26 to 30 and 32).
 import type { EdgeContext, EdgeRequest, Failure, PluginCode } from "@unpublished/contracts";
-import { checkAnswer, type Exchange, makeLinkTo, problemOf, transmit } from "../answer/answer.ts";
+import { checkAnswer, makeLinkTo, problemOf, transmit } from "../answer/answer.ts";
 import type { EdgeAddresses, Passed } from "../checks/checks.ts";
 import { BodyError, type BodyLimits, bodyOf } from "../request/request.ts";
+import type { RunningRequest } from "./running-requests.ts";
 
 export interface Edge extends EdgeAddresses {
   readonly answer: NonNullable<PluginCode["answer"]>;
@@ -40,14 +41,18 @@ export interface CallOptions<Asker> {
 }
 
 export function makeCallEdge<Asker>({ signInCookies, body, contextOf, report }: CallOptions<Asker>) {
-  return async (passed: Passed<Asker, Edge>, exchange: Exchange, number: string): Promise<void> => {
+  return async (passed: Passed<Asker, Edge>, running: RunningRequest): Promise<void> => {
+    const { exchange, number } = running;
     const { incoming, response, signal } = exchange;
     const { edge, workspaceId, asker, headers: added } = passed;
     const rules = { signInCookies, added, routes: edge.routes ?? [] };
-    const state = { isOver: false, everyActionHadKey: true };
+    const state = { isOver: false };
     const failed = (failure: Failure) =>
-      problemOf(failure, { request: number, everyActionHadKey: state.everyActionHadKey });
+      problemOf(failure, { request: number, everyActionHadKey: running.everyActionHadKey });
     const send = async (answer: Parameters<typeof checkAnswer>[0]) => {
+      if (running.isBrokenOff) {
+        return; // It has another answer already, or none.
+      }
       const checked = checkAnswer(answer, rules);
       await transmit(exchange, checked);
       report({
@@ -75,14 +80,14 @@ export function makeCallEdge<Asker>({ signInCookies, body, contextOf, report }: 
         ...bodyOf(incoming, body, goOn),
       };
       given = contextOf(edge.key, { workspaceId, asker, request: number });
-      const context = contextFor(given, { state, failed, linkTo: makeLinkTo(passed.base) });
+      const context = contextFor(given, { state, running, failed, linkTo: makeLinkTo(passed.base) });
       await send(await edge.answer(context, request));
     } catch (error) {
       const known = failureIn(given, error);
       if (known === undefined && !isGone(error, signal)) {
         report({ event: "system.unexpected", request: number, edge: edge.key, error });
       }
-      if (response.headersSent) {
+      if (response.headersSent && !running.isBrokenOff) {
         response.destroy(); // So the other side sees that something is missing.
       } else {
         await send(failed(known ?? { code: "system.unexpected" }));
@@ -94,23 +99,23 @@ export function makeCallEdge<Asker>({ signInCookies, body, contextOf, report }: 
 }
 
 interface Own extends Pick<EdgeContext, "failed" | "linkTo"> {
-  readonly state: { readonly isOver: boolean; everyActionHadKey: boolean };
+  readonly state: { readonly isOver: boolean };
+  readonly running: RunningRequest;
 }
 
 /** Each part is named here, so the edge sees nothing else that `given` may have. */
-function contextFor(given: GivenContext, { state, failed, linkTo }: Own): EdgeContext {
+function contextFor(given: GivenContext, { state, running, failed, linkTo }: Own): EdgeContext {
   return Object.freeze<EdgeContext>({
     settings: given.settings,
     actions: given.actions,
     described: given.described,
     use: (name) => given.use(name),
     async run(action, input, key) {
-      refuseLate(state);
-      state.everyActionHadKey &&= key !== undefined;
-      return given.run(action, input, key);
+      refuseLate(state, running);
+      return running.run(action, key !== undefined, () => given.run(action, input, key));
     },
     async find(question) {
-      refuseLate(state);
+      refuseLate(state, running);
       return given.find(question);
     },
     linkTo,
@@ -119,8 +124,8 @@ function contextFor(given: GivenContext, { state, failed, linkTo }: Own): EdgeCo
   });
 }
 
-function refuseLate({ isOver }: Own["state"]): void {
-  if (isOver) {
+function refuseLate({ isOver }: Own["state"], { isBrokenOff }: RunningRequest): void {
+  if (isOver || isBrokenOff) {
     throw new Error("This request has its answer already. Nothing runs for it any more.");
   }
 }

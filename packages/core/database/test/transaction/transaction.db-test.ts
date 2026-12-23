@@ -124,7 +124,7 @@ for (const engine of engines) {
 
   test(`${engine}: RFC 16 rules 14 and 15: each statement sees what others saved before it`, async (t) => {
     const { pool, read, transaction } = await desk(t, engine, 2);
-    const others = callsOf(engine, pool); // In the same one, a call inside another is refused (rule 22).
+    const others = callsOf(engine, { ...pool }); // With the same pool, a call inside another is refused (rule 22).
     await closing(pool, async () => {
       for (const [call, id] of [
         [read, first],

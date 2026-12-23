@@ -279,3 +279,16 @@ test("two people of two workspaces who ask at the same moment each get only thei
     }),
   );
 });
+
+test("RFC 23 rule 55: over HTTP, a failure of an action and one of the server say what to do", async (t) => {
+  const refusal = { ok: false, code: "input.invalid", message: "No.", fields: ["title"] } as const;
+  const { ask } = await running(t, { edges: [ping(async (ctx) => ctx.failed(refusal))] });
+  const fixes = [
+    await ask("GET /w/acme/api/ping", ["Cookie: s=ada"]),
+    await ask("GET /w/acme/nowhere", ["Cookie: s=ada"]),
+  ].map(({ body }) => JSON.parse(body).fix);
+  assert.deepEqual(fixes, [
+    "Correct what `faults` or the message names, and send it again.",
+    "Look up the address in the description of the app.",
+  ]);
+});

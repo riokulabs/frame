@@ -15,6 +15,9 @@ export class DataError extends Error {
   }
 }
 
+/** The same for a hidden record, a deleted one, and an ID that nobody has. */
+export const notFound = () => new DataError("data.not_found", "There is no such record.");
+
 /** Leaving something out without a word would do something else than was asked. */
 export function notYet(what: string): never {
   throw new Error(`The framework cannot do this yet: ${what}.`);
