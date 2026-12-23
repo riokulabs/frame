@@ -35,8 +35,8 @@ test("the first that is wrong is the answer: the action, the right, the input (r
       ...{ ok: false, code: "input.invalid", message: "The input does not fit the action." },
       fields: ["title", "wrong"],
       faults: [
-        { field: "title", expected: "It is missing." },
-        { field: "wrong", expected: "There is no such field." },
+        { field: "title", expected: "a value" },
+        { field: "wrong", expected: "no field with this name" },
       ],
     });
   });

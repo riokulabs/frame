@@ -19,10 +19,10 @@ test("RFC 37 rule 16: each field says what was expected, and no value that was s
     ...refused,
     fields: ["title", "priority", "count", "other"],
     faults: [
-      { field: "title", expected: "It cannot be null." },
+      { field: "title", expected: "a value that is not null" },
       { field: "priority", expected: 'one of these: "low", "normal", "high"' },
       { field: "count", expected: "a whole number from 1 to 9" },
-      { field: "other", expected: "There is no such field." },
+      { field: "other", expected: "no field with this name" },
     ],
   };
   assert.deepEqual(await app.run("note.rate", sent), expected);
@@ -33,7 +33,7 @@ test("RFC 37 rule 16: each field says what was expected, and no value that was s
 test("RFC 14 rule 37: an input that is no object is one fault, about no field", async () => {
   assert.deepEqual(await app.run("note.rate", "marked"), {
     ...{ ...refused, fields: [] },
-    faults: [{ field: "", expected: "a plain object with the fields of this action" }],
+    faults: [{ field: "", expected: "an object with the fields of this action" }],
   });
 });
 
