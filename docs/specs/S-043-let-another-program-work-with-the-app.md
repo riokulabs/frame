@@ -25,8 +25,11 @@ Acceptance criteria:
 - Given a client that a common tool for another language made from the description alone, when it creates, lists and reads a
   ticket, then all three succeed
 - Given an action that I keep off REST, when I make the description, then it is not in it, and its address does not exist
-- Given a person without a sign-in, when they ask the running app for the description, then it fails with `auth.required`, unless I
-  made it public. It never holds records, settings or secrets
+- Given a member with the right to read the description, when they ask the running app for it, then they get the whole description, the
+  same for each of them. It never holds records, settings, secrets, or actions that only the system workspace can run
+- Given a member without that right, when they ask, then it fails with `access.denied`
+- Given anyone who is no member of Acme, when they ask at the address of Acme, and then at one of a workspace that does not exist, then
+  both answers are the same (S-024). To make the description public, I publish the file elsewhere
 
 ### S-043.2: Get no other rights
 
@@ -38,6 +41,8 @@ Acceptance criteria:
   error code
 - Given a ticket that Web may not read, when it asks for it, then it gets `data.not_found`, as for an ID that nobody has
 - Given such a ticket, when Web asks for a list, then neither the records nor the total include it
+- Given Ben is signed in with his browser, when a page of another website sends a change from there, in whatever form, then it fails with
+  `auth.cross_site`, and nothing is saved. It works from the addresses that I allow
 
 ### S-043.3: Hear what is wrong
 
@@ -51,7 +56,7 @@ Acceptance criteria:
   dropped or converted
 - Given two mistakes, when Web sends them, then one answer names both, and repeats no refused value
 - Given an unknown word in the address of a list, such as `fliter`, or a body that cannot be read, when Web sends it, then it fails with
-  `request.invalid`, which says what and where
+  `request.invalid`, which says where, and repeats no part of what was sent except that word
 - Given a change that replaces a value without the version that was read, when it is sent, then it fails with `data.version_required`. With an
   old version, it fails with `data.version_conflict`, and nothing is saved
 - Given the app itself has a fault, when Web gets the answer, then it holds a code and a number for the log, and nothing of the code,
@@ -67,7 +72,10 @@ Acceptance criteria:
   is one ticket. If both arrive at once, the second may get `request.in_progress` instead
 - Given the same key with another input, when it is sent, then it fails with `request.key_reused`
 - Given the first try saved nothing, when it is repeated, then it runs
-- Given another program uses the same key, when it sends its request, then that runs, and shows nothing of the first
+- Given another caller uses the same key, when it sends its request, then that runs, and shows nothing of the first. Each token and each
+  agent is a caller of its own, also when they belong to one person. A person in the browser is one caller
+- Given the first answer held a secret that is shown once, when the request is repeated, then it fails with
+  `request.replay_unavailable`, does not run again, and the secret was not kept
 - Given Web lost the right to the action, when it repeats a request, then it gets `access.denied`, not the old answer
 
 ### S-043.5: Know what would break somebody
@@ -84,7 +92,9 @@ Acceptance criteria:
 
 - **A list** has 25 records by default and at most 200 (RFC 6). Asking for more gives `request.invalid`. The answer says how to get the
   next ones.
-- **A repeat key** counts for 24 hours, for one workspace, one caller and one action.
+- **A repeat key** counts for 24 hours, for one workspace, one caller and one action. It has at most 255 characters. A longer one gives
+  `request.invalid`, and is never cut.
+- **A body** has at most 1 MB, and an app can allow up to 16 MB. A larger one gives `request.too_large`, and the rest is not read.
 
 ## Both databases
 
