@@ -9,7 +9,7 @@ import { expandLater } from "./change-tables.ts";
 import { createAll, tablesFor } from "./first-run.ts";
 import { journalTables, type Line, makeJournal, namesOnServer, onServer, type Query, readJournal } from "./journal.ts";
 import { type Lease, RunStopped, takeLease } from "./lease.ts";
-import { type AppAccount, type Give, rightsFor, wrongAccount } from "./rights.ts";
+import { type AppAccount, type Give, rightsFor, rightsIn, wrongAccount } from "./rights.ts";
 
 export { announce, fits, withdraw } from "./fits.ts";
 export { type Fill, type Step, type Steps, stepsOf } from "./steps.ts";
@@ -129,7 +129,12 @@ async function expandWith(means: Means, finished: Finished): Promise<Outcome<Run
     await namesOnServer(query, engine),
   ]);
   refuseUnknown(lines, finished);
-  // Before the first table, so an account that is not there stops a run that has changed nothing.
+  // Both before the first table, so a table without named rights, or an account that is not there, stops a run that has
+  // changed nothing.
+  const last = finished.at(-1);
+  for (const { name } of last === undefined ? [] : tablesFor(engine, last.migration, finished)) {
+    rightsIn(name);
+  }
   const ofRun = journalTables(engine).map(({ name }) => name);
   await lease.hold((query) => give(query, ofRun));
   const expanded = new Set(lines.filter(({ part, step }) => part === "expand" && step === "end").map(hashIn));

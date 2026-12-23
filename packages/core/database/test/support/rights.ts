@@ -31,4 +31,7 @@ export const ownRights: Readonly<Record<string, readonly Kind[]>> = {
   sys_migration: ["SELECT"],
   sys_migration_lease: ["SELECT"],
   sys_process: kinds,
+  // RFC 28 rule 5: the folded forms of the collections `team` and `ticket`.
+  sys_fold1_team_a505259b9f: kinds,
+  sys_fold1_ticket_9d63f9365f: kinds,
 };

@@ -4,16 +4,24 @@ import { journalTables } from "../../src/run/journal.ts";
 import { rightsIn } from "../../src/run/rights.ts";
 import { directoryTables } from "../../src/tables/system.ts";
 import { tablesOf } from "../../src/tables/tables.ts";
-import { realModel } from "../fixtures/real-model.ts";
-import { ownRights } from "../support/rights.ts";
+import { app } from "../fixtures/helpdesk-model.ts";
+import { realCollection, realModel } from "../fixtures/real-model.ts";
+import { kinds, ownRights } from "../support/rights.ts";
 
 test("(S) RFC 19 rule 52: each table of the framework is named with its rights, and one that is not gets none", () => {
-  const built = tablesOf("postgres", realModel());
+  const collections = ["team", "ticket"].map((name) =>
+    realCollection(app(`col_${name}`), name, [
+      { ...app("fld_name"), name: "name", type: "string", max: 100, required: false, unique: false },
+    ]),
+  );
+  const built = tablesOf("postgres", realModel(...collections));
   assert.ok(built.ok);
   const tables = [...built.tables, ...directoryTables("postgres", "many"), ...journalTables("postgres")];
   const names = [...new Set(tables.map(({ name }) => name))].sort();
-  assert.deepEqual(names, Object.keys(ownRights).sort());
-  assert.deepEqual(Object.fromEntries(names.map((name) => [name, rightsIn(name)])), ownRights);
-  assert.throws(() => rightsIn("sys_forgotten"), /what the account of the app may do in the table sys_forgotten/);
-  assert.deepEqual(rightsIn("ticket"), ["SELECT", "INSERT", "UPDATE", "DELETE"]);
+  const expected = { ...ownRights, team: kinds, ticket: kinds };
+  assert.deepEqual(names, Object.keys(expected).sort());
+  assert.deepEqual(Object.fromEntries(names.map((name) => [name, rightsIn(name)])), expected);
+  for (const name of ["sys_forgotten", "sys_fold", "sys_folder_9d63f9365f"]) {
+    assert.throws(() => rightsIn(name), new RegExp(`what the account of the app may do in the table ${name}`));
+  }
 });

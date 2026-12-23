@@ -13,6 +13,9 @@ export function foldTableName(table: string): string {
   return `sys_fold${foldNumber}_${table.slice(0, 40)}_${hash.slice(0, 10)}`;
 }
 
+/** Also that of a version with another number. */
+export const isFoldTableName = (name: string): boolean => /^sys_fold\d+_.+_[0-9a-f]{10}$/.test(name);
+
 /** Nothing for a collection without a `string`. `table` is the one with its records. */
 export function foldTableOf({ fields, title, indexes }: Collection, table: Table): Table | undefined {
   const texts = table.columns.flatMap((column): Column[] => {
