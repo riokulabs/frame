@@ -114,7 +114,7 @@ With `allow("message.read")` instead, checking the app warns: `agent` can read a
 32. Restrictions hold for everybody, also for a system role. Without a member, what `principal.member` compares is unknown, so the restriction refuses.
 33. An attribute becomes a condition on the related record: `record.team.in(principal.teams)` asks whether there is a team in which I have a seat. So it is read in the same statement as the ticket, and is never older. Nothing is loaded before, and there is no limit to the number of teams.
 34. If the server cannot read the teams, the statement fails, and with it the request.
-35. `everywhere` says whether a field can be read on every record that the principals can read together. It is yes when, on every side, each part covers the field, or a part without a condition does. For an empty list it is no. A search, an order, a group or a total may use only such a field.
+35. `everywhere` says whether a field can be read on every record that the principals can read together. It is yes when every side has at least one part, and each of its parts covers the field, or one without a condition does. For an empty list it is no. A search, an order, a group or a total may use only such a field.
 36. `decide` tests one record in memory and gives the first that applies. For a change it gets the record before, and also the one after as soon as it is known. Until then the caller says "not known yet", and a yes is not the final one. Then each line but the first holds for both:
 
     | Answer                | When                                                                 |

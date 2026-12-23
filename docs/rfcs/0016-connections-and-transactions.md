@@ -184,8 +184,9 @@ not repeated.
 66. The text of a statement holds no value, except `null`, `true` and `false`. Any other value that is marked as immediate is refused. The builder does so for texts, but a tree made by hand can have one. Kysely does not protect a `\` in it, and with that a value ends its quotes on MariaDB. The builder writes an empty `and` as `1 = 1`, which is refused too: whoever has an empty list writes `true` or `false`.
 67. The statement is copied into plain data once, after all plugins of the builder. Each kind, operator and name in the copy is a text, or the statement is refused. The copy is checked, and the text is made from it, without a pause in between. The caller's own `compile` is never used. The ID in the check is the one that `read` or `transaction` got.
     A part that `stored` or another function of `database` made is known by being that object, not by what it looks like. What is in a value is not looked at: a `json` value may look like a part of a statement.
-68. The table and the IDs of `lock` go through the same checks. Apart from `rows`, `run` and `lock`, nothing that a session gives reaches the server: every other way of the builder to run something throws a `TypeError`, also after `withPlugin`, `withSchema` and the like.
+68. The table and the IDs of `lock` go through the same checks. Apart from `rows`, `run`, `lock` and `claim`, nothing that a session gives reaches the server: every other way of the builder to run something throws a `TypeError`, also after `withPlugin`, `withSchema` and the like.
 69. A statement with more than 60,000 values throws a `TypeError` and does not reach the server. Both databases take at most 65,535 in one.
+70. `claim` inserts one row, and waits up to 2 seconds for another transaction that is saving one with the same key. It says `"new"`, `"there"` or `"busy"`. After the last two, the transaction can only end. The row goes through rules 55, 64 and 67 like every insert: with the ID of another workspace it throws a `TypeError` and does not reach the server.
 
 ## Tables and types
 
@@ -225,6 +226,7 @@ export interface Session {
   rows<const S extends Shape>(query: Compilable<unknown>, shape: S): Promise<readonly Row<S>[]>;
   run(query: Compilable<unknown>): Promise<number>;
   lock(table: string, ids: readonly string[]): Promise<readonly string[]>;
+  claim(table: string, row: Readonly<Record<string, unknown>>): Promise<"new" | "there" | "busy">;
 }
 export interface Forms {
   readonly id: string;
@@ -337,3 +339,4 @@ connection, a server that hangs, rules 50 and 51, `strong` and rule 49 on a clus
 - 2026-12-23, before it is built: rules 60 to 68, and rules 12, 53 and 56 follow them. Reading Kysely 0.29.9 and trying rule 61 on both databases showed statements that look tied and are not.
 - 2026-12-23, by RFC 21: rule 40 also names `bigint` and `decimal`, and rule 56 allows the `cast` for them. As text, MariaDB compares them as a `double`: 12 of 2,000 conditions found wrong records.
 - 2026-12-23, by RFC 21: rule 69. The limit is from the protocols, and has to be tried on both databases.
+- 2026-12-23, by RFC 23: `claim`, rules 68 and 70.
