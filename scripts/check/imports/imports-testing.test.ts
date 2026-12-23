@@ -89,11 +89,11 @@ for (const [name, changes, problem] of usesTesting) {
 test("testing may import only what runtime may, and so neither sdk nor cli", () => {
   const from = "packages/public/testing";
   const others = ["sdk", "cli"];
-  const added = others.flatMap((name) => [
-    [`packages/public/${name}/package.json`, manifest({ dependencies: workspace(["contracts"]) })],
-    [`packages/public/${name}/tsconfig.json`, tsconfig([], { references: [{ path: "../../core/contracts" }] })],
-    [`${from}/src/${name}.ts`, `import "@kite/${name}";`],
-  ]);
+  const added = [
+    ["packages/public/sdk/package.json", manifest({ dependencies: workspace(["contracts"]) })],
+    ["packages/public/sdk/tsconfig.json", tsconfig([], { references: [{ path: "../../core/contracts" }] })],
+    ...others.map((name) => [`${from}/src/${name}.ts`, `import "@kite/${name}";`]),
+  ];
   const found = problems(Object.fromEntries(added)).filter((problem) => problem.startsWith(`${from}/`));
   assert.deepEqual(
     found.map((problem) => problem.split(". ")[0]).sort(),

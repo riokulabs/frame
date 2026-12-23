@@ -13,7 +13,7 @@ export { tryAgain, type Work } from "./repeat.ts";
 export type { Row, Session, Shape } from "./session.ts";
 export { checkedStatement } from "./tied.ts";
 export { maximumValues } from "./to-sql.ts";
-export { stored } from "./values.ts";
+export { fromDriver, stored } from "./values.ts";
 
 export interface CallOptions {
   /** How long each statement may take, in milliseconds. Absent: 5000. */
@@ -68,17 +68,32 @@ function checkedMs(statementMs: number): number {
 export function callsOf(engine: Engine, pool: Pool): Calls {
   const call =
     (kind: keyof Calls): Calls["read"] =>
-    async (workspaceId, run, options) => {
-      if (!checkValue({ type: "id" }, workspaceId).ok) {
-        throw new DatabaseError(
-          "workspace.missing",
-          "No workspace was named, or not by its ID. Run this code for a request, a job or an event.",
-        );
-      }
+    (workspaceId, run, options) => {
       const inSession = (query: Line["query"], work: Work) => run(makeSession(engine, workspaceId, query, work));
-      return inTransaction(engine, pool, kind, inSession, options);
+      return inWorkspace(engine, pool, kind, workspaceId, inSession, options);
     };
   return { read: call("read"), transaction: call("transaction") };
+}
+
+/**
+ * Each transaction of a workspace begins here. Inside this package only: nothing here looks for the workspace in a
+ * statement, so whoever calls it writes that into each one.
+ */
+export async function inWorkspace<T>(
+  engine: Engine,
+  pool: Pool,
+  kind: keyof Calls,
+  workspaceId: string,
+  run: (query: Line["query"], work: Work) => Promise<T>,
+  options?: CallOptions,
+): Promise<T> {
+  if (!checkValue({ type: "id" }, workspaceId).ok) {
+    throw new DatabaseError(
+      "workspace.missing",
+      "No workspace was named, or not by its ID. Run this code for a request, a job or an event.",
+    );
+  }
+  return inTransaction(engine, pool, kind, run, options);
 }
 
 /** For each pool, what runs inside the function of a call. It outlives the call in whatever the function left behind. */

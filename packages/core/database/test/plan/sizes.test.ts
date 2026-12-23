@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Collection, Field, IndexPart } from "@unpublished/schema";
-import { tooLargeAlone, tooLargeTogether } from "../../src/plan/sizes.ts";
+import { tooLargeAlone, tooLargeTogether, tooLargeWith } from "../../src/plan/sizes.ts";
 import { app, collection, csat, modelOf } from "../fixtures/helpdesk-model.ts";
 
 const numbers = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => from + index);
@@ -55,6 +55,18 @@ test("rule 22: the columns of a table weigh 7900 together, and not more", () => 
     together(before, ticketOf(numbers(94, 193).map(text))),
     tooLarge("ticket: fields", `${start}Together the columns weigh 7913. At most 7900 is possible.`),
   );
+});
+
+test("RFC 19 rule 28: what several earlier migrations left counts together, each field once", () => {
+  const stored = (from: number, to: number) => ({
+    model: modelOf(ticketOf(numbers(from, to).map(string))),
+    hidden: [],
+  });
+  const next = (to: number) => modelOf(ticketOf(numbers(11, to).map(string)));
+  const codes = (to: number) =>
+    tooLargeWith([stored(1, 20), stored(11, 20)], next(to), () => undefined).map(({ code }) => code);
+  assert.deepEqual(codes(31), []);
+  assert.deepEqual(codes(32), ["migration.too_large"]);
 });
 
 const indexOf = (n: number): IndexPart[] => [{ field: app(`fld_s${n}`) }];

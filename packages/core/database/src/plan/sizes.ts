@@ -20,19 +20,25 @@ export function tooLargeAlone(next: Model, names: StoredNames): TooLarge[] {
 }
 
 /** What a collection is by itself, `tooLargeAlone` says. */
-export function tooLargeTogether({ model, hidden }: Stored, next: Model, names: StoredNames): TooLarge[] {
-  const stored = new Map([...model.collections, ...hidden].map((one) => [refText(one), one]));
+export const tooLargeTogether = (stored: Stored, next: Model, names: StoredNames): TooLarge[] =>
+  tooLargeWith([stored], next, names);
+
+/** The same with several models from before, because what each of them has can still be there (RFC 19 rule 28). */
+export function tooLargeWith(stored: readonly Stored[], next: Model, names: StoredNames): TooLarge[] {
   return next.collections.flatMap((after) => {
-    const before = stored.get(refText(after));
-    return before === undefined
+    const before = stored.flatMap(({ model, hidden }) =>
+      [...model.collections, ...hidden].filter((one) => refText(one) === refText(after)),
+    );
+    return before.length === 0
       ? []
       : [...fieldsTogether(before, after), ...indexesTogether(before, after, next, names)];
   });
 }
 
-function fieldsTogether(before: Collection, after: Collection): TooLarge[] {
+function fieldsTogether(before: readonly Collection[], after: Collection): TooLarge[] {
   const next = new Set(after.fields.map(refText));
-  const gone = before.fields.filter((field) => !next.has(refText(field)));
+  const old = new Map(before.flatMap(({ fields }) => fields).map((field) => [refText(field), field]));
+  const gone = [...old].filter(([ref]) => !next.has(ref)).map(([, field]) => field);
   const all = [...after.fields, ...gone];
   if (gone.length === 0) {
     return [];
@@ -48,10 +54,13 @@ function fieldsTogether(before: Collection, after: Collection): TooLarge[] {
     : [];
 }
 
-function indexesTogether(before: Collection, after: Collection, model: Model, names: StoredNames): TooLarge[] {
-  const old = indexNames(before, model, names);
-  const next = indexNames(after, model, names);
-  const count = new Set([...old, ...next]).size;
+function indexesTogether(
+  before: readonly Collection[],
+  after: Collection,
+  model: Model,
+  names: StoredNames,
+): TooLarge[] {
+  const count = new Set([...before, after].flatMap((one) => indexNames(one, model, names))).size;
   return count > maximumIndexes
     ? [tooLarge(after, "indexes", `Together these are ${count} indexes. At most ${maximumIndexes} are possible.`)]
     : [];

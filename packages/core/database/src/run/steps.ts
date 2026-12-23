@@ -17,10 +17,16 @@ import * as sql from "./sql.ts";
 
 /** The journal keeps `name`, so it stays the same in every version of the framework. */
 export type Step = { readonly name: string } & (
-  | { readonly kind: "sql"; readonly sql: sql.Sql; readonly removal?: Change }
+  | { readonly kind: "sql"; readonly sql: sql.Sql; readonly about?: About; readonly removal?: Change }
   | { readonly kind: "find"; readonly sql: string } // the workspace and ID of each record that breaks a rule
   | { readonly kind: "fill"; readonly table: string; readonly column: string; readonly task: Fill }
   | { readonly kind: "forget"; readonly collection: Ref; readonly field?: Ref }
+);
+/** What has to be there, or gone, after the step. A step without it can be done twice. */
+export type About = { readonly table: Table } & (
+  | { readonly does: "make-table" }
+  | { readonly does: "add-column"; readonly name: string }
+  | { readonly does: "add-index" | "drop-index" | "add-foreign-key" | "drop-foreign-key"; readonly key: Key }
 );
 export interface Fill {
   readonly collection: Ref;
@@ -54,7 +60,8 @@ export function stepsOf(engine: Engine, before: Stored, migration: Migration, na
 }
 
 const of = (table: Table, { name }: Pick<Column, "name">) => `${table.name}.${name}`;
-const step = (name: string, text: sql.Sql) => ({ name, kind: "sql", sql: text }) as const;
+const step = (name: string, text: sql.Sql, about?: About) =>
+  ({ name, kind: "sql", sql: text, ...(about === undefined ? {} : { about }) }) as const;
 const find = (name: string, text: string): Step => ({ name, kind: "find", sql: text });
 const added = ({ old, next }: Pair, ...kinds: Key["kind"][]): Key[] =>
   (next?.keys ?? []).filter(({ name, kind }) => kinds.includes(kind) && !old?.keys.some((key) => key.name === name));
@@ -68,18 +75,30 @@ const createTable: Stage = (engine, { old, next }) => {
     return [];
   }
   const alone = { ...next, keys: next.keys.filter(({ kind }) => kind !== "fk") };
-  return [step(`create-table ${next.name}`, createStatements(engine, [alone]))];
+  return [step(`create-table ${next.name}`, createStatements(engine, [alone]), { does: "make-table", table: next })];
 };
 
 const dropForeignKeys: Stage = (engine, pair, table) =>
-  gone(pair, "fk").map((key) => step(`drop-foreign-key ${key.name}`, sql.dropKeyToOther(engine, table, key)));
+  gone(pair, "fk").map((key) =>
+    step(`drop-foreign-key ${key.name}`, sql.dropKeyToOther(engine, table, key), {
+      does: "drop-foreign-key",
+      table,
+      key,
+    }),
+  );
 
 const addColumns: Stage = (engine, { old, during }, table) =>
   old === undefined
     ? []
     : during
         .filter((column) => !has(old, column))
-        .map((column) => step(`add-column ${of(table, column)}`, sql.addColumn(engine, table, column)));
+        .map((column) =>
+          step(`add-column ${of(table, column)}`, sql.addColumn(engine, table, column), {
+            does: "add-column",
+            table,
+            name: column.name,
+          }),
+        );
 
 const setDefaults: Stage = (engine, { old, during }, table) =>
   old === undefined
@@ -101,7 +120,9 @@ const allowEmpty: Stage = (engine, { old, during }, table) =>
 
 const addIndexes: Stage = (engine, pair, table, migration) => {
   const lasting = pair.old === undefined ? [] : added(pair, "ix").filter((key) => !isReplacement(pair, key, migration));
-  return [...lasting, ...pair.passing].map((key) => step(`add-index ${key.name}`, sql.addIndex(engine, table, key)));
+  return [...lasting, ...pair.passing].map((key) =>
+    step(`add-index ${key.name}`, sql.addIndex(engine, table, key), { does: "add-index", table, key }),
+  );
 };
 
 /** Whether the field is still there, and only not unique any more. */
@@ -111,7 +132,9 @@ const isLoosened = ({ next }: Pair, { kind, columns }: Key) =>
 const dropUnique: Stage = (engine, pair, table) =>
   gone(pair, "uq")
     .filter((key) => isLoosened(pair, key))
-    .map((key) => step(`drop-index ${key.name}`, sql.dropIndex(engine, table, key)));
+    .map((key) =>
+      step(`drop-index ${key.name}`, sql.dropIndex(engine, table, key), { does: "drop-index", table, key }),
+    );
 
 /** A plugin that comes back gets those that it had only while contracting. */
 const isBack = ({ old, wasHidden }: Pair, { columns: [, name = ""] }: Key) =>
@@ -120,7 +143,13 @@ const isBack = ({ old, wasHidden }: Pair, { columns: [, name = ""] }: Key) =>
 const addForeignKeys: Stage = (engine, pair, table) =>
   added(pair, "fk")
     .filter((key) => !isBack(pair, key))
-    .map((key) => step(`add-foreign-key ${key.name}`, sql.addKeyToOther(engine, table, key)));
+    .map((key) =>
+      step(`add-foreign-key ${key.name}`, sql.addKeyToOther(engine, table, key), {
+        does: "add-foreign-key",
+        table,
+        key,
+      }),
+    );
 
 const fill: Stage = (_engine, { collection, next }, table, { changes }) =>
   changes.flatMap(({ collection: ref, field, change, to, fill: value }) => {
@@ -163,10 +192,14 @@ const requireColumns: Stage = (engine, pair, table) =>
   stricter(pair).map((column) => step(`require ${of(table, column)}`, sql.requireColumn(engine, table, column)));
 
 const addUnique: Stage = (engine, pair, table) =>
-  newlyUnique(pair).map((key) => step(`add-index ${key.name}`, sql.addIndex(engine, table, key)));
+  newlyUnique(pair).map((key) =>
+    step(`add-index ${key.name}`, sql.addIndex(engine, table, key), { does: "add-index", table, key }),
+  );
 
 const addKeysBack: Stage = (engine, pair, table) =>
-  back(pair).map((key) => step(`add-foreign-key ${key.name}`, sql.addKeyToOther(engine, table, key)));
+  back(pair).map((key) =>
+    step(`add-foreign-key ${key.name}`, sql.addKeyToOther(engine, table, key), { does: "add-foreign-key", table, key }),
+  );
 
 const isOwnIndex = ({ columns }: Key) => columns.length === 3 && columns[2] === "id";
 
@@ -189,7 +222,7 @@ function isReplacement({ collection, old }: Pair, key: Key, { changes }: Migrati
 const addReplacements: Stage = (engine, pair, table, migration) =>
   added(pair, "ix")
     .filter((key) => isReplacement(pair, key, migration))
-    .map((key) => step(`add-index ${key.name}`, sql.addIndex(engine, table, key)));
+    .map((key) => step(`add-index ${key.name}`, sql.addIndex(engine, table, key), { does: "add-index", table, key }));
 
 const isRemoved = ({ next, isHidden }: Pair) => next === undefined && !isHidden;
 const goneColumns = ({ old, next }: Pair): Column[] =>
@@ -212,7 +245,9 @@ const forget: Stage = (_engine, pair, table) => {
 
 const dropIndexes: Stage = (engine, pair, table) => {
   const last = pair.next === undefined ? [] : gone(pair, "ix", "uq").filter((key) => !isLoosened(pair, key));
-  return [...last, ...pair.passing].map((key) => step(`drop-index ${key.name}`, sql.dropIndex(engine, table, key)));
+  return [...last, ...pair.passing].map((key) =>
+    step(`drop-index ${key.name}`, sql.dropIndex(engine, table, key), { does: "drop-index", table, key }),
+  );
 };
 
 /** The journal keeps it with its yes. Reading the history made sure that there is one. */

@@ -1,0 +1,85 @@
+// Stands between the code under test and the server, and breaks or hangs when a test says so.
+import { once } from "node:events";
+import { type AddressInfo, connect, createServer, type Socket } from "node:net";
+import type { TestContext } from "node:test";
+import type { DatabaseOptions } from "../../src/connect/connect.ts";
+
+interface Plan {
+  /** The statement that starts it. It must not have been sent before on the same connection: MariaDB remembers its text. */
+  readonly at: RegExp;
+  /** `cut` breaks the connection. `hold` keeps this answer and all later ones back. */
+  readonly does: "cut" | "hold";
+}
+
+/**
+ * The same server at another port. It always passes on what the client says. The plan begins when the server has done the
+ * statement, so its answer is there, and only the client does not know it.
+ */
+export async function proxyTo(t: TestContext, options: DatabaseOptions) {
+  // The driver of MariaDB sends the text first, waits for an answer, and then lets the server do it.
+  const answersBefore = options.engine === "mariadb" ? 1 : 0;
+  const lines = new Set<readonly [Socket, Socket]>();
+  const held: (() => void)[] = [];
+  let plan: Plan | undefined;
+  const server = createServer((client) => {
+    const real = connect(Number(options.port), options.host);
+    const line = [client, real] as const;
+    lines.add(line);
+    let left: number | undefined;
+    let isHeld = false;
+    client.on("data", (data) => {
+      if (plan?.at.test(data.toString("latin1"))) {
+        left = answersBefore;
+      }
+      real.write(data);
+    });
+    real.on("data", (data) => {
+      if (isHeld) {
+        held.push(() => client.write(data));
+      } else if (left === 0 && plan?.does === "cut") {
+        client.destroy();
+      } else if (left === 0) {
+        isHeld = true;
+        held.push(() => client.write(data));
+      } else {
+        left = left === undefined ? undefined : left - 1;
+        client.write(data);
+      }
+    });
+    for (const [one, other] of [line, line.toReversed()] as [Socket, Socket][]) {
+      one.on("error", () => {});
+      one.on("close", () => {
+        other.destroy();
+        lines.delete(line);
+      });
+    }
+  });
+  const cut = () => {
+    for (const [client] of lines) {
+      client.destroy();
+    }
+  };
+  t.after(() => {
+    server.close();
+    cut();
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const { port } = server.address() as AddressInfo;
+  return {
+    options: { ...options, host: "127.0.0.1", port },
+    /** Breaks every connection now. */
+    cut,
+    plan(next: Plan | undefined) {
+      plan = next;
+    },
+    /** How many answers were kept back until now. */
+    kept: () => held.length,
+    /** Gives the answers that were kept back. */
+    letGo() {
+      for (const give of held.splice(0)) {
+        give();
+      }
+    },
+  };
+}

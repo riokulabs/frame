@@ -1,26 +1,24 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { type TestContext, test } from "node:test";
-import type { Collection, Field, Ref } from "@unpublished/schema";
-import { type DatabaseOptions, type Engine, openPool } from "../../src/connect/connect.ts";
-import { hashOfMigration } from "../../src/plan/migration.ts";
-import {
-  type Answers,
-  finishMigration,
-  type History,
-  type Migration,
-  planMigration,
-  readHistory,
-} from "../../src/plan/plan.ts";
-import { journalTables, onServer } from "../../src/run/journal.ts";
+import { test } from "node:test";
+import type { Field, Ref } from "@unpublished/schema";
+import { openPool } from "../../src/connect/connect.ts";
+import type { History } from "../../src/plan/plan.ts";
+import { onServer } from "../../src/run/journal.ts";
 import { expand, tryTables } from "../../src/run/run.ts";
-import { createStatements, type Table, tablesOf } from "../../src/tables/tables.ts";
 import { app, csat } from "../fixtures/helpdesk-model.ts";
-import { realCollection, realModel } from "../fixtures/real-model.ts";
+import { realCollection } from "../fixtures/real-model.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
+import {
+  expected,
+  forged,
+  historyOf,
+  letLeaseEnd,
+  journalOn as lines,
+  namesOf,
+  outcomeOf,
+  type Plan,
+} from "../support/history.ts";
 import { askServer, goesAwayAt, tablesOnServer } from "../support/tables-on-server.ts";
 
 const text = (ref: Ref, name: string, rest = {}): Field => ({
@@ -41,7 +39,6 @@ const survey = realCollection(csat("col_survey"), "csat.survey", [
 ]);
 const byExample = { csat: "@example/csat" };
 
-type Plan = readonly [collections: readonly Collection[], packages: Record<string, string>, answers?: Answers];
 /** The second renames a field and the third disables the plugin. */
 const plans: readonly Plan[] = [
   [[ticketWith("subject"), team, survey], byExample],
@@ -49,44 +46,6 @@ const plans: readonly Plan[] = [
   [[ticketWith("title"), team], {}],
 ];
 
-async function historyOf(t: TestContext, ...some: readonly Plan[]): Promise<History> {
-  const folder = await mkdtemp(join(tmpdir(), "first-run-"));
-  t.after(() => rm(folder, { recursive: true, force: true }));
-  for (const [collections, packages, answers] of some) {
-    const planned = await planMigration(folder, realModel(...collections), packages, answers);
-    assert.ok(planned.ok, JSON.stringify(planned));
-    assert.ok((await finishMigration(folder, { slug: "step" })).ok);
-  }
-  const read = await readHistory(folder);
-  assert.ok(read.ok);
-  return read.history;
-}
-
-/** What has to be there, made without a run: these collections under their first names, and the journal. */
-async function expected(t: TestContext, engine: Engine, collections: readonly Collection[], withoutKeys?: string) {
-  const options = await emptyDatabase(t, engine);
-  const built = tablesOf(engine, realModel(...collections));
-  assert.ok(built.ok);
-  const tables = built.tables.map(
-    (table): Table =>
-      table.name === withoutKeys ? { ...table, keys: table.keys.filter(({ kind }) => kind !== "fk") } : table,
-  );
-  await askServer(options, ...createStatements(engine, [...tables, ...journalTables(engine)]));
-  return tablesOnServer(options);
-}
-
-const lines = (options: DatabaseOptions) =>
-  askServer(
-    options,
-    `SELECT name, part, step, finished_at IS NOT NULL AS finished FROM sys_migration ORDER BY name, part, step`,
-  );
-const outcomeOf = async (work: ReturnType<typeof expand>) => {
-  const outcome = await work;
-  return outcome.ok ? outcome.done : outcome.problems.map(({ code }) => code);
-};
-const namesOf = ({ finished }: History) => finished.map(({ name }) => name);
-/** As a run that was killed long ago leaves it. */
-const letLeaseEnd = "UPDATE sys_migration_lease SET expires_at = '2026-01-01 00:00:00'";
 const noteTable = ["CREATE TABLE note (a int)", "INSERT INTO note VALUES (7)"];
 
 for (const engine of engines) {
@@ -113,11 +72,6 @@ for (const engine of engines) {
     assert.deepEqual(await expand({ database, history }), { ok: true, done: [] });
     assert.deepEqual(await tablesOnServer(database), made);
     assert.deepEqual(await lines(database), before);
-    // What comes later cannot be done yet, and nobody is told that it was.
-    const longer = await historyOf(t, ...plans);
-    const same = { finished: [...history.finished, ...longer.finished.slice(2)] };
-    assert.deepEqual(await outcomeOf(expand({ database, history: same })), ["migration.unsupported_change"]);
-    assert.deepEqual(await tablesOnServer(database), made);
   });
 
   test(`${engine}: RFC 19 rule 29: a plugin that is disabled has its table, without foreign keys`, async (t) => {
@@ -151,9 +105,10 @@ for (const engine of engines) {
       await assert.rejects(expand({ database: away, history }), { code: "database.unavailable" }, word);
       assert.deepEqual(await outcomeOf(expand({ database, history })), ["migration.running"], word);
       await askServer(database, letLeaseEnd);
-      assert.deepEqual(await outcomeOf(expand({ database, history: withMore })), ["migration.unsupported_change"]);
+      // Then the later one follows, which only renames.
+      assert.deepEqual(await outcomeOf(expand({ database, history: withMore })), namesOf(withMore), word);
       assert.deepEqual(await tablesOnServer(database), right, word);
-      assert.deepEqual(await outcomeOf(expand({ database, history })), [], word);
+      assert.deepEqual(await outcomeOf(expand({ database, history: withMore })), [], word);
     }
   });
 
@@ -219,15 +174,6 @@ for (const engine of engines) {
       [[team, survey, ticketWith("subject")], byExample],
       [[team, survey, ticketWith("subject")], { csat: "@other/csat" }, { adopt: [{ key: "csat", to: "@other/csat" }] }],
     );
-    /** Changes the last migration, and gives it the hash that fits. */
-    const forged = (history: History, change: (content: string) => string): History => {
-      const last = history.finished.at(-1);
-      assert.ok(last);
-      const content = JSON.parse(change(JSON.stringify(last.migration))) as Migration;
-      assert.notDeepEqual(content, last.migration);
-      const migration = { ...content, hash: hashOfMigration(content) };
-      return { finished: [...history.finished.slice(0, -1), { name: last.name, migration }] };
-    };
     const onlyFirst = { finished: [first] };
     const cases: [History, string][] = [
       [{ finished: [{ ...first, migration: { ...first.migration, hash: "sha256:0" } }] }, "migration.changed"],

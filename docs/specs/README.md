@@ -80,6 +80,8 @@ The parts of a spec that come in another stage stand [at the end](#parts-that-co
 | [S-086](./S-086-try-something-with-real-data.md)              | Trying something with the real data, without anybody outside hearing of it |                                                                                       |
 | [S-088](./S-088-change-the-records-in-a-migration.md)         | Giving old records another shape, such as another type of a field          |                                                                                       |
 | [S-089](./S-089-let-in-whoever-signs-up.md)                   | People who sign up get in by themselves, with one role for all             | Removing a member is not designed yet                                                 |
+| [S-090](./S-090-see-each-change-at-once.md)                   | The app follows each file that a developer saves                           | How fast: not measured yet                                                            |
+| [S-093](./S-093-open-a-workspace-of-my-own.md)                | Customers open their own workspace, within limits                          | Closed until the operator allows it, and in production until sign-ups are limited     |
 
 ## Drafts: drafts and languages in the core
 
@@ -91,6 +93,7 @@ The parts of a spec that come in another stage stand [at the end](#parts-that-co
 | [S-063](./S-063-change-many-records-in-one-go.md)      | Changing many records in one go                        |                                                                                              |
 | [S-064](./S-064-put-a-page-together.md)                | A page made of parts                                   |                                                                                              |
 | [S-065](./S-065-a-fork-takes-over-from-a-plugin.md)    | A changed copy of a plugin takes over its data         |                                                                                              |
+| [S-095](./S-095-sign-in-with-google-or-github.md)      | Signing in with an account at Google or GitHub         | Opens together with the other ways to sign in (S-033)                                        |
 
 ## Not here yet
 

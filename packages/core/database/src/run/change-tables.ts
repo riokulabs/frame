@@ -1,0 +1,161 @@
+// Changes tables that hold records, while the release before goes on (RFC 19 rules 2, 5 to 9, 12, 23, 28 and 58).
+import type { Engine } from "../connect/connect.ts";
+import { type MigrationProblem, storedNames, tooLargeWith } from "../plan/plan.ts";
+import { DatabaseError } from "../transaction/transaction.ts";
+import {
+  carryOut,
+  type Finished,
+  hashOf,
+  lineOf,
+  makeTable,
+  type Run,
+  refuseMade,
+  startedIn,
+  type Task,
+  writeAs,
+} from "./carry-out.ts";
+import { addKey } from "./foreign-key.ts";
+import { hasKey, namesOnServer, type Query, readJournal } from "./journal.ts";
+import { type Lease, RunStopped } from "./lease.ts";
+import { type About, type Step, stepsOf } from "./steps.ts";
+
+const stop = (problem: MigrationProblem) => new RunStopped(problem);
+
+/** `later` are those of `finished` that were not expanded to the end. */
+export async function expandLater(lease: Lease, engine: Engine, finished: Finished, later: Finished): Promise<void> {
+  const read = () =>
+    lease.hold(async (query) => ({ lines: await readJournal(query), names: await namesOnServer(query, engine) }));
+  const { lines } = await read();
+  // Both look at all of them, before the first step of the first one.
+  refuseTooLarge(finished, later, lines);
+  const all = later.map((one) => ({ one, steps: stepsFor(engine, finished, one) }));
+  for (const { one, steps } of all) {
+    const run: Run = { lease, engine, ...(await read()) };
+    refuseMade(await madeByOthers(run, one, steps));
+    await writeAs(run, [lineOf(one, "expand", "begin")]);
+    await carryOut(
+      run,
+      one,
+      "expand",
+      steps.map((step) => taskOf(engine, step)),
+    );
+    await writeAs(run, [lineOf(one, "expand", "end")]);
+  }
+}
+
+/** Rule 28. What a migration removes stays until it is contracted, and then stands beside what later ones add. */
+function refuseTooLarge(finished: Finished, later: Finished, lines: Run["lines"]): void {
+  const contracted = new Set(
+    lines.filter(({ part, step }) => part === "contract" && step === "end").map(({ migration }) => migration),
+  );
+  const names = storedNames({ finished });
+  // The one before the first that is not contracted: its columns are all still there.
+  const oldest = finished.findIndex(({ migration }) => !contracted.has(hashOf(migration)));
+  const first = Math.max(0, oldest - 1);
+  for (const one of later) {
+    const before = finished.slice(first, finished.indexOf(one)).map(({ migration }) => migration);
+    const [problem] = tooLargeWith(before, one.migration.model, names);
+    if (problem !== undefined) {
+      throw stop({
+        ...problem,
+        where: [{ file: `migrations/${one.name}.json` }, ...problem.where],
+        fix: "Contract the earlier migrations first. Or remove now, and add in a later migration.",
+      });
+    }
+  }
+}
+
+function stepsFor(engine: Engine, finished: Finished, one: Finished[number]): readonly SqlStep[] {
+  const file = `migrations/${one.name}.json`;
+  const before = finished[finished.indexOf(one) - 1];
+  if (before === undefined) {
+    throw new Error("The first migration has nothing before it, so the first run makes its tables.");
+  }
+  const steps = stepsOf(engine, before.migration, one.migration, storedNames({ finished }));
+  if (!steps.ok) {
+    // Planning refuses these too, so only a file from another version of the framework comes here.
+    const [first] = steps.problems;
+    throw stop({
+      ...{
+        code: "migration.invalid_file",
+        where: [{ file }, ...(first?.where ?? [])],
+        fix: first?.fix ?? "Plan again.",
+      },
+      message: first?.message ?? "This model has no tables.",
+    });
+  }
+  return steps.expand.map((step) => {
+    if (step.kind === "sql") {
+      return step;
+    }
+    throw stop({
+      code: "migration.unsupported_change",
+      message: "This version of the framework cannot write a fill value into the records that are there yet.",
+      where: [{ file }, { place: step.name }],
+      fix: "Plan again without a fill value, or wait for a version that can do it.",
+    });
+  });
+}
+
+type SqlStep = Extract<Step, { kind: "sql" }>;
+
+/** The tables and columns that a step would add, that are there, and that no run began (rule 23). */
+async function madeByOthers({ lease, engine, lines, names }: Run, one: Finished[number], steps: readonly SqlStep[]) {
+  const started = startedIn(lines, one.migration, "expand");
+  return lease.hold(async (query) => {
+    const made: string[] = [];
+    for (const { name, about } of steps.filter((step) => !started.has(step.name))) {
+      if (about?.does === "make-table" && names.has(about.table.name)) {
+        made.push(`table ${about.table.name}`);
+      }
+      if (about?.does === "add-column" && (await hasKey(query, engine, "column", about.table.name, about.name))) {
+        made.push(name.replace("add-", ""));
+      }
+    }
+    return made;
+  });
+}
+
+const taskOf = (engine: Engine, { name, sql, about }: SqlStep): Task => ({
+  name,
+  async run(query, closeAfter) {
+    try {
+      if (about?.does === "make-table") {
+        await makeTable(query, engine, about.table);
+      } else if (about?.does === "add-foreign-key") {
+        await addKey({ query, closeAfter }, engine, about, sql);
+      } else if (about === undefined || (await isMissing(query, engine, about))) {
+        for (const statement of sql) {
+          await query(statement, []);
+        }
+      }
+    } catch (error) {
+      throw isTooSlow(error) ? tooSlow(name) : error;
+    }
+  },
+});
+
+/** Whether the step still has something to do: a run that was killed can have done it. */
+async function isMissing(
+  query: Query,
+  engine: Engine,
+  about: Exclude<About, { does: "make-table" }>,
+): Promise<boolean> {
+  const [kind, name] =
+    about.does === "add-column"
+      ? (["column", about.name] as const)
+      : ([about.does === "drop-foreign-key" ? "fk" : "ix", about.key.name] as const);
+  return (await hasKey(query, engine, kind, about.table.name, name)) === about.does.startsWith("drop-");
+}
+
+/** What MariaDB says when it cannot do a step in the way that the step names. */
+const notInThisWay: ReadonlySet<unknown> = new Set([1845, 1846]);
+const isTooSlow = (error: unknown) => error instanceof DatabaseError && notInThisWay.has(error.cause?.code);
+
+const tooSlow = (step: string) =>
+  stop({
+    code: "migration.too_slow",
+    message: `The server could do the step "${step}" only by holding everybody up. So it did nothing.`,
+    where: [{ place: step }],
+    fix: "Look if somebody changed this table by hand. If not, report it: this is a fault of the framework.",
+  });

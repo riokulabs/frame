@@ -98,6 +98,7 @@ const failures = {
   "database.unavailable": ["workspace.unavailable", "The workspace cannot be reached. Try again later."],
   "database.busy": ["system.busy", "Too much is going on at once. Try again."],
   "database.conflict": ["system.busy", "Too much is going on at once. Try again."],
+  "database.too_slow": ["data.query_too_slow", "This question took longer than 5 seconds."],
 } as const;
 
 async function inSession<T>(

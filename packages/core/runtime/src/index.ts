@@ -2,6 +2,7 @@
 
 export { describedOf } from "./api/api.ts";
 export { type About, type Log, type LogOptions, makeLog } from "./observe/observe.ts";
+export { type AppReport, type OpenApp, type OpenOptions, openApp } from "./open/open.ts";
 export {
   type AppDatabase,
   type AppModel,

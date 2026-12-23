@@ -23,7 +23,7 @@ const model: Model = {
   core: [{ owner: "core", id: "col_member", name: "core.member", scope: "workspace", pointedAtBy: [] }],
 };
 
-/** Closed and removed after the test. */
+/** Closed and removed after the test. `closing` takes what has to be closed before the database goes. */
 export async function openDesk(t: TestContext) {
   const { host, port, user, password } = server;
   const options: DatabaseOptions = {
@@ -32,9 +32,13 @@ export async function openDesk(t: TestContext) {
   };
   const built = tablesOf(engine, model);
   assert.ok(built.ok, JSON.stringify(built));
+  const closing: (() => Promise<void>)[] = [];
+  // What is registered first runs first, and PostgreSQL drops no database that somebody uses.
+  t.after(() => Promise.all(closing.map((close) => close())));
   const { name, remove } = await makeTestDatabase(options, built.tables);
   t.after(remove);
-  const database = await openDatabase({ ...options, name, max: 10, keyOf: keyOf(built.tables) });
-  t.after(() => database.close(AbortSignal.timeout(2000)));
-  return { database, tables: built.tables };
+  const own: DatabaseOptions = { ...options, name, max: 10, keyOf: keyOf(built.tables) };
+  const database = await openDatabase(own);
+  closing.push(() => database.close(AbortSignal.timeout(2000)));
+  return { database, tables: built.tables, options: own, closing };
 }
