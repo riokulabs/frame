@@ -255,3 +255,4 @@ A test with 50 plugins has to show how long an app takes to load (Q-FND-6). It i
 - 2026-12-22, by RFC 10: rule 5 gets `settings` in the configuration, and rule 39 gets it in the manifest. `loadApp` also takes the environment.
 - 2026-12-22, by RFC 11: rule 38 gets `start` and `stop`; the texts of rule 32 also show the place of an error and its causes (RFC 11 rules 26 to 29); a signal while a
   plugin is loaded is not taken for the plugin's doing (rule 34); `plugins` of a `LoadedApp` stands in the start order and has the code.
+- 2026-12-22, by RFC 12: `loadApp` also takes `config` and `only`. With `only`, an app is loaded in part, for checks alone, and rule 37 holds only for the plugins that are loaded.

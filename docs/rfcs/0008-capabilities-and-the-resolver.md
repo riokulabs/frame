@@ -355,6 +355,7 @@ temporary folder. One of them lists only `"."` under `exports`.
 - 2026-12-22, rules 11 and 14: a name that stands twice in a manifest is refused. A person reads the first, and `JSON.parse` takes the last.
 - 2026-12-22, rule 44: a context also holds the plugin's own settings, which RFC 10 adds.
 - 2026-12-22, by RFC 11: `resolve` also gives `plugin.circular_need`, when it found no other problem. `PluginError` gets the code `plugin.not_running`.
+- 2026-12-22, by RFC 12: `connect` can be told that only some plugins are loaded. Rule 50 then holds for these, and a call to another is rejected with `plugin.not_running`.
 - 2026-12-22, rules 3 and 6, `Plain` and `Call`: a list in a union, and a class itself, compiled although the rules refuse both. Tried with TypeScript 7.0.2: with the
   changed lines both are refused, also a class with a private constructor and an input that no value fits, and the good contracts still compile. An object with a field `prototype` is refused too.
 - 2026-12-22, rule 10: a name such as `../side` or `one/deep/x` is no package name. Tried on Node.js 26: for the first, `findPackageJSON` gives a folder outside the app, for the
