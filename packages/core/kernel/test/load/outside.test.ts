@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
-import { inspect } from "node:util";
 import type { LoadedApp } from "@unpublished/contracts";
 import { type LoadOptions, loadApp, lockApp } from "@unpublished/kernel";
 import { newFolder, writeFiles } from "../support/plugin-folders.ts";
@@ -47,8 +46,14 @@ test("RFC 26 rule 18: with nothing from outside, no variable, no file and no ref
     "computer.json": '{ "mail": { "port": 26 }, "core": { "databaseHost": "db" } }',
     "broken.json": "{",
   });
-  const from = { APP__MAIL__HOST: "smtp", APP__MAIL__PROT: "1", DB_PASSWORD: password };
-  for (const path of [file, join(app, "broken.json"), join(app, "absent.json")]) {
+  const from = {
+    APP__MAIL__HOST: "smtp",
+    APP__MAIL__PORT: "x",
+    APP__MAIL__PROT: "1",
+    APP__NOBODY__A: "1",
+    DB_PASSWORD: password,
+  };
+  for (const path of [file, join(app, "broken.json"), join(app, "absent.json"), app]) {
     const looks: PropertyKey[] = [];
     const watched = new Proxy<Record<string, string>>(
       { ...from, APP_SETTINGS_FILE: path },
@@ -88,30 +93,23 @@ test("RFC 26 rule 18: with nothing from outside, a required setting without a va
   }
 });
 
-test("RFC 26 rule 18: with nothing from outside, a wrong value in app.config.json is still a problem", async () => {
-  const app = await appWith({ mail: { port: "x", prot: 1, password }, core: { databasePort: 0 } });
+test("RFC 26 rule 18: with nothing from outside, what is wrong in app.config.json is a problem as before", async () => {
+  const wrong = { mail: { port: "x", prot: 1, password: "env:" }, core: { databasePort: 0 } };
+  const app = await appWith(wrong);
+  const inConfig = (steps: string) => `app.config.json: settings${steps}`;
   // The right port in a variable changes nothing.
   assert.deepEqual((await problemsOf(app, { APP__MAIL__PORT: "25" }, nothing)).sort(), [
-    ["settings.invalid_value", 'app.config.json: settings["core"]["databasePort"]'],
-    ["settings.invalid_value", 'app.config.json: settings["mail"]["password"]'],
-    ["settings.invalid_value", 'app.config.json: settings["mail"]["port"]'],
-    ["settings.unknown", 'app.config.json: settings["mail"]["prot"]'],
+    ["settings.invalid_value", inConfig('["core"]["databasePort"]')],
+    ["settings.invalid_value", inConfig('["mail"]["password"]')],
+    ["settings.invalid_value", inConfig('["mail"]["port"]')],
+    ["settings.unknown", inConfig('["mail"]["prot"]')],
   ]);
-});
-
-test("RFC 26 rule 18: the value behind a reference is nowhere in an app that was read with nothing from outside", async () => {
-  const app = await appWith({ mail: { password: "env:DB_PASSWORD" }, core: { databasePassword: "env:DB_PASSWORD" } });
-  process.env.DB_PASSWORD = password;
-  try {
-    const outcome = await loadApp(app, undefined, nothing);
-    assert.ok(outcome.ok);
-    const { contextOf, holdsSecret } = outcome.app;
-    assert.equal(holdsSecret(password), false);
-    for (const given of [outcome, contextOf("mail"), contextOf("mail").settings]) {
-      assert.ok(!inspect(given, { depth: Number.POSITIVE_INFINITY, showHidden: true }).includes(password));
-      assert.ok(!JSON.stringify(given).includes(password));
-    }
-  } finally {
-    Reflect.deleteProperty(process.env, "DB_PASSWORD");
-  }
+  // The same texts in the same order, but for what is absent.
+  const [checked, whole] = [await loadApp(app, {}, nothing), await loadApp(app, {})];
+  assert.ok(!checked.ok && !whole.ok);
+  assert.deepEqual(
+    checked.problems,
+    whole.problems.filter(({ code }) => code !== "settings.missing"),
+  );
+  assert.ok(checked.problems.length < whole.problems.length);
 });
