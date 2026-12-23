@@ -46,16 +46,19 @@ export async function prepareApp(
     return { ok: false, problems, notRun: ["actions", "access"] };
   }
   const catalog = catalogOf(model.value.model, own.code, read.app, loaded.app);
-  if (!catalog.ok) {
-    return { ok: false, problems: catalog.problems, notRun: ["access"] };
-  }
-  const access = accessOf({
-    ...{ model: model.value.model, catalog: catalog.value.actions.catalog, own: own.code.access },
-    ...{ made: own.code.made, testRole },
-    ...{ plugins: read.app.plugins, mayUse: read.app.config.mayUse, holdsSecret: loaded.app.holdsSecret },
-  });
-  if (!access.ok) {
-    return { ok: false, problems: access.problems, notRun: [] };
+  const actions = catalog.ok ? catalog.value.actions.catalog : catalog.withEveryYes;
+  const access =
+    actions &&
+    accessOf({
+      ...{ model: model.value.model, catalog: actions, own: own.code.access },
+      ...{ made: own.code.made, testRole },
+      ...{ plugins: read.app.plugins, mayUse: read.app.config.mayUse, holdsSecret: loaded.app.holdsSecret },
+    });
+  if (!catalog.ok || access?.ok !== true) {
+    const problems = [catalog, access].flatMap((step): readonly AppProblem[] =>
+      step === undefined || step.ok ? [] : step.problems,
+    );
+    return { ok: false, problems, notRun: access === undefined ? ["access"] : [] };
   }
   const warnings = [...model.value.warnings, ...access.warnings];
   return { ok: true, value: { ...model.value, ...catalog.value, ...access.access, app: loaded.app, warnings } };

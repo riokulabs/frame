@@ -13,27 +13,57 @@ export interface SortPart {
   readonly over?: { readonly relation: Ref; readonly collection: Ref };
 }
 
-const withoutOrder: readonly string[] = ["text", "money", "period"];
+const withoutOrder: ReadonlyMap<string, string> = new Map([
+  ["text", "a text"],
+  ["money", "an amount"],
+  ["period", "a period"],
+]);
 
 export const refOf = ({ owner, id }: Ref): Ref => ({ owner, id });
 
-/** Without `fee.currency`: only a condition, a group and a total name it (RFC 21 rule 36, RFC 27 rules 28 and 31). */
-const fieldsIn = (collection: AnyCollection) => comparedIn(collection).filter(({ type }) => type !== "currency");
+interface Named {
+  readonly part: Part;
+  /** Nothing for one that nobody can sort by (rule 8). */
+  readonly order?: Pick<SortPart, "field" | "type">;
+  /** Such as "a text". */
+  readonly kind: string;
+}
+
+/** A collection never changes, and a question can name many fields of it. So its names are put together once. */
+const known = new WeakMap<AnyCollection, ReadonlyMap<string, Named>>();
 
 /** Every field with its name, also files and relations to several records, which no condition can name. */
-export function partsIn(collection: AnyCollection): Map<unknown, Part> {
-  const fields = "fields" in collection ? collection.fields : [];
-  return new Map<unknown, Part>([
-    ...fieldsIn(collection).map(({ name, part }) => [name, part] as const),
-    ...fields.map((field) => [nameIn(collection, field), refOf(field)] as const),
-  ]);
+export function namesIn(collection: AnyCollection): ReadonlyMap<string, Named> {
+  const names = known.get(collection) ?? readNames(collection);
+  known.set(collection, names);
+  return names;
+}
+
+function readNames(collection: AnyCollection): ReadonlyMap<string, Named> {
+  const names = new Map<string, Named>();
+  for (const { name, part, type, target } of comparedIn(collection)) {
+    const isPerson = "system" in part && ["createdBy", "updatedBy"].includes(part.system);
+    const hasOrder = target === undefined && !withoutOrder.has(type) && !isPerson;
+    // Only a condition, a group and a total name `fee.currency` (RFC 21 rule 36, RFC 27 rules 28 and 31).
+    if (type !== "currency") {
+      const kind = withoutOrder.get(type) ?? "a relation";
+      names.set(name, { part, kind, ...(hasOrder ? { order: { field: part, type } } : {}) });
+    }
+  }
+  for (const field of "fields" in collection ? collection.fields : []) {
+    const name = nameIn(collection, field);
+    if (!names.has(name)) {
+      names.set(name, { part: refOf(field), kind: field.type === "file" ? "a file" : "a relation" });
+    }
+  }
+  return names;
 }
 
 /** Nothing for a field that nobody can sort by (rule 8). One in the collection itself comes before one behind a relation. */
 export function sortPart(model: Model, collection: AnyCollection, given: string): SortPart | undefined {
   const descending = given.startsWith("-");
   const name = descending ? given.slice(1) : given;
-  const own = orderedIn(collection, name);
+  const own = namesIn(collection).get(name)?.order;
   if (own !== undefined) {
     return { name, ...own, descending };
   }
@@ -41,19 +71,10 @@ export function sortPart(model: Model, collection: AnyCollection, given: string)
     if (!("to" in part && name.startsWith(`${relation}.`))) {
       continue;
     }
-    const field = orderedIn(collectionIn(model, target), name.slice(relation.length + 1));
+    const field = namesIn(collectionIn(model, target)).get(name.slice(relation.length + 1))?.order;
     if (field !== undefined) {
       return { name, ...field, descending, over: { relation: part.to, collection: target } };
     }
   }
   return undefined;
-}
-
-function orderedIn(collection: AnyCollection, name: string): Pick<SortPart, "field" | "type"> | undefined {
-  const found = fieldsIn(collection).find((one) => one.name === name);
-  if (found === undefined || found.target !== undefined || withoutOrder.includes(found.type)) {
-    return undefined;
-  }
-  const { part, type } = found;
-  return "system" in part && ["createdBy", "updatedBy"].includes(part.system) ? undefined : { field: part, type };
 }

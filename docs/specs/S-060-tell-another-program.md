@@ -114,8 +114,9 @@ Acceptance criteria:
 - **What the name of an event tells** about a field that its action reads and does not change is up to the app developer who chose it.
 - **At most** 200 events in one answer, and 20 receivers for a workspace. Both are proposals. Asking counts like any request (S-056).
 - **A migration** stands in the feed and causes no call (S-027).
-- **A suspended workspace** calls nobody. What waits goes out when it is back, and that time does not count towards the 24 hours of
-  tries or the 5 days. In a copy of a workspace, all receivers are turned off.
+- **A suspended workspace** calls nobody. What waits goes out when it is back, as far as the feed still has it, and that time does not count towards the 24 hours of
+  tries or the 5 days. The feed ends as always meanwhile. If something that waited is gone, the receiver shows since when it may have missed something, and
+  Sync has to load its records again. In a copy of a workspace, all receivers are turned off.
 - **What the times tell:** whoever sees that an ID of an event is missing at a receiver cannot conclude anything: rights, tries and turning off look the same there.
 - **If several errors apply,** the order is `access.person_only`, `access.denied`, `auth.step_up_required`, `input.invalid`, `access.not_held`, `address.not_allowed`.
 - **Every name of an event** that goes out starts with the prefix of the app, such as `com.example.`. An app without one does not start, and the error says

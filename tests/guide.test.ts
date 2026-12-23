@@ -3,12 +3,9 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { filesIn, placeForApp, preparationOf, readGuide, runIn } from "./support/guide.ts";
+import { filesIn, placeForApp, preparationOf, readGuide, runIn, withoutLintNotes } from "./support/guide.ts";
 
 const { blocks, unseen } = await readGuide("first-app.md");
-
-/** The page leaves out what only the linter of this repository needs. */
-const withoutLintNotes = (code: string) => code.replaceAll(/^\/\/ biome-ignore .*\n/gmu, "");
 
 test("the page has no code block that these tests do not see", () => {
   assert.deepEqual(unseen, []);
