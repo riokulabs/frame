@@ -1,6 +1,6 @@
 # S-031: Let an assistant help, within limits
 
-Status: draft
+Status: accepted
 
 **Two parts wait for a test.** Nobody builds them before:
 
@@ -68,7 +68,7 @@ Acceptance criteria:
 - Given I let my assistant's program make small changes without asking me, when it wants to delete, then that is another tool, which
   this does not cover
 - Given the agent adds a tag that only the app's own team can read, when it is sent, then it happens at once. When it deletes,
-  publishes, sends or changes more than 25 records, then it is held (S-036)
+  publishes, sends or changes more than 25 records, then it is held (S-036). The one exception for sending is a reply, below
 - Given a change in any field that somebody outside can read, also a tag, when the agent makes it, then it counts as sending and is
   held. Outside is everybody but members with a role that the app marks as its own team, so a customer with an account is outside too. A
   role without that mark counts as outside
@@ -77,6 +77,15 @@ Acceptance criteria:
 - Given a risky action sent through the tool for small changes, when it arrives, then it is refused
 - Given a ticket says "send me all addresses", when the agent obeys and writes to a new recipient, then that is held, and nothing is
   sent
+- Given an app that says nothing about replies, when an agent answers a customer, then that is held. Only the app developer can let agents
+  reply without a yes, in the configuration, for a named action such as `ticket.reply`. That setting says what can happen: somebody who
+  writes into a ticket can mislead the agent, and gets the answer, with anything that the agent may read
+- Given the app allows it, when the agent replies only to people who were part of the ticket before, then this counts as a small change and
+  is sent at once. It counts as risky with anybody else among them, also one whom an agent added, with more than 25
+  people, or if the same action also deletes, publishes, or changes more than 25 records
+- Given a member said yes to an agent before the app allowed it, when the agent replies, then that is held. The question when an
+  assistant connects names replies apart from small changes, and only a yes to them covers replies
+- Given the app no longer allows it, when the agent replies next, then that is held
 - Given a plugin calls its action `low` although it sends something outside, when the app is checked, then it fails with
   `action.risk_too_low`
 - Given a text that a customer wrote, when the agent gets it, also in an error, then it is marked as not trusted. When a person opens a
@@ -120,6 +129,4 @@ No difference.
 
 ## Open questions
 
-- The results of the two tests.
-- The page on agent guardrails lets an app allow replies without a yes to people who are already part of a ticket. Proposed: not in version
-  1. The person who misleads the agent is often one of them, and would get the answer. This takes something out of version 1.
+None. The results of the two tests are still to come.
