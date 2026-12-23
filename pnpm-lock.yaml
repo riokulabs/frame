@@ -248,12 +248,22 @@ importers:
 
   packages/core/actions:
     dependencies:
+      '@unpublished/access':
+        specifier: workspace:*
+        version: link:../access
       '@unpublished/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@unpublished/data':
+        specifier: workspace:*
+        version: link:../data
       '@unpublished/schema':
         specifier: workspace:*
         version: link:../schema
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
 
   packages/core/conditions:
     dependencies:

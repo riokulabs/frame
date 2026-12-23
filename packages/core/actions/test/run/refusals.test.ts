@@ -1,0 +1,192 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { type CatalogAction, defineAction, id, string } from "@unpublished/contracts";
+import { inputChecker } from "../../src/input/input.ts";
+import { ana, appOf, codeOf, tom } from "../support/runner.ts";
+
+let runs = 0;
+const run = async () => {
+  runs += 1;
+  return {};
+};
+const least = { summary: "Test", input: { title: string({ required: true }) }, output: {}, run };
+const low = defineAction("note.low", { ...least, risk: "low" });
+const risky = defineAction("note.risky", { ...least, risk: "risky" });
+const robot = defineAction("note.robot", { ...least, risk: "low", runsAs: "writer" });
+const good = { title: "a" };
+const denied = { ok: false, code: "access.denied", message: "You may not do this." };
+const unknown = { ok: false, code: "action.unknown", message: "There is no such action." };
+
+/** Nothing ran, and no transaction began. */
+async function assertNothingRan(app: ReturnType<typeof appOf>, work: () => Promise<void>) {
+  runs = 0;
+  await work();
+  assert.deepEqual([runs, app.data.begun, app.data.saved], [0, 0, []]);
+}
+
+test("the first that is wrong is the answer: the action, the right, the input (rule 7)", async () => {
+  const app = appOf({ definitions: [low] });
+  await assertNothingRan(app, async () => {
+    // By who asks: Ana has the right, and Tom has not.
+    assert.deepEqual(await app.run("note.nothing", { wrong: 1 }), unknown);
+    assert.deepEqual(await app.run("note.nothing", { wrong: 1 }, { asker: tom }), unknown);
+    assert.deepEqual(await app.run("note.low", good, { asker: tom }), denied);
+    assert.deepEqual(await app.run("note.low", { wrong: "marked" }, { asker: tom }), denied);
+    assert.deepEqual(await app.run("note.low", { wrong: "marked" }), {
+      ...{ ok: false, code: "input.invalid", message: "The input does not fit the action." },
+      fields: ["title", "wrong"],
+    });
+  });
+});
+
+test("only an own entry of the catalog is an action, in exactly this form", async () => {
+  const app = appOf({ definitions: [low] });
+  await assertNothingRan(app, async () => {
+    for (const name of ["__proto__", "constructor", "toString", "Note.create", "note.create ", ""]) {
+      assert.deepEqual(await app.run(name, good), unknown, name);
+    }
+    // They come with the RFC on deleting (rule 49).
+    for (const name of ["note.delete", "note.restore"]) {
+      assert.ok(app.actions.catalog.some((action) => action.name === name));
+      assert.deepEqual(await app.run(name, {}), unknown, name);
+    }
+  });
+});
+
+test("without the right the answer is the same, whatever the action is", async () => {
+  const app = appOf({ definitions: [low, risky, robot] });
+  await assertNothingRan(app, async () => {
+    // The role of `note.robot` may do everything. That gives Tom nothing.
+    for (const name of ["note.low", "note.risky", "note.robot", "note.create"]) {
+      for (const input of [good, {}, null]) {
+        assert.deepEqual(await app.run(name, input, { asker: tom }), denied, name);
+      }
+    }
+  });
+});
+
+test("a role counts only in its own workspace", async () => {
+  // Ben has a role of the same name in B.
+  const app = appOf({ definitions: [low], roles: { "A ana": ["writer"], "B ben": ["writer"] } });
+  await assertNothingRan(app, async () => {
+    assert.deepEqual(await app.run("note.low", good, { workspaceId: "B" }), denied);
+  });
+});
+
+test("a role that ends before the transaction no longer counts (rule 28)", async () => {
+  let asked = 0;
+  const principalsOf = async () => {
+    asked += 1;
+    return [{ kind: "member", member: "ana", roles: asked === 1 ? ["writer"] : [] } as const];
+  };
+  const app = appOf({ definitions: [low], more: { principalsOf } });
+  runs = 0;
+  assert.deepEqual(await app.run("note.low", good), denied);
+  assert.deepEqual([runs, asked, app.data.saved], [0, 2, []]);
+});
+
+test("S-031 an agent changes nothing, and the command line does nothing risky (rule 44)", async () => {
+  const made = appOf({ definitions: [low, risky] });
+  // Says yes to everybody. The real one does not know agents yet.
+  const access = { ruleOf: () => ({ never: false, sides: [], must: [], where: { and: [] }, params: {} }) as never };
+  const app = appOf({ definitions: [low, risky], more: { access } });
+  const agent = { kind: "agent", agents: ["bot"], member: "ana" } as const;
+  await assertNothingRan(app, async () => {
+    for (const name of ["note.low", "note.risky", "note.create"]) {
+      assert.equal(codeOf(await app.run(name, good, { asker: agent })), "approval.not_available", name);
+    }
+    assert.equal(codeOf(await app.run("note.risky", good, { cause: "command" })), "approval.not_available");
+  });
+  runs = 0;
+  assert.equal((await made.run("note.low", good, { cause: "command" })).ok, true);
+  assert.equal((await made.run("note.risky", good)).ok, true);
+  assert.equal(runs, 2);
+});
+
+test("a function for the risk that forbids, throws or gives a promise: the action never runs", async () => {
+  const functions = {
+    forbids: () => "forbidden",
+    throws: () => {
+      throw new Error("marked");
+    },
+    promises: async () => "low",
+  };
+  for (const [name, risk] of Object.entries(functions)) {
+    const app = appOf({ definitions: [defineAction("note.odd", { ...least, risk: risk as never })] });
+    await assertNothingRan(app, async () => {
+      assert.deepEqual(
+        await app.run("note.odd", good),
+        { ok: false, code: "action.forbidden", message: "Nobody may do this." },
+        name,
+      );
+    });
+    assert.equal(app.reports.length, name === "forbids" ? 0 : 1, name);
+  }
+});
+
+test("an input that could change after the check never reaches the code", async () => {
+  const seen: unknown[] = [];
+  const look = defineAction("note.look", {
+    ...{ summary: "Look", input: least.input, output: {} },
+    risk: ({ input }) => {
+      seen.push(input.title);
+      return "low";
+    },
+    run: async (_, input) => {
+      seen.push(input.title);
+      return {};
+    },
+  });
+  const app = appOf({ definitions: [look] });
+  let reads = 0;
+  const next = () => {
+    reads += 1;
+    return `read ${reads}`;
+  };
+  const getter = Object.defineProperty({}, "title", { enumerable: true, get: next });
+  assert.equal(codeOf(await app.run("note.look", getter)), "input.invalid");
+  assert.deepEqual([reads, seen], [0, []]);
+
+  const descriptor = () => ({ value: next(), enumerable: true, configurable: true, writable: true });
+  const proxy = new Proxy({ title: "" }, { get: next, getOwnPropertyDescriptor: descriptor });
+  assert.equal((await app.run("note.look", proxy)).ok, true);
+  assert.equal(seen.length, 2);
+  assert.equal(seen[0], seen[1]);
+});
+
+test("what is not built yet is refused before any code runs, and never left out", async () => {
+  const record = "0197f0c2-0000-7000-8000-0000000000a1";
+  const named = (name: string, input: object) => defineAction(name, { ...least, input: input as never, risk: "low" });
+  const field = named("note.field", { about: id("note") });
+  const told = defineAction("note.told", { ...least, risk: "low", runsAs: "robot", output: { title: string() } });
+  const app = appOf({ definitions: [low, field, told], rights: ["note.update"] });
+  // No app can write a list of IDs yet, so this entry of the catalog is changed by hand.
+  const catalog = app.actions.catalog.map((action) =>
+    action.name === "note.field"
+      ? { ...action, input: { about: { ...action.input.about, settings: { many: true } } } }
+      : action,
+  ) as CatalogAction[];
+  const actions = { ...app.actions, catalog, checkInput: inputChecker(catalog) };
+  const several = appOf({ definitions: [low, field, told], more: { actions } });
+  await assertNothingRan(app, async () => {
+    const answers = {
+      key: await app.run("note.low", good, { key: "k1" }),
+      dryRun: await app.runner.dryRun({
+        workspaceId: "A",
+        asker: ana,
+        cause: "request",
+        action: "note.low",
+        input: good,
+      }),
+      target: await app.run("note.update", { id: record, version: 1, title: "b" }),
+      field: await app.run("note.field", { about: record }),
+      list: await several.run("note.field", { about: [record] }),
+      runsAs: await app.run("note.told", good),
+    };
+    for (const [name, answer] of Object.entries(answers)) {
+      assert.equal(codeOf(answer), "action.not_available", name);
+    }
+  });
+  // Without a record, nothing has to be looked up.
+  assert.equal((await app.run("note.field", {})).ok, true);
+});

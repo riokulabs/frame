@@ -1,0 +1,183 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { makeRunner } from "@unpublished/actions";
+import { defineAction, id, state, string } from "@unpublished/contracts";
+import { DataError } from "@unpublished/data";
+import { ana, appOf, tom } from "../support/runner.ts";
+
+const version7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const title = { title: string({ required: true }) };
+const addNote = defineAction("note.add", {
+  ...{ summary: "Add a note", input: title, output: { note: id("note", { required: true }) } },
+  ...{ risk: "low", writes: ["note"] },
+  run: async (ctx, input) => ({ note: (await ctx.data.note?.create(input))?.id ?? "" }),
+});
+/** Runs as the role `robot`. */
+const robotNote = defineAction("note.robot", {
+  ...{ summary: "Add a note", input: title, output: {}, risk: "low", writes: ["note"], runsAs: "robot" },
+  run: async (ctx, input) => {
+    await ctx.data.note?.create(input);
+    return {};
+  },
+});
+
+test("an action of the model saves the same as one from code beside it (rule 49)", async () => {
+  const { run, data, reports } = appOf({ definitions: [addNote] });
+  const ofModel = await run("note.create", { title: "Hello" });
+  const ofCode = await run("note.add", { title: "Hello" });
+  const [first, second] = data.saved;
+  assert.deepEqual(ofModel, {
+    ...{ ok: true, hidden: false, repeated: false },
+    output: { id: first?.records[0]?.id, version: 1 },
+  });
+  assert.deepEqual(ofCode, {
+    ...{ ok: true, hidden: false, repeated: false },
+    output: { note: second?.records[0]?.id },
+  });
+  for (const saved of [first, second]) {
+    assert.match(saved?.records[0]?.id ?? "", version7);
+    assert.match(saved?.head.id ?? "", version7);
+    assert.deepEqual(
+      saved?.records.map(({ id: _, ...record }) => record),
+      [{ collection: "note", title: "Hello" }],
+    );
+    assert.deepEqual(saved?.bearers, [{ kind: "member", member: "ana", roles: ["writer"] }]);
+    assert.deepEqual([saved?.workspaceId, saved?.head.member, saved?.head.cause], ["A", "ana", "request"]);
+  }
+  // Only what the request itself named is an action of the model that somebody asked for.
+  assert.deepEqual(
+    [first?.part, second?.part],
+    [
+      { name: "note.create", by: ana, asked: true },
+      { name: "note.add", by: ana },
+    ],
+  );
+  assert.deepEqual(reports, []);
+});
+
+test("each caller has a name of its own, which tells nothing about them (rule 36)", async () => {
+  const { run, data } = appOf({ roles: { "A ana": ["writer"], "A tom": ["writer"] } });
+  await run("note.create", { title: "1" });
+  await run("note.create", { title: "2" }, { asker: tom });
+  await run("note.create", { title: "3" }, { asker: { kind: "token", token: "t1", member: "ana" } });
+  const callers = data.saved.map(({ head }) => head.caller);
+  // The SHA-256 of {"kind":"member","member":"ana"}.
+  assert.equal(callers[0], "member:cf559f3fb4cb94c6c5dd2d96ba164e08cdeb428251c9288382bc40b2c12f9fab");
+  assert.equal(new Set(callers).size, 3);
+});
+
+test("each try has the same time and the same IDs, and reads the roles again (rules 27 and 28)", async () => {
+  const seen: unknown[] = [];
+  const twice = defineAction("note.twice", {
+    ...{ summary: "Look", input: {}, output: {}, risk: "low" },
+    run: async (ctx) => {
+      seen.push([ctx.now, ctx.newId(), ctx.newId()]);
+      return {};
+    },
+  });
+  const { data } = appOf();
+  // As after a collision: all that the first try did is gone.
+  const again: typeof data = {
+    ...data,
+    attempt: async (...of) => [await data.attempt(...of), await data.attempt(...of)][1] as never,
+  };
+  let asked = 0;
+  const principalsOf = async () => {
+    asked += 1;
+    return [{ kind: "member", member: "ana", roles: ["writer"] } as const];
+  };
+  const { run } = appOf({ definitions: [twice], more: { data: again, principalsOf } });
+  assert.equal((await run("note.twice", {})).ok, true);
+  assert.equal(seen.length, 2);
+  assert.deepEqual(seen[0], seen[1]);
+  assert.notEqual((seen[0] as string[])[1], (seen[0] as string[])[2]);
+  assert.equal(asked, 3);
+});
+
+test("with runsAs the code has the role alone, and the right stays with who asks (rule 2)", async () => {
+  const onlyAna = appOf({
+    definitions: [robotNote],
+    refuse: (bearers) =>
+      bearers.some(({ kind }) => kind === "member")
+        ? undefined
+        : new DataError("access.denied", "secret-text", ["billing"]),
+  });
+  // What only Ana may do fails, and she hears nothing but the code and the name of the action (rule 29).
+  assert.deepEqual(await onlyAna.run("note.robot", { title: "x" }), {
+    ...{ ok: false, code: "access.denied", message: "A part of the action was refused.", action: "note.robot" },
+  });
+  assert.deepEqual(onlyAna.data.saved, []);
+
+  const { run, data } = appOf({ definitions: [robotNote] });
+  assert.equal((await run("note.robot", { title: "x" })).ok, true);
+  assert.deepEqual(data.saved[0]?.bearers, [{ kind: "system", roles: ["robot"] }]);
+  assert.deepEqual(data.saved[0]?.part.by, ana);
+});
+
+test("two calls at once save only in their own workspace", async () => {
+  const { run, data } = appOf({ definitions: [addNote], roles: { "A ana": ["writer"], "B ana": ["writer"] } });
+  const calls = ["A", "B", "A", "B"].map((workspaceId) =>
+    run("note.add", { title: `for ${workspaceId}` }, { workspaceId }),
+  );
+  assert.ok((await Promise.all(calls)).every(({ ok }) => ok));
+  assert.deepEqual(data.saved.map(({ workspaceId, records }) => [workspaceId, records[0]?.title]).sort(), [
+    ["A", "for A"],
+    ["A", "for A"],
+    ["B", "for B"],
+    ["B", "for B"],
+  ]);
+});
+
+test("the answer leaves out what the caller may not read, and says so (rule 43)", async () => {
+  const twoNotes = defineAction("note.two", {
+    summary: "Add two notes",
+    input: {},
+    output: { open: id("note"), closed: id("note"), none: id("note") },
+    ...{ risk: "low", writes: ["note"] },
+    run: async (ctx) => ({
+      open: (await ctx.data.note?.create({ title: "open", billing: "marked" }))?.id ?? "",
+      closed: (await ctx.data.note?.create({ title: "closed", billing: "marked" }))?.id ?? "",
+    }),
+  });
+  const { run, data } = appOf({ definitions: [twoNotes], shows: (_, values) => values.title !== "closed" });
+  const answer = await run("note.two", {});
+  assert.deepEqual(answer, {
+    ...{ ok: true, hidden: true, repeated: false },
+    output: { open: data.saved[0]?.records[0]?.id },
+  });
+  // Who may create with a field and not read it does not get it back.
+  assert.doesNotMatch(JSON.stringify([answer, await run("note.create", { title: "a", billing: "marked" })]), /marked/);
+});
+
+test("a state is left out until it is known of which record it is", async () => {
+  const told = defineAction("task.told", {
+    ...{ summary: "Tell a state", input: {}, output: { status: state("task.status") }, risk: "low" },
+    run: async () => ({ status: "marked" }),
+  });
+  const { run } = appOf({ definitions: [told] });
+  assert.deepEqual(await run("task.told", {}), { ok: true, output: {}, hidden: true, repeated: false });
+});
+
+test("no runner is made for an app with a hook, or without the function of an action", () => {
+  const { actions, data } = appOf({ definitions: [addNote] });
+  const options = {
+    ...{ actions, data, hooks: [], access: { ruleOf: () => assert.fail() }, run: new Map([["note.add", addNote.run]]) },
+    ...{ principalsOf: async () => [], contextOf: () => assert.fail(), report: () => {} },
+  };
+  assert.equal(makeRunner(options).ok, true);
+  assert.deepEqual(makeRunner({ ...options, hooks: [{ owner: "csat", hook: {} }] }), {
+    ok: false,
+    problems: [
+      {
+        code: "action.invalid_hook",
+        message: "csat has a hook, and the framework cannot run one yet.",
+        where: ["csat: hooks"],
+        fix: "take the hook out until it can.",
+      },
+    ],
+  });
+  assert.throws(
+    () => makeRunner({ ...options, run: new Map() }),
+    new TypeError("The function of note.add is missing."),
+  );
+});

@@ -1,6 +1,7 @@
 // How an author defines an action (RFC 14 rules 1 to 8). Nothing here checks anything or throws: `makeCatalog` reports
 // every mistake of all definitions at once.
 import type { Kinds, Level } from "./action.ts";
+import type { ActionContext } from "./action-context.ts";
 
 /** `Filled`: the value is always there, because the field is required or has a default. */
 export interface Shape<K extends keyof Kinds = keyof Kinds, Filled extends boolean = boolean> {
@@ -13,10 +14,6 @@ export type Shapes = Readonly<Record<string, Shape>>;
 export type Values<S extends Shapes> = {
   [N in keyof S as S[N] extends Shape<keyof Kinds, true> ? N : never]: Kinds[S[N]["type"]];
 } & { [N in keyof S as S[N] extends Shape<keyof Kinds, true> ? never : N]?: Kinds[S[N]["type"]] };
-
-/** What running an action adds. */
-// biome-ignore lint/suspicious/noEmptyInterface: the package that runs actions adds to it.
-export interface ActionContext {}
 
 export interface ActionCode<I extends Shapes, O extends Shapes> {
   readonly summary: string;

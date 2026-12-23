@@ -39,6 +39,7 @@ export type {
   Level,
   Refusal,
 } from "./action.ts";
+export type { ActionContext } from "./action-context.ts";
 export type { AppCode, AppConfig, AppPlugins, LoadCode, LoadedApp, LoadProblem, SettingsCode } from "./app.ts";
 export type { Capabilities, CapabilityName, Client, Json, PluginContext, Service } from "./capabilities.ts";
 export type {
@@ -52,7 +53,6 @@ export type {
 } from "./data-access.ts";
 export {
   type ActionCode,
-  type ActionContext,
   type ActionDefinition,
   bigint,
   boolean,
