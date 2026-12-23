@@ -219,12 +219,12 @@ export function showReport(report: CapabilityReport | AppReport): string;
 
 ## Errors
 
-| Code | When | `where` | `fix` |
-| --- | --- | --- | --- |
-| `contract.broken_promise` | Rule 28 | `<plugin>: services["<capability>"]` | Correct the provider, or choose another |
-| `contract.untested` | Rules 19 and 33 | `<package>: capability.manifest.json`, or `<plugin>: provides["<capability>"]` | By reason: add the package that declares it, write the missing promise, or update the package |
-| `contract.not_provided` | Rule 18 | `<plugin>: provides` | Name a capability that it provides |
-| `contract.invalid_promises` | Rules 7 and 12 | `<package>: capability.manifest.json`, or its module | Tell the author of that package. For rule 12: name one |
+| Code                        | When            | `where`                                                                        | `fix`                                                                                         |
+| --------------------------- | --------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| `contract.broken_promise`   | Rule 28         | `<plugin>: services["<capability>"]`                                           | Correct the provider, or choose another                                                       |
+| `contract.untested`         | Rules 19 and 33 | `<package>: capability.manifest.json`, or `<plugin>: provides["<capability>"]` | By reason: add the package that declares it, write the missing promise, or update the package |
+| `contract.not_provided`     | Rule 18         | `<plugin>: provides`                                                           | Name a capability that it provides                                                            |
+| `contract.invalid_promises` | Rules 7 and 12  | `<package>: capability.manifest.json`, or its module                           | Tell the author of that package. For rule 12: name one                                        |
 
 The codes of RFC 8 to 11 come through unchanged.
 
@@ -243,13 +243,13 @@ The codes of RFC 8 to 11 come through unchanged.
 
 ## What we did not choose, and why
 
-| Alternative | Why not |
-| --- | --- |
-| All promises in one process | Faster: about 50 ms less for each promise (tried on Node.js 26). But a provider that remembers mails gives another result in another order, and one that exits ends the run |
-| Promises as ordinary tests of `node:test` | Authors know them. But a test that makes no call passes, an older provider fails for a later promise, and nothing says which operations nobody looked at |
-| The app names the package that declares each capability | No search. But it would be a line in the configuration that only a check reads, and one more that can be wrong |
-| The operations are read from the types | Nobody would write them twice. But types are gone when the code runs, and the check would need the TypeScript compiler |
-| Stopping at the first broken promise | One run for each fault |
+| Alternative                                             | Why not                                                                                                                                                                     |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| All promises in one process                             | Faster: about 50 ms less for each promise (tried on Node.js 26). But a provider that remembers mails gives another result in another order, and one that exits ends the run |
+| Promises as ordinary tests of `node:test`               | Authors know them. But a test that makes no call passes, an older provider fails for a later promise, and nothing says which operations nobody looked at                    |
+| The app names the package that declares each capability | No search. But it would be a line in the configuration that only a check reads, and one more that can be wrong                                                              |
+| The operations are read from the types                  | Nobody would write them twice. But types are gone when the code runs, and the check would need the TypeScript compiler                                                      |
+| Stopping at the first broken promise                    | One run for each fault                                                                                                                                                      |
 
 ## Left out
 
@@ -262,12 +262,12 @@ The codes of RFC 8 to 11 come through unchanged.
 
 Small packages in a temporary folder, with a limit of 300 ms. Most rules need no process: which promises apply, the result, and the text of a report are functions of plain data.
 
-| Criteria | Rules | Test |
-| --- | --- | --- |
-| S-010.1 | 1 to 12, 25, 31 | An older copy below the provider. Two packages that declare it. A name that stands twice in the file. A file that is not JSON in a package that nobody named. A promise without a call, and one that does not wait. No promises, and no package |
-| S-010.2 | 15, 17 to 30, 35 to 39 | One provider for each fault: throws, answers with a function and hides that, waits, computes, ends the process while loading, in a call and after its promise. The same for the module of the promises, and one that imports a package that is not there: the provider is not named. A provider that fails to start: each promise is not run, and nothing is untested. The provider's own folder, without `exports`, and with promises of its own beside it: they count only when it is named. A setting of another plugin in the environment. An error of the promise itself. 100 MB without a line break. `process.send(null)`. A line that looks like a report. A provider that remembers, with both orders of promises |
-| S-010.3 | 2, 3, 13, 14, 19 | Pairs of versions as plain data, also `0.3.0` with `0.3.5` and `0.4.0`, and `1.1.0-beta.1` as provider and as package. An operation since 1.0.0 at 2.0.0, called and not called |
-| S-010.4 | 16, 17, 21, 34, 35 | The app of the example with each choice. One capability without promises. One that nobody needs. Two capabilities, so that one provider is left out while the other is checked. A plugin of the app that is no provider writes a file when it is loaded: there is none. The same app without a lock file, and with one that records another version of the provider: the same result, and the report and its text say so |
+| Criteria | Rules                  | Test                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| -------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S-010.1  | 1 to 12, 25, 31        | An older copy below the provider. Two packages that declare it. A name that stands twice in the file. A file that is not JSON in a package that nobody named. A promise without a call, and one that does not wait. No promises, and no package                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| S-010.2  | 15, 17 to 30, 35 to 39 | One provider for each fault: throws, answers with a function and hides that, waits, computes, ends the process while loading, in a call and after its promise. The same for the module of the promises, and one that imports a package that is not there: the provider is not named. A provider that fails to start: each promise is not run, and nothing is untested. The provider's own folder, without `exports`, and with promises of its own beside it: they count only when it is named. A setting of another plugin in the environment. An error of the promise itself. 100 MB without a line break. `process.send(null)`. A line that looks like a report. A provider that remembers, with both orders of promises |
+| S-010.3  | 2, 3, 13, 14, 19       | Pairs of versions as plain data, also `0.3.0` with `0.3.5` and `0.4.0`, and `1.1.0-beta.1` as provider and as package. An operation since 1.0.0 at 2.0.0, called and not called                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| S-010.4  | 16, 17, 21, 34, 35     | The app of the example with each choice. One capability without promises. One that nobody needs. Two capabilities, so that one provider is left out while the other is checked. A plugin of the app that is no provider writes a file when it is loaded: there is none. The same app without a lock file, and with one that records another version of the provider: the same result, and the report and its text say so                                                                                                                                                                                                                                                                                                   |
 
 ## Changes
 
