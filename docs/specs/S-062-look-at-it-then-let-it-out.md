@@ -53,9 +53,10 @@ Acceptance criteria:
 - Given somebody tries another way, such as changing the public page directly, restoring an earlier version, a set time, an agent, a job, another
   plugin, or deleting a category that takes its public pages along, when nobody else agreed, then it fails with `publish.not_ready`, and nothing changes for readers. Only taking back a set needs no second person: it brings back what was public
 - Given the rule itself fails or gives no answer within 10 seconds, when somebody publishes, then it fails with `action.hook_failed` (S-051.3), and nothing is published
-- Given the app asks for a second person, when a workspace turns that off, then it fails with `access.denied`. A workspace can ask for one where the app does not
-- Given a workspace asked for a second person itself, when somebody turns that off, then they need a right of its own, which neither publishing nor changing settings
-  includes. The history shows who turned it off or on, and when. An agent, a token or an account for a service
+- Given the app asks for a second person, when somebody in a workspace turns that off, or turns off this plugin for the workspace, then it fails with `settings.operator_only` (S-046.1), whoever they
+  are. A workspace can ask for one where the app does not
+- Given a workspace asked for a second person itself, when somebody turns that off, or turns off this plugin for the workspace, then they need a right of its own, which neither publishing nor changing settings nor turning plugins on and off
+  includes. Without it, both fail with `access.denied`. The history shows who turned it off or on, and when. An agent, a token or an account for a service
   gets `access.person_only` (S-042.2)
 
 ### S-062.3: Let it out at the right time
@@ -109,9 +110,11 @@ Acceptance criteria:
 - Given a plugin that asks for two people instead of one, when it is checked, then it passes: the promises say that nothing gets out without another person, and
   not how many there have to be
 - Given our plugin, when it is built, then it uses only what every plugin may use
-- Given the plugin is disabled, or a workspace turns it off (S-046.4), when that release runs, then drafts and sets are still there, and S-026 works without a second person or a time.
+- Given a release disables the plugin, when it runs, then drafts and sets are still there, and S-026 works without a second person or a time.
   The check of the app says before the release that nobody has to look any more.
   A set that had a time has failed as in S-035.3, and does not go out
+- Given a workspace turned the plugin off, which S-062.2 limits, when it is off, then the same holds in that workspace alone. When it is on again, the workspace asks for a second person as before, and
+  a yes from before no longer counts
 
 ## Limits
 
