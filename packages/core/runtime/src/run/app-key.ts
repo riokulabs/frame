@@ -1,7 +1,7 @@
 // The key that an app in development makes for itself and keeps (RFC 31 rule 12).
 import { randomBytes } from "node:crypto";
 import { constants } from "node:fs";
-import { link, lstat, mkdir, open, rename, rm, writeFile } from "node:fs/promises";
+import files, { chmod, lstat, mkdir, open, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { Secret } from "@unpublished/contracts";
 import { shownPath } from "@unpublished/kernel";
@@ -73,7 +73,7 @@ async function withFile(path: string, text: string, put: (finished: string) => P
 /** Only one of several processes can make the link. The others go on with what it links to. */
 async function linkOnce(from: string, to: string): Promise<void> {
   try {
-    await link(from, to);
+    await files.link(from, to);
   } catch (error) {
     if (codeOf(error) !== "EEXIST") {
       throw error;
@@ -85,7 +85,7 @@ async function ignoreAll(folder: string): Promise<void> {
   const path = join(folder, ".gitignore");
   const found = await read(path).catch(() => undefined);
   if (found?.text !== "*\n") {
-    await withFile(path, "*\n", (finished) => rename(finished, path));
+    await withFile(path, "*\n", (finished) => files.rename(finished, path));
   }
 }
 
@@ -98,8 +98,8 @@ async function replace(path: string, { state }: Found): Promise<void> {
   await withFile(path, newKey(), (finished) => linkOnce(finished, agreed));
   const next = `${path}.${randomBytes(6).toString("hex")}.tmp`;
   try {
-    await link(agreed, next);
-    await rename(next, path);
+    await files.link(agreed, next);
+    await files.rename(next, path);
   } finally {
     await rm(next, { force: true }); // Of two links to one file, `rename` leaves both.
   }
@@ -111,8 +111,12 @@ async function keyIn(folder: string, path: string): Promise<string> {
       throw error;
     }
   });
-  if (!(await lstat(folder)).isDirectory()) {
+  const status = await lstat(folder);
+  if (!status.isDirectory()) {
     throw new Error(".run is no ordinary folder");
+  }
+  if ((status.mode & 0o022) !== 0) {
+    await chmod(folder, status.mode & 0o755); // Others could put a key of their own in the place of this one.
   }
   await ignoreAll(folder); // Before there is a key that could go into Git.
   for (let round = 0; round < 5; round += 1) {

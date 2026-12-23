@@ -2,7 +2,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import files, { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
-import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
@@ -89,6 +88,14 @@ test("a key with a line break behind it, or that others could read, is kept", as
   }
 });
 
+test("nobody else can write in .run afterwards", async (t) => {
+  const { folder } = await appFolder(t, good);
+  const run = join(folder, ".run");
+  await chmod(run, 0o777);
+  assert.equal((await appKeyFor(folder)).key.reveal(), good);
+  assert.equal(await modeOf(run), 0o755);
+});
+
 test("several processes at once have one key, the one in the file", async (t) => {
   const program = `import { appKeyFor } from ${JSON.stringify(new URL("../../src/run/app-key.ts", import.meta.url).href)};
     const { key, warning } = await appKeyFor(process.argv[1]);
@@ -132,11 +139,6 @@ test("a rival that does everything between two steps has the same key, and no st
   };
   t.mock.method(files, "link", withRival(link as typeof link));
   t.mock.method(files, "rename", withRival(rename as typeof link));
-  syncBuiltinESMExports();
-  t.after(() => {
-    t.mock.restoreAll();
-    syncBuiltinESMExports();
-  });
   for (const [before, count] of [
     [undefined, 1],
     ["12345", 3],
