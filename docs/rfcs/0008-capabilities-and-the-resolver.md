@@ -116,7 +116,7 @@ With `"providers": { "comm.notify": "mail-b" }` it resolves, and `survey` reache
 21. A need is valid when it is a text and `semver.validRange(value)` is not `null`. So `^1.0` and `*` are, and `latest` is not.
 22. A version fits a valid need when `semver.satisfies(version, range)` is true, without options.
 23. A chosen plugin that is enabled and provides the capability is its provider.
-24. Without a choice, the only provider is the provider.
+24. Without a choice, the only provider is the provider. `core.auth` is the exception: it always needs a choice (RFC 45 rule 2).
 25. For one capability, only the first line that applies is reported:
 
     | #   | Code                             | Applies when                                                 |
@@ -367,3 +367,4 @@ temporary folder. One of them lists only `"."` under `exports`.
 - 2026-12-23, rule 11: a manifest has a limit for its size, and is an ordinary file. A link to a pipe would have kept a check of somebody else's app waiting for ever.
 - 2026-12-23, rule 46: a value that goes through a service is shared, so who may change it is said. In a trial, one plugin changed what another one got.
 - 2026-12-23, rule 14: a plugin that is not installed gives `plugin.not_installed`. An app developer looked for a mistake in a manifest that was not there.
+- 2026-12-23, rule 24: `core.auth` always needs a choice. Whoever provides it lets people in. It has a type of its own, because rule 4 allows no functions in an input (RFC 45 rule 32).

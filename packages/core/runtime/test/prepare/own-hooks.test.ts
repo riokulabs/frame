@@ -21,7 +21,7 @@ const withMail = (code: string, hooks: unknown, files: Readonly<Record<string, u
     ...files,
   });
 async function problemsOf(folder: string) {
-  const prepared = await prepareApp(folder, {});
+  const prepared = await prepareApp(folder, {}, { outside: false });
   return prepared.ok ? [] : prepared.problems.map(({ code, where }) => [code, ...where]);
 }
 const named = { id: "mail.ask", on: "crm.deal.close", at: "inside", writes: ["ticket"] };
@@ -38,7 +38,7 @@ test("RFC 23 rule 19: the hooks of the app and of its plugins are there, each wi
         'export const a = { name: "ticket.reply", summary: "x", input: {}, output: {}, risk: "low", run() {} };',
     },
   );
-  const prepared = await prepareApp(app, {});
+  const prepared = await prepareApp(app, {}, { outside: false });
   assert.ok(prepared.ok, JSON.stringify(prepared));
   const { hooks, resting, run } = prepared.value;
   assert.deepEqual(
@@ -66,7 +66,7 @@ test("RFC 23 rule 19: what nobody loads from hooks is named, as for actions", as
     "hooks/type.ts": "export type Only = string;",
   });
   symlinkSync(join(app, "hooks/type.ts"), join(app, "hooks/link.ts"));
-  const prepared = await prepareApp(app, {});
+  const prepared = await prepareApp(app, {}, { outside: false });
   assert.deepEqual(prepared.ok ? [] : prepared.problems.map(({ code, where, fix }) => [code, ...where, fix]), [
     ["app.unexpected_file", "actions/a.md", "move it out of actions."],
     ["app.unexpected_file", "hooks/README.md", "move it out of hooks."],
@@ -121,7 +121,11 @@ test("RFC 23 rule 19: what was compared with the manifest is what counts, whatev
   const cases = ["lists[name]", "new Proxy(lists[name], {})", ...Array.from({ length: 6 }, (_, reads) => lying(reads))];
   const outcomes: boolean[] = [];
   for (const list of cases) {
-    const prepared = await prepareApp(await withMail(`const counts = {};${code(list)}`, inManifest), {});
+    const prepared = await prepareApp(
+      await withMail(`const counts = {};${code(list)}`, inManifest),
+      {},
+      { outside: false },
+    );
     outcomes.push(prepared.ok);
     if (prepared.ok) {
       (globalThis as unknown as { changeHooks: () => void }).changeHooks();
@@ -166,7 +170,7 @@ test("RFC 23 rule 17: an app whose hooks would have to run is refused, each hook
   };
   const inManifest = [{ id: "mail.guard", on: "ticket.close", at: "before" }];
   const code = `export default { key: "mail", hooks: [${running("mail.guard", "ticket.close", "before")}] };`;
-  const prepared = await prepareApp(await withMail(code, inManifest, files), {});
+  const prepared = await prepareApp(await withMail(code, inManifest, files), {}, { outside: false });
   assert.deepEqual(
     prepared.ok ? [] : prepared.problems,
     [

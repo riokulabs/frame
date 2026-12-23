@@ -1,4 +1,4 @@
-// What the function of a call gets: a builder of statements, and the two ways to run one (RFC 16, rules 13, 30 to 32,
+// What the function of a call gets: a builder of statements, and the ways to run one (RFC 16, rules 13, 30 to 33,
 // 37, 38 and 40).
 import {
   type Compilable,
@@ -6,16 +6,15 @@ import {
   MysqlAdapter,
   MysqlIntrospector,
   MysqlQueryCompiler,
-  type OperationNode,
-  OperationNodeTransformer,
   PostgresAdapter,
   PostgresIntrospector,
   PostgresQueryCompiler,
-  type QueryId,
-  ValueNode,
 } from "kysely";
 import type { Answer, Engine, Forms, Line } from "../connect/connect.ts";
-import { asParameter, fromDriver, sqlOf } from "./values.ts";
+import { lockStatement } from "./lock.ts";
+import type { Work } from "./repeat.ts";
+import { checkedStatement } from "./tied.ts";
+import { fromDriver } from "./values.ts";
 
 /** The form of each column that a statement gives. */
 export type Shape = Readonly<Record<string, keyof Forms>>;
@@ -27,30 +26,32 @@ export interface Session {
   rows<const S extends Shape>(query: Compilable<unknown>, shape: S): Promise<readonly Row<S>[]>;
   /** Gives the number of rows that the condition found. */
   run(query: Compilable<unknown>): Promise<number>;
+  /**
+   * Locks the rows with these IDs in one table of the workspace, in the order of their IDs, and gives those that exist.
+   * Call it before you add a record that points to one of them (rule 35).
+   */
+  lock(table: string, ids: readonly string[]): Promise<readonly string[]>;
 }
 
-/** `query` has to be that of a transaction. */
-export function makeSession(engine: Engine, workspaceId: string, query: Line["query"]): Session {
-  const values = new ValuesFor(engine);
-  const compiler = new dialects[engine].Compiler();
-  const send = async (statement: Compilable<unknown>): Promise<Answer> => {
-    const { query: tree, queryId } = statement.compile();
-    // Made once more, because only now it is known how this server wants what `stored` gave.
-    const { sql, parameters } = compiler.compileQuery(values.transformNode(tree, queryId), queryId);
-    return query(sql, parameters.map(asParameter));
-  };
+/** `query` has to be that of a transaction, and `work` sees whatever fails here (rule 16). */
+export function makeSession(engine: Engine, workspaceId: string, query: Line["query"], work: Work): Session {
+  // The check stands outside `work` and throws at once. What is refused there never reached the server, so it is no failed
+  // statement: whoever catches it can go on, and when nobody does, the function throws and all is undone.
+  const send = <A>({ sql, parameters }: ReturnType<typeof checkedStatement>, take: (answer: Answer) => A) =>
+    work(async () => take(await query(sql, parameters)));
+  const checked = (statement: Compilable<unknown>) => checkedStatement(statement, engine, workspaceId);
+  const own = { workspaceId, build: builderFor(engine) };
   return {
-    workspaceId,
-    build: builderFor(engine),
-    rows: (statement, shape) => known(send(statement).then((answer) => rowsOf(answer, shape))),
-    run: (statement) => known(send(statement).then(({ count }) => count)),
+    ...own,
+    rows: (statement, shape) => send(checked(statement), (answer) => rowsOf(answer, shape)),
+    run: (statement) => send(checked(statement), ({ count }) => count),
+    lock: (table, ids) =>
+      ids.length === 0
+        ? Promise.resolve([])
+        : send(lockStatement(own, engine, table, ids), (answer) =>
+            rowsOf(answer, { id: "id" }).map(({ id }) => String(id)),
+          ),
   };
-}
-
-/** An error that nobody waits for would end the process. Whoever waits still gets it. */
-function known<T>(work: Promise<T>): Promise<T> {
-  work.catch(() => {});
-  return work;
 }
 
 function rowsOf<S extends Shape>({ rows, columns }: Answer, shape: S): readonly Row<S>[] {
@@ -73,22 +74,6 @@ function rowsOf<S extends Shape>({ rows, columns }: Answer, shape: S): readonly 
   const rowOf = (row: Answer["rows"][number]) =>
     Object.fromEntries(forms.map(([column, form]) => [column, fromDriver(form, row[column])]));
   return rows.map((row) => rowOf(row) as Row<S>);
-}
-
-/** Puts the SQL for one server in the place of each value that `stored` made. */
-class ValuesFor extends OperationNodeTransformer {
-  readonly #engine: Engine;
-
-  constructor(engine: Engine) {
-    super();
-    this.#engine = engine;
-  }
-
-  protected override transformNodeImpl<T extends OperationNode>(node: T, queryId?: QueryId): T {
-    return ValueNode.is(node)
-      ? (sqlOf(this.#engine, node) as OperationNode as T)
-      : super.transformNodeImpl(node, queryId);
-  }
 }
 
 const dialects = {

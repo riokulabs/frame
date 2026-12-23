@@ -3,11 +3,21 @@
 import type { Socket } from "node:net";
 import { getCACertificates } from "node:tls";
 import pg from "pg";
+import type { Refusal } from "../transaction/transaction.ts";
 import type { DatabaseOptions, Line } from "./connect.ts";
 
 // json, jsonb, date, time, timestamp and timestamptz. values.ts reads them. As a Date, a date and a timestamp would be read
 // in the time zone of the computer.
 const texts = new Set([114, 3802, 1082, 1083, 1114, 1184]);
+
+/** What the server said, without its text. Nothing when the error is of the driver. */
+export function refusalInPostgres(error: unknown): Refusal | undefined {
+  if (!(error instanceof pg.DatabaseError) || error.code === undefined) {
+    return undefined;
+  }
+  const { code, constraint, table } = error;
+  return { code, constraint, table };
+}
 
 export async function openPostgres(options: DatabaseOptions, socket: Socket): Promise<Line> {
   const { host, port = 5432, name, user, password, tls } = options;
@@ -17,9 +27,13 @@ export async function openPostgres(options: DatabaseOptions, socket: Socket): Pr
     password: () => password?.reveal() ?? "",
     // Only "ca" is taken over: whatever else stands there must not switch the check off. As in mariadb.ts.
     ssl: tls === false ? false : { rejectUnauthorized: true, ca: tls?.ca || getCACertificates() },
+    // Otherwise PGSSLNEGOTIATION decides how the encryption begins.
+    sslnegotiation: "postgres",
     stream: () => socket,
     types: { getTypeParser: (type, format) => (texts.has(type) ? String : pg.types.getTypeParser(type, format)) },
   });
+  // Otherwise PGOPTIONS, PGREPLICATION and PGAPPNAME go to the server too. An empty value here would not stop them.
+  Object.assign(client, { getStartupConf: () => ({ user, database: name }) });
   // A connection that breaks while nobody uses it would end the process. connect.ts sees it at the socket.
   client.on("error", () => {});
   await client.connect();

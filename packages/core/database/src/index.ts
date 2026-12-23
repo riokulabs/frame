@@ -1,5 +1,14 @@
 // SQL dialects, pools, conditions as SQL, and migrations.
 export {
+  type AccountRows,
+  type Accounts,
+  accountsOf,
+  type FoundLink,
+  type FoundUser,
+  type LinkKind,
+} from "./accounts/accounts.ts";
+export { type ConditionAt, conditionOn as whereOf } from "./conditions/conditions.ts";
+export {
   type Database,
   type DatabaseOptions,
   type Engine,
@@ -26,6 +35,7 @@ export {
   readHistory,
   storedNames,
 } from "./plan/plan.ts";
+export { expand, type RunOptions, type RunResult } from "./run/run.ts";
 export {
   type Column,
   createStatements,
@@ -33,9 +43,19 @@ export {
   type Key,
   keyOf,
   type StoredNames,
+  systemNames,
   type Table,
   type TablesOutcome,
   tablesOf,
 } from "./tables/tables.ts";
 export { makeTestDatabase, type TestDatabase } from "./test-database.ts";
-export { DatabaseError, type Row, type Session, type Shape, stored } from "./transaction/transaction.ts";
+export {
+  DatabaseError,
+  maximumValues,
+  type Row,
+  type Session,
+  type Shape,
+  stored,
+  tryAgain,
+} from "./transaction/transaction.ts";
+export type { Directory, DirectoryRow } from "./workspaces/workspaces.ts";

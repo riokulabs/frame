@@ -19,7 +19,7 @@ async function problemsOf(code: string): Promise<unknown[][]> {
   });
   mkdirSync(join(folder, "node_modules/@unpublished"), { recursive: true });
   symlinkSync(contracts, join(folder, "node_modules/@unpublished/contracts"));
-  const outcome = await prepareApp(folder, {});
+  const outcome = await prepareApp(folder, {}, { outside: false });
   return outcome.ok ? [] : outcome.problems.map(({ message, where, fix }) => [message, ...where, fix]);
 }
 

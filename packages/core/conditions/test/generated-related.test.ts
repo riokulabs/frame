@@ -72,7 +72,7 @@ function worldFrom(random: Random, kind: Kind): World {
   const customer = several(() => row({}));
   const ticket = several(() => row({ customer: oneOf(customer) }));
   const task = several(() => row({ ticket: oneOf(ticket), customer: oneOf(customer) }));
-  const params = { known: random(["a", "b"]), limit: amountFrom(random), missing: undefined };
+  const params = { known: random(["a", "b"]), limit: amountFrom(random), empty: "", missing: undefined };
   return { kind, rows: { customer, ticket, task }, params, isHiding: true };
 }
 
@@ -92,11 +92,14 @@ function comparisonFrom(random: Random, world: World, name: Name): CheckedCondit
   if (random([true, false])) {
     return amountComparisonFrom(random, world);
   }
-  const value = world.kind === "access" ? random(["a", { param: "known" }, { param: "missing" }]) : "a";
+  const value =
+    world.kind === "access" ? random(["a", { param: "known" }, { param: "empty" }, { param: "missing" }]) : "a";
   return random([
     { field: nameField, op: "isEmpty", form: "text" },
     { field: nameField, op: "eq", form: "text", value },
     { field: nameField, op: "gt", form: "text", value },
+    { field: nameField, op: "contains", form: "text", value },
+    { field: nameField, op: "startsWith", form: "text", value },
   ] as const);
 }
 
@@ -204,7 +207,13 @@ function compared(world: World, row: Row, condition: Comparison, seen: Set<strin
   if (op === "isEmpty") {
     return own === null;
   }
-  const other = typeof value === "object" && "param" in value ? world.params[value.param] : value;
+  const given = typeof value === "object" && "param" in value ? world.params[value.param] : value;
+  // The names have one letter, so both say the same as "eq". Only a param is ever empty here.
+  const isPart = op === "contains" || op === "startsWith";
+  const other = isPart && given === "" ? undefined : given;
+  if (isPart && given === "") {
+    seen.add("an empty param");
+  }
   if (other === undefined) {
     seen.add("a param without a value");
   }
@@ -219,7 +228,11 @@ function compared(world: World, row: Row, condition: Comparison, seen: Set<strin
     }
     return op === "lte" ? Number(own.amount) <= Number(amount) : Number(own.amount) > Number(amount);
   }
-  return op === "eq" ? own === other : op === "gt" ? own > `${other}` : (other as readonly string[]).includes(own);
+  return op === "eq" || isPart
+    ? own === other
+    : op === "gt"
+      ? own > `${other}`
+      : (other as readonly string[]).includes(own);
 }
 
 /** The row as `holds` takes it. It gives hidden rows too: the condition has to leave them out. */
@@ -274,6 +287,7 @@ test("RFC 21 rules 12 to 17, 34, 35 and 37: 1,500 random conditions about relate
       `another currency for ${kind}`,
     ]),
     "a param without a value",
+    "an empty param",
   ];
   assert.deepEqual(
     needed.filter((what) => !seen.has(what)),

@@ -1,7 +1,7 @@
 // Settles one provider for each capability, from the manifests alone (RFC 8 rules 13 to 28).
 import type { AppPlugins, ManifestRead, Resolution, ResolveOutcome, ResolveProblem } from "@unpublished/contracts";
 import semver from "semver";
-import { checkManifests, type Declared } from "./check-manifests.ts";
+import { authCapability, checkManifests, type Declared } from "./check-manifests.ts";
 import {
   type Capability,
   type CapabilityCode,
@@ -11,7 +11,7 @@ import {
 } from "./describe-problem.ts";
 import { findCircles } from "./start-order.ts";
 
-export { isCapabilityName } from "./check-manifests.ts";
+export { authCapability, isCapabilityName } from "./check-manifests.ts";
 export { startOrder } from "./start-order.ts";
 
 export function resolve(app: AppPlugins, manifests: ReadonlyMap<string, ManifestRead>): ResolveOutcome {
@@ -23,7 +23,7 @@ export function resolve(app: AppPlugins, manifests: ReadonlyMap<string, Manifest
   const resolution: Resolution = { capabilities: [], needs: [] };
   const problems: ResolveProblem[] = [];
   for (const [name, capability] of collectCapabilities(app, usable)) {
-    const settled = settle(capability);
+    const settled = settle(name, capability);
     if (typeof settled === "string") {
       problems.push(describeProblem(settled, name, capability, (plugin) => usable.has(plugin)));
     } else {
@@ -57,7 +57,7 @@ function collectCapabilities(
       }
     }
     for (const [name, range] of Object.entries(requires)) {
-      if (typeof range === "string" && semver.validRange(range) !== null) {
+      if (name !== authCapability && typeof range === "string" && semver.validRange(range) !== null) {
         at(name).needs.push({ plugin, range });
       } else {
         at(name).invalid.push({ plugin, field: "requires", value: range });
@@ -70,8 +70,11 @@ function collectCapabilities(
   return [...found].sort(([a], [b]) => (a < b ? -1 : 1));
 }
 
-/** The provider, or the first line of rule 25 that applies. */
-function settle({ offers, needs, chosen, invalid }: Capability): Capability["offers"][number] | CapabilityCode {
+/** The provider, or the first line of rule 25 that applies. For `core.auth`, see RFC 45 rule 2. */
+function settle(
+  name: string,
+  { offers, needs, chosen, invalid }: Capability,
+): Capability["offers"][number] | CapabilityCode {
   if (invalid.length > 0) {
     return "plugin.invalid_manifest";
   }
@@ -79,6 +82,9 @@ function settle({ offers, needs, chosen, invalid }: Capability): Capability["off
   const provider = chosen === undefined ? first : offers.find(({ plugin }) => plugin === chosen);
   if (provider === undefined) {
     return chosen === undefined ? "plugin.missing_capability" : "plugin.invalid_choice";
+  }
+  if (chosen === undefined && name === authCapability) {
+    return "plugin.not_chosen";
   }
   if (chosen === undefined && second !== undefined) {
     return "plugin.several_providers";

@@ -34,11 +34,15 @@ export type MigrationCode =
   | "migration.confirm_package"
   | "migration.invalid_file"
   | "migration.invalid_fill"
+  | "migration.lost_lease"
   | "migration.missing"
   | "migration.name_in_use"
+  | "migration.not_allowed"
+  | "migration.running"
   | "migration.too_large"
   | "migration.unfinished"
   | "migration.unknown_change"
+  | "migration.unknown_table"
   | "migration.unsupported_change"
   | "migration.wrong_start";
 

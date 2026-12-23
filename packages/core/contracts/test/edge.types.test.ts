@@ -58,8 +58,8 @@ test("an edge can name neither who asks nor what is not built yet", () => {
       ctx.workspaceId;
       // @ts-expect-error: a dry run comes later.
       ctx.dryRun;
-      // @ts-expect-error: a list of records comes later.
-      ctx.find;
+      // @ts-expect-error: it finds for whoever asks, and for nobody else.
+      ctx.find({ from: "ticket" }, { asker: "ana" });
       // @ts-expect-error: totals come later.
       ctx.totals;
       // @ts-expect-error: a request cannot be changed.

@@ -1,4 +1,6 @@
 // The door of this folder: the server of an app (RFC 36).
+
+export type { Answered, Edge, EdgeFault, GivenContext } from "./call-edge.ts";
 export { type Listening, type ListenOptions, type ListenProblem, listen } from "./listen.ts";
 export {
   type HttpReport,
@@ -8,3 +10,4 @@ export {
   type ServerOptions,
   type ServerSettings,
 } from "./open-server.ts";
+export type { BrokenOff } from "./running-requests.ts";

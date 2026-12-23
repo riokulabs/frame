@@ -64,8 +64,18 @@ export {
   roundExactly,
 } from "./amounts/amounts.ts";
 export type { ActionAnswer, ActionFailure } from "./answer.ts";
-export type { AppCode, AppConfig, AppPlugins, LoadCode, LoadedApp, LoadProblem, SettingsCode } from "./app.ts";
+export type {
+  AppCode,
+  AppConfig,
+  AppPlugins,
+  LoadCode,
+  LoadedApp,
+  LoadProblem,
+  SafetyCode,
+  SettingsCode,
+} from "./app.ts";
 export type { Asker } from "./asker.ts";
+export type { AccountStore, AuthProvider, PasswordCall, PasswordCheck } from "./auth-provider.ts";
 export type { Capabilities, CapabilityName, Client, Json, PluginContext, Service } from "./capabilities.ts";
 export { closestName } from "./closest-name.ts";
 export type {
@@ -80,11 +90,13 @@ export type {
 } from "./data/data.ts";
 export type {
   Collection,
+  CollectionName,
   DataAccess,
   Got,
   ReadAccess,
   ReadCollection,
   RecordValues,
+  Registry,
   Seen,
 } from "./data-access.ts";
 export {
@@ -116,6 +128,7 @@ export {
 } from "./define-action.ts";
 export type { Described, DescribedCollection, DescribedField, Description } from "./described.ts";
 export type { EdgeAnswer, EdgeContext, EdgeRequest, Failure } from "./edge.ts";
+export { fixOf } from "./fix-of.ts";
 export type { JsonMistake } from "./json-text.ts";
 export type { LockCode, LockDifference, LockFile, LockOutcome, LockProblem } from "./lock.ts";
 export type { FieldRef, Form, Forms, Ref, SystemField } from "./model.ts";
@@ -131,4 +144,5 @@ export { safeText, safeValue } from "./safe-text.ts";
 export type { Secret, Settings, SettingValue } from "./settings.ts";
 export { someText } from "./some-text.ts";
 export type { AppMode } from "./state.ts";
+export type { Place, PlaceOf } from "./workspaces/workspaces.ts";
 export { numberText, writeJson } from "./write-json.ts";

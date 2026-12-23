@@ -4,8 +4,17 @@ import type { Principal } from "@unpublished/access";
 import type { CatalogAction, Checked, Json, ReadAccess, Refusal } from "@unpublished/contracts";
 import type { Attempt, NamedRecord } from "@unpublished/data";
 import { hashOf, plainForm } from "@unpublished/schema";
+import { isOfCore } from "../core-actions.ts";
 import { howItFailed } from "../risk.ts";
-import { type ActionAnswer, type ActionFailure, cutFor, failure, failureOfDatabase, notAvailable } from "./answer.ts";
+import {
+  type ActionAnswer,
+  type ActionFailure,
+  cutFor,
+  failure,
+  failureOfDatabase,
+  notAvailable,
+  refused,
+} from "./answer.ts";
 import { Hidden, loadNamed, missingFrom, namesIn, readBy } from "./names.ts";
 import { type ActionRequest, type Call, Ended, failed, outputOf, perform, type World, within } from "./perform.ts";
 
@@ -27,18 +36,18 @@ export async function runAction(world: World, given: ActionRequest): Promise<Act
   }
   let time: AbortSignal | undefined;
   try {
-    const { asking, values } = await checkedFor(world, request, action);
+    const { asking, values, seen } = await checkedFor(world, request, action);
     const signal = AbortSignal.timeout(mostMs);
     time = signal;
     const later = request.key === undefined ? notBuilt(action, values) : notAvailable("a request with a key");
     const names = namesIn(action, values);
     const missing = (records: readonly NamedRecord[]) =>
       within(signal, () => missingFrom(world.data, request.workspaceId, names, records));
-    const refused = later ?? (await missing(readBy(names, action, asking))) ?? tooRisky(world, request, action, values);
-    if (refused !== undefined) {
-      return refused;
+    const refusal = later ?? (await missing(readBy(names, action, asking))) ?? tooRisky(world, request, action, values);
+    if (refusal !== undefined) {
+      return refusal;
     }
-    const tryOnce = tries({ world, request, action, values, names, makeId }, signal);
+    const tryOnce = tries({ world, request, action, values, seen, names, makeId }, signal);
     const answer = world.data.attempt(request.workspaceId, tryOnce, signal);
     return await answer.catch(async (error: unknown) => {
       if (error instanceof Hidden) {
@@ -79,7 +88,7 @@ async function checkedFor(world: World, request: ActionRequest, action: CatalogA
   if (!checked.ok) {
     throw new Ended(failure("input.invalid", checked.code === "input.invalid" ? wrongIn(checked) : {}));
   }
-  return { asking, values: checked.values };
+  return { asking, values: checked.values, seen: checked.seen };
 }
 
 type InvalidInput = Extract<Refusal, { readonly code: "input.invalid" }>;
@@ -91,11 +100,14 @@ const wrongIn = ({ faults, more }: InvalidInput): Pick<ActionFailure, "fields" |
   ...(more ? { more } : {}),
 });
 
-/** Deleting and restoring do not exist yet (rule 49), nor does the workspace that global collections stand in. */
+/**
+ * Deleting, restoring and the actions of the framework do not exist yet (rule 49), nor does the workspace that global
+ * collections stand in.
+ */
 function find({ byName }: World, name: string): CatalogAction | undefined {
   const action = byName.get(name);
   const isOfLater = action?.source === "collection" && action.deletes.length + action.restores.length > 0;
-  return isOfLater || action?.systemWorkspaceOnly ? undefined : action;
+  return action === undefined || isOfLater || isOfCore(action) || action.systemWorkspaceOnly ? undefined : action;
 }
 
 const mayAsk = ({ access }: World, asking: readonly Principal[], { name }: CatalogAction): boolean =>
@@ -103,7 +115,7 @@ const mayAsk = ({ access }: World, asking: readonly Principal[], { name }: Catal
 
 /** Without these, code would run for a record that the caller may not see, or tell what they may not know. */
 function notBuilt(action: CatalogAction, values: Checked["values"]): ActionFailure | undefined {
-  if (action.target !== undefined) {
+  if (action.source === "code" && action.target !== undefined) {
     return notAvailable("an action on a record"); // Nothing tests the conditions of its right on that record yet.
   }
   const file = Object.entries(action.input).find(
@@ -140,7 +152,7 @@ function tooRisky(
     : undefined;
 }
 
-const notApproved = (message: string): ActionFailure => ({ ok: false, code: "approval.not_available", message });
+const notApproved = (message: string): ActionFailure => refused("approval.not_available", message);
 
 /**
  * The function for each try. Time and IDs are the same in all of them (rule 27), and so is the input: each gets a copy of

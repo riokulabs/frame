@@ -1,7 +1,9 @@
 // Wires the core packages together for each role.
 
+export { describedOf } from "./api/api.ts";
 export { type About, type Log, type LogOptions, makeLog } from "./observe/observe.ts";
 export {
+  type AppDatabase,
   type AppModel,
   type AppProblem,
   type Prepared,
@@ -10,5 +12,7 @@ export {
   prepareApp,
   readModel,
   type Step,
+  type TypesProblem,
 } from "./prepare/prepare.ts";
 export { runApp } from "./run/run.ts";
+export { writeTypes } from "./write-types.ts";
