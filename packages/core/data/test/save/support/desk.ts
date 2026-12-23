@@ -31,6 +31,7 @@ const state = (name: string): Field => ({
   states: [
     { id: "st_new", name: "fresh", category: "new", effects: [] },
     { id: "st_ok", name: "approved", category: "done", effects: [] },
+    { id: "st_shut", name: "shut", category: "done", effects: ["locked"] },
   ],
 });
 export const model: Model = {
@@ -95,6 +96,7 @@ export const system = (...roles: string[]): Principal => ({ kind: "system", role
 export const ana = { kind: "member", member: anaId } as const;
 
 const every = ["title", "priority", "reference", "team", "secret", "status", "customer"];
+const given = every.filter((name) => name !== "status");
 const kinds = ["body", "count", "large", "rate", "share", "urgent", "day", "clock", "due", "fee", "shift", "visit"];
 const ofSupport: RuleFunction = ({ record }) => record.team.eq("support");
 const notClosed: RuleFunction = ({ record }) => record.title.ne("closed");
@@ -138,6 +140,25 @@ const roles = {
     allow("task.read", { fields: ofTask, where: ({ record }) => record.customer.region.eq("north") }),
     customers,
   ],
+  editor: [
+    ...[allow("ticket.update", { fields: given }), allow("ticket.read", { fields: every }), allow("ticket.raise")],
+    ...[allow("sample.update", { fields: kinds }), allow("sample.read", { fields: kinds })],
+    allow("event.read", { fields: ["label", "count"] }),
+  ],
+  "editor-without-secret": [
+    allow("ticket.update", { fields: ["title", "secret"] }),
+    allow("ticket.read", { fields: ["title"] }),
+  ],
+  // The secret can be read only while the ticket is one of support.
+  "editor-near-support": [
+    allow("ticket.update", { fields: ["secret", "team"] }),
+    allow("ticket.read", { fields: ["title", "team"] }),
+    allow("ticket.read", { fields: ["secret"], where: ofSupport }),
+  ],
+  "editor-of-support": [
+    allow("ticket.update", { fields: given, where: ofSupport }),
+    ...[allow("ticket.read", { fields: every }), allow("ticket.raise", { where: ofSupport })],
+  ],
   reader: [allow("ticket.read", { fields: every })],
   "reader-of-support": [allow("ticket.read", { fields: ["title", "team"], where: ofSupport })],
   worker: [...["ticket.close", "ticket.watch", "ticket.escalate", "ticket.pass"].map((name) => allow(name)), ...reads],
@@ -159,14 +180,18 @@ const creates = (collection: string): CatalogAction => ({
   ...{ restores: [], calls: [], emits: [], permissions: [`${collection}.create`], risk: "low" },
 });
 
-const onTicket = (name: string, more: Partial<CatalogAction>): CatalogAction => ({
-  ...{ ...creates("ticket"), name, source: "code", target: "id", permissions: [name] },
-  input: { id: { type: "id", settings: { collection: "ticket" }, required: true, nullable: false, notEmpty: false } },
+const onOne = (collection: string, name: string, more: Partial<CatalogAction>): CatalogAction => ({
+  ...{ ...creates(collection), name, source: "code", target: "id", permissions: [name] },
+  input: { id: { type: "id", settings: { collection }, required: true, nullable: false, notEmpty: false } },
   ...more,
 });
+const onTicket = (name: string, more: Partial<CatalogAction>) => onOne("ticket", name, more);
 /** `ticket.watch` changes nothing. `ticket.escalate` changes tickets only through the action that it calls. */
 export const catalog: readonly CatalogAction[] = [
   ...model.collections.map(({ name }) => creates(name)),
+  onTicket("ticket.update", { source: "collection", takesVersion: true, changes: ["ticket"] }),
+  onTicket("ticket.raise", { changes: ["ticket", "sample", "event"] }),
+  onOne("sample", "sample.update", { source: "collection", takesVersion: true, changes: ["sample"] }),
   onTicket("ticket.close", { changes: ["ticket.title"] }),
   onTicket("ticket.watch", {}),
   onTicket("ticket.escalate", { calls: ["ticket.close"] }),
