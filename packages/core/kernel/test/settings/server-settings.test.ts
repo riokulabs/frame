@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { loadApp } from "@unpublished/kernel";
+import { production } from "../support/environments.ts";
 import { newFolder, writeFiles } from "../support/plugin-folders.ts";
 
 const app = newFolder("app");
 const load = (core: object, environment: Record<string, string> = {}) =>
-  loadApp(app, environment, { config: { app: "helpdesk", plugins: [], settings: { core } } });
+  loadApp(app, { ...production, ...environment }, { config: { app: "helpdesk", plugins: [], settings: { core } } });
 
 /** A setting given in each of the three places, and how a problem names the place. */
 function placesOf(name: string, variable: string, value: string | number | boolean) {

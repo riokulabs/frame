@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import type { Secret } from "@unpublished/contracts";
 import { type LoadOptions, loadApp } from "@unpublished/kernel";
+import { development, production } from "../support/environments.ts";
 import { newFolder, writeFiles } from "../support/plugin-folders.ts";
 
 interface Case {
@@ -17,6 +18,8 @@ interface Case {
   /** The settings of the framework in app.config.json. */
   config?: object;
   options?: LoadOptions;
+  /** Nobody chose a host. Only in development, the app then starts. */
+  noHost?: true;
 }
 
 /** This process has these variables until the end of the test, or until the function that it gives is called. */
@@ -31,13 +34,16 @@ function setVariables(t: TestContext, variables: Record<string, string>) {
   return reset;
 }
 
-function appWith({ file, computer, config = {}, options = {} }: Case) {
+function appWith({ file, computer, config = {}, options = {}, noHost }: Case) {
   const app = newFolder("app");
   const elsewhere = newFolder("computer");
   writeFiles(app, file === undefined ? {} : { ".env": file });
   writeFiles(elsewhere, computer === undefined ? {} : { "settings.json": computer });
   const path = join(elsewhere, "settings.json");
-  const given = { config: { app: "helpdesk", plugins: [], settings: { core: config } }, ...options };
+  writeFiles(elsewhere, { key: production.KEY_OF_THE_APP });
+  const safe = { publicUrl: production.APP__CORE__PUBLIC_URL, appKey: `file:${join(elsewhere, "key")}` };
+  const core = { ...safe, ...(noHost ? {} : { host: "::1" }), ...config };
+  const given = { config: { app: "helpdesk", plugins: [], settings: { core } }, ...options };
   return { app, path, load: (environment?: NodeJS.ProcessEnv) => loadApp(app, environment, given) };
 }
 
@@ -65,14 +71,18 @@ const inDevelopment = ["development", "127.0.0.1"]; // Only there, the app has a
 
 test("RFC 26 rule 27: with the word and the database in .env, the app runs in development", async (t) => {
   const file = `${word}APP__CORE__DATABASE_HOST=localhost\nAPP__CORE__DATABASE_NAME=helpdesk\n`;
-  assert.deepEqual(await valuesOf(t, { file }, "environment", "host"), inDevelopment);
+  assert.deepEqual(await valuesOf(t, { file, noHost: true }, "environment", "host"), inDevelopment);
   // Some editors write an invisible mark in front.
-  assert.deepEqual(await valuesOf(t, { file: `\uFEFF${file}` }, "environment", "host"), inDevelopment);
+  assert.deepEqual(await valuesOf(t, { file: `\uFEFF${file}`, noHost: true }, "environment", "host"), inDevelopment);
 });
 
 test("RFC 26 rule 27: the word in .env does not speak of a database that a variable names", async (t) => {
   const variables = { APP__CORE__DATABASE_HOST: "db.internal" };
-  assert.deepEqual(await valuesOf(t, { file: word, variables }, "host"), [undefined]);
+  const problems = await problemsOf(t, { file: word, variables, noHost: true });
+  assert.deepEqual(
+    problems.map(({ code }) => code),
+    ["settings.missing"], // The host, which only development chooses by itself.
+  );
 });
 
 const inPlace = {
@@ -164,6 +174,7 @@ test("RFC 26 rule 47: only .env in the folder of the app counts", async (t) => {
   const before = process.cwd();
   t.after(() => process.chdir(before));
   process.chdir(app);
+  setVariables(t, development);
   const inner = await loadApp(inside, undefined, { config: { app: "helpdesk", plugins: [] } });
   process.chdir(before);
   const outer = await load();

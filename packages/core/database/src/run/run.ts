@@ -24,6 +24,7 @@ import {
 } from "./journal.ts";
 import { type Lease, RunStopped, takeLease } from "./lease.ts";
 
+export { announce, fits, withdraw } from "./fits.ts";
 export { type Fill, type Step, type Steps, stepsOf } from "./steps.ts";
 
 export interface RunOptions {

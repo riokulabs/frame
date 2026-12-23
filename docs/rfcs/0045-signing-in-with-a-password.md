@@ -77,7 +77,7 @@ Ana is signed in, and a member of nothing: `GET /api/v1/tickets` gives `workspac
 
 12. `/.auth/sign-up` looks for a user with this address and writes a link, in one transaction. Both are done for a taken address too, so the answer comes as fast. The link of a taken address is given to nobody: the mail only says that somebody tried.
 13. The mail is made after the transaction. The answer does not wait for it, and is the same for a free and a taken address.
-14. Until the design of mail, the text is written to standard error, as the link of RFC 31 rule 13 is. It goes to no log.
+14. How it is sent, and that development only shows it, stands in RFC 51.
 15. `/.auth/link` shows the address and the kind of a link, and changes nothing.
 16. `/.auth/finish` uses the link, makes the user and the password through the provider, and signs the person in, all in one transaction. The user exists only from then on. So somebody who signs up with the address of another person keeps nobody from it. If the address has a user by then, it is `auth.failed`.
 
@@ -89,19 +89,20 @@ Ana is signed in, and a member of nothing: `GET /api/v1/tickets` gives `workspac
 ### Signing in and out
 
 19. `/.auth/sign-in` gives the same `auth.failed` for a wrong password and an unknown address. The provider computes a hash in both cases, so that they take equally long.
-20. Each success makes a new sign-in with a new secret. If the request brought the cookie of an older one, that one is deleted in the same transaction that makes the new one. So if the database goes away, a link is not used up and no password is set without a sign-in. `/.auth/sign-out` deletes the row of the cookie that came with it and takes the cookie away. It succeeds also without one. If the cookie comes more than once (RFC 36 rule 22), both do this for all of them in one transaction, and nothing is refused. The server can only take away the cookie that it set itself. One with another `Path` or for a parent address stays in the browser, and other requests are refused until the person deletes it. That can happen in development alone: a browser takes a cookie that begins with `__Host-` only for this host and with `Path=/`, so there is never a second one.
+20. Each success makes a new sign-in with a new secret. If the request brought the cookie of an older one, that one is deleted in the same transaction that makes the new one. That transaction first looks whether the password is still the one that was tested (RFC 51 rule 18). So if the database goes away, a link is not used up and no password is set without a sign-in. `/.auth/sign-out` deletes the row of the cookie that came with it and takes the cookie away. It succeeds also without one. If the cookie comes more than once (RFC 36 rule 22), both do this for all of them in one transaction, and nothing is refused. The server can only take away the cookie that it set itself. One with another `Path` or for a parent address stays in the browser, and other requests are refused until the person deletes it. That can happen in development alone: a browser takes a cookie that begins with `__Host-` only for this host and with `Path=/`, so there is never a second one.
 
 ### The addresses
 
 21. `http` answers these itself, all with `POST`. No edge takes part, because no asker and no workspace is known yet:
 
-    | Address           | Body                  | `data`           |
-    | ----------------- | --------------------- | ---------------- |
-    | `/.auth/sign-up`  | `address`             | `sent`           |
-    | `/.auth/link`     | `link`                | `for`, `address` |
-    | `/.auth/finish`   | `link`, `password`    | `user`           |
-    | `/.auth/sign-in`  | `address`, `password` | `user`           |
-    | `/.auth/sign-out` | none                  | `signedOut`      |
+    | Address               | Body                  | `data`           |
+    | --------------------- | --------------------- | ---------------- |
+    | `/.auth/sign-up`      | `address`             | `sent`           |
+    | `/.auth/new-password` | `address`             | `sent`           |
+    | `/.auth/link`         | `link`                | `for`, `address` |
+    | `/.auth/finish`       | `link`, `password`    | `user`           |
+    | `/.auth/sign-in`      | `address`, `password` | `user`           |
+    | `/.auth/sign-out`     | none                  | `signedOut`      |
 
     The body is read by RFC 36 rules 10 and 11. A field that is missing, not listed or no text gives `input.invalid`. Another method gives `request.wrong_method`.
 22. Steps 1 to 3 of RFC 36 rule 12 come first. In development, a request without the cookie of the link is a stranger's here, also with the cookie of a sign-in. Step 5 follows, and then the rule for the address. Steps 6 to 9 do not take place.
@@ -123,9 +124,9 @@ Ana is signed in, and a member of nothing: `GET /api/v1/tickets` gives `workspac
 
 ### The provider
 
-32. The provider has the two functions of `AuthProvider`. As in each service, a function gets its own context and one input (RFC 8 rule 43). The input has the address, the password and an `AccountStore`, whose functions belong to this one call. After the call they throw a `TypeError`, so a provider cannot keep them. For `signUp`, all of them run in the transaction of rule 16. For `signIn`, each one takes a connection for itself and gives it back. So nobody who guesses passwords holds a connection while a hash is computed, which takes about 100 ms. A store is no plain data, so RFC 8 rule 4 does not hold here, and `core.auth` does not stand in `Capabilities`. So `ctx.use("core.auth")` is a mistake for the compiler too.
+32. The provider has the functions of `AuthProvider`. A third one, `hash`, makes the hash of a new password and gets no store (RFC 51 rule 19). For the other two the following holds. As in each service, a function gets its own context and one input (RFC 8 rule 43). The input has the address, the password and an `AccountStore`, whose functions belong to this one call. After the call they throw a `TypeError`, so a provider cannot keep them. For `signUp`, all of them run in the transaction of rule 16. For `signIn`, each one takes a connection for itself and gives it back. So nobody who guesses passwords holds a connection while a hash is computed, which takes about 100 ms. A store is no plain data, so RFC 8 rule 4 does not hold here, and `core.auth` does not stand in `Capabilities`. So `ctx.use("core.auth")` is a mistake for the compiler too.
 33. If a function of the store fails during the call, that error counts, whatever the provider makes of it or answers. So a conflict is repeated and a database that is away gives `system.busy`, also when the library hides the error. If the provider throws for another reason, the answer is `system.unexpected`. Only the name of that error goes to the log, because its text could hold an address.
-34. `@scope/auth-better` calls `auth.api.signUpEmail` and `auth.api.signInEmail` of the library, and nothing else. The handler of the library, which answers over HTTP, is connected to nothing.
+34. `@scope/auth-better` calls `auth.api.signUpEmail` and `auth.api.signInEmail` of the library, and `hashPassword` for `hash`, and nothing else. The handler of the library, which answers over HTTP, is connected to nothing.
 35. Its adapter turns the five calls that these two make into functions of the `AccountStore`. Each other call throws. So an update of the library that asks for more is noticed by a test and never answered wrongly.
 36. The adapter opens no transaction and repeats nothing. The framework does both: after a conflict it repeats the whole transaction of rule 16 (RFC 16).
 37. The version of the library is exact in `package.json`. Its cookies, its messages home, its limits and its log are off. Its `secret` is made of random bytes at each start, because nothing that it signs is used.
@@ -264,12 +265,12 @@ The codes with `auth.` give 401 or 403 by RFC 36 rule 35. `access.denied` comes 
 **Before anybody else can reach it** (this keeps rule 1):
 
 - Counting failures and sign-ups, for an account and for a network address, and how many hashes are computed at the same time
-- Mail, and with it five links an hour at most
+- Counting mails: five links an hour at most (sending is RFC 51)
 - The list of common and leaked passwords
 
-**Before the first release:** a new password by mail, a changed address, the list of one's sign-ins, closing them for somebody else, several realms and profiles, a second proof, passkeys, the first person and invitations (S-059), 15 minutes without the database, the second provider (IDN-15), and removing links and sign-ins that have ended.
+**Before the first release:** a changed address, the list of one's sign-ins, closing them for somebody else, several realms and profiles, a second proof, passkeys, the first person and invitations (S-059), 15 minutes without the database, the second provider (IDN-15), and removing links and sign-ins that have ended.
 
-These add kinds to `sys_link`, columns to `sys_sign_in` and functions to `AuthProvider`. They change no rule here but 1, 6 and 25. The design of a new password also has to end a sign-in that is just being made with the old one.
+These add kinds to `sys_link`, columns to `sys_sign_in` and functions to `AuthProvider`. They change no rule here but 1, 6 and 25.
 
 **Signing in through a company** is decided on its own. Nothing here stands in its way: a user needs no password, because that is a table of its own, and whoever proved who they are gets the same sign-in and the same cookie.
 
@@ -321,3 +322,4 @@ On both databases, with a function in place of the mail:
 - 2026-12-23, after the reviews: the address in the example, rule 20 for a cookie that comes twice, and the cookie in development.
 - 2026-12-23, both `hash` columns are text, as every other hash.
 - 2026-12-23, rule 20: all older sign-ins end in the transaction of the new one, so `finish`, `signIn` and `signOut` take a list. A cookie that the server did not set stays in the browser.
+- 2026-12-23, by RFC 51: sending mail, and a new password. Rules 14, 20, 21, 32 and 34, and "Not yet".

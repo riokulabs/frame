@@ -1,10 +1,11 @@
 // Reads the records in memory as RFC 27 says, for one collection: no order, no next page, no record that comes along.
 // For trying and for tests only.
 import type { Access, Principal } from "@unpublished/access";
-import { holds, type Item, type Loaded, loadedPart, needsOf, type Part, plainOf } from "@unpublished/conditions";
+import { holds, loadedPart, needsOf, type Part, plainOf } from "@unpublished/conditions";
 import { DataError, readQuestion } from "@unpublished/data";
 import type { Model } from "@unpublished/schema";
 import type { Kept } from "./help-desk.ts";
+import { keyOf, loadedIn, namesIn } from "./loaded.ts";
 
 interface Given {
   readonly model: Model;
@@ -35,29 +36,8 @@ export function findIn({ model, ruleOf, everywhere, kept, reader }: Given, input
   if (include.length + sort.length > 0 || [after, offset, count].some((part) => part !== undefined)) {
     throw new Error("The records in memory cannot do this: include, sort, after, offset and count.");
   }
-  const keyOf = (part: Part) => {
-    const field = loadedPart(part);
-    return "system" in field ? field.system : `${field.owner}.${field.id}`;
-  };
-  const nameOf = new Map(collection.fields.map(({ owner, id, name }) => [`${owner}.${id}`, name]));
-  // A question compares the ID of a state, and the memory keeps its name.
-  const stateIds = new Map<string, string>(
-    collection.fields.flatMap((field) =>
-      field.type === "state"
-        ? field.states.map((state) => [`${field.owner}.${field.id} ${state.name}`, state.id] as const)
-        : [],
-    ),
-  );
-  const loaded = (record: Kept): Loaded => ({
-    value: (part) => {
-      const key = keyOf(part);
-      const value = record[nameOf.get(key) ?? key] ?? null;
-      return (stateIds.get(`${key} ${value}`) ?? value) as Item | null;
-    },
-    has: () => {
-      throw new Error("The records in memory follow no relation.");
-    },
-  });
+  const nameOf = namesIn(collection);
+  const loaded = loadedIn(collection);
   const asked = where && plainOf(where, () => ({ or: [] }));
   const isOpen = (part: Part) => "system" in loadedPart(part) || everywhere([reader], collection, loadedPart(part));
   if (asked && !needsOf(asked).fields.every(isOpen)) {

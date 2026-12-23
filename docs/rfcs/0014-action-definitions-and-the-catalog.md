@@ -66,7 +66,7 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 
 ### Actions that follow from the model
 
-13. They exist for the collections of the app and of plugins, not of the core.
+13. They exist for the collections of the app and of plugins, not of the core. Only `core.member` has an `update`, of the author `core` (RFC 50 rule 10).
 
     | Action                        | Input                                                                    | Output                                                     | Writes                                 |
     | ----------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------- | -------------------------------------- |
@@ -461,3 +461,4 @@ A list of names in a text ends after 20 with "and N more".
 - 2026-12-23, rules 1, 4 and 19, `secretOutput`: actions of the framework itself, by RFC 38 and 39.
 - 2026-12-23, by RFC 39, rule 35: an action on a token takes its version.
 - 2026-12-23, by RFC 37, rule 61: a state says which states there are. Without that, nobody saw that a new one was added.
+- 2026-12-23, by RFC 50, rule 13: the name of a member can be changed.
