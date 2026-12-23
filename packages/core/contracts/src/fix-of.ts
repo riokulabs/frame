@@ -15,6 +15,7 @@ const fixes: ReadonlyMap<string, string> = new Map([
   ["action.unknown", "Look up the name of the action in the description of the app."],
   ["approval.not_available", "Let a person do it in the app."],
   ["auth.cross_site", "Send it from a page of the app. Whoever runs the app can allow the address of another page."],
+  ["auth.failed", "Check the address and the password, or ask for a new link."],
   ["auth.missing_scope", "Use a token that may do more than read."],
   ["auth.required", "Sign in, or send a token."],
   ["data.not_found", "Check the ID, and whether you may see the record."],
