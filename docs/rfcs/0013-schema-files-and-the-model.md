@@ -172,7 +172,7 @@ error schema.duplicate_id
 82. `sizes` is a list of 1 to 20 objects, each with `name`, `width` and `height` and nothing else. A name follows S-020 for names of fields, and none comes twice. `width` and `height` are whole numbers from 1 to 10,000.
 83. The pictures are `jpg`, `png`, `gif`, `webp` and `avif`. `sizes` without one of them in `kinds` gives `schema.invalid_value` at `sizes`.
 84. `"public": true` without `sizes`, or with a kind that is no picture, gives `schema.invalid_value` at `public`.
-85. With `many`, a file field may be `required`: it then needs at least one file.
+85. With `many`, a file field cannot be `required`: that gives `schema.invalid_value` at `required`, as in rule 78. A transition can ask for at least one file (rule 86).
 86. `title` or an index that names a relation with `many` or a file gives `schema.invalid_value` at that entry. `require` of a transition may name both.
 87. Neither has a column in the table of its collection, so rules 58 to 62 say nothing about it, and `columnNames` gives an empty list. Each counts as one field in rule 51 and weighs nothing.
 88. `pointedAtBy` lists a relation with `many` like any other.
@@ -400,3 +400,4 @@ Expected results are written by hand and compared whole. Only reading needs a te
 
 - 2026-12-23: rules 74 to 76, `checkModel`. A migration keeps a model in a file, and whoever writes that file could put anything into it (RFC 18 rule 31).
 - 2026-12-23: rules 77 to 89, relations to several records (S-054) and files (S-058). How they are stored, and what a migration does with them, follows as an addition to RFC 17 and 18, before a release takes them.
+- 2026-12-23, rule 85: `many` and `required` do not go together for files either. S-058.1 decides it, so that links and files follow one rule.
