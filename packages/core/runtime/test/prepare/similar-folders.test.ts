@@ -35,8 +35,9 @@ test("RFC 20 rules 53 and 54: a folder that nobody reads, with a name close to o
 
 test("RFC 20 rule 53: a name is close with other capital letters, or with one letter more, less or different", async () => {
   const files = (...folders: string[]) => Object.fromEntries(folders.map((folder) => [`${folder}/a.txt`, ""]));
-  const close = ["Migrations", "acces", "action", "hook", "shema", "schemas"];
+  const close = ["HOOKS", "Migrations", "acces", "action", "hook", "shema", "schemas"];
   assert.deepEqual(await warnedAbout(await appWith({ ...example, ...files(...close) })), [
+    "HOOKS/",
     "Migrations/",
     "acces/",
     "action/",

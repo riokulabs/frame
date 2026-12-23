@@ -15,9 +15,9 @@ const lookAt = (path: string): Stats | undefined => {
   }
 };
 
-/** Our folder that was most likely meant. Undefined also if it is the same one, as on a disk without capital letters. */
+/** Our folder that was most likely meant. Undefined if it is that one, also under another name on a disk without capitals. */
 function meantBy(folder: string, { name }: Dirent): string | undefined {
-  const meant = ours.includes(name) ? undefined : closestName(name.toLowerCase(), ours, 1);
+  const meant = closestName(name.toLowerCase(), ours, 1);
   const found = meant === undefined ? undefined : lookAt(join(folder, name));
   if (meant === undefined || found?.isDirectory() !== true) {
     return undefined;
