@@ -265,17 +265,114 @@ export const register = defineAction("customer.register", {
 });
 ```
 
-## 6. What nobody tells you before it runs
+## 6. Let the editor find a wrong name
 
-- **A wrong name in `input`.** `input.emial` is simply `undefined`. A check such as `if (input.emial === …)` then never refuses anything. TypeScript finds this, but Node.js runs the file without asking it. So let TypeScript look at your code, with the command below.
-- **A wrong name of a collection.** With `ctx.data("custmer")` the action fails each time it runs and saves nothing, and the report names the collections there are. But nothing finds it earlier: neither TypeScript nor the check of the app. So run each action once after you write it.
-- **A wrong name in a function for `risk`.** `risk` can be a function, `({ input }) => …`. With a mistake in it, the answer can be `low` each time.
+Node.js runs your files without looking at their types, so a misspelled name shows only when the action runs. TypeScript finds it while you write, once it knows your collections. Two files are needed.
 
-This command names each such mistake, and prints nothing if there is none:
+`tsconfig.json`:
 
-`npx tsc --ignoreConfig --noEmit --strict --module nodenext --target es2024 --types node actions/*.ts access/*.ts`
+```json
+{
+  "compilerOptions": {
+    "module": "nodenext",
+    "target": "es2024",
+    "types": ["node"],
+    "strict": true,
+    "noEmit": true
+  },
+  "include": ["**/*.ts", ".types/**/*"]
+}
+```
 
-Do not shorten it to `npx tsc`: your folder stands inside the clone, so that looks at the framework, and never at your app.
+Keep `.types/**/*` as it stands. With `.types` alone, TypeScript passes over the folder, finds no mistake in any name, and does not say so.
+
+`types.ts`:
+
+```ts
+import { inWords } from "@unpublished/kernel";
+import { writeTypes } from "@unpublished/runtime";
+
+const outcome = await writeTypes(import.meta.dirname);
+if (!outcome.ok) {
+  process.stderr.write(outcome.problems.map(inWords).join(""));
+  process.exit(1);
+}
+console.log(outcome.value.written ? "The types are new." : "The types were up to date.");
+```
+
+`writeTypes` reads the files in `schema/` and writes the names of your collections to `.types/app.d.ts`. It runs none of your code, and Git leaves the folder out. Run it again after each change in `schema/`:
+
+```sh
+node types.ts
+```
+
+```text
+The types are new.
+```
+
+Now let TypeScript look at the whole app:
+
+```sh
+npx tsc && echo "No mistake."
+```
+
+```text
+No mistake.
+```
+
+Misspell the collection:
+
+`actions/register.ts`:
+
+```ts
+import { defineAction, string } from "@unpublished/sdk";
+
+export const register = defineAction("customer.register", {
+  summary: "Add a customer who called",
+  input: { name: string({ required: true, max: 120 }), email: string({ required: true, max: 200 }) },
+  output: {},
+  writes: ["customer"],
+  risk: "low",
+  async run(ctx, input) {
+    await ctx.data("custmer").create({ name: input.name, email: input.email.toLowerCase() });
+    return {};
+  },
+});
+```
+
+```sh
+npx tsc && echo "No mistake."
+```
+
+```text
+actions/register.ts(10,20): error TS2345: Argument of type '"custmer"' is not assignable to parameter of type '"core.member" | "customer" | "ticket"'.
+```
+
+The message lists the names there are. An editor that knows TypeScript, such as VS Code, underlines the word as you type it. Put the right name back:
+
+`actions/register.ts`:
+
+```ts
+import { defineAction, string } from "@unpublished/sdk";
+
+export const register = defineAction("customer.register", {
+  summary: "Add a customer who called",
+  input: { name: string({ required: true, max: 120 }), email: string({ required: true, max: 200 }) },
+  output: {},
+  writes: ["customer"],
+  risk: "low",
+  async run(ctx, input) {
+    await ctx.data("customer").create({ name: input.name, email: input.email.toLowerCase() });
+    return {};
+  },
+});
+```
+
+## 7. What nobody tells you before it runs
+
+- **A wrong name in `input`.** `input.emial` is simply `undefined`. A check such as `if (input.emial === …)` then never refuses anything. `npx tsc` finds it.
+- **A wrong name in a function for `risk`.** `risk` can be a function, `({ input }) => …`. With a mistake in it, the answer can be `low` each time. `npx tsc` finds this too.
+- **A wrong name of a field.** `create({ nmae: input.name })` gives no error in the editor yet: TypeScript knows the names of your collections, and not their fields. So run each action once after you write it.
 
 **An action has 5 seconds.** If it takes longer, nothing is saved, and the person gets `action.too_slow`.
 
