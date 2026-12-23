@@ -319,7 +319,7 @@ brackets hold `N` in its safe form (rule 39), so for `comm.notify` the text is `
 | Refusing a capability that nobody declared                           | A manifest does not say where a contract is. A misspelled name still fails, as a missing capability                                                                            |
 ## Left out
 
-- **Named here because builders will meet it:** `@scope/sdk` later passes on these types with `export * from "@scope/contracts"`, and adds
+- **Named here because builders will meet it:** `@scope/sdk` later passes on these types, each by its name (ADR 2 rule 10), and adds
   `definePlugin`. Until then tests import from `contracts` and write manifests by hand.
 - **Whose rights count when one plugin calls another.** FND-20 does not cover it. It has to be decided before the first plugin that reads records.
 - Known providers that are installed but not enabled. RFC 5 shows them in its example, and that stays the aim.
