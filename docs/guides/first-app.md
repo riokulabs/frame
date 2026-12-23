@@ -30,6 +30,8 @@ cd my-app
 
 The build prints nothing when it worked.
 
+Your folder stands inside the clone, so the repository's own `node --run check` fails while it is there. Move the folder away before you run that.
+
 All files below go in `my-app`, and all commands run there. You also find them in [`tests/fixtures/guide/`](../../tests/fixtures/guide).
 
 ## 1. Say what the service is
