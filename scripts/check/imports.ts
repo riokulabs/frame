@@ -46,8 +46,8 @@ const packageKeys = ["extends", "compilerOptions", "include", "references"];
 const packageOptions = ["composite", "rootDir", "outDir", "tsBuildInfoFile", "lib", "types"];
 const typePackages = ["node"];
 // Never in the shared file either, not even for files of the same package: the built code keeps such a name, so nobody who
-// installs the package could load it. The compiler does not mind capital letters.
-const mappings = ["paths", "rootdirs", "typeroots", "baseurl"];
+// installs the package could load it.
+const mappings = ["paths", "rootDirs", "typeRoots", "baseUrl"];
 const settingsRule = "(package settings rule)";
 const settingsFix =
   "It could lead to another package. Import that package by its name, if the table allows it. " +
@@ -86,7 +86,7 @@ export function checkImports(files: Record<string, string>, scope: string): Resu
       sharedSettings,
       json(sharedSettings),
       (key) => key === "compilerOptions",
-      (option) => !mappings.includes(option.toLowerCase()),
+      (option) => !mappings.includes(option),
     ),
   );
   for (const [name, manifest] of manifests) {
