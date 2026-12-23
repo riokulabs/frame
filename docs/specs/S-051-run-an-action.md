@@ -123,7 +123,7 @@ Acceptance criteria:
   | Levels of actions that call actions                         | 8                                                 |
   | How long a repeat key counts                                | 24 hours                                          |
 
-- **If several errors apply,** the first of these comes: `action.unknown`, `access.denied` for the action, `input.invalid`,
+- **If several errors apply,** the first of these comes: those with `auth.` (S-042), the limits of S-056, `request.invalid` and `request.too_large` (S-043), `action.unknown`, `access.denied` for the action, `input.invalid`,
   `request.key_reused`, `request.in_progress`, `data.not_found` for what the caller names, those of before hooks, and then the order of S-049. After these come `action.refused` and `action.hook_failed` of the other hooks. An error of the code itself comes when it happens.
 - **A repeat key** counts for one workspace, one caller and one action. S-043 says who is one caller, and what holds for a secret in the answer.
 - **The order of hooks:** a hook may say that it comes before or after another one. Otherwise their IDs decide.
