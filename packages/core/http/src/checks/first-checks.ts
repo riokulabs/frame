@@ -57,7 +57,10 @@ export type Checked<Asker, Edge extends EdgeAddresses = EdgeAddresses> =
 export interface Moment {
   /** The number of the request. */
   readonly number: string;
+  /** What `/.ready` says. */
   readonly isReady: boolean;
+  /** Requests are answered. While the app stops, that is so and it is not ready. */
+  readonly isRunning: boolean;
 }
 
 export function makeFirstChecks<Asker, Edge extends EdgeAddresses>(options: FirstChecks<Asker, Edge>) {
@@ -132,7 +135,7 @@ type Begun =
 
 /** Steps 1 to 3, and whether the app runs at all (rule 3). */
 function earlyChecks({ sites, tryOut }: Pick<FirstChecks<unknown, EdgeAddresses>, "sites" | "tryOut">) {
-  return (raw: RawRequest, { number, isReady }: Moment): Begun => {
+  return (raw: RawRequest, { number, isReady, isRunning }: Moment): Begun => {
     const ready = { answer: readyAnswer(isReady) };
     if (asksWhetherReady(raw)) {
       return ready;
@@ -158,10 +161,10 @@ function earlyChecks({ sites, tryOut }: Pick<FirstChecks<unknown, EdgeAddresses>
       return { answer: withHeaders(tryOut.link.answer(), headersOfAll) };
     }
     const maybeStranger = visitor === "without_cookie";
-    if (maybeStranger && !isReady) {
+    if (maybeStranger && !isRunning) {
       return ready;
     }
-    return isReady ? { request, maybeStranger } : { answer: problemOf({ code: "system.busy" }, { request: number }) };
+    return isRunning ? { request, maybeStranger } : { answer: problemOf({ code: "system.busy" }, { request: number }) };
   };
 }
 

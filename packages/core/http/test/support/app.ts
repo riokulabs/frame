@@ -61,7 +61,7 @@ export async function open(t: TestContext, options: Partial<ServerOptions<string
   });
   assert.ok(opened.ok, opened.ok ? "" : opened.problem.message);
   const { server } = opened;
-  t.after(() => server.stop());
+  t.after(() => server.stop("now"));
   /** A request as it stands here. If `headers` promises a body and there is none, nothing says so and nothing sends it. */
   const ask = async (
     line: string,
