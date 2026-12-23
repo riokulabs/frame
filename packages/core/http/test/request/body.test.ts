@@ -173,6 +173,17 @@ test("RFC 36 rule 11: what is no JSON is refused with its place, and without a w
   }
 });
 
+test("RFC 36 rule 11: a character that arrives in pieces is whole", async (t) => {
+  const text = '{"é":"😀é"}';
+  const { socket, outcome } = await send(t, [typed, lengthOf(text)], "", json);
+  socket.setNoDelay(true);
+  for (const byte of Buffer.from(text)) {
+    socket.write(Buffer.of(byte));
+    await new Promise((go) => setTimeout(go, 1));
+  }
+  assert.deepEqual(await outcome, { é: "😀é" });
+});
+
 test("RFC 36 rule 11: `__proto__` is a name like any other", async (t) => {
   const value = (await asJson(t, '{"__proto__":{"admin":true}}')) as object;
   assert.deepEqual(Object.keys(value), ["__proto__"]);

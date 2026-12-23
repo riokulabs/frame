@@ -1,6 +1,6 @@
 // Reads the body of a request, only when somebody asks for it, and never more than is allowed (RFC 36 rules 10 and 11).
 import type { IncomingMessage } from "node:http";
-import { readJson } from "@unpublished/contracts";
+import { type EdgeRequest, readJson } from "@unpublished/contracts";
 
 export interface BodyLimits {
   /** `core.bodyLimit`. */
@@ -8,11 +8,8 @@ export interface BodyLimits {
   /** From the moment that somebody asks for the body until all of it is there. */
   readonly milliseconds: number;
 }
-export interface Body {
-  /** Both give the same answer each time. */
-  bytes(): Promise<Uint8Array>;
-  json(): Promise<unknown>;
-}
+/** Both give the same answer each time. */
+export type Body = Pick<EdgeRequest, "bytes" | "json">;
 
 /** `message` names the place, and never what stands there. */
 export class BodyError extends Error {
@@ -65,9 +62,14 @@ function checkType({ headers }: IncomingMessage): void {
 }
 
 function parsed(bytes: Uint8Array): unknown {
-  const read = readJson(bytes, mostLevels);
+  const read = readJson(bytes, mostLevels, "value");
   if (!read.ok) {
     throw new BodyError("request.invalid", `Body, line ${read.line}, column ${read.column}: ${reasons[read.reason]}`);
+  }
+  const [twice] = read.repeatedAt;
+  if (twice !== undefined) {
+    const message = `Body, line ${twice.line}, column ${twice.column}: This name stands twice in its object.`;
+    throw new BodyError("request.invalid", message);
   }
   return read.value;
 }
