@@ -15,7 +15,7 @@ The compiler turns each schema change into steps and gives each step a class.
 - PostgreSQL stores [a constant default without rewriting the table](https://www.postgresql.org/docs/current/sql-altertable.html). A volatile default does rewrite it.
 - MariaDB steps name their algorithm. [An unsupported `INSTANT` request returns an error](https://mariadb.com/docs/server/server-usage/storage-engines/innodb/innodb-online-ddl/innodb-online-ddl-operations-with-the-instant-alter-algorithm), so a wrong classification cannot turn into a table copy.
 - A required field on PostgreSQL is added as an unvalidated check, then validated. `SET NOT NULL` can then [skip its scan](https://www.postgresql.org/docs/current/sql-altertable.html).
-- On PostgreSQL even an instant step needs a strong lock. While it waits, other queries queue behind it. Each step waits at most 3 seconds, then backs off and tries again, up to 10 times.
+- On PostgreSQL even an instant step needs a strong lock. While it waits, other queries queue behind it. So each step gives up after a short wait and tries again later. [RFC 19](../../rfcs/0019-running-a-migration.md) has the numbers (rules 24 and 25).
 - A failed concurrent build [leaves an invalid index](https://www.postgresql.org/docs/current/sql-createindex.html). The runner drops it before it retries. Partitioned tables do not support concurrent builds, so each partition gets its index first.
 
 A field rename must not rename the column, because the previous release still uses the old name during a rolling deploy. Stable field IDs (DAT-05) let the compiled model map a new name to the same column.
