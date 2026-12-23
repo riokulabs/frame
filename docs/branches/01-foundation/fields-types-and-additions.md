@@ -8,7 +8,7 @@ A plugin can add almost anything, but it can never change or remove what another
 | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | Collections                      | Named under its `key`, with stable IDs. Scope is explicit                                                                   |
 | Fields on another collection     | Allowed unless the owner closed it. Rules below                                                                             |
-| Actions                          | `key.collection.verb`. Each declares permission, input, output and risk. No permission means the build fails                |
+| Actions                          | `key.collection.verb`. Each declares input, output and risk. Its permission has its name                                    |
 | States                           | Only into a slot the owner opened. Categories stay fixed (BEH-04)                                                           |
 | Admin screens                    | Ready-built files, listed in the manifest and loaded at run time (EXP-04)                                                   |
 | Workspace steps                  | Setup, export and purge. A plugin that keeps personal data outside collections must also provide `privacy.subject` (TRU-08) |
@@ -38,8 +38,8 @@ Both are registries (FND-19). An entry must work the same in both databases and 
 A plugin may add to a collection, never alter or remove (FND-13).
 
 - The field gets its own stable ID and records its owner.
-- It must be nullable or have a default, so writes still work when the plugin is gone. If only the plugin may set it, mark it as managed. It can then be written on a locked record and does not disturb open forms (DAT-46, needs a test).
-- The column lives in the same table. Filters, access and versions then work without joins, and the record keeps one version (DAT-06). The column is named after the plugin’s key and the field, such as csat\_score (DAT-45).
+- It must be nullable or have a default, so writes still work when the plugin is gone. A value that only the plugin may set is no such field. It stays in the plugin’s own collection (DAT-46).
+- The column lives in the same table. Filters, access and versions then work without joins, and the record keeps one version (DAT-06). The column is named after the plugin’s key and the field, such as csat\_skip (DAT-45).
 - Its API name starts with the plugin's `key`, such as `seo_title`. The application may give it an alias.
 - The plugin may add indexes on its own fields. A unique rule on another plugin's field is refused.
 - The owner may close a collection with `"extendable": false`. The default is open. Append-only and security collections are closed.

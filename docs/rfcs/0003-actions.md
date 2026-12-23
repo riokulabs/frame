@@ -1,8 +1,8 @@
 # RFC 3: Actions and the request path
 
-**Status:** Accepted on December 22, 2026, except managed fields, which need a test. **Builds on:** BEH-01, BEH-06, DAT-07, DAT-19, UCS-02. **Needs:** [RFC 1](./0001-schema-files.md) and [2](./0002-database-tables.md).
+**Status:** Accepted on December 22, 2026, except step 8, which needs a test (UCS-02). **Builds on:** BEH-01, BEH-06, DAT-07, DAT-19, UCS-02. **Needs:** [RFC 1](./0001-schema-files.md) and [2](./0002-database-tables.md).
 
-Every change is an action. An action checks, runs and saves completely, or changes nothing.
+Every change is an action. An action checks, runs and saves completely, or changes nothing. How an action is defined and its input checked stands in RFC 14. Where that differs from this page, it counts.
 
 ## Three ways to get an action
 
@@ -15,12 +15,14 @@ Every change is an action. An action checks, runs and saves completely, or chang
 This is `actions/reply.ts`:
 
 ```
-import { defineAction, target, text, flag } from "@scope/sdk";
+import { defineAction, flag, id, target, text } from "@scope/sdk";
 
 export const reply = defineAction("ticket.reply", {
   summary: "Add a reply to a ticket and send it to the customer",
   input: { ticket: target("ticket"), body: text({ required: true }), internal: flag() },
-  writes: ["message", "ticket.status"],
+  output: { message: id("message") },
+  writes: ["message"],
+  calls: ["ticket.wait"],
   emits: ["ticket.replied"],
   risk: ({ input }) => (input.internal ? "low" : "risky"),
 
@@ -38,7 +40,7 @@ export const reply = defineAction("ticket.reply", {
 });
 ```
 
-`writes`, `emits` and `risk` are promises. The framework refuses a write or an event that the action did not declare.
+`output`, `writes`, `calls`, `emits` and `risk` are promises. The framework refuses a write, a call or an event that the action did not declare. `writes` names only what the action writes itself. The status of the ticket is not in it: a state changes only through its transition, here `ticket.wait`.
 
 ## The path
 
@@ -61,19 +63,19 @@ flowchart LR
   S10 --> J["Jobs and events"]
 ```
 
-| Step        | What happens                                                       | If it fails                     |
-| ----------- | ------------------------------------------------------------------ | ------------------------------- |
-| 1. Resolve  | Find the workspace, person and action                              | 404                             |
-| 2. Admit    | Check limits and general permission                                | 429, 403                        |
-| 3. Validate | Check the input. Unknown fields are refused                        | 422                             |
-| 4. Prepare  | Before hooks run. They may adjust or refuse                        | 409                             |
-| 5. Decide   | Run now, or hold for approval                                      | held                            |
-| 6. Open     | Begin the transaction and save the repeat key                      | 409, 422                        |
-| 7. Load     | Lock the record, with access rules in the query. Check its version | 404, 409, 412                   |
-| 8. Allocate | Reserve scarce things. Tickets do not use it                       | 409                             |
-| 9. Run      | Write records, then inside hooks, then change hooks                | Roll back                       |
-| 10. Commit  | Save history and events with the data                              | Repeat up to 3 times            |
-| 11. Reply   | Return the result                                                  | The client repeats with its key |
+| Step        | What happens                                                                   | If it fails                     |
+| ----------- | ------------------------------------------------------------------------------ | ------------------------------- |
+| 1. Resolve  | Find the workspace, person and action                                          | 404                             |
+| 2. Admit    | Check limits and general permission                                            | 429, 403                        |
+| 3. Validate | Check the input. Unknown fields are refused                                    | 422                             |
+| 4. Prepare  | Before hooks run. They may adjust or refuse                                    | 409                             |
+| 5. Decide   | Run now, or hold for approval                                                  | held                            |
+| 6. Open     | Begin the transaction and save the repeat key                                  | 409, 422                        |
+| 7. Load     | Lock the record, with access rules in the query. Check its version             | 404, 409, 412                   |
+| 8. Allocate | Reserve scarce things. Nobody builds it before its test. Tickets do not use it | 409                             |
+| 9. Run      | Write records, then inside hooks, then change hooks                            | Roll back                       |
+| 10. Commit  | Save history and events with the data                                          | Repeat up to 3 times            |
+| 11. Reply   | Return the result                                                              | The client repeats with its key |
 
 Reads use steps 1 to 3 and one query with access rules inside it.
 
@@ -82,35 +84,35 @@ Reads use steps 1 to 3 and one query with access rules inside it.
 A ticket form is open while someone else adds a tag. A single version number would refuse the save for no good reason, so each record has two:
 
 - `version` rises on every change. HTTP uses it.
-- `edit_version` moves only when a value is replaced, such as the subject. Adding a tag does not move it.
+- `edit_version` moves only when a value is replaced, such as the subject. Adding a tag does not move it. The update sets it before `version`, because the two databases differ in which value a later assignment sees.
 
 A client that replaces values must send one of them. With neither, the reply is 428.
 
 ## Rules this RFC adds
 
-**An action's permission covers what it declares.** `ticket.reply` creates a message. A person with `ticket.reply` does not also need `message.create`, because the action lists `message` in `writes`. This is BEH-19. An action that needs more than this declares `runsAs` with a named system role.
+**An action's permission has the action's name, and covers what it declares.** `ticket.reply` creates a message. A person with `ticket.reply` does not also need `message.create`, because the action lists `message` in `writes`. This is BEH-19. An action that needs more than this declares `runsAs` with a named system role.
 
 **A nested action is checked on its own.** `ticket.reply` calls `ticket.wait`, so the role needs both. Our first draft of the role forgot this, and every public reply to an open ticket would have failed. The build warns when a role can run an action but not one that it calls.
 
-**Managed fields stand apart.** A customer rates a closed ticket. The score belongs on the ticket, but there are three obstacles: the customer may not edit tickets, a closed ticket is locked, and the change would break a form that someone has open. A managed field is meant to solve all three (DAT-46):
+**What only a plugin may write stays with the plugin.** A customer rates a closed ticket. On the ticket, the score would meet three obstacles: the customer may not edit tickets, a closed ticket is locked, and the change would break a form that someone has open. So the score stands in `csat.survey`, which points to the ticket (DAT-46, ADR 3). A list of tickets that shows or sorts by the score needs a join.
 
-|                                    | Normal field           | Managed field          |
-| ---------------------------------- | ---------------------- | ---------------------- |
-| Who may write                      | Anyone with permission | Only code of the owner |
-| Written while the record is locked | No                     | Yes                    |
-| Raises `version`                   | Yes                    | Yes                    |
-| Raises `edit_version`              | Yes                    | No                     |
-| Appears in history                 | Yes                    | Yes                    |
+**Lock first, then insert.** An action that changes a record and also adds one that points to it locks the first record before it adds the second. The other way round, two such actions wait for each other: on PostgreSQL 16, 23 of 40 were refused after 3 repeats.
 
 **A refusal needs one code.** A hook that says no returns 409 with `action.refused`, the hook's ID and its message. This is CON-16.
 
 ## Rejected
 
-- **Keeping the score only on the survey.** This works with no new rule, and the plan does the same for clocks. But nobody could filter or sort tickets by score without a join. It is the fallback if managed fields fail in the prototype.
+- **Managed fields:** a field on the ticket that only the plugin may write, even on a locked ticket, and that leaves `edit_version` alone. Tested on both databases. Nothing was lost, but an edit that names `version`, as `If-Match` does, was refused because of such writes: 1,580 times on PostgreSQL and 987 times on MariaDB.
 - **Writing records directly from an edge.** Rules would then differ between REST and MCP.
 - **Saving first and running hooks later for everything.** A plugin could no longer stop a bad change.
 - **Partial success inside one action.** Callers could save half a plan.
 
 ## Open
 
-- Should `writes` list fields, as in `ticket.status`, or only collections? Fields are safer but more work to keep right.
+- Nothing. `writes` may name a collection or one of its fields (S-022).
+
+## Changes
+
+- 2026-12-22: managed fields are gone, because their test failed (DAT-46, ADR 3). The rule on locking comes from the same test.
+- 2026-12-22: the example has `output` and `calls`, and no longer lists a state under `writes` (S-022).
+- 2026-12-22: step 8 is marked as waiting for a test.

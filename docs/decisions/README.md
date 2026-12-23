@@ -2,7 +2,7 @@
 
 Every decision has an ID, what it depends on and what it affects. Before changing one, look it up here to see what else needs a second look.
 
-The plan holds 264 decisions: 64 agreed, 179 recommended and 21 that need a test.
+The plan holds 264 decisions: 64 agreed, 180 recommended and 20 that need a test.
 
 ## Most expensive to change
 
@@ -33,8 +33,8 @@ These are our recommendations. Reviewing them in this order settles the most at 
 | ID     | Decision                                                                   | Status       | Decisions affected |
 | ------ | -------------------------------------------------------------------------- | ------------ | ------------------ |
 | UCS-04 | Exact decimal and money are core field types                               | Recommended  | 71                 |
-| TRU-01 | Secrets are write-only fields with a replaceable key store                 | Recommended  | 70                 |
 | DAT-16 | Fixed field catalog; values both engines cannot store exactly are rejected | Recommended  | 70                 |
+| TRU-01 | Secrets are write-only fields with a replaceable key store                 | Recommended  | 69                 |
 | EVO-09 | Minimum platforms: Node.js 26, PostgreSQL 16, MariaDB 11.8                 | Recommended  | 54                 |
 | DAT-39 | Core uses Temporal types and calculates time buckets itself                | Recommended  | 47                 |
 | SHR-01 | Queries, automation, jobs and AI have per-workspace limits                 | Recommended  | 47                 |
@@ -42,7 +42,7 @@ These are our recommendations. Reviewing them in this order settles the most at 
 | BEH-12 | Leases with claim tokens; handlers must tolerate repeats                   | Recommended  | 44                 |
 | TEN-14 | One limits service: rate, concurrency and stock                            | Recommended  | 43                 |
 | BEH-13 | Timers are replaceable rows that become jobs when due                      | Recommended  | 43                 |
-| FND-10 | The plugin manifest is static data, readable without running plugin code   | Recommended  | 35                 |
+| FND-10 | The plugin manifest is static data, readable without running plugin code   | Recommended  | 34                 |
 | SHR-02 | All limits live in one catalog with ID, default and ceiling                | Recommended  | 32                 |
 
 ## Safe to change

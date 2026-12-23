@@ -4,7 +4,7 @@
 
 Every collection becomes one ordinary table with real columns, in both databases. The framework's own tables sit beside them with a `sys_` prefix.
 
-The tables and the transaction in this section were run on PostgreSQL 16.16 and MariaDB 10.11.14. The minimum MariaDB version is 11.8, so they must be run again there.
+The tables and the transaction in this section were run on PostgreSQL 16.16 and MariaDB 10.11.14, with a column `csat_score` where `csat_skip` stands now. The minimum MariaDB version is 11.8, so they must be run again there.
 
 _Tables of the example. The plugin's parts are shaded: every arrow is a foreign key, and every key starts with the workspace_
 
@@ -12,7 +12,7 @@ _Tables of the example. The plugin's parts are shaded: every arrow is a foreign 
 flowchart TD
   message["message<br/>ticket_id, body<br/>never edited"] --> ticket
   survey["csat__survey (plugin)<br/>ticket_id, score<br/>one per ticket"] --> ticket
-  ticket["ticket<br/>number, subject, priority, status, resolution<br/>requester_id, team_id, assignee_id<br/>csat_score (plugin)"]
+  ticket["ticket<br/>number, subject, priority, status, resolution<br/>requester_id, team_id, assignee_id<br/>csat_skip (plugin)"]
   ticket --> customer
   ticket --> team
   ticket --> member["sys_member"]
@@ -41,7 +41,7 @@ CREATE TABLE ticket (
   assignee_id   uuid,
   resolution    text,
   status        varchar(64)  COLLATE "C" NOT NULL DEFAULT 'st_open',
-  csat_score    bigint,
+  csat_skip     boolean      NOT NULL DEFAULT false,
   PRIMARY KEY (workspace_id, id),
   UNIQUE (workspace_id, number),
   FOREIGN KEY (workspace_id, requester_id) REFERENCES customer (workspace_id, id) ON DELETE RESTRICT,
@@ -86,7 +86,7 @@ CREATE TABLE ticket (
   assignee_id   uuid,
   resolution    mediumtext,
   status        varchar(64)  NOT NULL DEFAULT 'st_open',
-  csat_score    bigint,
+  csat_skip     boolean      NOT NULL DEFAULT false,
   PRIMARY KEY (workspace_id, id),
   UNIQUE KEY ticket_number (workspace_id, number),
   KEY ticket_team_status (workspace_id, team_id, status, updated_at, id),
@@ -109,7 +109,7 @@ CREATE TABLE ticket (
 | ---------------------- | -------------------------- | -------------- |
 | Your collection        | Its first name             | ticket         |
 | A plugin's collection  | Key, two underscores, name | csat\_\_survey |
-| A field a plugin adds  | Key, one underscore, name  | csat\_score    |
+| A field a plugin adds  | Key, one underscore, name  | csat\_skip     |
 | A relation             | Field name plus `_id`      | team\_id       |
 | The framework's tables | sys\_                      | sys\_commit    |
 
@@ -206,3 +206,7 @@ CREATE TABLE sys_idempotency (
 
 - Does the plugin column on `ticket` survive upgrades and removal without trouble? The prototype must answer this.
 - Splitting history by month on the record ID worked on both databases. It has not been tested with real volume.
+
+## Changes
+
+- 2026-12-22: `csat_score` became `csat_skip`, because the score stays in `csat.survey` (DAT-46, ADR 3).
