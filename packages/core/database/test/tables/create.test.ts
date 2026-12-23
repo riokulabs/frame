@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createStatements, type Engine, tablesOf } from "@unpublished/database";
 import type { Field, Model, Ref } from "@unpublished/schema";
+import { literal } from "../../src/tables/tables.ts";
 import { app, collection, model, modelOf } from "../fixtures/helpdesk-model.ts";
 
 const engines = ["postgres", "mariadb"] as const;
@@ -257,4 +258,15 @@ test("RFC 17 rule 20: a name cannot end its quotation", () => {
     'CREATE TABLE "a""b`c" (\n  CONSTRAINT "a""b`c" PRIMARY KEY ("a""b`c")\n)',
   ]);
   assert.match(createStatements("mariadb", [table])[0] ?? "", /^CREATE TABLE `a"b``c` \(\n {2}CONSTRAINT `a"b``c` /);
+});
+
+test("RFC 19 rule 57: only a text, a finite number, true and false are written into a statement", () => {
+  const hostile = { toString: () => "0); DROP TABLE ticket; --" };
+  for (const value of [hostile, ["0"], Number.NaN, Number.POSITIVE_INFINITY, 1n, null, undefined]) {
+    assert.throws(() => literal("postgres", value as string), TypeError);
+  }
+  assert.deepEqual(
+    [literal("postgres", 1.5), literal("mariadb", false), literal("mariadb", "it's")],
+    ["1.5", "false", "'it''s'"],
+  );
 });
