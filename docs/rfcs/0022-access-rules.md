@@ -57,8 +57,8 @@ With `allow("message.read")` instead, checking the app warns: `agent` can read a
 1. Each export of a file in `access/` is one attribute, role or restriction. The files are loaded as those of `actions/` (RFC 20 rules 11 to 14, 16 and 17), and an export that is something else gives `access.invalid_rule`.
 
    Nothing is lost without a word: if `defineRole`, `defineRestriction` or `defineAttribute` makes something while a file of `access/` is loaded, and no file there exports it, that file gives `access.invalid_rule`. The fix says to export it or to take it out. It counts also when a shared file outside `access/` made it. A shared file that offers a choice exports functions which make them.
-2. The name of a role matches `^[a-z][a-z0-9-]*$`, that of an attribute `^[a-z][a-zA-Z0-9]*$`. Both have at most 40 characters. No name comes twice, and no attribute is called `member`. `owner` and `public` are no names for a role: later designs give them a meaning.
-3. A grant names a right: `<collection>.read`, or an action of the catalog (RFC 14). There is no sign for "all". `core.state.read` (RFC 30 rule 42) and `core.description.read` (RFC 37 rule 28) are rights too, without fields or a condition.
+2. The name of a role matches `^[a-z][a-z0-9-]*$`, that of an attribute `^[a-z][a-zA-Z0-9]*$`. Both have at most 40 characters. No name comes twice, and no attribute is called `member`. `owner` and `public` are no names for a role in `access/`: RFC 38 rule 9 says what `owner` is, and a later design gives `public` a meaning.
+3. A grant names a right: `<collection>.read`, or an action of the catalog (RFC 14). There is no sign for "all". `core.state.read` (RFC 30 rule 42), `core.description.read` (RFC 37 rule 28), `core.role.list` (RFC 38 rule 24) and `core.token.list` (RFC 39 rule 30) are rights too, without fields or a condition. So are `core.role.give`, `core.role.take`, `core.token.create` and `core.token.stop`, because these actions have no target that a condition could look at.
 4. A restriction names a right too. It has `must`, a condition, and `message`, a text of 1 to 200 characters.
 5. An attribute stands for the records of the collection `from` for which `where` holds. Its condition may use `principal.member`, but no attribute.
 6. A grant may have `where`, `check` and `fields`:
@@ -181,6 +181,10 @@ export interface Access {
   everywhere(principals: readonly Principal[], collection: Ref, field: Ref): boolean;
   uses(field: FieldRef): boolean; // RFC 25: whether a condition of any grant or restriction uses it
   wholly(principals: readonly Principal[], right: string, field?: Ref): boolean; // RFC 25: a grant without a condition, and no restriction
+  missingFor(
+    giver: readonly string[],
+    role: string,
+  ): readonly { readonly right: string; readonly fields?: readonly Ref[] }[]; // RFC 38 rules 18 to 21; empty: held
 }
 export type Decision =
   | { readonly ok: true }
@@ -292,7 +296,7 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 - Naming the roles that a new field reaches in the plan of a migration (S-023.1).
 - What counts when one plugin calls another. Decided so far: both have to be allowed. It comes with running actions.
 - What happens to a link when the person may not see the record behind it (S-025). It comes with finding and saving records.
-- Rules for drafts, languages, parts of a workspace and single records.
+- Rules for drafts, languages, parts of a workspace and single records. A role that says nothing about drafts gives only what is public, also when a later release brings drafts.
 
 ## Changes
 
@@ -303,3 +307,5 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 - 2026-12-23, by RFC 21 rules 32 to 38: rule 12 has amounts of money. One that names no currency gives `access.invalid_rule`.
 - 2026-12-23, rule 38: a warning for an action that no role may run. A newcomer waited for an answer that nobody could get.
 - 2026-12-23, rules 18, 19 and 24: a trial of a plugin with rights of its own. A yes for a right that does not exist went unnoticed, nobody could tell which yes is for what, a value that fits no record was taken, and the warning came at each start for plugins, where only a yes to more could silence it.
+- 2026-12-23, rules 2 and 3, `missingFor`: `owner`, and the rights for roles and tokens (RFC 38 and 39).
+- 2026-12-23: a role that says nothing about drafts gives none.
