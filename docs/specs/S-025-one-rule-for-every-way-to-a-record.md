@@ -87,8 +87,12 @@ Acceptance criteria:
   ticket is enough (DAT-47)
 - Given a restriction on deleting messages that one of them does not meet, when Ana deletes the ticket, then it fails with
   `access.restricted`, which names the collection and not the message, and nothing is deleted
-- Given tickets lose their team when it is deleted (`unlink`), when someone who may delete team Red does so, then it succeeds, also for
-  tickets that they may not read or change. The answer does not say that there are such tickets
+- Given tickets lose their team when it is deleted (`unlink`), and the condition of a grant or restriction uses `ticket.team`, when
+  somebody deletes a team, then they also need the right to read every ticket and to change its team. Without it, it fails with
+  `access.denied` for every team, with or without tickets, and names the collection and the field. Otherwise the tickets of Blue would
+  open to whoever may read tickets without a team
+- Given no condition uses the field, when the record that it points to is deleted, then the right to delete that record is enough. The
+  answer does not say whether other records lost it
 
 ### S-025.4: Close when a value is missing
 
@@ -107,6 +111,8 @@ Acceptance criteria:
 
 ## Limits
 
+- **A restriction on deleting** can tell that a hidden record exists: whoever deletes a ticket hears that one of its messages may not
+  go. The other way would be to delete it.
 - **A condition** has at most 100 comparisons, 8 levels, 500 values in a list, and crosses at most 2 relations. More gives
   `access.invalid_rule`. The numbers are starting values of the design plan.
 - **Order:** if no grant names the action, the answer is `access.denied` before any record is read. After that, a record that the
