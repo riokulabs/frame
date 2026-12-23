@@ -335,10 +335,7 @@ export interface RecordStore {
     key: RequestKey,
     wait: boolean,
   ): Promise<{ readonly inputHash: string; readonly answer: Json } | "busy" | undefined>;
-  missing(
-    workspaceId: string,
-    named: readonly (Named & { readonly deleted?: boolean })[],
-  ): Promise<readonly number[]>; // the places in `named`
+  missing(workspaceId: string, named: readonly (Named & { readonly deleted?: boolean })[]): Promise<readonly number[]>; // the places in `named`
   read(workspaceId: string, readers: readonly Principal[]): ReadAccess; // rule 54
   at<T>(workspaceId: string, work: (at: At) => Promise<T>): Promise<T>; // step 2 of RFC 23, before the transaction
   readonly work: RecordWork; // RFC 19; `forget` is in RFC 25
