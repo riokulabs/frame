@@ -15,6 +15,7 @@ export function send(port: number, text: string, host = "127.0.0.1"): Promise<st
   return new Promise((resolve) => {
     let received = "";
     const socket = connect(port, host, () => socket.write(text));
+    socket.setEncoding("utf8");
     socket.on("data", (part) => {
       received += part;
     });

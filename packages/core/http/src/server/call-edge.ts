@@ -1,0 +1,122 @@
+// Lets an edge answer one request, for the workspace and the asker that the checks found (RFC 36 rules 26 to 30 and 32).
+import type { EdgeContext, EdgeRequest, Failure, PluginCode } from "@unpublished/contracts";
+import { checkAnswer, type Exchange, makeLinkTo, problemOf, transmit } from "../answer/answer.ts";
+import type { EdgeAddresses, Passed } from "../checks/checks.ts";
+import { BodyError, type BodyLimits, bodyOf } from "../request/request.ts";
+
+export interface Edge extends EdgeAddresses {
+  readonly answer: NonNullable<PluginCode["answer"]>;
+  /** The patterns that its `describe` gave at the start. */
+  readonly routes?: readonly string[];
+}
+/** What `http` does not know itself. Whoever makes it fixes the asker and the workspace in it. */
+export type GivenContext = Omit<EdgeContext, "linkTo" | "failureOf" | "failed">;
+
+export interface Answered {
+  readonly event: "request.answered";
+  readonly request: string;
+  readonly edge: string;
+  /** One of the patterns of the edge, or `other`. */
+  readonly route: string;
+  readonly status: number;
+}
+export interface EdgeFault {
+  readonly event: "system.unexpected";
+  readonly request: string;
+  readonly edge: string;
+  readonly error: unknown;
+}
+export interface CallOptions<Asker> {
+  readonly signInCookies: readonly string[];
+  readonly body: BodyLimits;
+  readonly contextOf: (
+    edge: string,
+    at: { readonly workspaceId: string; readonly asker: Asker; readonly request: string },
+  ) => GivenContext;
+  readonly report: (entry: Answered | EdgeFault) => void;
+}
+
+export function makeCallEdge<Asker>({ signInCookies, body, contextOf, report }: CallOptions<Asker>) {
+  return async (passed: Passed<Asker, Edge>, exchange: Exchange, number: string): Promise<void> => {
+    const { incoming, response, signal } = exchange;
+    const { edge, workspaceId, asker, headers: added } = passed;
+    const rules = { signInCookies, added, routes: edge.routes ?? [] };
+    const state = { isOver: false, everyActionHadKey: true };
+    const failed = (failure: Failure) =>
+      problemOf(failure, { request: number, everyActionHadKey: state.everyActionHadKey });
+    const send = async (answer: Parameters<typeof checkAnswer>[0]) => {
+      const checked = checkAnswer(answer, rules);
+      await transmit(exchange, checked);
+      report({
+        event: "request.answered",
+        request: number,
+        edge: edge.key,
+        route: checked.route,
+        status: checked.status,
+      });
+    };
+    try {
+      const { method, query, headers } = passed.request;
+      const goOn = () => {
+        if (headers.expect?.toLowerCase() === "100-continue" && !response.headersSent) {
+          response.writeContinue();
+        }
+      };
+      const request: EdgeRequest = {
+        method,
+        path: passed.path,
+        query,
+        headers,
+        signal,
+        ...bodyOf(incoming, body, goOn),
+      };
+      const given = contextOf(edge.key, { workspaceId, asker, request: number });
+      const context = contextFor(given, { state, failed, linkTo: makeLinkTo(passed.base) });
+      await send(await edge.answer(context, request));
+    } catch (error) {
+      const known = failureOf(error);
+      if (known === undefined && !isGone(error, signal)) {
+        report({ event: "system.unexpected", request: number, edge: edge.key, error });
+      }
+      if (response.headersSent) {
+        response.destroy(); // So the other side sees that something is missing.
+      } else {
+        await send(failed(known ?? { code: "system.unexpected" }));
+      }
+    } finally {
+      state.isOver = true;
+    }
+  };
+}
+
+interface Own extends Pick<EdgeContext, "failed" | "linkTo"> {
+  readonly state: { readonly isOver: boolean; everyActionHadKey: boolean };
+}
+
+/** Each part is named here, so the edge sees nothing else that `given` may have. */
+function contextFor(given: GivenContext, { state, failed, linkTo }: Own): EdgeContext {
+  return Object.freeze<EdgeContext>({
+    settings: given.settings,
+    actions: given.actions,
+    described: given.described,
+    use: (name) => given.use(name),
+    async run(action, input, key) {
+      if (state.isOver) {
+        throw new Error("This request has its answer already. Nothing runs for it any more.");
+      }
+      state.everyActionHadKey &&= key !== undefined;
+      return given.run(action, input, key);
+    },
+    linkTo,
+    failureOf,
+    failed,
+  });
+}
+
+const failureOf = (error: unknown): Failure | undefined =>
+  error instanceof BodyError ? { code: error.code, message: error.message } : undefined;
+
+/** Nobody waits for the answer any more. That is no fault of the edge. */
+const isGone = (error: unknown, { aborted, reason }: AbortSignal) =>
+  aborted && (error === reason || (error instanceof Error && "code" in error && gone.includes(String(error.code))));
+const gone = ["ABORT_ERR", "ERR_STREAM_PREMATURE_CLOSE"];
