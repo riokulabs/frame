@@ -118,19 +118,44 @@ test("S-011.3 does not run a file that is missing, outside, TypeScript in node_m
   assert.equal(existsSync(mark), false);
 });
 
-test("S-011.3 a package.json beside the code that is no JSON is named, and so is the next plugin that fails", async () => {
-  const broken = newFolder();
-  writeFiles(broken, { "package.json": esModule, "dist/package.json": '{ "a": 1, }', "dist/index.js": good });
-  const result = await loadPlugins([pluginIn(broken, "a", "./dist/index.js"), plugin('throw new Error("x");', "b")]);
-  const problems = result.ok ? [] : result.problems;
-  assert.deepEqual(
-    problems.map(({ code, plugins }) => [code, plugins]),
-    [
-      ["plugin.load_failed", ["a"]],
-      ["plugin.load_failed", ["b"]],
-    ],
-  );
-  assert.ok(problems[0]?.message.includes(join(broken, "dist/package.json")), problems[0]?.message);
+test("S-011.3 a package.json that Node.js cannot read is named, and so is the next plugin that fails", async () => {
+  const nested = newFolder();
+  writeFiles(nested, { "package.json": esModule, "dist/package.json": '{ "a": 1, }', "dist/index.js": good });
+  const own = newFolder();
+  writeFiles(own, { "package.json": "", "index.js": good });
+  const onlyNull = newFolder();
+  writeFiles(onlyNull, { "package.json": "null", "index.js": good });
+  const cases: [item: TestPlugin, named: string][] = [
+    [pluginIn(nested, "a", "./dist/index.js"), join(nested, "dist/package.json")],
+    [pluginIn(own, "a"), join(own, "package.json")],
+    [pluginIn(onlyNull, "a"), join(onlyNull, "package.json")],
+  ];
+  for (const [item, named] of cases) {
+    const problems = await problemsOf(item, plugin('throw new Error("x");', "b"));
+    assert.deepEqual(
+      problems.map(({ code, plugins }) => [code, plugins]),
+      [
+        ["plugin.load_failed", ["a"]],
+        ["plugin.load_failed", ["b"]],
+      ],
+    );
+    assert.ok(problems[0]?.message.includes(named), problems[0]?.message);
+  }
+});
+
+test("S-011.3 does not run a folder with the name of the file, and shows odd characters of a path safely", async () => {
+  const folder = newFolder("a\nb");
+  writeFiles(folder, { "package.json": esModule, "index.js/x": "" });
+  const outside = newFolder("c\nd");
+  writeFiles(outside, { "index.js": good });
+  const link = newFolder();
+  symlinkSync(join(outside, "index.js"), join(link, "index.js"));
+  const messages = (await problemsOf(pluginIn(folder, "a"), pluginIn(link, "b"))).map(({ message }) => message);
+  const shown = (path: string) => `"${path.replace("\n", "\\n")}/index.js"`;
+  assert.deepEqual(messages, [
+    `There is no file ${shown(folder)}.`,
+    `The file is a link to ${shown(outside)}, outside the plugin's folder.`,
+  ]);
 });
 
 test("S-011.3 loads TypeScript of the app, .mjs without a type, a linked folder and a folder with odd characters", async () => {
