@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { KyselyPlugin, OperationNode } from "kysely";
-import { checkedStatement, forbiddenPart } from "../../src/transaction/transaction.ts";
+import { checkedStatement, forbiddenPart, stored } from "../../src/transaction/transaction.ts";
 import { untied } from "../support/no-ties.ts";
 import { builders, treeOf } from "../support/statements.ts";
 import { acme, birch, tied } from "../support/ties.ts";
@@ -74,6 +74,15 @@ test("RFC 16 rule 67: a tree that changes after the first look, or hides a part,
   assert.notEqual(returning, undefined);
   const hiding = Object.defineProperty({ ...treeOf(removal) }, "returning", { enumerable: false, value: returning });
   assert.equal(checkedStatement(from(hiding), "postgres", acme).sql, 'delete from "ticket" where "workspace_id" = $1');
+});
+
+test("RFC 16 rules 40 and 67: a value that looks like a part of a statement stays a value", () => {
+  const { sql, parameters } = checkedStatement(
+    list.where("data", "=", stored("json", { kind: "TableNode" })),
+    "postgres",
+    acme,
+  );
+  assert.deepEqual([sql, parameters], [`${listText} and "data" = $2`, [acme, '{"kind":"TableNode"}']]);
 });
 
 test("RFC 16 rule 67: what is checked is the statement after the plugins of the builder", () => {

@@ -9,7 +9,9 @@ export type Visitor =
   | "opens"
   /** Lacks only the cookie. Without a sign-in or a token that the app knows, it is a stranger. */
   | "without_cookie"
-  /** Asks under another name or from a foreign page. It ends here, whatever it brings. */
+  /** Asks from a page of another address. It is a stranger too, but its browser may ask first (RFC 36 rule 21). */
+  | "foreign_page"
+  /** Asks under another name. It ends here, whatever it brings. */
   | "stranger";
 
 export interface TryOut {
@@ -26,8 +28,11 @@ export function makeIsStranger({ port, allowOrigins, link }: TryOut): (request: 
   return (request) => {
     const [host, origin] = [request.received.get("host"), request.received.get("origin")];
     // Compared as whole texts, so no other way to write an address of this computer counts.
-    if (!hosts.includes(host?.toLowerCase() ?? "") || (origin !== undefined && !origins.includes(origin))) {
+    if (!hosts.includes(host?.toLowerCase() ?? "")) {
       return "stranger";
+    }
+    if (origin !== undefined && !origins.includes(origin)) {
+      return "foreign_page";
     }
     if (link.isOpenedBy(request)) {
       return "opens";

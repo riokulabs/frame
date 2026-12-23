@@ -104,7 +104,6 @@ const asTable = (build: Builder): Record<string, Statement> => {
     "a sum in groups": own(build, "ticket")
       .select((e) => e.fn.countAll().as("count"))
       .groupBy("ticket.team_id"),
-    "a value that looks like a part of a statement": tickets.where("ticket.data", "=", { kind: "TableNode" }),
   };
 };
 

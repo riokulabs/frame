@@ -135,8 +135,8 @@ Once it was applied, the app starts by itself.
 
     Each `string` here has `minLength: 1`. The drivers take an empty text for none, and would then use a value from the environment, such as `PGDATABASE`, or their own default.
 
-29. An app whose model has a collection needs `databaseEngine`, `databaseHost`, `databaseName` and `databaseUser`. One that is absent gives `settings.missing`. `loadApp` gets these names as `required`, because `kernel` does not know the model.
-30. An app without a collection uses no database. Its settings for one are checked and have no effect. It needs no migration, as long as it has none: `checkHistory` compares a folder without a finished migration with a model without collections.
+29. An app whose model has a collection needs `databaseEngine`, `databaseHost`, `databaseName` and `databaseUser`. One that is absent gives `settings.missing`, but not with `outside: false` (RFC 26 rule 18). `loadApp` gets these names as `required`, because `kernel` does not know the model.
+30. An app without a collection uses no database. Its settings for one are checked and have no effect. It needs no migration, as long as it has none: `checkHistory` compares a folder without a finished migration with a model without collections. With `outside: false`, an app that has collections and no finished migration yet is no problem either, and neither is one that was only begun: the step `migrations` compares nothing, and the answer names `migrations` under `notChecked` (RFC 26 rule 20). As soon as there is one finished migration, everything is compared, also there.
 31. If the step `schema` has a problem, no name is required.
 32. No plugin gets these settings: `ctx.settings` holds those of the plugin alone. `LoadedApp.core` has them.
 33. With `only` (RFC 12), no reference under `core` is followed, so an absent secret there is no problem. A check of a plugin needs no password.
@@ -174,7 +174,7 @@ Once it was applied, the app starts by itself.
 ### What an author writes with
 
 49. `definePlugin` returns what it gets. It checks nothing and never throws, as `defineAction` (RFC 14 rule 2).
-50. `sdk` gives `definePlugin`, `defineAction`, the helpers of RFC 14 and the types that they need. All of them are in `contracts`, and `sdk` passes them on.
+50. `sdk` gives `definePlugin`, `defineAction`, the helpers of RFC 14, `closestName`, with which a plugin suggests the right name for a wrong one, and the types that they need. All of them are in `contracts`, and `sdk` passes them on.
 
 ### Where it lives
 
@@ -342,6 +342,7 @@ The times of rules 37, 41 and 43 are arguments of an inner function, so tests do
 
 ## Changes
 
+- 2026-12-23, rule 50: `closestName`, for RFC 37 rule 6.
 - 2026-12-23, rule 15: a template, and a plugin that forgets to list what it made. Rule 28: three settings of RFC 36.
 - 2026-12-23, by RFC 37: the step `api` in rule 1.
 - 2026-12-23, by RFC 23: `hooks/` is a folder of the app, loaded like `actions/`, and the manifest of a plugin may have `hooks` (rules 16 to 19 and 52 there).
@@ -355,3 +356,4 @@ The times of rules 37, 41 and 43 are arguments of an inner function, so tests do
 - 2026-12-23, by RFC 27: `core.appKey` in rule 28.
 - 2026-12-23, rule 15: an action or a hook that is made and not exported is a mistake, as in RFC 22 rule 1.
 - 2026-12-23, rules 20 and 21: the manifest says what an action writes and calls outside its plugin. A new version could write one more field of the app, and the lock file showed only the new version number.
+- 2026-12-23, rules 29 and 30: an app can be checked before it has a database and a first migration. Only its start needs them. Without that, the first steps of the guides failed.

@@ -1,4 +1,4 @@
-import { defineAction, definePlugin, id, text } from "@unpublished/contracts";
+import { defineAction, definePlugin, id, text } from "@unpublished/sdk";
 
 const leave = defineAction("reminder.note.leave", {
   summary: "Leave a note about a ticket that waits too long",

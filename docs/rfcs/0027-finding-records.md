@@ -92,7 +92,7 @@ A related record is reached in three ways, one for each part of the question:
 
 11. If `never` of RFC 22 is true for one bearer, the answer is `access.denied`, before anything is read and before any fault of the question is told. A `from` that names no collection gives the same, with the same text: there is no such collection, or you may not read it. So nobody can try out names.
 
-    For a related collection of this kind, the records behind a relation of the collection itself, such as `customer`, count as unavailable. A relation from the other side, such as `message.ticket`, is answered in `where` and `include` like a name that does not exist, in the same list of faults. Whoever reads the question is told for that which collections these are.
+    For a related collection of this kind, the records behind a relation of the collection itself, such as `customer`, count as unavailable. A relation from the other side, such as `message.ticket`, is answered in `where`, `include`, `sort`, `groupBy` and `totals` like a name that does not exist, in the same list of faults. Whoever reads the question is told for that which collections these are.
 12. The rule for reading of each bearer stands in the `where` of the statement, next to the condition of the question. `shown` of RFC 21 is that rule for each related collection.
 13. A field in `where`, `sort`, a group or a total, also one of a related collection and each relation on the way to it, has to be readable on every record that each bearer may read (`everywhere`). Otherwise it is `access.field_not_readable`, which names the field, also if it is readable on no record (S-025.2). The name of a field is no secret, only what is in it. So `team.name` needs `team` and `name`.
 14. A field in `select` need not be. The statement also asks, for each grant whose condition decides about fields, whether it fits this record. A field that is not covered is left out of the record, and its name stands in `restricted`. Without `select`, that holds for every field of the collection.
@@ -347,3 +347,4 @@ The form of rule 21 is from Q-DAT-10. What was asked, each with 100,000 tickets 
 - 2026-12-23, rules 1 and 11: a collection that somebody may never read could be told from one that does not exist, by `from`, `where` and `include`.
 - 2026-12-23, rules 1, 3, 7 and 25, and `FoundRecord`: what building showed. Two packages use HKDF and have to do it alike.
 - 2026-12-23, rules 1, 5, 8, 24, 40 and 46: what two reviews of the code showed.
+- 2026-12-23, rule 11: `sort`, `groupBy` and `totals` are named as well.

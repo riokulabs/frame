@@ -8,11 +8,19 @@ export const headersOfAll = { "x-content-type-options": "nosniff", "cache-contro
 /** What is shown beside the code and the message. A new property of a failure has to be decided here. */
 const shown: Readonly<Record<Exclude<keyof Failure, "code" | "message">, true>> = {
   fields: true,
+  faults: true,
+  more: true,
   hook: true,
   action: true,
 };
 
 const retryAfterSeconds = "1";
+
+/** An answer of `http` itself. */
+export interface OwnAnswer extends EdgeAnswer {
+  readonly headers: Readonly<Record<string, string>>;
+  readonly body?: string;
+}
 
 interface About {
   /** The number of the request. */
@@ -22,7 +30,7 @@ interface About {
 }
 
 /** Of a failure whose code a caller may not see, nothing is shown. */
-export function problemOf(failure: Failure, { request, everyActionHadKey = false }: About): EdgeAnswer {
+export function problemOf(failure: Failure, { request, everyActionHadKey = false }: About): OwnAnswer {
   const { code, status, title, retry: canWorkLater } = statusOf(failure.code);
   const { message = title, ...others }: Failure = code === failure.code ? failure : { code };
   const retry = canWorkLater || (code === "system.outcome_unknown" && everyActionHadKey);

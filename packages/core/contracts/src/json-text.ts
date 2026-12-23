@@ -14,9 +14,31 @@ export interface TextPlace {
 /** Where a comment starts, or a comma stands that is too many. */
 export type JsonMistake = TextPlace & { what: "comment" | "comma" };
 
+/** Line and column count from 1, in Unicode characters. They are of the first character that cannot be, or that opens too much. */
+export interface NotRead {
+  ok: false;
+  reason: "encoding" | "syntax" | "depth";
+  line: number;
+  column: number;
+  /** What is wrong, if it is one of the two mistakes that beginners make. Its place can be before the other one. */
+  mistake?: JsonMistake;
+}
+
 export function placeOf(text: string, at: number): TextPlace {
   const lines = text.slice(0, at).split(/\r\n|\r|\n/);
   return { line: lines.length, column: [...(lines.at(-1) ?? "")].length + 1 };
+}
+
+/** As `placeOf` for each of them, but in one pass. No place is between the two characters that end a line. */
+export function placesOf(text: string, ascending: readonly number[]): TextPlace[] {
+  let [before, line, column] = [0, 1, 1];
+  return ascending.map((at) => {
+    const from = placeOf(text.slice(before, at), at - before);
+    column = from.line === 1 ? column + from.column - 1 : from.column;
+    line += from.line - 1;
+    before = at;
+    return { line, column };
+  });
 }
 
 export const decode = (bytes: Uint8Array, options?: { stream: true }) =>

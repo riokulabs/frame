@@ -34,6 +34,10 @@ test("the first that is wrong is the answer: the action, the right, the input (r
     assert.deepEqual(await app.run("note.low", { wrong: "marked" }), {
       ...{ ok: false, code: "input.invalid", message: "The input does not fit the action." },
       fields: ["title", "wrong"],
+      faults: [
+        { field: "title", expected: "a value" },
+        { field: "wrong", expected: "no field with this name" },
+      ],
     });
   });
 });
