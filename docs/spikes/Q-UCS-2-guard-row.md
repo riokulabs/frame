@@ -1,6 +1,6 @@
 # Spike: does the guard row hold at scale and when a node dies?
 
-Decision: UCS-02     Result: not run yet     Date: 2026-12-22
+Decision: UCS-02 Result: not run yet Date: 2026-12-22
 
 ## Question and pass mark
 
