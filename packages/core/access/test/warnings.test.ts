@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { type AccessProblem, makeAccess } from "@unpublished/access";
 import { allow, defineRestriction, defineRole, related } from "@unpublished/contracts";
 import type { Field, Model } from "@unpublished/schema";
-import { action, ana, collection, link, modelWith, pointing, text } from "./support/desk.ts";
+import { action, added, ana, collection, link, modelWith, pointing, text } from "./support/desk.ts";
 import type { Given } from "./support/world.ts";
 
 const required = (field: Field): Field => ({ ...field, required: true }) as Field;
@@ -25,7 +25,7 @@ const model: Model = {
       ...collection("ticket", [
         ...[
           required(text("title")),
-          required(text("skip", "csat")),
+          required(added(text("skip", "csat"))),
           { ...required(text("kind")), default: "a" } as Field,
         ],
         ...[text("notes"), link("customer", "customer"), state, number],
@@ -168,11 +168,11 @@ test("RFC 22 rules 8, 25 and 26: the warning about a role that cannot create wha
       fix: "name each of them in `fields` of one grant, or give it a default in the schema.",
     },
   ];
-  assert.deepEqual(creates(["notes"]), missing("title, csat.skip"));
+  assert.deepEqual(creates(["notes"]), missing("title, csat_skip"));
   // A grant without `fields` never covers the field of a plugin.
-  assert.deepEqual(creates(undefined), missing("csat.skip"));
-  assert.deepEqual(creates(["notes"], ["title"]), missing("csat.skip", 2));
-  assert.deepEqual(creates(undefined, ["csat.skip"]), []);
+  assert.deepEqual(creates(undefined), missing("csat_skip"));
+  assert.deepEqual(creates(["notes"], ["title"]), missing("csat_skip", 2));
+  assert.deepEqual(creates(undefined, ["csat_skip"]), []);
   assert.deepEqual(warnings(role("agent", allow("ticket.update", { fields: ["notes"] } as never))), []);
 });
 
@@ -204,7 +204,7 @@ test("S-057.4 a warning shows no secret, wherever it stands: a role, a collectio
   for (const secret of ["reader", "message", "isReadable"]) {
     assert.deepEqual(hiding(secret)[0], { ...wide, ...hidden }, secret);
   }
-  for (const secret of ["maker", "csat.skip", "title"]) {
+  for (const secret of ["maker", "csat_skip", "title"]) {
     assert.deepEqual(hiding(secret), [wide, { ...create, ...hidden }], secret);
   }
 });

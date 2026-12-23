@@ -25,12 +25,15 @@ export const pointing = (from: string, field: string) => ({
   field: { owner: "app", id: `fld_${field}` },
 });
 
+/** A field that somebody else added has the key of its owner in front, as merging puts it there (RFC 49 rule 8). */
+export const added = (field: Field): Field => ({ ...field, name: `${field.owner}_${field.name}` });
+
 export const ticketFields: readonly Field[] = [
   text("title"),
   text("billingNotes"),
   link("team", "team"),
   link("lead", "member"),
-  text("skip", "csat"),
+  added(text("skip", "csat")),
 ];
 export const modelWith = (fields: readonly Field[] = ticketFields): Model => ({
   ...{ format: 1, hash: "a" },
@@ -38,7 +41,7 @@ export const modelWith = (fields: readonly Field[] = ticketFields): Model => ({
     { ...collection("ticket", fields), pointedAtBy: [pointing("task", "ticket")] },
     { ...collection("team", [text("name")]), pointedAtBy: [pointing("ticket", "team")] },
     collection("task", [link("ticket", "ticket"), text("state")]),
-    collection("csat.survey", [text("answer", "csat"), text("note")], "csat"),
+    collection("csat.survey", [text("answer", "csat"), added(text("note"))], "csat"),
   ],
   core: [{ owner: "core", id: "col_member", name: "core.member", scope: "workspace", pointedAtBy: [] }],
 });
