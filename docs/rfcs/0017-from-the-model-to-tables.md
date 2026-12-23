@@ -87,7 +87,7 @@ CREATE INDEX "sys_ix_ticket_17926293fb" ON "ticket" ("workspace_id", "team_id" N
 26. On MariaDB each table is created with `ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin`. With another engine as the server's default, the foreign keys of rule 17 would be ignored without an error.
 27. The columns of a table weigh at most 7,900: a `string`, `text`, `enum` or `state` 41, a `zonedDatetime` 56, any other field 24. More gives `database.row_too_large`, on both databases. Otherwise MariaDB creates the table and later refuses some of its records. That
     leaves room for 192 fields with text.
-    The declared length of the columns together is at most 65,535 bytes, which is the limit of MariaDB: a `string` counts 2,050, an `enum` or `state` 258, a `zonedDatetime` 274, a `text` 11, any other field 24. More gives the same error, on both databases. So a collection has at most 31 fields of the type `string`, and `text` has room for the others.
+    The declared length of the columns together is at most 65,535 bytes, which is the limit of MariaDB: a `string` counts 2,050, an `enum` or `state` 258, a `zonedDatetime` 274, a `text` 11, any other field 24, and so does each of the eight columns of rule 4. More gives the same error, on both databases. So a collection has at most 31 fields of the type `string`, and `text` has room for the others.
 
 ## Tables and types
 

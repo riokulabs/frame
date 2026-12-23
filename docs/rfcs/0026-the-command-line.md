@@ -90,7 +90,7 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
 17. `check` runs `prepareApp` (RFC 20) with `outside: false`. Its steps are those of RFC 20 rule 1.
 18. `outside: false` means that no variable, no `.env`, no file of `APP_SETTINGS_FILE` and no reference is read. The child then gets only `PATH`, `HOME`, `TMPDIR` and `LANG` from the environment. A value that is absent is then no problem. One that stands in `app.config.json` and is wrong is a problem as always.
 19. The tables are made for the engine that `app.config.json` names. If it names none, they are made for both, and a problem that both have is given once.
-20. The answer has `notRun`, the steps that could not run because of a problem, and `notChecked`: `outside`, `database`, and `migrations` if there is no finished one yet (RFC 20 rule 30).
+20. The answer has `notRun`, the steps that could not run because of a problem, and `notChecked`: `outside`, `database`, and `migrations` if an app with collections has no finished one yet (RFC 20 rule 30).
 21. With `--all`, values from outside are read and checked. If that worked, the database is opened and compared with `fits` (RFC 19). Whatever is in `notRun` or `notChecked` then means exit code 1.
 22. Warnings are shown and do not change the exit code. With `--json` they are in `result.warnings`.
 23. The child writes the name of each plugin, or of the file of the app, to the pipe before it loads it, with a write that waits. After 60 seconds, the parent ends the child with `SIGKILL`. The answer is `plugin.load_failed` or `app.load_failed` for the last name. The text says that this was loading then, and that any code in the process may have done it, such as a timer of another plugin or a condition of an access rule.
