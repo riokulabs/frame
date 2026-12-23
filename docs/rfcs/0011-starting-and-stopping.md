@@ -1,0 +1,210 @@
+# RFC 11: Starting and stopping
+
+Status: accepted
+
+Stories: S-014.1 to S-014.4
+
+Decisions used: FND-02, FND-05, FND-11, OPS-04, OPS-07, CON-16, DEV-01
+
+Decisions added or changed: none
+
+## Summary
+
+A plugin may have a `start` and a `stop`. After an app is loaded (RFC 9), its plugins start one after another, each after the providers that it needs. They stop in
+the reverse order. Each has a time limit, and so has the whole stop. The app is running completely, or its process ends with a report.
+
+`startApp` does this for a loaded app and ends no process, so it can be tested. `runApp` is the whole program: it loads, starts, listens for signals, reports and
+ends the process.
+
+## Example
+
+```ts
+export default definePlugin({
+  key: "mail-a",
+  provides: { "comm.notify": "1.2.0" },
+  services: { "comm.notify": notify },
+  async start(ctx, signal) {
+    await pool.open({ signal }); // gives up when nobody waits any more
+  },
+  async stop(ctx) {
+    await pool.close();
+  },
+});
+```
+
+`survey` needs `comm.notify`, so it starts after `mail-a`. Its `start` throws. `mail-a` is stopped, the process ends with exit code 1, and the developer reads:
+
+```
+error plugin.start_failed
+  survey could not start.
+  survey says: no template csat.invite
+  Where: survey: file:///app/node_modules/survey/dist/index.js:14:11
+  Fix: correct what survey says, or disable it.
+```
+
+## Rules
+
+### The order
+
+1. A plugin needs another when it needs a capability of which the other is the provider in the resolution. A plugin that provides what it needs itself does not count.
+2. The start order is built one by one: next comes the plugin whose providers all stand in it already. If there are several, it is the one whose package name is first, comparing with `<`.
+3. When plugins need each other in a circle, `resolve` (RFC 8) gives `plugin.circular_need`. It looks for circles only when it found no other problem.
+4. All plugins that reach each other through their needs give one problem together. It names one circle: from the one with the first name, the shortest way back to it. Of several, it is the one whose
+   list of names comes first.
+5. Every enabled plugin takes part, also one that provides something and was not chosen.
+
+### Starting
+
+6. `start` and `stop` are optional functions of the plugin's code. In RFC 9, rule 38 gets these two names. Another value there gives `plugin.load_failed`.
+7. `start` is called with the plugin's own context and an `AbortSignal`.
+8. The next plugin starts when the promise of the one before is fulfilled. A plugin without `start` is ready at once.
+9. `start` has 10 seconds. The time is measured, so a `start` that took longer has failed, also when it finished in the end.
+10. A `start` that throws, or is not ready in time, gives `plugin.start_failed`. After that no other plugin starts.
+11. When its time is over, the signal of that `start` is aborted.
+12. After a failed start, the plugins that are ready are stopped by rules 15 to 21. The one that failed is not asked to stop.
+13. The app is running when all plugins are ready and nobody has asked it to stop.
+
+### Stopping
+
+14. A stop is asked for by `stop()`, by a failed start, or by an error that nobody caught.
+15. The plugins that are ready are stopped one after another, in the reverse order of the start. One without `stop` has finished at once.
+16. `stop` is called once at most, with the plugin's own context. It has 5 seconds, measured as in rule 9.
+17. A `stop` that throws, or has not finished in time, gives `plugin.stop_failed`. The next plugin is stopped all the same.
+18. A whole stop has 40 seconds from the moment that it was asked for. After that, the plugin being stopped and each one that was not asked get `plugin.stop_failed`, with the reason "not finished in
+    time" or "not asked".
+19. A second `stop()` ends the stop at once, with the same problems as in rule 18.
+20. If a plugin is starting when a stop is asked for, its signal is aborted. The stop waits until its `start` settles or its 10 seconds are over, and only then stops the others.
+21. In rule 20, a `start` that is fulfilled makes the plugin ready, so it is stopped first. One that throws after the abort is no failure. One that is not ready in time is.
+22. From the moment that a plugin is asked to stop, a call to it by another plugin gives a promise that is rejected with `plugin.not_running`. Its own calls to itself still work.
+
+### An error that nobody caught
+
+23. An uncaught exception, or a rejected promise that nobody handles, asks for a stop that has 5 seconds in all. If a stop is under way that has more time left, it now has 5 seconds.
+24. This holds from the first `start` on, also before the app is running. Rule 20 then waits within these 5 seconds.
+25. It gives `app.uncaught_error`. More of them during the stop are counted, and the number is reported.
+
+### What a report shows of an error
+
+26. Of any error it shows the message and the place: the first line of its `stack` after the message that names a place outside Node.js.
+27. If its `cause` is an error, that is shown in the same way, up to 3 deep.
+28. If one of them has any other property of its own, the report says that something was left out, without its name or value.
+29. The text is that of RFC 9 rule 47. A thrown value that is not an error has no place. If reading the place throws, it is left out.
+30. RFC 9 rules 45 and 46 hold for all these texts. Loading (RFC 9) shows a plugin's error by rules 26 to 29 too.
+
+### The program
+
+31. `runApp` loads the app, starts it, and prints one line on standard output when it is running: the name of the app and "is running".
+32. SIGTERM and SIGINT ask for a stop.
+33. A signal before the first `start` ends the process at once, with exit code 0: there is nothing to stop. An error that nobody caught does so with `app.uncaught_error`, unless a plugin is being loaded
+    (RFC 9 rule 33).
+34. While the app is starting, running or stopping, `runApp` keeps the process alive. Without that, Node.js ends an app that has nothing open, and reports a success.
+35. When the stop is over, `runApp` writes all problems to standard error, in the order in which they happened, and ends the process with `process.exit`. So nothing that a plugin left open keeps it
+    alive.
+36. The exit code is 0 when there is no problem, and otherwise 1. A plugin that left something open is no problem.
+37. Whoever calls `runApp` calls it once in a process.
+
+### Where it lives
+
+38. The types are in `contracts`, `startApp` is in `kernel`, and `runApp` is in `runtime`. `startApp` takes the limits as an argument, for tests. `runApp` offers no way to change them.
+
+## Tables and types
+
+No tables. In `contracts`:
+
+```ts
+// RFC 8 and 9, each with the fields that this RFC adds:
+export interface PluginCode {
+  start?(ctx: PluginContext, signal: AbortSignal): unknown; // awaited
+  stop?(ctx: PluginContext): unknown; // awaited
+}
+export interface LoadedApp {
+  plugins: { name: string; key: string; folder: string; code: PluginCode }[]; // in the start order
+}
+export interface ResolveProblem {
+  circle?: { plugin: string; capability: string }[]; // each needs this capability from the next, the last from the first
+}
+
+export type RunCode = "plugin.start_failed" | "plugin.stop_failed" | "app.uncaught_error";
+export interface RunProblem {
+  code: RunCode;
+  plugin?: string;
+  message: string;
+  where: string[];
+  fix: string;
+}
+export interface AppRun {
+  running: Promise<boolean>; // false when it ends without having run
+  stop(): void;
+  fail(error: unknown): void; // rule 23
+  ended: Promise<RunProblem[]>;
+}
+```
+
+`ResolveCode` also gets `plugin.circular_need`. In such a problem `plugin` is the first of the circle, `capability` is absent, and all lists except `where` are empty. `PluginError` also gets `plugin.not_running`.
+
+```ts
+// kernel
+export interface RunLimits {
+  start: number; // milliseconds: 10_000
+  stop: number; // 5_000
+  wholeStop: number; // 40_000
+  afterError: number; // 5_000
+}
+export function startApp(app: LoadedApp, limits?: Partial<RunLimits>): AppRun;
+// runtime
+export function runApp(appFolder: string): Promise<never>;
+```
+
+## Errors
+
+| Code                   | When           | `where`                                               | `fix`                                                                                |
+| ---------------------- | -------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `plugin.circular_need` | Rules 3 and 4  | `<plugin>: requires["<name>"]` for each of the circle | Choose another provider for one of these capabilities, or disable one of the plugins |
+| `plugin.start_failed`  | Rule 10        | `<plugin>`, with the place of its error               | By reason: correct what the plugin says, or find out what it waits for               |
+| `plugin.stop_failed`   | Rules 17 to 19 | The same                                              | By reason. For "not asked": the plugins that took the time are named too             |
+| `app.uncaught_error`   | Rule 25        | The place of the error                                | Handle the error there                                                               |
+| `plugin.not_running`   | Rule 22        | Not a file: the call                                  | Finish such calls before the plugin's own `stop` ends                                |
+
+## Security and tenancy
+
+- **Who may do this:** whoever runs the process. No request starts or stops an app.
+- **Data in errors:** drivers put values of records into properties such as `detail`. Rules 26 to 28 leave them out. A message can hold such values too, and nothing here can tell. So no text of a
+  report may go into a reply to a request.
+- **Limits stop mistakes, not attacks** (FND-05). Code that never pauses stops every timer here, and signals too. Whatever runs the process has to end it from outside.
+- **Workspaces:** the context of `start` and `stop` belongs to no workspace.
+- **Twice, two at once:** each process starts its app once. Two processes know nothing of each other, so a `start` has to expect that another process does the same at that moment.
+- **A crash halfway:** when the process is killed, no `stop` runs. A plugin may not count on it.
+
+## What we did not choose, and why
+
+| Alternative                                           | Why not                                                                                                                             |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Starting plugins that do not need each other together | Faster with many slow ones. But one that computes makes the others look late, and the order of messages changes from run to run     |
+| Letting the process end by itself                     | The clean way in Node.js. But one timer that a plugin forgot keeps it alive for ever, and each release then waits for the hard kill |
+| Asking a plugin that failed to start to stop          | It could close what it had opened. But its `stop` would have to work from every half-finished state, and the process ends anyway    |
+| Stopping `mail-a` at once while `survey` still starts | Saves up to 10 seconds. But `survey` is closing what it opened, and may need `mail-a` for that                                      |
+| Going on after an error that nobody caught            | The other requests would survive. But nobody knows what the error left behind in memory                                             |
+| Showing the whole error                               | It helps in the search for a fault. It also prints the address of a customer                                                        |
+
+## Left out
+
+- Waiting for a database, answering requests, jobs, health signals, and the time for a load balancer. They get their place before and after the plugins, within the same 40 seconds.
+- Keeping an error in one request from stopping the app.
+- The roles web, worker and migrate (FND-02). Until they exist, `runApp` has none.
+
+## How to test it
+
+`startApp` is tested in the test's own process, with limits of some milliseconds. `runApp` needs a process of its own for each test, which the test starts and signals itself.
+
+| Criteria | Rules        | Test                                                                                                                                                                                                               |
+| -------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| S-014.1  | 1 to 8       | The list in every order. A call inside `start`. Circles of two and of three, two circles in one group, a plugin that needs itself, and a circle beside a missing capability                                        |
+| S-014.2  | 9 to 13      | One that throws, one that waits, one that computes too long. The signal is aborted, and plugins that come later have neither started nor stopped. A failed `stop` after it: the start stands first                 |
+| S-014.3  | 15 to 17, 22 | A call inside `stop`. One that throws and one that waits: the next is still stopped. A late call gets `plugin.not_running`                                                                                         |
+| S-014.4  | 18 to 25     | Twenty slow ones. A second stop. A stop during a `start` that is fulfilled, that throws, and that waits. An uncaught error while starting, running and stopping                                                    |
+| Errors   | 26 to 30     | An error with `detail`, alone, as a `cause`, and in an `AggregateError`. A message with a line that looks like a place. A thrown text, and `undefined`                                                             |
+| Program  | 31 to 36     | A plugin that opens a port and is not ready in time: the port no longer answers. A plugin with nothing open stays alive until SIGTERM, then 0. One that left a timer: 0. A rejected promise that nobody handles: 1 |
+
+## Changes
+
+None.
