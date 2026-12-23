@@ -2,7 +2,7 @@
 
 Status: accepted
 
-Stories: S-044.3, and S-044.1 for one record. S-026.1 without change sets, and the first criterion of S-026.4
+Stories: S-044.3, and S-044.1 for one record. S-026.1 without change sets, and the first two criteria of S-026.4
 
 Decisions used: DAT-06, DAT-13 (Agreed); DAT-12, DAT-22, DAT-25 (Recommended). DAT-23 needs a test and is not used
 
