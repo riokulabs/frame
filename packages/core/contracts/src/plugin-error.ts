@@ -1,6 +1,9 @@
-type PluginErrorCode = "plugin.undeclared_capability" | "plugin.invalid_manifest";
+type PluginErrorCode = "plugin.undeclared_capability" | "plugin.undeclared_setting" | "plugin.invalid_manifest";
 
-/** Thrown when plugins are connected, and when one asks for a capability that it did not name (RFC 8 rules 47 and 50). */
+/**
+ * Thrown when plugins are connected, and when one asks for a capability or a setting that it did not name (RFC 8 rules 47
+ * and 50, RFC 10 rule 35).
+ */
 export class PluginError extends Error {
   readonly code: PluginErrorCode;
   readonly fix: string;

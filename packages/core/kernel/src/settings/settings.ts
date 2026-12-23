@@ -1,22 +1,23 @@
 // The settings of plugins (RFC 10): what the rest of the package may use from this folder.
-import type { PluginManifest } from "@unpublished/contracts";
+import type { PluginManifest, Settings } from "@unpublished/contracts";
 import { shownPath, shownSteps } from "../shown.ts";
 import type { Chosen, KnownPlugin } from "./check-given.ts";
 import { checkPlaces, type Given } from "./check-places.ts";
 import { checkStatement } from "./check-statement.ts";
 import { type Environment, readEnvironment, variableOf } from "./environment.ts";
 import { type Followed, followReferences } from "./follow-reference.ts";
+import { markOf } from "./mark.ts";
+import { createSettings } from "./plugin-settings.ts";
 import type { SettingsProblem } from "./problem.ts";
-import type { Secret } from "./secret.ts";
 import { readSettingsFile } from "./settings-file.ts";
 
 export { checkStatement, type Statement } from "./check-statement.ts";
-export type { Environment, Secret, SettingsProblem };
+export { noSettings } from "./plugin-settings.ts";
+export type { Environment };
 
-/** For each plugin, by the name of its package, each of its settings that has a value. A secret is a `Secret`. */
+/** `settings` has every plugin, by the name of its package. */
 export type SettingsRead =
-  | { ok: true; chosen: ReadonlyMap<string, ReadonlyMap<string, { value: unknown }>> }
-  | { ok: false; problems: SettingsProblem[] };
+  { ok: true; settings: ReadonlyMap<string, Settings>; mark: string } | { ok: false; problems: SettingsProblem[] };
 
 const inConfig = "app.config.json: settings";
 const longestWait = 10_000;
@@ -123,7 +124,12 @@ export async function readSettings(
     // For the same reason nothing is called missing then (rule 26).
     ...(isFileBroken ? [] : last),
   ];
-  return found.length > 0
-    ? { ok: false, problems: found }
-    : { ok: true, chosen: new Map(finished.map(({ plugin, values }) => [plugin.name, values])) };
+  if (found.length > 0) {
+    return { ok: false, problems: found };
+  }
+  return {
+    ok: true,
+    settings: new Map(finished.map(({ plugin, values }) => [plugin.name, createSettings(plugin, values)])),
+    mark: markOf(finished.map(({ plugin: { key }, values }) => ({ key, values }))),
+  };
 }

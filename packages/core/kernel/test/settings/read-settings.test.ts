@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { manifestWith, placesOf, read, valuesOf } from "../support/settings-app.ts";
+import { manifestWith, placesOf, read, valuesIn, valuesOf } from "../support/settings-app.ts";
 
 const inConfig = (steps: string) => `app.config.json: settings${steps}`;
 const mail = (name: string) => `["mail-a"]["${name}"]`;
@@ -23,8 +23,8 @@ test("S-012.2 a setting comes from the first place that has it, and is taken who
 test("S-012.2 each plugin has its settings under the name of its package", async () => {
   const { outcome } = await read({ config: { survey: { delayHours: 2 } } });
   assert.ok(outcome.ok);
-  assert.deepEqual([...outcome.chosen.keys()], ["@kite/mail", "@kite/survey"]);
-  assert.deepEqual(outcome.chosen.get("@kite/survey"), new Map([["delayHours", { value: 2 }]]));
+  assert.deepEqual([...outcome.settings.keys()], ["@kite/mail", "@kite/survey"]);
+  assert.deepEqual(valuesIn(outcome.settings.get("@kite/survey")), { delayHours: { value: 2 } });
 });
 
 test("RFC 10 rule 15: a default counts also when it is false or 0", async () => {
@@ -124,7 +124,7 @@ test("a plugin may have the key `plugins`", async () => {
   const plugins = new Map([["@kite/p", manifestWith("plugins", { port: { type: "integer" } })]]);
   for (const given of [{ file: '{"plugins":{"port":1}}' }, { environment: { APP__PLUGINS__PORT: "1" } }]) {
     const { outcome } = await read({ ...given, plugins });
-    assert.deepEqual(outcome.ok && outcome.chosen.get("@kite/p")?.get("port"), { value: 1 });
+    assert.deepEqual(outcome.ok && outcome.settings.get("@kite/p")?.get("port"), 1);
   }
   const { outcome } = await read({ environment: { APP__PLUGINS__PROT: "1" }, plugins });
   assert.deepEqual(outcome.ok || outcome.problems.map(({ plugins: of, fix }) => [of, fix]), [
