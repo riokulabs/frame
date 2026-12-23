@@ -13,7 +13,7 @@ export interface ActionFailure {
   readonly hook?: string;
   readonly action?: string;
   /** The report has the same one. */
-  readonly number?: string;
+  readonly request?: string;
 }
 
 export type ActionAnswer =

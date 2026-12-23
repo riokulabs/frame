@@ -203,10 +203,11 @@ test("RFC 37 rule 14: the output, its status and its headers", async () => {
 });
 
 test("RFC 37 rule 16: a failure of the action goes on as it came", async () => {
-  const failure = {
+  // `current` has no type yet, and `rest` passes on what it does not know.
+  const failure: Extract<ActionAnswer, { ok: false }> & { readonly current: object } = {
     ...{ ok: false, code: "input.invalid", message: "Two values are wrong.", fields: ["priority"] },
     ...{ faults: [{ field: "priority", expected: "one of these: low, high" }], more: true, current: { version: 9 } },
-  } as const;
+  };
   const { status, body } = await send("POST /tickets", { gives: failure });
   assert.equal(status, 499);
   for (const [name, value] of Object.entries(failure).filter(([entry]) => entry !== "ok")) {

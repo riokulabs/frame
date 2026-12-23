@@ -25,7 +25,9 @@ export function settingsOf(options: DatabaseOptions, socket: Socket) {
     jsonStrings: true,
     // connect.ts has the only time limit.
     connectTimeout: 0,
-    stream: (use: (error: undefined, stream: Socket) => void) => use(undefined, socket.connect(port, host)),
+    // Without `setNoDelay`, which the driver calls only for a socket of its own, a call waits 40 milliseconds for TCP.
+    stream: (use: (error: undefined, stream: Socket) => void) =>
+      use(undefined, socket.setNoDelay(true).connect(port, host)),
   } satisfies ConnectionConfig;
 }
 
@@ -43,6 +45,7 @@ export async function openMariadb(options: DatabaseOptions, socket: Socket): Pro
         ? { rows: answer, columns: answer.meta.map((column) => column.name()), count: answer.length }
         : { rows: [], columns: [], count: answer.affectedRows };
     },
+    clean: () => connection.reset(),
     end: () => connection.end(),
   };
 }
