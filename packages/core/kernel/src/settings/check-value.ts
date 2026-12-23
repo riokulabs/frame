@@ -1,8 +1,17 @@
 // Whether a value fits what a plugin says about its setting (RFC 10 rules 19 to 23).
 import { safeValue } from "@unpublished/contracts";
 
+/** What a text has to look like. */
+export interface TextForm {
+  readonly pattern: RegExp;
+  /** What stands after "write" in a problem. */
+  readonly described: string;
+}
+
 interface StringSetting {
   type: "string";
+  /** Only for the framework. No manifest can state one: `checkStatement` does not know the word. */
+  form?: TextForm;
   minLength?: number;
   maxLength?: number;
   enum?: readonly string[];
@@ -57,6 +66,7 @@ function fitsItem(setting: ItemSetting, value: unknown): boolean {
         typeof value === "string" &&
         within([...value].length, setting.minLength, setting.maxLength) &&
         (setting.enum?.includes(value) ?? true) &&
+        (setting.form?.pattern.test(value) ?? true) &&
         !isReference(value)
       );
     case "boolean":
@@ -80,6 +90,9 @@ function firstOf(options: readonly string[]): string {
 function describeItem(setting: ItemSetting): string {
   switch (setting.type) {
     case "string": {
+      if (setting.form !== undefined) {
+        return setting.form.described;
+      }
       const options = setting.enum === undefined ? "" : `, one of ${firstOf(setting.enum)}`;
       const length = sizes(setting.minLength, setting.maxLength, ["character", "characters"]);
       return `a text${length}${options === "" ? ' that does not start with "env:" or "file:"' : options}`;
