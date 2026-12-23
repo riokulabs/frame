@@ -211,7 +211,8 @@ for (const engine of engines) {
   test(`${engine}: RFC 16 rule 37: each column has a form, and each form a column`, async (t) => {
     const { pool, read, transaction } = await desk(t, engine);
     await closing(pool, async () => {
-      const all = (session: Session) => session.build.selectFrom("ticket").select(["id", "subject"]);
+      const all = (session: Session) =>
+        session.build.selectFrom("ticket").select(["id", "subject"]).where("workspace_id", "=", acme);
       const wrong: [(session: Session) => Promise<unknown>, RegExp][] = [
         [(session) => session.rows(all(session), { id: "id" }), /^TypeError: .*"subject" has no form/],
         [(session) => session.rows(all(session), { ...shape, number: "integer" }), /"number" has no column/],
@@ -245,13 +246,15 @@ test("RFC 16 rule 23: a driver gets the next statement when the one before it is
   };
   const { read } = callsOf("postgres", { use: (run) => run(connection), close: async () => {} });
   await read(acme, async (session) => {
-    void session.run(session.build.deleteFrom("ticket"));
-    void session.run(session.build.deleteFrom("team"));
+    for (const table of ["ticket", "team"]) {
+      void session.run(session.build.deleteFrom(table).where("workspace_id", "=", acme));
+    }
   });
   const begin = "BEGIN ISOLATION LEVEL READ COMMITTED READ ONLY";
+  const deleted = (table: string) => `delete from "${table}" where "workspace_id" = $1`;
   assert.deepEqual(
     seen,
-    [begin, "settings", 'delete from "ticket"', 'delete from "team"', "COMMIT"].flatMap((text) => [
+    [begin, "settings", deleted("ticket"), deleted("team"), "COMMIT"].flatMap((text) => [
       `${text} starts`,
       `${text} ends`,
     ]),

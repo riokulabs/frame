@@ -99,12 +99,13 @@ const wrong: Record<Engine, readonly string[]> = {
 };
 const tables: Record<Engine, readonly string[]> = {
   postgres: [
-    "CREATE TABLE desk (id bigint PRIMARY KEY, made timestamptz(3) DEFAULT now(), n double precision, name varchar(5))",
+    `CREATE TABLE desk (workspace_id uuid, id bigint PRIMARY KEY, made timestamptz(3) DEFAULT now(), n double precision,
+      name varchar(5))`,
     "CREATE SCHEMA elsewhere",
-    "CREATE TABLE elsewhere.desk (id bigint)",
+    "CREATE TABLE elsewhere.desk (workspace_id uuid, id bigint)",
   ],
   mariadb: [
-    `CREATE TABLE desk (id bigint PRIMARY KEY, made datetime(3) DEFAULT CURRENT_TIMESTAMP(3), n double,
+    `CREATE TABLE desk (workspace_id uuid, id bigint PRIMARY KEY, made datetime(3) DEFAULT CURRENT_TIMESTAMP(3), n double,
       name varchar(5), day date, other bigint, FOREIGN KEY (other) REFERENCES desk (id)) ENGINE=InnoDB CHARSET utf8mb4`,
   ],
 };
@@ -136,17 +137,27 @@ for (const engine of engines) {
       await useAfter(tables[engine])(async () => {});
       await transaction(acme, async ({ build, run }) => {
         for (const row of rows) {
-          await run(build.insertInto("desk").values({ ...row, made: stored("datetime", row.made) }));
+          await run(
+            build.insertInto("desk").values({ workspace_id: acme, ...row, made: stored("datetime", row.made) }),
+          );
         }
       });
       const found = await transaction(acme, (session) =>
-        session.rows(session.build.selectFrom("desk").select(["id", "made", "n", "name"]).orderBy("id"), shape),
+        session.rows(
+          session.build
+            .selectFrom("desk")
+            .select(["id", "made", "n", "name"])
+            .where("workspace_id", "=", acme)
+            .orderBy("id"),
+          shape,
+        ),
       );
       assert.deepEqual(found, rows);
 
       const [now] = await transaction(acme, async ({ build, run, rows: read }) => {
-        await run(build.insertInto("desk").values({ id: 4 }));
-        return read(build.selectFrom("desk").select("made").where("id", "=", 4), { made: "datetime" });
+        await run(build.insertInto("desk").values({ workspace_id: acme, id: 4 }));
+        const query = build.selectFrom("desk").select("made").where("workspace_id", "=", acme).where("id", "=", 4);
+        return read(query, { made: "datetime" });
       });
       const away = Math.abs(Date.parse(now?.made ?? "") - Date.now());
       assert.ok(away < 60_000, `the time of the server is ${away} ms away`);
@@ -158,7 +169,9 @@ for (const engine of engines) {
       };
       for (const values of refused[engine]) {
         await assert.rejects(
-          transaction(acme, ({ build, run }) => run(build.insertInto("desk").values({ id: 3, ...values }))),
+          transaction(acme, ({ build, run }) =>
+            run(build.insertInto("desk").values({ workspace_id: acme, id: 3, ...values })),
+          ),
           { name: "DatabaseError", code: "database.failed" },
           JSON.stringify(values),
         );

@@ -1,0 +1,2 @@
+// The door of this folder: what `control-plane` gets for workspaces (RFC 35 rule 39).
+export type { Directory, DirectoryRow } from "./directory.ts";

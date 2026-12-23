@@ -280,6 +280,16 @@ importers:
   packages/core/contracts: {}
 
   packages/core/control-plane:
+    dependencies:
+      '@unpublished/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@unpublished/database':
+        specifier: workspace:*
+        version: link:../database
+      '@unpublished/schema':
+        specifier: workspace:*
+        version: link:../schema
     devDependencies:
       '@types/node':
         specifier: 26.6.12
