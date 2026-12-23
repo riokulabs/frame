@@ -167,7 +167,7 @@ error schema.duplicate_id
 77. A relation may have `many`, true or false (S-054). False is the same as absent, and the model then has no `many`. So neither the model nor its hash changes.
 78. With `"many": true`, each of these gives `schema.invalid_value` at its own key: `"required": true`, `"unique": true`, and `onDelete` with `cascade`. Rule 15 gives one problem for each.
 79. A field of the type `file` needs `kinds`, and may have `many`, `maxSize`, `sizes`, `public`, `required` and `personal` (S-058). `default` and `unique` are unknown keys there.
-80. `kinds` has at least one entry, all from the list in S-058. An entry that is no such kind gives `schema.invalid_value`, which names the list.
+80. `kinds` has at least one entry, all from the list in S-058 and none twice. An entry that is no such kind gives `schema.invalid_value`, which names the list.
 81. `maxSize` is a whole number of MB from 1 to 5,000, by default 100.
 82. `sizes` is a list of 1 to 20 objects, each with `name`, `width` and `height` and nothing else. A name follows S-020 for names of fields, and none comes twice. `width` and `height` are whole numbers from 1 to 10,000.
 83. The pictures are `jpg`, `png`, `gif`, `webp` and `avif`. `sizes` without one of them in `kinds` gives `schema.invalid_value` at `sizes`.
