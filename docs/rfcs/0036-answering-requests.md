@@ -1,0 +1,345 @@
+# RFC 36: Answering requests
+
+Status: accepted
+
+Stories: S-024.3, S-055.1, S-055.2, S-055.4, S-055.5, and of S-043.2 and S-043.3 what holds for every protocol
+
+Decisions used: CON-01, CON-02, CON-03, CON-16, FND-06, IDN-05, OPS-04, TEN-07
+
+Decisions added or changed: none
+
+## Summary
+
+`http` has the one server of an app. It finds out who asks and for which workspace, in one fixed order. Only then it hands the request to an **edge**: a plugin that speaks one protocol, such as REST. The edge gets this person and this workspace and cannot choose others, so a new protocol is no back door.
+
+When the server is asked to stop, it says so at once, goes on answering for 5 seconds, finishes what runs, and only then stops the plugins.
+
+## Example
+
+An edge names its addresses in the manifest:
+
+```json
+{ "key": "ping", "answers": ["/api/ping"] }
+```
+
+```ts
+import { definePlugin } from "@scope/sdk";
+
+export default definePlugin({
+  async answer(ctx, request) {
+    if (request.method !== "POST" || request.path.length > 0) return ctx.failed({ code: "request.unknown_address" });
+    const answer = await ctx.run("ticket.create", await request.json(), request.headers["idempotency-key"]);
+    return answer.ok ? { status: 201, body: JSON.stringify(answer.output) } : ctx.failed(answer);
+  },
+});
+```
+
+Somebody who is not signed in gets this, and no code of the plugin runs:
+
+```
+POST /w/acme/api/ping HTTP/1.1
+
+HTTP/1.1 401 Unauthorized
+Content-Type: application/problem+json
+WWW-Authenticate: Bearer
+
+{
+  "title": "Sign in first.",
+  "status": 401,
+  "code": "auth.required",
+  "request": "0af7651916cd43dd8448eb211c80319c",
+  "retry": false
+}
+```
+
+## Rules
+
+### The server
+
+1. `http` listens at `core.host` and `core.port` (RFC 31 rule 11), with `node:http`. In production, `core.host` is `0.0.0.0` by default. An app without an edge listens too, because of rule 5.
+2. It listens after the database fits and before the first plugin starts. If it cannot, `runApp` ends with `server.cannot_listen`, which names `core.port` or `core.host` and the code of the system, such as `EADDRINUSE`. No plugin was started then.
+3. Until the app is running, each request gets `system.busy`.
+4. A connection without a request stays open for 75 seconds. The guide says that whatever stands in front has to close its own earlier. Otherwise it sends a request into a connection that is just being closed.
+5. `GET /.ready` gives 200 with `ready`, or 503 with `not ready`, as text and with nothing else. It is `ready` as RFC 30 rule 43 says. It is answered before every check, also when everything else is full. If code computes without a pause, there is no answer meanwhile, and the guide has the one who asks wait for half a second.
+6. Every address whose first part begins with a dot belongs to the framework. No plugin can have one.
+
+### What is read of a request
+
+7. These give `request.invalid`, before anything else is done with the request:
+   - more than one `Host`, `Authorization`, `Content-Type`, `Idempotency-Key`, `If-Match`, `Origin` or `X-Workspace`. Node.js would take the first one without a word, and a program in front may take the last;
+   - an address that does not begin with `/`;
+   - a part of the address that is empty, `.` or `..`, that cannot be decoded, or that holds `/`, `\` or a control character after it was decoded once.
+8. What Node.js cannot read, such as both `Content-Length` and `Transfer-Encoding`, or more than 16 KB before the body, it refuses by itself with 400, 408 or 431. This answer has no body, and there is no entry in the log.
+9. The lines before the body have to be there within 10 seconds.
+10. The body is read only when the edge asks for it, so after all checks of rule 12. It has at most `core.bodyLimit` bytes, by default 1 MB and 16 MB at most, and has to be there within 10 seconds. Otherwise the answer is `request.too_large` or `request.too_slow`, and the connection is closed without reading the rest. If `Content-Length` says already that it is too large, nothing is read. With `Expect: 100-continue`, the other side is told to go on only when the edge asks for the body.
+11. `json()` takes `application/json` and types that end in `+json`, in UTF-8, without `Content-Encoding`. It uses the reader of RFC 9 rule 49. A key that stands twice, more than 20 levels, or another type gives `request.invalid`, with the line and column and nothing of the text.
+
+### The first checks, in this order
+
+12. The first one that does not pass gives the answer:
+
+    | Step | Checked                                                       | Answer                                                    |
+    | ---- | ------------------------------------------------------------- | --------------------------------------------------------- |
+    | 1    | Is it `/.ready`?                                              | Rule 5                                                    |
+    | 2    | Can it be read (rule 7)?                                      | `request.invalid`                                         |
+    | 3    | In development: is it a stranger's (RFC 31 rules 13 to 18)?   | That of `/.ready`                                         |
+    | 4    | Does an edge have this address?                               | `request.unknown_address`                                 |
+    | 5    | Does it come from a page of another website (rules 18 to 21)? | `auth.cross_site`                                         |
+    | 6    | Who asks (rule 22)?                                           | `auth.required`, or another code that begins with `auth.` |
+    | 7    | Which workspace (rules 13 to 17), and is the asker in it?     | `workspace.not_found`                                     |
+    | 8    | Can the workspace be used now?                                | `workspace.unavailable`, later also `workspace.suspended` |
+    | 9    | Is there room for it? Until the design of limits, always      | Later: `limit.exceeded`, `system.busy`                    |
+
+    At step 3, `http` also answers the link of RFC 31 rule 13. A request with a wrong `Host` or `Origin` ends there. One that only lacks the cookie of the link goes on if it brings a sign-in or a token, and gets the answer of step 3 if step 6 does not know it.
+
+    Everything after that belongs to the edge: the form of its own requests, then the action (RFC 23). So steps 1 to 5 say nothing that depends on a workspace, and somebody unknown hears `auth.required` for each workspace, whether it exists or not.
+
+### Which workspace
+
+13. With `core.workspaces` as `one` (RFC 35 rule 1), each request means the one workspace. No way of rule 14 is looked at.
+14. With `many`, a request can name its workspace in these ways:
+    - **Path:** `/w/<name>` in front of the address of the edge. This always works. No edge can have an address that begins with `/w`.
+    - **Host:** if `core.workspaceHost` is set, such as `*.example.com`. The one part of `Host` in place of the `*` is the name. A port is not looked at.
+    - **Token:** the workspace for which it was given out.
+    - **Header:** `X-Workspace`, if `core.workspaceHeader` is `true`. It is off by default, and then the header counts for nothing.
+15. Each way that names one is looked up (RFC 35 rule 11). All have to mean the same workspace, by its ID. No way wins over another.
+16. The answer is `workspace.not_found`, with the same text, if no way names one, if one of them names none that exists, if two differ, or if the asker does not belong to it. All ways are looked up in each of these cases.
+17. If a token is for another workspace than the rest says, the log has `workspace.mismatch` with both IDs. The answer does not say so.
+
+### Requests from other websites
+
+18. A request that brings a cookie of a sign-in, and is not `GET` or `HEAD`, needs a sign that it comes from a page of the app itself. This holds for a question too, with `QUERY` or `POST` (S-043.6).
+19. It passes if `Origin` stands in `core.allowOrigins` (RFC 31 rule 20), or if `Sec-Fetch-Site` is `same-origin` or `none`. If there is no `Sec-Fetch-Site`, `Origin` has to be the origin of `core.publicUrl`, that of the host of rule 14 with `https`, or in development one that RFC 31 rule 17 takes. Everything else is `auth.cross_site`: also `same-site`, because the neighbour may be another customer, and a request without either of the two.
+20. A request with a token and without such a cookie needs no sign: a browser never adds a token by itself. One with both gives `auth.required`, and the text says that only one of them may be there.
+21. A browser asks first (`OPTIONS` with `Access-Control-Request-Method`) whether a page of another address may send something. For an entry of `core.allowOrigins`, `http` says yes, for the methods and headers that were asked for, with cookies, and for 10 minutes. The answers to this page then have `Access-Control-Allow-Origin` with its address, and `Vary: Origin`. For all others, none of these headers is there, so the browser stops it. No plugin takes part in this.
+
+    The answer of a company's sign-in service comes from another website and needs no exception. It goes to an address that uses no cookie of a sign-in, so rule 18 does not hold for it. The design of signing in brings that address.
+
+### Who asks
+
+22. `http` gets two functions. `whoAsks` takes the cookies and `Authorization`, and gives a user, a token with its asker (RFC 23 rule 36) and workspace, or a code that begins with `auth.`. `memberOf` takes a user and a workspace, and gives the asker or nothing. Until the design of signing in brings both, `whoAsks` always gives `auth.required`. A test passes its own.
+23. A token is taken from `Authorization: Bearer` alone, never from the address.
+
+### Edges
+
+24. `answers` in the manifest lists 1 to 10 addresses, each of 1 to 4 parts of `a-z`, `0-9` and `-`. A wrong one, or one that begins with `/w`, gives `plugin.invalid_manifest`. If the address of one plugin is that of another, or begins with it, both give `plugin.address_taken`, which names the two. A check finds this too.
+25. A plugin with `answers` has the function `answer`, and one without has none. Otherwise it is `plugin.manifest_mismatch`.
+26. `answer` gets a context for this request alone. `run`, `dryRun` and the questions of RFC 27 work for the asker and the workspace of steps 6 and 7, with the cause `request`. The edge learns neither from the context. There is no way to name another.
+27. `request.path` has the parts after the address of the edge, each decoded. `request.query` is the list of names and values in their order, so one that stands twice is seen. `request.headers` has neither `cookie` nor `authorization` nor `x-workspace`.
+28. `request.signal` is aborted when the other side is gone, or by rule 38. An action that runs then is not stopped: it ends within its 5 seconds.
+29. The edge gives a status from 200 to 599, headers and a body: a text, bytes, or pieces that come one after another. A wrong status or header counts as in rule 30.
+30. If `answer` throws, or gives nothing usable, the answer is `system.unexpected`, with the number of the request. The log has the error as RFC 30 rule 11 says. All other requests go on.
+31. If there is no answer after 30 seconds, the request is broken off as in rule 38.
+32. `routes`, a function of the edge, gets the catalog at the start and gives the patterns of its addresses. An answer can name one as `route`. The numbers of RFC 30 have that one, and `other` for any that was not given at the start.
+
+### The form of a failure
+
+33. Each failure of the checks, and each that an edge gives with `ctx.failed`, is a document of RFC 9457 with the type `application/problem+json`:
+    - `title`, the message, or that of the table of rule 35 if the edge gives none; `status`; `code`; `request`, the number of RFC 30 rule 3
+    - `retry`: `true` if the same request can work later: for `system.busy`, `request.in_progress`, `request.too_slow`, `limit.exceeded`, `workspace.unavailable` and `system.outcome_unknown`
+    - what else is in `ActionFailure`: `fields`, `hook` and `action`
+
+    `type` is left out, which the standard allows, until the errors have pages of their own.
+
+34. An edge whose standard asks for another form, such as MCP, writes its own from the same data. The checks of rule 12 answer in the form of rule 33 for every edge.
+35. The status goes by the code. The first line that fits counts, and one table in the code has them:
+
+    | Code                                                                                                                         | Status |
+    | ---------------------------------------------------------------------------------------------------------------------------- | ------ |
+    | `auth.cross_site`, `auth.missing_scope`                                                                                      | 403    |
+    | Any other with `auth.`                                                                                                       | 401    |
+    | `workspace.not_found`, `data.not_found`, `action.unknown`, `request.unknown_address`                                         | 404    |
+    | `action.failed`, `action.hook_failed`, `action.undeclared`, `action.too_deep`, `system.unexpected`                           | 500    |
+    | `action.too_slow`, `workspace.unavailable`, any other with `system.` or `database.`                                          | 503    |
+    | Any other with `access.` or `workspace.`                                                                                     | 403    |
+    | `request.too_slow`                                                                                                           | 408    |
+    | `request.too_large`                                                                                                          | 413    |
+    | `request.key_reused`, any with `input.` or `money.`, `data.query_too_large`, `data.query_too_slow`, `data.page_mark_invalid` | 422    |
+    | `request.in_progress`, `request.replay_unavailable`                                                                          | 409    |
+    | Any other with `request.`                                                                                                    | 400    |
+    | `data.version_conflict`                                                                                                      | 412    |
+    | `data.version_required`                                                                                                      | 428    |
+    | Any with `limit.`                                                                                                            | 429    |
+    | Any other with `action.`, `state.` or `data.`                                                                                | 409    |
+    | Any other                                                                                                                    | 500    |
+
+    So every code that is ours by RFC 30 rule 8 has 500 or above, and no other has. An RFC that adds a code of its own area adds a line here. A code of the last line is not passed on: the answer has `system.unexpected`.
+
+36. 401 has `WWW-Authenticate: Bearer`. 429 and 503 have `Retry-After`, 1 second if nobody says more. Every answer has `X-Content-Type-Options: nosniff`, and `Cache-Control: no-store` unless the edge says something else. None has `Server` or `X-Powered-By`.
+
+### Stopping
+
+37. From the moment that a stop is asked for:
+
+    | After                                                            | What happens                                                                                                                               |
+    | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+    | At once                                                          | `/.ready` says no. Requests are answered as before, each with `Connection: close`                                                          |
+    | 5 seconds                                                        | No new connection is taken, and those without a request are closed. In development, and if the app was not running yet, this comes at once |
+    | 30 seconds                                                       | What still runs is broken off (rule 38)                                                                                                    |
+    | When nothing runs any more, but not before the step of 5 seconds | The plugins are asked to stop (RFC 11 rule 15)                                                                                             |
+
+    The whole stop still has 40 seconds (RFC 11 rule 18), so the plugins have 10 at least.
+
+38. A request is broken off so: its `signal` is aborted. If no byte of the answer was sent, it gets an answer. That is `system.outcome_unknown` if an action was begun in this request that succeeded or has not ended, and otherwise `system.busy`. If a part was sent, the connection is cut off without an end, so the other side sees that something is missing.
+39. After an error that nobody caught (RFC 11 rule 23), `/.ready` says no and no new connection is taken. What runs has 3 seconds, and is then broken off. The plugins have the rest of the 5.
+40. A second `stop()` (RFC 11 rule 19) breaks everything off at once.
+41. If something was broken off, the log has the entry `server.broken_off`: how many requests, and how many for each action.
+
+## Tables and types
+
+No tables.
+
+```ts
+// contracts. PluginManifest gets:  answers?: readonly string[];
+// PluginCode gets:
+//   answer?(ctx: EdgeContext, request: EdgeRequest): Promise<EdgeAnswer>;
+//   routes?(actions: Actions): readonly string[];
+export interface EdgeRequest {
+  readonly method: string;
+  readonly path: readonly string[];
+  readonly query: readonly (readonly [name: string, value: string])[];
+  readonly headers: Readonly<Record<string, string>>; // names in lowercase
+  readonly signal: AbortSignal;
+  json(): Promise<unknown>;
+  bytes(): Promise<Uint8Array>;
+}
+export interface EdgeAnswer {
+  readonly status: number;
+  readonly headers?: Readonly<Record<string, string | readonly string[]>>;
+  readonly body?: string | Uint8Array | AsyncIterable<Uint8Array>;
+  readonly route?: string;
+}
+export type Failure = Pick<ActionFailure, "code"> & Partial<Omit<ActionFailure, "ok" | "code" | "request">>;
+export interface EdgeContext extends PluginContext {
+  readonly actions: Actions; // RFC 14
+  run(action: string, input: unknown, key?: string): Promise<ActionAnswer>;
+  dryRun(action: string, input: unknown): Promise<DryRunAnswer>;
+  find(question: unknown): Promise<Page>; // RFC 27
+  totals(question: unknown): Promise<Totals>;
+  failed(failure: Failure): EdgeAnswer;
+}
+```
+
+`json()` and `bytes()` reject with an error that `http` knows. If the edge does not catch it, the answer has its code.
+
+```ts
+// http
+export type Who =
+  | { readonly kind: "user"; readonly user: string }
+  | { readonly kind: "token"; readonly asker: Asker; readonly workspaceId: string }
+  | { readonly kind: "nobody"; readonly code: string }; // begins with `auth.`
+export interface Credentials {
+  readonly cookies: Readonly<Record<string, string>>;
+  readonly bearer?: string;
+}
+export interface HttpServer {
+  running(): void; // rule 3
+  stop(how: "asked" | "failed" | "now"): Promise<void>; // rules 37, 39 and 40
+}
+export function openServer(options: {
+  readonly core: CoreValues; // RFC 31
+  readonly mode: AppMode;
+  readonly edges: readonly Edge[];
+  readonly signInCookies: readonly string[]; // their names: rule 18
+  readonly whoAsks: (credentials: Credentials) => Promise<Who>;
+  readonly memberOf: (user: string, workspaceId: string) => Promise<Asker | undefined>;
+  /** RFC 35 rule 11. If the list of workspaces cannot be read, it rejects with `workspace.unavailable`. */
+  readonly find: (by: { readonly id: string } | { readonly name: string } | "only") => Promise<Workspace | undefined>;
+  readonly contextOf: (edge: string, at: { workspaceId: string; asker: Asker; request: string }) => EdgeContext;
+  readonly report: (entry: HttpReport) => void; // RFC 30
+}): Promise<{ readonly ok: true; readonly server: HttpServer } | { readonly ok: false; readonly code: string }>;
+```
+
+`Edge` has the key, the addresses, `answer` and `routes`. `Workspace` is that of RFC 35, and `HttpReport` the data for an entry of the log.
+
+```
+packages/core/http/src/server/    server.ts  listen.ts  stop.ts
+packages/core/http/src/request/   request.ts  address.ts  body.ts
+packages/core/http/src/checks/    checks.ts  workspace.ts  cross-site.ts
+packages/core/http/src/answer/    answer.ts  status.ts  problem.ts
+```
+
+`http` knows no database, no action and no protocol of an edge. `runtime` passes it the functions.
+
+## Errors
+
+| Code                      | When            | What to do                                            |
+| ------------------------- | --------------- | ----------------------------------------------------- |
+| `request.invalid`         | Rules 7 and 11  | The place is named, never the value                   |
+| `request.unknown_address` | Step 4          | Look at the description of the app                    |
+| `request.too_large`       | Rule 10         | Send less, or raise `core.bodyLimit`                  |
+| `request.too_slow`        | Rule 10         | Send it again                                         |
+| `auth.cross_site`         | Rule 19         | Send it from the app itself, or allow the address     |
+| `auth.required`           | Step 6, rule 20 | Sign in, or send a token                              |
+| `workspace.not_found`     | Rule 16         | Look at the name                                      |
+| `system.unexpected`       | Rules 30 and 35 | Search the log for the number                         |
+| `system.busy`             | Rules 3 and 38  | Send it again                                         |
+| `system.outcome_unknown`  | Rule 38         | Send it again with the same key                       |
+| `server.cannot_listen`    | Rule 2          | Stop the program that has the port, or choose another |
+| `plugin.address_taken`    | Rule 24         | Disable one of the two plugins                        |
+| `plugin.invalid_manifest` | Rule 24         | Correct `answers`                                     |
+
+## Security and tenancy
+
+- **Who are the customers?** Without a sign-in, every workspace gets the same `auth.required`. With one, `workspace.not_found` is the same for "does not exist" and "not yours". How long the answer takes is not hidden: a name that was asked for before is found faster (RFC 35 rule 12).
+- **An edge with a fault** cannot act for another person or workspace through its context. An edge that means harm can: it is code in the same process (FND-05).
+- **Two readings of one request:** rules 7 and 8. What stands in front and the app cannot take two different hosts or paths from it.
+- **The host is believed** only as a name of a workspace, and then the asker still has to belong to it. The guide says that a program in front passes `Host` on as it came. `X-Forwarded-Host` and `Forwarded` count for nothing.
+- **Large and slow requests** from nobody: at most 16 KB and 10 seconds, because the body is read after step 6.
+- **A page in the browser of a member** can send nothing that changes, and no question, without `core.allowOrigins`. A link to a `GET` works from everywhere, and `GET` never changes anything. The design of REST has to keep to that.
+- **Twice:** the key of a request goes to RFC 23 as it is. **A crash:** the connection breaks, and the same key gives the first answer.
+- **What is in the address** can be in the logs of programs in front. Ours has the pattern alone.
+
+## Changes to other RFCs
+
+- **RFC 9 and 13:** the manifest may have `answers`, and a plugin `answer` and `routes`. Settings under `core` come from RFC 20.
+- **RFC 11:** before rule 15, a stop waits for the server (rules 37 and 39 here). `startApp` gets a function for that. A plugin may still be called while requests end.
+- **RFC 20:** rule 28 gets `bodyLimit`, `workspaceHost` and `workspaceHeader`. `runApp` opens the server between rules 41 and 42.
+- **RFC 30:** `request.unknown_address` and `request.too_slow` join the list of codes of rule 8. In rule 26, the pattern comes from rule 32 here. `events.ts` gets `server.broken_off` and `workspace.mismatch`. The address of rule 43 is `/.ready`.
+- **RFC 31:** rule 11, the default of `core.host` is for development. A stranger's request is found at step 3. If it brings a sign-in or a token, steps 5 and 6 come first, and whoever is nobody there gets the answer of step 3.
+- **RFC 6:** its error has `trace`. It is `request` now, and `type` and `fix` are left out.
+
+The lines under "Changes" there follow once RFC 27, 30, 31 and 35 are merged.
+
+## What we did not choose, and why
+
+| Alternative                                          | Why not                                                                                                                               |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| A framework for servers, such as Fastify or Hono     | Routes, hooks and plugins of its own come with it, beside ours. We need one list of checks, and Node.js reads the requests either way |
+| Each edge finds out by itself who asks               | More freedom for a protocol. But then each new edge can forget a check                                                                |
+| Looking for the workspace first, then who asks       | One step less for a stranger. But then they learn which workspaces exist                                                              |
+| `/ready` without the dot                             | Everybody knows it. But an app or plugin may want that address                                                                        |
+| No answers for the 5 seconds after a stop            | A shorter stop. But a distributor hears of it only at its next question, and until then sends requests that would fail                |
+| A secret value in each form against foreign websites | Works in very old browsers too. But every page and program would have to carry it along                                               |
+| HTTP/2 in the app                                    | Several requests on one connection. But browsers want it encrypted, and the program in front does that already                        |
+
+## Left out
+
+- Addresses, questions and the description of REST (S-043), and MCP. Each is an edge.
+- Signing in, tokens, and what a workspace shows to everybody without a sign-in.
+- Limits and places (S-056), and a workspace that is suspended (S-040). Steps 8 and 9 are theirs.
+- Loading up and down files, and live changes. They get longer times than rules 10 and 31.
+- Jobs while the server stops (S-055.3), the example of a distributor, and the big test of S-055.
+- Encryption in the app itself, and the network address of the sender.
+
+## How to test it
+
+A server on a free port, with an edge and functions made up in the test. No database is needed.
+
+| Story            | Rules             | Test                                                                                                                                                                                                                      |
+| ---------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S-024.3          | 12 to 17          | Each way alone, each pair with the same and with two workspaces, none; unknown, foreign, and one's own. All failures are equal but for `request`. The log has `workspace.mismatch` in one case only. A header that is off |
+| S-024.3          | 12, 22            | Nobody, with a name that exists and one that does not: equal. The body was not read, and the edge not called                                                                                                              |
+| S-043.2, S-043.6 | 18 to 21          | Each value of `Sec-Fetch-Site` and none, with each kind of `Origin`, for `GET`, `POST` and `QUERY`, with a cookie, a token, and both. The first question of a browser, allowed and not                                    |
+| S-043.3          | 7 to 11, 33 to 36 | Two hosts, a full address, `%2f`, `..`, `//`. A body of the limit and one byte more, with and without `Content-Length`. Every code of the RFCs has the status of the table, and those of RFC 30 rule 8 are 500 or above   |
+| S-055.1, S-055.5 | 37 to 41          | With short times: 20 connections that go on asking while it stops: none fails. One that runs too long before and after its first byte, with an action done, running and none. A second stop. An error that nobody caught  |
+| S-055.2          | 1 to 6            | Asked before the app runs, while it runs, and during the stop. A port that is taken: no plugin was started                                                                                                                |
+| S-055.4          | 26 to 32          | An edge that throws before and after its first byte, gives status 99, or a header with a line break. A second request at the same moment is answered                                                                      |
+
+**Tried so far,** with Node.js 26.15.1 on Linux: 20 connections went on asking while the server said `Connection: close` for 1.5 seconds and then closed: 1,247 answers, none failed. An answer that was cut off is an error for `fetch`, with and without `Content-Length`. The refusal of a body that was not read arrived 20 of 20 times. Two `Host` lines and a full address are taken without a word: hence rule 7.
+
+**Not tried yet:** a program in front of the app, and the load of S-055.
+
+## Changes
+
+None.
