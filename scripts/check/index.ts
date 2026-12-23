@@ -61,10 +61,9 @@ for (const [name, step] of steps) {
   await runStep(name, step);
 }
 if (failed.includes("package age")) {
-  console.log(
-    `\nNot run, because they start installed packages: ${installedSteps.map(([name]) => name).join(", ")}. ` +
-      "Fix the package age first.",
-  );
+  for (const [name] of installedSteps) {
+    console.log(`not run ${name}`);
+  }
 } else {
   let installed: InstalledSteps | undefined;
   try {
@@ -80,5 +79,8 @@ if (failed.includes("package age")) {
   }
 }
 
-console.log(failed.length === 0 ? "\ncheck passed" : `\ncheck FAILED: ${failed.join(", ")}`);
+const stopped = failed.includes("package age")
+  ? ". The steps after it did not run, because they start installed packages."
+  : "";
+console.log(failed.length === 0 ? "\ncheck passed" : `\ncheck FAILED: ${failed.join(", ")}${stopped}`);
 process.exitCode = failed.length === 0 ? 0 : 1;

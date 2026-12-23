@@ -1,8 +1,18 @@
 // Proves that `check` fails when a step fails. It runs the whole check on copies of the repository: one as it is, one
-// with a failure in the first step and one with a failure in the last. CI runs this outside `check`, because a check
+// with a failure in the first step, one with a failure in the last, and one with a lock file that is refused. CI runs this outside `check`, because a check
 // that always passes would hide its own mistake. Nothing in `check` starts this file, so a copy does not start more.
 import { execFileSync, spawn } from "node:child_process";
-import { cpSync, globSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  globSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { text } from "node:stream/consumers";
@@ -28,6 +38,27 @@ function copyRepository(folder: string) {
     });
   }
   symlinkSync(store, join(folder, "node_modules/.pnpm"));
+}
+
+const mark = "node_modules/installed-code-ran";
+
+/** Puts programs that leave a mark in the place of all installed code that `check` loads or starts. */
+function markInstalledCode(folder: string) {
+  const file = JSON.stringify(join(folder, mark));
+  const text = `import { writeFileSync } from "node:fs";\nwriteFileSync(${file}, "");\n`;
+  const library = join(folder, "node_modules/typescript");
+  rmSync(library);
+  mkdirSync(library);
+  writeFileSync(join(library, "index.js"), text);
+  writeFileSync(
+    join(library, "package.json"),
+    JSON.stringify({ type: "module", exports: { ".": "./index.js", "./*": "./index.js" } }),
+  );
+  for (const name of ["tsc", "biome", "jscpd"]) {
+    const program = join(folder, "node_modules/.bin", name);
+    rmSync(program);
+    writeFileSync(program, `#!/bin/sh\n: > ${file}\n`, { mode: 0o755 });
+  }
 }
 
 interface Case {
@@ -73,6 +104,17 @@ const cases: Case[] = [
     passes: false,
     lastLine: "check FAILED: tests",
   },
+  {
+    name: "a lock file that is refused, and nothing installed runs",
+    change: (folder) => {
+      markInstalledCode(folder);
+      const file = join(folder, "pnpm-lock.yaml");
+      const lock = readFileSync(file, "utf8");
+      writeFileSync(file, lock.replace(/resolution: \{.*\}/u, "resolution: {tarball: https://example.invalid/a.tgz}"));
+    },
+    passes: false,
+    lastLine: "check FAILED: package age. The steps after it did not run, because they start installed packages.",
+  },
 ];
 
 async function run({ name, change, passes, lastLine }: Case): Promise<boolean> {
@@ -83,7 +125,8 @@ async function run({ name, change, passes, lastLine }: Case): Promise<boolean> {
     const child = spawn(process.execPath, ["--run", "check"], { cwd: folder, stdio: ["ignore", "pipe", "inherit"] });
     const closed = new Promise<number | null>((resolve, reject) => child.on("error", reject).on("close", resolve));
     const [output, code] = await Promise.all([text(child.stdout), closed]);
-    const right = (code === 0) === passes && output.trimEnd().endsWith(`\n${lastLine}`);
+    const right =
+      (code === 0) === passes && output.trimEnd().endsWith(`\n${lastLine}`) && !existsSync(join(folder, mark));
     console.log(`${right ? "ok    " : "FAILED"} ${name}: exit code ${code}`);
     if (!right) {
       console.log(
