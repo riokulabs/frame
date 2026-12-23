@@ -1,6 +1,7 @@
 # Rioku Frame
 
-An early-stage TypeScript framework. The packages are still empty.
+An early-stage TypeScript framework. Parts of the core are written and tested,
+and many packages are still empty. No app can run or keep data yet.
 
 There is no license yet, so you may read this code but not use it. Issues are welcome. Code from outside cannot be
 accepted until there is a license.

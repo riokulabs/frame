@@ -4,31 +4,29 @@ An action either saves everything and queues its effects, or changes nothing. Ou
 
 ## What an action declares
 
-- Name and major version, input and output. Its permission has the action's name
-- Collections and fields it may write, and named events it may emit. Permission for the action covers these writes, and any other write is refused (BEH-19)
-- Risk, which may depend on the input, and any sign-in strength it needs
-- Scarce resources it allocates
-- Whether it accepts many records at once
-- Key lifetime: 24 hours, or up to 30 days
-- A written reason if it cannot support dry run
+[S-022](../../specs/S-022-define-actions.md) has the exact list: name, summary, input, output, what it writes, calls and emits, its risk, and the system role it may run with. Its permission has the action's name and covers these writes. Any other write is refused (BEH-19).
+
+A definition cannot state these yet: a version other than 1, a sign-in strength, scarce resources, a longer life for its keys, and that it has no dry run.
 
 ## The steps
 
-| Step        | What happens                                                                                                           | If it fails                 |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------- |
-| 1. Resolve  | Find the version. Fix workspace, subject, actor, cause, deadline and one value for "now"                               | 404 or 410                  |
-| 2. Admit    | Check rate, budget, general permission and sign-in strength                                                            | 429 or 403                  |
-| 3. Validate | Check input against the schema. Unknown fields are refused (CON-03)                                                    | 422                         |
-| 4. Prepare  | Before hooks and slow reads run once, outside the transaction. Typed amendments are validated again. A hook may refuse | 409 action.refused          |
-| 5. Decide   | Work out the risk: run, hold or refuse                                                                                 | `held` or 403               |
-| 6. Open     | Begin the transaction and insert the idempotency key                                                                   | Replay, 409 or 422          |
-| 7. Load     | Lock targets in ID order, with access in the query (AUT-02). Check versions and guards                                 | 404, 409 or 412             |
-| 8. Allocate | Update one guard row per scarce resource, then check with a current read                                               | 409                         |
-| 9. Run      | Record writes (DAT-19), `onChange` hooks last, after inside hooks, so they see every change                            | Roll back                   |
-| 10. Commit  | Save commit record, outbox rows and timers with the data (DAT-13)                                                      | Retry or fail               |
-| 11. Reply   | Return the output. The relay delivers effects                                                                          | Caller retries with its key |
+[S-051](../../specs/S-051-run-an-action.md) says what callers can rely on, and which error comes first. This is the way there.
 
-A deadlock or serialization error repeats steps 6 to 10 a few times. New IDs and "now" stay the same on each attempt. "Now" comes from a clock that tests can control.
+| Step        | What happens                                                                                                                                                                                               | If it fails                       |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| 1. Resolve  | Find the version. Fix workspace, subject, actor, cause, deadline and one value for "now"                                                                                                                   | 404 or 410                        |
+| 2. Admit    | Check rate, budget, general permission and sign-in strength                                                                                                                                                | 429 or 403                        |
+| 3. Validate | Check input against the schema. Unknown fields are refused (CON-03)                                                                                                                                        | 422                               |
+| 4. Prepare  | Look up the idempotency key, and test that the caller may read what they name. Then before hooks and slow reads run once, outside the transaction. Typed amendments are validated again. A hook may refuse | Replay, 404 or 409 action.refused |
+| 5. Decide   | Work out the risk: run, hold or refuse                                                                                                                                                                     | `held` or 403                     |
+| 6. Open     | Begin the transaction and insert the idempotency key                                                                                                                                                       | Replay, 409 or 422                |
+| 7. Load     | Lock targets in ID order, with access in the query (AUT-02). Check versions and guards                                                                                                                     | 404, 409 or 412                   |
+| 8. Allocate | Update one guard row per scarce resource, then check with a current read                                                                                                                                   | 409                               |
+| 9. Run      | Record writes (DAT-19), `onChange` hooks last, after inside hooks, so they see every change                                                                                                                | Roll back                         |
+| 10. Commit  | Save commit record, outbox rows and timers with the data (DAT-13)                                                                                                                                          | Retry or fail                     |
+| 11. Reply   | Return the output. The relay delivers effects                                                                                                                                                              | Caller retries with its key       |
+
+A deadlock or serialization error repeats steps 6 to 10, at most 3 times. New IDs and "now" stay the same on each attempt. "Now" comes from a clock that tests can control.
 
 Reads use steps 1 to 3 and one query with access built in.
 
@@ -45,14 +43,9 @@ Step 8 is skipped unless the action declares a resource. It gives out a period, 
 
 The key is saved in the same transaction as the data (CON-07), so a crash cannot leave a key with no work behind it.
 
-| Case                               | Result                                                   |
-| ---------------------------------- | -------------------------------------------------------- |
-| Same key and input, finished       | The saved result, if the caller may still run the action |
-| Same key, different input          | 422                                                      |
-| Same key, first call still running | Wait up to 2 seconds, then 409                           |
-| First call rolled back             | The retry runs                                           |
+[S-051.2](../../specs/S-051-run-an-action.md) has the cases: finished, still running, failed, and another input with the same key. A key counts for 24 hours.
 
-The error codes follow the current [IETF draft](https://www.ietf.org/archive/id/draft-ietf-httpapi-idempotency-key-header-09.html), which is not yet an RFC. A create may also carry a UUIDv7 made by the client. A repeat with the same ID and content counts as done.
+The error codes follow the current [IETF draft](https://www.ietf.org/archive/id/draft-ietf-httpapi-idempotency-key-header-09.html), which is not yet an RFC. A create may also carry a UUIDv7 made by the client. For whoever created the record and may still read it, a repeat with the same content counts as done. Everybody else gets `data.conflict` ([S-049.1](../../specs/S-049-save-a-record-and-know-its-history.md)).
 
 ## Actions that call actions
 
@@ -75,7 +68,7 @@ Compensation is an ordinary action and never erases history. If it fails for goo
 
 ## Dry run
 
-A dry run performs steps 1 to 10, returns changes, queued effects and versions, then rolls back. It works by default, because DAT-07 already bans outside effects in `run`. AIN-07 sets its limits.
+A dry run performs steps 1 to 10, returns changes, queued effects and versions, then rolls back. Every action has one, because DAT-07 already bans outside effects in `run` ([S-051.5](../../specs/S-051-run-an-action.md)). AIN-07 sets its limits.
 
 ## Held actions
 
@@ -85,18 +78,13 @@ A plugin supplies the inbox and policy through `core.holds`. Without a provider,
 
 ## Bulk actions
 
-A bulk operation is an action plus a list of IDs or a stored condition. It returns an operation ID.
+[S-063](../../specs/S-063-change-many-records-in-one-go.md) decides: the selection is fixed at the start, each record is checked again and gets its own result, and "all or none" is possible. A bulk change can be stopped, and the rest done later. It has no pause.
 
-- The condition is evaluated once and the matching IDs are saved. An empty target is refused.
-- Each item is done, skipped, conflict, denied or failed. `atomic` mode uses one transaction instead.
-- Access, guards and versions are checked again for each item.
-- Items run in chunks of 100. If a chunk fails, its items are tried one at a time.
-- It can be paused, resumed and canceled.
-- Import is a recognized cause. It can skip rules and notifications, but not validation, access, `onChange` or audit.
+Import is a recognized cause. It can skip rules and notifications, but not validation, access, `onChange` or audit.
 
 ## Changing an action
 
-An added optional input is compatible. Other changes need a new major version, such as `ticket.close@2`.
+None of this exists yet: every action has version 1 ([S-022](../../specs/S-022-define-actions.md)). The plan (BEH-08): an added optional input is compatible. Other changes need a new major version, such as `ticket.close@2`.
 
 - Stored work keeps the action name, major version and a format number (EVO-12).
 - The new version supplies `upgradeInput`, or the old handler stays.
