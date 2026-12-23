@@ -1,6 +1,6 @@
 # Spike: is publishing by flip and fold correct while people work?
 
-Decision: DAT-23     Result: not run yet     Date: 2026-12-22
+Decision: DAT-23 Result: not run yet Date: 2026-12-22
 
 ## Question and pass mark
 
