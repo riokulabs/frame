@@ -75,8 +75,8 @@ not repeated.
 
 9. `read` and `transaction` take the ID of a workspace first. There is no way to reach records without one.
 10. If that is anything but an ID of version 7 in small letters, the call gives `workspace.missing`, and no connection is taken.
-11. The database that belongs to the workspace is looked up inside `database`. A caller neither learns nor chooses it. Until another RFC brings a list of workspaces, all are in the one that was opened.
-12. A caller writes only the name of a table. Where one connection serves several databases (TEN-13), `database` puts the name of the right one in front, after the checks of rules 52 to 68. A name of a database in the statement of a caller is refused.
+11. The database that belongs to the workspace is looked up inside `database`. A caller neither learns nor chooses it. It asks `placeOf` for that (RFC 35 rule 14). Without this option, all are in the one that was opened.
+12. A caller writes only the name of a table. Each connection belongs to one database (TEN-13), so none is ever put in front. A name of a database in the statement of a caller is refused.
 13. `session.workspaceId` is the workspace of the call. `database` does not add it to a statement: `data` does, for every read and write. Rule 52 refuses a statement without it.
 
 ### A transaction
@@ -205,6 +205,7 @@ export interface DatabaseOptions {
   readonly max?: number;
   readonly keyOf?: (constraint: string, table: string) => KeyUse | undefined; // RFC 17 gives it
   readonly onState?: (state: { readonly works: boolean; readonly code?: string }) => void;
+  readonly placeOf?: PlaceOf; // RFC 35
   readonly signal?: AbortSignal;
 }
 export interface CallOptions {
@@ -342,3 +343,4 @@ connection, a server that hangs, rules 50 and 51, `strong` and rule 49 on a clus
 - 2026-12-23, by RFC 21: rule 69. The limit is from the protocols, and has to be tried on both databases.
 - 2026-12-23, by RFC 23: `claim`, rules 68 and 70.
 - 2026-12-23, by RFC 24: `tryAgain` in rule 18. A new record whose ID somebody else saves at that moment has to begin again.
+- 2026-12-23, by RFC 35 and ADR 5: rules 11 and 12, and `placeOf`. Each database has a pool of its own, also on MariaDB.

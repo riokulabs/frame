@@ -115,7 +115,7 @@ On PostgreSQL, this is what runs:
 ### Two releases
 
 36. A release is the hash of the last migration in its files.
-37. Each web and worker process writes a row with it when it starts, and every 15 seconds after that. A row that is 60 seconds old counts as gone, and one that stops takes its own away.
+37. Each web and worker process writes a row with it into the shared database when it starts, also for the isolated ones (RFC 35 rule 29), and every 15 seconds after that. A row that is 60 seconds old counts as gone, and one that stops takes its own away.
 38. `fits` compares a release with the database. A migration of its files that was not expanded to the end gives `migration.not_applied`. One in the journal whose contracting began, and which its files do not have, gives
     `migration.release_too_old`. Without the tables of a migration, the answer is `migration.not_applied`.
 39. A process writes its row before it asks `fits`. `contract` looks at these rows before it writes that it begins, and again after that. So one of the two always sees the other, and a release that is in use is not told to stop.
@@ -301,3 +301,4 @@ A lost connection gives the error of RFC 16. After it, the run can be started ag
 - 2026-12-23, before it is built: rule 24 waits 1 second instead of 3, because everybody else who uses the table waits as long. That was measured on both databases. Rule 15 gives its table a name that nobody has.
 - 2026-12-23, rule 63: `public` is refused. In a trial on PostgreSQL 17, `GRANT ... TO "public"` gave an account without any right all tickets.
 - 2026-12-23, by RFC 25: rule 49 also takes the trash, one workspace at a time.
+- 2026-12-23, by RFC 35: rule 37, and a new isolated database begins with the last migration that was contracted in the shared one.
