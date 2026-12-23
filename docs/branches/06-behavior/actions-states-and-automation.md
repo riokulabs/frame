@@ -1,6 +1,6 @@
 # Actions, states and automation
 
-Every operation is an action, and everything automatic is built from the same actions.
+Every change is an action, and everything automatic is built from the same actions.
 
 ## Actions
 
