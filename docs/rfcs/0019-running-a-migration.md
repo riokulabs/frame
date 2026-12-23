@@ -96,7 +96,7 @@ On PostgreSQL, this is what runs:
 23. A table or column that a step would add, that is there, and for which the journal has no start, gives `migration.unknown_table`. Tables that no migration needs are not looked at.
 24. A step waits 3 seconds for a table. It is tried 10 times, with a pause of 1 second that doubles up to 30. Then it gives `migration.blocked`.
 25. Building an index on PostgreSQL is tried once and waits up to 4 minutes, because others go on while it waits.
-26. The time limit for statements (RFC 16 rule 27) does not hold here.
+26. The time limits for statements (RFC 16 rules 28 and 29) do not hold here.
 27. A run gives `migration.changed` or `migration.wrong_start` before its first step, as in RFC 18 rules 8 and 9. That also holds when the hash in the journal is in no file, while a file has not run yet.
 28. `expand` gives `migration.too_large` before its first step when columns or indexes of earlier migrations, not contracted yet, are what makes it too large.
 29. In a database without a journal, `expand` creates the tables of the last model and of its `hidden` collections, these without foreign keys. It writes every migration down as expanded and contracted.
@@ -136,7 +136,7 @@ On PostgreSQL, this is what runs:
 
 ## Tables and types
 
-These tables belong to the whole database, so they have no `workspace_id`. On PostgreSQL; MariaDB has the types of RFC 16 rule 38:
+These tables belong to the whole database, so they have no `workspace_id`. On PostgreSQL; MariaDB has the types of RFC 16 rule 40:
 
 ```sql
 CREATE TABLE "sys_migration" (
