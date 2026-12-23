@@ -1,7 +1,7 @@
 // What a running app writes: its problems, and that it is running (RFC 11 rules 31 and 35).
 import { writeSync } from "node:fs";
-import type { RunProblem } from "@unpublished/contracts";
-import { inWords } from "@unpublished/kernel";
+import type { LoadProblem, RunProblem } from "@unpublished/contracts";
+import { inWords, warningInWords } from "@unpublished/kernel";
 import type { AppProblem } from "../prepare/prepare.ts";
 
 type Output = 1 | 2;
@@ -26,5 +26,6 @@ export function write(output: Output, text: string): void {
   }
 }
 
-export const report = (problems: readonly (AppProblem | RunProblem)[]): void =>
-  write(2, problems.map(inWords).join(""));
+/** The warnings stand last, beside the problems that one of them may explain. */
+export const report = (problems: readonly (AppProblem | RunProblem)[], warnings: readonly LoadProblem[] = []): void =>
+  write(2, [...problems.map(inWords), ...warnings.map(warningInWords)].join(""));

@@ -24,8 +24,8 @@ export async function openPostgres(options: DatabaseOptions, socket: Socket): Pr
   await client.connect();
   return {
     async query(text, values) {
-      const { rows, rowCount } = await client.query(text, [...values]);
-      return { rows, count: rowCount ?? 0 };
+      const { rows, rowCount, fields } = await client.query(text, [...values]);
+      return { rows, columns: fields.map(({ name }) => name), count: rowCount ?? 0 };
     },
     end: () => client.end(),
   };
