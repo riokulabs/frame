@@ -142,6 +142,8 @@ test("RFC 27 rule 3: a zone that is no name is refused, and never repeated", () 
   // Temporal reads a zone out of each of these, but none is a name.
   const read = ["+02:00", "+0200", "+02", "-00:00", "T00Z", "t12:00z", "T12:00[Europe/Berlin]"];
   read.push("2020-01-01T00:00+02:00");
+  // Nearly a name.
+  read.push("UTC\0", "UTC ", "UTC\n", "Europe/Berl\u0131n");
   for (const zone of ["", "Berlin", null, 1, ...hostile, "SystemV/AST4", ...read]) {
     assert.deepEqual(refused(compared("adate", { today: 0, zone })), [["where.value.zone", aZone]]);
     assert.deepEqual(refused(compared("adatetime", { startOf: "day", zone })), [["where.value.zone", aZone]]);
