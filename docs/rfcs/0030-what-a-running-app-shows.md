@@ -100,7 +100,7 @@ Problem: 1 of 4 parts
 ### What a plugin records
 
 13. `logs` in the manifest names each event: a word of lowercase letters, digits and `-`, with `level` and `values`. At most 50 events with 20 values each. A wrong one gives `plugin.invalid_manifest`.
-14. A value has one of these types: `integer`, `number`, `boolean`, `id` (a UUID), or a list of 1 to 50 words of at most 64 characters each. There is none for text. The guide for plugins says that numbers are for counts and times: a phone number fits the type too.
+14. A value has one of these types: `integer`, `number`, `boolean`, `id` (a UUID), or a list of 1 to 50 words of at most 64 characters each. There is none for text. An entry of the framework can also have a name from a list that is fixed at the start, such as that of a server (RFC 48). The log compares it with the list, and leaves out any other. `logs` in a manifest cannot have this type. The guide for plugins says that numbers are for counts and times: a phone number fits the type too.
 15. `ctx.log(event, values)` is in every context of a plugin, and in `ctx` of the app's own code, whose events stand in `app.config.json` under `logs`. The event in the entry is `<key>.<event>`, for the app `app.<event>`. The entry of a plugin always has `plugin`, and one of the framework about no plugin never has it. So `job.failed` of a plugin with the key `job` can be told from ours.
 16. A value whose name was not stated, or that does not fit its type, is left out. The entry has the number of these values as `leftOut`, and not their names: a name can be made of what somebody typed. An event that was not stated gives the entry `log.unknown_event`, with the plugin.
 17. In development, both throw `log.not_stated`, with the name and not the value.
@@ -295,3 +295,4 @@ No other package writes to standard output or knows OpenTelemetry. `actions`, `d
 - 2026-12-23, rules 7, 20 and 21 say what the first code had to choose.
 - 2026-12-23, by RFC 37: `core.description.read` is a right of the same kind as that of rule 42, but it counts in each workspace.
 - 2026-12-23, by RFC 23 rule 42: `action.output_cut` is gone, because a further field makes the action fail.
+- 2026-12-23, by RFC 48, rule 14: a name from a list that is fixed at the start.
