@@ -2,15 +2,16 @@
 
 # Start the help desk on a database of your own
 
-You give the help desk an empty database, let the framework make its tables, and start it. Then you add a field, and the tables follow.
+You give the help desk an empty database, let the framework make its tables, and start it. Then you sign up, become a member, and open a ticket that is still there after
+a restart. At the end you add a field, and the tables follow.
 
 A test follows this page from top to bottom on PostgreSQL and on MariaDB, so it stays true.
 
 ## What does not work yet
 
-- **There is nothing to use in it yet.** The help desk starts, checks its database and listens. It has no page and saves no ticket. To try that, there is
-  [a help desk that keeps its records in memory](../help-desk/README.md).
-- **There is no command line.** Four small files take its place: `plan.ts`, `finish.ts`, `expand.ts` and `run.ts`.
+- **It is for your own computer alone.** Outside of development the help desk does not listen yet.
+- **There are no pages.** You talk to it with `curl`. Whoever opens its link in a browser only sees that it runs.
+- **There is no command line.** Five small files take its place: `plan.ts`, `finish.ts`, `expand.ts`, `run.ts` and `add-member.ts`.
 
 ## Before you begin
 
@@ -25,7 +26,7 @@ cd frame
 npx --yes pnpm@12.29.0 install
 node --run build
 cp -R tests/fixtures/guide-data help-desk
-cp tests/support/first-start/*.ts help-desk
+cp -R tests/support/first-start/. help-desk
 cd help-desk
 ```
 
@@ -33,44 +34,36 @@ The build prints nothing when it worked. Stay in this folder and in this termina
 
 ## 1. Start an empty database
 
-Choose one of the two. The password is only for trying: the database can be reached from this computer alone.
-
-**PostgreSQL:**
+Everything that the app must know of this computer stands in one file, `.env`. This writes it, with a password that nobody knows:
 
 ```sh
-docker run --detach --name help-desk-db --publish 127.0.0.1:55432:5432 \
-  --env POSTGRES_USER=help_desk --env POSTGRES_PASSWORD=only-for-trying --env POSTGRES_DB=help_desk docker.io/library/postgres:18
-export APP__CORE__ENVIRONMENT=development
-export APP__CORE__DATABASE_ENGINE=postgres
-export APP__CORE__DATABASE_HOST=127.0.0.1
-export APP__CORE__DATABASE_PORT=55432
-export APP__CORE__DATABASE_NAME=help_desk
-export APP__CORE__DATABASE_USER=help_desk
-export APP__CORE__DATABASE_PASSWORD=env:DB_PASSWORD
-export APP__CORE__DATABASE_TLS=false
-export DB_PASSWORD=only-for-trying
+cat > .env <<END
+APP__CORE__ENVIRONMENT=development
+APP__CORE__SIGN_UP=true
+APP__CORE__DATABASE_ENGINE=postgres
+APP__CORE__DATABASE_HOST=127.0.0.1
+APP__CORE__DATABASE_PORT=55432
+APP__CORE__DATABASE_NAME=help_desk
+APP__CORE__DATABASE_USER=help_desk
+APP__CORE__DATABASE_PASSWORD=env:DB_PASSWORD
+APP__CORE__DATABASE_TLS=false
+DB_PASSWORD=$(openssl rand -hex 24)
+END
 ```
 
-**MariaDB:**
+- `env:DB_PASSWORD` says that the password stands in the variable `DB_PASSWORD`. The database gets it from the same line.
+- Git ignores this file, so the password is never committed. Keep it that way in an app of your own.
+- `development` counts only if it stands in the same place as the address of the database. So a file that was left behind never opens an app in production.
 
 ```sh
-docker run --detach --name help-desk-db --publish 127.0.0.1:55432:3306 \
-  --env MARIADB_USER=help_desk --env MARIADB_PASSWORD=only-for-trying --env MARIADB_DATABASE=help_desk \
-  --env MARIADB_RANDOM_ROOT_PASSWORD=1 docker.io/library/mariadb:11.8
-export APP__CORE__ENVIRONMENT=development
-export APP__CORE__DATABASE_ENGINE=mariadb
-export APP__CORE__DATABASE_HOST=127.0.0.1
-export APP__CORE__DATABASE_PORT=55432
-export APP__CORE__DATABASE_NAME=help_desk
-export APP__CORE__DATABASE_USER=help_desk
-export APP__CORE__DATABASE_PASSWORD=env:DB_PASSWORD
-export APP__CORE__DATABASE_TLS=false
-export DB_PASSWORD=only-for-trying
+docker compose up --detach
 ```
 
-The database needs some seconds before it answers. The lines with `export` tell the app where it is, and that this is your own computer:
-without the word `development`, the app wants a key and an address, as on a server. `env:DB_PASSWORD` says that the password stands in the variable
-`DB_PASSWORD`, so it is in no file.
+This starts PostgreSQL, which needs some seconds before it answers. It can be reached from this computer alone.
+
+**Is a port taken?** For the database, write another number in place of `55432`, in `compose.yaml` and in `.env`. For the app, add `APP__CORE__PORT=3001` to `.env`.
+
+**MariaDB** works as well. Start one yourself, and write its address and `APP__CORE__DATABASE_ENGINE=mariadb` in `.env`.
 
 ## 2. Plan the tables
 
@@ -146,10 +139,7 @@ This app runs in development. It answers only this computer, and only through th
 help-desk is running
 ```
 
-The link is another one after each start. There is nothing to see behind it yet. If port 3000 is taken on your computer, choose another one with
-`export APP__CORE__PORT=3001`.
-
-The app runs until you press Ctrl+C. Do that now: it closes the database and ends, and prints nothing more. Then start it a second time. It needs no other step:
+You need the link in step 5. The app runs until you press Ctrl+C. Do that now: it closes the database and ends, and prints nothing more. Then start it a second time. It needs no other step:
 
 ```sh
 node run.ts
@@ -161,9 +151,138 @@ This app runs in development. It answers only this computer, and only through th
 help-desk is running
 ```
 
-Stop it again with Ctrl+C.
+## 5. Sign up
 
-## 5. Add a field
+This time, leave the app running, and open a second terminal in the same folder. `LINK` is the link that your app shows, with its long end:
+
+```sh
+APP=http://localhost:3000
+LINK=http://localhost:3000/.try/your-link-ends-with-other-letters-each-time
+curl --silent --output /dev/null --cookie-jar .env.cookies "$LINK"
+```
+
+The file `.env.cookies` now says that this is you, on your own computer. Its name begins with `.env`, so git ignores it too. Without it, the app takes each request for one of a stranger. Ana signs up. This page spreads the answers over several lines, and the app sends each in one:
+
+```sh
+curl --silent --cookie .env.cookies "$APP/.auth/sign-up" --json '{ "address": "ana@example.com" }'
+```
+
+```json
+{ "data": { "sent": true } }
+```
+
+There is no mail in development. The app shows the code in its window, in the first terminal:
+
+```text
+Mail to ana@example.com: Sign up for help-desk
+  Your code: your-code-has-other-letters-than-this-one-x
+  It counts once, for 7 days.
+```
+
+```sh
+CODE=your-code-has-other-letters-than-this-one-x
+curl --silent --cookie .env.cookies --cookie-jar .env.cookies "$APP/.auth/finish" --json "{ \"link\": \"$CODE\", \"password\": \"correct horse battery staple\" }"
+```
+
+```json
+{ "data": { "user": "01a2a508-c8bc-7034-8e2d-76f95d840e0c" } }
+```
+
+Ana is signed in, and `.env.cookies` has the proof of it. But she may not do anything yet:
+
+```sh
+curl --silent --cookie .env.cookies "$APP/api/v1/tickets"
+```
+
+```json
+{
+  "title": "There is no such workspace, or you do not belong to it.",
+  "status": 404,
+  "code": "workspace.not_found",
+  "fix": "Check the name of the workspace, and whether you belong to it.",
+  "request": "689035d1d0a9c39081bb93c60d1dd064",
+  "retry": false
+}
+```
+
+To have an account and to be a **member** are two things. Whoever runs the app decides who is a member, and with which role. That is you:
+
+```sh
+node add-member.ts ana@example.com agent
+```
+
+```text
+Added with the role agent.
+```
+
+What an `agent` may do stands in `access/roles.ts`. The app goes on running, and the next request counts already.
+
+## 6. Open a ticket
+
+A request that changes something also says from which page it comes. A browser does this by itself, and refuses to lie about it. So no other website can use the cookie of Ana. With
+`curl`, you write it:
+
+```sh
+curl --silent --cookie .env.cookies "$APP/api/v1/customers" --header "Origin: $APP" --json '{ "name": "Mia", "email": "mia@example.com" }'
+```
+
+```json
+{ "id": "01a2a508-cc87-7427-b3b1-a5b29e7ea6b2", "version": 1 }
+```
+
+```sh
+CUSTOMER=01a2a508-cc87-7427-b3b1-a5b29e7ea6b2
+curl --silent --cookie .env.cookies "$APP/api/v1/tickets" --header "Origin: $APP" --json "{ \"subject\": \"The door does not close\", \"requester\": \"$CUSTOMER\" }"
+```
+
+```json
+{ "id": "01a2a508-ccb7-71f8-a1f9-db4a30ac5224", "version": 1 }
+```
+
+Now stop the app with Ctrl+C, and start it again in the first terminal:
+
+```sh
+node run.ts
+```
+
+```text
+This app runs in development. It answers only this computer, and only through this link:
+  http://localhost:3000/.try/your-link-ends-with-other-letters-each-time
+help-desk is running
+```
+
+Each start has another link, so open the new one. Ana is still signed in, and the ticket is there:
+
+```sh
+LINK=http://localhost:3000/.try/your-link-ends-with-other-letters-each-time
+curl --silent --output /dev/null --cookie .env.cookies --cookie-jar .env.cookies "$LINK"
+curl --silent --cookie .env.cookies "$APP/api/v1/tickets"
+```
+
+```json
+{
+  "records": [
+    {
+      "id": "01a2a508-ccb7-71f8-a1f9-db4a30ac5224",
+      "version": 1,
+      "subject": "The door does not close",
+      "priority": "normal",
+      "requester": "01a2a508-cc87-7427-b3b1-a5b29e7ea6b2",
+      "resolution": null,
+      "status": "open",
+      "createdAt": "2026-12-23T22:32:27.058Z",
+      "createdBy": "01a2a508-cc2e-7a3b-8c93-492b945d1041",
+      "updatedAt": "2026-12-23T22:32:27.058Z",
+      "updatedBy": "01a2a508-cc2e-7a3b-8c93-492b945d1041"
+    }
+  ],
+  "more": false
+}
+```
+
+Stop the app again.
+
+## 7. Add a field
 
 Customers get a phone number. It is the last field here:
 
@@ -247,6 +366,31 @@ This app runs in development. It answers only this computer, and only through th
 help-desk is running
 ```
 
+```sh
+LINK=http://localhost:3000/.try/your-link-ends-with-other-letters-each-time
+curl --silent --output /dev/null --cookie .env.cookies --cookie-jar .env.cookies "$LINK"
+curl --silent --cookie .env.cookies "$APP/api/v1/customers"
+```
+
+```json
+{
+  "records": [
+    {
+      "id": "01a2a508-cc87-7427-b3b1-a5b29e7ea6b2",
+      "version": 1,
+      "name": "Mia",
+      "email": "mia@example.com",
+      "phone": null,
+      "createdAt": "2026-12-23T22:32:27.009Z",
+      "createdBy": "01a2a508-cc2e-7a3b-8c93-492b945d1041",
+      "updatedAt": "2026-12-23T22:32:27.009Z",
+      "updatedBy": "01a2a508-cc2e-7a3b-8c93-492b945d1041"
+    }
+  ],
+  "more": false
+}
+```
+
 Stop it with Ctrl+C.
 
 ## Clean up
@@ -254,9 +398,7 @@ Stop it with Ctrl+C.
 This removes the database with everything in it, and the folder:
 
 ```sh
-docker rm --force --volumes help-desk-db
+docker compose down --volumes
 cd ..
 rm -r help-desk
 ```
-
-The variables are gone when you close the terminal.
