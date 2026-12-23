@@ -3,10 +3,12 @@
 import { checkValue } from "@unpublished/schema";
 import type { Connection, Engine, Line, Pool } from "../connect/connect.ts";
 import { DatabaseError } from "./errors.ts";
+import { repeat, runOnce, type Transaction } from "./repeat.ts";
 import { makeSession, type Session } from "./session.ts";
 
 export { forbiddenPart } from "./allowed.ts";
-export { DatabaseError } from "./errors.ts";
+export { DatabaseError, type ServerCause } from "./errors.ts";
+export { tryAgain } from "./repeat.ts";
 export type { Row, Session, Shape } from "./session.ts";
 export { checkedStatement } from "./tied.ts";
 export { stored } from "./values.ts";
@@ -15,14 +17,6 @@ export { stored } from "./values.ts";
 export interface Calls {
   read<T>(workspaceId: string, run: (session: Session) => Promise<T>): Promise<T>;
   transaction<T>(workspaceId: string, run: (session: Session) => Promise<T>): Promise<T>;
-}
-
-/** One that has begun, on a connection that nobody else uses. */
-interface Transaction {
-  readonly query: Line["query"];
-  commit(): Promise<void>;
-  /** Does not throw: when the end is not certain, it closes the connection (rule 50). */
-  undo(): Promise<void>;
 }
 
 // READ COMMITTED each time, because MariaDB has another level, and a server can be set to any (rules 14 and 15).
@@ -47,17 +41,12 @@ export function callsOf(engine: Engine, pool: Pool): Calls {
           "No workspace was named, or not by its ID. Run this code for a request, a job or an event.",
         );
       }
-      return pool.use(async (connection) => {
-        const transaction = await begin(connection, beginnings[engine][kind]);
-        try {
-          const value = await run(makeSession(engine, workspaceId, transaction.query));
-          await transaction.commit();
-          return value;
-        } catch (error) {
-          await transaction.undo();
-          throw error;
-        }
-      });
+      return repeat(() =>
+        pool.use(async (connection) => {
+          const transaction = await begin(connection, beginnings[engine][kind]);
+          return runOnce(transaction, (work) => run(makeSession(engine, workspaceId, transaction.query, work)));
+        }),
+      );
     };
   return { read: call("read"), transaction: call("transaction") };
 }

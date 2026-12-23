@@ -1,7 +1,8 @@
 // The driver for MariaDB.
 import type { Socket } from "node:net";
 import { getCACertificates } from "node:tls";
-import { type ConnectionConfig, createConnection, type FieldInfo, type UpsertResult } from "mariadb";
+import { type ConnectionConfig, createConnection, type FieldInfo, SqlError, type UpsertResult } from "mariadb";
+import type { ServerCause } from "../transaction/transaction.ts";
 import type { DatabaseOptions, Line } from "./connect.ts";
 
 /** What the driver is told. A test looks at it, because no result shows whether `pipelining` is off. */
@@ -33,6 +34,10 @@ export function settingsOf(options: DatabaseOptions, socket: Socket) {
 
 /** The driver puts what it knows of the columns beside the rows. */
 type Rows = Record<string, unknown>[] & { readonly meta: readonly FieldInfo[] };
+
+/** As in postgres.ts. */
+export const causeInMariadb = (error: unknown): ServerCause | undefined =>
+  error instanceof SqlError ? { code: error.errno } : undefined;
 
 export async function openMariadb(options: DatabaseOptions, socket: Socket): Promise<Line> {
   const connection = await createConnection(settingsOf(options, socket));

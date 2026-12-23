@@ -3,8 +3,8 @@ import { Socket } from "node:net";
 import type { Secret } from "@unpublished/contracts";
 import type { Ref } from "@unpublished/schema";
 import { type Calls, callsOf, DatabaseError } from "../transaction/transaction.ts";
-import { openMariadb } from "./mariadb.ts";
-import { openPostgres } from "./postgres.ts";
+import { causeInMariadb, openMariadb } from "./mariadb.ts";
+import { causeInPostgres, openPostgres } from "./postgres.ts";
 
 export type { Forms } from "@unpublished/contracts";
 
@@ -65,7 +65,10 @@ export interface Pool {
 
 const openMs = 5000;
 const endMs = 1000;
-const drivers = { postgres: openPostgres, mariadb: openMariadb };
+const drivers = {
+  postgres: { open: openPostgres, causeOf: causeInPostgres },
+  mariadb: { open: openMariadb, causeOf: causeInMariadb },
+};
 const questions = {
   postgres: "SELECT current_setting('server_version_num') AS version, current_setting('server_encoding') AS encoding",
   mariadb: "SELECT VERSION() AS version",
@@ -109,19 +112,20 @@ function start(options: DatabaseOptions): { connection: Connection; ready: Promi
       waiting.add(reject);
       work.then(resolve, reject).finally(() => waiting.delete(reject));
     });
-  const line = drivers[options.engine](options, socket);
+  const { open, causeOf } = drivers[options.engine];
+  const line = open(options, socket);
   const send: Line["query"] = async (text, values) => {
     if (socket.destroyed) {
       throw unavailable();
     }
     try {
-      const open = await line;
-      return await unlessBroken(open.query(text, values));
-    } catch {
+      const opened = await line;
+      return await unlessBroken(opened.query(text, values));
+    } catch (error) {
       // The text of the server can hold values, so it goes no further.
       throw socket.destroyed
         ? unavailable()
-        : new DatabaseError("database.failed", "The database refused a statement.");
+        : new DatabaseError("database.failed", "The database refused a statement.", causeOf(error));
     }
   };
   const running = new Set<Promise<Answer>>();
@@ -148,7 +152,7 @@ function start(options: DatabaseOptions): { connection: Connection; ready: Promi
     },
     async end() {
       const limit = setTimeout(breakOff, endMs);
-      await unlessBroken(line.then((open) => open.end())).catch(() => {});
+      await unlessBroken(line.then((opened) => opened.end())).catch(() => {});
       clearTimeout(limit);
       breakOff();
     },
