@@ -14,7 +14,7 @@ type Plain<T> = 0 extends 1 & T
       : never // Json itself, but not unknown
     : T extends string | number | boolean | null | undefined
       ? T
-      : T extends ((...args: never) => unknown) | (abstract new (...args: never) => unknown)
+      : T extends ((...args: never) => unknown) | (abstract new (...args: never) => unknown) | { prototype: unknown }
         ? never
         : T extends object
           ? keyof T extends never
@@ -27,7 +27,7 @@ type Call<O, Before extends unknown[]> = 0 extends 1 & O
   : O extends { input: infer I; output: infer R }
     ? 0 extends (1 & I) | (1 & R)
       ? never
-      : true extends (I extends readonly unknown[] ? true : false)
+      : true extends ([I] extends [never] ? true : I extends readonly unknown[] ? true : false)
         ? never
         : undefined extends R
           ? never
