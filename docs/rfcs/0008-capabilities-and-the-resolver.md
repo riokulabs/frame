@@ -53,8 +53,8 @@ await ctx.use("comm.notify").send({ to, template: "csat.invite", key });
 
 **The app** enables a second provider, `mail-b` 1.3.0, and has not chosen:
 
-```ts
-export default defineApp({ plugins: ["mail-a", "mail-b", "survey"], providers: {} });
+```json
+{ "app": "helpdesk", "plugins": ["mail-a", "mail-b", "survey"] }
 ```
 
 ```
@@ -66,7 +66,7 @@ error plugin.several_providers
   Fix: choose one of the providers.
 ```
 
-With `providers: { "comm.notify": "mail-b" }` it resolves, and `survey` reaches `mail-b`. No code has changed.
+With `"providers": { "comm.notify": "mail-b" }` it resolves, and `survey` reaches `mail-b`. No code has changed.
 
 ## Rules
 
@@ -86,9 +86,10 @@ With `providers: { "comm.notify": "mail-b" }` it resolves, and `survey` reaches 
 
 8. A plugin is known by its package name, as written in `plugins`. The choice, the result and all errors use that name.
 9. A name that stands twice in `plugins` counts once.
-10. `readManifests` reads the file `plugin.manifest.json` beside the `package.json` that `findPackageJSON` of `node:module` gives for the package, seen from the
-    app's folder. What the package lists under `exports` does not matter.
-11. For each plugin it gives the content, or the reason why there is none: `package_not_found`, `no_manifest` when the file cannot be read, or `not_json`. It
+10. `readManifests` reads the file `plugin.manifest.json` beside the `package.json` that `findPackageJSON` of `node:module` gives for the package, seen from
+    a file in the app's folder: seen from the folder itself, Node.js would begin one folder higher. What the package lists under `exports` does not matter.
+11. For each plugin it gives the content and the folder of the manifest, or the reason why there is none: `package_not_found`, `no_manifest` when the file cannot be read, `not_json`, or `name_twice` when a name stands
+    twice in one object. It is read by the reader of RFC 9 rule 49; more than 20 levels count as `not_json`. It
     judges nothing else.
 12. Reading and resolving never load a plugin's code.
 ### Checking the manifests
@@ -97,7 +98,7 @@ With `providers: { "comm.notify": "mail-b" }` it resolves, and `survey` reaches 
 14. A plugin whose manifest cannot be used gives one `plugin.invalid_manifest`, for the first of these that applies:
     1. `resolve` got nothing for it, or the reason `package_not_found`
     2. the reason `no_manifest`
-    3. the reason `not_json`
+    3. the reason `not_json` or `name_twice`
     4. the content is not an object
     5. `format` is not 1
     6. `provides` is there and is not an object
@@ -218,7 +219,8 @@ export interface PluginManifest {
   requires?: Record<string, unknown>; // capability: range
 }
 export type ManifestRead =
-  { ok: true; content: unknown } | { ok: false; reason: "package_not_found" | "no_manifest" | "not_json" };
+  | { ok: true; content: unknown; folder: string }
+  | { ok: false; reason: "package_not_found" | "no_manifest" | "not_json" | "name_twice" };
 export interface AppPlugins {
   plugins: readonly string[];
   providers?: Record<string, string>; // capability: package name
@@ -317,7 +319,7 @@ brackets hold `N` in its safe form (rule 39), so for `comm.notify` the text is `
 ## Left out
 
 - **Named here because builders will meet it:** `@scope/sdk` later passes on these types with `export * from "@scope/contracts"`, and adds
-  `definePlugin` and `defineApp`. Until then tests import from `contracts` and write manifests by hand.
+  `definePlugin`. Until then tests import from `contracts` and write manifests by hand.
 - **Whose rights count when one plugin calls another.** FND-20 does not cover it. It has to be decided before the first plugin that reads records.
 - Known providers that are installed but not enabled. RFC 5 shows them in its example, and that stays the aim.
 - `optional` needs, one provider with two major versions, and capabilities that the core supplies. The plugin in RFC 5 needs `core.jobs`, so it does not resolve yet. Which core
@@ -345,4 +347,8 @@ temporary folder. One of them lists only `"."` under `exports`.
 
 ## Changes
 
-None.
+- 2026-12-22, rule 11 and `ManifestRead`: `readManifests` also gives the folder of each manifest. RFC 9 loads the code from there, so that with two installed copies the
+  code belongs to the manifest that was read.
+- 2026-12-22, the example and "Left out": the configuration is `app.config.json` (FND-21), so there is no `defineApp`.
+- 2026-12-22, rule 10: the package is looked for from a file in the app's folder. Tried on Node.js 26: from the folder itself, a copy in the folder above is found.
+- 2026-12-22, rules 11 and 14: a name that stands twice in a manifest is refused. A person reads the first, and `JSON.parse` takes the last.

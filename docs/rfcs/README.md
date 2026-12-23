@@ -6,18 +6,19 @@ These RFCs describe the framework by building one small app with it: a ticketing
 
 ## Read in this order
 
-| Page                                                                            | Answers                                                     |
-| ------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Worked example                                                                  | What happens, start to finish, when a ticket is closed?     |
-| Glossary                                                                        | What does each word mean?                                   |
-| [RFC 1](./0001-schema-files.md): Schema files                                   | What do I write to describe my data?                        |
-| [RFC 2](./0002-database-tables.md): Database tables                             | Where is it stored?                                         |
-| [RFC 3](./0003-actions.md): Actions                                             | How does a change run?                                      |
-| [RFC 4](./0004-access-rules.md): Access rules                                   | Who may do what?                                            |
-| [RFC 5](./0005-plugins.md): Plugins                                             | How is it extended?                                         |
-| [RFC 6](./0006-rest-mcp-and-errors.md): REST, MCP and errors                    | How do others talk to it?                                   |
-| [RFC 7](./0007-history-events-jobs.md): History, events, jobs                   | What happens after the save?                                |
-| [RFC 8](./0008-capabilities-and-the-resolver.md): Capabilities and the resolver | Which plugin provides a service, and how do others call it? |
+| Page                                                                            | Answers                                                        |
+| ------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Worked example                                                                  | What happens, start to finish, when a ticket is closed?        |
+| Glossary                                                                        | What does each word mean?                                      |
+| [RFC 1](./0001-schema-files.md): Schema files                                   | What do I write to describe my data?                           |
+| [RFC 2](./0002-database-tables.md): Database tables                             | Where is it stored?                                            |
+| [RFC 3](./0003-actions.md): Actions                                             | How does a change run?                                         |
+| [RFC 4](./0004-access-rules.md): Access rules                                   | Who may do what?                                               |
+| [RFC 5](./0005-plugins.md): Plugins                                             | How is it extended?                                            |
+| [RFC 6](./0006-rest-mcp-and-errors.md): REST, MCP and errors                    | How do others talk to it?                                      |
+| [RFC 7](./0007-history-events-jobs.md): History, events, jobs                   | What happens after the save?                                   |
+| [RFC 8](./0008-capabilities-and-the-resolver.md): Capabilities and the resolver | Which plugin provides a service, and how do others call it?    |
+| [RFC 9](./0009-loading-an-app.md): Loading an app                               | How does an app get from its configuration to running plugins? |
 
 ## The example app
 
