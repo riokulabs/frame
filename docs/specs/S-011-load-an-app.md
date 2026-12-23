@@ -23,6 +23,8 @@ Acceptance criteria:
   plugins and choices are used
 - Given a configuration that says `provider` where `providers` is meant, when the app is loaded, then it fails with
   `app.invalid_config`, and the error names `provider` and suggests `providers`
+- Given a configuration that holds `__proto__`, `constructor` or `prototype` as a name of its own, at any depth, when the app is
+  loaded, then it fails with the same code, and no other object in the process has changed
 - Given a configuration without the app's name or without a list of plugins, when the app is loaded, then it fails with the same
   code, and the error names what is missing. An empty list of plugins is allowed
 - Given a value of the wrong kind, such as a number in the list of plugins, or a function anywhere, when the app is loaded, then it
@@ -79,8 +81,9 @@ Acceptance criteria:
   `plugin.invalid_manifest`, and the error names `mail-a` and `comm.notify`
 - Given the code of `mail-a` offers `comm.fax`, which it did not state, when the app is loaded, then it fails with
   `plugin.manifest_mismatch`, and the error names `mail-a` and `comm.fax`
-- Given the code of `mail-a` differs from its statement in anything else that both hold, such as its key, a need or a version, when
-  the app is loaded, then it fails with the same code, and the error shows both
+- Given the code of `mail-a` and its statement differ in anything else that a plugin states, such as its key, a need or a version,
+  when the app is loaded, then it fails with the same code, and the error shows both. That holds too when only one of the two
+  has it
 
 ### S-011.5: Read errors that can be trusted
 
@@ -114,8 +117,9 @@ No difference: loading neither opens nor needs a database.
 ## Not included
 
 - The settings of plugins, values from outside such as addresses and pool sizes, and secrets. Until they are specified, a
-  configuration that names settings is refused like any other unknown name. That spec has to rule out that a plugin's own default
-  names a secret of the app.
+  configuration that names settings is refused like any other unknown name. That spec has to say that a plugin
+  receives only its own settings, that its own default never names a secret, and that unknown names are refused before values
+  from several places are combined.
 - The prefix of an app's events (CON-08).
 - Comparing the app with what was resolved and saved earlier (FND-08). Until then, nobody notices that the code of
   a plugin changed after it was checked.
