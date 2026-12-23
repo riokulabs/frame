@@ -2,9 +2,9 @@
 // one (RFC 22 rules 28 to 30, 32, 33 and 36). The answer here is worked out without anything from the code under test.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Decision, decide, type Principal } from "@unpublished/access";
+import { type Access, type Decision, decide, type Principal } from "@unpublished/access";
 import { allow, defineAttribute, defineRestriction, defineRole, related } from "@unpublished/contracts";
-import { ana, ben, ids } from "./support/desk.ts";
+import { ids } from "./support/desk.ts";
 import { accessIn, type Given, loaded, type World } from "./support/world.ts";
 
 const names = ["title", "billingNotes", "team"] as const;
@@ -22,15 +22,25 @@ interface Person {
   /** Absent for a system role. */
   readonly member: string | undefined;
   readonly roles: readonly string[];
+  /** For an agent, the roles of each agent from the first to the one that asks. */
+  readonly chain?: readonly (readonly string[])[];
 }
-interface Case {
+/** Whoever has to say yes: a person, or one agent of a chain. */
+interface Side {
+  readonly member: string | undefined;
+  readonly roles: readonly string[];
+}
+/** What an app writes. */
+interface App {
   readonly roles: Readonly<Record<string, readonly Grant[]>>;
+  readonly must: readonly { readonly right: Grant["right"]; readonly asked: Asked }[];
+}
+interface Case extends App {
   readonly people: readonly Person[];
   readonly seats: readonly { readonly team: string; readonly member: string }[];
   readonly before: Values;
   readonly after: Values;
   readonly changed: readonly Name[];
-  readonly must: readonly { readonly right: Grant["right"]; readonly asked: Asked }[];
 }
 type Pick = <T>(items: readonly T[]) => T;
 
@@ -45,43 +55,60 @@ function pickFrom(seed: number): Pick {
   };
 }
 
-function caseFrom(pick: Pick): Case {
-  const asked = (): Asked =>
-    pick([true, false])
-      ? { isMine: pick([true, false]) }
-      : { field: pick(["title", "billingNotes"]), value: pick(["a", "b"]) };
+const askedFrom = (pick: Pick): Asked =>
+  pick([true, false])
+    ? { isMine: pick([true, false]) }
+    : { field: pick(["title", "billingNotes"]), value: pick(["a", "b"]) };
+const someFrom = (pick: Pick) => names.filter(() => pick([true, true, false]));
+
+function appFrom(pick: Pick): App {
+  const right = () => pick(["ticket.read", "ticket.update", "ticket.update"] as const);
+  const grant = (one: Grant["right"]): Grant => {
+    const check = one === "ticket.update" && pick([true, false]) ? askedFrom(pick) : undefined;
+    return {
+      right: one,
+      where: pick([true, true, false]) ? askedFrom(pick) : undefined,
+      check,
+      fields: someFrom(pick),
+    };
+  };
+  const grants = () => Array.from({ length: pick([1, 2, 3, 4]) }, () => grant(right()));
+  return {
+    roles: { x: grants(), y: grants(), z: grants() },
+    must: pick([true, false, false]) ? [{ right: right(), asked: askedFrom(pick) }] : [],
+  };
+}
+
+function caseFrom(pick: Pick, app: App): Case {
   const values = (): Values => {
     const title = pick(["a", "a", "b", undefined]);
     const billingNotes = pick(["a", "a", "b", undefined]);
     const team = pick([ids.red, ids.red, ids.blue, undefined]);
     return { ...(title && { title }), ...(billingNotes && { billingNotes }), ...(team && { team }) };
   };
-  const some = () => names.filter(() => pick([true, true, false]));
-  const grant = (): Grant => {
-    const right = pick(["ticket.read", "ticket.update", "ticket.update"] as const);
-    const check = right === "ticket.update" && pick([true, false]) ? asked() : undefined;
-    return { right, where: pick([true, true, false]) ? asked() : undefined, check, fields: some() };
+  const held = () => ["x", "y", "z"].filter(() => pick([true, true, false]));
+  const person = (member: string): Person => {
+    const length = pick([0, 0, 1, 2, 3, 3]);
+    return length > 0
+      ? { member, roles: held(), chain: Array.from({ length }, held) }
+      : { member: pick([true, true, false]) ? member : undefined, roles: held() };
   };
-  const grants = () => Array.from({ length: pick([1, 2, 3, 4]) }, grant);
-  const person = (member: string): Person => ({
-    member: pick([true, true, true, false]) ? member : undefined,
-    roles: ["x", "y", "z"].filter(() => pick([true, true, false])),
-  });
   const pairs = [ids.red, ids.blue].flatMap((team) => [ids.ana, ids.ben].map((member) => ({ team, member })));
-  const must = () => ({ right: pick(["ticket.read", "ticket.update", "ticket.update"] as const), asked: asked() });
   return {
-    roles: { x: grants(), y: grants(), z: grants() },
+    ...app,
     people: pick([true, true, false]) ? [person(ids.ana)] : [person(ids.ana), person(ids.ben)],
     seats: pairs.filter(() => pick([true, false])),
     before: values(),
     after: values(),
-    changed: some(),
-    must: pick([true, false, false]) ? [must()] : [],
+    changed: someFrom(pick),
   };
 }
 
+const sidesOf = ({ people }: Case): readonly Side[] =>
+  people.flatMap(({ member, roles, chain = [] }) => [roles, ...chain].map((own) => ({ member, roles: own })));
+
 /** Rule 13 of RFC 21: nobody knows whose a ticket without a team is, a team without a seat, or who asks without a member. */
-function fits(asked: Asked | undefined, record: Values, { member }: Person, { seats }: Case): boolean {
+function fits(asked: Asked | undefined, record: Values, { member }: Side, { seats }: Case): boolean {
   if (asked === undefined || "field" in asked) {
     return asked === undefined || record[asked.field] === asked.value;
   }
@@ -89,20 +116,19 @@ function fits(asked: Asked | undefined, record: Values, { member }: Person, { se
   return member !== undefined && inTeam.length > 0 && inTeam.some((seat) => seat.member === member) === asked.isMine;
 }
 
-function expected(one: Case): Decision {
-  const { roles, people, before, after, changed, must } = one;
-  const grantsOf = (person: Person, right: Grant["right"]) =>
-    person.roles.flatMap((role) => roles[role] ?? []).filter((grant) => grant.right === right);
+function expected(one: Case, sides = sidesOf(one)): Decision {
+  const { roles, before, after, changed, must } = one;
+  const grantsOf = (side: Side, right: Grant["right"]) =>
+    side.roles.flatMap((role) => roles[role] ?? []).filter((grant) => grant.right === right);
   const isMet = (right: Grant["right"], record: Values) =>
-    must.every((each) => each.right !== right || people.every((person) => fits(each.asked, record, person, one)));
-  const isRead = (person: Person) =>
-    grantsOf(person, "ticket.read").some(({ where }) => fits(where, before, person, one));
-  if (!people.every(isRead) || !isMet("ticket.read", before)) {
+    must.every((each) => each.right !== right || sides.every((side) => fits(each.asked, record, side, one)));
+  const isRead = (side: Side) => grantsOf(side, "ticket.read").some(({ where }) => fits(where, before, side, one));
+  if (!sides.every(isRead) || !isMet("ticket.read", before)) {
     return { ok: false, code: "data.not_found" };
   }
-  const useful = people.map((person) =>
-    grantsOf(person, "ticket.update").filter(
-      ({ where, check }) => fits(where, before, person, one) && fits(check ?? where, after, person, one),
+  const useful = sides.map((side) =>
+    grantsOf(side, "ticket.update").filter(
+      ({ where, check }) => fits(where, before, side, one) && fits(check ?? where, after, side, one),
     ),
   );
   if (useful.some((grants) => grants.length === 0)) {
@@ -131,10 +157,10 @@ function written(asked: Asked) {
     : ({ record, principal }: Given) => record.team.in(principal.teams).not();
 }
 
-function actual({ roles, people, seats, before, after, changed, must }: Case): Decision {
+function accessFrom({ roles, must }: App): Access {
   const allowed = ({ right, where, check, fields }: Grant) =>
     allow(right, { ...(where && { where: written(where) }), ...(check && { check: written(check) }), fields } as never);
-  const { ruleOf } = accessIn({
+  return accessIn({
     ...Object.fromEntries(
       Object.entries(roles).map(([name, grants]) => [
         `a.ts ${name}`,
@@ -149,20 +175,36 @@ function actual({ roles, people, seats, before, after, changed, must }: Case): D
     ),
     "c.ts teams": mine,
   });
-  const principals = people.map(({ member, roles: held }, index): Principal => {
-    return member === undefined ? { kind: "system", roles: held } : (index === 0 ? ana : ben)(...held);
-  });
+}
+
+function principalOf({ member, roles, chain }: Person): Principal {
+  if (member === undefined) {
+    return { kind: "system", roles };
+  }
+  return chain === undefined
+    ? { kind: "member", member, roles }
+    : { kind: "agent", chain: chain.map((own) => ({ roles: own })), actsFor: { member, roles } };
+}
+
+function actual({ ruleOf }: Access, { people, seats, before, after, changed }: Case): Decision {
+  const principals = people.map(principalOf);
   const rule = ruleOf(principals, "ticket.update");
   const world: World = { team: [{ id: ids.red }, { id: ids.blue }], seat: seats };
+  const record = (values: Values) => loaded(world, { id: "t", ...values }, rule.params);
   return decide({
-    ...{ rule, reading: ruleOf(principals, "ticket.read") },
-    ...{
-      record: loaded(world, { id: "t", ...before }, rule.params),
-      after: loaded(world, { id: "t", ...after }, rule.params),
-    },
+    ...{ rule, reading: ruleOf(principals, "ticket.read"), record: record(before), after: record(after) },
     fields: changed.map((name) => ({ owner: "app", id: `fld_${name}` })),
   });
 }
+
+/** The same with a chain that ends earlier for each agent, down to its person alone. */
+const withShorterChains = (one: Case): readonly Case[] =>
+  [0, 1, 2].map((length) => ({
+    ...one,
+    people: one.people.map(({ member, roles, chain }) =>
+      chain === undefined || length === 0 ? { member, roles } : { member, roles, chain: chain.slice(0, length) },
+    ),
+  }));
 
 /** The same case where "not one of my teams" fits nothing. */
 function withoutNot(one: Case): Case {
@@ -176,9 +218,21 @@ function withoutNot(one: Case): Case {
 /** What has to come up often enough: each answer, and each condition that alone decides. */
 function kindsOf(one: Case, answer: Decision): string[] {
   const { people, must } = one;
+  const sides = sidesOf(one);
+  const chain = people.length === 1 ? people[0]?.chain : undefined;
   const known = people.map((person) => ({ ...person, member: person.member ?? ids.ana }));
   const kinds: [kind: string, isThere: boolean][] = [
     [`${people.length} ${answer.ok ? "yes" : answer.code}`, true],
+    [`agent ${answer.ok ? "yes" : answer.code}`, chain !== undefined],
+    ...["person", "first agent", "middle agent", "last agent"].map((who, at): [string, boolean] => [
+      `only the ${who} refuses`,
+      !answer.ok &&
+        chain?.length === 3 &&
+        expected(
+          one,
+          sides.filter((_, index) => index !== at),
+        ).ok,
+    ]),
     ["yes without a member", answer.ok && people.some(({ member }) => member === undefined)],
     ["only an attribute under `not` opens", answer.ok && !expected(withoutNot(one)).ok],
     ["only a restriction refuses", !answer.ok && must.length > 0 && expected({ ...one, must: [] }).ok],
@@ -187,22 +241,30 @@ function kindsOf(one: Case, answer: Decision): string[] {
   return kinds.filter(([, isThere]) => isThere).map(([kind]) => kind);
 }
 
-test("RFC 22 rules 28 to 36: 600 random cases, each compared with an answer grant by grant", () => {
+test("RFC 22 rules 28 to 36: 3,000 random cases, each compared with an answer grant by grant", () => {
   const pick = pickFrom(20_261_223);
   const seen = new Map<string, number>();
-  for (let index = 0; index < 600; index += 1) {
-    const one = caseFrom(pick);
-    const answer = expected(one);
-    assert.deepEqual(actual(one), answer, `case ${index}: ${JSON.stringify(one)}`);
-    for (const kind of kindsOf(one, answer)) {
-      seen.set(kind, (seen.get(kind) ?? 0) + 1);
+  for (let index = 0; index < 3000; index += 10) {
+    const app = appFrom(pick);
+    const access = accessFrom(app);
+    for (const one of Array.from({ length: 10 }, () => caseFrom(pick, app))) {
+      const answer = expected(one);
+      assert.deepEqual(actual(access, one), answer, JSON.stringify(one));
+      // Without any answer worked out here: what an agent gets, its person gets alone, and each agent before it.
+      for (const shorter of answer.ok ? withShorterChains(one) : []) {
+        assert.deepEqual(actual(access, shorter), { ok: true }, JSON.stringify(one));
+      }
+      for (const kind of kindsOf(one, answer)) {
+        seen.set(kind, (seen.get(kind) ?? 0) + 1);
+      }
     }
   }
   const answers = ["yes", "data.not_found", "access.denied", "access.restricted", "access.field_denied"];
-  const alone = ["a restriction refuses", "a missing member refuses", "an attribute under `not` opens"];
+  const alone = ["person refuses", "first agent refuses", "middle agent refuses", "last agent refuses"];
   const needed = [
-    ...answers.flatMap((answer) => [`1 ${answer}`, `2 ${answer}`]),
-    ...alone.map((what) => `only ${what}`),
+    ...answers.flatMap((answer) => [`1 ${answer}`, `2 ${answer}`, `agent ${answer}`]),
+    ...alone.map((what) => `only the ${what}`),
+    ...["only a restriction refuses", "only a missing member refuses", "only an attribute under `not` opens"],
     "yes without a member",
   ];
   assert.deepEqual(
