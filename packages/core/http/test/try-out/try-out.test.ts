@@ -60,6 +60,10 @@ test("RFC 31 rules 14 and 15: whoever has the cookie of this start goes on, and 
   const { path, cookie, visit } = start();
   assert.equal(visit({ host, cookie }), "known");
   assert.equal(visit({ host, cookie: `a=b; ${cookie}` }, "/api/ticket", "POST"), "known");
+  // A browser sends the cookies of all ports.
+  const ofOtherPort = start(3001).cookie;
+  assert.equal(visit({ host, cookie: ofOtherPort }), "without_cookie");
+  assert.equal(visit({ host, cookie: `${ofOtherPort}; ${cookie}` }), "known");
   const [name, value = ""] = cookie.split("=");
   const wrong = {
     none: "a=b",
