@@ -8,7 +8,7 @@ import { checkTogether, type Written } from "./limits.ts";
 import { type AskingPlugin, checkActionRoles, readPluginRole, roleOf } from "./plugin-roles.ts";
 import type { ReadCondition } from "./read-function.ts";
 import { type ReadRestriction, readAttribute, readRestriction } from "./read-restriction.ts";
-import { type Around, entriesOf, type ReadGrant, readGrants, readRuleOf, rightOf } from "./read-rules.ts";
+import { type Around, coreRights, entriesOf, type ReadGrant, readGrants, readRuleOf, rightOf } from "./read-rules.ts";
 import { type Report, reporting, secretText, toAuthor, withoutSecret } from "./report.ts";
 import { type RuleOf, rulesOf } from "./rule-of.ts";
 import { type AboutRecord, type Uses, usesIn, type Wholly, whollyIn } from "./uses.ts";
@@ -147,7 +147,7 @@ const writtenIn = (at: string, right: string, conditions: readonly (ReadConditio
 function everyGrant(around: Around): readonly ReadGrant[] {
   const { model, catalog } = around;
   const reading = [...model.collections, ...model.core].map(({ name }) => `${name}.read`);
-  return [...reading, ...catalog.map(({ name }) => name)].flatMap((name) => {
+  return [...reading, ...coreRights.keys(), ...catalog.map(({ name }) => name)].flatMap((name) => {
     const right = rightOf(name, name, around);
     const collection = right?.keys.includes("fields") === true ? right.collection : undefined;
     const fields = collection !== undefined && "fields" in collection ? collection.fields : [];

@@ -32,6 +32,7 @@
     "@unpublished/kernel": "workspace:*",
     "@unpublished/runtime": "workspace:*",
     "@unpublished/schema": "workspace:*",
+    "@unpublished/testing": "workspace:*",
     "jscpd": "5.4.3",
     "typescript": "7.0.2"
   }
