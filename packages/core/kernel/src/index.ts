@@ -14,4 +14,4 @@ export {
 export { resolve } from "./resolve/resolve.ts";
 export { endedProcess, type RunLimits, startApp, uncaughtError } from "./run/run.ts";
 export type { Environment } from "./settings/settings.ts";
-export { quoted } from "./shown.ts";
+export { quoted, shownPath } from "./shown.ts";

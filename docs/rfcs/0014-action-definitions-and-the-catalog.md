@@ -51,7 +51,7 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 
 1. An author is `app` or the key of a plugin. Each comes with a list of definitions. Where the list comes from is not decided here.
 2. `defineAction` and the helpers only return data. They check nothing and never throw.
-3. A definition is a plain object (RFC 8 rule 50). It needs `name`, `summary`, `input`, `output`, `risk` and `run`, and may have `writes`, `calls`, `emits` and `runsAs`. An entry that is
+3. A definition is a plain object (RFC 8 rule 50). It needs `name`, `summary`, `input`, `output`, `risk` and `run`, and may have `writes`, `calls`, `emits`, `runsAs` and `rounds` (RFC 34). An entry that is
    `undefined` counts as absent. An entry with a getter is refused, and the getter does not run. That holds for every object and list inside, except `run` and `risk`.
 4. A name is split at its last dot: collection, then verb. The verb follows S-020 for names of fields. A collection without a dot belongs to the app, one with a dot to the plugin before the dot.
 5. `summary` is a text with at least one character that is not a space.
@@ -288,6 +288,7 @@ export interface CatalogAction {
   readonly restores: readonly string[]; // rule 67
   readonly calls: readonly string[];
   readonly emits: readonly string[];
+  readonly rounds: Readonly<Record<string, Rounding>>; // RFC 34
   readonly permissions: readonly string[];
   readonly risk: Level | "by input";
 }
@@ -449,3 +450,4 @@ A list of names in a text ends after 20 with "and N more".
 - 2026-12-23, rules 72 and 74: no field for several links or files is required (S-054.1, S-058.1). Only a transition can ask for one.
 - 2026-12-23, by RFC 23: the setting of an ID may have `asRole: true`, only in an action with `runsAs` (rule 13 there). It is no unknown key.
 - 2026-12-23, by RFC 24: rule 45 lets `{ "unavailable": true }` pass for a single relation of a `create`, an `update` or a transition. It counts as not given.
+- 2026-12-23, by RFC 34: `rounds` in a definition and in the catalog.

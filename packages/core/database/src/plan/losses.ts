@@ -82,7 +82,7 @@ export function findOpen(migration: Migration): MigrationProblem[] {
 }
 
 /** Such as `remove app col_ticket fld_resolution`. */
-const nameOf = ({ change, collection, field, part }: ChangeRef): string =>
+export const nameOf = ({ change, collection, field, part }: ChangeRef): string =>
   [
     change,
     collection.owner,

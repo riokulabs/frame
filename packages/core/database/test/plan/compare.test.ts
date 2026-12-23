@@ -252,8 +252,8 @@ test("rule 12: every refused change is named, all at once", () => {
   assert.deepEqual(
     refused({ ...after, fields: [...after.fields, { ...ticket.fields[0], id: "fld_no" } as Field] }, before),
     [
-      `ticket: scope | This cannot change from "workspace" to "global" ${exists} scope of ticket.`,
       `ticket: mode | This cannot change from "normal" to "append-only" ${exists} mode of ticket.`,
+      `ticket: scope | This cannot change from "workspace" to "global" ${exists} scope of ticket.`,
       "ticket: fields: number | The field number of ticket is a number, and the collection exists already. " +
         "Nobody has said in which order the records that are there get their numbers.",
       `ticket: fields: priority: options | The option "high" ${gone}`,

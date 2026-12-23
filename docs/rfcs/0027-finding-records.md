@@ -6,7 +6,7 @@ Stories: S-050.1 to S-050.5, without case and accents
 
 Decisions used: DAT-08, DAT-09, DAT-11, DAT-16, DAT-20, DAT-21, DAT-38, DAT-39, AUT-02
 
-Decisions added or changed: none. It changes RFC 16, 20, 21, 24 and 26, as listed under "Changes to other RFCs"
+Decisions added or changed: none. It changes RFC 5, 13, 16, 20, 21, 23, 24 and 26, as listed under "Changes to other RFCs"
 
 ## Summary
 
@@ -14,7 +14,7 @@ A question is one piece of JSON: which records, in which order, how many, and wh
 
 A list goes on by a mark, not by a page number. The mark is encrypted, because it holds a value of the last record.
 
-Comparing and sorting without case and accents needs a second form of each text in the database. That is the next RFC. Until then, a list sorted by a `string` goes by the exact characters.
+Comparing and sorting without case and accents needs a second form of each text in the database. That is the next RFC. Until then, nobody can sort by a `string`.
 
 ## Example
 
@@ -59,7 +59,7 @@ The answer:
     }
   ],
   "more": true,
-  "next": "v1.k3Jx…"
+  "next": "9f2c81d4.k3Jx…"
 }
 ```
 
@@ -72,11 +72,11 @@ The first ticket has a customer that Tom may not see. If Tom may read `dueAt` on
 1. A question has `from`, and can have `where`, `select`, `include`, `sort`, `limit`, `after`, `offset`, `count` and `strong`. Another key, or a value of another kind, gives `input.invalid`. So does each fault of RFC 21 rule 10. All faults of a question come at once.
 2. `where` is a condition of the kind `filter` (RFC 21).
 3. In it, a value can be a time instead of a text. For a `datetime` it is `{ "now": true }`, or `{ "startOf": "day" | "week" | "month" | "year", "add": n, "zone": "…" }`. For a `date` it is `{ "today": n, "zone": "…" }`. `n` is a whole number from -10,000 to 10,000, and 0 if absent. A week begins on Monday.
-4. Without `zone`, it is the zone of the workspace. `now` is one moment for the whole question. `data` works these values out before anything else, so no statement asks the clock of the database.
+4. Without `zone`, it is the zone of the workspace. `now` is one moment for the whole question. `data` works these values out before anything else, so no statement asks the clock of the database. For the next page they are worked out afresh.
 5. `select` names fields. Without it, all come that the person may read. `id` and `version` always come.
 6. `include` names relations of RFC 21 rule 3 and gives for each a question with only `where`, `select`, `include`, `sort` and `limit`. For one that leads to at most one record, only `select` and `include` are allowed. It goes 3 levels deep at most.
-7. `sort` names at most 3 fields, with `-` in front for the opposite direction. A field of a related record is written `team.name`, over one relation of the collection itself.
-8. `text`, `money`, `period`, a relation itself and a field from the other side cannot be sorted by: `input.invalid`. A `zonedDatetime` goes by its moment.
+7. `sort` names at most 3 fields, with `-` in front for the opposite direction. A field of a related record is written `customer.number`, over one relation of the collection itself.
+8. `text`, `money`, `period`, a relation itself, `createdBy`, `updatedBy` and a field from the other side cannot be sorted by: `input.invalid`. A `zonedDatetime` goes by its moment.
 9. `limit` is 1 to 200, and 25 if absent. `after` and `offset` exclude each other.
 10. A page number is given as `offset`, and `offset` and `limit` together are at most 10,000.
 
@@ -97,11 +97,11 @@ The first ticket has a customer that Tom may not see. If Tom may read `dueAt` on
 18. An `enum` and a `state` go by the order in the schema. One that the model does not have comes after all others, and is given as it stands: a newer release may have it (S-027.2).
 19. `more` says whether another record follows. For that, one more than `limit` is read.
 20. `next` is the mark for the page after this one. It stands there only if `more` is true.
-21. After a mark, the statement has the form that Q-DAT-10 found fast on both databases: `title >= x and (title > x or (title = x and id > y))`. With more fields, the inner part has the same form for the next one. Where a later field may be empty, its comparisons say what rule 17 means: after an empty value, going up, come all that have one.
-22. If the first field of `sort` may be empty, the page is read in at most two statements, one for the records with an empty value and one for the others. Going up, the empty ones come first, and going down last. The second is asked only if the first did not fill the page, and after a mark behind the first half, only the second. An `or` between the two would make both databases read the whole index. On PostgreSQL, each order by a field has `nulls first` going up and `nulls last` going down, also for a required field and in the half without empty ones. Otherwise it does not fit the index (RFC 17 rule 16).
-23. A mark holds the values of the last record for the fields of `sort`, and its ID. It is encrypted with AES-256-GCM, with 12 random bytes for each. Bound to it, as further data, are the workspace, the asker (RFC 23 rule 36), the question without `after`, `limit` and `count`, and the number of the order's rules.
+21. After a mark, the statement has the form that Q-DAT-10 found fast on both databases: `dueAt >= x and (dueAt > x or (dueAt = x and id > y))`. With more fields, the inner part has the same form for the next one. Where a later field may be empty, its comparisons say what rule 17 means: after an empty value, going up, come all that have one.
+22. If the first field of `sort` may be empty, the page is read in at most two statements, one for the records with an empty value and one for the others. Going up, the empty ones come first, and going down last. The second is asked only if the first did not fill the page, and after a mark behind the first half, only the second. An `or` between the two would make both databases read the whole index. On PostgreSQL, which order names the place of empty values stands in RFC 17 rule 16, also for the half without empty ones: a field that is not unique does, a unique one and those of the framework do not. After a unique field, the statement for those with a value leaves out the ID, because no two have the same.
+23. A mark holds the values of the last record for the fields of `sort`, and its ID. It is encrypted with AES-256-GCM, with 12 random bytes for each. Bound to it, as further data, are the workspace, the asker (RFC 23 rule 36), the question as it was sent, without `after`, `offset`, `limit` and `count`, and the number of the order's rules.
 24. If a mark cannot be decrypted with exactly that, the answer is `data.page_mark_invalid`. So a changed mark, one of another person, and one of another question need no further check. The number of rule 23 rises when the order of RFC 21 rule 18 or of the options of a sorted field changes: it is a hash of both.
-25. Each workspace has a key of its own for marks. It comes from `core.appKey`, a new secret of at least 32 bytes, through HKDF: first with the purpose `page-mark` in `runtime`, then with the ID of the workspace in `data`. One key for all would, after some billions of marks, use the same 12 bytes twice. A mark begins with the mark of the key that it was made with (S-078). A server that has two keys, because one is being changed, reads both. Once the old one is gone, rule 24 holds. `core.appKey` never leaves `runtime`, and is not used for anything directly. An app with a collection needs it in production. The RFC on a safe start says what holds in development.
+25. Each workspace has a key of its own for marks. It comes from `core.appKey`, a new secret of at least 32 bytes, through HKDF: first with the purpose `page-mark` in `runtime`, then with the ID of the workspace in `data`. One key for all would, after some billions of marks, use the same 12 bytes twice. A mark for a page begins with the mark of the key that it was made with (S-078): the first 8 hexadecimal digits that HKDF gives from `core.appKey` for the purpose `key-mark`, and a point. A server that has two keys, because one is being changed, reads both and writes with the newer one. Once the old one is gone, rule 24 holds. `core.appKey` never leaves `runtime`, and is not used for anything directly. An app with a collection needs it in production. The RFC on a safe start says what holds in development.
 
 ### Counts
 
@@ -110,15 +110,15 @@ The first ticket has a customer that Tom may not see. If Tom may read `dueAt` on
 
 ### Totals
 
-28. A question for totals has `from`, `where`, `groupBy` and `totals`. `totals` gives names to `count`, `countDistinct`, `sum`, `avg`, `min` and `max` of a field, such as `{ "sum": "amount" }`.
+28. A question for totals has `from`, `where`, `groupBy` and `totals`. `totals` gives names to `count`, `countDistinct`, `sum`, `avg`, `min` and `max` of a field, such as `{ "sum": "amount" }`. `countDistinct` is for the types that have `eq` in RFC 21 rule 3, and for `amount.currency`.
 29. `sum` is for `integer`, `bigint`, `decimal` and `money`, and is a text with all its digits. `avg` also has `digits`, 0 to 10. `data` works it out from the sum and the count with whole numbers, and rounds half away from zero.
 30. `min` and `max` are for numbers, `money`, `date`, `time` and `datetime`. For a `float`, only these two.
 31. `sum`, `avg`, `min` and `max` of a `money` need one currency. It is a group, `amount.currency`, or the filter names it, with `amount.currency` and `eq` or with a comparison of the same amount (RFC 21 rules 32 to 36). That comparison has to stand under `and` alone, from the top, so that every record meets it. One under `or` or `not` is not enough. Without a currency, or with two different ones, it is `input.invalid`.
 32. Empty values do not count. For a relation, `countDistinct` counts only targets that each bearer may read, with or without groups. So it is 0 for the group of rule 35, and tells nothing of how many are hidden. Over no value at all, `count` is 0 and the others are `null`.
-33. `groupBy` has at most 3 parts. A part is a field, or `{ "field": "paidAt", "by": "day" | "week" | "month" | "year", "zone": "…" }`. `by` is for `date`, `datetime` and `zonedDatetime`. A `text`, `float`, `money` and `period` cannot be a group, and a `zonedDatetime` only with `by`.
-34. Groups go by the exact value, and come in the order of rules 16 to 18. What a group is made from is worked out in an inner query, and the outer one groups by its columns. PostgreSQL would otherwise take the same expression with other places for values as another one.
+33. `groupBy` has at most 3 parts. A part is a field, one of a related record as in rule 7, or `{ "field": "paidAt", "by": "day" | "week" | "month" | "year", "zone": "…" }`. `by` is for `date`, `datetime` and `zonedDatetime`. A `text`, `float`, `money` and `period` cannot be a group, and a `zonedDatetime` only with `by`.
+34. Groups go by the exact value, and come in the order of rules 17 and 18. A `string` goes by its exact characters here, a relation by its ID, and hidden targets come last. What a group is made from is worked out in an inner query, and the outer one groups by its columns. PostgreSQL would otherwise take the same expression with other places for values as another one.
 35. A group for a relation has the ID, is `null`, or is `{ "unavailable": true }`. All hidden targets are one group.
-36. For times, `data` first asks for the smallest and the largest value. It works out the beginning of each span between them in the named zone, and sends these moments in one `case` that halves them each time, not as a list that is joined. More than 1,000 spans give `data.query_too_large`.
+36. For times, `data` first asks for the smallest and the largest value. It works out the beginning of each span between them in the named zone, and sends these moments in one `case` that halves them each time, not as a list that is joined. More than 1,000 spans give `data.query_too_large`. The second statement counts only records whose time is empty or lies between these two values. One that was saved in between is left out, as if it came after the question, and is never counted for a wrong month.
 37. More than 1,000 groups give the same, and no group is given. For that, 1,001 are read.
 
 ### Related records
@@ -140,7 +140,7 @@ The first ticket has a customer that Tom may not see. If Tom may read `dueAt` on
 46. `find` and `totals` are no actions. From outside, whoever takes the question, such as the RFC on REST, calls the `Finder` with the principals that `principalsOf` gives for the asker (RFC 23). `ctx.data.ticket.find(question)` gives the same, with the bearers of the code. `from` is left out. In code, `sort` and `where` are checked at each call, as from outside. A key that is there with `undefined`, at any depth, throws a `TypeError` that names its place. Otherwise `where: undefined` would find everything.
 47. `findOne(values)` gives the first record by ID that has all these values, or `undefined`. `values` is an object with a plain value for each field, such as `{ ticket: id }`. An object without a field, and one with `undefined` or `null` in it, throw a `TypeError`: `findOne({ resetCode: input.code })` without a code must not find somebody else's record. For any other condition, also "is empty", there is `find` with `limit: 1`.
 48. In an action, `find` sees what this action has changed so far. What it found is not locked: to change it, the code gives the version, or reads it with `get` and `lock` (RFC 24 rule 14).
-49. A hidden record is as good as none for code too. Code that has to be certain, such as "is there no earlier refund for this order?", says `{ certain: true }` as the second argument of `find`, `findOne` or `totals`. Then each bearer needs the right to read every record of each collection in the question and each field that it compares: a grant without a condition, and no restriction on reading. Otherwise the call fails with `access.denied`, whether something is hidden or not (S-050.1). Two at the same moment can still both find none: only a `unique` field stops that.
+49. A hidden record is as good as none for code too. Code that has to be certain, such as "is there no earlier refund for this order?", says `{ certain: true }` as the second argument of `find`, `findOne` or `totals`. Then each bearer needs the right to read every record of each collection in the question and each field that it compares: a grant without a condition, and no restriction on reading. The collection to which a compared relation leads is one of these too. Otherwise the call fails with `access.denied`, whether something is hidden or not (S-050.1). A relation is then compared as in a condition for `access` (RFC 21 rule 17): the link itself counts, also if its target is in the trash. So a refund is found whose order was deleted. A `where` that goes through a relation, such as `order.number`, throws a `TypeError` with `certain`. Two at the same moment can still both find none: only a `unique` field stops that.
 50. `exists(values)` says whether there is a record that has all these values, as in rule 47. It is always `certain`. So the short way to ask "is there none?" is also the safe one: who may not see everything is refused, and never hears "no" about something that is only hidden.
     In code, a field that stands in `restricted` throws `access.field_denied` when it is read by name, as with `get` (RFC 24).
 
@@ -216,7 +216,8 @@ export function makeFinder(options: {
   readonly model: Model;
   readonly tables: readonly Table[];
   readonly access: Access;
-  readonly markKey: CryptoKey; // rule 25: for HKDF, already for this purpose alone
+  /** Rule 25. The first one writes. Each is for HKDF, already for this purpose alone. */
+  readonly markKeys: readonly { readonly mark: string; readonly key: CryptoKey }[];
 }): Finder;
 ```
 
@@ -250,10 +251,11 @@ The codes of the database become those of RFC 23: `workspace.unavailable`, `syst
 
 ## Changes to other RFCs
 
-- **RFC 16 rule 56:** `order by` may have `nulls first` and `nulls last` on PostgreSQL. A `select` may have `row_number() over (partition by … order by …)`. Both name only columns and `case`, so what is tied does not change.
+- **RFC 16 rule 56:** a `select` may have `row_number() over (partition by … order by …)`. It names only columns and `case`, so what is tied does not change.
 - **RFC 20 rule 28:** `core.appKey`, a secret. RFC 26 rule 45: `create` writes a random one.
 - **RFC 21:** a value can be a time of rule 3. `data` puts the worked out text there before `readCondition` sees it, so conditions that are stored cannot have one yet.
-- **RFC 5 and 23:** the examples ask with `exists`.
+- **RFC 5 and 23:** the examples ask with `exists`. The role of the plugin has to read every record of the collection and of the one that it compares, here holds and tickets, and says so in its manifest.
+- **RFC 13 rule 18:** `restricted` is reserved.
 - **RFC 24:** `find`, `findOne`, `exists` and `totals` in `Collection`.
 
 ## What we did not choose, and why
@@ -287,7 +289,7 @@ Everything on both databases, with the same records and the same answers.
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 1 to 10  | Each fault once, and several at once. Each limit, and one above it                                                                                                                                                                                                                                                                                                                         |
 | 3, 4     | "Today" in `Europe/Berlin` at 23:30 UTC, and on both days when the clock changes. A day in a zone that has no midnight on that date                                                                                                                                                                                                                                                        |
-| 11 to 15 | Generated rules and questions on 200 tickets: the answer equals one worked out in memory with `holds`. A marked value in each hidden field and record: in no answer, count, order or total. Without the right to `customer`, but with that to customers: `include` in both directions, and `customer.name` in a filter, an order and a group                                               |
+| 11 to 15 | Generated rules and questions on 200 tickets: the answer equals one worked out in memory with `holds`. A marked value in each hidden field and record: in no answer, count, order or total. Without the right to `customer`, but with that to customers: `include` in both directions, and `customer.name` in a filter and a group, and `customer.number` in an order                      |
 | 16 to 22 | 1,000 tickets, 300 with one priority, a third without a due date, in both directions and with three fields: each exactly once. The same while others change 100 tickets a second: each that kept its place exactly once                                                                                                                                                                    |
 | 21, 22   | The plan of the first and a later page among 100,000 tickets: it reads the index, and no more than twice the page plus what is hidden                                                                                                                                                                                                                                                      |
 | 23 to 25 | A mark with each byte changed, of another person, agent for another person, workspace and question; after an option moved. Two marks of the same place differ                                                                                                                                                                                                                              |
@@ -295,7 +297,10 @@ Everything on both databases, with the same records and the same answers.
 | 28 to 37 | `0.10` and `0.20`. A sum of fees with a currency as a group, by `eq`, by `lte`, and by both with the same one; without one, under `or`, under `not`, and with EUR and USD: `input.invalid`. 38 digits, 1,000 times. Averages that end in 5, also negative ones. A month in Berlin. 1,000 groups and 1,001. Three hidden customers: one group, and `countDistinct` the same as without them |
 | 38 to 40 | 200 tickets with 0, 1 and 100 messages: one statement for each level. An estimate of 10,000 and 10,001                                                                                                                                                                                                                                                                                     |
 | 41, 42   | `contains` alone, beside an indexed field, and with that field under `or`. A question that takes long: the server no longer works on it                                                                                                                                                                                                                                                    |
-| 50       | A hold that is hidden from one of the bearers, and none at all: `access.denied` both times. With the right to read all: true and false                                                                                                                                                                                                                                                     |
+| 4, 23    | `dueAt` before now, two pages with a second between. A page with `offset`, then its mark                                                                                                                                                                                                                                                                                                   |
+| 22       | On PostgreSQL, the plan by ID, `number`, an optional unique field, `updatedAt`, a required and an optional field, up and down: none sorts the workspace                                                                                                                                                                                                                                    |
+| 36       | An order of the next month is saved between the two statements: in no group                                                                                                                                                                                                                                                                                                                |
+| 49, 50   | A role that may read every hold and no ticket: `access.denied`. A hold on a ticket in the trash, and a refund of a deleted order, with all rights: true. A hold that is hidden from one of the bearers, and none at all: `access.denied` both times. With the right to read all: true and false                                                                                            |
 | 46 to 48 | A ticket made and found in the same action. `findOne` with nothing, one and two that fit, and with `{}`, `undefined` and `null`. `certain` with a hidden refund and without one: `access.denied` both times, and with a system role that reads all, the record `find` with `where: undefined`                                                                                              |
 
 **Tried so far,** on PostgreSQL 16 and MariaDB 11.8, 20 times each, rule 36 five times. All passed. The worst time in milliseconds:
@@ -319,4 +324,4 @@ The form of rule 21 is from Q-DAT-10. What was asked, each with 100,000 tickets 
 
 ## Changes
 
-None.
+- 2026-12-23, after the reviews: rules 4, 7, 8, 21 to 23, 25, 28, 33, 34, 36 and 49. `exists` could have said "no" about a hold on a ticket that was hidden or deleted.

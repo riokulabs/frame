@@ -96,7 +96,7 @@ error settings.unknown
     read as rule 29 says, with up to 1 MiB.
 14. In the environment, a setting is `APP__<KEY>__<NAME>`. In the key, letters become capitals and each hyphen becomes `_`. In the name, each capital gets a `_` before it, and
     then all letters become capitals. So `delayHours` of `survey` is `APP__SURVEY__DELAY_HOURS`. No two settings get the same name.
-15. The plugin gets the value from the first of these that has one: environment, file, configuration, default. A value is taken whole, also a list.
+15. The plugin gets the value from the first of these that has one: environment, file, configuration, default. A value is taken whole, also a list. For a command (RFC 26), what `.env` in the folder of the app says counts as environment where the environment itself has nothing.
 16. Every value is checked, also one that another place overrides.
 17. What a place names and no plugin of the app states gives `settings.unknown`: a key, a setting, or a variable that starts with `APP__`. Names are looked up as RFC 8 rule 49 says.
 18. A name that differs from a known one by one or two letters gets that one as a suggestion, unless that one is given in the same place already. The closest one counts, and of equally close
@@ -286,3 +286,4 @@ Most tests call `readSettings` with plain objects. Files and pipes are in a temp
 - 2026-12-23, by RFC 20: the framework has settings of its own under the key `core`. Which of them are required is up to the caller of `loadApp`.
 - 2026-12-23, by RFC 23: `PluginContext` has `data`, for a service that an action or a hook calls (rule 53 there).
 - 2026-12-23, the fix of `plugin.undeclared_setting` names what the manifest has.
+- 2026-12-23, by RFC 26: rule 15 names `.env`.

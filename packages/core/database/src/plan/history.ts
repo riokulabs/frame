@@ -3,6 +3,7 @@ import { access, lstat, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { readJson, safeText, safeValue } from "@unpublished/contracts";
 import { type History, hashOfMigration, type Migration, type MigrationProblem, type Outcome } from "./migration.ts";
+import { findForged, findWithoutYes, withCheckedModel } from "./verify.ts";
 
 const folderName = "migrations";
 const nextName = "next.json";
@@ -10,9 +11,10 @@ const finishedName = /^(\d{14}-[a-z0-9-]{1,40})\.json$/;
 /** A schema file has 20 at most, and lies a few levels deep in a migration. */
 const maximumDepth = 40;
 
-type FileRead = { ok: true; migration: Migration } | { ok: false; problem: MigrationProblem };
+type FileRead = { ok: true; migration: Migration } | { ok: false; problems: readonly MigrationProblem[] };
 
 const again = "Bring the file back from Git, or plan and finish again.";
+const planAgain = "Repair it, or remove it and plan again.";
 const invalid = (file: string, message: string, fix: string): MigrationProblem => ({
   ...{ code: "migration.invalid_file", message, where: [{ file }], fix },
 });
@@ -20,17 +22,14 @@ const unreadable = (file: string, error: unknown) =>
   invalid(file, `This cannot be read (${(error as NodeJS.ErrnoException).code}).`, "Repair it, or allow reading it.");
 const pathOf = (file: string) => `${folderName}/${safeText(file)}`;
 
-/**
- * Whether `changes`, `model` and `hidden` are right inside is not looked at here. Before anything is done with a file
- * from somebody else, rule 31 asks for that.
- */
+/** Everything in a history that this gives is checked, also what somebody else wrote (rules 31 and 32). */
 export async function readHistory(folder: string): Promise<Outcome<{ readonly history: History }>> {
   const names = await namesIn(folder);
   if (!Array.isArray(names)) {
     return { ok: false, problems: [names] };
   }
   const reads = await Promise.all(names.map(async (name) => ({ name, read: await readMigration(folder, name) })));
-  const problems = reads.flatMap(({ read }) => (read.ok ? [] : [read.problem]));
+  const problems = reads.flatMap(({ read }) => (read.ok ? [] : read.problems));
   if (problems.length > 0) {
     return { ok: false, problems };
   }
@@ -40,36 +39,53 @@ export async function readHistory(folder: string): Promise<Outcome<{ readonly hi
     .filter(({ name }) => name !== nextName)
     .map(({ name, migration }) => ({ name: name.replace(/\.json$/, ""), migration }));
   const wrongStarts = findWrongStarts(finished);
-  return wrongStarts.length > 0
-    ? { ok: false, problems: wrongStarts }
-    : { ok: true, history: { finished: inOrder(finished), ...(next === undefined ? {} : { next }) } };
+  if (wrongStarts.length > 0) {
+    return { ok: false, problems: wrongStarts };
+  }
+  const history = { finished: inOrder(finished), ...(next === undefined ? {} : { next }) };
+  const forged = findForgedIn(history);
+  return forged.length > 0 ? { ok: false, problems: forged } : { ok: true, history };
+}
+
+/** Of the first file that is wrong: those after it build on it. */
+function findForgedIn({ finished, next }: History): MigrationProblem[] {
+  for (const [at, { name, migration }] of finished.entries()) {
+    const file = { file: pathOf(`${name}.json`), migration };
+    const problems = findForged(file, finished[at - 1]?.migration, again);
+    const found = problems.length > 0 ? problems : findWithoutYes(file, again);
+    if (found.length > 0) {
+      return found;
+    }
+  }
+  const last = finished.at(-1)?.migration;
+  // A plan that follows another migration is no use any more: `finishMigration` refuses it.
+  return next === undefined || next.after !== (last?.hash ?? null)
+    ? []
+    : findForged({ file: pathOf(nextName), migration: next }, last, planAgain);
 }
 
 /** The JSON files in the folder. Without the folder there are none, but only if nothing hides it. */
 async function namesIn(folder: string): Promise<string[] | MigrationProblem> {
   try {
+    if (!(await lstat(join(folder, folderName))).isDirectory()) {
+      return invalid(folderName, "This is no ordinary folder.", "Put a folder in its place.");
+    }
     const names = await readdir(join(folder, folderName));
-    return names.filter((name) => name.endsWith(".json") && !name.startsWith(".")).sort();
+    return names.filter((name) => /\.json$/i.test(name) && !name.startsWith(".")).sort();
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
       return unreadable(folderName, error);
     }
-    const isLink = await lstat(join(folder, folderName)).then(
-      () => true,
-      () => false,
+    return access(folder).then(
+      () => [],
+      (missing) => unreadable(".", missing),
     );
-    return isLink
-      ? unreadable(folderName, error)
-      : access(folder).then(
-          () => [],
-          (missing) => unreadable(".", missing),
-        );
   }
 }
 
 async function readMigration(folder: string, name: string): Promise<FileRead> {
   const file = pathOf(name);
-  const failed = (problem: MigrationProblem): FileRead => ({ ok: false, problem });
+  const failed = (problem: MigrationProblem): FileRead => ({ ok: false, problems: [problem] });
   if (name !== nextName && !finishedName.test(name)) {
     const fix = 'Name it like "20261222103000-due-dates.json", or move it out of migrations.';
     return failed(invalid(file, "No migration has a name like this.", fix));
@@ -94,8 +110,8 @@ const notJson = {
 };
 
 function readContent(file: string, bytes: Uint8Array, isFinished: boolean): FileRead {
-  const failed = (problem: MigrationProblem): FileRead => ({ ok: false, problem });
-  const fix = isFinished ? again : "Repair it, or remove it and plan again.";
+  const failed = (problem: MigrationProblem): FileRead => ({ ok: false, problems: [problem] });
+  const fix = isFinished ? again : planAgain;
   const json = readJson(bytes, maximumDepth);
   if (!json.ok) {
     return failed(invalid(file, `Line ${json.line} ${notJson[json.reason]}.`, fix));
@@ -111,6 +127,9 @@ function readContent(file: string, bytes: Uint8Array, isFinished: boolean): File
     const message = `The format is ${safeValue(value.format)}. A newer version of the framework wrote this file.`;
     return failed(invalid(file, message, "Update the framework."));
   }
+  if (holdsTooLarge(value)) {
+    return failed(invalid(file, "A number in it is too large.", fix));
+  }
   const mistake = mistakeIn(value, isFinished);
   if (mistake !== undefined) {
     return failed(invalid(file, mistake, fix));
@@ -120,8 +139,14 @@ function readContent(file: string, bytes: Uint8Array, isFinished: boolean): File
     const message = "This finished migration was changed: its content does not fit its hash.";
     return failed({ code: "migration.changed", message, where: [{ file }], fix });
   }
-  return { ok: true, migration };
+  return withCheckedModel({ file, migration }, fix);
 }
+
+/** Such as `1e999`. The hash takes it for `null`. */
+const holdsTooLarge = (value: unknown): boolean =>
+  typeof value === "number"
+    ? !Number.isFinite(value)
+    : typeof value === "object" && value !== null && Object.values(value).some(holdsTooLarge);
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);

@@ -12,7 +12,7 @@ Everything on this page works today. A test follows it from top to bottom, so it
 - **Nothing is saved.** Your description is read and checked, but no page here needs a database, and no record can be created. [The build plan](../roadmap.md#build-plan) says when that comes.
 - **Starting an app does not look at your data yet.** Only the check on this page does. An app with a mistake in `schema/` still starts.
 - **No action can run,** neither yours nor those that the framework makes. You can define them, and check what they accept.
-- **Roles have no effect.** The folder `access/` is not read, and nothing tells you so. The same holds for a file in `actions/` that does not end in `.ts` or `.js`, or that exports nothing. Roles come to this page when they work.
+- **There are no roles yet.** Anything in the folder `access/` is refused, so that nobody believes that it holds. Roles come to this page when they work.
 - **A field cannot point to several records,** and a plugin cannot add a field to a collection of yours.
 - **The framework cannot be installed, and has no license.** [A first app with plugins](./first-app.md) says what that means.
 
