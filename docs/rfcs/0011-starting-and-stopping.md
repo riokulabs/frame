@@ -74,7 +74,7 @@ error plugin.start_failed
     time" or "not asked". A plugin without `stop` is never among them. One that is still starting gets `plugin.start_failed`, with the reason "not ready when the stop ended".
 19. A `stop()` while a stop is under way ends that stop at once, with the same problems as in rule 18. It does not matter what asked for the first: also after a failed start or an uncaught
     error, the first signal ends the stop.
-    The server of RFC 36 is no plugin. If it throws while it stops, or has not finished when the whole stop ends, the report has `server.stop_failed`, once. After a second `stop()` it is not named: everything is broken off at that moment, so nearly every request would make it a problem.
+    The server of RFC 36 is no plugin. If it throws while it stops, or has not finished when the whole stop ends, the report has `server.stop_failed`. It is there once at most, with the first reason. One that threw stands where that happened, and one that has not finished comes last. What the server does after a second `stop()` is no problem, also if it throws then: everything is broken off at that moment, so nearly every request would make it one. An error from before the second `stop()` stays in the report.
 
 20. If a plugin is starting when a stop is asked for, its signal is aborted. The stop waits until its `start` settles or its 10 seconds are over, and only then stops the others.
 21. In rule 20, a `start` that is fulfilled makes the plugin ready, so it is stopped first. One that throws after the abort is no failure. One that is not ready in time is.

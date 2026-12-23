@@ -1,6 +1,6 @@
 // A running app, and what goes wrong while it starts, runs and stops (RFC 11).
 
-export type RunCode = "plugin.start_failed" | "plugin.stop_failed" | "app.uncaught_error";
+export type RunCode = "plugin.start_failed" | "plugin.stop_failed" | "server.stop_failed" | "app.uncaught_error";
 
 export interface RunProblem {
   code: RunCode;

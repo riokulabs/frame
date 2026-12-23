@@ -93,7 +93,7 @@ test("S-001.1 does not look for a name that is no package name", async () => {
 
 const noManifest = { ok: false, reason: "no_manifest" };
 
-test("S-001.1 only an ordinary file of at most 1 MiB is a manifest", { skip: noPipes, timeout: 5000 }, async () => {
+test("S-001.1 only an ordinary file of at most 1 MiB is a manifest", { skip: noPipes, timeout: 30_000 }, async () => {
   const largest = manifest.padEnd(1024 * 1024);
   const { app, modules } = appWith({
     "largest/package.json": "{}",

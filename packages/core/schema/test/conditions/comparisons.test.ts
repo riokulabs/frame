@@ -48,6 +48,7 @@ const fields: [name: string, has: string[], good: unknown, bad: unknown, expecte
   ["createdAt", ordered, `${day}T10:00:00.000Z`, day, ""],
   ["updatedAt", ordered, `${day}T10:00:00.000Z`, day, ""],
 ];
+const opposite = 'For the opposite, put the comparison in "not".';
 const system = ["id", "version", "createdAt", "createdBy", "updatedAt", "updatedBy"];
 const partOf = (name: string) => {
   const [field, currency] = name.split(".");
@@ -63,7 +64,7 @@ test("RFC 21 rules 2, 4 and 5: each comparison with each type", () => {
       if (!has.includes(op)) {
         assert.deepEqual(
           faultsOf(outcome),
-          [["op", `Expected: one of these: ${has.map((one) => `"${one}"`).join(", ")}.`]],
+          [["op", `Expected: one of these: ${has.map((one) => `"${one}"`).join(", ")}. ${opposite}`]],
           `${field} ${op}`,
         );
         continue;
@@ -178,7 +179,7 @@ test("RFC 21 rule 6: a state is given by its name, and stored by its ID", () => 
     ]);
   }
   assert.deepEqual(faultsOf(read({ field: "status", op: "lt", value: "open" })), [
-    ["op", 'Expected: one of these: "isEmpty", "eq", "in".'],
+    ["op", `Expected: one of these: "isEmpty", "eq", "in". ${opposite}`],
   ]);
 });
 

@@ -54,6 +54,8 @@ On PostgreSQL, this is what runs:
    | No longer unique    | Unique index goes. A relation gets its ordinary index before that                                                                      |                                                               |
    | Remove a field      | Foreign key goes. The column may be empty (rules 6 and 7)                                                                              | Values in the history, indexes, column                        |
    | Remove a collection | Its foreign keys go                                                                                                                    | Values in the history, table                                  |
+   | Add to `takes`      | Count, then write the rows (RFC 40 rule 30)                                                                                            | Work out the rows anew, then count (RFC 40 rule 31)           |
+   | Remove from `takes` |                                                                                                                                        | The rows of the entry                                         |
    | Remove an index     |                                                                                                                                        | Index                                                         |
    | Disable a plugin    | Foreign keys of its collections go                                                                                                     |                                                               |
    | Enable it again     | Nothing for the keys                                                                                                                   | Count broken links, then foreign keys. Also what rule 60 says |
@@ -320,3 +322,4 @@ On PostgreSQL 16 and MariaDB 11.8, rule 18: a run that slept for 21 to 45 second
 - 2026-12-23, rules 9, 64 and 65: a unique field is a constraint on PostgreSQL, and `DROP INDEX` refuses to drop its index.
 - 2026-12-23, by RFC 26: `resetDatabase`. Rule 65 speaks of the end of `contract`.
 - 2026-12-23, rule 18 was tried on both servers.
+- 2026-12-23, by RFC 40: entries of `takes`, in rule 2.

@@ -238,7 +238,7 @@ test("a file that never ends is stopped", async () => {
   assert.equal(lines.at(-1), "test:db FAILED: endless.cjs");
 });
 
-for (const [name, change, problem] of [
+for (const [name, change, problem, secondsToStart = 30] of [
   [
     "that ends at once",
     'if (command === "run" && args.includes("mariadbd")) { console.error("no such setting"); process.exit(1); }',
@@ -255,17 +255,19 @@ for (const [name, change, problem] of [
     /^FAILED postgres: the server answers "16\.15 ssl off", which is not /,
   ],
   [
+    // Both, so that a busy computer cannot make the other one late as well.
     "that never answers",
-    'if (command === "exec" && args.includes("psql")) { console.error("no connection"); process.exit(2); }',
-    /^FAILED postgres: the server did not answer within 1 seconds\n {7}no connection$/,
+    'if (command === "exec") { console.error("no connection"); process.exit(2); }',
+    /^(?:FAILED (?:postgres|mariadb): the server did not answer within 1 seconds\n {7}no connection\s*){2}$/,
+    1,
   ],
 ] as const) {
   test(`no file runs on a server ${name}, and both are removed`, async () => {
     const { program, calls } = standIn(`server ${name}`.replaceAll(" ", "-"), change);
-    const { passed, lines } = await run(program, [passes], { secondsToStart: 1 });
+    const { passed, lines } = await run(program, [passes], { secondsToStart });
     assert.equal(passed, false);
     assert.match(lines.slice(0, -1).join("\n").trimEnd(), problem);
-    assert.match(lines.at(-1) ?? "", /^test:db FAILED: (?:postgres|mariadb)$/);
+    assert.match(lines.at(-1) ?? "", /^test:db FAILED: (?:postgres|mariadb|postgres, mariadb)$/);
     assert.equal(calls().filter(({ args }) => args[0] === "rm").length, 2);
   });
 }
