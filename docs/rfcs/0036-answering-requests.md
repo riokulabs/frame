@@ -173,7 +173,7 @@ WWW-Authenticate: Bearer
     | `data.version_conflict`                                                                                                                  | 412    |
     | `data.version_required`                                                                                                                  | 428    |
     | Any with `limit.`                                                                                                                        | 429    |
-    | Any with `allocation.`, any other with `action.`, `state.` or `data.`, `settings.not_set_up`                                                                     | 409    |
+    | Any with `allocation.`, any other with `action.`, `state.` or `data.`, `settings.not_set_up`                                             | 409    |
     | Any other                                                                                                                                | 500    |
 
     So every code that is ours by RFC 30 rule 8 has 500 or above, and no other has. An RFC that adds a code of its own area adds a line here. A code of the last line is not passed on: the answer has `system.unexpected`. Those are codes that only a developer or operator sees, such as `plugin.` and `schema.`. A test holds the list of the codes that a caller can get, and none of them is in the last line.

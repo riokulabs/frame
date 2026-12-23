@@ -60,7 +60,7 @@ export const noReply = defineHook("legal.no-reply", {
    | 8. Open    | Begin the transaction, save the key, read the roles of the caller again, repeat step 2                                                   | `request.in_progress`, `request.key_reused`, `access.denied` |
    | 9. Load    | Lock named records (RFC 24 rule 1), test rights and versions                                                                             | The order of S-049                                           |
    | 10. Run    | The code, then inside hooks, then change hooks                                                                                           | Their codes                                                  |
-   | 11. End    | Test the final state, save history, events, jobs and the answer                                                                          | `access.denied`, `access.restricted`, `allocation.taken` |
+   | 11. End    | Test the final state, save history, events, jobs and the answer                                                                          | `access.denied`, `access.restricted`, `allocation.taken`     |
    | 12. Answer | Cut to what the caller may read                                                                                                          |                                                              |
 
 8. No code of a hook or an action runs before step 6. A time measured from outside then tells no more than the answer.
