@@ -39,12 +39,17 @@ Acceptance criteria:
 - Given a ticket was filled, when I read its history, then it has an entry with the old and the new value and the cause `migration`,
   and its `version` is higher. The change stands in the feed of the workspace. No subscription and no webhook starts, and no
   permission, hook or guard is asked
-- Given a person had that ticket open before it was filled, when they save their change, then it succeeds
+- Given a person had that ticket open before it was filled, when they save their change, then it succeeds, unless the save names the full
+  `version` (S-022). Filling an empty value does not count as replacing one, so `expectedEditVersion` still fits. With the full `version`,
+  the save is refused as after any other change
 - Given a run was killed at any point, when I start it again, then the result equals a run without a stop, and no finished step
   runs again. The same holds for contracting
 - Given one run is going on, when I start another on the same database, then it fails with `migration.running` and changes nothing.
   60 seconds after a run died, another can start
 - Given the database account may not change tables, when I expand, then it fails with `migration.not_allowed` before the first step
+- Given fields that an earlier migration removed still stand in the table, because nobody contracted it, when they pass the limits of S-021
+  together with the new ones, then expanding fails with `migration.too_large` before the first step, and says to contract first. Planning
+  cannot see that, because it needs no database
 - Given a migration was edited after it was finished, before or after it ran, when I expand or contract, then it fails with
   `migration.changed`, names it, and changes nothing. It has to be finished again, with a yes for each loss
 - Given a migration adds `note`, and the database has a table of that name that no migration made, when I expand, then it fails with

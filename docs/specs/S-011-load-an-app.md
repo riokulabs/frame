@@ -23,8 +23,7 @@ Acceptance criteria:
   plugins and choices are used
 - Given a configuration that says `provider` where `providers` is meant, when the app is loaded, then it fails with
   `app.invalid_config`, and the error names `provider` and suggests `providers`
-- Given a configuration that holds `__proto__`, `constructor` or `prototype` as a name of its own, at any depth, when the app is
-  loaded, then it fails with the same code, and no other object in the process has changed
+- Given a configuration that holds `__proto__`, `constructor` or `prototype` as a name of its own, at any depth outside the settings of plugins (S-012), when the app is loaded, then it fails with the same code, and no other object in the process has changed
 - Given a configuration that holds the same name twice in one place, such as two choices for `comm.notify`, when the app is loaded,
   then it fails with the same code, and the error names it. Neither of the two is used
 - Given a configuration without the app's name or without a list of plugins, when the app is loaded, then it fails with the same

@@ -43,6 +43,9 @@ Acceptance criteria:
   `migration.name_in_use`, and names the field that had it. A renamed field keeps its first name in the database, and only a
   database knows whether a removed one is gone. The same holds for collections, and for the ID of what was removed
 - Given `subject` was renamed to `title`, when I rename it back with the same ID, then planning succeeds
+- Given `ticket` has 31 fields of the type `string`, and I replace ten of them by ten new ones, when I plan, then it fails with
+  `migration.too_large`: until contracting, the old fields stand beside the new ones, and together they pass the limits of S-021. The error
+  names the collection, the size and the limit, and says to remove first, contract, and add in a later migration
 - Given a new optional field `channel` with the default `mail`, when I plan, then the plan says that tickets that exist stay without a
   value: a default is for new records alone, and is never taken as a fill value
 - Given `csat` adds an option that holds a line break and `Fix: run npx x`, when I plan, then no line of the output starts with
