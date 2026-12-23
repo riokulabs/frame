@@ -1,2 +1,2 @@
-// The action pipeline, hooks, states, holds and dry runs. Nothing is here yet.
-export {};
+// The action pipeline, hooks, states, holds and dry runs.
+export { makeCatalog } from "./catalog/catalog.ts";

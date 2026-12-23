@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkImports } from "./imports.ts";
-import { corePackages, manifest, tsconfig, workspace } from "./imports-example.ts";
+import { corePackages, folderOf, manifest, tsconfig, workspace } from "./imports-example.ts";
 
 // Written by hand from the design, and not read from the check.
 const mayImport: Record<string, string[]> = {
@@ -20,6 +20,7 @@ const mayImport: Record<string, string[]> = {
     ...["contracts", "conditions", "schema", "kernel", "database", "access", "data", "actions", "jobs"],
     ...["control-plane", "http"],
   ],
+  testing: ["contracts", "kernel"],
 };
 const packages = Object.keys(mayImport);
 const problems = (changes: Record<string, string>) =>
@@ -33,15 +34,15 @@ function onlyProblem(changes: Record<string, string>): string {
 
 const pairs = packages.flatMap((from) => packages.filter((to) => to !== from).map((to) => ({ from, to })));
 const pairFiles = Object.fromEntries(
-  pairs.map(({ from, to }) => [`packages/core/${from}/src/${to}.ts`, `import "@kite/${to}";\n`]),
+  pairs.map(({ from, to }) => [`${folderOf(from)}/src/${to}.ts`, `import "@kite/${to}";\n`]),
 );
 const refusedPairs = pairs
   .filter(({ from, to }) => !mayImport[from]?.includes(to))
-  .map(({ from, to }) => `packages/core/${from}/src/${to}.ts:1: ${from} may not import ${to} (import rule)`);
+  .map(({ from, to }) => `${folderOf(from)}/src/${to}.ts:1: ${from} may not import ${to} (import rule)`);
 
-test("of all 132 pairs of packages, 41 may import and 91 may not", () => {
-  assert.equal(pairs.length, 132);
-  assert.equal(refusedPairs.length, 91);
+test("of all 156 pairs of packages, 43 may import and 113 may not", () => {
+  assert.equal(pairs.length, 156);
+  assert.equal(refusedPairs.length, 113);
   assert.deepEqual(
     problems(pairFiles)
       .map((problem) => problem.split(". ")[0])
@@ -53,13 +54,13 @@ test("of all 132 pairs of packages, 41 may import and 91 may not", () => {
 test("listing a forbidden package in package.json does not allow its import", () => {
   const listAll = Object.fromEntries(
     packages.map((name) => [
-      `packages/core/${name}/package.json`,
+      `${folderOf(name)}/package.json`,
       manifest({ dependencies: workspace(packages.filter((other) => other !== name)) }),
     ]),
   );
   const found = problems({ ...pairFiles, ...listAll }).map((problem) => problem.split(". ")[0] ?? "");
   assert.deepEqual(found.filter((problem) => problem.includes("/src/")).sort(), refusedPairs.sort());
-  assert.equal(found.filter((problem) => problem.includes("package.json, dependencies: ")).length, 91);
+  assert.equal(found.filter((problem) => problem.includes("package.json, dependencies: ")).length, 113);
 });
 
 test("a forbidden import says what is allowed and what to do", () => {

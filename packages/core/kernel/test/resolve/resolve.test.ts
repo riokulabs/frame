@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AppPlugins, ManifestRead } from "@unpublished/contracts";
 import { resolve } from "@unpublished/kernel";
+import { whatIsWrong } from "../support/what-is-wrong.ts";
 
 type Names = Record<string, string>;
 const offers = (provides: Names, requires: Names = {}) => ({ provides, requires });
@@ -17,7 +18,7 @@ function resolved(manifests: Record<string, object>, app: Partial<AppPlugins> = 
     name,
     { ok: true, content: { format: 1, ...content }, folder: `/app/node_modules/${name}` },
   ]);
-  return resolve({ plugins: Object.keys(manifests), ...app }, new Map(read));
+  return whatIsWrong(resolve({ plugins: Object.keys(manifests), ...app }, new Map(read)));
 }
 
 test("S-001.1 the only provider is settled without a choice, for declared and undeclared capabilities", () => {

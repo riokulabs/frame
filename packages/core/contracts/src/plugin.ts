@@ -18,6 +18,8 @@ export interface PluginManifest {
   module: string;
   provides?: Record<string, unknown>;
   requires?: Record<string, unknown>;
+  /** What the plugin takes. It is checked before the values are (RFC 10). */
+  settings?: unknown;
 }
 
 export type ManifestRead =

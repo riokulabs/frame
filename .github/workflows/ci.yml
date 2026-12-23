@@ -37,3 +37,6 @@ jobs:
       # Outside "check", because a check that always passes would hide it. No condition: it runs whenever "Check" passes.
       - name: Check that a failure fails the check
         run: node --run test:check
+      # Outside "check", which needs no containers. The first cases prove each time that a failure is noticed.
+      - name: Run the tests that need a container
+        run: node --run test:container

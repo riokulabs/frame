@@ -21,7 +21,7 @@ const definesTests = new Set([
   "*",
 ]);
 
-/** `script` is the "test" script of package.json. Its quoted patterns say which files run. */
+/** `script` is a script of package.json that runs tests. Its quoted patterns say which files run. */
 function testRun(script: string): (file: string) => boolean {
   const patterns = [...script.matchAll(/"([^"]+)"/gu)].map(([, pattern = ""]) => pattern);
   return (file) => patterns.some((pattern) => matchesGlob(file, pattern));
@@ -39,13 +39,18 @@ export function checkHiddenTests(files: Record<string, string>, script: string):
     );
 }
 
-export function checkTestFiles(files: string[], script: string): Result {
+/** `script` is the "test" script of package.json, and `containers` the one for the tests that `check` does not run. */
+export function checkTestFiles(files: string[], script: string, containers = ""): Result {
   const runs = testRun(script);
+  const runsInContainer = testRun(containers);
   const problems: string[] = [];
   let tests = 0;
+  let inContainers = 0;
   for (const file of files) {
     if (runs(file)) {
       tests += 1;
+    } else if (runsInContainer(file)) {
+      inContainers += 1;
     } else if (file.endsWith(".db-test.ts")) {
       problems.push(
         `${file}: no command runs the tests that need a database yet. Add "test:db" and its job in CI first, in a pull ` +
@@ -65,14 +70,15 @@ export function checkTestFiles(files: string[], script: string): Result {
   if (tests === 0) {
     problems.push('There are no test files. Their names end in ".test.ts".');
   }
-  return { problems, note: `${tests} test files` };
+  const others = inContainers === 0 ? "" : `, and ${inContainers} that only test:container runs`;
+  return { problems, note: `${tests} test files${others}` };
 }
 
 /** Reads the report of a test run that gave exit code 0. */
 export function checkTestRun(report: string): Result {
   const count = (name: string) => Number(new RegExp(`^ℹ ${name} (\\d+)$`, "mu").exec(report)?.[1] ?? 0);
   // The runner counts a file without tests as one test that passed, with the path as its name.
-  const problems = [...report.matchAll(/^✔ (\S+\.test\.ts) \(/gmu)].map(
+  const problems = [...report.matchAll(/^✔ (\S+\.(?:container-)?test\.ts) \(/gmu)].map(
     ([, file]) => `${file} holds no tests. Add one, or remove the file.`,
   );
   if (count("pass") === 0) {
