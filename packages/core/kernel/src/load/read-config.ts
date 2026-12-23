@@ -1,10 +1,10 @@
 // Reads the configuration of an app without running anything (RFC 9 rules 1 to 18, RFC 13 rule 90, RFC 14 rule 55).
-import { readFile } from "node:fs/promises";
 import { isBuiltin } from "node:module";
 import { join, resolve } from "node:path";
 import { type AppConfig, type JsonPlace, type LoadProblem, readJson, safeText } from "@unpublished/contracts";
 import { closestName } from "../closest-name.ts";
 import { quoted, shownPath, shownSteps } from "../shown.ts";
+import { readOrdinary } from "./read-ordinary.ts";
 
 /** Of `settings`, only that it is an object without repeated names is checked (RFC 10 rule 11). */
 export type ConfigRead = { ok: true; config: AppConfig } | { ok: false; problems: LoadProblem[] };
@@ -271,23 +271,22 @@ export function checkConfig(bytes: Uint8Array, path: string): ConfigRead {
 
 export async function readConfig(appFolder: string): Promise<ConfigRead> {
   const path = join(resolve(appFolder), fileName);
-  let bytes: Uint8Array;
-  try {
-    bytes = await readFile(path);
-  } catch (error) {
-    const { code } = error as NodeJS.ErrnoException;
-    switch (code) {
-      case "ENOENT":
-        return notLoaded(path, "There is no such file.", "create it, or start in the app's folder.");
-      case "EISDIR":
-        return notLoaded(path, "This is a folder.", "put the file in its place.");
-      default:
-        return notLoaded(
-          path,
-          `The file cannot be opened (${code}).`,
-          "see to it that whoever starts the app may read it.",
-        );
+  const read = await readOrdinary(path, { mayBeLink: true });
+  if (read.ok) {
+    return checkConfig(read.bytes, path);
+  }
+  switch (read.reason) {
+    case "absent":
+      return notLoaded(path, "There is no such file.", "create it, or start in the app's folder.");
+    case "folder":
+      return notLoaded(path, "This is a folder.", "put the file in its place.");
+    case "not ordinary":
+      return notLoaded(path, "This is no ordinary file.", "put an ordinary file in its place.");
+    case "too large":
+      return notLoaded(path, "The file has more than 1 MiB.", "make it smaller.");
+    case "unreadable": {
+      const message = `The file cannot be opened (${read.code}).`;
+      return notLoaded(path, message, "see to it that whoever starts the app may read it.");
     }
   }
-  return checkConfig(bytes, path);
 }
