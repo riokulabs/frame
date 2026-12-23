@@ -56,6 +56,9 @@ test("RFC 27 rule 3: a time is worked out in its zone, also when the clock chang
 test("RFC 27 rule 4: a zone of its own comes before that of the workspace", () => {
   assert.equal(worked("date", { today: 0, zone: "UTC" }), "2026-06-01");
   assert.equal(worked("datetime", { startOf: "day", zone: "America/New_York" }), "2026-06-01T04:00:00.000Z");
+  // Small and capital letters are the same in it.
+  assert.equal(worked("date", { today: 0, zone: "europe/berlin" }), "2026-06-02");
+  assert.equal(worked("date", { today: 0, zone: "utc" }), "2026-06-01");
 });
 
 test("RFC 27 rule 4: every time of a question has one now: in a list, below not and in related records", () => {
@@ -136,8 +139,10 @@ test("RFC 27 rule 3: any other form is refused at its place", () => {
 
 test("RFC 27 rule 3: a zone that is no name is refused, and never repeated", () => {
   const hostile = ["Europe/Berlin'; drop table ticket; --", 'Europe/"Berlin', "a".repeat(1_000_000)];
-  // The last one is known to one part of Node.js and not to the other, which would throw.
-  for (const zone of ["", "+02:00", "Berlin", null, 1, ...hostile, "SystemV/AST4"]) {
+  // Temporal reads a zone out of each of these, but none is a name.
+  const read = ["+02:00", "+0200", "+02", "-00:00", "T00Z", "t12:00z", "T12:00[Europe/Berlin]"];
+  read.push("2020-01-01T00:00+02:00");
+  for (const zone of ["", "Berlin", null, 1, ...hostile, "SystemV/AST4", ...read]) {
     assert.deepEqual(refused(compared("adate", { today: 0, zone })), [["where.value.zone", aZone]]);
     assert.deepEqual(refused(compared("adatetime", { startOf: "day", zone })), [["where.value.zone", aZone]]);
   }
