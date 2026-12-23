@@ -28,13 +28,13 @@ How the mark is read, fixed before the first run:
 
 ## Results
 
-| Part of the mark | PostgreSQL 16 | MariaDB 11.8 | Galera |
-| --- | --- | --- | --- |
-| Longest write while adding columns, less than 1 s | 0.07 s: met | 0.35 s: met | not run |
-| List p95, 100 empty columns, all workspaces, at most +10% | +5 and -4%: met | +11 and 0%: one round just above, within the noise | not run |
-| List p95, 100 filled columns, all workspaces, at most +10% | +130 and +209%: **missed** | +304 and +282%: **missed** | not run |
-| List p95, 100 empty columns, small workspaces, at most +10% | -8%: met | -6%: met | not run |
-| List p95, 100 filled columns, small workspaces, at most +10% | +3%: met | -4%: met | not run |
+| Part of the mark                                             | PostgreSQL 16              | MariaDB 11.8                                       | Galera  |
+| ------------------------------------------------------------ | -------------------------- | -------------------------------------------------- | ------- |
+| Longest write while adding columns, less than 1 s            | 0.07 s: met                | 0.35 s: met                                        | not run |
+| List p95, 100 empty columns, all workspaces, at most +10%    | +5 and -4%: met            | +11 and 0%: one round just above, within the noise | not run |
+| List p95, 100 filled columns, all workspaces, at most +10%   | +130 and +209%: **missed** | +304 and +282%: **missed**                         | not run |
+| List p95, 100 empty columns, small workspaces, at most +10%  | -8%: met                   | -6%: met                                           | not run |
+| List p95, 100 filled columns, small workspaces, at most +10% | +3%: met                   | -4%: met                                           | not run |
 
 The two longest writes are the longest of the whole run. No write failed or had to be repeated.
 
@@ -47,12 +47,12 @@ The two longest writes are the longest of the whole run. No write failed or had 
 List p95 against the plain table measured right before, returning only the ticket's own fields. Two rounds each, over all workspaces, and the middle of eight rounds for the small ones:
 
 | Filled columns | PostgreSQL, quiet | MariaDB, quiet | PostgreSQL, first run | MariaDB, first run | PostgreSQL, small | MariaDB, small |
-| --- | --- | --- | --- | --- | --- | --- |
-| 5 | +4, -1% | -1, -18% | +11, +13% | -23, -19% | -4% | -3% |
-| 10 | -2, +3% | +31, +7% | +84, +203% | +2, -34% | +91% | +44% |
-| 20 | -6, -3% | +1, -5% | +16, +72% | +42, +159% | +6% | +8% |
-| 50 | +29, +111% | -8, -4% | +326, +92% | +106, +12% | +16% | +11% |
-| 100 | +130, +209% | +304, +282% | +203, +420% | +325, +107% | +3% | -4% |
+| -------------- | ----------------- | -------------- | --------------------- | ------------------ | ----------------- | -------------- |
+| 5              | +4, -1%           | -1, -18%       | +11, +13%             | -23, -19%          | -4%               | -3%            |
+| 10             | -2, +3%           | +31, +7%       | +84, +203%            | +2, -34%           | +91%              | +44%           |
+| 20             | -6, -3%           | +1, -5%        | +16, +72%             | +42, +159%         | +6%               | +8%            |
+| 50             | +29, +111%        | -8, -4%        | +326, +92%            | +106, +12%         | +16%              | +11%           |
+| 100            | +130, +209%       | +304, +282%    | +203, +420%           | +325, +107%        | +3%               | -4%            |
 
 In the quiet run, a list with 100 filled columns took 4.3 and 5.4 ms at p95 on PostgreSQL and 3.4 and 3.1 ms on MariaDB, against 1.8 and 0.8 ms for the plain table.
 
@@ -60,16 +60,16 @@ In the quiet run, a list with 100 filled columns took 4.3 and 5.4 ms at p95 on P
 
 List p95 against the plain list. "Show" says which added fields the list returns as well. Only two of these lines were measured again in the quiet run. The others come from the first run, so only large differences mean something.
 
-| What the list shows | PostgreSQL, all | MariaDB, all | PostgreSQL, small | MariaDB, small |
-| --- | --- | --- | --- | --- |
-| Side tables, **quiet**: 1 field of 1 plugin | -4, -13% | +5, +22% | | |
-| Side tables, **quiet**: 1 field of each of 3 | +92, +55% | +130, +111% | | |
-| Side tables: 1 field of 1 plugin | +79, +175% | -13, +6% | +68% | +51% |
-| Side tables: 1 field of each of 2 | +271, +384% | -25, +85% | +70% | +63% |
-| Side tables: 1 field of each of 3 | +1652, +597% | +71, +50% | +85% | +98% |
-| Side tables: 1 field of each of 5 | +2023, +2471% | +1168, +2161% | +464% | +203% |
-| Columns: 1 field of each of 5 plugins, 100 filled | +180, +265% | +106, +391% | +54% | +12% |
-| Columns: all 100 fields | +847, +398% | +596, +784% | +625% | +470% |
+| What the list shows                               | PostgreSQL, all | MariaDB, all  | PostgreSQL, small | MariaDB, small |
+| ------------------------------------------------- | --------------- | ------------- | ----------------- | -------------- |
+| Side tables, **quiet**: 1 field of 1 plugin       | -4, -13%        | +5, +22%      |                   |                |
+| Side tables, **quiet**: 1 field of each of 3      | +92, +55%       | +130, +111%   |                   |                |
+| Side tables: 1 field of 1 plugin                  | +79, +175%      | -13, +6%      | +68%              | +51%           |
+| Side tables: 1 field of each of 2                 | +271, +384%     | -25, +85%     | +70%              | +63%           |
+| Side tables: 1 field of each of 3                 | +1652, +597%    | +71, +50%     | +85%              | +98%           |
+| Side tables: 1 field of each of 5                 | +2023, +2471%   | +1168, +2161% | +464%             | +203%          |
+| Columns: 1 field of each of 5 plugins, 100 filled | +180, +265%     | +106, +391%   | +54%              | +12%           |
+| Columns: all 100 fields                           | +847, +398%     | +596, +784%   | +625%             | +470%          |
 
 ## What was not tested, and why
 
