@@ -1,6 +1,6 @@
 // How a server stops: it finishes what runs, and breaks off what takes too long (RFC 36 rules 37 to 40).
 import type { Server } from "node:http";
-import type { Socket } from "node:net";
+import { type Socket, Server as TcpServer } from "node:net";
 import type { RunningRequests } from "./running-requests.ts";
 
 /** In milliseconds, from the moment that a stop is asked for. */
@@ -39,7 +39,8 @@ export function makeStop({ servers, sockets, requests, closesAtOnce, limits }: S
 
   function closeDoor(): void {
     for (const server of servers) {
-      server.close();
+      // That of HTTP would also cut an answer that was given to the connection as a whole and is still on its way.
+      TcpServer.prototype.close.call(server);
     }
     for (const socket of sockets) {
       if (!requests.isOn(socket)) {
@@ -60,6 +61,9 @@ export function makeStop({ servers, sockets, requests, closesAtOnce, limits }: S
     }, limits.lastBytes);
     await Promise.all([...sockets].map((socket) => new Promise((resolve) => socket.once("close", resolve))));
     clearTimeout(cut);
+    for (const server of servers) {
+      server.close(); // Now nothing is open, and it only ends the timer that looks for late requests.
+    }
   }
 
   const steps: Readonly<Record<How, () => void>> = {

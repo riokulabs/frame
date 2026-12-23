@@ -15,16 +15,21 @@ const limits = { closeDoor: 0, breakOff: long, afterError: long };
 const ada = ["Cookie: s=ada"];
 const question = "GET /w/acme/api/ping";
 const saved: ActionAnswer = { ok: true, hidden: false, repeated: false, output: {} };
+const answers: Readonly<Record<string, ActionAnswer>> = {
+  save: saved,
+  fail: { ok: false, code: "access.denied", message: "No." },
+  lose: { ok: false, code: "system.outcome_unknown", message: "Nobody knows." },
+};
 const busy = { status: 503, code: "system.busy", retry: true };
 const unknown = { status: 503, code: "system.outcome_unknown", retry: false };
 
-/** `save` succeeds, `fail` does not, and `wait` never ends. */
+/** `save` succeeds, `fail` does not, `lose` may have saved, and `wait` never ends. */
 const contextOf = () => ({
   ...context,
   find: () => never,
   failureOf: () => undefined,
   run: async (action: string): Promise<ActionAnswer> =>
-    action === "wait" ? never : action === "save" ? saved : { ok: false, code: "access.denied", message: "No." },
+    action === "wait" ? never : (answers[action] ?? assert.fail(action)),
 });
 
 /** Does these actions, the last one without waiting for it, and never answers. */
@@ -89,6 +94,7 @@ const cases: Readonly<Record<string, [edge: Edge, answer: object, actions: objec
     { ...unknown, retry: true },
     { save: 1 },
   ],
+  "an action that may have saved": [stuckAfter(["lose"]), unknown, { lose: 1 }],
   "an action that failed": [stuckAfter(["fail"]), busy, {}],
   "no action": [stuckAfter([]), busy, {}],
 };
@@ -250,3 +256,37 @@ test(
     assert.deepEqual(log, ["saved"]);
   },
 );
+
+test("RFC 36 rule 37: an answer that began before the stop closes its connection too", inTime, async (t) => {
+  const slow = ping(async () => {
+    await after(100);
+    return { status: 200, body: "here" };
+  });
+  const { server, port } = await withEdge(t, slow);
+  const asked = fetch(`http://127.0.0.1:${port}/w/acme/api/ping`, { headers: { Cookie: "s=ada" } });
+  await reached();
+  const stopped = server.stop();
+  assert.equal((await asked).headers.get("connection"), "close");
+  await stopped;
+});
+
+test("RFC 36 rule 38: a request that is broken off during its checks never reaches the edge", inTime, async (t) => {
+  const gate = Promise.withResolvers<void>();
+  const edge = ping(async () => assert.fail("The edge was called."));
+  const whoAsks = async () => {
+    await gate.promise;
+    return { kind: "user", user: "ada" } as const;
+  };
+  const { ask, server, asked, reports } = await running(t, {
+    edges: [edge],
+    whoAsks,
+    limits: { ...limits, breakOff: 100 },
+  });
+  const answer = ask(question, ada);
+  await reached();
+  await server.stop();
+  gate.resolve();
+  assert.deepEqual(shown(await answer), busy);
+  await reached();
+  assert.deepEqual([asked, reports], [[], [{ event: "server.broken_off", requests: 1, actions: {} }]]);
+});
