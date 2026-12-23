@@ -12,7 +12,7 @@ Everything on this page works today. A test follows it from top to bottom, so it
 - **Nothing is saved.** Your description is read and checked, but no page here needs a database, and no record can be created. [The build plan](../roadmap.md#build-plan) says when that comes.
 - **An app with a mistake does not start.** `runApp` finds the same mistakes as the check on this page. `lockApp` and `startApp` do not look for them.
 - **No action can run,** neither yours nor those that the framework makes. You can define them, and check what they accept.
-- **Roles have no effect yet.** The files in the folder `access/` are read and checked, and a mistake in them stops the check on this page. But no action can run, so nobody asks the roles. They come to this page when they work.
+- **Roles have no effect yet.** The files in the folder `access/` are read and checked, and a mistake in them stops the check on this page. But no action can run, so nobody asks the roles. [Say who may do what](./who-may-do-what.md) shows how to write them, and what they will allow.
 - **A field cannot point to several records,** and a plugin cannot add a field to a collection of yours.
 - **The framework cannot be installed, and has no license.** [A first app with plugins](./first-app.md) says what that means.
 
@@ -556,4 +556,5 @@ For the same reason, a copied field needs an ID of its own. If you forget it, th
 | Several files and plugins that become one model   | [S-021](../specs/S-021-one-model-from-all-schema-files.md) |
 | Which actions there are, and what each accepts    | [S-022](../specs/S-022-define-actions.md)                  |
 | How the tables will change when your files change | [S-023](../specs/S-023-plan-a-migration.md)                |
+| Who may do what                                   | [Say who may do what](./who-may-do-what.md)                |
 | Plugins                                           | [A first app with plugins](./first-app.md)                 |
