@@ -30,7 +30,11 @@ export const examples: readonly Example[] = [
     ...{ type: "string", settings: { max: 5 } },
     good: ["", "abcde", "äöüßé", "日本語日本", "😀😀😀😀😀", accent.repeat(5), `a${"\u0301".repeat(3)}`],
     bad: ["abcdef", "äöüßéa", 5, null, true, [], {}],
-    unsaid: [["日本語日本語", /At most 5 characters, counted in the form NFC/], ...cleanText],
+    unsaid: [
+      ["日本語日本語", /At most 5 characters, counted in the form NFC/],
+      [`${accent.repeat(5)}a`, /At most 5 characters/],
+      ...cleanText,
+    ],
   },
   {
     ...{ type: "text", good: ["", "a\nb", "x".repeat(1_000_000)], bad: [1, null, ["a"]] },
