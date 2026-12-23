@@ -93,7 +93,7 @@ not repeated.
 24. The end of a transaction waits for the statements that were started, also when nobody waited for them.
 25. A session used after its function ended throws a `TypeError`.
 26. When the `signal` of a call is aborted before saving began, no further statement starts, all is undone, and the call throws the reason of the signal.
-27. A statement has 5 seconds, or `statementMs`. Longer gives `database.too_slow`.
+27. A statement has 5 seconds, or `statementMs`. A server that ends it because of that gives `database.too_slow`.
 28. Waiting for a locked row ends after 3 seconds, with an error of rule 18. When `statementMs` is less, rule 27 comes first.
 29. `read` with `strong` sees everything that was saved before it began, also when another server of a Galera cluster saved it.
 
@@ -138,6 +138,12 @@ not repeated.
 44. Its `cause` holds the code of the server, the name of the constraint and the statement with placeholders. The text of the server is left out, because it repeats values of records. That is the exception in ADR 2 rule 24.
 45. `database.unique` and `database.reference` name the collection and its fields by owner and ID. `keyOf` finds them through the name of the constraint. Without `keyOf`, or when it does not know the name, both are absent.
 46. An `id` that the workspace has already in this table gives `database.unique` with the collection and no field. On MariaDB the server calls every primary key `PRIMARY`, so there the table comes from the statement.
+
+### A server that fails
+
+47. A server that hangs keeps no time limit. So `database` itself stops waiting 1 second after the time of a statement, and breaks the connection. Then rule 20 holds.
+48. Saving has 5 seconds. Without an answer by then, `database` breaks the connection, and rule 21 holds.
+49. A server that answers, but says that it cannot work now, counts as a broken connection: `57P01`, `57P02`, `57P03`, `53100` and `53300` on PostgreSQL; 1021, 1040, 1047 and 1053 on MariaDB. With 1047, a Galera server says that it lost the others.
 
 ## Tables and types
 
@@ -216,11 +222,11 @@ packages/core/database/src/
 
 | Code                          | When                                                                                      | What the caller can do                                        |
 | ----------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `database.unavailable`        | Rules 1, 5, 7 and 20                                                                      | Answer "try later". Nothing was saved                         |
+| `database.unavailable`        | Rules 1, 5, 7, 20, 47 and 49                                                              | Answer "try later". Nothing was saved                         |
 | `database.busy`               | Rule 5                                                                                    | The same                                                      |
 | `database.conflict`           | Rule 19                                                                                   | The same                                                      |
 | `database.too_slow`           | Rule 27                                                                                   | Ask for less. Nothing was saved                               |
-| `database.outcome_unknown`    | Rule 21                                                                                   | Look up the saved result of the request before doing it again |
+| `database.outcome_unknown`    | Rules 21 and 48                                                                           | Look up the saved result of the request before doing it again |
 | `database.unique`             | Another record of the workspace has this value or this ID                                 | Name the field to the person                                  |
 | `database.reference`          | The target does not exist in this workspace, or something still points to what is deleted | The caller knows which of the two it did                      |
 | `database.failed`             | Any other error of the server: a fault in our code                                        | Report it                                                     |
@@ -262,9 +268,10 @@ All of it needs both databases.
 | 32       | An update that changes nothing: the same number on both                                                                                                               |
 | 37 to 42 | One table of values with the edges of each form, written and read on both, with the server and the computer in another time zone, and with an empty `sql_mode` before |
 | 43 to 46 | A taken ID on both. For each error: neither a password, a host nor a value of a record appears when the whole error is printed                                        |
+| 47 to 49 | A proxy that takes a statement, and one that takes the commit, and never answers: an answer within 6 seconds. A server that is shutting down, on both                 |
 
 **Tried so far,** on small tables: the settings of a session and the order of IDs on PostgreSQL 16 and MariaDB 11.8; rule 16 on PostgreSQL; the name `PRIMARY` on MariaDB 11.8; the builder of rule 30 and the types of rule 37 without a database. **Not tried:** a broken
-connection, `strong` on a cluster, and rules 16 and 32 on MariaDB.
+connection, a server that hangs, `strong` and rule 49 on a cluster, and rules 16 and 32 on MariaDB.
 
 ## Left out
 

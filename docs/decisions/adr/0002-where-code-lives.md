@@ -120,7 +120,7 @@ Where an accepted RFC writes a type or a signature, the RFC wins, to the letter,
 21. Exports have names. A default export is only for the `src/index.ts` of a plugin, a file of an app, or a file that a tool reads. (lint)
 22. Functions and plain data. A class is only for an error, or to keep something private. (review)
 23. What can go wrong in normal use is a result: `{ ok: true, ... }` or `{ ok: false, problems }`, with all problems at once. `throw` is for a mistake in the calling code and for a fault. (review)
-24. An error has a code of the form `area.reason` (CON-16) and says how to fix it. An error that wraps another keeps it as `cause`. (review)
+24. An error has a code of the form `area.reason` (CON-16) and says how to fix it. An error that wraps another keeps it as `cause`. An RFC can leave out text of a foreign program there, if it may hold values of records. (review)
 25. "Not there" is `undefined`. `null` stands only in data where it is a value, such as JSON or a column. (review)
 26. Every promise is waited for or handed on. What can take long takes an `AbortSignal` with the name `signal`. A time is a number of milliseconds, and its name ends in `Ms`. (review)
 27. Fields of exported types, and lists that a function receives, are `readonly`, unless changing them is their purpose. (review)
