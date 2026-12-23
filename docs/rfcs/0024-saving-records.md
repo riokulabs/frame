@@ -56,7 +56,7 @@ async run(ctx, input) {
 6. The parts of a condition about the record itself are answered in memory. Each part that asks about related records (`has` in RFC 21) is one statement for all records of the call at once. It ties them to the value that the relation has before, or will have after.
 7. For a new record, no other record points to it yet. So `some` from the other side is false without a statement. Only a record that has an ID of its own and points to itself is looked at in memory.
 8. At the end of the action, the restrictions are tested once more on the final state of each record that was changed. So a second change in the same action cannot get around one. This gives `access.restricted`. Right after that, RFC 40 rule 14 gives out what the changed records take, or refuses it. The history is written after both.
-9. The fields that are tested are those that were given, also where the value stays the same. Otherwise the answer would tell the value.
+9. The fields that are tested are those that were given, also where the value stays the same. Otherwise the answer would tell the value. For a transition, no field is tested: its right covers those in `require` (RFC 22 rule 6), and `move` refuses every other one with `input.invalid`.
 
 ### Versions
 
@@ -473,6 +473,7 @@ The marks were written before the first run:
 
 ## Changes
 
+- 2026-12-23, rule 9: what holds for a transition. A grant for one cannot name fields, so testing them would refuse each transition that requires a field.
 - 2026-12-23, rule 24: a sum that does not fit gives `action.failed`, as S-017.2 has it.
 - 2026-12-23, rule 52: the row of a job has no end of 24 hours, as in RFC 23.
 - 2026-12-23, `sys_counter.field` is longer, because it holds two owners and two IDs. `Values` is `RecordValues`, because RFC 14 has the first name. `makeRecordStore` gets the migrations.
