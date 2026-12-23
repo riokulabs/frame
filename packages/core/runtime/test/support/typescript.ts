@@ -15,10 +15,10 @@ export async function withSdk(app: string): Promise<void> {
   await symlink(join(import.meta.dirname, "../../../../public/sdk"), join(app, "node_modules/@unpublished/sdk"));
 }
 
-/** Gives the errors. */
+/** Gives the errors, each with the lines that explain it. */
 export const compile = (app: string) =>
   new Promise<string[]>((resolve) => {
     execFile(process.execPath, [compiler, "--pretty", "false"], { cwd: app }, (_error, stdout) =>
-      resolve(stdout.split("\n").filter((line) => /^\S/.test(line))),
+      resolve(stdout === "" ? [] : stdout.trimEnd().split(/\n(?=\S)/)),
     );
   });

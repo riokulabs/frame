@@ -1,6 +1,6 @@
 // The settings of plugins and of the framework (RFC 10 and RFC 20): what the rest of the package may use from this folder.
 import type { PluginManifest, Settings } from "@unpublished/contracts";
-import type { Place } from "../safety/safety.ts";
+import type { Mode, Place } from "../safety/safety.ts";
 import { shownPath, shownSteps } from "../shown.ts";
 import type { Chosen, KnownPlugin } from "./check-given.ts";
 import { checkPlaces, type Given } from "./check-places.ts";
@@ -8,6 +8,7 @@ import { checkStatement } from "./check-statement.ts";
 import {
   type CoreRequest,
   coreWith,
+  risksOf,
   saysProduction,
   withHost,
   withoutCore,
@@ -90,7 +91,27 @@ const missingProblem = ({ name, key, properties }: KnownPlugin, setting: string)
     : `write it there, or in the variable ${variableOf(key, setting)}.`,
 });
 
-type Settled = Pick<ReturnType<typeof choose>, "plugin" | "missing"> & { chosen: ReadonlyMap<string, Chosen> };
+interface Settled extends Pick<ReturnType<typeof choose>, "plugin" | "missing" | "from"> {
+  readonly chosen: ReadonlyMap<string, Chosen>;
+  /** Only the framework has one. */
+  readonly mode?: Mode;
+}
+
+/** With nothing from outside, nothing is missing. Only an app that starts needs a host (RFC 47 rule 3). */
+function settle(
+  one: ReturnType<typeof choose>,
+  { isCore, outside, isStart }: { isCore: boolean; outside: boolean; isStart: boolean },
+): Settled {
+  if (!isCore) {
+    return outside ? one : { ...one, missing: [] };
+  }
+  const { missing, ...found } = withHost(withTls(one.chosen, one.from), one.from);
+  return { ...one, ...found, missing: outside ? [...one.missing, ...(isStart ? missing : [])] : [] };
+}
+
+/** A check knows no secret of the framework and no server, so of it only the host in development is asked. */
+const risksIn = ({ mode, ...one }: Settled, values: ReadonlyMap<string, { value: unknown }>, isStart: boolean) =>
+  mode !== undefined && (isStart || mode.mode === "development") ? risksOf({ ...one, mode }, values) : [];
 
 /** The values of one plugin, and by the names of its settings what is missing. */
 function finish({ plugin, chosen, missing }: Settled, followed: ReadonlyMap<string, Followed>) {
@@ -182,12 +203,10 @@ export async function readSettings(
     : readOutside({}, undefined, known, milliseconds));
   const isFileBroken = broken.length > 0;
   const fromConfig = withoutEnvironment(checkPlaces(settings, inConfig, plugins, unchecked, false), inConfig);
+  const isStart = outside && core?.isForCheck === false;
   const chosen = plugins
     .map((plugin) => choose(plugin, [...places, ["app.config.json", fromConfig]]))
-    .map(({ from, ...one }) => ({
-      ...{ ...one, missing: outside ? one.missing : [] },
-      ...(one.plugin === framework ? withHost(withTls(one.chosen, from), from) : { problems: [] }),
-    }));
+    .map((one) => settle(one, { isCore: one.plugin === framework, outside, isStart }));
   // What a broken file holds is not known: it might have named another reference (rule 28).
   const references = isFileBroken
     ? []
@@ -197,6 +216,8 @@ export async function readSettings(
   const followed = await followReferences(references, variables, milliseconds);
   const finished = chosen.map((one) => finish(one, isFollowed(one.plugin) ? followed : new Map()));
   const last = finished.toSorted((a, b) => (a.plugin.key < b.plugin.key ? -1 : 1)).flatMap((plugin) => plugin.problems);
+  const ofFramework = finished.find(({ plugin }) => plugin === framework)?.values ?? new Map();
+  const risks = chosen.flatMap((one) => risksIn(one, ofFramework, isStart));
   const found = [
     ...problems,
     ...broken,
@@ -204,12 +225,11 @@ export async function readSettings(
       checked.ok ? [] : checked.problems,
     ),
     // For the same reason nothing is called missing then (rule 26).
-    ...(isFileBroken ? [] : [...last, ...chosen.flatMap((one) => one.problems)]),
+    ...(isFileBroken ? [] : [...last, ...risks]),
   ];
   if (found.length > 0) {
     return { ok: false, problems: found.map(withoutCore) };
   }
-  const ofFramework = finished.find(({ plugin }) => plugin === framework)?.values ?? new Map();
   return {
     ok: true,
     settings: new Map(

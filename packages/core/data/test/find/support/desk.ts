@@ -23,7 +23,7 @@ const customer: Field = {
   ...{ ...app("fld_customer"), name: "customer", type: "relation", ...free },
   ...{ target: app("col_customer"), global: false, onDelete: "restrict" },
 };
-const model: Model = {
+export const model: Model = {
   ...{ format: 1, hash: `sha256:${"0".repeat(64)}` },
   collections: [
     collection("ticket", [
@@ -64,8 +64,7 @@ type Rows = readonly (readonly [number: number, columns: Saved])[];
 type Saved = Readonly<Record<string, unknown>>;
 const moment = stored("datetime", "2026-12-23T10:00:00Z");
 
-export async function desk(t: TestContext, roles: Grants, options?: { foreignKeys: boolean }) {
-  const { database, tables } = await databaseFor(t, model, options);
+export function accessFor(roles: Grants) {
   const outcome = makeAccess({
     ...{ model, catalog: [], plugins: [], shown: () => ({ and: [] }), holdsSecret: () => false },
     own: Object.entries(roles).map(([name, grants]) => ({
@@ -73,7 +72,12 @@ export async function desk(t: TestContext, roles: Grants, options?: { foreignKey
     })),
   });
   assert.ok(outcome.ok, JSON.stringify(outcome));
-  const finder = makeFinder({ model, tables, access: outcome.access });
+  return outcome.access;
+}
+
+export async function desk(t: TestContext, roles: Grants, options?: { foreignKeys: boolean }) {
+  const { database, tables } = await databaseFor(t, model, options);
+  const finder = makeFinder({ model, tables, access: accessFor(roles) });
   const asking = (bearers: readonly Principal[]): Asking => ({
     ...{ asker: { kind: "member", member: ana }, bearers, now: "2026-12-23T10:00:00.000Z", zone: "UTC" },
   });

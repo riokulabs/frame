@@ -21,10 +21,16 @@ export async function appWith(files: Readonly<Record<string, unknown>>): Promise
   return app;
 }
 
-/** Where its database would be. Nothing here ever asks one. */
+/** Where its database would be, on the computer of a developer. Nothing here ever asks one. */
 export const address = {
+  APP__CORE__ENVIRONMENT: "development",
   ...{ APP__CORE__DATABASE_ENGINE: "postgres", APP__CORE__DATABASE_HOST: "db.internal" },
   ...{ APP__CORE__DATABASE_NAME: "helpdesk", APP__CORE__DATABASE_USER: "helpdesk_app" },
+};
+/** On a server, where nothing is missing and nothing is unsafe (RFC 31 rules 6 and 7, RFC 47 rule 3). */
+export const production = {
+  ...{ APP__CORE__HOST: "0.0.0.0", APP__CORE__PUBLIC_URL: "https://desk.example.com" },
+  ...{ APP__CORE__APP_KEY: "env:KEY_OF_THE_APP", KEY_OF_THE_APP: "a key for these tests alone, long" },
 };
 /** Gives the app a finished migration, unless its model has a mistake. With `address` it can then be started. */
 export async function migrated(app: string, slug = "first"): Promise<string> {

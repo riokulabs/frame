@@ -69,7 +69,7 @@ member:0197f0c2-0000-7000-8000-00000000000b
 
 ### The owner
 
-9. `owner` has `core.member.read`, `core.role.give`, `core.role.take` and `core.role.list`, without a condition. It also has the three rights of RFC 39 rule 30, for tokens. It has no right to a record of the app. An owner who wants to read tickets gives themselves a role for that, and the history shows it.
+9. `owner` has `core.member.read`, `core.member.update` (RFC 50), `core.role.give`, `core.role.take` and `core.role.list`, without a condition. It also has the three rights of RFC 39 rule 30, for tokens. It has no right to a record of the app. An owner who wants to read tickets gives themselves a role for that, and the history shows it.
 10. A role in `access/` can have each of these rights as well.
 
 ### Giving and taking
@@ -102,7 +102,7 @@ member:0197f0c2-0000-7000-8000-00000000000b
 
 ### The first member
 
-25. `member add` makes a member with the roles of `--roles` and writes the ID in the form that `--as` takes (RFC 26 rule 36). It takes `--workspace` as `action run` does. It needs no asker: `by` is then absent, and the history has the action `core.role.give` with the cause `command`. In production it gives `cli.sign_in_required`, until the design of invitations is built (S-059.1).
+25. `member add` makes a member with the roles of `--roles` and writes the ID in the form that `--as` takes (RFC 26 rule 36). It takes `--workspace` as `action run` does, and `--name` (RFC 50 rule 5). It needs no asker: `by` is then absent, and the history has the action `core.role.give` with the cause `command`. In production it gives `cli.sign_in_required`, until the design of invitations is built (S-059.1).
 26. `addMember` of RFC 35 gets the roles, and so do the kit for tests and the creation of a workspace with a first owner.
 
 ## Tables and types
@@ -234,3 +234,7 @@ They come with a small change of their own, after this one is accepted.
 - RFC 25 rule 29: rule 23 here.
 - RFC 26: the command `member add`.
 - RFC 33 and 35: `addMember` gets the roles. The automatic tests of RFC 33 leave out the author `core`: the framework tests these actions itself.
+
+## Changes
+
+- 2026-12-23, by RFC 50, rules 9 and 25: the name of a member.

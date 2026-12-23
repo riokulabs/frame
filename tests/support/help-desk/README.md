@@ -94,9 +94,65 @@ He gets only the ticket that he opened himself. It was there from the start. `re
 | `tickets?filter[priority]=low` | 403 `access.field_not_readable` | The answer would tell him the priority that he may not see |
 | `customers`                    | 403 `access.denied`             | No role of Tom allows it                                   |
 
+## Change and close a ticket
+
+`PATCH` changes only what you name. `If-Match` holds the version that you saw, so nobody overwrites what they did not see. Ana changes the ticket of Tom:
+
+```sh
+TICKET=$API/tickets/0198c5a0-7c1e-7a35-9d55-3f0c2b6a1e20
+curl -i -X PATCH "$TICKET" -H "Authorization: Bearer ana" -H "Content-Type: application/json" \
+  -H 'If-Match: "1"' -d '{ "priority": "low" }'
+```
+
+```text
+HTTP/1.1 200 OK
+content-type: application/json
+etag: "2"
+
+{"id":"0198c5a0-7c1e-7a35-9d55-3f0c2b6a1e20","version":2}
+```
+
+`etag` is what the next change needs. Send the same request again, and you get 412. `current` says what changed since version 1:
+
+```json
+{
+  "title": "The record changed after you read it.",
+  "status": 412,
+  "code": "data.version_conflict",
+  "fix": "Read the record again, and send your change with the version that it has now.",
+  "request": "21975e00d71ac25c390d7640935bebc5",
+  "retry": false,
+  "current": { "version": 2, "changed": ["priority"] }
+}
+```
+
+The schema file of the ticket has a transition `close`, so there is an address for it. It asks for a `resolution`:
+
+```sh
+curl -i "$TICKET/close" -H "Authorization: Bearer ana" -H "Content-Type: application/json" \
+  -H 'If-Match: "2"' -d '{ "resolution": "A new bulb" }'
+```
+
+```text
+HTTP/1.1 200 OK
+content-type: application/json
+etag: "3"
+
+{"id":"0198c5a0-7c1e-7a35-9d55-3f0c2b6a1e20","version":3,"status":"closed"}
+```
+
+| Then                                           | Answer                                 | Why                                               |
+| ---------------------------------------------- | -------------------------------------- | ------------------------------------------------- |
+| Ana changes it, with `If-Match: "3"`           | 409 `data.locked`                      | Its state `closed` locks it                       |
+| Tom sends `{}` to `$TICKET/reopen`, with `"3"` | 200, and `"status":"open"`             | It is his own ticket                              |
+| Tom does so with a ticket of Ana               | 404 `data.not_found`                   | It is the same as for an ID that nobody has       |
+| Tom changes his own                            | 403 `access.denied`                    | No role of Tom allows it                          |
+| Ana leaves `If-Match` out                      | 428 `data.version_required`            | Nobody knows which version she saw                |
+| Ana closes a ticket without a `resolution`     | 422 `input.invalid`, with `resolution` | The transition asks for it, and it is still empty |
+
 ## Be refused
 
-Send the first request again, and change one thing each time:
+Send the very first request again, which opened a ticket, and change one thing each time:
 
 | Change                                           | Answer                                | Why                                |
 | ------------------------------------------------ | ------------------------------------- | ---------------------------------- |
@@ -130,6 +186,5 @@ The help desk runs in development. There, whoever is not known and has not opene
 ## What it cannot do yet
 
 - **Sort, count or turn the page.** These records in memory only filter: anything else gives 500, and the window of the help desk says why.
-- **Change or close one.** You get 409 `action.not_available`: "The records in memory cannot be changed. That needs a database."
 - **Repeat safely.** With `Idempotency-Key`, you get the same code: "The framework cannot do this yet: a request with a key."
 - **Keep anything** after it stops.

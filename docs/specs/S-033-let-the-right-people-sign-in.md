@@ -64,8 +64,9 @@ Acceptance criteria:
   fails with `limit.exceeded` until fewer than ten lie within the last 15 minutes. The same happens for an address without an
   account. Every other way in, such as a passkey, still works for its owner
 - Given somebody else keeps failing on my account, when I sign in with the right password from a browser in which I was signed in before,
-  then I get in: such a browser has a count of its own. When I choose a new password through my mail, then I am in at once, and that
-  browser counts as one of mine
+  then I get in: such a browser has a count of its own. When I choose a new password through my mail, then I am in at once, and from then
+  on only that browser counts as one of mine. Another one does so again once I signed in there with the new password. Otherwise somebody
+  who knew the old one could guess the new one from many browsers
 - Given 100 failures from one network address within 15 minutes, for whichever accounts, when another try comes from there, then it fails
   with `limit.exceeded`. The same holds for the sixth sign-up from there within an hour. An app can change both numbers
 - Given any link from a mail of this spec or of S-034, when it is used a second time, after a newer one of its kind was sent (for a changed
