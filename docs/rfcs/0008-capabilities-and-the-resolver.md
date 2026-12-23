@@ -88,7 +88,7 @@ With `providers: { "comm.notify": "mail-b" }` it resolves, and `survey` reaches 
 9. A name that stands twice in `plugins` counts once.
 10. `readManifests` reads the file `plugin.manifest.json` beside the `package.json` that `findPackageJSON` of `node:module` gives for the package, seen from the
     app's folder. What the package lists under `exports` does not matter.
-11. For each plugin it gives the content, or the reason why there is none: `package_not_found`, `no_manifest` when the file cannot be read, or `not_json`. It
+11. For each plugin it gives the content and the folder of the manifest, or the reason why there is none: `package_not_found`, `no_manifest` when the file cannot be read, or `not_json`. It
     judges nothing else.
 12. Reading and resolving never load a plugin's code.
 ### Checking the manifests
@@ -218,7 +218,8 @@ export interface PluginManifest {
   requires?: Record<string, unknown>; // capability: range
 }
 export type ManifestRead =
-  { ok: true; content: unknown } | { ok: false; reason: "package_not_found" | "no_manifest" | "not_json" };
+  | { ok: true; content: unknown; folder: string }
+  | { ok: false; reason: "package_not_found" | "no_manifest" | "not_json" };
 export interface AppPlugins {
   plugins: readonly string[];
   providers?: Record<string, string>; // capability: package name
@@ -345,4 +346,5 @@ temporary folder. One of them lists only `"."` under `exports`.
 
 ## Changes
 
-None.
+- 2026-12-22, rule 11 and `ManifestRead`: `readManifests` also gives the folder of each manifest. RFC 9 loads the code from there, so that with two installed copies the
+  code belongs to the manifest that was read.
