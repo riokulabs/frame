@@ -18,6 +18,7 @@
     "@unpublished/access": "workspace:*",
     "@unpublished/conditions": "workspace:*",
     "@unpublished/contracts": "workspace:*",
+    "@unpublished/database": "workspace:*",
     "@unpublished/schema": "workspace:*"
   },
   "devDependencies": {
