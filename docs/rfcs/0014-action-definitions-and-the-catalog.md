@@ -55,7 +55,7 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
    `undefined` counts as absent. An entry with a getter is refused, and the getter does not run. That holds for every object and list inside, except `run` and `risk`.
 4. A name is split at its last dot: collection, then verb. The verb follows S-020 for names of fields. A collection without a dot belongs to the app, one with a dot to the plugin before the dot.
 5. `summary` is a text with at least one character that is not a space.
-6. Names in `input` and `output` follow S-020 for names of fields, but `id`, and in `output` also `version`, are allowed. `version` and `expectedEditVersion` in `input` give `action.reserved_name`.
+6. Names in `input` and `output` follow S-020 for names of fields, but `id`, and in `output` also `version`, are allowed. `version` and `expectedEditVersion` in `input`, and `hidden` in `output`, give `action.reserved_name`.
 7. An input field has a type of S-020 except `number`, `state`, `relation` and `file`, with its settings except `unique` and `personal`, or is an ID. It may have `required` and `default`, an ID only `required`. A default is a valid value, and
    not empty if the field is required.
 8. An output field may also be a `number`, or a `state`, whose setting `field` is a collection, a dot and a state field. It has no default. `output: {}` means that nothing is returned.
@@ -446,6 +446,7 @@ A list of names in a text ends after 20 with "and N more".
 
 ## Changes
 
+- 2026-12-23, by RFC 37: `hidden` is reserved in rule 6. An edge says with it that the caller may not see a part of the answer.
 - 2026-12-22, rule 45: an ID has to be of version 7. The rule did not check the version, and S-022.4 and S-024 refuse any other.
 - 2026-12-23: rules 66 to 75. `restore` (S-049.3) had no action, so no program could restore a record. A field with several links or files (S-054, S-058) needs a way to change only one of them.
 - 2026-12-23, by RFC 20: where the lists of definitions come from. An author may have `places`, which stand in a problem in place of the owner.

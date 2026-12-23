@@ -116,7 +116,7 @@ WWW-Authenticate: Bearer
 ### Requests from other websites
 
 18. A request that brings a cookie of a sign-in, and is not `GET` or `HEAD`, needs a sign that it comes from a page of the app itself. This holds for a question too, with `QUERY` or `POST` (S-043.6).
-19. It passes if `Origin` stands in `core.allowOrigins` (RFC 31 rule 20), or if `Sec-Fetch-Site` is `same-origin` or `none`. If there is no `Sec-Fetch-Site`, `Origin` has to be the origin of `core.publicUrl`, with `core.workspaceHost` the host of this very request with `https`, if it fits, or in development one that RFC 31 rule 17 takes. Everything else is `auth.cross_site`: also `same-site`, because the neighbour may be another customer, and a request without either of the two.
+19. It passes if `Origin` stands in `core.allowOrigins` (RFC 31 rule 20), or if `Sec-Fetch-Site` is `same-origin` or `none`. If there is no `Sec-Fetch-Site`, `Origin` has to be the origin of `core.publicUrl`, with `core.workspaceHost` the host of this very request with `https`, if it fits, or in development one that RFC 31 rule 17 takes. On a host that fits `core.workspaceHost`, the origin of `core.publicUrl` does not count, unless it is this host. Everything else is `auth.cross_site`: also `same-site`, because the neighbour may be another customer, and a request without either of the two.
 20. A request with a token and without such a cookie needs no sign: a browser never adds a token by itself. One with both gives `auth.required`, and the text says that only one of them may be there.
 21. A browser asks first (`OPTIONS` with `Access-Control-Request-Method`) whether a page of another address may send something. For an entry of `core.allowOrigins`, `http` says yes, for the methods and headers that were asked for, with cookies, and for 10 minutes. The answers to this page then have `Access-Control-Allow-Origin` with its address, and `Vary: Origin`. For all others, the answer is 204 without any of these headers, so the browser stops it. The question says nothing about an address, a person or a workspace. No plugin takes part in this.
 
@@ -142,14 +142,14 @@ WWW-Authenticate: Bearer
     A `Vary` of the edge is kept, and that of rule 21 is added. For `HEAD`, 204 and 304, `http` sends no body, also if the edge gives one.
 30. If `answer` throws, or gives nothing usable, the answer is `system.unexpected`, with the number of the request. The log has the error as RFC 30 rule 11 says. All other requests go on.
 31. If there is no answer after 30 seconds, the request is broken off as in rule 38.
-32. `routes`, a function of the edge, gets the catalog at the start and gives the patterns of its addresses. An answer can name one as `route`. The numbers of RFC 30 have that one, and `other` for any that was not given at the start.
+32. `describe`, a function of the edge, gets the actions and collections at the start (RFC 37 rules 27 and 28). It gives the patterns of its addresses, what it offers, and its documents, which `http` answers itself. An answer can name one as `route`. The numbers of RFC 30 have that one, and `other` for any that was not given at the start.
 
 ### The form of a failure
 
 33. Each failure of the checks, and each that an edge gives with `ctx.failed`, is a document of RFC 9457 with the type `application/problem+json`:
     - `title`, the message, or that of the table of rule 35 if the edge gives none; `status`; `code`; `request`, the number of RFC 30 rule 3
     - `retry`: `true` if the same request can work later: for `system.busy`, `request.in_progress`, `request.too_slow`, `limit.exceeded` and `workspace.unavailable`. For `system.outcome_unknown` only if each action that the edge began in this request had a key: without one, the same request could save everything twice
-    - what else is in `ActionFailure`: `fields`, `hook` and `action`
+    - what else is in `ActionFailure`: `fields`, `faults`, `more`, `current`, `hook` and `action`
 
     `type` is left out, which the standard allows, until the errors have pages of their own.
 
@@ -164,6 +164,7 @@ WWW-Authenticate: Bearer
     | `action.failed`, `action.hook_failed`, `action.undeclared`, `action.too_deep`, `system.unexpected`                                       | 500    |
     | `action.too_slow`, `workspace.unavailable`, any other with `system.` or `database.`                                                      | 503    |
     | Any other with `access.` or `workspace.`, any with `approval.`                                                                           | 403    |
+    | `request.wrong_method`                                                                                                                   | 405    |
     | `request.too_slow`                                                                                                                       | 408    |
     | `request.too_large`                                                                                                                      | 413    |
     | `request.key_reused`, any with `input.`, `money.` or `decimal.`, `data.query_too_large`, `data.query_too_slow`, `data.page_mark_invalid` | 422    |
@@ -205,7 +206,7 @@ No tables.
 // contracts. PluginManifest gets:  answers?: readonly string[];
 // PluginCode gets:
 //   answer?(ctx: EdgeContext, request: EdgeRequest): Promise<EdgeAnswer>;
-//   routes?(actions: Actions): readonly string[];
+//   describe?(about: Described): Description; // RFC 37
 export interface EdgeRequest {
   readonly method: string;
   readonly path: readonly string[];
@@ -228,6 +229,9 @@ export interface EdgeContext extends PluginContext {
   dryRun(action: string, input: unknown): Promise<DryRunAnswer>;
   find(question: unknown): Promise<Page>; // RFC 27
   totals(question: unknown): Promise<Totals>;
+  readonly described: Described; // RFC 37
+  linkTo(parts: readonly string[], query?: string): string; // a path below this address of the edge, with `/w/<name>` if the request had it
+  failureOf(error: unknown): Failure | undefined; // of an error from `find`, `totals`, `json` or `bytes`
   failed(failure: Failure): EdgeAnswer;
 }
 ```
@@ -262,7 +266,7 @@ export function openServer(options: {
 }): Promise<{ readonly ok: true; readonly server: HttpServer } | { readonly ok: false; readonly code: string }>;
 ```
 
-`Edge` has the key, the addresses, `answer` and `routes`. `Workspace` is that of RFC 35, and `HttpReport` the data for an entry of the log.
+`Edge` has the key, the addresses, `answer` and `describe`. `http` also gets a function that tests the right `core.description.read`. `Workspace` is that of RFC 35, and `HttpReport` the data for an entry of the log.
 
 ```
 packages/core/http/src/server/    server.ts  listen.ts  stop.ts
@@ -304,7 +308,7 @@ packages/core/http/src/answer/    answer.ts  status.ts  problem.ts
 
 ## Changes to other RFCs
 
-- **RFC 9 and 13:** the manifest may have `answers`, and a plugin `answer` and `routes`. Settings under `core` come from RFC 20.
+- **RFC 9 and 13:** the manifest may have `answers`, and a plugin `answer` and `describe`. Settings under `core` come from RFC 20.
 - **RFC 11:** before rule 15, a stop waits for the server (rules 37 and 39 here). `startApp` gets a function for that. A plugin may still be called while requests end.
 - **RFC 20:** rule 28 gets `bodyLimit`, `workspaceHost` and `workspaceHeader`. `runApp` opens the server between rules 41 and 42.
 - **RFC 30:** `request.unknown_address` and `request.too_slow` join the list of codes of rule 8. In rule 26, the pattern comes from rule 32 here. `events.ts` gets `server.broken_off` and `workspace.mismatch`. The address of rule 43 is `/.ready`.
@@ -355,4 +359,4 @@ A server on a free port, with an edge and functions made up in the test. No data
 
 ## Changes
 
-None.
+- 2026-12-23, by RFC 37: `describe` in place of `routes`, `linkTo`, `failureOf`, and 405. Rule 19 says that the common address is a neighbour of the workspaces.

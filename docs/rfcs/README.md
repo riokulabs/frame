@@ -43,6 +43,7 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 34](./0034-exact-amounts-in-code.md): Exact amounts in code                    | How does code calculate with prices, and who sees how it rounded?                    |
 | [RFC 35](./0035-workspaces.md): Workspaces                                          | How does a workspace come to be, and where is its data?                              |
 | [RFC 36](./0036-answering-requests.md): Answering requests                          | Who asks, for which workspace, and which plugin answers?                             |
+| [RFC 37](./0037-rest-and-its-description.md): REST and its description              | How does a program use the app over REST, and what may change without breaking it?   |
 
 ## The example app
 

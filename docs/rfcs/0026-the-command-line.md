@@ -62,6 +62,8 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
    | `database reset`                             | Rules 32 to 35. **Deletes for good**             |                   |
    | `action run <name> --workspace --as --input` | Rules 36 to 41                                   | RFC 23            |
    | `create <folder> --engine`                   | Rules 42 to 46                                   |                   |
+   | `api accept [--allow-breaking]`              | Writes `api.json`. Needs no database             | RFC 37            |
+   | `api describe [--openapi 3.1]`               | Writes the description. Needs no database        | RFC 37            |
    | `start`                                      | `runApp`. Rules 9 to 16 do not hold for it       | RFC 11, RFC 20    |
 
 2. Every command takes `--help`, and every one but `start` takes `--json`: `start` goes on, and writes its log. Those that delete for good, and `action run`, take `--try`.
@@ -261,5 +263,6 @@ All problems of the RFCs that a command rests on: 1, except rule 8.
 
 ## Changes
 
+- 2026-12-23, by RFC 37: the commands `api accept` and `api describe`.
 - 2026-12-23, by RFC 30: the command `state`, and `.run/` in the `.gitignore` of a new app.
 - 2026-12-23, after the reviews: the example has the port, rules 23, 27, 28, 34 and 36 say more, and RFC 10, 19 and 20 have what this one adds to them.
