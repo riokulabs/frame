@@ -31,7 +31,7 @@ test("each command of the page gives what the page shows, and the check writes n
       const { output, exitCode } = await runIn(app, content);
       const next = blocks[index + 1];
       assert.deepEqual({ language: next?.language, content: next?.content }, { language: "text", content: output });
-      if (content === "node check.ts\n") {
+      if (content !== "node lock.ts\n") {
         assert.deepEqual(await filesIn(app), before);
       }
       ends.push(`${output.split("\n")[0]} ${exitCode}`);
@@ -46,5 +46,8 @@ test("each command of the page gives what the page shows, and the check writes n
     "customer: create, delete, restore, update 0",
     "schema.unknown_collection 1",
     "schema.personal_not_set 0",
+    "customer: create, delete, restore, update 0",
+    "action.forbidden_write 1",
+    "The input fits. 0",
   ]);
 });

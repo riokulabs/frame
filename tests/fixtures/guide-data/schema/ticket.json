@@ -6,7 +6,7 @@
   "scope": "workspace",
   "title": "subject",
   "fields": [
-    { "id": "fld_tk_subject", "name": "subject", "type": "string", "max": 200, "required": true, "personal": false },
+    { "id": "fld_tk_subject", "name": "subject", "type": "string", "max": 200, "required": true, "personal": true },
     {
       "id": "fld_tk_priority",
       "name": "priority",
@@ -24,7 +24,7 @@
       "onDelete": "restrict",
       "personal": true
     },
-    { "id": "fld_tk_resolution", "name": "resolution", "type": "text", "personal": false },
+    { "id": "fld_tk_resolution", "name": "resolution", "type": "text", "personal": true },
     {
       "id": "fld_tk_status",
       "name": "status",

@@ -3,7 +3,7 @@
 # Describe your data
 
 You describe the data of a small help desk: customers and their tickets. A ticket points to a customer and has a status that only moves in the ways you allow. Then you ask the framework whether
-all of it fits together, without starting anything. From your description, it also makes the actions with which people will create, change and close a ticket.
+all of it fits together, without starting anything. From your description, it also makes the actions with which people will create, change and close a ticket. At the end you add an action of your own.
 
 Everything on this page works today. A test follows it from top to bottom, so it stays true.
 
@@ -11,7 +11,8 @@ Everything on this page works today. A test follows it from top to bottom, so it
 
 - **Nothing is saved.** Your description is read and checked, but no page here needs a database, and no record can be created. [The build plan](../roadmap.md#build-plan) says when that comes.
 - **Starting an app does not look at your data yet.** Only the check on this page does. An app with a mistake in `schema/` still starts.
-- **An action of your own and roles have no effect.** The folders `actions/` and `access/` are not read, and nothing tells you so. They come to this page when they work.
+- **No action can run,** neither yours nor those that the framework makes. You can define them, and check what they accept.
+- **Roles have no effect.** The folder `access/` is not read, and nothing tells you so. The same holds for a file in `actions/` that does not end in `.ts` or `.js`, or that exports nothing. Roles come to this page when they work.
 - **A field cannot point to several records,** and a plugin cannot add a field to a collection of yours.
 - **The framework cannot be installed, and has no license.** [A first app with plugins](./first-app.md) says what that means.
 
@@ -155,7 +156,7 @@ A **collection** is a kind of record. Each has its own JSON file in the folder `
 | `name`, `plural` | What code and addresses use                                                                                 |
 | `scope`          | `workspace`: each company or group that uses your app has its own records. `global`: all share them         |
 | `title`          | The field that is shown where another record points to this one                                             |
-| `personal`       | Whether the field holds data about a person                                                                 |
+| `personal`       | Whether the field holds data about a person. For free text, say `true`: people write names there            |
 
 Check it:
 
@@ -182,7 +183,7 @@ You wrote no action, and there are four. Every way to change data is an action, 
   "scope": "workspace",
   "title": "subject",
   "fields": [
-    { "id": "fld_tk_subject", "name": "subject", "type": "string", "max": 200, "required": true, "personal": false },
+    { "id": "fld_tk_subject", "name": "subject", "type": "string", "max": 200, "required": true, "personal": true },
     {
       "id": "fld_tk_priority",
       "name": "priority",
@@ -200,7 +201,7 @@ You wrote no action, and there are four. Every way to change data is an action, 
       "onDelete": "restrict",
       "personal": true
     },
-    { "id": "fld_tk_resolution", "name": "resolution", "type": "text", "personal": false },
+    { "id": "fld_tk_resolution", "name": "resolution", "type": "text", "personal": true },
     {
       "id": "fld_tk_status",
       "name": "status",
@@ -255,7 +256,7 @@ Let the ticket point to `customers`, which is a mistake that everybody makes onc
   "scope": "workspace",
   "title": "subject",
   "fields": [
-    { "id": "fld_tk_subject", "name": "subject", "type": "string", "max": 200, "required": true, "personal": false },
+    { "id": "fld_tk_subject", "name": "subject", "type": "string", "max": 200, "required": true, "personal": true },
     {
       "id": "fld_tk_priority",
       "name": "priority",
@@ -273,7 +274,7 @@ Let the ticket point to `customers`, which is a mistake that everybody makes onc
       "onDelete": "restrict",
       "personal": true
     },
-    { "id": "fld_tk_resolution", "name": "resolution", "type": "text", "personal": false },
+    { "id": "fld_tk_resolution", "name": "resolution", "type": "text", "personal": true },
     {
       "id": "fld_tk_status",
       "name": "status",
@@ -319,7 +320,7 @@ The message has a code, the place, and what you can write there. One run names a
   "scope": "workspace",
   "title": "subject",
   "fields": [
-    { "id": "fld_tk_subject", "name": "subject", "type": "string", "max": 200, "required": true, "personal": false },
+    { "id": "fld_tk_subject", "name": "subject", "type": "string", "max": 200, "required": true, "personal": true },
     {
       "id": "fld_tk_priority",
       "name": "priority",
@@ -337,7 +338,7 @@ The message has a code, the place, and what you can write there. One run names a
       "onDelete": "restrict",
       "personal": true
     },
-    { "id": "fld_tk_resolution", "name": "resolution", "type": "text", "personal": false },
+    { "id": "fld_tk_resolution", "name": "resolution", "type": "text", "personal": true },
     {
       "id": "fld_tk_status",
       "name": "status",
@@ -409,6 +410,146 @@ The actions are there, so this was a warning. Until you decide, the framework is
   ]
 }
 ```
+
+## 5. Write an action of your own
+
+The actions so far come from your description. For anything else you write one yourself: here, giving a ticket a high priority together with a reason. Each file below `actions/` exports one or more:
+
+`actions/escalate.ts`:
+
+```ts
+import { defineAction, target, text } from "@unpublished/contracts";
+
+export const escalate = defineAction("ticket.escalate", {
+  summary: "Give a ticket a high priority, and say why",
+  input: { ticket: target("ticket"), reason: text({ required: true }) },
+  output: {},
+  writes: ["ticket.priority"],
+  risk: "low",
+  run() {
+    throw new Error("Actions cannot run yet.");
+  },
+});
+```
+
+| Key       | Meaning                                                                                                                      |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| The name  | The collection, a dot, and a word of your own                                                                                |
+| `summary` | What it does, in one sentence for people                                                                                     |
+| `input`   | What it accepts. `target` is the ID of the ticket that it is about                                                           |
+| `output`  | What it answers. Nothing, here                                                                                               |
+| `writes`  | Everything that it may change, as a collection or one of its fields                                                          |
+| `risk`    | How bad a mistake would be: `low`, `risky` or `forbidden`                                                                    |
+| `run`     | The work itself. What it needs for that, such as reading and changing a record, does not exist yet, so this one only says so |
+
+```sh
+node check.ts
+```
+
+```text
+customer: create, delete, restore, update
+ticket: close, create, delete, escalate, reopen, restore, update, wait
+```
+
+`escalate` stands beside the others. The check loads the file for this, but never calls `run`. Whatever you write outside of the action does run, so keep it free of work.
+
+Now let it claim that it changes the status:
+
+`actions/escalate.ts`:
+
+```ts
+import { defineAction, target, text } from "@unpublished/contracts";
+
+export const escalate = defineAction("ticket.escalate", {
+  summary: "Give a ticket a high priority, and say why",
+  input: { ticket: target("ticket"), reason: text({ required: true }) },
+  output: {},
+  writes: ["ticket.status"],
+  risk: "low",
+  run() {
+    throw new Error("Actions cannot run yet.");
+  },
+});
+```
+
+```sh
+node check.ts
+```
+
+```text
+action.forbidden_write
+ticket.escalate says that it writes ticket.status, a state, which only a transition changes.
+Where: actions/escalate.ts: ticket.escalate: writes[0]
+Fix: call its transition.
+```
+
+The status moves only by its transitions, also for your own code. Put the priority back:
+
+`actions/escalate.ts`:
+
+```ts
+import { defineAction, target, text } from "@unpublished/contracts";
+
+export const escalate = defineAction("ticket.escalate", {
+  summary: "Give a ticket a high priority, and say why",
+  input: { ticket: target("ticket"), reason: text({ required: true }) },
+  output: {},
+  writes: ["ticket.priority"],
+  risk: "low",
+  run() {
+    throw new Error("Actions cannot run yet.");
+  },
+});
+```
+
+## 6. See what an action accepts
+
+An action cannot run yet, but it can already tell whether an input fits. This file asks twice, once with a good input and once with two mistakes in it:
+
+`try-input.ts`:
+
+```ts
+import { prepareApp } from "@unpublished/runtime";
+import { printProblems } from "./print-problems.ts";
+
+const prepared = await prepareApp(import.meta.dirname);
+if (!prepared.ok) {
+  printProblems(prepared.problems);
+  process.exit(1);
+}
+
+const { actions } = prepared.value;
+const ticket = "0198c5a0-7c1e-7a35-9d55-3f0c2b6a1e44";
+for (const input of [
+  { ticket, reason: "The shop is closed." },
+  { ticket: "42", reson: "The shop is closed." },
+]) {
+  const checked = actions.checkInput("ticket.escalate", input);
+  if (checked.ok) {
+    console.log("The input fits.");
+  } else if (checked.code === "input.invalid") {
+    console.log(checked.code);
+    for (const { field, message } of checked.faults) {
+      console.log(`${field}: ${message}`);
+    }
+  }
+}
+process.exit(0);
+```
+
+```sh
+node try-input.ts
+```
+
+```text
+The input fits.
+input.invalid
+ticket: Expected: an ID of version 7: 8, 4, 4, 4 and 12 digits from 0 to f in small letters, with hyphens between.
+reason: It is missing.
+reson: There is no such field.
+```
+
+Again one answer names everything that is wrong, and it does not repeat what was sent. `checkInput` looks at the form alone. It does not know whether there is such a ticket, or who asks.
 
 ## Give things new names
 
