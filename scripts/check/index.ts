@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { checkCommits, checkPullRequestText } from "./attribution.ts";
+import { checkCommitFormat, checkPullRequestTitle } from "./commit-format.ts";
 import { checkDuplicates } from "./duplicates.ts";
 import { checkIgnoredFiles, checkLinks, readFiles, repositoryFiles } from "./files.ts";
 import { checkIdentity } from "./identity.ts";
@@ -57,10 +58,14 @@ const bin = (name: string) => join(root, "node_modules/.bin", name);
 const steps: [name: string, step: () => Result | Promise<Result>][] = [
   ["commit messages", () => checkCommits(root)],
   ["pull request text", () => checkPullRequestText(process.env)],
+  ["commit format", () => checkCommitFormat(root)],
+  ["pull request title", () => checkPullRequestTitle(root, process.env)],
   ["names", () => checkIdentity(root)],
   ["ignored files", () => checkIgnoredFiles(root)],
   ["links", () => checkLinks(root)],
   ["test files", testFiles],
+  // Before every step that starts an installed package.
+  ["package age", () => checkPackageAge(root)],
   ["imports", imports],
   ["duplicate code", () => checkDuplicates(root)],
   [
@@ -75,7 +80,6 @@ const steps: [name: string, step: () => Result | Promise<Result>][] = [
     "types",
     () => run(bin("tsc"), ["--project", "tsconfig.json"], "Fix the type errors above in the scripts and tests."),
   ],
-  ["package age", () => checkPackageAge(root)],
   [
     "tests",
     () =>
