@@ -20,7 +20,7 @@ test("RFC 14 rules 7, 8, 59 to 61: the settings and marks of a field", () => {
     ["input", { type: "decimal", settings: { precision: 1, scale: 0 } }, field("decimal", { precision: 1, scale: 0 })],
     // A character that takes two places in JavaScript counts once.
     ["input", choice({ options: ["😀".repeat(64)] }), field("enum", { options: ["😀".repeat(64)] })],
-    ["input", id("nothing", { required: true }), field("id", { collection: "nothing" }, "required")],
+    ["input", id("customer", { required: true }), field("id", { collection: "customer" }, "required")],
     ["output", text({ required: true }), field("text", {}, "required")],
     ["output", { type: "number", settings: {} }, field("number", {})],
     ["output", state("ticket.status", { required: true }), field("state", { field: "ticket.status" }, "required")],

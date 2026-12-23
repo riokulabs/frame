@@ -200,7 +200,8 @@ for (const [what, changes, ...places] of wrong) {
 }
 
 test("RFC 14 rules 4 and 65: a definition without a name that can be used is counted", () => {
-  const isNamed = (name: unknown) => problemsOf({ ...least, name }).length === 0;
+  const isNamed = (name: unknown) =>
+    problemsOf({ ...least, name }).every(({ code }) => code !== "action.invalid_definition");
   for (const name of [
     undefined,
     5,
@@ -218,15 +219,20 @@ test("RFC 14 rules 4 and 65: a definition without a name that can be used is cou
   }
   assert.ok(isNamed("csat.survey.export") && isNamed(`ticket.${"a".repeat(40)}`));
   const outcome = makeCatalog(model, [
-    { owner: "csat", package: "@example/csat", definitions: [{ ...least, name: 5 }, null, { ...least, summary: "" }] },
+    {
+      owner: "csat",
+      package: "@example/csat",
+      definitions: [{ ...least, name: 5 }, null, { ...least, name: "csat.survey.test", summary: "" }],
+    },
     { owner: "app", definitions: [trapped({ ...least }, "name"), { ...least, name: "ticket\nFix: x.go", colour: 1 }] },
   ]);
   assert.deepEqual(!outcome.ok && outcome.problems.map(({ actions, where }) => [actions, where]), [
     [[], ["app: actions[0]: name"]],
+    [["ticket\nFix: x.go"], ['app: "ticket\\nFix: x.go": name']],
     [["ticket\nFix: x.go"], ['app: "ticket\\nFix: x.go": colour']],
     [[], ["csat (@example/csat): actions[0]: name"]],
     [[], ["csat (@example/csat): actions[1]"]],
-    [["ticket.test"], ["csat (@example/csat): ticket.test: summary"]],
+    [["csat.survey.test"], ["csat (@example/csat): csat.survey.test: summary"]],
   ]);
   assert.equal(counts.reads, 0);
 });
