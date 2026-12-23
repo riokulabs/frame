@@ -25,7 +25,7 @@ Acceptance criteria:
 - Given `comm.notify` with its two promises, when `mail-a` and `mail-b` are each checked, then both reports list `accent` and
   `answer`, and nothing in the promises was changed between the runs
 - Given an operation of the capability that no promise uses, when a provider is checked, then the report names that operation
-  as untested, and the result is not "passed"
+  as untested. The result is untested when the promises that were checked are kept, and failed when one of them is broken
 - Given a capability without any promise, when a provider is checked, then the result is untested, with the code
   `contract.untested`
 
@@ -45,11 +45,18 @@ Acceptance criteria:
   got this answer is broken
 - Given `mail-b` does not answer within 10 seconds, when it is checked, then that promise is broken with the reason "no answer",
   and the other promises are still checked
-- Given `mail-b` ends the whole process during the run, when it is checked, then the result is not "passed"
-- Given `mail-b` answers with a text that holds a line break and the word "passed", when a promise breaks on it, then no line of
-  the report starts with text from that answer
+- Given `mail-b` ends the whole process during the run, when it is checked, then the result is failed, and the report names the
+  promise that was running
+- Given `mail-b` answers with a text that holds a line break, an invisible character and a code that changes a terminal, when a
+  promise breaks on it, then the report shows each of the three in a written form, never as itself
 - Given a plugin that does not say that it provides `comm.notify`, when it is checked for it, then the result is failed with
   `contract.not_provided`, and none of its code has run
+- Given `mail-b` states `^1.0` as the version that it provides, when it is checked, then the result is failed with
+  `plugin.invalid_manifest` of S-001, and none of its code has run
+- Given `mail-b` itself needs `log.store`, and I name `log-a` as its provider for the run, when `mail-b` is checked, then its calls
+  reach `log-a`, only `mail-b` is checked, and the report names `log-a` as used
+- Given the same, and I name no provider for `log.store`, when `mail-b` is checked, then the result is failed with
+  `plugin.missing_capability` of S-001, and none of its code has run. No promise is reported as broken
 - Given the same provider and the same promises, when it is checked twice, then both runs give the same results
 
 ### S-010.3: Check the version that a provider states
@@ -63,7 +70,9 @@ Acceptance criteria:
   `repeat` are all checked
 - Given the same, and `mail-a` states 1.0.0 and breaks `repeat`, when it is checked, then the result is passed, and the report says
   that `repeat` belongs to a later version
-- Given `mail-a` states 1.2.0, and the promises go up to 1.1.0, when it is checked, then the result is untested with
+- Given `comm.notify` is declared at 1.2.0, its newest promise came with 1.1.0, and `mail-a` states 1.2.0 and keeps every promise,
+  when it is checked, then the result is passed
+- Given `comm.notify` is declared at 1.1.0 and `mail-a` states 1.2.0, when it is checked, then the result is untested with
   `contract.untested`, and the error names both versions
 - Given `mail-a` states 2.0.0, when it is checked, then the promises of 1.x are not checked
 
@@ -80,12 +89,17 @@ Acceptance criteria:
 - Given `mail-b` breaks `accent` and I chose `mail-a`, when I check the app, then `mail-b` does not change the result
 - Given the app uses two capabilities, one with promises that are kept and one without promises, when I check the app, then the
   result is untested, and the report names both capabilities, each with its own result
-- Given an app that does not resolve, when I check it, then it reports the problems of S-001, and no code of a plugin has run
+- Given `theme` provides `ui.icons`, which has no promises and which no plugin of the app needs, when I check the app, then
+  `ui.icons` does not change the result, and the report says that nothing needs it
+- Given an app that does not resolve, when I check it, then the result is failed with the problems of S-001, and no code of a
+  plugin has run
 
 ## Limits
 
 - A promise gets 10 seconds, the limit that a plugin has to start (FND-11).
-- An app is passed only when each capability it uses is passed. It is failed as soon as one is failed.
+- An app uses a capability when at least one of its plugins needs it. It is passed only when each of these is passed, and failed as
+  soon as one is failed. Its providers get what they need from the app itself.
+- "Untested" means that a promise is missing, never that a run could not start.
 - A check runs the provider's code with the rights of the person who starts it. Nobody signs in.
 - A passed run shows that the written promises are kept. It does not show that a plugin is safe.
 
@@ -98,7 +112,10 @@ that keeps a promise on only one of the two is failed.
 
 - Refusing to resolve or start an app because a provider was not checked. Resolving never runs plugin code (FND-10).
 - Keeping a provider that is being checked away from outside systems, and seeing what it sent there. Until then, a provider that
-  sends real mail does so in a check as well.
+  sends real mail does so in a check as well, so promises may use only addresses that belong to nobody.
+- Giving a provider the settings that it needs. That comes with the settings of plugins. Until then, one that cannot work without
+  them fails.
+- Finding faults that show only when a plugin runs in a process of its own, such as changing an input later (TRU-13).
 - Finding out that somebody changed or removed a promise without a new major version (EVO-07).
 - Taking over the data of another plugin (FND-16), and what happens to stored data after a switch.
 - The promises of mail, files, sign-in and other real capabilities. Each comes with its capability.
