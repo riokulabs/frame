@@ -34,7 +34,9 @@ const systemColumns = (moment: string) => [
 
 test("RFC 17 rules 1 and 3: one table for each collection, and sys_member", () => {
   assert.deepEqual(
-    tables("postgres", model).map(({ name, collection: of }) => [name, of]),
+    tables("postgres", model)
+      .slice(0, 5) // Those behind them are in system.test.ts.
+      .map(({ name, collection: of }) => [name, of]),
     [
       ["csat__survey", csat("col_survey")],
       ["customer", app("col_customer")],

@@ -139,6 +139,18 @@ test("RFC 17 rule 21: every table stands before the first foreign key, also when
   });
   const post = collection(app("col_post"), "post", [to("fld_po", app("col_thread"))]);
   const thread = collection(app("col_thread"), "thread", [to("fld_th", app("col_post"))]);
+  const withIndex = [
+    "sys_record",
+    "sys_change",
+    "sys_change_values",
+    "sys_change_large",
+    "sys_made",
+    "sys_request_key",
+  ];
+  const saving = [
+    ...["sys_record", "sys_counter", "sys_commit", "sys_change", "sys_change_values", "sys_change_large"],
+    ...["sys_made", "sys_outbox", "sys_request_key"],
+  ];
   for (const engine of engines) {
     const kinds = statements(engine, modelOf(post, thread)).map((text) =>
       text.replace(/^(\w+ \w+) .(\w+).*$/s, "$1 $2"),
@@ -147,7 +159,10 @@ test("RFC 17 rule 21: every table stands before the first foreign key, also when
       kinds.map((text) => text.replace(/_[0-9a-f]{10}$/, "")),
       [
         ...["CREATE TABLE post", "CREATE TABLE thread", "CREATE TABLE sys_member"],
-        ...["CREATE INDEX sys_ix_post", "CREATE INDEX sys_ix_thread", "ALTER TABLE post", "ALTER TABLE thread"],
+        ...saving.map((name) => `CREATE TABLE ${name}`),
+        ...["CREATE INDEX sys_ix_post", "CREATE INDEX sys_ix_thread"],
+        ...withIndex.map((name) => `CREATE INDEX sys_ix_${name}`),
+        ...["ALTER TABLE post", "ALTER TABLE thread"],
       ],
     );
   }
