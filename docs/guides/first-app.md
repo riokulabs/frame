@@ -227,30 +227,12 @@ The configuration names the plugins, says which one gives the greeting, and hold
 
 Without the line `providers`, the app would not load: two plugins offer the greeting, and the framework does not choose one for you.
 
-Three files stand in for the command line. The first one prints what is wrong. Each problem has a code, a place and a way to fix it.
-
-`print-problems.ts`:
-
-```ts
-interface Problem {
-  code: string;
-  message: string;
-  where: string[];
-  fix: string;
-}
-
-export function printProblems(problems: Problem[]) {
-  for (const { code, message, where, fix } of problems) {
-    console.error(`${code}\n${message}\nWhere: ${where.join(", ")}\nFix: ${fix}`);
-  }
-}
-```
+Two files stand in for the command line. `inWords` gives a problem as a text: its code, what is wrong, its place and a way to fix it.
 
 `lock.ts`:
 
 ```ts
-import { lockApp } from "@unpublished/kernel";
-import { printProblems } from "./print-problems.ts";
+import { inWords, lockApp } from "@unpublished/kernel";
 
 const outcome = await lockApp(import.meta.dirname);
 if (outcome.ok) {
@@ -259,7 +241,7 @@ if (outcome.ok) {
     console.log(text);
   }
 } else {
-  printProblems(outcome.problems);
+  process.stderr.write(outcome.problems.map(inWords).join(""));
   process.exit(1);
 }
 ```
@@ -267,12 +249,11 @@ if (outcome.ok) {
 `start.ts`:
 
 ```ts
-import { loadApp, startApp } from "@unpublished/kernel";
-import { printProblems } from "./print-problems.ts";
+import { inWords, loadApp, startApp } from "@unpublished/kernel";
 
 const loaded = await loadApp(import.meta.dirname);
 if (!loaded.ok) {
-  printProblems(loaded.problems);
+  process.stderr.write(loaded.problems.map(inWords).join(""));
   process.exit(1);
 }
 
@@ -282,7 +263,7 @@ if (await run.running) {
 }
 run.stop();
 const problems = await run.ended;
-printProblems(problems);
+process.stderr.write(problems.map(inWords).join(""));
 process.exit(problems.length === 0 ? 0 : 1);
 ```
 
@@ -353,11 +334,11 @@ node start.ts
 ```
 
 ```text
-app.lock_mismatch
-The app is not what its lock file records.
-text.greeting moved from hello-short to hello-long
-Where: plugins.lock.json
-Fix: if you want this, lock the app and commit the file. Otherwise install what it records.
+error app.lock_mismatch
+  The app is not what its lock file records.
+  text.greeting moved from hello-short to hello-long
+  Where: plugins.lock.json
+  Fix: if you want this, lock the app and commit the file. Otherwise install what it records.
 ```
 
 The app is refused, and no code of a plugin has run. So nobody swaps a plugin by accident. You want this change, so lock the app again:
@@ -409,10 +390,10 @@ node start.ts
 ```
 
 ```text
-settings.missing
-welcome needs the setting "guest", and it has no value.
-Where: app.config.json: settings["welcome"]["guest"]
-Fix: write it there, or in the variable APP__WELCOME__GUEST.
+error settings.missing
+  welcome needs the setting "guest", and it has no value.
+  Where: app.config.json: settings["welcome"]["guest"]
+  Fix: write it there, or in the variable APP__WELCOME__GUEST.
 ```
 
 Again no code of a plugin has run. Put the line back:

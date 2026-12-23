@@ -33,6 +33,7 @@ const codes: Record<OwnCode, true> = {
   "app.lock_mismatch": true,
   "app.lock_missing": true,
   "app.lock_not_written": true,
+  "app.similar_folder": true,
   "app.uncaught_error": true,
   "input.invalid": true,
   "plugin.circular_need": true,

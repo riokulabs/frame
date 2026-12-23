@@ -1,9 +1,9 @@
+import { inWords } from "@unpublished/kernel";
 import { prepareApp } from "@unpublished/runtime";
-import { printProblems } from "./print-problems.ts";
 
 const prepared = await prepareApp(import.meta.dirname);
 if (!prepared.ok) {
-  printProblems(prepared.problems);
+  process.stderr.write(prepared.problems.map(inWords).join(""));
   process.exit(1);
 }
 

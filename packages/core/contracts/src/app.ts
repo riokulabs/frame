@@ -22,6 +22,7 @@ export interface AppConfig extends AppPlugins {
 export type LoadCode =
   | "app.config_not_loaded"
   | "app.invalid_config"
+  | "app.similar_folder"
   | "plugin.duplicate_key"
   | "plugin.invalid_manifest"
   | "plugin.load_failed"

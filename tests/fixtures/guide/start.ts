@@ -1,9 +1,8 @@
-import { loadApp, startApp } from "@unpublished/kernel";
-import { printProblems } from "./print-problems.ts";
+import { inWords, loadApp, startApp } from "@unpublished/kernel";
 
 const loaded = await loadApp(import.meta.dirname);
 if (!loaded.ok) {
-  printProblems(loaded.problems);
+  process.stderr.write(loaded.problems.map(inWords).join(""));
   process.exit(1);
 }
 
@@ -13,5 +12,5 @@ if (await run.running) {
 }
 run.stop();
 const problems = await run.ended;
-printProblems(problems);
+process.stderr.write(problems.map(inWords).join(""));
 process.exit(problems.length === 0 ? 0 : 1);
