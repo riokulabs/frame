@@ -49,7 +49,7 @@ Acceptance criteria:
 - Given a message of ticket B, when Ana lists messages, and her grant follows the ticket, then it is not there
 - Given a Red ticket has a customer whom Ana may not see, when she reads the ticket, then the customer is marked as unavailable, as a
   deleted one would be. When she saves the ticket with that mark, the link stays
-- Given Ana may not read `billingNotes` on every ticket that she may read, when she filters, sorts, searches or groups by it, or asks for its
+- Given Ana may read tickets, and may read their `billingNotes` on none of them or on some only, when she filters, sorts, searches or groups by it, or asks for its
   sum, smallest or largest value, then it fails with `access.field_not_readable`: the order alone would tell
 - Given a Red ticket has a customer whom Ana may not see, when she filters tickets by the name of the customer, then it is never
   found that way. When she sorts by it, the name counts as empty
