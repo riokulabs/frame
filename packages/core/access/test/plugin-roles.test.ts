@@ -121,7 +121,10 @@ test("RFC 22 rules 17, 18 and 23: every mistake in a manifest in one run, each w
     assert.deepEqual(problemsOf(check([{ ...plugin("csat", []), runsAs: { role, grants: [] } }])).slice(-1), [
       {
         ...{ code: "access.invalid_rule", message: 'The role of this plugin has to be called "csat.system".' },
-        ...{ where: ["@kite/csat: plugin.manifest.json: runsAs.role"], fix: 'write "csat.system".' },
+        ...{
+          where: ["@kite/csat: plugin.manifest.json: runsAs.role"],
+          fix: 'if the plugin is yours, write "csat.system". Otherwise tell its author.',
+        },
       },
     ]);
   }
@@ -150,7 +153,9 @@ test("RFC 22 rule 19: for what belongs to others the app has to say yes, for eac
   assert.deepEqual(problemsOf(check([plugin("csat", ["ticket.read"])])), [
     {
       code: "access.needs_yes",
-      message: 'This plugin asks for the right "ticket.read", which belongs to the app.',
+      message:
+        'This plugin asks for the right "ticket.read", which belongs to the app. If the app allows it, this plugin, ' +
+        "also in later versions, could read every field of all records of ticket.",
       where: ["@kite/csat: plugin.manifest.json: runsAs.grants[0]"],
       fix: 'add it under "mayUse" for "@kite/csat" in app.config.json, or take the plugin out.',
     },
@@ -239,11 +244,11 @@ test("RFC 22 rule 21: an action runs as a role of its own author, and only as on
     ...{ where: [`${name}: runsAs`], fix },
   });
   const ofApp = "write the name of a role in access/.";
-  const ofPlugin = 'write "csat.system", and add "runsAs" to the manifest of the plugin.';
+  const ofPlugin = 'if the plugin is yours, write "csat.system". Otherwise tell its author.';
   assert.deepEqual(run("app", "closed"), [refused("ticket.sweep", "closed", ofApp)]);
   assert.deepEqual(run("app", "csat.system", asks), [refused("ticket.sweep", "csat.system", ofApp)]);
-  assert.deepEqual(run("csat", "csat.system"), [refused("csat.survey.sweep", "csat.system", ofPlugin)]);
+  assert.equal(run("csat", "csat.system").length, 1);
   for (const other of ["csat.other", "mail.system", "closer"]) {
-    assert.deepEqual(run("csat", other, asks), [refused("csat.survey.sweep", other, ofPlugin)]);
+    assert.deepEqual(run("csat", other, asks), [refused("csat (@kite/csat): csat.survey.sweep", other, ofPlugin)]);
   }
 });

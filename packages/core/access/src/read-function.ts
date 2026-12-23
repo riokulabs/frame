@@ -164,12 +164,26 @@ export function readWritten(
     return { ...outcome.checked, place, size: sizeOf(outcome.checked.condition, new Map()) };
   }
   for (const { field, message } of outcome.faults) {
-    report(field === undefined ? place : `${place}.${field}`, message, "correct this part of the condition.");
+    if (field !== undefined && isAttribute(given, field)) {
+      const fix = "take this comparison out, or compare with a value that stands in the manifest.";
+      report(`${place}.${field}`, "A plugin cannot use an attribute, because it is no member.", fix);
+    } else {
+      report(field === undefined ? place : `${place}.${field}`, message, "correct this part of the condition.");
+    }
   }
   if (outcome.more) {
     report(place, tooMany, "correct them first.");
   }
   return undefined;
+}
+
+/** Whether an attribute stands at this place of a written condition, such as `and[0].value`. Runs no getter. */
+function isAttribute(given: unknown, place: string): boolean {
+  let part = given;
+  for (const key of [...(place.match(/[^.[\]]+/gu) ?? []), "attribute"]) {
+    part = typeof part === "object" && part !== null ? Object.getOwnPropertyDescriptor(part, key)?.value : undefined;
+  }
+  return part !== undefined;
 }
 
 const notBehindRelation = [

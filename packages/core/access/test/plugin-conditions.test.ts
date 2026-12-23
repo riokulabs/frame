@@ -160,7 +160,8 @@ test("RFC 22 rule 19: what the app reads about a condition, and a right that is 
     {
       code: "access.needs_yes",
       message:
-        'This condition looks at records of ticket, which belongs to the app, so the plugin needs the right "ticket.read".',
+        'This condition looks at records of ticket, which belongs to the app, so the plugin needs the right "ticket.read".' +
+        " If the app allows it, this plugin, also in later versions, could read every field of all records of ticket.",
       where: ["@kite/csat: plugin.manifest.json: runsAs.grants[0].where.some"],
       fix: 'add it under "mayUse" for "@kite/csat" in app.config.json, or take the plugin out.',
     },
@@ -177,7 +178,7 @@ test("RFC 22 rule 18: whoever writes a wrong `except` in a manifest reads how it
       code: "access.invalid_rule",
       message: "This is no list of fields.",
       where: ["@kite/csat: plugin.manifest.json: runsAs.grants[0].fields"],
-      fix: 'write a list of names, or an object such as { "except": ["answer"] }.',
+      fix: 'if the plugin is yours, write a list of names, or an object such as { "except": ["answer"] }. Otherwise tell its author.',
     },
   ]);
 });

@@ -35,14 +35,7 @@ test("S-021.5 the names of collections begin with the plugin's key, and its mani
     ["no key", { [file]: named("survey") }, ["survey"], [wrongOwner, file, "name"]],
     ["another key", { [file]: named("drafts.survey") }, ["drafts.survey"], [wrongOwner, file, "name"]],
     ["a key that begins alike", { [file]: named("csat2.survey") }, ["csat2.survey"], [wrongOwner, file, "name"]],
-    [
-      "the key only in the list",
-      { [file]: named("survey") },
-      ["csat.survey"],
-      [mismatch, manifest, "schema[0]"],
-      [mismatch, file, "name"],
-      [wrongOwner, file, "name"],
-    ],
+    ["the key only in the list", { [file]: named("survey") }, ["csat.survey"], [wrongOwner, file, "name"]],
     [
       "in two files and not in the list",
       { "schema/a.json": named("csat.a"), "schema/b.json": named("csat.a", [], { id: "col_b", plural: "bs" }) },
@@ -141,6 +134,18 @@ test("S-021.3 the problems of the app come first, then those of the plugins by t
       [wrongOwner, "zebra", file, "name"],
     ]);
   }
+});
+
+test("S-021.5 a collection without the key is told one name, for its file and for the manifest", () => {
+  const outcome = merge({}, [pluginWith("csat", { [file]: named("survey") }, { schema: [] })]);
+  assert.ok(!outcome.ok);
+  assert.deepEqual(
+    outcome.problems.map(({ fix }) => fix),
+    [
+      'if the plugin is yours, add "csat.survey" to "schema" in plugin.manifest.json. Otherwise tell its author.',
+      'begin the name with "csat.".',
+    ],
+  );
 });
 
 test("each problem with a plugin says what is wrong, and what to do", () => {

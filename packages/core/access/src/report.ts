@@ -11,6 +11,9 @@ export interface Report {
 export const secretText = "The text of the problem is left out, because it contains a secret.";
 const takeOut = "take the secret out of this file. Then the problem is shown.";
 
+/** Whoever gets a mistake in a plugin is mostly not its author, and cannot correct it. */
+export const toAuthor = (fix: string): string => `if the plugin is yours, ${fix} Otherwise tell its author.`;
+
 /** For a finished problem, whose names are all short enough to stand in it whole. */
 export const withoutSecret = (problem: AccessProblem, holdsSecret: (text: string) => boolean): AccessProblem =>
   [problem.message, problem.fix].some(holdsSecret) ? { ...problem, message: secretText, fix: takeOut } : problem;
@@ -23,17 +26,25 @@ export function reporting(
     file,
     holdsSecret,
     code = "access.invalid_rule",
+    isOfPlugin = false,
   }: {
     readonly file: string;
     readonly holdsSecret: (text: string) => boolean;
     readonly code?: AccessProblem["code"];
+    /** Only the author of the plugin can correct it. */
+    readonly isOfPlugin?: boolean;
   },
 ): Report {
   let hasSecret = false;
   let isTold = false;
   const report = (place: string, message: string, fix: string) => {
     if (!hasSecret) {
-      problems.push({ code, message, where: [place === "" ? at : `${at}: ${place}`], fix });
+      problems.push({
+        code,
+        message,
+        where: [place === "" ? at : `${at}: ${place}`],
+        fix: isOfPlugin ? toAuthor(fix) : fix,
+      });
     } else if (!isTold) {
       isTold = true;
       problems.push({ code, message: secretText, where: [safeText(file)], fix: takeOut });

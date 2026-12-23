@@ -2,8 +2,8 @@
 import { type Dirent, type Stats, statSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { type LoadProblem, safeText } from "@unpublished/contracts";
-import { closestName, quoted } from "@unpublished/kernel";
+import { closestName, type LoadProblem, safeText } from "@unpublished/contracts";
+import { quoted } from "@unpublished/kernel";
 
 const ours = ["access", "actions", "hooks", "migrations", "schema"];
 

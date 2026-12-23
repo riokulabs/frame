@@ -1,5 +1,5 @@
 // The settings of all plugins as one place gives them: the configuration or the file (RFC 10 rules 11, 12, 17 and 18).
-import { closestName } from "../closest-name.ts";
+import { closestName } from "@unpublished/contracts";
 import { quoted, shownSteps } from "../shown.ts";
 import { type Checked, checkGiven, type KnownPlugin, type Target } from "./check-given.ts";
 import { choiceProblem, type SettingsProblem, takeOut } from "./problem.ts";

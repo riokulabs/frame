@@ -2,8 +2,14 @@
 // rule 19).
 import { isBuiltin } from "node:module";
 import { join, resolve } from "node:path";
-import { type AppConfig, type JsonPlace, type LoadProblem, readJson, safeText } from "@unpublished/contracts";
-import { closestName } from "../closest-name.ts";
+import {
+  type AppConfig,
+  closestName,
+  type JsonPlace,
+  type LoadProblem,
+  readJson,
+  safeText,
+} from "@unpublished/contracts";
 import { quoted, shownPath, shownSteps } from "../shown.ts";
 import { readOrdinary } from "./read-ordinary.ts";
 
