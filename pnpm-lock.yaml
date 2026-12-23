@@ -197,6 +197,9 @@ importers:
       '@unpublished/actions':
         specifier: workspace:*
         version: link:packages/core/actions
+      '@unpublished/auth-better':
+        specifier: workspace:*
+        version: link:packages/plugins/auth-better
       '@unpublished/conditions':
         specifier: workspace:*
         version: link:packages/core/conditions
@@ -212,6 +215,9 @@ importers:
       '@unpublished/database':
         specifier: workspace:*
         version: link:packages/core/database
+      '@unpublished/edge-rest':
+        specifier: workspace:*
+        version: link:packages/plugins/edge-rest
       '@unpublished/http':
         specifier: workspace:*
         version: link:packages/core/http

@@ -1,4 +1,4 @@
-// What the function of a call gets: a builder of statements, and the two ways to run one (RFC 16, rules 13, 30 to 32,
+// What the function of a call gets: a builder of statements, and the ways to run one (RFC 16, rules 13, 30 to 33,
 // 37, 38 and 40).
 import {
   type Compilable,
@@ -11,6 +11,7 @@ import {
   PostgresQueryCompiler,
 } from "kysely";
 import type { Answer, Engine, Forms, Line } from "../connect/connect.ts";
+import { lockStatement } from "./lock.ts";
 import type { Work } from "./repeat.ts";
 import { checkedStatement } from "./tied.ts";
 import { fromDriver } from "./values.ts";
@@ -25,21 +26,31 @@ export interface Session {
   rows<const S extends Shape>(query: Compilable<unknown>, shape: S): Promise<readonly Row<S>[]>;
   /** Gives the number of rows that the condition found. */
   run(query: Compilable<unknown>): Promise<number>;
+  /**
+   * Locks the rows with these IDs in one table of the workspace, in the order of their IDs, and gives those that exist.
+   * Call it before you add a record that points to one of them (rule 35).
+   */
+  lock(table: string, ids: readonly string[]): Promise<readonly string[]>;
 }
 
 /** `query` has to be that of a transaction, and `work` sees whatever fails here (rule 16). */
 export function makeSession(engine: Engine, workspaceId: string, query: Line["query"], work: Work): Session {
   // The check stands outside `work` and throws at once. What is refused there never reached the server, so it is no failed
   // statement: whoever catches it can go on, and when nobody does, the function throws and all is undone.
-  const send = <A>(statement: Compilable<unknown>, take: (answer: Answer) => A): Promise<A> => {
-    const { sql, parameters } = checkedStatement(statement, engine, workspaceId);
-    return work(async () => take(await query(sql, parameters)));
-  };
+  const send = <A>({ sql, parameters }: ReturnType<typeof checkedStatement>, take: (answer: Answer) => A) =>
+    work(async () => take(await query(sql, parameters)));
+  const checked = (statement: Compilable<unknown>) => checkedStatement(statement, engine, workspaceId);
+  const own = { workspaceId, build: builderFor(engine) };
   return {
-    workspaceId,
-    build: builderFor(engine),
-    rows: (statement, shape) => send(statement, (answer) => rowsOf(answer, shape)),
-    run: (statement) => send(statement, ({ count }) => count),
+    ...own,
+    rows: (statement, shape) => send(checked(statement), (answer) => rowsOf(answer, shape)),
+    run: (statement) => send(checked(statement), ({ count }) => count),
+    lock: (table, ids) =>
+      ids.length === 0
+        ? Promise.resolve([])
+        : send(lockStatement(own, engine, table, ids), (answer) =>
+            rowsOf(answer, { id: "id" }).map(({ id }) => String(id)),
+          ),
   };
 }
 

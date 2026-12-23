@@ -195,6 +195,11 @@ CREATE TABLE "sys_process" (
 ```ts
 export interface RecordWork {
   fill(task: FillTask): Promise<void>;
+  fold(task: {
+    readonly workspaceId: string;
+    readonly collection: Ref;
+    readonly ids: readonly string[];
+  }): Promise<void>; // RFC 28 rule 15
   forget(
     what: { readonly workspaceId: string; readonly collection: Ref; readonly field?: Ref },
     signal: AbortSignal,
@@ -323,3 +328,4 @@ On PostgreSQL 16 and MariaDB 11.8, rule 18: a run that slept for 21 to 45 second
 - 2026-12-23, by RFC 26: `resetDatabase`. Rule 65 speaks of the end of `contract`.
 - 2026-12-23, rule 18 was tried on both servers.
 - 2026-12-23, by RFC 40: entries of `takes`, in rule 2.
+- 2026-12-23, by RFC 28, `fold` in `RecordWork`.

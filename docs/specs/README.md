@@ -47,6 +47,7 @@ The parts of a spec that come in another stage stand [at the end](#parts-that-co
 | [S-054](./S-054-point-to-several-records.md)              | A field that points to several records                            |                                                                                           |
 | [S-066](./S-066-compare-speed-with-payload.md)            | Comparing the speed with Payload                                  |                                                                                           |
 | [S-069](./S-069-a-report-in-sql.md)                       | A report that the app developer writes in SQL                     |                                                                                           |
+| [S-073](./S-073-use-a-field-that-a-plugin-adds.md)        | Using a field that a plugin adds, and disabling the plugin        | How long writes wait on a Galera cluster: ADR 4                                           |
 
 ## APIs and sign-in: surfaces and services
 

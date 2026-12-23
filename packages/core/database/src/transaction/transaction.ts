@@ -7,7 +7,7 @@ import { repeat, runOnce, type Transaction } from "./repeat.ts";
 import { makeSession, type Session } from "./session.ts";
 
 export { forbiddenPart } from "./allowed.ts";
-export { DatabaseError, type ServerCause } from "./errors.ts";
+export { DatabaseError, type Refusal, refused, unavailable } from "./errors.ts";
 export { tryAgain } from "./repeat.ts";
 export type { Row, Session, Shape } from "./session.ts";
 export { checkedStatement } from "./tied.ts";

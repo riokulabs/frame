@@ -1,21 +1,11 @@
-// How a request becomes an action, and its outcome an answer (RFC 37 rules 8 to 16).
-import type { CatalogAction, Described, EdgeAnswer, EdgeContext, EdgeRequest, Failure } from "@unpublished/sdk";
+// How a request becomes an action, and its outcome an answer (RFC 37 rules 2 to 16).
+import type { CatalogAction, Described, EdgeAnswer, EdgeContext, EdgeRequest } from "@unpublished/sdk";
 import { type Addresses, addressesOf, partsOf } from "./address.ts";
+import { invalid, type Read, readBody } from "./body.ts";
 import { answerHeaders, readKey, readVersion } from "./headers.ts";
+import { readDocument, readList, readOne } from "./read.ts";
 
 type Values = Readonly<Record<string, unknown>>;
-type Read<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly failure: Failure };
-
-const mergePatch = "application/merge-patch+json";
-
-const invalid = (message: string, fields?: readonly string[]) => ({
-  ok: false as const,
-  failure: { code: "request.invalid", message, ...(fields === undefined ? {} : { fields }) },
-});
-
-const isObject = (value: unknown): value is Values =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 /** `described` stays the same as long as the app runs, so its addresses are made once. */
 const made = new WeakMap<Described, Addresses>();
 function addressesIn(described: Described): Addresses {
@@ -33,19 +23,32 @@ function addressesIn(described: Described): Addresses {
 }
 
 export async function answer(ctx: EdgeContext, request: EdgeRequest): Promise<EdgeAnswer> {
-  const found = addressesIn(ctx.described).find(request.method, request.path);
+  const addresses = addressesIn(ctx.described);
+  const found = addresses.find(request.method, request.path);
   if (!found.ok) {
     const failed = ctx.failed({ code: found.code });
     return found.code === "request.wrong_method"
       ? { ...failed, headers: { ...failed.headers, Allow: found.allow } }
       : failed;
   }
-  const { route, leads } = found.address;
-  // Reading and dry runs are not built yet. A dry run must never become a real one.
-  if (leads.to !== "action" || leads.dryRun) {
-    return ctx.failed({ code: "request.unknown_address" });
+  const { address, id } = found;
+  const { route, leads } = address;
+  const isClosed = (name: string) =>
+    ctx.described.collections.some((one) => one.name === name) && !addresses.offers.includes(`${name}.read`);
+  // The others are not built yet. A dry run must never become a real one.
+  if (leads.to === "action" && !leads.dryRun) {
+    return { ...(await runAction(ctx, request, leads.action, id)), route };
   }
-  return { ...(await runAction(ctx, request, leads.action, found.id)), route };
+  if (leads.to === "list") {
+    return { ...(await readList(ctx, request, leads.collection, isClosed)), route };
+  }
+  if (leads.to === "query") {
+    return { ...(await readDocument(ctx, request, leads.collection, isClosed)), route };
+  }
+  if (leads.to === "one" && id !== undefined) {
+    return { ...(await readOne(ctx, request, leads.collection, id)), route };
+  }
+  return ctx.failed({ code: "request.unknown_address" });
 }
 
 async function runAction(
@@ -82,7 +85,7 @@ async function readAction(
   if (!key.ok) {
     return key;
   }
-  const body = await readBody(ctx, request);
+  const body = await readBody(ctx, request, "the input of the action");
   if (!body.ok) {
     return body;
   }
@@ -100,39 +103,6 @@ async function readAction(
   };
   return { ok: true, value: { input, key: key.value } };
 }
-
-async function readBody(ctx: EdgeContext, request: EdgeRequest): Promise<Read<Values>> {
-  const type = (request.headers["content-type"] ?? "").split(";")[0]?.trim().toLowerCase();
-  const types = request.method === "PATCH" ? ["application/json", mergePatch] : ["application/json"];
-  let body: unknown;
-  try {
-    if ((await request.bytes()).length === 0) {
-      return { ok: true, value: {} };
-    }
-    if (type === undefined || !types.includes(type)) {
-      return invalid(`Header content-type: expected ${types.map((name) => `"${name}"`).join(" or ")}.`);
-    }
-    body = await request.json();
-  } catch (error) {
-    const failure = ctx.failureOf(error);
-    if (failure === undefined) {
-      throw error;
-    }
-    return { ok: false, failure };
-  }
-  if (!isObject(body)) {
-    return invalid("Body: expected an object with the input of the action.");
-  }
-  const other = type === mergePatch ? Object.keys(body).find((field) => readsOtherwise(body[field])) : undefined;
-  return other === undefined
-    ? { ok: true, value: body }
-    : invalid(`Body: "${other}" means something else in ${mergePatch}. Send it as application/json.`, [other]);
-}
-
-/** In a merge patch, a `null` takes a part away, and `add` and `remove` would be parts of the value. */
-const readsOtherwise = (value: unknown): boolean =>
-  isObject(value) &&
-  (Object.values(value).includes(null) || Object.hasOwn(value, "add") || Object.hasOwn(value, "remove"));
 
 function succeeded(
   ctx: EdgeContext,

@@ -38,6 +38,21 @@ export const builders: { postgres: Builder; mariadb: Builder } = {
   }),
 };
 
+const numbered = (build: Builder): Statement =>
+  build.selectFrom("ticket").select((e) => [
+    "id",
+    e.fn
+      .agg<number>("row_number")
+      .over((over) =>
+        over
+          .partitionBy(["team", "ticket.person"])
+          .orderBy(e.case().when("n", "is", null).then(e.val(0)).else(e.val(1)).end())
+          .orderBy("n", "desc")
+          .orderBy("id"),
+      )
+      .as("place"),
+  ]);
+
 export const good = (build: Builder): Record<string, Statement> => {
   const tickets = build.selectFrom("ticket").select("id");
   const teams = build.selectFrom("team").select("id").where("name", "=", "a");
@@ -62,6 +77,7 @@ export const good = (build: Builder): Record<string, Statement> => {
       ])
       .groupBy(["team", "person"])
       .having((e) => e.fn.count("id"), ">", 1),
+    "the rows of a group, numbered": numbered(build),
     "a page": tickets.orderBy("n", "desc").orderBy("m", "asc").orderBy("id").limit(10).offset(20),
     "sets of rows": tickets
       .union(teams)
