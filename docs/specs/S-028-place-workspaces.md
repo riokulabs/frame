@@ -79,6 +79,10 @@ Acceptance criteria:
   of workspaces, and with shared sign-in also names, addresses and passwords of users.
 - **While the database of an isolated workspace is down,** anyone at its address may learn that it exists.
 - **What this does not stop:** a person with the account of a database can read it.
+- **Order of errors:** whoever lacks the right to create or list workspaces gets `access.denied`, before anything else is checked.
+- **No error to a person** holds an address, an account, a password or a text of the database or storage, also not
+  `workspace.unavailable` and `workspace.storage_missing`. The log has the cause, without the password.
+- **Agents and tokens** of a member of the system workspace can do no more than that member (AUT-03).
 - No target yet for the number of workspaces.
 
 ## Both databases
