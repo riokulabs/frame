@@ -283,3 +283,4 @@ Most tests call `readSettings` with plain objects. Files and pipes are in a temp
 ## Changes
 
 - 2026-12-23: rules 45 to 51 and rule 37. By S-046.2, a workspace changes a value without a new start. How a plugin opens a setting, and where the values of a workspace are stored, comes with the design of S-046. Until then no setting is open.
+- 2026-12-23, by RFC 20: the framework has settings of its own under the key `core`. Which of them are required is up to the caller of `loadApp`.

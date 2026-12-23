@@ -445,3 +445,4 @@ A list of names in a text ends after 20 with "and N more".
 
 - 2026-12-22, rule 45: an ID has to be of version 7. The rule did not check the version, and S-022.4 and S-024 refuse any other.
 - 2026-12-23: rules 66 to 75. `restore` (S-049.3) had no action, so no program could restore a record. A field with several links or files (S-054, S-058) needs a way to change only one of them.
+- 2026-12-23, by RFC 20: where the lists of definitions come from. An author may have `places`, which stand in a problem in place of the owner.
