@@ -165,8 +165,8 @@ test("a package of core or public may use only what the table names for it", () 
   assert.deepEqual(inPackage("packages/plugins/mail", "nodemailer"), []);
 });
 
-test("no package but database may use a database driver, and database only one that the table names", () => {
-  for (const name of ["pg", "pg-pool", "mysql2", "mariadb", "better-sqlite3"]) {
+test("no package but database may use a database driver or Kysely, and database only those that the table names", () => {
+  for (const name of ["pg", "pg-pool", "mysql2", "mariadb", "better-sqlite3", "kysely"]) {
     for (const folder of [
       ...["packages/plugins/mail", "packages/capabilities/notify", "apps/shop", "packages/core/data"],
       // The name alone gives no right.
@@ -179,7 +179,15 @@ test("no package but database may use a database driver, and database only one t
       );
     }
   }
-  assert.match(inPackage("packages/core/database", "pg")[0] ?? "", /\(outside table rule\)/);
+  for (const name of ["kysely", "pg", "mariadb"]) {
+    assert.deepEqual(inPackage("packages/core/database", name), []);
+  }
+  assert.deepEqual(inPackage("packages/core/database", "@types/pg", "devDependencies"), []);
+  assert.match(inPackage("packages/core/database", "mysql2")[0] ?? "", /\(outside table rule\)/);
+  const asType = check(src('import type { Kysely } from "kysely";'), listed("devDependencies", "kysely"));
+  assert.equal(asType.length, 2, asType.join("\n"));
+  assert.match(asType[0] ?? "", /^packages\/plugins\/mail\/package\.json, devDependencies: .*"kysely" \(driver rule\)/);
+  assert.match(asType[1] ?? "", /^packages\/plugins\/mail\/src\/a\.ts:1: .*"kysely" \(driver rule\)/);
   const sqlite = (folder: string) =>
     checkOutsidePackages(
       { ...root, [`${folder}/dist/index.d.ts`]: "export {};", [`${folder}/src/a.ts`]: 'import "node:sqlite";' },
