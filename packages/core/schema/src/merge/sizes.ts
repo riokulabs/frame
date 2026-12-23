@@ -3,11 +3,12 @@ import type { JsonPlace } from "@unpublished/contracts";
 import type { Field } from "../model.ts";
 import { columnNames, tableName } from "../names/names.ts";
 import { listOf, shownValue } from "../shown.ts";
-import { type CollectionFile, type FieldContent, fixIn } from "./collection-file.ts";
+import { type CollectionFile, fixIn } from "./collection-file.ts";
 import type { At, Found } from "./found.ts";
 
-const mostFields = 250;
-const mostInCollection = 65_000;
+/** Of one collection (rule 51). */
+export const mostFields = 250;
+export const mostWeight = 65_000;
 const mostInIndex = 2600;
 const longestName = 63;
 const manyStates = 30;
@@ -18,23 +19,28 @@ const inIndex: Weights = { string: 2052, enum: 260, state: 260 };
 /** Of any other type, and in an index also of the fields that every record has. */
 const otherWeight = 24;
 
+type Weighed = Parameters<typeof columnNames>[0];
+
 /** What has no column weighs nothing. */
-const weightOf = (fields: readonly (FieldContent | undefined)[], weights: Weights) =>
+const weightOf = (fields: readonly (Weighed | undefined)[], weights: Weights) =>
   fields
     .filter((field) => field === undefined || columnNames(field).length > 0)
     .reduce((sum, field) => sum + ((field && weights[field.type]) ?? otherWeight), 0);
+
+/** What fields weigh together in one collection (rule 51). */
+export const fieldsWeight = (fields: readonly Weighed[]): number => weightOf(fields, inCollection);
 
 export const findSizes = (files: readonly CollectionFile[]): Found[] =>
   files.flatMap((file) => [...tooManyFields(file), ...tooLargeIndexes(file), ...tooLongNames(file)]);
 
 function tooManyFields(file: CollectionFile): Found[] {
   const { name, fields } = file.content;
-  const weight = weightOf(fields, inCollection);
-  if (fields.length <= mostFields && weight <= mostInCollection) {
+  const weight = fieldsWeight(fields);
+  if (fields.length <= mostFields && weight <= mostWeight) {
     return [];
   }
   const has = `${shownValue(name)} has ${fields.length} fields, which weigh ${weight}`;
-  const message = `${has}. It can have at most ${mostFields}, and they can weigh at most ${mostInCollection}.`;
+  const message = `${has}. It can have at most ${mostFields}, and they can weigh at most ${mostWeight}.`;
   const fix = 'use "text" for long texts, or move some fields to a second collection.';
   return [{ code: "schema.collection_too_large", where: [{ file, place: [] }], message, fix }];
 }

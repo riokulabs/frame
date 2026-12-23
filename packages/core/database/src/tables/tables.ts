@@ -29,9 +29,9 @@ export type TablesOutcome =
 
 const member = "sys_member";
 /** MariaDB takes no more beside the primary key. */
-const maximumIndexes = 63;
+export const maximumIndexes = 63;
 /** With more, MariaDB creates the table and later refuses some of its records (rule 27). */
-const maximumWeight = 7900;
+export const maximumWeight = 7900;
 const weights: Partial<Record<Field["type"], number>> = {
   string: 41,
   text: 41,
@@ -40,6 +40,10 @@ const weights: Partial<Record<Field["type"], number>> = {
   zonedDatetime: 56,
 };
 const otherWeight = 24;
+
+/** What the columns of these fields weigh in one table (rule 27). */
+export const columnsWeight = (fields: readonly Field[]): number =>
+  fields.reduce((sum, { type }) => sum + (weights[type] ?? otherWeight), 0);
 
 /** One table for each collection, and `sys_member`. `names` gives the first name of what was renamed. */
 export function tablesOf(engine: Engine, model: Model, names: StoredNames = () => undefined): TablesOutcome {
@@ -92,7 +96,7 @@ function tooManyIn({ name }: Collection, { keys }: Table): DatabaseProblem[] {
 }
 
 function tooLargeIn({ name, fields }: Collection): DatabaseProblem[] {
-  const weight = fields.reduce((sum, { type }) => sum + (weights[type] ?? otherWeight), 0);
+  const weight = columnsWeight(fields);
   if (weight <= maximumWeight) {
     return [];
   }
