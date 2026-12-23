@@ -8,9 +8,11 @@ const kernel = "packages/core/kernel";
 const manifest = (...entries: string[]) =>
   JSON.stringify({ exports: Object.fromEntries(entries.map((entry) => [entry, "./dist/index.js"])) });
 
+const listOf = (...paths: string[]) => JSON.stringify({ files: [], references: paths.map((path) => ({ path })) });
+
 /** A package that follows every rule, with files in folders one and two deep. */
 const good = {
-  "packages/tsconfig.json": "{}",
+  "packages/tsconfig.json": listOf("core/kernel"),
   [`${kernel}/package.json`]: manifest("."),
   [`${kernel}/tsconfig.json`]: "{}",
   [`${kernel}/src/index.ts`]:
@@ -153,6 +155,8 @@ test("sdk names what it passes on from contracts too", () => {
 const plugin = "packages/plugins/mail";
 const goodPlugin = (folder: string) => ({
   ...good,
+  // The list names what stands in packages/, so not a plugin inside an app.
+  "packages/tsconfig.json": folder === plugin ? listOf("core/kernel", "plugins/mail") : listOf("core/kernel"),
   [`${folder}/package.json`]: manifest("."),
   [`${folder}/tsconfig.json`]: "{}",
   [`${folder}/README.md`]: "# Mail\n",
