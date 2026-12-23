@@ -2,7 +2,7 @@
 
 Status: accepted
 
-**One part waits for a test:** everything here about fields that a plugin adds to a collection of another owner (FND-13), such as `score` that
+**One part waits for a test:** everything here about fields that a plugin adds to a collection of another owner (FND-13), such as `skip` that
 `csat` adds to `ticket`. Nobody builds that part before. If the test fails, these fields are stored elsewhere, and the plan lists their
 changes there. All the rest, also the collections that a plugin brings itself, does not depend on it.
 

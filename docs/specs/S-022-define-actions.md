@@ -208,7 +208,8 @@ No difference: nothing here reads or writes a database.
 - Whether an action is as risky as the actions that it calls. The catalog shows the risk of each.
 - Checking what an action returned, and several versions of one action side by side (BEH-08).
 - The content of events, and whether `ticket.updated` is emitted beside `ticket.closed`.
-- Managed fields (DAT-46), which need a test first. Fields that a plugin adds wait for the test of FND-13.
+- Fields that only the code of their owner may write. There are none (DAT-46, ADR 3). Fields that a plugin adds wait for the test of
+  FND-13.
 - Sign-in strength, scarce resources, many records at once, how long a repeat key is kept, and opting out of a dry run.
 - Lowering or raising the risk in the configuration of the app, and comparing the stated risk with what the code does.
 - Telling anyone that a new version of a plugin writes more than before with the same action. The catalog shows it, but whoever may

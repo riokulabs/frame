@@ -173,7 +173,7 @@ No difference: the same files are accepted and refused for both, and nothing her
 - The schema files of plugins, which are read by the same rules when all files are combined.
 - The class `special` of TRU-07, for data such as health, and the way from a collection to the person it is about. Until a file can say so,
   such a field is `personal`.
-- Managed fields (DAT-46). They need a test first, so `managed` is an unknown key.
+- Fields that only the code of their owner may write. There are none, so `managed` is an unknown key (DAT-46, ADR 3).
 - One action that moves several state fields at once.
 - Labels, guards and permissions of states and transitions.
 - Changing the files, as the schema builder will, making new IDs, and keeping a schema in a database (DAT-43).
