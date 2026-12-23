@@ -54,6 +54,8 @@ Acceptance criteria:
   not ready until it could. If the app does not require it, the file says that nobody searched
 - Given Ana sent a file for this field and did not save it, when somebody else names it, or she names it for another record or field, then it fails with
   `data.not_found`. After 24 hours it is gone
+- Given a file that is saved with another record, when somebody names it for this one, then it fails with `data.not_found`, also if they may read
+  that file: a file belongs to one record, and nothing is copied by naming it
 - Given a worker is killed while it checks, when another one goes on, then the file ends up ready or rejected, once
 
 ### S-058.3: Let only those see it who may
@@ -69,7 +71,11 @@ Acceptance criteria:
 - Given a file of a kind that can run programs in a browser, such as `svg` or `html`, when anybody opens it, then it is saved and not
   shown. No file is ever shown under the address at which the app itself runs
 - Given a picture in a field that is public, when somebody without a sign-in has its address, then they see it. The address cannot be guessed, stands
-  only where the field can be read, and shows only sizes, never the original
+  only where the field can be read, and shows only sizes
+- Given the same picture, when somebody asks for the original in any way, also through the history or an export, then they get it only if they may change this
+  field of this article. Everybody else hears that there are only sizes, and nothing of what the original holds
+- Given a release takes `"public": true` away, when the last server of the release before has ended, then no address from before is answered any more, and
+  the rights to the field count for every file. If a later release makes the field public again, then each picture gets a new address
 - Given two workspaces store the same file, when that happens, then neither can notice it, and each has its own
 - Given the name of a file holds `../` or a line break, when it is stored or shown, then the name is only text and never a path (S-020)
 
@@ -82,8 +88,8 @@ Acceptance criteria:
 - Given a photo of 12 MB, when it was checked, then each size that the field names is there soon after, and fits into its width and height
   without being cut or made larger
 - Given the phone wrote into the photo where and when it was taken, when a size is made, then nothing of that is in it. The original keeps it
-- Given a picture that is damaged, or has more than 50 million points, when sizes are made, then it says that there are none, the original can be
-  fetched, and no other work stops
+- Given a picture that is damaged, or has more than 50 million points, when sizes are made, then it says that there are none, no other work stops, and
+  the original can be fetched by whoever may get it (S-058.3)
 - Given a release adds a size, when it runs, then pictures from before get it too. Until then they say that it is missing
 
 ### S-058.5: Let it go, and get it back
@@ -112,9 +118,12 @@ Acceptance criteria:
 - **Checked** means: the kind fits the content, and the search for viruses, if required, found nothing. It does not mean harmless: a `docx` can still
   lie.
 - **The state of a file** is no change of the record: its version stays, also for an append-only one.
-- **A lost address** of a public picture cannot be taken back from those who copied it, and others on the way may keep it for a time.
+- **A public picture** is seen by whoever has its address, also when its article is hidden from them later. Those who copied it keep it, and others on the way may
+  keep it for a time.
+- **A field for files** has no default, and a migration can fill in none (S-023).
 - **Finding:** a condition can ask whether a field has a file. Nobody can sort or group by it.
-- **The place where a photo was taken** stays in the original, for whoever may read the field. So `personal` should be true.
+- **The place where a photo was taken** stays in the original: for whoever may read the field, and for a public one only for whoever may change it. So
+  `personal` should be true.
 - **Copying a record** copies its files. Afterwards neither depends on the other.
 - **How much a workspace stores** can have a limit, which answers `limit.exceeded`.
 - **A storage on the disk of one computer** suits an app with one server. A server that finds another storage than the one of its database does
