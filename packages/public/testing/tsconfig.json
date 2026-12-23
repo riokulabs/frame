@@ -1,0 +1,49 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "tsBuildInfoFile": ".tsbuildinfo",
+    "types": ["node"]
+  },
+  "include": ["src"],
+  "references": [
+    {
+      "path": "../../core/contracts"
+    },
+    {
+      "path": "../../core/conditions"
+    },
+    {
+      "path": "../../core/schema"
+    },
+    {
+      "path": "../../core/kernel"
+    },
+    {
+      "path": "../../core/database"
+    },
+    {
+      "path": "../../core/access"
+    },
+    {
+      "path": "../../core/data"
+    },
+    {
+      "path": "../../core/actions"
+    },
+    {
+      "path": "../../core/jobs"
+    },
+    {
+      "path": "../../core/control-plane"
+    },
+    {
+      "path": "../../core/http"
+    },
+    {
+      "path": "../../core/runtime"
+    }
+  ]
+}

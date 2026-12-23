@@ -227,6 +227,9 @@ importers:
       '@unpublished/schema':
         specifier: workspace:*
         version: link:packages/core/schema
+      '@unpublished/testing':
+        specifier: workspace:*
+        version: link:packages/public/testing
       jscpd:
         specifier: 5.4.3
         version: 5.4.3
@@ -370,6 +373,19 @@ importers:
       '@unpublished/contracts':
         specifier: workspace:*
         version: link:../contracts
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+
+  packages/public/testing:
+    dependencies:
+      '@unpublished/contracts':
+        specifier: workspace:*
+        version: link:../../core/contracts
+      '@unpublished/kernel':
+        specifier: workspace:*
+        version: link:../../core/kernel
     devDependencies:
       '@types/node':
         specifier: 26.6.12
