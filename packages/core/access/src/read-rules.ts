@@ -140,7 +140,7 @@ export function readRuleOf(
   const { name, collection, isReading = false, keys } = right;
   const fields =
     collection !== undefined && keys.includes("fields")
-      ? fieldsOf(list, collection, { place: `${place}.fields`, isReading, report })
+      ? fieldsOf(list, collection, { place: `${place}.fields`, isReading, isWritten, report })
       : new Set<string>();
   // One with a fault is never taken for one that is not there.
   if (before === undefined || check === undefined) {
@@ -209,7 +209,12 @@ const systemFields: Readonly<Record<SystemField, true>> = {
 function fieldsOf(
   given: unknown,
   collection: AnyCollection,
-  { place, isReading, report }: { readonly place: string; readonly isReading: boolean; readonly report: Report },
+  {
+    place,
+    isReading,
+    isWritten,
+    report,
+  }: { readonly place: string; readonly isReading: boolean; readonly isWritten: boolean; readonly report: Report },
 ): ReadonlySet<string> {
   const all = new Map(
     ("fields" in collection ? collection.fields : []).map((field) => [
@@ -244,7 +249,8 @@ function fieldsOf(
   const entries = entriesOf(given);
   const except = entries?.size === 1 ? entries.get("except") : undefined;
   if (given !== undefined && !Array.isArray(except)) {
-    report(place, "This is no list of fields.", 'write a list of names, or `except("<name>")`.');
+    const other = isWritten ? 'an object such as { "except": ["answer"] }' : '`except("<name>")`';
+    report(place, "This is no list of fields.", `write a list of names, or ${other}.`);
   }
   const hidden = new Set(Array.isArray(except) ? namesIn(except, `${place}.except`, true) : []);
   const own = [...all.values()].filter(({ owner }) => owner === collection.owner).map(keyOf);

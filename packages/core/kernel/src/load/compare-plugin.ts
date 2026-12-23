@@ -17,7 +17,18 @@ type Report = (place: string, message: string, repair: string) => LoadProblem;
 const manifestFile = "plugin.manifest.json";
 
 const codeFields = ["actions", "hooks", "key", "provides", "requires", "services", "start", "stop"];
-const manifestFields = ["actions", "format", "hooks", "key", "module", "provides", "requires", "schema", "settings"];
+const manifestFields = [
+  "actions",
+  "format",
+  "hooks",
+  "key",
+  "module",
+  "provides",
+  "requires",
+  "runsAs",
+  "schema",
+  "settings",
+];
 
 /** Stands for an entry whose getter throws. */
 const unreadable = Symbol("unreadable");

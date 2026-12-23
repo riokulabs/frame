@@ -35,6 +35,8 @@ export interface PluginManifest {
   actions?: readonly string[];
   /** Each hook in the code, with what it says there. */
   hooks?: readonly ManifestHook[];
+  /** The role of the plugin, with its grants. It is checked with the access rules of the app (RFC 22 rules 17 to 19). */
+  runsAs?: unknown;
   /** What the plugin takes. It is checked before the values are (RFC 10). */
   settings?: unknown;
 }

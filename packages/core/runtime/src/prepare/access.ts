@@ -1,6 +1,7 @@
 // The access rules of an app: who may do what (RFC 22 rules 1, 37 and 38).
 import { type AccessProblem, type AccessRead, makeAccess } from "@unpublished/access";
-import { type CatalogAction, type LoadedApp, safeText, safeValue } from "@unpublished/contracts";
+import { allowedFor } from "@unpublished/actions";
+import { type AppConfig, type CatalogAction, type LoadedApp, safeText, safeValue } from "@unpublished/contracts";
 import type { ReadApp } from "@unpublished/kernel";
 import type { Model } from "@unpublished/schema";
 import type { OwnCode } from "./own-code.ts";
@@ -14,6 +15,7 @@ interface Known {
   readonly own: OwnCode["access"];
   readonly made: OwnCode["made"];
   readonly plugins: ReadApp["plugins"];
+  readonly mayUse: AppConfig["mayUse"];
   readonly holdsSecret: LoadedApp["holdsSecret"];
 }
 
@@ -35,10 +37,12 @@ function lost({ own, made, holdsSecret }: Pick<Known, "own" | "made" | "holdsSec
 }
 
 /** The step `access`. Without a file in `access/` nobody may do anything. */
-export function accessOf({ plugins, made, ...known }: Known): AccessRead {
+export function accessOf({ plugins, mayUse, made, ...known }: Known): AccessRead {
   const read = makeAccess({
     ...{ ...known, shown: () => everyRecord },
-    plugins: plugins.map(({ name, key }) => ({ key, package: name, mayUse: [] })),
+    plugins: plugins.map(({ name, key, manifest: { runsAs } }) => ({
+      ...{ key, package: name, runsAs, mayUse: allowedFor(mayUse, name) },
+    })),
   });
   const problems = [...(read.ok ? [] : read.problems), ...lost({ ...known, made })];
   return problems.length === 0 ? read : { ok: false, problems };
