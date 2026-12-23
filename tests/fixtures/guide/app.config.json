@@ -1,0 +1,6 @@
+{
+  "app": "my-app",
+  "plugins": ["hello-short", "hello-long", "welcome"],
+  "providers": { "text.greeting": "hello-short" },
+  "settings": { "welcome": { "guest": "Ana" } }
+}

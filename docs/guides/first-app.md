@@ -1,0 +1,373 @@
+# A first app with plugins
+
+You build a small app with three plugins. Two of them offer the same service, a greeting, and the third one uses it. Then you swap one for
+the other by changing one line of the app's configuration.
+
+Everything on this page works today. A test follows it from top to bottom, so it stays true.
+
+## What does not work yet
+
+- **You cannot install the framework.** Its packages are not published, so the app stands inside a clone of this repository. The names that begin with
+  `@unpublished/` will change.
+- **An app does not keep running.** The one on this page starts, greets and stops. A program that runs until you stop it comes next.
+- **There is no command line.** A few small files of your own take its place.
+- **There is no data, no sign-in and no API.** A plugin can offer a service and use one.
+- **There is no license.** You may read and try the code, but not use it ([README](../../README.md)).
+
+## Before you begin
+
+Clone this repository, then install and build it with the first two commands of the [README](../../README.md#commands). Make a folder `my-app` in the
+clone. All files below go in there, and all commands run there. The finished app is in [`tests/fixtures/guide/`](../../tests/fixtures/guide).
+
+## 1. Say what the service is
+
+Plugins do not know each other. They share the description of a service, called a **capability**. This one has the name `text.greeting` and one method.
+
+`greeting.ts`:
+
+```ts
+declare module "@unpublished/contracts" {
+  interface Capabilities {
+    "text.greeting": {
+      greet: { input: { name: string }; output: { text: string } };
+    };
+  }
+}
+
+export {};
+```
+
+Only TypeScript reads this file, to check the plugins. Node.js never runs it.
+
+## 2. Write two plugins that offer it
+
+A plugin is a package with a manifest and code. The manifest is plain data, so the framework knows what a plugin offers before any of its code runs.
+
+`plugins/hello-short/package.json`:
+
+```json
+{
+  "name": "hello-short",
+  "version": "1.0.0",
+  "type": "module"
+}
+```
+
+`plugins/hello-short/plugin.manifest.json`:
+
+```json
+{
+  "format": 1,
+  "key": "hello-short",
+  "module": "./index.ts",
+  "provides": { "text.greeting": "1.0.0" }
+}
+```
+
+`plugins/hello-short/index.ts`:
+
+```ts
+import { definePlugin } from "@unpublished/contracts";
+
+export default definePlugin({
+  key: "hello-short",
+  provides: { "text.greeting": "1.0.0" },
+  services: {
+    "text.greeting": {
+      async greet(_ctx, { name }) {
+        return { text: `Hi ${name}!` };
+      },
+    },
+  },
+});
+```
+
+`provides` stands in both places and has to be the same. `1.0.0` is the version of the service, not of the plugin.
+
+The second plugin differs only in its name and its text.
+
+`plugins/hello-long/package.json`:
+
+```json
+{
+  "name": "hello-long",
+  "version": "1.0.0",
+  "type": "module"
+}
+```
+
+`plugins/hello-long/plugin.manifest.json`:
+
+```json
+{
+  "format": 1,
+  "key": "hello-long",
+  "module": "./index.ts",
+  "provides": { "text.greeting": "1.0.0" }
+}
+```
+
+`plugins/hello-long/index.ts`:
+
+```ts
+import { definePlugin } from "@unpublished/contracts";
+
+export default definePlugin({
+  key: "hello-long",
+  provides: { "text.greeting": "1.0.0" },
+  services: {
+    "text.greeting": {
+      async greet(_ctx, { name }) {
+        return { text: `Good morning, ${name}. It is nice to see you.` };
+      },
+    },
+  },
+});
+```
+
+## 3. Write a plugin that uses it
+
+`welcome` needs `text.greeting`, and does not say from whom. It also takes a setting: the name of the guest.
+
+`plugins/welcome/package.json`:
+
+```json
+{
+  "name": "welcome",
+  "version": "1.0.0",
+  "type": "module"
+}
+```
+
+`plugins/welcome/plugin.manifest.json`:
+
+```json
+{
+  "format": 1,
+  "key": "welcome",
+  "module": "./index.ts",
+  "requires": { "text.greeting": "^1.0" },
+  "settings": {
+    "type": "object",
+    "properties": { "guest": { "type": "string", "minLength": 1 } },
+    "required": ["guest"]
+  }
+}
+```
+
+`plugins/welcome/index.ts`:
+
+```ts
+import { definePlugin } from "@unpublished/contracts";
+
+export default definePlugin({
+  key: "welcome",
+  requires: { "text.greeting": "^1.0" },
+  async start(ctx) {
+    const guest = ctx.settings.get<string>("guest");
+    const { text } = await ctx.use("text.greeting").greet({ name: guest });
+    console.log(text);
+  },
+  stop() {
+    console.log("Goodbye!");
+  },
+});
+```
+
+`start` runs after the plugins that this one needs have started. `stop` runs before they stop.
+
+## 4. Put the app together
+
+`package.json`:
+
+```json
+{
+  "name": "my-app",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "hello-long": "file:./plugins/hello-long",
+    "hello-short": "file:./plugins/hello-short",
+    "welcome": "file:./plugins/welcome"
+  }
+}
+```
+
+The configuration names the plugins, says which one gives the greeting, and holds the settings. It is data too, and never runs.
+
+`app.config.json`:
+
+```json
+{
+  "app": "my-app",
+  "plugins": ["hello-short", "hello-long", "welcome"],
+  "providers": { "text.greeting": "hello-short" },
+  "settings": { "welcome": { "guest": "Ana" } }
+}
+```
+
+Without the line `providers`, the app would not load: two plugins offer the greeting, and the framework does not choose one for you.
+
+Three files stand in for the command line. The first one prints what is wrong. Each problem has a code, a place and a way to fix it.
+
+`print-problems.ts`:
+
+```ts
+interface Problem {
+  code: string;
+  message: string;
+  where: string[];
+  fix: string;
+}
+
+export function printProblems(problems: Problem[]) {
+  for (const { code, message, where, fix } of problems) {
+    console.error(`${code}\n${message}\nWhere: ${where.join(", ")}\nFix: ${fix}`);
+  }
+}
+```
+
+`lock.ts`:
+
+```ts
+import { lockApp } from "@unpublished/kernel";
+import { printProblems } from "./print-problems.ts";
+
+const outcome = await lockApp(import.meta.dirname);
+if (outcome.ok) {
+  console.log("The app is locked.");
+  for (const { text } of outcome.differences) {
+    console.log(text);
+  }
+} else {
+  printProblems(outcome.problems);
+  process.exit(1);
+}
+```
+
+`start.ts`:
+
+```ts
+import { loadApp, startApp } from "@unpublished/kernel";
+import { printProblems } from "./print-problems.ts";
+
+const loaded = await loadApp(import.meta.dirname);
+if (!loaded.ok) {
+  printProblems(loaded.problems);
+  process.exit(1);
+}
+
+const run = startApp(loaded.app);
+if (await run.running) {
+  console.log("The app is running.");
+}
+run.stop();
+const problems = await run.ended;
+printProblems(problems);
+process.exit(problems.length === 0 ? 0 : 1);
+```
+
+## 5. Lock it and start it
+
+Install the plugins:
+
+```sh
+npm install
+```
+
+An app only loads if it is what its **lock file** records: the same plugins, versions and choices. So lock it first. This writes `plugins.lock.json`, which you
+commit with your code.
+
+```sh
+node lock.ts
+```
+
+```text
+The app is locked.
+```
+
+Now start it:
+
+```sh
+node start.ts
+```
+
+```text
+Hi Ana!
+The app is running.
+Goodbye!
+```
+
+A setting can have another value on another computer, without a change to the app. The lock file does not hold settings.
+
+```sh
+APP__WELCOME__GUEST=Ben node start.ts
+```
+
+```text
+Hi Ben!
+The app is running.
+Goodbye!
+```
+
+## 6. Swap the plugin
+
+Change one line, the one below `providers`. No code changes.
+
+`app.config.json`:
+
+```json
+{
+  "app": "my-app",
+  "plugins": ["hello-short", "hello-long", "welcome"],
+  "providers": { "text.greeting": "hello-long" },
+  "settings": { "welcome": { "guest": "Ana" } }
+}
+```
+
+Start it again:
+
+```sh
+node start.ts
+```
+
+```text
+app.lock_mismatch
+The app is not what its lock file records.
+text.greeting moved from hello-short to hello-long
+Where: plugins.lock.json
+Fix: if you want this, lock the app and commit the file. Otherwise install what it records.
+```
+
+The app is refused, and no code of a plugin has run. So nobody swaps a plugin by accident. You want this change, so lock the app again:
+
+```sh
+node lock.ts
+```
+
+```text
+The app is locked.
+text.greeting moved from hello-short to hello-long
+```
+
+```sh
+node start.ts
+```
+
+```text
+Good morning, Ana. It is nice to see you.
+The app is running.
+Goodbye!
+```
+
+`welcome` did not change, and does not know that it got another greeting.
+
+## Where to read on
+
+| What                                  | Where                                                   |
+| ------------------------------------- | ------------------------------------------------------- |
+| Choosing between plugins              | [S-010](../specs/S-010-providers-keep-their-promise.md) |
+| Loading an app, and what can go wrong | [S-011](../specs/S-011-load-an-app.md)                  |
+| Settings and secrets                  | [S-012](../specs/S-012-settings-and-secrets.md)         |
+| The lock file                         | [S-013](../specs/S-013-lock-what-was-resolved.md)       |
+| Starting and stopping                 | [S-014](../specs/S-014-start-and-stop-plugins.md)       |
