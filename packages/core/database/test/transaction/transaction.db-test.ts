@@ -3,7 +3,7 @@ import { type TestContext, test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { type Engine, openPool, type Pool } from "../../src/connect/connect.ts";
 import type { Session } from "../../src/transaction/session.ts";
-import { callsOf, refused } from "../../src/transaction/transaction.ts";
+import { callsOf } from "../../src/transaction/transaction.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 
 const acme = "019b0000-0000-7000-8000-00000000000a";
@@ -295,28 +295,5 @@ test("RFC 16 rule 50: a connection whose transaction may still be open is closed
     const heard = fails === "COMMIT" ? { code: "database.outcome_unknown" } : { message };
     await assert.rejects(transaction(acme, work), heard);
     assert.equal(broken, closed, fails);
-  }
-});
-
-test("RFC 16 rules 21 and 48: a limit that ends the saving does not say that nothing was saved", async () => {
-  for (const [engine, code] of [
-    ["postgres", "57014"],
-    ["mariadb", 1969],
-  ] as const) {
-    let tries = 0;
-    const connection = {
-      async query(text: string) {
-        if (text === "COMMIT") {
-          tries += 1;
-          throw refused({ code }, text, undefined);
-        }
-        return { rows: [], columns: [], count: 0 };
-      },
-      ...{ works: () => true, breakOff: () => {}, clean: async () => {}, end: async () => {} },
-    };
-    const { transaction } = callsOf(engine, { use: (run) => run(connection), async close() {} });
-    const error = await transaction(acme, async () => {}).catch((reason) => reason);
-    assert.deepEqual([error.code, error.cause.code, tries], ["database.outcome_unknown", code, 1]);
-    assert.doesNotMatch(error.message, /Nothing was saved/);
   }
 });

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { getEventListeners } from "node:events";
 import { test } from "node:test";
 import { repeat, runOnce, type Work } from "../../src/transaction/repeat.ts";
 
@@ -99,4 +100,15 @@ test("RFC 16 rule 26: aborted after a plain function threw at once, nothing ends
   await new Promise(setImmediate);
   process.off("unhandledRejection", hear);
   assert.deepEqual([arrived, unheard], [["undo"], []]);
+});
+
+test("RFC 16 rule 26: a signal that lives on keeps nothing of a call that is over", async () => {
+  const { signal } = new AbortController();
+  await runOnce(transactionOn([]), async () => {}, signal);
+  const failed = new Error("thrown by the function");
+  const run = async () => {
+    throw failed;
+  };
+  await assert.rejects(runOnce(transactionOn([]), run, signal), (error) => error === failed);
+  assert.equal(getEventListeners(signal, "abort").length, 0);
 });
