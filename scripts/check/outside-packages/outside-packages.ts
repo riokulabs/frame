@@ -11,6 +11,7 @@ type Manifest = Partial<Record<string, Record<string, string>>>;
 // request of its own. Other packages are free, apart from drivers.
 const outsideTable: Record<string, string[]> = {
   kernel: ["semver"],
+  testing: ["semver"],
 };
 const tablePlace = "The table is in scripts/check/outside-packages/outside-packages.ts.";
 
