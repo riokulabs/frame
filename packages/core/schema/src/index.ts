@@ -17,4 +17,4 @@ export { columnNames, tableName } from "./names/names.ts";
 export type { Place, SchemaCode, SchemaProblem } from "./problem.ts";
 export { readSchema } from "./read/read.ts";
 export { checkValue, type ValueShape } from "./values/values.ts";
-export type { ReadOutcome, SchemaSource, SchemaVersion } from "./version.ts";
+export { hashOf, plainForm, type ReadOutcome, type SchemaSource, type SchemaVersion } from "./version.ts";
