@@ -18,6 +18,7 @@ interface Known {
   readonly plugins: ReadApp["plugins"];
   readonly mayUse: AppConfig["mayUse"];
   readonly holdsSecret: LoadedApp["holdsSecret"];
+  readonly areSecretsRead: boolean;
   readonly testRole?: boolean | undefined;
 }
 
