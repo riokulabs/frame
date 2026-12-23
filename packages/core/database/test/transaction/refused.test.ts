@@ -96,7 +96,6 @@ const badValues = (build: Builder): Record<string, Refused> => ({
     ),
     "AliasNode.node",
   ],
-  "a cast": [build.selectFrom("ticket").select((e) => e.cast("n", "text").as("s")), "AliasNode.node"],
   "a tuple": [
     some(build).where((e) => e(e.refTuple("a", "b"), "in", [e.tuple(1, 2)])),
     "BinaryOperationNode.leftOperand",

@@ -15,7 +15,7 @@ import { savingTables } from "./system.ts";
 
 export type { Column, StoredNames } from "./columns.ts";
 export { addForeignKey, columnText, createIndex, createStatements, listed, literal, quoted } from "./create.ts";
-export { type Key, keyOf, type Table } from "./keys.ts";
+export { type Key, keyOf, systemNames, type Table } from "./keys.ts";
 export { keyName } from "./names.ts";
 
 export interface DatabaseProblem {
