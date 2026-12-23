@@ -70,6 +70,16 @@ test("rules 20, 21 and 24: a hook changes the input of a called action, and fail
   assert.deepEqual([passed.titles, passed.texts], [["a"], [["note.inner", "app.a", text]]]);
 });
 
+test("(S) rule 7: the risk of a called action is worked out for the input that its hooks left", async () => {
+  const risk = ({ input }: { input: { title?: string } }) => (input.title === "all" ? "forbidden" : "low");
+  const [changed, first] = ["all", "a"].map((title) => (): object => ({ input: { title } }));
+  const definitions = [outer(calling), { ...inner, risk } as typeof inner];
+  const refusedNow = await outcomeOf(changed as Code, { definitions });
+  assert.deepEqual([refusedNow.code, refusedNow.titles], ["action.forbidden", []]);
+  const all = [outer((ctx) => ctx.run("note.inner", { title: "all" })), { ...inner, risk } as typeof inner];
+  assert.deepEqual((await outcomeOf(first as Code, { definitions: all })).titles, ["a"]);
+});
+
 test("rule 32: a hook of a called action sees what the transaction made", async () => {
   let made = "";
   const by: Calls = async (ctx) => {
