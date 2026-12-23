@@ -8,8 +8,8 @@ An app developer writes down which plugins an app uses and which provider they c
 how the app gets from that text to running plugins. Without a rule, a misspelled line is ignored, a broken plugin is skipped,
 and two servers can run different apps.
 
-To **load** an app is to do three steps: read its configuration, resolve it (S-001) and check the keys of its plugins, and load their code. The app
-is **loaded** when all three have worked. Follows FND-05, FND-07, FND-10, FND-11, FND-17, CON-16, DEV-01 and S-001.
+To **load** an app is to do three steps: read its configuration, resolve it (S-001) and check the keys of its plugins, and load
+their code. The app is **loaded** when all three have worked. The configuration is a JSON file: it is read, and never run. Follows FND-05, FND-07, FND-10, FND-11, FND-17, CON-16, DEV-01 and S-001.
 
 ## Stories
 
@@ -25,20 +25,22 @@ Acceptance criteria:
   `app.invalid_config`, and the error names `provider` and suggests `providers`
 - Given a configuration that holds `__proto__`, `constructor` or `prototype` as a name of its own, at any depth, when the app is
   loaded, then it fails with the same code, and no other object in the process has changed
-- Given a configuration that only inherits a value, from another object or from a class, when the app is loaded, then it fails with
-  the same code, and the error names what is inherited. Such a value is never used
+- Given a configuration that holds the same name twice in one place, such as two choices for `comm.notify`, when the app is loaded,
+  then it fails with the same code, and the error names it. Neither of the two is used
 - Given a configuration without the app's name or without a list of plugins, when the app is loaded, then it fails with the same
   code, and the error names what is missing. An empty list of plugins is allowed
-- Given a value of the wrong kind, such as a number in the list of plugins, or a function anywhere, when the app is loaded, then it
+- Given a value of the wrong kind, such as a number in the list of plugins, when the app is loaded, then it
   fails with the same code, and the error names the place and the kind that is expected
 - Given a plugin named by anything but the name of a package, such as `/srv/mail`, `https://example.com/mail`,
   `data:text/javascript,...` or `node:fs`, when the app is loaded, then it fails with the same code, and nothing was read or run
   from there. The error gives its place in the list and does not show the text, which can hold a token
 - Given three of these mistakes at once, when the app is loaded, then one run names all three
-- Given no configuration, or one that cannot be read or stops with an error of its own, when the app is loaded, then it fails with
-  `app.config_not_loaded`, and the error names the place where it was expected and the reason
-- Given a configuration that has not finished after 10 seconds, when the app is loaded, then it fails with the same code and the
-  reason "not finished in time"
+- Given no configuration, or one that cannot be read, when the app is loaded, then it fails with `app.config_not_loaded`, and the
+  error names the place where it was expected and the reason
+- Given a configuration that is not valid JSON, when the app is loaded, then it fails with the same code. The error gives the line
+  and does not show its text, which can hold a token
+- Given a configuration that holds program code in place of JSON, when the app is loaded, then it fails with the same code, and that
+  code has not run
 
 ### S-011.2: Run plugin code only when the app fits together
 
@@ -48,16 +50,15 @@ use has done nothing on my computer.
 Acceptance criteria:
 
 - Given a mistake in the configuration, when the app is loaded, then no code of a plugin has run
-- Given a configuration that itself loads the code of `mail-a`, when the app is loaded, then it fails with `app.invalid_config`,
-  and that code has not run
 - Given an app that does not resolve, when it is loaded, then it reports the problems of S-001, and no code of a plugin has run
 - Given a plugin that is installed but not in the configuration, when the app is loaded, then its code has not run
 - Given `mail-a` and `mail-b` both provide `comm.notify` and `mail-b` is chosen, when the app is loaded, then the code of both has
   run, because both are in the configuration
 - Given two installed copies of `mail-a` in different versions, when the app is loaded, then the code that runs is from the copy
   whose statement was read for resolving, and so is everything else that the plugin brings, such as its schema files
-- Given `mail-a` states no key, or one that is not a lowercase letter followed by lowercase letters, digits and hyphens, when the app is loaded, then it fails with
-  `plugin.invalid_manifest`, the error names `mail-a` and the key, and no code of a plugin has run
+- Given `mail-a` states no key, or one that is not a lowercase letter followed by lowercase letters, digits and hyphens, when
+  the app is loaded, then it fails with `plugin.invalid_manifest`, the error names `mail-a` and the key, and no code of a plugin has
+  run
 - Given `mail-a` states the key `sys` or `core`, when the app is loaded, then it fails in the same way: these mark what belongs to the
   framework
 - Given `mail-a` and `mail-b` state the same key, when the app is loaded, then it fails with `plugin.duplicate_key`, the error names
@@ -108,21 +109,19 @@ Acceptance criteria:
   starts with text from that error, and the report says that this text comes from `mail-a`
 - Given a line break, an invisible character or a code that changes a terminal in any text that comes from outside the framework,
   when the report is shown, then it shows them in a written form, never as themselves. That holds for a thrown error, a key, a
-  name, a version, a service that the code offers, and an error of the configuration itself
+  name, a version, and a service that the code offers
 - Given a value of the wrong kind in the configuration, when the app is loaded, then the error names its place and its kind, and does
   not show the value
 
 ## Limits
 
-- The configuration has 10 seconds, and so has each plugin, the limit that a plugin also has to start (FND-11). After a failure
-  nothing goes on: whatever loads the app ends. Code that never gives control back cannot be
-  stopped from inside the same process, so there the limit does not help.
-- Mistakes are reported step by step: first all of the configuration, then all of resolving, then the keys
-  of all plugins, then all of loading. A later step
-  does not begin while an earlier one has a problem.
-- The configuration may be code. It is kept from loading a plugin in the usual ways, not from reading a file as text and running
-  that. Whoever loads an app from a stranger may run that stranger's code, and the guide has to say so.
-- The text of an error from a plugin or from the configuration can hold a secret, such as a password in an address. It is shown to whoever loads the app, and
+- Each plugin has 10 seconds to load, the limit that it also has to start (FND-11). After a failure nothing goes on: whatever loads
+  the app ends. Code that never gives control back cannot be stopped from inside the same process, so there the limit does not
+  help.
+- Mistakes are reported step by step: first all of the configuration, then all of resolving, then the keys of
+  all plugins, then all of loading. A later step does not begin while an earlier one has a problem.
+- Reading the configuration of a stranger's app runs nothing. Loading that app runs the code of its plugins.
+- The text of a plugin's own error can hold a secret, such as a password in an address. It is shown to whoever loads the app, and
   never in a reply to a request.
 - No limit yet on the time that a whole app takes to load. A test with 50 plugins has to show what is possible (Q-FND-6).
 - Nobody signs in to load an app. Whoever can change its files decides what runs, with the rights of whoever starts it.
