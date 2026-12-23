@@ -1,0 +1,7 @@
+{
+  "minTokens": 70,
+  "minLines": 7,
+  "mode": "weak",
+  "format": ["typescript", "tsx", "javascript", "jsx"],
+  "maxSize": "100mb"
+}

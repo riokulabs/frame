@@ -1,0 +1,97 @@
+# How an action becomes an API
+
+An action is written once, and each edge maps it to its protocol by fixed rules, so authors never design a route, tool or mutation by hand. This page adds the mapping, query syntax, versioning, idempotency and limit headers to "Edges and standards". Numbers are starting defaults, not measured results.
+
+## One action, four protocols
+
+The example is `ticket.close` with input `id` and `version` (BEH-01, CON-01).
+
+| Edge    | Call                                                                                           | Expected version | Repeat key                 |
+| ------- | ---------------------------------------------------------------------------------------------- | ---------------- | -------------------------- |
+| REST    | POST /api/v1/tickets/{id}/close                                                                | If-Match: "7"    | Idempotency-Key: "k1"      |
+| MCP     | `tools/call` on `run_action` with `{"action":"ticket.close","input":{"id":"...","version":7}}` | In `input`       | Tool argument `requestKey` |
+| GraphQL | mutation { ticketClose(input:{id:"...", version:7}) { ticket { id } } }                        | In `input`       | `Idempotency-Key` header   |
+| RPC     | TicketService.Close(CloseTicketRequest)                                                        | Message field    | Metadata `idempotency-key` |
+
+An input field can have a role: `target`, `version` or `workspace`. An edge uses roles to decide where a value travels. The action sees the same input every time (CON-04).
+
+- REST takes `version` only from `If-Match`, which needs an exact match with the ETag. A second copy in the body is rejected. A client that wants to ignore counter and tag changes sends expectedEditVersion in the input instead (DAT-19). A replacing write with neither returns 428.
+- JSON Merge Patch replaces whole arrays. Add and remove operations are therefore their own actions, such as `POST /tickets/{id}/tags/add`, and need no version (DAT-06). Nested content changes through an operation list, such as move or set, addressed by block ID. Merge patch is not accepted for it.
+- An action that starts long work returns `202` with an operation URL. MCP returns the same operation ID as a handle.
+- An action can opt out of an edge. It cannot have different permissions on different edges.
+
+A plugin’s collections live under its key, such as `/api/v1/csat/surveys`, and its actions follow the same pattern: `POST /api/v1/csat/surveys/{id}/submit` (CON-17). A collection of the application cannot have the same plural as an enabled plugin’s key. The build refuses it.
+
+## Reading over REST
+
+Simple reads use `GET`. Anything with nesting, `or` or relation filters uses `QUERY` with a JSON body, or its `POST` alternative (CON-05).
+
+```
+GET /api/v1/tickets?filter[status]=open&filter[priority][gte]=3&sort=-createdAt&fields=id,title&limit=50
+
+QUERY /api/v1/tickets
+Content-Type: application/json
+
+{"where":{"or":[{"field":"status","op":"eq","value":"open"},
+   {"field":"priority","op":"gte","value":3}]},
+ "select":["id","title"],"sort":["-createdAt"],"page":{"limit":50}}
+```
+
+| Rule              | Default                                                        |
+| ----------------- | -------------------------------------------------------------- |
+| Page size         | 25, maximum 200. MCP allows 100                                |
+| `GET` filters     | 10, joined by `and`, own fields only                           |
+| Total count       | Off. `count=exact` costs extra and can be refused              |
+| Unknown parameter | `400` with the parameter name                                  |
+| Cursor            | Opaque, signed, tied to the query and sort, valid for 24 hours |
+
+The body is the shared query document without its “from” part, which the path supplies (DAT-20). Both forms compile to one condition language (DAT-11). Sensitive filter values belong in the body form, because URLs appear in logs.
+
+## Versions
+
+Two things change at different speeds, so they are versioned separately (CON-06).
+
+- **Protocol rules** are the framework's part: error shape, pagination and filter syntax. They have a major number in the path, `/api/v1`. Two majors can run together.
+- **The application's contract** comes from its schema. It changes by addition. CI compares the generated contract with the committed one and fails on a removal, a new required input or a narrower type.
+
+A breaking schema change follows the expand and contract steps used by migrations (OPS-01). The old name stays usable as an alias, is marked deprecated and gets `Deprecation` and `Sunset` headers. Removing it needs an explicit approval in the contract file.
+
+The TypeScript client is generated from the internal model. Other languages use the OpenAPI file. The client carries a hash of the contract it was built from, and warns when the server's hash differs. Every reply returns Schema-Hash and Build-Id headers. A client may send its own hash with a request.
+
+## Safe repeats
+
+The idempotency row is saved in the same transaction as the write (CON-07). Its unique key is workspace, principal, action and key.
+
+| Case                               | Result                                   |
+| ---------------------------------- | ---------------------------------------- |
+| Same key and same input, finished  | The stored result, without running again |
+| Same key, different input          | 422                                      |
+| First request still running        | Wait up to 2 seconds, then `409`         |
+| First request rolled back          | No row exists, so the repeat runs        |
+| Result contained a one-time secret | `409` with `request.replay_unavailable`  |
+
+The status codes follow the [Idempotency-Key draft](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/), now at version 09 and still not an RFC. Keys last 24 hours, or up to 30 days if the action declares it. The key is optional for people. It is required for agents on risky actions. The generated client always sends one for `POST`.
+
+A create may also carry a UUIDv7 made by the client. It is checked inside the workspace. A repeat with the same content counts as done; different content returns `409`.
+
+## Limits
+
+Each request has a cost, returned in a Request-Cost header. The error names the limit that refused it (SHR-02). `Retry-After` is always sent with `429`.
+
+The [RateLimit draft](https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/) is at version 12. It now describes available quota with `a`, where older drafts used other names. Copying examples from older articles would produce the wrong header. The edge has a setting with three values: `off`, `draft-12` and `final`. The default is `off`.
+
+## Depends on
+
+- BEH-01: one action definition feeds every edge.
+- CON-01, CON-02, CON-03: edge boundary, shared errors and strict input.
+- DAT-04, DAT-05, DAT-11, DAT-20: the internal model, stable IDs, conditions and the query document.
+- DAT-06, DAT-07: versions and retryable transactions.
+- OPS-01: the expand and contract cycle.
+- SHR-02: the limits catalog.
+
+## Affects
+
+- EXP-01: the admin uses this query syntax and client.
+- AIN-01: MCP tools reuse the same input roles and errors.
+- DEV: `inspect` must show each action's routes, roles and contract hash.
+- EVO: the contract file is the record of what may not break.
