@@ -173,7 +173,7 @@ WWW-Authenticate: Bearer
     | `data.version_conflict`                                                                                                                  | 412    |
     | `data.version_required`                                                                                                                  | 428    |
     | Any with `limit.`                                                                                                                        | 429    |
-    | Any other with `action.`, `state.` or `data.`, `settings.not_set_up`                                                                     | 409    |
+    | Any with `allocation.`, any other with `action.`, `state.` or `data.`, `settings.not_set_up`                                             | 409    |
     | Any other                                                                                                                                | 500    |
 
     So every code that is ours by RFC 30 rule 8 has 500 or above, and no other has. An RFC that adds a code of its own area adds a line here. A code of the last line is not passed on: the answer has `system.unexpected`. Those are codes that only a developer or operator sees, such as `plugin.` and `schema.`. A test holds the list of the codes that a caller can get, and none of them is in the last line.
@@ -361,4 +361,5 @@ A server on a free port, with an edge and functions made up in the test. No data
 
 - 2026-12-23, rule 33: `fix` is in the answer. Without it, DEV-01 did not hold. Rule 10: the bytes, and what a trial with a program showed that reads only at the end.
 - 2026-12-23, by RFC 37: `describe` in place of `routes`, `linkTo`, `failureOf`, and 405. Rule 19 says that the common address is a neighbour of the workspaces.
+- 2026-12-23, by RFC 40: codes with `allocation.` have the status 409.
 - 2026-12-23, rule 40: a second `stop()` does not make the server a problem.
