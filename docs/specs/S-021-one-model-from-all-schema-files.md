@@ -14,10 +14,6 @@ plugin that brought it. A plugin's **key**, such as `csat`, stands before the na
 The examples use the files of RFC 1: `ticket`, `message`, `customer` and `team` of the app, and a plugin `csat` that brings the
 collection `csat.survey` and adds `skip` to `ticket`. They fit together, unless a criterion says otherwise.
 
-**Added fields wait.** Everything here about fields that a plugin adds to a collection of another owner rests on FND-13, which
-still needs a test. Until it is done, nobody builds these parts. If it fails, the fields still exist and keep their names in
-the model, but they are stored elsewhere. Then the rules about stored names change for them.
-
 Follows DAT-03, DAT-04, DAT-05, DAT-42, DAT-45, FND-10, FND-13, BEH-18, CON-16, CON-17, DEV-01 and RFC 1.
 
 ## Stories
@@ -146,6 +142,12 @@ Acceptance criteria:
   error names the index, its weight and the limit. With two of them, it succeeds
 - Given `ticket` is within the limit alone and not with the fields that `csat` adds, when it is merged, then it fails in the same way, and
   the error also names `csat`
+- Given the enabled plugins together add 20 fields to `ticket`, when it is merged, then it succeeds. With 21, it fails with `schema.too_many_fields`. The error names `ticket`, the limit and each plugin with
+  its number of fields. It says how to allow more, and that lists of `ticket` can then become several times slower
+- Given the app's configuration allows 40 added fields for `ticket`, by its name, when it is merged, then up to 40 succeed, and `customer` still has its 20. A plugin cannot allow it, and all other limits
+  stay as they are
+- Given the configuration says 101, 19 or no whole number, when the app is loaded, then it fails with `app.invalid_config`, which names the collection. If it names a
+  collection that does not exist, merging fails with `schema.unknown_collection`
 
 ### S-021.7: Hear about a field that nobody classified
 
@@ -180,7 +182,8 @@ Acceptance criteria:
 - **An added field** is called key, underscore, name. In its own file, it goes by the name alone.
 - **Order:** collections stand in the order of their names. Fields stand as in the file of the owner, then the added ones by the
   key of their plugin.
-- **Added fields:** at most 100 for each collection, from all plugins together. More gives `schema.too_many_fields`.
+- **Added fields:** at most 20 for each collection, from all enabled plugins together (ADR 4), and up to 100 where the app allows it. 20 is the highest number that cost nothing in a test, not the edge. Every
+  one counts, also if it is empty in most records. A plugin that needs more has a collection of its own.
 - **A name in the database** has at most 63 characters, the limit of PostgreSQL. It follows from the names by DAT-45, with
   `answeredAt` stored as `answered_at`. A longer one gives `schema.name_too_long`.
 - **An index** cannot name a field of the type `text`, `money`, `period` or `zonedDatetime`. An index in an addition names only

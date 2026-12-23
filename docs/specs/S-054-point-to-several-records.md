@@ -106,7 +106,7 @@ Acceptance criteria:
   read. Whoever got only a part of them adds or removes single links: a whole list removes what is not in it.
 - **A link has no direction to choose:** if service A points to B, then B does not point to A. A record may point to itself.
 - **A global target** (S-021.4) is possible. The relation then has no `onDelete`.
-- **A plugin** that adds such a relation to a collection of another owner waits for the test of FND-13, like every added field.
+- **A plugin** can add such a relation to a collection of another owner. It counts as one of the added fields there (S-021.6).
 - **The size of a collection** (S-021.6): the relation counts as one field, and has no weight.
 - **Deleting a device with `unlink`** counts each service that loses a link towards the 500 records of one action (S-049), and needs the
   rights that S-025.3 names for `unlink`.
