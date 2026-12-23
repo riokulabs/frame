@@ -52,6 +52,9 @@ const ticketRow = {
     customer_id: null,
   },
 };
+/** RFC 28 rule 5 makes the name. */
+const foldTable = "sys_fold1_ticket_9d63f9365f";
+const foldRow = { workspace_id: acme, id: idOf(100), title: "help", reference: null, team: null, secret: null };
 const recordRow = {
   ...{ workspace_id: acme, id: idOf(100), collection: "app.col_ticket", state: "live", leads_to: null, marks: null },
 };
@@ -59,11 +62,14 @@ const commitRow = {
   ...{ workspace_id: acme, id: commitId, at: now, action: "ticket.create", cause: "request", member: anaId },
   ...{ parts: [{ name: "ticket.create", by: ana }], form: 1 },
 };
+const oneTicket = {
+  ...{ ticket: [ticketRow], [foldTable]: [foldRow], sys_record: [recordRow], sys_commit: [commitRow] },
+};
 
 test(`${engine}: a new record is there with its row in sys_record and its action in sys_commit`, async (t) => {
   const { make, everything } = await desk(t);
   assert.deepEqual(await make({ title: "Help" }), { id: idOf(100), version: 1 });
-  assert.deepEqual(await everything(), { ticket: [ticketRow], sys_record: [recordRow], sys_commit: [commitRow] });
+  assert.deepEqual(await everything(), oneTicket);
 });
 
 test(`${engine}: RFC 17 rule 9: a text that is left out has its default, though no column has one`, async (t) => {
@@ -186,7 +192,7 @@ test(`${engine}: another try has the same IDs, and one record is saved`, async (
     }
   });
   assert.deepEqual(ids, [idOf(100), idOf(100)]);
-  assert.deepEqual(await everything(), { ticket: [ticketRow], sys_record: [recordRow], sys_commit: [commitRow] });
+  assert.deepEqual(await everything(), oneTicket);
 });
 
 test(`${engine}: who asks hears of the new record as far as each of them may read it`, async (t) => {
@@ -272,12 +278,12 @@ test(`${engine}: (S) when the connection breaks after any of the statements, not
       sent,
     ];
   };
-  for (const after of [1, 2, 3]) {
+  for (const after of [1, 2, 3, 4]) {
     const [code, sent] = await makeAndCut(after);
     assert.match(String(code), /^database\.(?:unavailable|outcome_unknown)$/, `after statement ${after}`);
     assert.equal(sent, after);
     assert.deepEqual(await everything(), {}, `after statement ${after}`);
   }
-  assert.deepEqual(await makeAndCut(4), ["saved", 3]);
-  assert.deepEqual(await everything(), { ticket: [ticketRow], sys_record: [recordRow], sys_commit: [commitRow] });
+  assert.deepEqual(await makeAndCut(5), ["saved", 4]);
+  assert.deepEqual(await everything(), oneTicket);
 });
