@@ -55,22 +55,26 @@ export async function runOnce<T>(transaction: Transaction, run: (work: Work) => 
     answer.catch(() => {});
     return answer;
   };
-  /** Also for those that `run` did not wait for: one that fails must be known before anything is saved (rule 24). */
-  const finish = async () => {
+  /**
+   * Also for those that `run` did not wait for: one that fails must be known before anything is saved (rule 24). `end`
+   * is called in the same step as the last look, so nothing can start between the two.
+   */
+  const finish = async (end: () => Promise<void>) => {
     // One that is done may start another.
     for (let seen = 0; seen < started.size; ) {
       seen = started.size;
       await Promise.allSettled(started);
     }
     isOver = true;
+    await end();
   };
   try {
-    const value = await run(counted).finally(finish);
-    await sent(() => transaction.commit());
+    const value = await run(counted);
+    await finish(() => sent(() => transaction.commit()));
     return { value };
   } catch (error) {
     // MariaDB undoes only the statement after 1205, so this is needed after a conflict too.
-    await transaction.undo();
+    await finish(() => transaction.undo());
     if (error instanceof TryAgain) {
       return { again: undefined };
     }

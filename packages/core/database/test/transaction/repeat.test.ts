@@ -192,6 +192,31 @@ test("RFC 16 rules 16 and 24: one that starts when a forgotten one is done is wa
   assert.deepEqual(arrived, ["a", "b", "undo"]);
 });
 
+test("RFC 16 rules 16 and 24: a statement that starts around the end is known before the saving, or comes after it", async () => {
+  const failed = serverError("23505");
+  const orders = new Set<string>();
+  for (let steps = 0; steps < 20; steps += 1) {
+    const { arrived, call } = serverWith({ a: [failed] });
+    const later = async (query: Query) => {
+      for (let step = 0; step < steps; step += 1) {
+        await undefined;
+      }
+      await query("a", []);
+    };
+    const ending = call(async (query) => {
+      later(query).catch(() => {});
+    });
+    const isSaved = await ending.then(
+      () => true,
+      () => false,
+    );
+    await new Promise(setImmediate);
+    assert.equal(isSaved, arrived[0] === "commit", `${steps} steps`);
+    orders.add(arrived.join());
+  }
+  assert.deepEqual([...orders], ["a,undo", "commit,a"]);
+});
+
 test("RFC 16 rule 16: a statement that nobody waited for does not end the process when it fails at once", async () => {
   const failed = serverError("23505");
   const { arrived, call } = serverWith({ a: [failed] });

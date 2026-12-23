@@ -306,6 +306,9 @@ importers:
       '@unpublished/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@unpublished/database':
+        specifier: workspace:*
+        version: link:../database
       '@unpublished/schema':
         specifier: workspace:*
         version: link:../schema
@@ -384,6 +387,9 @@ importers:
       '@unpublished/data':
         specifier: workspace:*
         version: link:../data
+      '@unpublished/database':
+        specifier: workspace:*
+        version: link:../database
       '@unpublished/kernel':
         specifier: workspace:*
         version: link:../kernel

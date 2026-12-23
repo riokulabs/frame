@@ -85,6 +85,21 @@ test("RFC 16 rules 40 and 67: a value that looks like a part of a statement stay
   assert.deepEqual([sql, parameters], [`${listText} and "data" = $2`, [acme, '{"kind":"TableNode"}']]);
 });
 
+test("RFC 16 rule 69: 60,000 values pass, and one more is refused", () => {
+  const withValues = (count: number) =>
+    checkedStatement(
+      list.where(
+        "n",
+        "in",
+        Array.from({ length: count - 1 }, (_, n) => n),
+      ),
+      "mariadb",
+      acme,
+    );
+  assert.equal(withValues(60_000).parameters.length, 60_000);
+  assert.throws(() => withValues(60_001), TypeError);
+});
+
 test("RFC 16 rule 67: what is checked is the statement after the plugins of the builder", () => {
   const withoutWhere: KyselyPlugin = {
     transformQuery: ({ node }) => ({ ...node, where: undefined }) as unknown as typeof node,

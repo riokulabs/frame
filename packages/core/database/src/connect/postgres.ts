@@ -22,9 +22,13 @@ export async function openPostgres(options: DatabaseOptions, socket: Socket): Pr
     password: () => password?.reveal() ?? "",
     // Only "ca" is taken over: whatever else stands there must not switch the check off. As in mariadb.ts.
     ssl: tls === false ? false : { rejectUnauthorized: true, ca: tls?.ca || getCACertificates() },
+    // Otherwise PGSSLNEGOTIATION decides how the encryption begins.
+    sslnegotiation: "postgres",
     stream: () => socket,
     types: { getTypeParser: (type, format) => (texts.has(type) ? String : pg.types.getTypeParser(type, format)) },
   });
+  // Otherwise PGOPTIONS, PGREPLICATION and PGAPPNAME go to the server too. An empty value here would not stop them.
+  Object.assign(client, { getStartupConf: () => ({ user, database: name }) });
   // A connection that breaks while nobody uses it would end the process. connect.ts sees it at the socket.
   client.on("error", () => {});
   await client.connect();

@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { prepareApp, readModel } from "@unpublished/runtime";
-import { appWith, example } from "../support/example-app.ts";
+import { address, appWith, example, migrated } from "../support/example-app.ts";
 
 test("RFC 20 rule 4: readModel gives the model, runs no code and reads no secret", async () => {
   const writes = 'import { writeFileSync } from "node:fs"; writeFileSync(new URL("ran", import.meta.url), "");';
@@ -30,7 +30,7 @@ test("RFC 20 rule 4: readModel gives the model, runs no code and reads no secret
     [false, false],
   );
   // The secret is needed as soon as the app is to run.
-  const prepared = await prepareApp(app, {});
+  const prepared = await prepareApp(await migrated(app), address);
   assert.deepEqual(prepared.ok ? [] : prepared.problems.map(({ code }) => code), ["settings.secret_missing"]);
 });
 
@@ -125,7 +125,7 @@ test("S-011.2: of two installed copies of a plugin, the schema files come from t
     ...copy("", "1.0.0", "fromTheApp"),
     ...copy("chat/node_modules/", "2.0.0", "fromTheOther"),
   });
-  const prepared = await prepareApp(app, {});
+  const prepared = await prepareApp(app, {}, { outside: false });
   assert.ok(prepared.ok, JSON.stringify(prepared));
   const ran = ["mail", "chat/node_modules/mail"].map((folder) => existsSync(join(app, "node_modules", folder, "ran")));
   assert.deepEqual(ran, [true, false]);

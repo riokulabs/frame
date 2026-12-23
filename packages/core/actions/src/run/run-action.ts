@@ -27,7 +27,7 @@ export async function runAction(world: World, given: ActionRequest): Promise<Act
   }
   let time: AbortSignal | undefined;
   try {
-    const { asking, values } = await checkedFor(world, request, action);
+    const { asking, values, seen } = await checkedFor(world, request, action);
     const signal = AbortSignal.timeout(mostMs);
     time = signal;
     const later = request.key === undefined ? notBuilt(action, values) : notAvailable("a request with a key");
@@ -38,7 +38,7 @@ export async function runAction(world: World, given: ActionRequest): Promise<Act
     if (refused !== undefined) {
       return refused;
     }
-    const tryOnce = tries({ world, request, action, values, names, makeId }, signal);
+    const tryOnce = tries({ world, request, action, values, seen, names, makeId }, signal);
     const answer = world.data.attempt(request.workspaceId, tryOnce, signal);
     return await answer.catch(async (error: unknown) => {
       if (error instanceof Hidden) {
@@ -79,7 +79,7 @@ async function checkedFor(world: World, request: ActionRequest, action: CatalogA
   if (!checked.ok) {
     throw new Ended(failure("input.invalid", checked.code === "input.invalid" ? wrongIn(checked) : {}));
   }
-  return { asking, values: checked.values };
+  return { asking, values: checked.values, seen: checked.seen };
 }
 
 type InvalidInput = Extract<Refusal, { readonly code: "input.invalid" }>;
@@ -103,7 +103,7 @@ const mayAsk = ({ access }: World, asking: readonly Principal[], { name }: Catal
 
 /** Without these, code would run for a record that the caller may not see, or tell what they may not know. */
 function notBuilt(action: CatalogAction, values: Checked["values"]): ActionFailure | undefined {
-  if (action.target !== undefined) {
+  if (action.source === "code" && action.target !== undefined) {
     return notAvailable("an action on a record"); // Nothing tests the conditions of its right on that record yet.
   }
   const file = Object.entries(action.input).find(
