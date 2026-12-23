@@ -49,7 +49,8 @@ Acceptance criteria:
 - Given the environment holds a misspelled name for a setting of `mail-a`, when the app is loaded, then it fails with
   `settings.unknown`. Everything in the environment that does not claim to be a setting of the app is ignored
 - Given the environment or the file names a plugin or a choice of provider, when the app is loaded, then it fails with
-  `settings.unknown`: these are the same on every computer
+  `settings.unknown`: these are the same on every computer. The error says that, and does not call the name
+  unknown
 - Given a name such as `__proto__` or `constructor` inside a setting's name, at any place, when the app is loaded, then it fails with
   `settings.unknown`, and no other object in the process has changed
 

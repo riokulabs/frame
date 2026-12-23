@@ -1,0 +1,89 @@
+# Glossary
+
+One meaning per word. Where other pages use a different word for the same thing, this page is the one to follow.
+
+## Structure
+
+| Word       | Meaning                                                                                               | In the example       |
+| ---------- | ----------------------------------------------------------------------------------------------------- | -------------------- |
+| Framework  | The packages that every app is built on                                                               |                      |
+| App        | One project built with the framework, with its own schema and code                                    | Helpdesk             |
+| Core       | The part of the framework that is always present                                                      |                      |
+| Plugin     | An npm package that adds something at a published point                                               | csat                 |
+| Edge       | A plugin that offers actions through one protocol                                                     | REST, MCP            |
+| Capability | A named service that one plugin provides and others use                                               | comm.notify          |
+| Provider   | The plugin that fills a capability                                                                    | @scope/notify        |
+| Manifest   | Plain data that says what a plugin needs, adds and may do                                             | plugin.manifest.json |
+| Lock file  | The plugins, their versions and manifests, and the provider of each capability, as they were resolved | plugins.lock.json    |
+| Setting    | A value that a plugin gets from the configuration, a file or the environment                          | delayHours           |
+
+## Data
+
+| Word        | Meaning                                                                   | In the example |
+| ----------- | ------------------------------------------------------------------------- | -------------- |
+| Collection  | A kind of record, with one schema file and one table                      | ticket         |
+| Record      | One item in a collection                                                  | Ticket 1042    |
+| Field       | One value of a record                                                     | subject        |
+| Relation    | A field that points to another record                                     | team           |
+| State field | A field that changes only through transitions                             | status         |
+| Transition  | A permitted move between states. It is an action                          | ticket.close   |
+| Model       | The result of merging all schema files. Also called the IR                |                |
+| Migration   | A reviewed file that changes the tables                                   |                |
+| Expanding   | The first part of a migration. It adds what the new release needs         |                |
+| Contracting | The second part, started later. It removes what no release needs any more |                |
+| Append-only | Records that are never edited                                             | message        |
+
+## Behavior
+
+| Word           | Meaning                                                                          | In the example     |
+| -------------- | -------------------------------------------------------------------------------- | ------------------ |
+| Action         | The only way to change data, except a migration. It succeeds or fails as a whole | ticket.reply       |
+| Action catalog | The list of all actions of an app, as plain data                                 |                    |
+| Before hook    | Plugin code before the transaction                                               |                    |
+| Inside hook    | Plugin code in the transaction                                                   | csat.create-survey |
+| Change hook    | Plugin code that runs when a named field changes                                 |                    |
+| Event          | A record of something that happened                                              | ticket.closed      |
+| Subscription   | Code that runs as a job after an event                                           | csat.send-survey   |
+| Outbox         | Rows saved with the data that say what must happen next                          | sys\_outbox        |
+| Relay          | Reads the outbox, fills the feed and creates jobs                                |                    |
+| Feed           | The ordered list of a workspace's events                                         |                    |
+| Job            | Work done later by a worker, and repeated if it fails                            |                    |
+| Commit record  | One history row per completed action                                             | sys\_commit        |
+| Repeat key     | A value from the client that makes a repeat safe. Also called an idempotency key | k1                 |
+| Held           | Waiting for a person to approve                                                  |                    |
+
+## Versions
+
+| Word          | Meaning                                                                                   |
+| ------------- | ----------------------------------------------------------------------------------------- |
+| version       | Rises with every change to a record                                                       |
+| edit\_version | The `version` at the last time a value was replaced. Added tags and counters do not count |
+
+## People and access
+
+| Word               | Meaning                                                                     | In the example  |
+| ------------------ | --------------------------------------------------------------------------- | --------------- |
+| Workspace          | One customer or group, with its own data                                    | Acme            |
+| Shared workspace   | One in the same database as others                                          | Acme            |
+| Isolated workspace | One in a database of its own                                                | Hospital        |
+| System workspace   | The reserved one for the people who run the platform                        |                 |
+| Control plane      | The part that knows every workspace. It holds no customer records           |                 |
+| User               | A person who can sign in, across workspaces                                 |                 |
+| Member             | That person inside one workspace                                            | Ana in Acme     |
+| Principal          | Whoever is making the request: a member, an agent, a token or a system role |                 |
+| Role               | A named set of grants                                                       | agent           |
+| Grant              | Allows an action, perhaps under a condition                                 |                 |
+| Restriction        | A condition that everyone must meet. No grant can override it               |                 |
+| Attribute          | A fact about the principal that conditions use                              | teams           |
+| System role        | The rights of a plugin or action when it does not act as the person         | csat.system     |
+| Share link         | A secret link to named records and actions, with an end date                | The survey link |
+
+## Words to avoid
+
+| Do not write                 | Write                      | Why                                                  |
+| ---------------------------- | -------------------------- | ---------------------------------------------------- |
+| Tenant, organization         | Workspace                  | One word for one thing                               |
+| Content type, model, entity  | Collection                 | "Model" means the merged schema here                 |
+| Build, compile (for plugins) | Merge                      | Plugin code is not rebuilt                           |
+| Policy                       | Role, grant or restriction | It could mean any of the three                       |
+| After hook                   | Subscription               | They are the same thing ([RFC 5](./0005-plugins.md)) |
