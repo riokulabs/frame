@@ -326,6 +326,9 @@ importers:
 
   packages/core/runtime:
     dependencies:
+      '@unpublished/access':
+        specifier: workspace:*
+        version: link:../access
       '@unpublished/actions':
         specifier: workspace:*
         version: link:../actions

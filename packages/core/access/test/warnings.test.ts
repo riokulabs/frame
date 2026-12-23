@@ -50,7 +50,7 @@ const restricted = (right: string) => ({
 });
 const check = (values: Readonly<Record<string, unknown>>, more: Partial<Parameters<typeof makeAccess>[0]> = {}) =>
   makeAccess({
-    ...{ model, plugins: [], shown: () => ({ and: [] }) },
+    ...{ model, plugins: [], shown: () => ({ and: [] }), holdsSecret: () => false },
     catalog: [action("ticket.create", "collection"), action("ticket.update", "collection", "ticket")],
     own: Object.entries(values).map(([at, value]) => {
       const [file = "", name = ""] = at.split(" ");
@@ -188,4 +188,23 @@ test("RFC 22 rule 26: a warning stops nothing, and is not given beside a mistake
     wrong.problems.map(({ code }) => code),
     ["access.invalid_rule"],
   );
+});
+
+test("S-057.4 a warning shows no secret, wherever it stands: a role, a collection, a relation or a field", () => {
+  const values = {
+    "a.ts one": defineRole("reader", { grants: [reads("message")] }),
+    "a.ts two": defineRole("maker", { grants: [allow("ticket.create", { fields: ["notes"] } as never)] }),
+  };
+  const [wide, create] = warnings(values);
+  const hidden = {
+    message: "The text of the problem is left out, because it contains a secret.",
+    fix: "take the secret out of this file. Then the problem is shown.",
+  };
+  const hiding = (secret: string) => warnings(values, { holdsSecret: (given) => given.includes(secret) });
+  for (const secret of ["reader", "message", "isReadable"]) {
+    assert.deepEqual(hiding(secret)[0], { ...wide, ...hidden }, secret);
+  }
+  for (const secret of ["maker", "csat.skip", "title"]) {
+    assert.deepEqual(hiding(secret), [wide, { ...create, ...hidden }], secret);
+  }
 });

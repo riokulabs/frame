@@ -53,27 +53,25 @@ test("RFC 20 rule 13: a hidden file or folder alone is no problem", async () => 
   assert.deepEqual(await problemsOf(await app({ "actions/.hidden.ts": "", "actions/.git/x.md": "" })), []);
 });
 
-test("RFC 20 rule 18: access and collections have to be empty, and nothing in them runs", async () => {
-  for (const name of ["access", "collections"]) {
-    const refused = [["app.unsupported_folder", name]];
-    const empty = await app({});
-    mkdirSync(join(empty, name));
-    assert.deepEqual(await problemsOf(empty), []);
-    assert.deepEqual(await problemsOf(await app({ [`${name}/rule.ts`]: marks(name) })), refused);
-    assert.deepEqual(await problemsOf(await app({ [`${name}/.gitkeep`]: "" })), refused);
-    assert.deepEqual(await problemsOf(await app({ [name]: "" })), refused);
-    const linked = await app({});
-    symlinkSync(await app({ "rule.ts": marks(name) }), join(linked, name));
-    assert.deepEqual(await problemsOf(linked), refused);
-    const broken = await app({});
-    symlinkSync(join(broken, "nowhere"), join(broken, name));
-    assert.deepEqual(await problemsOf(broken), refused);
-  }
+test("RFC 20 rule 18: collections has to be empty, and nothing in it runs", async () => {
+  const refused = [["app.unsupported_folder", "collections"]];
+  const empty = await app({});
+  mkdirSync(join(empty, "collections"));
+  assert.deepEqual(await problemsOf(empty), []);
+  assert.deepEqual(await problemsOf(await app({ "collections/rule.ts": marks("collections") })), refused);
+  assert.deepEqual(await problemsOf(await app({ "collections/.gitkeep": "" })), refused);
+  assert.deepEqual(await problemsOf(await app({ collections: "" })), refused);
+  const linked = await app({});
+  symlinkSync(await app({ "rule.ts": marks("collections") }), join(linked, "collections"));
+  assert.deepEqual(await problemsOf(linked), refused);
+  const broken = await app({});
+  symlinkSync(join(broken, "nowhere"), join(broken, "collections"));
+  assert.deepEqual(await problemsOf(broken), refused);
   assert.deepEqual(ran(), []);
 });
 
 test("RFC 20 rules 13 and 18: a folder that cannot be read is a problem, and not an empty one", async () => {
-  for (const name of ["actions", "actions/sub", "access", "collections"]) {
+  for (const name of ["actions", "actions/sub", "access", "access/sub", "collections"]) {
     const folder = await app({ [`${name}/x.ts`]: good });
     chmodSync(join(folder, name), 0);
     try {
@@ -85,12 +83,20 @@ test("RFC 20 rules 13 and 18: a folder that cannot be read is a problem, and not
 });
 
 test("RFC 20 rules 13, 16 and 18: a problem says what to do", async () => {
-  const folder = await app({ "access/x.ts": "", "actions/a.md": "", "actions/b.ts": "" });
+  const folder = await app({
+    "collections/x.ts": "",
+    "access/c.md": "",
+    "actions/a.md": "",
+    "actions/b.ts": "",
+    "access/d.ts": "",
+  });
   const prepared = await prepareApp(folder, {});
   assert.deepEqual(prepared.ok ? [] : prepared.problems.map(({ message, fix }) => [message, fix]), [
-    ["This version of the framework does not read access, so nothing in it has an effect.", "take it out."],
+    ["This version of the framework does not read collections, so nothing in it has an effect.", "take it out."],
     ["actions/a.md is no .ts, .js or .mjs file with code, so nobody loads it.", "move it out of actions."],
+    ["access/c.md is no .ts, .js or .mjs file with code, so nobody loads it.", "move it out of access."],
     ["The file exports nothing.", "export an action, or move the file out of actions."],
+    ["The file exports nothing.", "export a role, restriction or attribute, or move the file out of access."],
   ]);
 });
 
