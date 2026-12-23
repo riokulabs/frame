@@ -145,7 +145,7 @@ valid here, is treated as personal everywhere, and gives a warning when the file
 | relation                                           | Needs `target`. `onDelete`: `restrict`, the default, `unlink` or `cascade`; not `unlink` if required. `many` (S-054). `unique` |
 | state                                              | Needs `initial`, `states` (at least one) and `transitions`                                                                     |
 | file                                               | Needs `kinds`. `many`, `maxSize`, `sizes`, `public` (S-058)                                                                    |
-| json | Needs `form`: its parts and their types (S-070) |
+| json                                               | Needs `form`: its parts and their types (S-070)                                                                                |
 | number, bigint, date, time, datetime               | `unique`                                                                                                                       |
 | text, float, boolean, money, zonedDatetime, period | None                                                                                                                           |
 
