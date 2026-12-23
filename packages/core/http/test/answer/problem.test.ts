@@ -27,10 +27,20 @@ test("RFC 36: the example, whole", () => {
   });
 });
 
+test("RFC 37 rule 16: a conflict has the version of now and what changed since", () => {
+  const current = { version: 9, changed: ["priority"] };
+  const title = "The record changed after you read it";
+  const { status, body } = problem({ code: "data.version_conflict", message: title, current });
+  assert.equal(status, 412);
+  assert.deepEqual(body, { title, status: 412, code: "data.version_conflict", current, request, retry: false });
+});
+
 test("RFC 36 rule 33: without a message, the title is that of the table", () => {
   const { body, headers } = problem({ code: "request.unknown_address" });
   const title = "There is nothing at this address.";
   assert.deepEqual(body, { title, status: 404, code: "request.unknown_address", request, retry: false });
+  // An edge gives this one when it finds nothing.
+  assert.equal(problem({ code: "data.not_found" }).body.title, "There is no such record.");
   assert.deepEqual(headers, forAll);
 });
 
@@ -67,6 +77,7 @@ test("RFC 36 rule 35: of a code that a caller may not see, nothing is shown", ()
       message: "ada@example.com",
       fields: ["ada"],
       faults: [{ field: "ada", expected: "ada" }],
+      current: { version: 9, changed: ["ada"] },
       hook: "ada",
       action: "ada",
     };

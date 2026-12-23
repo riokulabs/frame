@@ -105,7 +105,7 @@ Fix: Take the change back, or accept it with "api accept --allow-breaking".
     If `hidden` is true (RFC 23 rule 43), the output has `"hidden": true` as well, also for `output: {}`, which is then 200. So a program can tell "it worked, and you may not see it" from an answer that lacks something. No output may have a field with this name: `action.reserved_name` (RFC 14 rule 6).
 15. With `/.try` it is a dry run, and the answer is that of RFC 23 rules 45 to 48, with 200. It is a part of the address and no header: a program on the way can lose a header, and then the action would run.
 16. A failure goes through `ctx.failed`, so it has the form and status of RFC 36 rules 33 to 35. It says enough to help a person:
-    - `input.invalid` has `faults`, each with `field` and `expected`, such as `{ "field": "priority", "expected": "one of these: low, normal, high" }`, and `more: true` if there are more than 20. They are those of RFC 14 and RFC 21, and never hold the value. `field` is what a program goes by, and `expected` is a text for a person: it completes "Expected: …", and never says what is wrong. For what has no form of its own:
+    - `input.invalid` has `faults`, each with `field` and `expected`, such as `{ "field": "priority", "expected": "one of these: \"low\", \"normal\", \"high\"" }`, and `more: true` if there are more than 20. They are those of RFC 14 and RFC 21, and never hold the value. `field` is what a program goes by, and `expected` is a text for a person: it completes "Expected: …", and never says what is wrong. For what has no form of its own:
 
       | Mistake                                          | `expected`                                    |
       | ------------------------------------------------ | --------------------------------------------- |
@@ -281,3 +281,4 @@ With a database, once on each: the same action over REST and from code gives the
 - 2026-12-23, rule 6: where `off` can stand. The folder has the name of the package.
 - 2026-12-23, rules 27 and 36: `runsAs` is left out, and a state that is new or gone counts.
 - 2026-12-23, rule 16: what `expected` says when a value is missing, `null` or empty, and for a name that is no field.
+- 2026-12-23, rule 16: the example has the quotes that the server gives.

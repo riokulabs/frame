@@ -2,6 +2,7 @@
 import { type Actions, safeText } from "@unpublished/contracts";
 import type { Model } from "@unpublished/schema";
 import { inside, oneOf, splitName } from "../catalog/catalog.ts";
+import { isOfCore } from "../core-actions.ts";
 import { type HookDraft, keyOf } from "./read-hook.ts";
 
 interface World {
@@ -16,7 +17,10 @@ const isOfPlugin = /^[a-z][a-z0-9-]*\.[^.]+\.[^.]/;
 
 /** Rule 17: what `on` names has to be there. Gives the hooks on something of a plugin that is not enabled. */
 export function checkOn({ model, actions, plugins }: World, drafts: readonly HookDraft[]): HookDraft[] {
-  const names = new Set(actions.catalog.map(({ name }) => name));
+  const namesWhere = (core: boolean) =>
+    new Set(actions.catalog.filter((action) => isOfCore(action) === core).map(({ name }) => name));
+  // Those of the framework are in no message as what could be meant.
+  const [ofCore, names] = [namesWhere(true), namesWhere(false)];
   const fields = new Set(
     model.collections.flatMap(({ owner, name, fields }) =>
       // A field that a plugin adds to a collection of others has the key of the plugin in front.
@@ -34,6 +38,11 @@ export function checkOn({ model, actions, plugins }: World, drafts: readonly Hoo
     }
     if (isOfPlugin.test(on) && !["app", "core", "sys", ...plugins, ...collections].includes(keyOf(on))) {
       return true;
+    }
+    if (at !== "change" && ofCore.has(on)) {
+      const what = `is ${safeText(on)}, and no hook takes part in an action of the framework`;
+      report.refuse(inside(place, "on", ["id", "on"]), what, "take the hook out");
+      return false;
     }
     const { what, fix } = wrongOn(on, at === "change", {
       known,

@@ -4,6 +4,7 @@ import type { Principal } from "@unpublished/access";
 import type { CatalogAction, Checked, Json, ReadAccess, Refusal } from "@unpublished/contracts";
 import type { Attempt, NamedRecord } from "@unpublished/data";
 import { hashOf, plainForm } from "@unpublished/schema";
+import { isOfCore } from "../core-actions.ts";
 import { howItFailed } from "../risk.ts";
 import { type ActionAnswer, type ActionFailure, cutFor, failure, failureOfDatabase, notAvailable } from "./answer.ts";
 import { Hidden, loadNamed, missingFrom, namesIn, readBy } from "./names.ts";
@@ -91,11 +92,14 @@ const wrongIn = ({ faults, more }: InvalidInput): Pick<ActionFailure, "fields" |
   ...(more ? { more } : {}),
 });
 
-/** Deleting and restoring do not exist yet (rule 49), nor does the workspace that global collections stand in. */
+/**
+ * Deleting, restoring and the actions of the framework do not exist yet (rule 49), nor does the workspace that global
+ * collections stand in.
+ */
 function find({ byName }: World, name: string): CatalogAction | undefined {
   const action = byName.get(name);
   const isOfLater = action?.source === "collection" && action.deletes.length + action.restores.length > 0;
-  return isOfLater || action?.systemWorkspaceOnly ? undefined : action;
+  return action === undefined || isOfLater || isOfCore(action) || action.systemWorkspaceOnly ? undefined : action;
 }
 
 const mayAsk = ({ access }: World, asking: readonly Principal[], { name }: CatalogAction): boolean =>

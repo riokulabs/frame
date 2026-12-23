@@ -64,7 +64,16 @@ export {
   roundExactly,
 } from "./amounts/amounts.ts";
 export type { ActionAnswer, ActionFailure } from "./answer.ts";
-export type { AppCode, AppConfig, AppPlugins, LoadCode, LoadedApp, LoadProblem, SettingsCode } from "./app.ts";
+export type {
+  AppCode,
+  AppConfig,
+  AppPlugins,
+  LoadCode,
+  LoadedApp,
+  LoadProblem,
+  SafetyCode,
+  SettingsCode,
+} from "./app.ts";
 export type { Asker } from "./asker.ts";
 export type { AccountStore, AuthProvider, PasswordCall, PasswordCheck } from "./auth-provider.ts";
 export type { Capabilities, CapabilityName, Client, Json, PluginContext, Service } from "./capabilities.ts";
@@ -81,11 +90,13 @@ export type {
 } from "./data/data.ts";
 export type {
   Collection,
+  CollectionName,
   DataAccess,
   Got,
   ReadAccess,
   ReadCollection,
   RecordValues,
+  Registry,
   Seen,
 } from "./data-access.ts";
 export {

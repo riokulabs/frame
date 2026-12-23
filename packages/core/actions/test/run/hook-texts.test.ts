@@ -229,6 +229,18 @@ test("RFC 23 rule 17, T4: at most 20 names, and a sentence that is right when th
   );
 });
 
+test("RFC 38 rule 11, T4: no text proposes an action of the framework", () => {
+  assert.ok(actions.catalog.some(({ name }) => name === "core.role.give"));
+  const collections =
+    "write one of these: csat.survey, customer, message, plan, ticket. Then write a dot and an action of it.";
+  for (const on of ["give", "tikcet.give", "core.role", "core.role.gvie"]) {
+    assert.deepEqual(told({ ...good, on }), [[at("on"), `on is ${on}, and the app has no such action.`, collections]]);
+  }
+  assert.deepEqual(told({ ...good, on: "core.role.give" }), [
+    [at("on"), "on is core.role.give, and no hook takes part in an action of the framework.", "take the hook out."],
+  ]);
+});
+
 test("RFC 8 rule 38, T1: an ID is shown safely and cut, and nothing in a hook runs", () => {
   const messageOf = (id: unknown) => told({ ...good, id }).map(([, message]) => message);
   assert.deepEqual(messageOf("a\n\u001b[31mb"), ['id is "a\\n\\u001b[31mb", and this hook cannot have that ID.']);

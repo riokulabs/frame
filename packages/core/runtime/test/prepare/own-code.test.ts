@@ -27,6 +27,8 @@ test("S-022.1 the app's own actions stand in the catalog, each with its function
   assert.deepEqual(
     actions.catalog.filter(({ source }) => source === "code").map(({ name, owner }) => [name, owner]),
     [
+      ["core.role.give", "core"],
+      ["core.role.take", "core"],
       ["team.rename", "app"],
       ["ticket.merge", "app"],
       ["ticket.reply", "app"],
