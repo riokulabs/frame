@@ -9,6 +9,7 @@ import { emptyDatabase, engines } from "../support/empty-database.ts";
 
 const ana = "ana@example.com";
 const signUp = (address: string) => ({ kind: "sign-up", address }) as const;
+const newPassword = (address: string) => ({ kind: "new-password", address }) as const;
 /** As long as a real one, 43 characters. */
 const secretOf = (name: string) => name.padEnd(43, "x");
 const [one, two] = [secretOf("one"), secretOf("two")];
@@ -145,6 +146,57 @@ for (const engine of engines) {
     assert.deepEqual(await hoursLeft("sys_link"), [168]);
   });
 
+  test(`${engine}: RFC 51 rule 16: a link for a new password counts for an hour, beside one to sign up`, async (t) => {
+    const { accounts, ask, end } = await prepare(t, engine);
+    await accounts.putLink(newPassword(ana), one);
+    await accounts.putLink(signUp(ana), two);
+    const seconds =
+      engine === "postgres"
+        ? "EXTRACT(EPOCH FROM ends_at - now())"
+        : "TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(3), ends_at)";
+    const left = (await ask(`SELECT ${seconds} AS s FROM sys_link ORDER BY kind`)).map(({ s }) => Number(s));
+    assert.deepEqual(
+      left.map((s) => Math.round(s / 60)),
+      [60, 168 * 60],
+    );
+    assert.deepEqual(await accounts.findLink(one), newPassword(ana));
+    assert.deepEqual(await accounts.useLink(one), newPassword(ana));
+    assert.deepEqual(await accounts.findLink(two), signUp(ana));
+    await accounts.putLink(newPassword(ana), one);
+    await end("sys_link", -1);
+    assert.deepEqual([await accounts.findLink(one), await accounts.useLink(one)], [undefined, undefined]);
+  });
+
+  test(`${engine}: RFC 51 rules 17 and 18: all sign-ins of one user go, and a locked hash stays as it is`, async (t) => {
+    const { accounts, others } = await prepare(t, engine);
+    const [first, second] = [await accounts.addUser(ana), await accounts.addUser("ben@example.com")];
+    await accounts.addSignIn(first, one);
+    await accounts.addSignIn(first, two);
+    await accounts.addSignIn(second, secretOf("ben"));
+    await accounts.removeSignInsOf(first);
+    assert.deepEqual(await Promise.all([one, two, secretOf("ben")].map(accounts.userOfSignIn)), [
+      undefined,
+      undefined,
+      second,
+    ]);
+
+    await accounts.setPassword(first, "old");
+    let replaced: Promise<void> | undefined;
+    await accounts.transaction(async (rows) => {
+      assert.equal(await rows.lockPassword(second), undefined);
+      assert.equal(await rows.lockPassword(first), "old");
+      let isDone = false;
+      replaced = others.setPassword(first, "new").then(() => {
+        isDone = true;
+      });
+      // Long enough for a statement that waits for nobody. A lock that is missing shows here, and never by chance.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      assert.equal(isDone, false, "Somebody changed a hash that was locked.");
+    });
+    await replaced;
+    assert.equal((await accounts.userByAddress(ana))?.passwordHash, "new");
+  });
+
   test(`${engine}: RFC 45 rules 20 and 28: a sign-in belongs to one user, until it is closed on any server`, async (t) => {
     const { accounts, others } = await prepare(t, engine);
     const [first, second] = [await accounts.addUser(ana), await accounts.addUser("ben@example.com")];
@@ -211,6 +263,7 @@ for (const engine of engines) {
       accounts.addSignIn(user, one),
       accounts.userOfSignIn(one),
       accounts.removeSignIn(one),
+      accounts.removeSignInsOf(user),
       accounts.transaction((rows) => rows.userByAddress(ana)),
     ];
     for (const call of calls) {

@@ -49,9 +49,25 @@ const signsUp: Ask = async ({ store, address, password }) => {
 };
 interface Server extends Partial<DatabaseOptions> {
   readonly signUp?: Ask;
+  readonly hash?: PasswordCheck["hash"];
   /** Stands between the code under test and the tables. */
   readonly between?: (rows: AccountRows) => AccountRows;
 }
+
+/** Calls `after` when a statement is through. */
+export function watched(rows: AccountRows, after: (name: string) => unknown): AccountRows {
+  const entries = Object.entries(rows).map(([name, run]: [string, (...given: never[]) => Promise<unknown>]) => [
+    name,
+    async (...given: never[]) => {
+      const answer = await run(...given);
+      await after(name);
+      return answer;
+    },
+  ]);
+  return Object.fromEntries(entries);
+}
+
+const makesHash: PasswordCheck["hash"] = async ({ password }) => hashOf(password);
 
 /** Ana and Ben have passwords. `open` starts one more server of the same app. */
 export async function people(t: TestContext) {
@@ -65,11 +81,15 @@ export async function people(t: TestContext) {
   const { name, remove } = await makeTestDatabase(options, built.tables);
   t.after(remove);
 
-  const open = async (signIn: Ask = signsIn, { signUp = signsUp, between = (rows) => rows, ...more }: Server = {}) => {
+  const open = async (
+    signIn: Ask = signsIn,
+    { signUp = signsUp, hash = makesHash, between = (rows) => rows, ...more }: Server = {},
+  ) => {
     const database = await openDatabase({ ...options, name, max: 2, ...more });
     t.after(() => database.close(AbortSignal.timeout(2000)));
     const tables = accountsOf(database);
     const calls: PasswordCall[] = [];
+    const hashed: unknown[] = [];
     let writes = 0;
     const check: PasswordCheck = {
       signUp: (call) => {
@@ -80,14 +100,18 @@ export async function people(t: TestContext) {
         calls.push(call);
         return signIn(call);
       },
+      hash: (call) => {
+        hashed.push(call);
+        return hash(call);
+      },
     };
     const transaction: typeof tables.transaction = (run) => {
       writes += 1;
       return tables.transaction((rows) => run(between(rows)));
     };
     const accounts = makeAccounts({ tables: { ...tables, transaction }, check });
-    /** `calls` of the provider, and how many transactions there were. */
-    return { ...accounts, tables, calls, writes: () => writes };
+    /** `calls` of the provider and what it got to hash, and how many transactions there were. */
+    return { ...accounts, tables, calls, hashed, writes: () => writes };
   };
   const first = await open();
   const add = (address: string, secret: string) =>
