@@ -49,4 +49,4 @@ export {
   stored,
   tryAgain,
 } from "./transaction/transaction.ts";
-export type { Directory, DirectoryRow } from "./workspaces/workspaces.ts";
+export { type Directory, type DirectoryRow, writeMember } from "./workspaces/workspaces.ts";
