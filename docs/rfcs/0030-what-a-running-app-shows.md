@@ -283,3 +283,7 @@ No other package writes to standard output or knows OpenTelemetry. `actions`, `d
 **Tried so far:** Node.js 26.15.1 on Linux, 1,000 lines of 1,000 bytes to a pipe whose reader stood still. The app went on, and the process ended when told to.
 
 **Not tried yet:** the table of rule 39, and a path outside the app in rule 11.
+
+## Changes
+
+- 2026-12-23, by RFC 31: the state has `mode`, `warnings` and `allowed`.

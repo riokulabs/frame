@@ -40,6 +40,7 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 28](./0028-text-without-case-and-accents.md): Text without case and accents    | How does `muller` find `Müller`, in the same way on both databases?                       |
 | [RFC 29](./0029-relations-to-several-records.md): Relations to several records      | How do two people each add a link, without losing one or learning of a hidden one?        |
 | [RFC 30](./0030-what-a-running-app-shows.md): What a running app shows              | How does the operator see what is wrong, without seeing what customers typed?             |
+| [RFC 31](./0031-a-safe-start.md): A safe start                                      | What must hold before an app answers, and how is a risk allowed?                          |
 
 ## The example app
 

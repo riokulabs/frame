@@ -254,3 +254,4 @@ All problems of the RFCs that a command rests on: 1, except rule 8.
 ## Changes
 
 - 2026-12-23, by RFC 30: the command `state`, and `.run/` in the `.gitignore` of a new app.
+- 2026-12-23, by RFC 31: an unknown word in `core.environment` counts as `production` and is no wrong setting (rule 27).
