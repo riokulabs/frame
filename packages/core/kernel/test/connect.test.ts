@@ -151,3 +151,73 @@ test("RFC 8 rule 46: what a provider throws reaches the caller as it is", async 
   const ctx = example().contextsWith("mail-c")("survey");
   await assert.rejects(ctx.use("comm.notify").send(mail), (error) => error === failure);
 });
+
+/** `survey` needs what `clock` provides. The service is whatever the code of `clock` gives. */
+const contextsFor = (services: unknown) =>
+  connect(
+    {
+      capabilities: [{ name: "test.clock", provider: "clock", version: "1.0.0" }],
+      needs: [{ capability: "test.clock", plugin: "survey", range: "^1.0" }],
+    },
+    new Map([["clock", { key: "clock", services } as PluginCode]]),
+  );
+
+test("RFC 8 rules 48 and 49: a name of JavaScript, and a plugin that nobody knows, are refused", () => {
+  const contextOf = contextsFor({ "test.clock": { now: () => "noon" } });
+  assert.deepEqual(
+    caught(() => contextOf("survey").use("constructor" as "test.clock")),
+    undeclared("survey", "constructor"),
+  );
+  for (const plugin of ["stranger", "constructor"]) {
+    assert.deepEqual(
+      caught(() => contextOf(plugin).use("test.clock")),
+      undeclared(plugin, "test.clock"),
+    );
+  }
+});
+
+test("RFC 8 rules 42 and 51: only a service's own functions are passed on, and none is called before the plugin does", async () => {
+  let calls = 0;
+  const service = Object.assign(Object.create(null) as object, {
+    now: () => {
+      calls += 1;
+      return "noon";
+    },
+    zone: "UTC",
+  });
+  const client = await contextsFor({ "test.clock": service })("survey").use("test.clock");
+  assert.deepEqual(Object.keys(client), ["now"]);
+  assert.equal("toString" in client, false);
+  assert.equal(calls, 0);
+  assert.equal(await client.now({ zone: "UTC" }), "noon");
+  assert.equal(calls, 1);
+});
+
+test("RFC 8 rule 45: a service that uses this works", async () => {
+  const service = {
+    noon: "12:00",
+    async now(this: { noon: string }) {
+      return this.noon;
+    },
+  };
+  const { now } = contextsFor({ "test.clock": service })("survey").use("test.clock");
+  assert.equal(await now({ zone: "UTC" }), "12:00");
+});
+
+test("RFC 8 rule 50: a provider without a usable service is refused before any plugin gets a context", () => {
+  class Clock {
+    now = () => "noon";
+  }
+  const inherited = Object.create({ "test.clock": { now: () => "noon" } });
+  const unusable = [new Clock(), {}, { now: "noon" }, null, undefined, [() => "noon"], () => "noon"];
+  for (const services of [undefined, {}, inherited, ...unusable.map((service) => ({ "test.clock": service }))]) {
+    assert.deepEqual(
+      caught(() => contextsFor(services)),
+      {
+        code: "plugin.invalid_manifest",
+        message: "clock provides test.clock, but its code has no usable service for it: a plain object with a method.",
+        fix: 'write the service in the code of clock as an object with its methods, not as a class, or take "test.clock" out of "provides" in its manifest.',
+      },
+    );
+  }
+});
