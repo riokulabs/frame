@@ -1,0 +1,16 @@
+// What preparing an app gives: the result, or every problem of each step that could run (RFC 20 rules 1 to 3).
+import type { ActionProblem, LoadProblem, LockProblem, ResolveProblem } from "@unpublished/contracts";
+import type { SchemaProblem } from "@unpublished/schema";
+
+export type Step = "app" | "schema" | "plugins" | "actions";
+export type AppProblem = LoadProblem | ResolveProblem | LockProblem | SchemaProblem | ActionProblem;
+
+export type Prepared<T> =
+  | { readonly ok: true; readonly value: T }
+  | {
+      readonly ok: false;
+      /** In the order of the steps. */
+      readonly problems: readonly AppProblem[];
+      /** The steps that need one that has a problem. */
+      readonly notRun: readonly Step[];
+    };

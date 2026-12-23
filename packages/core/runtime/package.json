@@ -15,8 +15,10 @@
     "dist"
   ],
   "dependencies": {
+    "@unpublished/actions": "workspace:*",
     "@unpublished/contracts": "workspace:*",
-    "@unpublished/kernel": "workspace:*"
+    "@unpublished/kernel": "workspace:*",
+    "@unpublished/schema": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "26.6.12"

@@ -1,18 +1,18 @@
 # Stages and exit tests
 
-> **This is a plan.** Nothing in it is built unless the code in this repository shows it. An accepted RFC or spec wins over it.
+> **This is a plan.** Nothing in it is built unless the code in this repository shows it. An accepted RFC or spec wins over it. What exists so far stands in the [README](../README.md), and which specs are agreed and which still wait for a test in [Specs](./specs/README.md).
 
 The first public release follows the third stage, APIs and sign-in. It is an early 0.x release with the APIs, MCP, command line and sign-in, and no admin (EVO-13). Version 1 is complete after the fifth, First apps. Each stage ends when its exit test passes, not on a date.
 
 ## Build plan
 
-Before Foundation, plugin fields get an early test (Q-FND-2 and Q-DAT-25).
+Plugin fields had an early test (Q-FND-2 and Q-DAT-25), and both failed. So a value that a plugin keeps about a record stays in the plugin's own collection ([ADR 3](./decisions/adr/0003-plugin-values-stay-with-the-plugin.md)). Fields that it adds are columns of the same table, at most 20 unless the app says more ([ADR 4](./decisions/adr/0004-added-fields-are-columns-with-a-limit.md)).
 
 1. **Foundation:** schema, actions and capabilities
    - Build the schema source interface with its file source, the IR compiler, action definitions and the capability resolver.
    - _Exit:_ two plugins offering the same capability can be swapped by configuration alone.
 2. **Data:** databases, access and tenancy
-   - Build both engines, migrations, the control plane, workspace scoping, access policies, the design of how layers are stored, allocation, append-only collections and exact decimals.
+   - Build both engines, migrations, the control plane, workspace scoping, access rules, the design of how layers are stored, allocation, append-only collections and exact decimals.
    - _Exit:_ the conformance and leak tests pass on PostgreSQL, MariaDB and three-node Galera, in shared and isolated modes. Field renames keep their data. Race tests show no double allocation and no lost confirmation. Ledger totals can be rebuilt, and decimals give equal results on both engines.
 3. **APIs and sign-in:** surfaces and services
    - Build the edge contract, REST with OpenAPI, MCP, CLI, authentication, cache, sessions and jobs. Build Better Auth and an outside OpenID Connect provider as two sign-in implementations. Prototype a small gRPC edge to test the contract. Build the approvals plugin with command-line approval.
@@ -42,9 +42,9 @@ The three applications stress different parts on purpose. The equipment inventor
 
 These now have their own pages:
 
-- Risks: the ten that matter most, and the full register
-- Tests to run: experiments with pass marks. Those that touch storage, access and jobs belong in the first three stages
-- Questions we answered: everything settled along the way, with reasons
+- [Risks](./risks/README.md): the ten that matter most, and the [full register](./risks/register.md)
+- [Tests to run](./risks/tests-to-run.md): experiments with pass marks. Those that touch storage, access and jobs belong in the first three stages
+- [Questions we answered](./decisions/questions.md): everything settled along the way, with reasons
 
 ## General sources
 
