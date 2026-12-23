@@ -27,6 +27,7 @@
     "@unpublished/control-plane": "workspace:*",
     "@unpublished/data": "workspace:*",
     "@unpublished/database": "workspace:*",
+    "@unpublished/edge-rest": "workspace:*",
     "@unpublished/http": "workspace:*",
     "@unpublished/jobs": "workspace:*",
     "@unpublished/kernel": "workspace:*",

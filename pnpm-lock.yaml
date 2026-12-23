@@ -212,6 +212,9 @@ importers:
       '@unpublished/database':
         specifier: workspace:*
         version: link:packages/core/database
+      '@unpublished/edge-rest':
+        specifier: workspace:*
+        version: link:packages/plugins/edge-rest
       '@unpublished/http':
         specifier: workspace:*
         version: link:packages/core/http
