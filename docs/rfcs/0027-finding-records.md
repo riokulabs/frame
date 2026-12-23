@@ -75,7 +75,7 @@ The first ticket has a customer that Tom may not see. If Tom may read `dueAt` on
 4. Without `zone`, it is the zone of the workspace. `now` is one moment for the whole question. `data` works these values out before anything else, so no statement asks the clock of the database. For the next page they are worked out afresh.
 5. `select` names fields. Without it, all come that the person may read. `id` and `version` always come.
 6. `include` names relations of RFC 21 rule 3 and gives for each a question with only `where`, `select`, `include`, `sort` and `limit`. For one that leads to at most one record, only `select` and `include` are allowed. It goes 3 levels deep at most.
-7. `sort` names at most 3 fields, with `-` in front for the opposite direction. A field of a related record is written `customer.number`, over one relation of the collection itself.
+7. `sort` names at most 3 fields, with `-` in front for the opposite direction. A field of a related record is written `customer.number`, over one relation of the collection itself. The same field twice, in either direction, gives `input.invalid`.
 8. `text`, `money`, `period`, a relation itself, `createdBy`, `updatedBy` and a field from the other side cannot be sorted by: `input.invalid`. A `zonedDatetime` goes by its moment.
 9. `limit` is 1 to 200, and 25 if absent. `after` and `offset` exclude each other.
 10. A page number is given as `offset`, and `offset` and `limit` together are at most 10,000.
