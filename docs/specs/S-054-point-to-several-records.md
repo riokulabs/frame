@@ -63,8 +63,10 @@ Acceptance criteria:
 
 - Given one of three devices is hidden, when Ana reads the service, then she gets two, and one mark that there are others. It does not say
   how many. With two hidden ones, the answer is the same but for the devices that she may read
-- Given a device, when Ana asks which services run on it, then she gets those that she may read, and no word of others. If there are
-  services on which she may not read `devices`, then it fails with `access.field_not_readable`
+- Given a device, when Ana asks which services run on it, then she gets those that she may read, and no word of others
+- Given her rights let her read some services without their `devices`, when she asks that, or puts any condition on `devices`, then it fails
+  with `access.field_not_readable`. Her rights alone decide it: the answer is the same for every device, linked or not, and also if there is
+  no such service
 - Given a hidden device is linked, when Ana looks for services where "some", "none" or "all" of the devices fit a condition, then only
   devices that she may read count, as in S-050.1. Counts and totals agree with the list
 - Given somebody sorts or groups services by `devices`, when they ask, then it fails with `input.invalid`: a service would stand in several
