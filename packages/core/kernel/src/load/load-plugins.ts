@@ -6,7 +6,7 @@ import { join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isNativeError } from "node:util/types";
 import { type LoadProblem, type PluginCode, type PluginManifest, safeText } from "@unpublished/contracts";
-import { isPlainObject } from "./compare-plugin.ts";
+import { comparePlugin, isPlainObject } from "./compare-plugin.ts";
 
 interface Plugin {
   name: string;
@@ -154,7 +154,7 @@ async function run(plugin: Plugin, milliseconds: number): Promise<Loaded> {
   return code === undefined || reason !== undefined ? { reason: fail(noPlugin) } : { code };
 }
 
-/** Loads the code of each plugin from the folder of its manifest. One run names every plugin that fails. */
+/** Loads the code of each plugin from the folder of its manifest. One run gives every problem. */
 export async function loadPlugins(
   plugins: readonly Plugin[],
   milliseconds = 10_000,
@@ -164,11 +164,12 @@ export async function loadPlugins(
   for (const plugin of plugins.toSorted((a, b) => (a.name < b.name ? -1 : 1))) {
     const refusal = await refusalOf(plugin).catch((error: unknown) => ownError(plugin, error));
     const loaded = refusal === undefined ? await run(plugin, milliseconds) : { reason: refusal };
-    if ("code" in loaded) {
-      code.set(plugin.name, loaded.code);
-    } else {
+    if ("reason" in loaded) {
       problems.push(problemOf(plugin, loaded.reason));
+      continue;
     }
+    problems.push(...comparePlugin({ ...plugin, code: loaded.code }));
+    code.set(plugin.name, loaded.code);
   }
   return problems.length === 0 ? { ok: true, code } : { ok: false, problems };
 }
