@@ -110,6 +110,10 @@ Acceptance criteria:
 - **Until then** a report also shows the message, as S-011 shows foreign text, because without it nobody can repair a failed start. It never shows
   other fields. A message that contains the value of a secret setting (S-012) is left out, and the report says so. A secret that was
   cut or written in another form is not found.
+- **In development** (S-057.5), the window in which the app was started has an extra line with the message, and no other field, as S-011 shows foreign text
+  and marked as the words of an error. The entry in the log stays as in production, and so does every answer. A message is left out if it
+  contains the value of a secret setting, of a key of the app or of a secret of a workspace (S-048). One that was cut or written in another form
+  is not found. Whoever sends the window to a file has these messages in it, and with real data in the database a message can show it.
 - **The place** is a file of the app or of one of its packages, with a line and a column that this file has. Anything else can be text from outside that
   looks like a place, also a file of which the app cannot tell whether it is one of these. Then the report says that the place is not known.
 - **A plugin that reads records while it starts** can have a value of one in its message. Nothing here can tell. The guide for plugin authors says not

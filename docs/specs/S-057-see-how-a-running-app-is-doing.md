@@ -68,7 +68,8 @@ Acceptance criteria:
   typed, then nothing is there. Workspace and person stand in the log only as IDs
 - Given a plugin records a value that it did not state beforehand, when the app runs in production, then the value is left out, and the
   entry says so. In development, it is an error
-- Given an error in the running app, whoever made it, when it is recorded, then the entry has nothing of what the error says (S-014, "Limits")
+- Given an error in the running app, whoever made it, when it is recorded, then the entry has nothing of what the error says. In development, the
+  window in which the app was started shows its message beside the entry (S-014, "Limits")
 - Given a secret of the app or of a workspace, when anything is recorded, then it is never there, and no setting changes that
 
 ### S-057.5: Refuse to start when anyone could get in
