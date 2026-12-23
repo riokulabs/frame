@@ -42,21 +42,21 @@ On PostgreSQL, this is what runs:
 1. The steps are made from the file when it runs, for the engine in use. The file has no SQL, so a fault in ours is corrected without changing a finished file.
 2. These steps run, those of contracting only as rule 59 says. A change that is not listed changes nothing stored:
 
-   | Change              | Expand                                                                                                                                 | Contract                                          |
-   | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-   | Add a collection    | Table, then foreign keys                                                                                                               |                                                   |
-   | Add a field         | Column that may be empty, then its default, index and foreign key. Then fill, if there is a fill value (also the `initial` of a state) | As "make required" and "make unique", if it is so |
-   | Add an index        | Index                                                                                                                                  |                                                   |
-   | Change a default    | Default                                                                                                                                |                                                   |
-   | Make required       | Fill, if there is a fill value                                                                                                         | Fill again, count, then `NOT NULL`                |
-   | Make unique         |                                                                                                                                        | Count, then unique index                          |
-   | Make optional       | Column may be empty                                                                                                                    |                                                   |
-   | No longer unique    | Unique index goes. A relation gets its ordinary index before that                                                                      |                                                   |
-   | Remove a field      | Foreign key goes. The column may be empty (rules 6 and 7)                                                                              | Values in the history, indexes, column            |
-   | Remove a collection | Its foreign keys go                                                                                                                    | Values in the history, table                      |
-   | Remove an index     |                                                                                                                                        | Index                                             |
-   | Disable a plugin    | Foreign keys of its collections go                                                                                                     |                                                   |
-   | Enable it again     | Nothing for the keys                                                                                                                   | Count broken links, then foreign keys             |
+   | Change              | Expand                                                                                                                                 | Contract                                                      |
+   | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+   | Add a collection    | Table, then foreign keys                                                                                                               |                                                               |
+   | Add a field         | Column that may be empty, then its default, index and foreign key. Then fill, if there is a fill value (also the `initial` of a state) | As "make required" and "make unique", if it is so             |
+   | Add an index        | Index                                                                                                                                  |                                                               |
+   | Change a default    | Default                                                                                                                                |                                                               |
+   | Make required       | Fill, if there is a fill value                                                                                                         | Fill again, count, then `NOT NULL`                            |
+   | Make unique         |                                                                                                                                        | Count, then unique index                                      |
+   | Make optional       | Column may be empty                                                                                                                    |                                                               |
+   | No longer unique    | Unique index goes. A relation gets its ordinary index before that                                                                      |                                                               |
+   | Remove a field      | Foreign key goes. The column may be empty (rules 6 and 7)                                                                              | Values in the history, indexes, column                        |
+   | Remove a collection | Its foreign keys go                                                                                                                    | Values in the history, table                                  |
+   | Remove an index     |                                                                                                                                        | Index                                                         |
+   | Disable a plugin    | Foreign keys of its collections go                                                                                                     |                                                               |
+   | Enable it again     | Nothing for the keys                                                                                                                   | Count broken links, then foreign keys. Also what rule 60 says |
 
 3. A default is set in a step of its own, after the column was added. In one step, both databases would write it into every record that exists.
 4. A stricter rule reaches the database only while contracting. On PostgreSQL even a check that is `NOT VALID` refuses each change of an old record, and so would break the old release.
@@ -142,7 +142,7 @@ On PostgreSQL, this is what runs:
 52. `app` names the account of the app. After a step that makes a table of RFC 17, also `sys_member`, the run gives it the rights to read, add, change and delete there, and no other.
 53. The same account gets the right to read in `sys_migration` and `sys_migration_lease`, and all four rights in `sys_process`.
 54. Without `app`, the run and the app use the same account, and no right is given.
-55. If a right cannot be given, the run gives `migration.not_allowed`.
+55. If a right cannot be given, the run gives `migration.not_allowed`. A run never creates an account. On MariaDB, the connection that gives rights adds `NO_AUTO_CREATE_USER` to its `sql_mode` before that. Without it, an account that is not there would be created by giving it rights, and without a password.
 56. A default that is text is written as in RFC 17 rule 24.
 57. Before its first step, a run gives the errors of RFC 18 rules 31 and 32 too.
 58. A connection with `foreign_key_checks=0` runs that one step and is then closed. With this setting, a link into nowhere is saved without an error.
@@ -152,11 +152,11 @@ On PostgreSQL, this is what runs:
 59. A step of contracting runs only if its result also holds in the model of each later migration whose expanding began. Otherwise it is left out, with its filling and its count, and the journal says that it was. So these are left out:
     - `NOT NULL` for a field that a later one makes optional or removes
     - a unique index that a later one takes back or removes
-    - foreign keys of a plugin that a later one disables, and of a relation that it removes
+    - `NOT NULL`, unique indexes and foreign keys of a plugin that a later one disables, and foreign keys of a relation that it removes
     - dropping an index that a later one has again
-60. Nothing is lost by that: if a still later migration wants the same again, it has that step itself.
+60. Nothing is lost by that: if a still later migration wants the same again, it has that step itself. Enabling a plugin again has each step of contracting that was left out for it, as in "make required" and "make unique".
 61. The first run writes into the journal, before its first table, which migration's model it creates. Until it has ended, the next run goes on with that model, also when the files have a newer migration by then. That one is expanded afterwards.
-62. At its end, also when no step was left, a run looks whether `app` has the rights of rules 52 and 53 for each table of RFC 17 in the last expanded model, and gives those that are missing. So an account can be named later.
+62. At its end, also when no step was left, a run looks whether `app` has the rights of rules 52 and 53 for each table of RFC 17 in the last expanded model, and gives those that are missing. So an account can be named later. One that was named before keeps its rights, because a release may still use it. The operator takes them away by hand.
 63. The name and host in `app` are quoted like every other text or name in SQL (RFC 17 rules 20 and 24).
 
 ## Tables and types
@@ -278,7 +278,7 @@ A lost connection gives the error of RFC 16. After it, the run can be started ag
 | 56, 58   | The defaults of RFC 17 rule 24, for a new field and a changed default. After a foreign key was added, no connection has the setting                                                                                                                                                                                                                                                                 |
 | 59, 60   | Two migrations are expanded, then both contracted: required, then optional, with and without a record that has a gap; required, then removed; unique, then not; an index removed, then added; a plugin enabled, then disabled. After each contracting, the newer release saves what its model allows. At the end the tables equal those of the last model. A third one that makes it required again |
 | 2, 61    | A new `state` field: after expanding, each old record has its `initial`. A first run that is killed after each table, and goes on with one more migration in the files                                                                                                                                                                                                                              |
-| 62, 63   | `app` names another account a day later: it can read every table. An account called `o'brien`, and one with `"` in it                                                                                                                                                                                                                                                                               |
+| 62, 63   | `app` names another account a day later: it can read every table. An account called `o'brien`, and one with `"` in it. On MariaDB, a name that is not there, and a known name with a host that is not there, given by an account that may create some: `migration.not_allowed`, and no new account                                                                                                  |
 
 **Tried so far,** on small tables without load: the steps of rule 9 on MariaDB 11.8 with the method named, and rules 6 and 7 there; on PostgreSQL 16 or its build for Node.js rules 3, 4 and 22, and foreign keys and checks.
 **Not tried:** any step while others write, Galera, and rules 25 and 52 to 55.
