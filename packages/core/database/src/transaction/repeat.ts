@@ -5,15 +5,15 @@ import { DatabaseError, type ServerCause } from "./errors.ts";
 
 type Query = Line["query"];
 
-/** Does one piece of work of a session, unless one before it failed. */
+/** Does one piece of work of a session after those before it, unless one of them failed. */
 export type Work = <A>(work: () => Promise<A>) => Promise<A>;
 
 /** One that has begun, on a connection that nobody else uses. */
 export interface Transaction {
   readonly query: Query;
-  commit(): Promise<void>;
+  readonly commit: () => Promise<void>;
   /** Does not throw: when the end is not certain, it closes the connection (rule 50). */
-  undo(): Promise<void>;
+  readonly undo: () => Promise<void>;
 }
 
 /** `again`: all is undone, and another try may go through. */
@@ -44,15 +44,19 @@ export async function runOnce<T>(transaction: Transaction, run: (work: Work) => 
     }
     throw failed.error;
   };
-  const started = new Set<Promise<unknown>>();
+  let last: Promise<unknown> = Promise.resolve();
   let isOver = false;
   // The whole work and not only what the driver says: a value that is refused before it is sent is a failure too.
-  const counted: Work = (work) => {
-    // Later there is only the error that says so (rule 25).
-    const answer = isOver ? work() : sent(work);
-    started.add(answer);
-    // Its error is in `failed`. Without this, one that nobody waits for would end the process.
-    answer.catch(() => {});
+  const inTurn: Work = (work) => {
+    // One after another (rule 23). Each looks at its turn, and not when it is called, whether one before it failed: after
+    // a deadlock MariaDB would save at once what still comes (rule 17). Once all is over, there is only the error that
+    // says so (rule 25).
+    const answer = isOver ? work() : last.then(() => sent(work));
+    // Without the second function, the error of one that nobody waits for would end the process.
+    last = answer.then(
+      () => {},
+      () => {},
+    );
     return answer;
   };
   /**
@@ -61,20 +65,23 @@ export async function runOnce<T>(transaction: Transaction, run: (work: Work) => 
    */
   const finish = async (end: () => Promise<void>) => {
     // One that is done may start another.
-    for (let seen = 0; seen < started.size; ) {
-      seen = started.size;
-      await Promise.allSettled(started);
+    for (let seen: Promise<unknown> | undefined; seen !== last; ) {
+      seen = last;
+      await seen;
     }
-    isOver = true;
     await end();
   };
+  const ending = (end: () => Promise<void>) => () => {
+    isOver = true;
+    return end();
+  };
   try {
-    const value = await run(counted);
-    await finish(() => sent(() => transaction.commit()));
+    const value = await run(inTurn);
+    await finish(() => sent(ending(transaction.commit)));
     return { value };
   } catch (error) {
     // MariaDB undoes only the statement after 1205, so this is needed after a conflict too.
-    await finish(() => transaction.undo());
+    await finish(ending(transaction.undo));
     if (error instanceof TryAgain) {
       return { again: undefined };
     }

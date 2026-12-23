@@ -7,7 +7,7 @@ import { emptyDatabase, engines } from "../support/empty-database.ts";
 
 const acme = "019b0000-0000-7000-8000-00000000000a";
 
-/** Two tickets, 1 and 2, with the count 0. `left` and `right` have one connection each, and wait for a row for 0.1 s at most. */
+/** Four tickets, 1 to 4, with the count 0. `left` and `right` have one connection each, and wait for a row for 0.1 s at most. */
 async function desk(t: TestContext, engine: Engine) {
   const options = await emptyDatabase(t, engine);
   const pools: Pool[] = [];
@@ -29,8 +29,9 @@ async function desk(t: TestContext, engine: Engine) {
     query("CREATE TABLE ticket (workspace_id uuid, id bigint PRIMARY KEY, count bigint)", []),
   );
   await transaction(acme, async (session) => {
-    await add(session, 1);
-    await add(session, 2);
+    for (const id of [1, 2, 3, 4]) {
+      await add(session, id);
+    }
   });
   return {
     /** Of these, the server ends one when they wait for each other. */
@@ -64,13 +65,13 @@ const tickets = (session: Session) =>
   );
 
 for (const engine of engines) {
-  test(`${engine}: RFC 16 rule 18: of two that wait for each other, both are saved`, async (t) => {
+  test(`${engine}: RFC 16 rule 18: of two that wait for each other, both are saved, each once`, async (t) => {
     await using db = await desk(t, engine);
     const sides = [await db.side(db.patient), await db.side(db.patient)] as const;
     let calls = 0;
     const both = Promise.withResolvers<void>();
     let holding = 0;
-    const raiseBoth = (one: number, other: number) => async (session: Session) => {
+    const raiseAll = (one: number, other: number, own: number) => async (session: Session) => {
       calls += 1;
       await raise(session, one);
       holding += 1;
@@ -78,13 +79,16 @@ for (const engine of engines) {
         both.resolve();
       }
       await both.promise;
-      await raise(session, other);
+      // The last one waits in line when the server ends this transaction. It must not be saved on its own.
+      await Promise.all([raise(session, other), raise(session, own)]);
     };
-    await Promise.all([sides[0].transaction(acme, raiseBoth(1, 2)), sides[1].transaction(acme, raiseBoth(2, 1))]);
+    await Promise.all([sides[0].transaction(acme, raiseAll(1, 2, 3)), sides[1].transaction(acme, raiseAll(2, 1, 4))]);
     assert.ok(calls > 2, "they never waited for each other");
     assert.deepEqual(await sides[0].read(acme, tickets), [
       { id: 1, count: 2 },
       { id: 2, count: 2 },
+      { id: 3, count: 1 },
+      { id: 4, count: 1 },
     ]);
   });
 
@@ -98,7 +102,7 @@ for (const engine of engines) {
       await assert.rejects(
         waiting.transaction(acme, async (other) => {
           calls += 1;
-          await add(other, 3);
+          await add(other, 5);
           // Caught, and repeated all the same.
           await raise(other, 1).catch(() => {});
         }),
@@ -110,6 +114,8 @@ for (const engine of engines) {
     assert.deepEqual(await waiting.read(acme, tickets), [
       { id: 1, count: 1 },
       { id: 2, count: 0 },
+      { id: 3, count: 0 },
+      { id: 4, count: 0 },
     ]);
   });
 
@@ -130,7 +136,7 @@ for (const engine of engines) {
         free.resolve();
         await holding;
       }
-      await add(session, 3);
+      await add(session, 5);
       await raise(session, 1);
     });
     assert.equal(calls, 2);
@@ -138,6 +144,8 @@ for (const engine of engines) {
       { id: 1, count: 2 },
       { id: 2, count: 0 },
       { id: 3, count: 0 },
+      { id: 4, count: 0 },
+      { id: 5, count: 0 },
     ]);
   });
 
@@ -151,14 +159,14 @@ for (const engine of engines) {
     };
     await assert.rejects(
       transaction(acme, async (session) => {
-        await add(session, 3);
+        await add(session, 5);
         await assert.rejects(add(session, 1), failed);
         // It would work on MariaDB.
-        await assert.rejects(add(session, 4), failed);
+        await assert.rejects(add(session, 6), failed);
         return "fine";
       }),
       failed,
     );
-    assert.equal((await read(acme, tickets)).length, 2);
+    assert.equal((await read(acme, tickets)).length, 4);
   });
 }

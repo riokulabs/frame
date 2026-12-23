@@ -1,7 +1,7 @@
 // Transactions and their statements (RFC 16): what the rest of the package may use from this folder. From connect/ it
 // takes only types, because connect/ needs this file: no circle.
 import { checkValue } from "@unpublished/schema";
-import type { Connection, Engine, Line, Pool } from "../connect/connect.ts";
+import type { Connection, Engine, Pool } from "../connect/connect.ts";
 import { DatabaseError } from "./errors.ts";
 import { repeat, runOnce, type Transaction } from "./repeat.ts";
 import { makeSession, type Session } from "./session.ts";
@@ -65,21 +65,14 @@ export function callsOf(engine: Engine, pool: Pool): Calls {
 }
 
 async function begin(connection: Connection, statements: readonly string[]): Promise<Transaction> {
-  let last: Promise<unknown> = Promise.resolve();
-  // One after another (rule 23). So an end also waits for each statement that was started.
-  const inTurn: Line["query"] = (text, values) => {
-    const answer = last.then(() => connection.query(text, values));
-    last = answer.catch(() => {});
-    return answer;
-  };
   let hasEnded = false;
   const end = async (text: string) => {
     hasEnded = true;
-    await inTurn(text, []);
+    await connection.query(text, []);
   };
   try {
     for (const statement of statements) {
-      await inTurn(statement, []);
+      await connection.query(statement, []);
     }
   } catch (error) {
     connection.breakOff();
@@ -91,10 +84,10 @@ async function begin(connection: Connection, statements: readonly string[]): Pro
       if (hasEnded) {
         throw new TypeError("This session was used after its function ended. Wait for each statement in the function.");
       }
-      return inTurn(text, values);
+      return connection.query(text, values);
     },
     commit: () => end("COMMIT"),
-    async undo() {
+    undo: async () => {
       try {
         await end("ROLLBACK");
       } catch {

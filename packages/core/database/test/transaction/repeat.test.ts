@@ -79,17 +79,42 @@ for (const [name, run] of Object.entries(functions)) {
 
 test("RFC 16 rule 17: after a failed statement, the next ones give its error and do not reach the server", async () => {
   const failed = serverError("23505");
-  const { arrived, call } = serverWith({ a: [failed] });
-  const seen: unknown[] = [];
-  await assert.rejects(
-    call(async (query) => {
-      for (const text of ["a", "b", "c"]) {
-        await query(text, []).catch((error) => seen.push(error));
+  for (const together of [false, true]) {
+    const { arrived, call } = serverWith({ a: [failed] });
+    const seen: unknown[] = [];
+    await assert.rejects(
+      call(async (query) => {
+        const all: Promise<unknown>[] = [];
+        for (const text of ["a", "b", "c"]) {
+          all.push(query(text, []).catch((error) => seen.push(error)));
+          await (together ? undefined : all.at(-1));
+        }
+        await Promise.all(all);
+      }),
+    );
+    assert.deepEqual(arrived, ["a", "undo"], `together: ${together}`);
+    assert.ok(seen.length === 3 && seen.every((error) => error === failed));
+  }
+});
+
+test("RFC 16 rule 17: after a failed statement, none reaches the server before all is undone", async () => {
+  for (let steps = 0; steps < 20; steps += 1) {
+    const { arrived, call } = serverWith({ a: [serverError("23505")] });
+    const later = async (query: Query) => {
+      await query("a", []).catch(() => {});
+      for (let step = 0; step < steps; step += 1) {
+        await undefined;
       }
-    }),
-  );
-  assert.deepEqual(arrived, ["a", "undo"]);
-  assert.ok(seen.length === 3 && seen.every((error) => error === failed));
+      await query("b", []);
+    };
+    await assert.rejects(
+      call(async (query) => {
+        later(query).catch(() => {});
+      }),
+    );
+    await new Promise(setImmediate);
+    assert.deepEqual(arrived.slice(0, 2), ["a", "undo"], `${steps} steps`);
+  }
 });
 
 test("RFC 16 rule 18: only these errors of the server repeat, also while saving", async () => {
@@ -215,6 +240,17 @@ test("RFC 16 rules 16 and 24: a statement that starts around the end is known be
     orders.add(arrived.join());
   }
   assert.deepEqual([...orders], ["a,undo", "commit,a"]);
+});
+
+test("RFC 16 rule 25: one that comes too late and that nobody waits for does not end the process either", async () => {
+  const { arrived, call } = serverWith({ b: [serverError("23505")] });
+  let kept: Query | undefined;
+  await call(async (query) => {
+    kept = query;
+  });
+  void kept?.("b", []);
+  await new Promise(setImmediate);
+  assert.deepEqual(arrived, ["commit", "b"]);
 });
 
 test("RFC 16 rule 16: a statement that nobody waited for does not end the process when it fails at once", async () => {
