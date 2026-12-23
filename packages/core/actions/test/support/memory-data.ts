@@ -20,6 +20,7 @@ export interface Saved {
   readonly records: readonly (RecordValues & { readonly collection: string; readonly id: string })[];
 }
 
+type Kept = Saved["records"][number];
 type Store = RunnerOptions["data"];
 export interface Memory extends Store {
   /** What was saved, one entry for each action. */
@@ -32,8 +33,12 @@ export interface MemoryOptions {
   readonly names: readonly string[];
   /** Gives the error for a new record that these may not create. */
   readonly refuse?: (bearers: readonly Principal[], values: RecordValues) => Error | undefined;
-  /** Whether the reader may read the new record. */
+  /** Whether these may read the record, as it is now. */
   readonly shows?: (readers: readonly Principal[], values: RecordValues) => boolean;
+  /** Whether these may read this field of it. */
+  readonly showsField?: (readers: readonly Principal[], field: string) => boolean;
+  /** Records that are there before the action. Without this list, only what the action made can be read. */
+  readonly there?: readonly Kept[];
   /** Whether each of these may read this record, and it is there. */
   readonly holds?: (record: NamedRecord) => boolean;
   /** How many tries end in a collision, once their work is done. */
@@ -41,7 +46,7 @@ export interface MemoryOptions {
 }
 
 export function memoryData(options: MemoryOptions): Memory {
-  const { names, refuse = () => undefined, shows = () => true, holds = () => false, collisions = 0 } = options;
+  const { names, refuse = () => undefined, holds = () => false, collisions = 0 } = options;
   const saved: Saved[] = [];
   const memory: Memory = {
     saved,
@@ -77,10 +82,15 @@ export function memoryData(options: MemoryOptions): Memory {
     },
   };
   const saveIn = ({ workspaceId, head, written }: Pick<Saved, "workspaceId" | "head"> & { written: Saved[] }): Save => {
-    const records: Saved["records"][number][] = [];
+    const records: Kept[] = [];
+    const { get, changed } = readingFrom(options, records);
+    let hasPart = false;
     return {
       part: (part, bearers) => {
-        written.push({ workspaceId, head, part, bearers, records });
+        if (!hasPart) {
+          written.push({ workspaceId, head, part, bearers, records });
+        }
+        hasPart = true; // A later one only reads.
         const create: Collection["create"] = async (values) => {
           const refusal = "workspaceId" in values ? noSuchField() : refuse(bearers, values);
           if (refusal !== undefined) {
@@ -90,7 +100,8 @@ export function memoryData(options: MemoryOptions): Memory {
           return { id, version: 1, values };
         };
         const collectionOf = (name: string): Collection => ({
-          ...{ get: notHere, update: notHere, add: notHere },
+          ...{ update: notHere, add: notHere },
+          get: (id, { select } = {}) => get(bearers, { collection: name, id }, select),
           create: async (values) => {
             const { id, version } = await create(values);
             records.push({ ...values, collection: name, id });
@@ -105,16 +116,45 @@ export function memoryData(options: MemoryOptions): Memory {
           throw new DataError("data.not_found", "secret-text");
         }
       },
-      changed: (readers) => records.filter((values) => shows(readers, values)).map(changeOf),
+      changed,
       end: async () => {},
     };
   };
   return memory;
 }
 
-const changeOf = ({ collection, id, ...after }: Saved["records"][number]): Change => ({
-  ...{ collection: { owner: "app", id: `col_${collection}` }, id, kind: "create", version: 1, after },
-});
+/** What somebody may read of `records`, which this action made, and of those that were there. */
+function readingFrom({ shows = () => true, showsField = () => true, there }: MemoryOptions, records: readonly Kept[]) {
+  const fieldsFor = (readers: readonly Principal[], { collection: _, id: __, ...values }: Kept) =>
+    Object.fromEntries(Object.entries(values).filter(([field]) => showsField(readers, field)));
+  const get = async (
+    readers: readonly Principal[],
+    { collection, id }: Pick<Kept, "collection" | "id">,
+    select?: readonly string[],
+  ) => {
+    const record = [...(there ?? []), ...records].find((one) => one.collection === collection && one.id === id);
+    if (record === undefined && there === undefined) {
+      return notHere();
+    }
+    if (record === undefined || !shows(readers, record)) {
+      throw new DataError("data.not_found", "secret-text");
+    }
+    if (select?.some((field) => !showsField(readers, field))) {
+      throw new DataError("access.field_denied", "secret-text");
+    }
+    const values = Object.entries(fieldsFor(readers, record));
+    return { ...Object.fromEntries(values.filter(([field]) => select?.includes(field) ?? true)), id, version: 1 };
+  };
+  const changed = (readers: readonly Principal[]): Change[] =>
+    records
+      .filter((record) => shows(readers, record))
+      .map((record) => ({
+        collection: { owner: "app", id: `col_${record.collection}` },
+        ...{ id: record.id, kind: "create", version: 1, after: fieldsFor(readers, record) },
+      }));
+  return { get, changed };
+}
+
 /** What the database says when another transaction is in the way. */
 export const collision = () => Object.assign(new Error("collision"), { code: "database.conflict" });
 const noSuchField = () => new DataError("input.invalid", "There is no such field.", ["workspaceId"]);

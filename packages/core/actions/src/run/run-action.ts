@@ -1,7 +1,7 @@
 // The path of a request (RFC 23 rule 7). The first step that fails is the answer.
 import { randomUUIDv7 } from "node:crypto";
 import type { Principal } from "@unpublished/access";
-import type { CatalogAction, Checked, Json, Refusal } from "@unpublished/contracts";
+import type { CatalogAction, Checked, Json, ReadAccess, Refusal } from "@unpublished/contracts";
 import type { Attempt, NamedRecord } from "@unpublished/data";
 import { hashOf, plainForm } from "@unpublished/schema";
 import { howItFailed } from "../risk.ts";
@@ -112,9 +112,7 @@ function notBuilt(action: CatalogAction, values: Checked["values"]): ActionFailu
   if (file !== undefined) {
     return notAvailable(`a file, in the field ${file[0]}`);
   }
-  return action.runsAs !== undefined && Object.keys(action.output).length > 0
-    ? notAvailable("an action with a role of its own that has an output")
-    : undefined;
+  return undefined;
 }
 
 /** Step 7, with rule 44. */
@@ -183,7 +181,10 @@ function tries({ makeId, names, ...call }: Call, signal: AbortSignal): (attempt:
     if (!part.repeated) {
       await save.end([]);
     }
-    return { ok: true, ...cutFor(action, output, save.changed(asking)), repeated: part.repeated };
+    // Always with the rights of who asks: the role of `runsAs` may know more.
+    const read: ReadAccess = (name) => save.part({ name: action.name, by: asker }, asking).data(name);
+    const cut = await cutFor(action, { given: call.values, output }, { changes: save.changed(asking), read });
+    return { ok: true, ...cut, repeated: part.repeated };
   };
 }
 
