@@ -20,6 +20,7 @@
     "@unpublished/contracts": "workspace:*",
     "@unpublished/data": "workspace:*",
     "@unpublished/database": "workspace:*",
+    "@unpublished/http": "workspace:*",
     "@unpublished/kernel": "workspace:*",
     "@unpublished/schema": "workspace:*"
   },

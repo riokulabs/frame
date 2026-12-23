@@ -4,6 +4,7 @@ import { type LoadProblem, type RunProblem, safeText } from "@unpublished/contra
 import { inWords, warningInWords } from "@unpublished/kernel";
 import type { AppProblem, PreparedApp } from "../prepare/prepare.ts";
 import type { OpenProblem } from "./open.ts";
+import type { ServeProblem } from "./serve.ts";
 
 type Output = 1 | 2;
 const longestPause = 1_000; // Milliseconds. A reader that takes nothing for so long does not hold up the end.
@@ -29,7 +30,7 @@ export function write(output: Output, text: string): void {
 
 /** The warnings stand last, beside the problems that one of them may explain. */
 export const report = (
-  problems: readonly (AppProblem | OpenProblem | RunProblem)[],
+  problems: readonly (AppProblem | OpenProblem | RunProblem | ServeProblem)[],
   warnings: readonly LoadProblem[] = [],
 ): void => write(2, [...problems.map(inWords), ...warnings.map(warningInWords)].join(""));
 
