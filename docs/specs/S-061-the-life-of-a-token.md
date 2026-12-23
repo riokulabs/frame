@@ -72,13 +72,14 @@ As a member, I can stop a token, so that a lost one opens nothing.
 Acceptance criteria:
 
 - Given Ana lost a computer, when she stops her token, then the next request with it fails with `auth.token_ended` on every server. Ben
-  can do the same for every token of Acme, except that of somebody who holds more than he does (S-042.1)
+  can do the same for every token of Acme, except that of somebody who holds more than he does: that fails with
+  `access.not_held` (S-042.1)
 - Given a stopped token, when anybody wants to start it again, then there is no way to do so
 - Given a program sends its token in the address of a request, when it arrives, then it fails with `auth.required`, also with the right
   secret, and the log does not have it
 - Given a token of this framework lies in a text, when a program looks for lost secrets, then it can recognize it by its form alone,
   without asking the app
-- Given any of this was done, when Olga reads the history, then it says who made, replaced or stopped which token, and when
+- Given any of this was done, when Olga, or whoever may see that token (S-061.3), reads the history, then it says who made, replaced or stopped which token, and when
 
 ### S-061.5: Let a program stand on its own
 

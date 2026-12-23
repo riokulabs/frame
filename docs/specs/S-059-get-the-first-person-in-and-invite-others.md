@@ -83,7 +83,7 @@ Acceptance criteria:
 - Given Ben takes one back, when Ana opens the link a moment later, then it fails with `auth.failed`
 - Given Ben invites the same address again, when it is saved, then only the new invitation counts, with its roles
 - Given 7 days have passed, when Ana opens the link, then it fails with `auth.failed`
-- Given any of this was done, when Olga reads the history, then it says who invited whom, with which roles, who took it back, and when
+- Given any of this was done, when Olga, or anybody else who may manage members (S-042.1), reads the history, then it says who invited whom, with which roles, who took it back, and when
   it was accepted
 
 ### S-059.5: Send mail that can be trusted

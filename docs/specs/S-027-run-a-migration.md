@@ -30,7 +30,7 @@ As an app developer, I can expand during working hours, so that a release needs 
 Acceptance criteria:
 
 - Given tickets are read and written all the time, when I expand, then no request fails because of it
-- Given a long transaction holds `ticket`, when a step needs it, then the step gives up after 3 seconds, so that others go on, and tries again. After 10 tries it fails with `migration.blocked`. A step that
+- Given a long transaction holds `ticket`, when a step needs it, then the step gives up after 1 second, so that others go on, and tries again after a pause of 2 seconds that doubles up to 30. After 20 tries it fails with `migration.blocked`. A step that
   keeps nobody waiting, such as building an index on PostgreSQL, may wait for up to 4 minutes
 - Given the database could do a step only by copying the table, when it runs, then it fails with `migration.too_slow`, which
   names the reason, and the table is as before
@@ -115,7 +115,7 @@ Acceptance criteria:
   rule, then rely on it.
 - **Backups** keep removed values until they expire.
 - **Errors and logs** hold no content of records and no password.
-- **Numbers:** 3 seconds, 10 tries, 1,000 records and 24 hours are starting values of the design plan. 60 seconds, 4 minutes and 20 records are
+- **Numbers:** 1 second was measured on both databases: everybody else who uses the table waits as long. 20 tries, their pauses, 1,000 records and 24 hours are starting values of the design plan. 60 seconds, 4 minutes and 20 records are
   set here. No target for the length of a run.
 - Whoever holds a database account that may change tables can run a migration. There is no sign-in.
 

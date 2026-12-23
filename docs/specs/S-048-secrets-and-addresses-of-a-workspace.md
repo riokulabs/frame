@@ -32,8 +32,10 @@ Acceptance criteria:
   next password would go to that address
 - Given Olga types in a password, when she saves it, then she first sees to which address it will go, and who set that. If she enters a
   new address with it, that is the one. If a saved address was changed in the meantime, saving fails with `data.version_conflict`
+- Given Ben last proved who he is more than 10 minutes ago, when he saves a secret or changes an address, then it fails with `auth.step_up_required`. Stopping a secret needs no such proof. A
+  token whose rights name it (below) is not asked
 - Given an agent, when it changes a secret or an address, then it fails with `access.person_only`. A token may do so if its rights name
-  it. Otherwise it gets `auth.missing_scope`. Both come before the errors of S-046, and `settings.address_not_allowed` comes after
+  it. Otherwise it gets `auth.missing_scope`. Both come before the errors of S-046, `auth.step_up_required` after `access.denied`, and `address.not_allowed` after
   `settings.invalid_value`
 - Given a marked text as the password, when it is saved, used and refused, then it is in no answer, error, log, history, event, job,
   held request, dry run or export
@@ -51,7 +53,9 @@ As an operator, I can let workspaces choose an address, so that none reaches my 
 Acceptance criteria:
 
 - Given Ben sets the address to `localhost`, `169.254.169.254`, another address inside a network, or a name that leads to one, when he
-  saves, then it fails with `settings.address_not_allowed`
+  saves, then it fails with `address.not_allowed`
+- Given the way to an address is not encrypted, or the other side cannot prove that it is the one that was named, when `mail-a` connects for Acme, then nothing is sent, also no password. An address
+  that itself says that it is not encrypted, such as one with `http`, fails with `address.not_allowed` when it is saved. Only the operator can allow one by name (S-057.6)
 - Given a name that leads inside only later, or a value that its plugin wrongly calls no address, when `mail-a` connects for Acme, then
   it fails with the same code, and nothing is sent. If the other side points to another address, nothing goes there
 - Given Acme has a password, when `host` or `port` is changed, then the password is deleted and has to be typed in again, unless the

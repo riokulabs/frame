@@ -60,7 +60,7 @@ Acceptance criteria:
   sent, then it fails with `data.page_mark_invalid`, and he starts again
 - Given he sorts by the name of the team, when some tickets have none, then these come first, and last in the opposite order
 - Given he sorts by `priority` or `status`, when he gets the list, then the order is that of the options or states in the schema
-- Given he sorts by `subject`, when he gets the list, then case and accents do not count: `apple`, `Äpfel`, `Zebra`
+- Given he sorts by `subject`, when he gets the list, then case and accents do not count: `Äpfel`, `apple`, `Zebra`. Without its accent, the first is `apfel`
 - Given Tom saved a ticket and asks for a list that has to be current, when he gets it, then his change is in it. Without this wish, a list
   may lag behind where the app reads from a copy of the database
 
@@ -129,7 +129,8 @@ Acceptance criteria:
 - **Groups** of text go by the exact characters. They come in the order of the fields grouped by.
 - **No order** has `text`, `money`, `period` and a relation itself. A list is sorted by a field of the related record instead, and a hidden
   one counts as empty (S-025). A `float` cannot be asked for an exact value. A secret can be in no question.
-- **Case and accents:** `ß` and `ø` stay letters of their own, so `strasse` does not find `Straße`.
+- **Case and accents:** `ß` and `ø` stay letters of their own, so `strasse` does not find `Straße`. Only a `string` can be compared that way.
+  For a `text` it fails with `input.invalid`. A `unique` value counts by its exact characters: `X1` and `x1` are two.
 - **If several errors apply,** the first of these comes: `access.denied`, `input.invalid`, `data.page_mark_invalid`, `data.query_too_large`,
   `access.field_not_readable` (S-025).
 - **A mark** shows nobody what it holds, such as a value of a field sorted by.
