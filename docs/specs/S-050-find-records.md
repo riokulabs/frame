@@ -41,6 +41,8 @@ Acceptance criteria:
 - Given Tom looks for `100%` or `a_b` anywhere in a text, when he gets the list, then only texts with exactly these characters are in it
 - Given a misspelled field, a comparison that its type does not allow, or a value of the wrong kind, when Tom asks, then it fails with
   `input.invalid`, which names the place and not the value, and nothing is read
+- Given code of an action has to be certain that there is no earlier refund for an order, when it says so and those for whom it asks may not read every refund, then it
+  fails with `access.denied`, whether one is hidden or not. If it does not say so, a hidden one is as good as none, and the money could be paid twice
 - Given Tom may read no ticket at all, when he asks, then it fails with `access.denied`. If he may read some and none fits, the list is empty
 
 ### S-050.2: Go through a long list
@@ -141,6 +143,7 @@ Acceptance criteria:
   `müller`, since all small letters come after the capitals, and leaves out `Anna`.
 - **If several errors apply,** the first of these comes: `access.denied`, `input.invalid`, `data.page_mark_invalid`, `data.query_too_large`,
   `access.field_not_readable` (S-025).
+- **To be certain that there is only one,** asking first is not enough: two can ask at the same moment. A `unique` field, or a scarce thing (S-015), refuses the second.
 - **A mark** shows nobody what it holds, such as a value of a field sorted by.
 - **Gaps tell something:** whoever sees the numbers 1001 and 1005 knows that others were made between them (`number`), and an ID tells when its
   record was made.

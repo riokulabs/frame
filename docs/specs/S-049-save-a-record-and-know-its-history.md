@@ -35,7 +35,7 @@ Acceptance criteria:
   amount needs none, and neither does deleting. A version that is sent always counts. A program that names a record by an outside ID can say that it overwrites (S-068.5)
 - Given Ana saves the values that the ticket already has, when it is saved, then its version stays, and its history has no new entry
 - Given she may change a field and not read it, when she saves or tries a value there (S-051.5), then the answer, the version and all else that she sees are the same whether or
-  not that value was there already. So nobody finds a hidden value by guessing
+  not that value was there already. So nobody finds a hidden value by guessing it. What a refused transition tells stands in S-051, "Limits"
 - Given a closed ticket is locked by its state, when anybody changes it, or deletes it, also along with another record, then it fails
   with `data.locked`, which names only the collection. A transition out of that state succeeds
 - Given a closed ticket of team Blue, when somebody deletes the team, then it succeeds, and the ticket has no team and stays closed. A
@@ -133,7 +133,8 @@ Acceptance criteria:
   and the history says so of an older one.
 - One action changes at most 500 records in at most 5 seconds, together with all that goes along and with
   its before hooks (S-051). More records fail with
-  `data.too_many_records`, and more time with `action.too_slow`.
+  `data.too_many_records`, and more time with `action.too_slow`. Hidden records count too, so whoever comes close to 500 with their own can
+  tell from this error how many others there are.
 - If several things are wrong, the first of these comes: `access.denied` for the whole action, `input.invalid` for the input (S-022),
   `data.not_found`, `data.version_required`, any other `access` error, `data.append_only`, `data.locked`, `data.version_conflict`,
   `state.not_allowed`, then the rest.
