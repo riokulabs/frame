@@ -26,6 +26,8 @@ Acceptance criteria:
   answer to that command. It works once, for one hour, also when no mail can be sent
 - Given Olga opens it, when she has chosen her way to sign in, then she is an owner of the one workspace. Where more workspaces are
   allowed, she becomes a member of the system workspace instead (S-028.3)
+- Given nobody has proven yet that the address is hers, when anybody asks for a new password for it, then no way in is sent there: I may
+  have mistyped it. It counts once she opened a link in a mail to it, while signed in
 - Given the link was lost, when I ask for another, then the older one no longer works
 - Given the workspace has an owner, when I ask for such a link, then it fails with `access.owner_exists`, and changes nothing
 - Given a new app, when a stranger opens it before Olga, then they find no way to become its owner
@@ -67,6 +69,8 @@ Acceptance criteria:
 - Given a member without the right to manage members, when they invite, look at invitations or take one back, then it fails with
   `access.denied`
 - Given an agent or a token, when it invites, then it fails with `access.person_only`, whatever its person may do
+- Given Ben last proved who he is more than 10 minutes ago, when he invites, then it fails with `auth.step_up_required`: somebody else
+  may sit at his open browser
 
 ### S-059.4: See who has not come yet
 
@@ -90,6 +94,9 @@ Acceptance criteria:
 
 - Given the mail server is down, when Ben invites Ana, then the invitation is saved, and the mail follows when the server is back. After
   48 hours without success it counts as refused
+- Given the way to the mail server is not encrypted, or the server cannot prove that it is the one that I named, when a mail with such a
+  link is due, then it is not sent, and nothing of it goes out. It counts as still being tried, and the log and the test mail say why.
+  No setting allows it. Only a mail server on the same computer needs no encryption
 - Given a mail was sent twice because of a failure, when Ana opens either, then both have the same link
 - Given Acme sends its own mail through its own account (S-046), when a mail with such a link is for anybody, then it goes through the
   operator's account, and Acme cannot read it
@@ -106,9 +113,9 @@ Acceptance criteria:
 ## Limits
 
 - **7 days, one hour and 48 hours** are from the design plan.
-- **At most 100 open invitations** for a workspace. More fail with `limit.exceeded`, and an app can change the number.
-- **At most 5 mails with an invitation** go to one address within an hour, from all workspaces together. A further one waits, and Ben
-  sees only that it is still being tried: an error would tell him of the others. Both numbers are starting values.
+- **At most 100 open invitations** for a workspace, 200 mails with an invitation from it within 24 hours, also for those that were taken
+  back, and 5 of them to one address within an hour. More fail with `limit.exceeded`. Only the mails of the own workspace count, so no
+  other one can use them up. An app can change these starting values.
 - **A command on the server** needs access to the files and settings of the app. A request over the network gets no more for coming from
   the same computer: behind a proxy, that is true of every stranger.
 - **Handed over is not read.** The app knows only what the mail server says.
