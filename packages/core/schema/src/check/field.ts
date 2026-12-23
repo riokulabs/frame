@@ -1,6 +1,7 @@
-// Checks one field of a collection (RFC 13 rules 14 to 17, 21, 22, 24 and 28).
+// Checks one field of a collection (RFC 13 rules 14 to 17, 21, 22, 24 and 28). Its default: see default.ts.
 import type { JsonPlace } from "@unpublished/contracts";
 import { listOf, shownValue } from "../shown.ts";
+import { checkDefault } from "./default.ts";
 import { fieldTypes, laterSettings, laterTypes, option, type Setting } from "./field-types.ts";
 import type { FileCheck } from "./file-check.ts";
 import { checkId, checkName, formOf, idFormOf } from "./names.ts";
@@ -69,10 +70,15 @@ function checkSettings(file: FileCheck, { place, value }: FieldEntry, mode: Mode
       usable.add(key);
     }
   }
-  if (usable.has("options")) {
-    checkOptions(file, [...place, "options"], value.options as unknown[]);
+  if (usable.has("options") && !checkOptions(file, [...place, "options"], value.options as unknown[])) {
+    usable.delete("options");
   }
   checkPairs(file, { place, value }, usable, mode);
+  const isRight = (key: string) => usable.has(key) && !file.isClosed([...place, key]);
+  const given = Object.keys(settings).filter((key) => Object.hasOwn(value, key));
+  if (usable.has("default") && [...Object.keys(type.needed), ...given].every(isRight)) {
+    checkDefault(file, place, value);
+  }
 }
 
 function checkValueAt(file: FileCheck, place: JsonPlace, value: unknown, { allowed, isAllowed }: Setting): boolean {
@@ -84,12 +90,14 @@ function checkValueAt(file: FileCheck, place: JsonPlace, value: unknown, { allow
   return false;
 }
 
-function checkOptions(file: FileCheck, place: JsonPlace, options: readonly unknown[]): void {
+/** Whether all of them are right. */
+function checkOptions(file: FileCheck, place: JsonPlace, options: readonly unknown[]): boolean {
   const entries = options.map((value, index) => ({ place: [...place, index], value }));
   file.refuseTwice(entries);
   for (const entry of entries.filter((one) => !file.isClosed(one.place))) {
     checkValueAt(file, entry.place, entry.value, option);
   }
+  return entries.every((entry) => !file.isClosed(entry.place));
 }
 
 /** Settings that do not fit together, or not to the collection. Each of them is right by itself. */

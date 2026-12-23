@@ -33,8 +33,8 @@ const emoji = "\u{1f600}";
 const settings: [key: string, types: string[], values: { right: unknown[]; wrong: unknown[] }][] = [
   ["personal", types, flags],
   ["required", types.filter((type) => type !== "number"), flags],
-  // Whether it is a value of the field is not checked yet.
-  ["default", types.filter((type) => type !== "number" && type !== "relation"), { right: ["low"], wrong: [] }],
+  // Its values are in default.test.ts.
+  ["default", types.filter((type) => type !== "number" && type !== "relation"), { right: [], wrong: [] }],
   [
     "unique",
     [...["string", "integer", "decimal", "enum", "relation"], ...["number", "bigint", "date", "time", "datetime"]],
