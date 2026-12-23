@@ -52,7 +52,7 @@ All of that is for a table that is larger than the memory of the database. Where
 
 DAT-45 and FND-14 hold, so what rests on them does too.
 
-RFC 1, 2 and 5, the page on fields and the risk R-FND-4 change with this. Open work, which follows: the specs that wait for this test (S-020, S-021 with its limit of 100, S-023, S-027, S-047, S-054), and an RFC for added fields in the model, the tables, migrations and actions.
+RFC 1, 2 and 5, the page on fields and the risk R-FND-4 change with this. Open work, which follows: the specs that wait for this test (S-020, S-021 with its limit of 100, S-023, S-027, S-047, S-054), and an RFC for added fields in the model, the tables, migrations and actions. RFC 13 and 14 leave them out until then.
 
 ## What was not tested
 

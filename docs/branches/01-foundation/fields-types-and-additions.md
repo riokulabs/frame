@@ -35,10 +35,10 @@ Both are registries (FND-19). An entry must work the same in both databases and 
 
 ## Fields on another plugin's collection
 
-A plugin may add to a collection, never alter or remove. FND-13 still needs a test. [S-021.5](../../specs/S-021-one-model-from-all-schema-files.md) has the rules, among them:
+A plugin may add to a collection, never alter or remove (FND-13). [S-021.5](../../specs/S-021-one-model-from-all-schema-files.md) has the rules, among them:
 
 - The field gets its own stable ID and records its owner.
-- It is never required, so writes still work when the plugin is gone. Whoever may change the record may change it. What the plugin keeps about the record stays in the plugin’s own collection (DAT-46).
+- It is never required, so writes still work when the plugin is gone. A right to the collection does not cover it, neither for reading nor for changing, until a role names it ([S-025.3](../../specs/S-025-one-rule-for-every-way-to-a-record.md)). What the plugin keeps about the record stays in the plugin’s own collection (DAT-46).
 - The column lives in the same table. Filters, access and versions then work without joins, and the record keeps one version (DAT-06). The column is named after the plugin’s key and the field, such as csat\_skip (DAT-45).
 - Its API name starts with the plugin's `key`, such as `seo_title`.
 - The plugin may add indexes on its own fields. An index on a field of another owner is refused. So are a state field, and a relation that deletes the record or keeps another one from being deleted.

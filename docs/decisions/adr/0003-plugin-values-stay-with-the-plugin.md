@@ -35,7 +35,7 @@ No decision depends on DAT-46. Those it rested on:
 
 | Decision | Still holds?                  | Why                                                                                                                                                   |
 | -------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| FND-13   | Yes, and still needs its test | DAT-46 no longer rests on it. Added fields lose one use, not their purpose                                                                            |
+| FND-13   | Yes. Its test is done (ADR 4) | DAT-46 no longer rests on it. Added fields lose one use, not their purpose                                                                            |
 | DAT-19   | Yes                           | `edit_version` stays for counters and tags. The order of the two assignments was confirmed by the test                                                |
 | DAT-29   | Yes                           | The data package still enforces ownership of records and of fields that a connection owns                                                             |
 | BEH-04   | Yes                           | For actions, a lock now has no exception but the transitions that leave it. Erasing personal data must not stop at a lock; its own design settles how |
