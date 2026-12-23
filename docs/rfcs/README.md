@@ -35,13 +35,14 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 23](./0023-running-an-action.md): Running an action                            | What happens from a request to its answer, and who may join in?                      |
 | [RFC 24](./0024-saving-records.md): Saving records                                  | How is a record changed, and what is kept of it?                                     |
 | [RFC 25](./0025-deleting-restoring-and-history.md): Deleting, restoring and history | How is a record deleted and brought back, and who can see what happened?             |
-| [RFC 26](./0026-the-command-line.md): The command line | Which commands are there, and how does a program use them? |
-| [RFC 27](./0027-finding-records.md): Finding records | How does one find records, and learn nothing of the hidden ones? |
-| [RFC 30](./0030-what-a-running-app-shows.md): What a running app shows | Is all well, and what happened to one person? |
-| [RFC 31](./0031-a-safe-start.md): A safe start | What keeps an unsafe app from starting, and who allowed which risk? |
+| [RFC 26](./0026-the-command-line.md): The command line                              | Which commands are there, and how does a program use them?                           |
+| [RFC 27](./0027-finding-records.md): Finding records                                | How does one find records, and learn nothing of the hidden ones?                     |
+| [RFC 30](./0030-what-a-running-app-shows.md): What a running app shows              | Is all well, and what happened to one person?                                        |
+| [RFC 31](./0031-a-safe-start.md): A safe start                                      | What keeps an unsafe app from starting, and who allowed which risk?                  |
 | [RFC 33](./0033-testing-an-app.md): Testing an app                                  | How does one show that both databases give the same answers, and that nothing leaks? |
 | [RFC 34](./0034-exact-amounts-in-code.md): Exact amounts in code                    | How does code calculate with prices, and who sees how it rounded?                    |
-| [RFC 35](./0035-workspaces.md): Workspaces | How does a workspace come to be, and where is its data? |
+| [RFC 35](./0035-workspaces.md): Workspaces                                          | How does a workspace come to be, and where is its data?                              |
+| [RFC 36](./0036-answering-requests.md): Answering requests                          | Who asks, for which workspace, and which plugin answers?                             |
 
 ## The example app
 
@@ -69,15 +70,15 @@ You write four schema files, one role file, one action and one configuration fil
 
 ## What was tested
 
-| Checked                                                    | How                                                               |
-| ---------------------------------------------------------- | ----------------------------------------------------------------- |
-| The JSON files are valid and no ID is used twice           | Script                                                            |
-| The TypeScript files have valid syntax                     | Parsed only, before the framework existed |
-| The `ticket`, `csat__survey` and history tables            | Created in PostgreSQL 16.16 and MariaDB 10.11.14                  |
-| The transaction that closes a ticket                       | Run in both, with the expected rows                               |
-| The same request sent twice is stopped by its key          | Run in both                                                       |
-| A person from another team finds no ticket and no messages | Run in PostgreSQL                                                 |
-| A managed field moves `version` but not `edit_version`     | Run in PostgreSQL. Such fields are gone since (DAT-46)            |
+| Checked                                                    | How                                                    |
+| ---------------------------------------------------------- | ------------------------------------------------------ |
+| The JSON files are valid and no ID is used twice           | Script                                                 |
+| The TypeScript files have valid syntax                     | Parsed only, before the framework existed              |
+| The `ticket`, `csat__survey` and history tables            | Created in PostgreSQL 16.16 and MariaDB 10.11.14       |
+| The transaction that closes a ticket                       | Run in both, with the expected rows                    |
+| The same request sent twice is stopped by its key          | Run in both                                            |
+| A person from another team finds no ticket and no messages | Run in PostgreSQL                                      |
+| A managed field moves `version` but not `edit_version`     | Run in PostgreSQL. Such fields are gone since (DAT-46) |
 
 MariaDB 10.11 is older than our minimum of 11.8. Nothing here tests speed, many users at once or a cluster.
 
