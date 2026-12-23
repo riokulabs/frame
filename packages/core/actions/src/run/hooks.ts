@@ -8,7 +8,7 @@ import { refused } from "./answer.ts";
 import { readingContextFor } from "./context.ts";
 import type { Hook } from "./hook-order.ts";
 import { bearersOf, type Name, namesIn } from "./names.ts";
-import { type ActionRequest, closing, Ended, failed, type World, within } from "./perform.ts";
+import { type ActionRequest, closing, Ended, failed, inputOf, type World, within } from "./perform.ts";
 
 const mostMs = 2_000;
 const longestMessage = 200;
@@ -165,7 +165,7 @@ async function changedBy(around: Before, hook: Hook, given: Given): Promise<Valu
   const { ctx, end } = contextOf(around, hook);
   const { refuse, heard } = refusing(hook.id);
   const limit = AbortSignal.timeout(mostMs);
-  const call: BeforeCall = { input: structuredClone(given.values), refuse };
+  const call: BeforeCall = { input: inputOf(action, structuredClone(given.values)), refuse };
   const work = () => hook.run(ctx as never, call as never);
   const outcome = await within(AbortSignal.any([signal, limit]), () => closing(work, end), end).catch(
     (reason: unknown) => {

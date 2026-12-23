@@ -5,6 +5,7 @@ import { type CatalogAction, type Checked, safeValue } from "@unpublished/contra
 import { DataError, type PartAccess } from "@unpublished/data";
 import type { Model } from "@unpublished/schema";
 import { splitName } from "../catalog/catalog.ts";
+import { withNames } from "../input/input.ts";
 import { type ActionFailure, failure, failureOfData, type OutputCheck } from "./answer.ts";
 import { CallFailed, type Context, type ContextError, contextFor, Undeclared } from "./context.ts";
 import type { Hook } from "./hook-order.ts";
@@ -67,6 +68,10 @@ export interface Caller extends Pick<Run, "bearers" | "level" | "signal"> {
   readonly action: CatalogAction;
 }
 
+/** What code gets: of the action, and of a hook on it. */
+export const inputOf = (action: CatalogAction, values: Checked["values"]): Checked["values"] =>
+  withNames(values, Object.keys(action.input), `The input of ${action.name}`);
+
 /** Step 10. */
 export async function perform(
   { world, request, action, values, seen }: Omit<Call, "makeId" | "names">,
@@ -87,7 +92,9 @@ export async function perform(
   });
   const code = world.run.get(action.name);
   const work = () =>
-    action.source === "code" ? code?.(ctx, values as never) : ofModel(world, { action, values, seen }, part, ctx);
+    action.source === "code"
+      ? code?.(ctx, inputOf(action, values) as never)
+      : ofModel(world, { action, values, seen }, part, ctx);
   // When the time is over, `end` closes `ctx`, so the code can change nothing more.
   const { ran, first, running } = await within(signal, () => closing(work, end), end).finally(() => over.abort());
   if (first !== undefined) {
