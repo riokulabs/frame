@@ -15,6 +15,12 @@ failed. Each problem names the place and how to fix it. Only CI can see the text
 - A test states its expected result in full. It never calculates it with the code under test.
 - Tests of one package live in `packages/<name>/test/` and end in `.test.ts`. They use `node:test` and
   `node:assert`.
+- Enough tests, not more: one for each rule, each refusal and each fixed bug, at the lowest level that can show it.
+- Tests are fast: `check` takes less than 60 seconds and all unit tests less than 10, without waiting or the network.
+- A core package imports only what the table in `scripts/check/imports.ts` allows, by name, and lists it in its
+  `package.json`. A change to the table is a pull request of its own.
+- No copied code: 8 lines and 70 tokens or more fail. A copy that must stay goes in `scripts/check/accepted-copies.json`
+  with a reason. Tests and files that end in `.generated.ts` do not count.
 - Do not weaken a check to make a change pass. Change a check in a pull request of its own.
 - An error says where the problem is and how to fix it.
 
