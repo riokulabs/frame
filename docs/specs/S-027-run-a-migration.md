@@ -31,16 +31,18 @@ Acceptance criteria:
   tries again. After 10 tries it fails with `migration.blocked`
 - Given the database could do a step only by copying the table, when it runs, then it fails with `migration.too_slow`, and the
   table is as before
-- Given `team` has a fill value, when I expand, then each ticket without a team gets it, at most 1,000 in one transaction, and a
-  ticket with a team keeps it
+- Given `priority` becomes required with a fill value, when I expand, then each ticket without a priority gets it, also a locked one,
+  at most 1,000 in one transaction. A ticket with a priority keeps it
 - Given a run was killed at any point, when I start it again, then the result equals a run without a stop, and no finished step
   runs again. The same holds for contracting
 - Given one run is going on, when I start another on the same database, then it fails with `migration.running` and changes nothing.
   60 seconds after a run died, another can start
 - Given the database account may not change tables, when I expand, then it fails with `migration.not_allowed` before the first step
-- Given a finished migration was edited after it ran, when I expand, then it fails with `migration.changed`, and names it
-- Given a table `ticket` that no migration made, when I expand for the first time, then it fails with `migration.unknown_table`, and
-  the table is as before
+- Given a migration was edited after it was finished, before or after it ran, when I expand or contract, then it fails with
+  `migration.changed`, names it, and changes nothing. It has to be finished again, with a yes for each loss
+- Given a migration adds `note`, and the database has a table of that name that no migration made, when I expand, then it fails with
+  `migration.unknown_table`, and the table is as before. That holds for the first run and every later one. What a killed run
+  left half done is not unknown
 - Given an empty database, when I expand, then it has the present schema, and nothing is left to contract
 
 ### S-027.2: Run two releases side by side
@@ -54,6 +56,8 @@ Acceptance criteria:
 - Given a ticket has a `dueAt`, when the old release changes its priority, then `dueAt` stays
 - Given a ticket has an option that only the new release knows, when the old one reads it and changes another field, then it gets
   that option, and the option stays
+- Given the history of a ticket holds values of a field that a release does not know, when someone reads it with that release, then
+  it says that a field changed, and shows neither its name nor its values: the release does not know who may see them
 - Given the database is not expanded, when the new release starts, then it answers no request and reports `migration.not_applied`
 - Given the database is contracted, when a release from before starts, then it answers none and reports `migration.release_too_old`
 - Given any release, when its web or worker process starts, then it never changes the schema
@@ -70,13 +74,17 @@ Acceptance criteria:
   can run
 - Given records break a stricter rule, such as tickets without a team, when I contract, then it fails with `migration.records_left`,
   and nothing is removed. The error gives their number, and the workspace and ID of 20 at most
-- Given none of these, when I contract, then the values of `resolution` are gone, and the database refuses a ticket without a team
+- Given none of these, when I contract, then the values of `resolution` are gone, from the tickets and from their history. That it
+  changed, when and by whom stays. The database refuses a ticket without a team
 - Given it ended, when I look at the record of migrations, then it says what was removed, when, and which yes allowed it
 
 ## Limits
 
 - **A stricter rule** binds the new release from its start, and the database after contracting. Until then `unique` is not certain.
 - **One release back** is supported. Contracting cannot be undone.
+- **A new access rule** does not bind the old release, which does not know it. The guide for app developers says: first release the
+  rule, then rely on it.
+- **Backups** keep removed values until they expire.
 - **Errors and logs** hold no content of records and no password.
 - **Numbers:** 3 seconds, 10 tries, 1,000 records and 24 hours are starting values of the design plan. 60 seconds and 20 records are
   set here. No target for the length of a run.
@@ -97,4 +105,5 @@ during a step. Until the test is done, a new index on a table that has records f
 ## Open questions
 
 1. **What does filling leave behind?** Proposed: `version` rises and the history names the migration, as for every change (DAT-06,
-   DAT-13), but no event starts a subscription, so that no customer gets a mail.
+   DAT-13). A fill can change who may see a record, and an administrator finds the reason there. No event starts a subscription, so
+   that no customer gets a mail.
