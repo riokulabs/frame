@@ -1,7 +1,7 @@
 // Refuses package versions younger than 7 days. The package manager has the same rule, but it looks
 // only when it installs. This looks at every version in the lock file, each time.
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { explain, type Result } from "../result.ts";
 
 const minimumDays = 7;
@@ -126,6 +126,51 @@ export function lockedPackages(lock: string): Package[] {
   return [...found.values()];
 }
 
+const ourFolder = /^(?:\.|packages\/[\w-]+\/[\w-]+|apps\/[\w-]+(?:\/plugins\/[\w-]+)?)$/u;
+
+/**
+ * Refuses what one of our packages gets under another name, or from a folder that is none of them. pnpm installs the
+ * first without a word, also when package.json looks harmless. Only for a lock file that `lockedPackages` has accepted.
+ */
+export function checkImporters(lock: string): string[] {
+  const problems: string[] = [];
+  const links: { target: string; problem: string }[] = [];
+  const importers = new Set<string>();
+  let part = "";
+  let importer = "";
+  let dependency = "";
+  for (const [index, line] of lock.split("\n").entries()) {
+    part = /^\S/u.test(line) ? line : part;
+    if (part !== "importers:") {
+      continue;
+    }
+    const place = `pnpm-lock.yaml, line ${index + 1}`;
+    const [, indent, key = ""] = /^( {2}| {6})'?([^\s':]+)'?:(?: \{\})?$/u.exec(line) ?? [];
+    if (indent?.length === 2) {
+      importer = key;
+      importers.add(key);
+      if (!ourFolder.test(key)) {
+        problems.push(`${place}: ${key} is none of our packages. Remove it.`);
+      }
+    } else if (indent !== undefined) {
+      dependency = key;
+    }
+    const version = /^ {8}version: '?([^']+)'?$/u.exec(line)?.[1] ?? "";
+    const real = /^((?:@[^/]+\/)?[^@/(]+)@/u.exec(version)?.[1];
+    if (version.startsWith("link:")) {
+      const target = posix.join(importer, version.slice("link:".length));
+      const problem = `${place}: "${dependency}" of ${importer} leads to ${target}, which is none of our packages. Remove it.`;
+      links.push({ target, problem });
+    } else if (real !== undefined) {
+      problems.push(
+        `${place}: "${dependency}" of ${importer} is really the package "${real}". List it under its own name.`,
+      );
+    }
+  }
+  // At the end, because a package can stand below the one that links to it.
+  return [...problems, ...links.filter(({ target }) => !importers.has(target)).map(({ problem }) => problem)];
+}
+
 export async function publishedDates(name: string): Promise<Record<string, string>> {
   const response = await fetch(`${registry}/${name.replace("/", "%2f")}`, {
     signal: AbortSignal.timeout(60_000),
@@ -207,7 +252,12 @@ export function checkSettings(workspace: string, npmrc: string): string[] {
 export async function checkPackageAge(folder: string): Promise<Result> {
   const read = (file: string) => readFileSync(join(folder, file), "utf8");
   try {
-    const packages = lockedPackages(read("pnpm-lock.yaml"));
+    const lock = read("pnpm-lock.yaml");
+    const packages = lockedPackages(lock);
+    const wrong = checkImporters(lock);
+    if (wrong.length > 0) {
+      return { problems: wrong, note: "" };
+    }
     const manager = /^(pnpm)@(\d+\.\d+\.\d+)$/u.exec(JSON.parse(read("package.json")).packageManager ?? "");
     if (manager === null) {
       return {
