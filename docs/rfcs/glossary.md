@@ -4,17 +4,17 @@ One meaning per word. Where other pages use a different word for the same thing,
 
 ## Structure
 
-| Word       | Meaning                                                            | In the example       |
-| ---------- | ------------------------------------------------------------------ | -------------------- |
-| Framework  | The packages that every app is built on                            |                      |
-| App        | One project built with the framework, with its own schema and code | Helpdesk             |
-| Core       | The part of the framework that is always present                   |                      |
-| Plugin     | An npm package that adds something at a published point            | csat                 |
-| Edge       | A plugin that offers actions through one protocol                  | REST, MCP            |
-| Capability | A named service that one plugin provides and others use            | comm.notify          |
-| Provider   | The plugin that fills a capability                                 | @scope/notify        |
-| Manifest   | Plain data that says what a plugin needs, adds and may do          | plugin.manifest.json |
-| Lock file  | The exact plugins, versions and order that were resolved           | plugins.lock.json    |
+| Word       | Meaning                                                                                               | In the example       |
+| ---------- | ----------------------------------------------------------------------------------------------------- | -------------------- |
+| Framework  | The packages that every app is built on                                                               |                      |
+| App        | One project built with the framework, with its own schema and code                                    | Helpdesk             |
+| Core       | The part of the framework that is always present                                                      |                      |
+| Plugin     | An npm package that adds something at a published point                                               | csat                 |
+| Edge       | A plugin that offers actions through one protocol                                                     | REST, MCP            |
+| Capability | A named service that one plugin provides and others use                                               | comm.notify          |
+| Provider   | The plugin that fills a capability                                                                    | @scope/notify        |
+| Manifest   | Plain data that says what a plugin needs, adds and may do                                             | plugin.manifest.json |
+| Lock file  | The plugins, their versions and manifests, and the provider of each capability, as they were resolved | plugins.lock.json    |
 
 ## Data
 
