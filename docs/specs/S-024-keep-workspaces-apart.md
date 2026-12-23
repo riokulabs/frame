@@ -25,7 +25,7 @@ Acceptance criteria:
 - Given Acme and Birch both have a ticket with the same ID, when code that works for Acme reads, changes or deletes that ID, then it
   gets the ticket of Acme, and that of Birch is as before
 - Given a ticket that only Birch has, when code that works for Acme asks for it, then the answer equals the one for an ID that
-  nobody has
+  nobody has (S-025)
 - Given that ticket, when code for Acme saves a message that points to it, then it is refused in the same way, and nothing is saved
 - Given a write goes to the database without the checks of the framework, when a message of Acme points to a ticket of Birch, then
   the database itself refuses it
@@ -83,7 +83,9 @@ Acceptance criteria:
 
 - **An ID** is unique only within its workspace.
 - **Workspaces are flat:** none contains another.
-- **Global collections** belong to no workspace. They can be read from every workspace, by whoever a role there allows it (S-025). Only the system workspace of S-028 writes them.
+- **Global collections** belong to no workspace. They can be read from every workspace, by whoever a role there allows it (S-025). Only the system
+  workspace of S-028 writes them. An action of such a collection that runs for any other workspace fails with `access.denied`, before
+  anything is read, whatever the role, and also for a plugin or a job.
 - **What this does not stop:** a plugin with permission for its own SQL, and anyone with the account of the database.
 
 ## Both databases

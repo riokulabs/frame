@@ -79,7 +79,7 @@ Acceptance criteria:
 - Its text has one fact on each line and a fixed order, so that two changes to different plugins can be merged.
 - As in S-011, a later step does not begin while an earlier one has a problem. A plugin whose version differs and whose key is shared
   gives only `plugin.duplicate_key`.
-- Checking one provider alone (S-010) needs no app, and so no lock file.
+- Checking providers (S-010) needs no lock file, neither for one alone nor for those of an app: people check a choice before they lock it.
 - Line ends that a tool changed on the way are not a difference.
 - The file carries the number of its form. The framework reads the current one and the one before it (EVO-12). There is only one so far.
 - Any text from outside the framework, such as a name, a version or the lock file itself, is shown in a report as S-011 says, and is

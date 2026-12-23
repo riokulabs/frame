@@ -78,7 +78,8 @@ Acceptance criteria:
   can now be deleted along with others, or are no longer found when a person's data must be erased
 - Given a removed collection, when I finish, then one yes for the collection covers its fields
 - Given I take `csat` out of the app, when I plan, then no record is removed: they stay, hidden. The migration lists that their links
-  no longer keep other records from being deleted. After expanding, a ticket with a hidden survey can be deleted
+  no longer keep other records from being deleted. In the new release, a ticket with a hidden survey can be deleted. The old one still
+  knows `csat` and keeps its rule
 - Given `csat` was taken out and comes back, also in a newer version, when I plan, then the migration holds only the difference to what
   `csat` last stored, and its hidden records are used again. That their links count again is listed as a stricter rule
 

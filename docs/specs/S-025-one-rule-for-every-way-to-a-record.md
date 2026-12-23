@@ -92,6 +92,12 @@ Acceptance criteria:
   somebody deletes a team, then they also need the right to read every ticket and to change its team. Without it, it fails with
   `access.denied` for every team, with or without tickets, and names the collection and the field. Otherwise the tickets of Blue would
   open to whoever may read tickets without a team
+- Given an action of one's own that writes `ticket` or `team` as a whole (S-022), when it deletes a record, then what goes along or loses its
+  link needs the same rights as with `ticket.delete` or `team.delete`. If the action itself says that it writes `task`, or for a team
+  `ticket.team`, then the right to run it covers that too, and no second one is needed (BEH-19). An action that runs with a system role
+  needs these rights for that role
+- Given a restriction on deleting tickets, tasks or messages, when any action deletes one, whatever it says that it writes, then the
+  restriction holds
 - Given no condition uses the field, when the record that it points to is deleted, then the right to delete that record is enough. The
   answer does not say whether other records lost it
 
@@ -116,6 +122,7 @@ Acceptance criteria:
   go. The other way would be to delete it.
 - **A condition** has at most 100 comparisons, 8 levels, 500 values in a list, and crosses at most 2 relations. More gives
   `access.invalid_rule`. The numbers are starting values of the design plan.
+- **The answer for an ID that nobody has** is `data.not_found`, here and in every spec that speaks of it.
 - **Order:** if no grant names the action, the answer is `access.denied` before any record is read. After that, a record that the
   person may not read always looks as if it did not exist.
 - **What this does not stop:** someone who may see totals can compare two of them and work out a value.

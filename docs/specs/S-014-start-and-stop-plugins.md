@@ -46,6 +46,14 @@ Acceptance criteria:
 - Given `mail-a` computes for 11 seconds without a pause while it starts, when the app is started, then the error names `mail-a`, and
   `survey` is not started
 - Given `mail-a` also fails to stop after that, when the app ends, then the report names both, the failed start first
+- Given the database cannot be reached, or is not expanded for this release (S-027), when the app is started, then it waits: no plugin is
+  started, it answers no request, it never says that it is running, and it reports the reason. When the database is ready, it goes on by itself
+- Given the app waits, when it is asked to stop, then it ends at once and reports success
+- Given the database was contracted, and this release is too old for it, when the app is started, then it ends and reports a failure:
+  waiting cannot help
+- Given only the database of an isolated workspace (S-028) cannot be reached, is not expanded, or was contracted, when the app is started, then
+  it starts for all others. It never waits or ends because of that one. Its members get `workspace.unavailable`, the report names the
+  reason, and once that database fits this release, it is served without a new start
 
 ### S-014.3: Stop in an order that works
 
@@ -80,6 +88,12 @@ Acceptance criteria:
 
 ## Limits
 
+- **The steps before an app runs,** in this order: read the configuration, resolve, check the keys of the plugins (S-011), compare with the
+  lock file (S-013), check the settings (S-012), merge the schema (S-021), load the code (S-011), make the catalog (S-022), check the roles
+  (S-025), look at the database (S-027), start the plugins. A step reports all that it found. If that holds a problem, no later step runs. A
+  warning is no problem.
+- The wait for a database has no limit. The time for a start counts only for plugins. "The database" in S-014.2 means that of
+  the control plane and the shared one (S-028). The app starts only when both are ready.
 - 10 seconds for each start, 5 seconds for each stop, 40 seconds for a whole stop, and 5 seconds after an error that nobody caught.
   The first two and the last are from FND-11, the 40 seconds from OPS-04.
 - No limit for a whole start. It is at most 10 seconds for each plugin. The stop after a failed start has the 40 seconds of any stop.
@@ -93,11 +107,11 @@ Acceptance criteria:
 
 ## Both databases
 
-No difference: nothing here needs a database.
+No difference.
 
 ## Not included
 
-- Waiting for a database, answering requests, jobs, and the time that a load balancer gets (FND-11, OPS-04). They take their place before
+- Answering requests, jobs, and the time that a load balancer gets (FND-11, OPS-04). They take their place before
   and after the plugins, within the same 40 seconds.
 - An outside service that is down. A plugin should start without it and say so later. That is a rule for authors, and it cannot be
   enforced here.

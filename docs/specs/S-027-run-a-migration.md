@@ -74,8 +74,12 @@ Acceptance criteria:
   team, or takes a team away, then that fails: a stricter rule is checked for the fields that a change writes
 - Given the history of a ticket holds values of a field that a release does not know, when someone reads it with that release, then
   it says that a field changed, and shows neither its name nor its values: the release does not know who may see them
-- Given the database is not expanded, when the new release starts, then it answers no request and reports `migration.not_applied`
-- Given the database is contracted, when a release from before starts, then it answers none and reports `migration.release_too_old`
+- Given the database is not expanded, when the new release starts, then it answers no request, reports `migration.not_applied`, and
+  waits (S-014)
+- Given the database is contracted, when a release from before starts, then it answers none, reports `migration.release_too_old`,
+  and ends
+- Given one of these holds only for the database of an isolated workspace, when a release starts, then only that workspace is not served
+  (S-014)
 - Given any release, when its web or worker process starts, then it never changes the schema
 
 ### S-027.3: Contract when nobody needs the old
