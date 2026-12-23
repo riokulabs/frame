@@ -159,7 +159,7 @@ test("S-011.3 reports all problems of loading in one run, for every order of the
     ["plugin.load_failed", "a: ./index.js"],
     ["plugin.manifest_mismatch", "b: key"],
     ["plugin.manifest_mismatch", 'c: provides["load.notify"]'],
-    ["plugin.invalid_manifest", 'c: provides["load.notify"]'],
+    ["plugin.manifest_mismatch", 'c: provides["load.notify"]'],
     ["plugin.manifest_mismatch", "c: hooks"],
   ];
   for (const plugins of ["abc", "acb", "bac", "bca", "cab", "cba"].map((order) => [...order])) {
@@ -177,7 +177,7 @@ test("S-011.3 connects no plugin when the code of one differs from its manifest"
   const result = await loadApp(app);
   assert.deepEqual(Object.keys(result), ["ok", "problems"]);
   assert.deepEqual(result.ok ? [] : result.problems.map(({ code, where }) => [code, ...where]), [
-    ["plugin.invalid_manifest", 'mail-a: provides["load.notify"]'],
+    ["plugin.manifest_mismatch", 'mail-a: provides["load.notify"]'],
   ]);
 });
 

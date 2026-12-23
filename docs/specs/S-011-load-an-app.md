@@ -90,7 +90,7 @@ As an app developer, I get from a plugin's code what it stated before it ran, so
 Acceptance criteria:
 
 - Given `mail-a` states that it provides `comm.notify`, and its code has nothing for it, when the app is loaded, then it fails with
-  `plugin.invalid_manifest`, and the error names `mail-a` and `comm.notify`
+  `plugin.manifest_mismatch`, and the error names `mail-a` and `comm.notify`
 - Given the code of `mail-a` offers `comm.fax`, which it did not state, when the app is loaded, then it fails with
   `plugin.manifest_mismatch`, and the error names `mail-a` and `comm.fax`
 - Given the code of `mail-a` and its manifest differ in anything else that a plugin states, such as its key, a need or a version,

@@ -84,7 +84,7 @@ const undeclared = (plugin: string, name: string) =>
 
 const unusable = (provider: string, name: string) =>
   new PluginError(
-    "plugin.invalid_manifest",
+    "plugin.manifest_mismatch",
     `${safeText(provider)} provides ${safeText(name)}, but its code has no usable service for it: a plain object with a method.`,
     `write the service in the code of ${safeText(provider)} as an object with its methods, not as a class, or take ${safeValue(name)} out of "provides" in its manifest.`,
   );
