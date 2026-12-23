@@ -17,13 +17,13 @@ const appOf = (manifest: object, config: object = {}, { name = "@kite/mail", cod
     [`node_modules/${name}/index.js`]: `export default ${JSON.stringify({ key: "mail", ...code })};`,
   });
 const mayDo = async (folder: string) => {
-  const prepared = await prepareApp(folder, {});
+  const prepared = await prepareApp(folder, {}, { outside: false });
   assert.ok(prepared.ok, JSON.stringify(prepared));
   const rule = (right: string) => prepared.value.ruleOf([{ kind: "system", roles: ["mail.system"] }], right);
   return ["ticket.read", "ticket.close", "customer.read"].filter((right) => !rule(right).never);
 };
 const problemsOf = async (folder: string) => {
-  const prepared = await prepareApp(folder, {});
+  const prepared = await prepareApp(folder, {}, { outside: false });
   return prepared.ok ? [] : prepared.problems.map(({ code, where }) => [code, ...where]);
 };
 
@@ -85,7 +85,7 @@ const writing = (manifest: object, more = "") => {
 };
 const needsWrite = ["action.write_not_allowed", "mail (@kite/mail): mail.note.sweep: writes[0]"];
 const refusedWith = async (folder: string) => {
-  const prepared = await prepareApp(folder, {});
+  const prepared = await prepareApp(folder, {}, { outside: false });
   assert.ok(!prepared.ok);
   return { problems: prepared.problems.map(({ code, where }) => [code, ...where]), notRun: prepared.notRun };
 };
@@ -120,7 +120,7 @@ test("a yes for a package that the app does not have is named where the one of a
   const fixWith = async (mayWrite: object) => {
     const app = await writing({});
     writeFileSync(join(app, "app.config.json"), JSON.stringify({ app: "helpdesk", plugins: ["@kite/mail"], mayWrite }));
-    const prepared = await prepareApp(app, {});
+    const prepared = await prepareApp(app, {}, { outside: false });
     return prepared.ok ? [] : prepared.problems.map(({ fix }) => fix);
   };
   const add = 'if you want this, add "ticket" to mayWrite["@kite/mail"] in app.config.json.';

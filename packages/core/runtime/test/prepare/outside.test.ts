@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { inspect } from "node:util";
 import { prepareApp } from "@unpublished/runtime";
-import { appWith, example } from "../support/example-app.ts";
+import { address, appWith, example, migrated } from "../support/example-app.ts";
 
 const marked = "hunter2 opens it";
 const outside = {
@@ -65,7 +65,7 @@ test("RFC 26 rule 17: an app can be prepared with nothing from outside, and noth
   assert.ok(prepared.ok, JSON.stringify(prepared));
   assert.equal(prepared.value.app.contextOf("mail").settings.get("host"), undefined);
 
-  const before = await prepareApp(app, {});
+  const before = await prepareApp(await migrated(app), address);
   assert.deepEqual(before.ok ? [] : before.problems.map(({ code }) => code), [
     "settings.missing",
     "settings.secret_missing",

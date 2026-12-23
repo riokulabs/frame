@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type Item, type Plain, plainOf } from "@unpublished/conditions";
-import { paramsOf, readCondition } from "@unpublished/schema";
+import { paramsOf, type Ref, readCondition } from "@unpublished/schema";
 import { whereOf } from "../../src/conditions/conditions.ts";
 import { app, csat } from "../fixtures/helpdesk-model.ts";
 import {
@@ -140,4 +140,29 @@ test("RFC 21 rule 27: below a global table, the tie is to the nearest one with a
       'and "sys_r2"."ticket_id" = "sys_r1"."id" and true))',
   );
   assert.throws(() => build("col_task"), TypeError); // Its tickets have a workspace, and nothing says which one counts.
+});
+
+test("RFC 21 rule 27: of two collections with the same ID, the one of the right owner is asked", () => {
+  const [own] = tables.filter(({ collection: { id } }) => id === "col_ticket");
+  assert.ok(own);
+  // It stands first, so that whoever looks only at the ID finds it.
+  const both = [{ ...own, name: "csat_ticket", collection: csat("col_ticket") }, ...tables];
+  const nameFor = (collection: Ref) => {
+    const plain: Plain = { relation: { to: app("fld_ticket") }, collection, some: { and: [] } };
+    const where = whereOf({ tables: both, collection: app("col_task"), name: "t" }, plain, storedFor.postgres);
+    return /from "(\w+)" as "sys_r1"/.exec(builders.postgres.selectFrom("task as t").where(where).compile().sql)?.[1];
+  };
+  assert.equal(nameFor(app("col_ticket")), "ticket");
+  assert.equal(nameFor(csat("col_ticket")), "csat_ticket");
+});
+
+test("RFC 21 rule 36: only an amount has a currency, also when another field has two columns", () => {
+  const span = { field: app("fld_span"), form: "datetime", type: "timestamptz(3)", required: false } as const;
+  const wider = tables.map((table) => ({
+    ...table,
+    columns: [...table.columns, { ...span, name: "span_start" }, { ...span, name: "span_end" }],
+  }));
+  const at = { tables: wider, collection: app("col_task"), name: "t" };
+  const ends: Plain = { field: { currencyOf: span.field }, op: "eq", form: "datetime", value: "2026-12-23T10:00:00Z" };
+  assert.throws(() => whereOf(at, ends, storedFor.postgres), TypeError);
 });

@@ -19,6 +19,9 @@ export const ownEntry = (manifest: PluginToCheck["manifest"], name: string): unk
 
 const matches = (form: RegExp, value: unknown): value is string => typeof value === "string" && form.test(value);
 
+/** RFC 9 rule 22. */
+export const isModulePath = (value: unknown): value is string => matches(moduleForm, value);
+
 export const invalid = (plugin: string, place: string, message: string, fix: string): LoadProblem => ({
   code: "plugin.invalid_manifest",
   plugins: [plugin],
@@ -42,7 +45,7 @@ function checkKey(plugin: string, key: unknown): LoadProblem | undefined {
 }
 
 function checkModule(plugin: string, path: unknown): LoadProblem | undefined {
-  if (matches(moduleForm, path)) {
+  if (isModulePath(path)) {
     return undefined;
   }
   const message =

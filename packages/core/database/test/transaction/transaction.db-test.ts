@@ -235,9 +235,11 @@ test("RFC 16 rule 23: a driver gets the next statement when the one before it is
   const seen: string[] = [];
   const connection = {
     async query(text: string) {
-      seen.push(`${text} starts`);
+      // settings.db-test.ts looks at what stands in it.
+      const name = text.replace(/^SELECT pg_catalog\.set_config.*/, "settings");
+      seen.push(`${name} starts`);
       await pause(1);
-      seen.push(`${text} ends`);
+      seen.push(`${name} ends`);
       return { rows: [], columns: [], count: 0 };
     },
     ...{ works: () => true, breakOff: () => {}, clean: async () => {}, end: async () => {} },
@@ -252,7 +254,10 @@ test("RFC 16 rule 23: a driver gets the next statement when the one before it is
   const deleted = (table: string) => `delete from "${table}" where "workspace_id" = $1`;
   assert.deepEqual(
     seen,
-    [begin, deleted("ticket"), deleted("team"), "COMMIT"].flatMap((text) => [`${text} starts`, `${text} ends`]),
+    [begin, "settings", deleted("ticket"), deleted("team"), "COMMIT"].flatMap((text) => [
+      `${text} starts`,
+      `${text} ends`,
+    ]),
   );
 });
 
