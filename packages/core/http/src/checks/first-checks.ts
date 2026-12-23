@@ -29,7 +29,12 @@ export interface FirstChecks<Asker, Edge extends EdgeAddresses> {
   readonly whoAsks: WhoAsks<Asker>;
   readonly meantWorkspace: (request: ReadRequest, who: KnownAsker<Asker>) => Promise<MeantWorkspace<Asker>>;
   /** In development alone. */
-  readonly tryOut?: { readonly visitorOf: (request: ReadRequest) => Visitor; readonly link: Pick<Link, "answer"> };
+  readonly tryOut?: {
+    readonly visitorOf: (request: ReadRequest) => Visitor;
+    readonly link: Pick<Link, "answer">;
+    /** For `/`, unless an edge has it (RFC 31 rule 14). */
+    readonly startPage: OwnAnswer;
+  };
 }
 /** A request that passed every check. */
 export interface Passed<Asker, Edge extends EdgeAddresses = EdgeAddresses> {
@@ -92,6 +97,10 @@ export function makeFirstChecks<Asker, Edge extends EdgeAddresses>(options: Firs
 
     const { name: workspace, rest } = splitWorkspace(request.path, workspaces);
     const found = edgeAt(rest);
+    const isAtStart = request.method === "GET" && request.path.length === 0;
+    if (options.tryOut !== undefined && found === undefined && isAtStart && !maybeStranger) {
+      return { answer: withHeaders(options.tryOut.startPage, headers) };
+    }
     const refusal: Failure | undefined =
       found === undefined ? { code: "request.unknown_address" } : sites.check(request);
     if (refusal !== undefined && !maybeStranger) {
@@ -173,11 +182,15 @@ const withHeaders = (answer: OwnAnswer, headers: OwnAnswer["headers"]): OwnAnswe
   headers: { ...answer.headers, ...headers },
 });
 
-/** Whole parts are compared: `/api/pinger` is not below `/api/ping`. */
+/** Whole parts are compared: `/api/pinger` is not below `/api/ping`. And nothing is below `/`. */
 function edgeFinder<Edge extends EdgeAddresses>(edges: readonly Edge[]) {
-  const all = edges.flatMap((edge) => edge.answers.map((address) => ({ edge, parts: address.slice(1).split("/") })));
+  const all = edges.flatMap((edge) =>
+    edge.answers.map((address) => ({ edge, parts: address.split("/").slice(1).filter(Boolean) })),
+  );
   return (path: readonly string[]) => {
-    const found = all.find(({ parts }) => parts.every((part, index) => path[index] === part));
+    const found = all.find(({ parts }) =>
+      parts.length === 0 ? path.length === 0 : parts.every((part, index) => path[index] === part),
+    );
     return found && { ...found, path: path.slice(found.parts.length) };
   };
 }
