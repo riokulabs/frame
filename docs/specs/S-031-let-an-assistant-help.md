@@ -2,8 +2,11 @@
 
 Status: draft
 
-**Waits for two tests without a result:** Q-AIN-3 (30 tasks with a few general tools) and Q-IDN-5 (signing in without help). If they
-fail, AIN-03 or IDN-13 is decided again.
+**Two parts wait for a test.** Nobody builds them before:
+
+- Q-IDN-5 (signing in without help): the first criterion of S-031.1. If it fails, IDN-13 is decided again.
+- Q-AIN-3 (30 tasks with a few general tools): the first criterion of S-031.2, and in S-031.4 that small and risky changes have a tool
+  each. If it fails, AIN-03 is decided again. What is held, and what is refused, stays the same.
 
 ## Purpose
 
