@@ -109,7 +109,7 @@ ETag: "2"
 ### What a token may do
 
 27. With the scope `read`, every action gives `auth.missing_scope`, whatever it changes. A dry run and an action that another one calls do too. Questions work.
-28. No token can make, replace or stop a token, or give or take a role: `access.person_only` (RFC 38 rule 12). This comes before rule 27, because more scope would not help.
+28. No token can make, replace or stop a token, or give or take a role: `access.person_only` (RFC 38 rule 12). No code of an app or a plugin takes part in these actions (RFC 38 rule 11). This comes before rule 27, because more scope would not help.
 29. `core.token.create` needs the right of this name, `core.token.create`. Making and replacing need the proof of RFC 38 rule 13, `auth.step_up_required`. Stopping does not.
 30. `owner` (RFC 38 rule 9) also has `core.token.create`, `core.token.list` and `core.token.stop`.
 
