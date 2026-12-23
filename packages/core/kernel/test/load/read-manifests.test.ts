@@ -40,6 +40,8 @@ test("S-001.1 says why there is no manifest, and still reads the others", async 
     "none/package.json": "{}",
     "text/package.json": "{}",
     "text/plugin.manifest.json": "{ format: 1 }",
+    "comment/package.json": "{}",
+    "comment/plugin.manifest.json": '{\n  "format": 1 // a\n}',
     "deep/package.json": "{}",
     "deep/plugin.manifest.json": "[".repeat(21) + "]".repeat(21),
     "twice/package.json": "{}",
@@ -50,11 +52,14 @@ test("S-001.1 says why there is no manifest, and still reads the others", async 
     "@kite/good/plugin.manifest.json": manifest,
   });
   assert.deepEqual(
-    await readManifests(app, { plugins: ["absent", "none", "text", "deep", "twice", "null", "@kite/good", "none"] }),
+    await readManifests(app, {
+      plugins: ["absent", "none", "text", "comment", "deep", "twice", "null", "@kite/good", "none"],
+    }),
     new Map<string, unknown>([
       ["absent", { ok: false, reason: "package_not_found" }],
       ["none", { ok: false, reason: "no_manifest" }],
       ["text", { ok: false, reason: "not_json" }],
+      ["comment", { ok: false, reason: "not_json", mistake: { what: "comment", line: 2, column: 15 } }],
       ["deep", { ok: false, reason: "not_json" }],
       ["twice", { ok: false, reason: "name_twice" }],
       ["null", { ok: true, content: null, folder: join(modules, "null") }],

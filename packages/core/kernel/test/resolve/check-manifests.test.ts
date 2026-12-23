@@ -32,6 +32,16 @@ for (const [what, manifest, message, where = file, fix = correct] of [
   ],
   ["there is no manifest", none("no_manifest"), "mail has no plugin.manifest.json that can be read."],
   ["it is not JSON", none("not_json"), "The manifest of mail is not valid JSON, or it has more than 20 levels."],
+  [
+    "it has a comment",
+    { ok: false, reason: "not_json", mistake: { what: "comment", line: 3, column: 1 } },
+    "Line 3 of the manifest of mail has a comment. JSON has none.",
+  ],
+  [
+    "it has a comma too many",
+    { ok: false, reason: "not_json", mistake: { what: "comma", line: 2, column: 9 } },
+    "Line 2 of the manifest of mail has a comma too many.",
+  ],
   ["a name stands twice", none("name_twice"), "The manifest of mail has a name twice in one object."],
   ["it is a list", read([]), "The manifest of mail is not an object."],
   ["it is null", read(null), "The manifest of mail is not an object."],

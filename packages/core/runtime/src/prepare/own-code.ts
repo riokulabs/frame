@@ -14,6 +14,8 @@ export interface OwnCode {
   readonly definitions: readonly unknown[];
   /** The file of each definition. */
   readonly places: readonly string[];
+  /** The name under which its file exports each definition. */
+  readonly exports: readonly string[];
   readonly hooks: readonly { readonly place: string; readonly hook: unknown }[];
   /** The exports of the files in `access/`. */
   readonly access: readonly Export[];
@@ -144,6 +146,7 @@ export async function readOwnCode(
   const code = {
     definitions: actions.map(({ value }) => value),
     places: actions.map(({ file }) => file),
+    exports: actions.map(({ name }) => name),
     hooks: from("hooks").map(({ file, value }) => ({ place: file, hook: value })),
     ...{ access: from("access"), made },
   };

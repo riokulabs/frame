@@ -1,5 +1,5 @@
 // Which manifests can be used (RFC 8 rules 14 to 16). What they hold for each capability is judged later.
-import type { ManifestRead } from "@unpublished/contracts";
+import type { JsonMistake, ManifestRead } from "@unpublished/contracts";
 
 /** The capabilities of a plugin whose manifest can be used, each with a version or a range that is not checked yet. */
 export interface Declared {
@@ -12,6 +12,8 @@ export interface ManifestFault {
   line: "package" | "file" | "json" | "twice" | "content" | "format" | "provides" | "requires" | "names";
   /** Those that break rule 2, each once. */
   names: string[];
+  /** Why it is not JSON, if that is known. */
+  mistake?: JsonMistake;
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -27,7 +29,11 @@ const reasons = { package_not_found: "package", no_manifest: "file", not_json: "
 function declaredIn(read: ManifestRead | undefined): Declared | ManifestFault {
   const fault = (line: ManifestFault["line"], names: string[] = []): ManifestFault => ({ line, names });
   if (read?.ok !== true) {
-    return fault(read === undefined ? "package" : reasons[read.reason]);
+    const mistake = read?.mistake;
+    return {
+      ...fault(read === undefined ? "package" : reasons[read.reason]),
+      ...(mistake === undefined ? {} : { mistake }),
+    };
   }
   if (!isObject(read.content)) {
     return fault("content");

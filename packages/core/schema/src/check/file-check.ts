@@ -14,6 +14,8 @@ export interface FileContent {
 export interface Keys {
   needed: Readonly<Record<string, string>>;
   optional: Readonly<Record<string, string>>;
+  /** Keys that people expect here, and why they cannot stand here. */
+  readonly refused?: Readonly<Record<string, { readonly message: string; readonly fix: string }>>;
 }
 
 /**
@@ -116,12 +118,21 @@ export class FileCheck {
    * Reports each key that is absent or unknown. Gives those whose values can be checked, so none that stands twice:
    * that is reported at the end.
    */
-  keysOf(place: JsonPlace, value: Readonly<Record<string, unknown>>, { needed, optional }: Keys): string[] {
+  keysOf(
+    place: JsonPlace,
+    value: Readonly<Record<string, unknown>>,
+    { needed, optional, refused = {} }: Keys,
+  ): string[] {
     this.need(place, value, needed);
     const known = [...Object.keys(needed), ...Object.keys(optional)];
     return Object.keys(value).filter((key) => {
       const at = [...place, key];
       if (this.isClosed(at)) {
+        return false;
+      }
+      const reason = Object.hasOwn(refused, key) ? refused[key] : undefined;
+      if (reason !== undefined) {
+        this.refuse("schema.unknown_key", [at], reason.message, reason.fix);
         return false;
       }
       if (!known.includes(key)) {

@@ -3,6 +3,7 @@
 import type { HookDefinition, HookEffects } from "./actions/actions.ts";
 import type { Capabilities, CapabilityName, PluginContext, Service } from "./capabilities.ts";
 import type { ActionDefinition } from "./define-action.ts";
+import type { JsonMistake } from "./json-text.ts";
 
 declare global {
   /** Node.js and browsers say what it has. The types of this package know only the language itself. */
@@ -49,4 +50,4 @@ export function definePlugin(code: PluginCode): PluginCode {
 
 export type ManifestRead =
   | { ok: true; content: unknown; folder: string }
-  | { ok: false; reason: "package_not_found" | "no_manifest" | "not_json" | "name_twice" };
+  | { ok: false; reason: "package_not_found" | "no_manifest" | "not_json" | "name_twice"; mistake?: JsonMistake };

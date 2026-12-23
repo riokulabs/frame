@@ -234,6 +234,11 @@ function notLoaded(path: string, message: string, fix: string, after = ""): Conf
 export function checkConfig(bytes: Uint8Array, path: string): ConfigRead {
   const json = readJson(bytes, maximumDepth);
   if (!json.ok) {
+    if (json.mistake !== undefined) {
+      const { what, line, column } = json.mistake;
+      const message = what === "comment" ? "Here is a comment. JSON has none." : "Here is a comma too many.";
+      return notLoaded(path, message, "take it out.", `:${line}:${column}`);
+    }
     switch (json.reason) {
       case "encoding":
         return notLoaded(path, "The file is not UTF-8.", "save it as UTF-8.");

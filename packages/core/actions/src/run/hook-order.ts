@@ -145,6 +145,7 @@ function checkHookEffects({ model, actions }: HookWorld, drafts: readonly HookDr
         ? []
         : [{ author, report, place, ...(about === undefined ? {} : { about }), ...nothing, ...effects }];
     }),
+    { calls: actions.catalog.map(({ name }) => name) },
   );
 }
 
