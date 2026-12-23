@@ -325,3 +325,7 @@ Small apps in a temporary folder, as for RFC 9. A database only for rules 36 to 
 **Tried so far:** the questions of rule 47 on PostgreSQL 16 and MariaDB 11.8, with eight and nine accounts. A right that an account on MariaDB has only through a role does not show.
 
 The times of rules 37, 41 and 43 are arguments of an inner function, so tests do not wait for them. `runApp` offers no way to change them.
+
+## Changes
+
+- 2026-12-23, by RFC 23: `hooks/` is a folder of the app, loaded like `actions/`, and the manifest of a plugin may have `hooks` (rules 16 to 19 and 52 there).

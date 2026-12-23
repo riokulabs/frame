@@ -447,3 +447,4 @@ A list of names in a text ends after 20 with "and N more".
 - 2026-12-23: rules 66 to 75. `restore` (S-049.3) had no action, so no program could restore a record. A field with several links or files (S-054, S-058) needs a way to change only one of them.
 - 2026-12-23, by RFC 20: where the lists of definitions come from. An author may have `places`, which stand in a problem in place of the owner.
 - 2026-12-23, rules 72 and 74: no field for several links or files is required (S-054.1, S-058.1). Only a transition can ask for one.
+- 2026-12-23, by RFC 23: the setting of an ID may have `asRole: true`, only in an action with `runsAs` (rule 13 there). It is no unknown key.
