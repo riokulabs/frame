@@ -354,3 +354,4 @@ temporary folder. One of them lists only `"."` under `exports`.
 - 2026-12-22, rules 11 and 14: a name that stands twice in a manifest is refused. A person reads the first, and `JSON.parse` takes the last.
 - 2026-12-22, rule 44: a context also holds the plugin's own settings, which RFC 10 adds.
 - 2026-12-22, by RFC 11: `resolve` also gives `plugin.circular_need`, when it found no other problem. `PluginError` gets the code `plugin.not_running`.
+- 2026-12-22, by RFC 12: `connect` can be told that only some plugins are loaded. Rule 50 then holds for these, and a call to another is rejected with `plugin.not_running`.

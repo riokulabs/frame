@@ -105,7 +105,7 @@ collections and fields.
 Acceptance criteria:
 
 - Given `csat` is enabled, when it is merged, then each collection, field and setting of the app is in the model as it is
-  without `csat`
+  without `csat`. The one exception: a collection that a relation of `csat` points to says so (S-021.1)
 - Given `ticket` has `"extendable": false`, or is append-only, when it is merged with `csat`, then it fails with
   `schema.closed_collection`, and the error names `csat` and `ticket`
 - Given `csat` brings a collection `survey` or `drafts.survey`, when it is merged, then it fails with `schema.wrong_owner`: its
@@ -128,7 +128,49 @@ Acceptance criteria:
   starts with `Fix: run npx x`. Any text from a plugin is shown as S-020 says, in every error of this spec
 - Given any failure in this spec, when merging ends, then there is no model, and no file was changed
 
+### S-021.6: Hear early that a collection is too large
+
+As an app developer, I hear when I merge that a table could not be made, so that I do not hear it from the database at a release.
+
+Acceptance criteria:
+
+- Given a collection with 250 fields that weigh no more than the limit below, when it is merged, then it succeeds. With 251 fields, it fails
+  with `schema.collection_too_large`
+- Given `ticket` with 32 fields of the type `string`, when it is merged, then it fails with `schema.collection_too_large`. The error names the
+  collection, its weight and the limit, and says to use `text` or a second collection
+- Given an index over a `string` and three fields of the type `enum`, when it is merged, then it fails with `schema.index_too_large`. The
+  error names the index, its weight and the limit. With two of them, it succeeds
+- Given `ticket` is within the limit alone and not with the fields that `csat` adds, when it is merged, then it fails in the same way, and
+  the error also names `csat`
+
+### S-021.7: Hear about a field that nobody classified
+
+As an app developer, I hear which fields do not say whether they are personal, so that a forgotten mark never lets data about a person
+survive its erasure.
+
+Acceptance criteria:
+
+- Given `resolution` of `ticket` has no `personal`, when it is merged, then it succeeds with the warning `schema.personal_not_set`. The
+  warning names the file and the field, and says that the field is treated as personal until it has `"personal": true` or `false`
+- Given three fields of one file have no `personal`, when it is merged, then there is one warning for that file, and it names all three
+- Given the field `score` that `csat` adds has no `personal`, when it is merged, then the warning also names `csat`
+- Given a field has no `personal`, when it is merged, then the model says that nobody decided, and not `false`. Its hash is another one than
+  with `true` or `false`
+- Given every field has `personal`, when it is merged, then there is no such warning
+
 ## Limits
+
+- **The weight of a collection** is that of its fields together, added ones too: at most 65,000. **The weight of an index** is at most
+  2,600. The `max` of a `string` changes nothing.
+
+  | Type                                                      | In a collection | In an index  |
+  | --------------------------------------------------------- | --------------- | ------------ |
+  | `string`                                                  | 2,050           | 2,052        |
+  | `enum`, `state`                                           | 258             | 260          |
+  | `zonedDatetime`                                           | 300             | not possible |
+  | any other, also `id` and the others that every record has | 24              | 24           |
+
+  The fields that every record has count in an index only.
 
 - **IDs** are unique within one owner.
 - **An added field** is called key, underscore, name. In its own file, it goes by the name alone.
@@ -148,7 +190,7 @@ Acceptance criteria:
 ## Both databases
 
 No difference: one model serves both, and nothing here reads or writes a database. The limit of 63 characters holds for both,
-although MariaDB allows 64.
+although MariaDB allows 64. So do the limits on size, although each database would allow a little more in some cases.
 
 ## Not included
 
