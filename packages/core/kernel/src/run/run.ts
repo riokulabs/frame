@@ -1,7 +1,9 @@
 // Starts the plugins of a loaded app in order, and stops them in reverse, each within its time (RFC 11 rules 6 to 25).
 import type { AppRun, LoadedApp, RunProblem } from "@unpublished/contracts";
 import { refuseCalls } from "../connect.ts";
-import { endedProcess, notAsked, type Plugin, type Step, startPlugin, stopPlugin } from "./plugin-steps.ts";
+import { showError } from "../show-error.ts";
+import { endedProcess, notAsked, type Plugin, type Show, type Step, startPlugin, stopPlugin } from "./plugin-steps.ts";
+import { showAfterRun } from "./show-after-run.ts";
 import { StopClock } from "./stop-clock.ts";
 import { UncaughtErrors } from "./uncaught-errors.ts";
 
@@ -30,6 +32,9 @@ interface Progress {
   /** The plugins that a stop has waited for. */
   slow: string[];
   step?: Step | undefined;
+  /** The app was running once (rule 13). */
+  hasRun: boolean;
+  show: Show;
 }
 
 /** Gives those that are ready. */
@@ -38,7 +43,13 @@ async function startAll(progress: Progress): Promise<Plugin[]> {
   const ready: Plugin[] = [];
   for (const plugin of app.plugins) {
     progress.step = { plugin: plugin.name, doing: "start" };
-    const { isReady, problem } = await startPlugin(plugin, app.contextOf(plugin.name), limits.start, clock);
+    const { isReady, problem } = await startPlugin(
+      plugin,
+      app.contextOf(plugin.name),
+      limits.start,
+      clock,
+      progress.show,
+    );
     progress.step = undefined;
     if (clock.isAsked) {
       slow.push(plugin.name);
@@ -69,7 +80,7 @@ async function stopAll(progress: Progress, ready: readonly Plugin[]): Promise<vo
     if (hasStop) {
       slow.push(plugin.name);
       progress.step = { plugin: plugin.name, doing: "stop" };
-      const problem = await stopPlugin(plugin, app.contextOf(plugin.name), limits.stop, clock);
+      const problem = await stopPlugin(plugin, app.contextOf(plugin.name), limits.stop, clock, progress.show);
       progress.step = undefined;
       problems.push(...(problem === undefined ? [] : [problem]));
     }
@@ -82,13 +93,16 @@ export function startApp(app: LoadedApp, changes: Partial<RunLimits> = {}): AppR
   const running = Promise.withResolvers<boolean>();
   const clock = new StopClock();
   const problems: RunProblem[] = [];
-  const progress: Progress = { app, limits, clock, problems, slow: [] };
+  const show: Show = (plugin, thrown) =>
+    progress.hasRun ? showAfterRun(app, thrown) : showError(plugin, thrown, app.holdsSecret);
+  const progress: Progress = { app, limits, clock, problems, slow: [], hasRun: false, show };
   const uncaught = new UncaughtErrors();
 
   async function runAll(): Promise<RunProblem[]> {
     await undefined; // So `startApp` has returned before code of a plugin runs, which may end the process.
     const ready = await startAll(progress);
-    running.resolve(!clock.isAsked);
+    progress.hasRun = !clock.isAsked;
+    running.resolve(progress.hasRun);
     await clock.asked;
     await stopAll(progress, ready);
     clock.cutOff();
@@ -97,7 +111,7 @@ export function startApp(app: LoadedApp, changes: Partial<RunLimits> = {}): AppR
   }
 
   function fail(error: unknown): void {
-    problems.push(...uncaught.add(error));
+    problems.push(...uncaught.add(error, show));
     clock.ask(limits.afterError);
   }
 

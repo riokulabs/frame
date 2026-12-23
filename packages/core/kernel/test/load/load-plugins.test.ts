@@ -41,11 +41,13 @@ const noModule = failed(
   'the plugin\'s author has to write "type": "module" in its package.json, or end the file in .mjs.',
 );
 
+const noSecret = () => false;
+
 /** Without the places of the plugin's own error, behind the file with its code. */
 const withoutPlaces = (problem: LoadProblem): LoadProblem => ({ ...problem, where: problem.where.slice(0, 1) });
 
 async function problemsWithin(milliseconds: number, plugins: TestPlugin[]): Promise<LoadProblem[]> {
-  const result = await loadPlugins(plugins, milliseconds);
+  const result = await loadPlugins(plugins, noSecret, milliseconds);
   return result.ok ? [] : result.problems.map(withoutPlaces);
 }
 
@@ -178,6 +180,7 @@ test("S-011.3 loads TypeScript of the app, .mjs without a type, a linked folder 
 
   const result = await loadPlugins(
     [pluginIn(typed, "a", "./index.ts"), pluginIn(mjs, "b", "./index.mjs"), pluginIn(linked, "c"), pluginIn(odd, "d")],
+    noSecret,
     longest,
   );
   const code = { key: "survey" };

@@ -1,4 +1,5 @@
 // Loads an app: its configuration, the resolution, and the keys, settings and code of its plugins (RFC 9 and 10).
+import { realpath } from "node:fs/promises";
 import { resolve as absolutePath } from "node:path";
 import type {
   AppConfig,
@@ -15,10 +16,12 @@ import { lockProblemOf, updateLock } from "../lock/lock.ts";
 import { resolve, startOrder } from "../resolve/resolve.ts";
 import { type Environment, readSettings } from "../settings/settings.ts";
 import { checkKeys } from "./check-keys.ts";
+import { secretsOf } from "./holds-secret.ts";
 import { loadPlugins } from "./load-plugins.ts";
 import { checkConfig, readConfig } from "./read-config.ts";
 import { readManifests } from "./read-manifests.ts";
 
+export { holdsKnownSecret } from "./holds-secret.ts";
 export { isLoadingCode } from "./load-plugins.ts";
 
 interface Failed {
@@ -136,6 +139,7 @@ export async function loadApp(
   environment: Environment = process.env,
   options: LoadOptions = {},
 ): Promise<{ ok: true; app: LoadedApp } | Failed> {
+  const folder = absolutePath(appFolder); // Before the code of a plugin can change the current folder.
   const { config: given, only, required = [] } = options;
   const outcome = await readFor(appFolder, options);
   if (!outcome.ok) {
@@ -151,7 +155,9 @@ export async function loadApp(
   if (!settled.ok) {
     return settled;
   }
-  const loaded = await loadPlugins(only === undefined ? plugins : plugins.filter(({ name }) => only.includes(name)));
+  const holdsSecret = secretsOf(plugins, settled); // Of the whole app, also with `only`.
+  const chosen = only === undefined ? plugins : plugins.filter(({ name }) => only.includes(name));
+  const loaded = await loadPlugins(chosen, holdsSecret);
   if (!loaded.ok) {
     return loaded;
   }
@@ -173,6 +179,8 @@ export async function loadApp(
       contextOf: connect(resolution, loaded.code, settled.settings),
       core: settled.core,
       settingsMark: settled.mark,
+      folder: await realpath(folder),
+      holdsSecret,
       ...(only === undefined ? {} : { only: [...only] }),
       ...(only === undefined || given !== undefined ? {} : { lock: lockProblem ?? "fits" }),
     },

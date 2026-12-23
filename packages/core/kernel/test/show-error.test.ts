@@ -4,6 +4,7 @@ import { showError } from "../src/show-error.ts";
 
 const more = "This error holds more, which is left out here.";
 const hidden = "secret@example.com";
+const noSecret = () => false;
 const at = (place: string) => `\n    at ${place}`;
 
 /** An error with a stack as Node.js writes it. */
@@ -85,7 +86,7 @@ const cases: [what: string, error: unknown, lines: string[], places: string[]][]
 ];
 for (const [what, error, lines, places] of cases) {
   test(`RFC 11 rules 26 to 29: shows ${what}`, () => {
-    const shown = showError("survey", error);
+    const shown = showError("survey", error, noSecret);
     assert.deepEqual(shown.text.split("\n"), lines);
     // This file is the place of an error that was made without a stack of its own.
     assert.deepEqual(
@@ -99,10 +100,10 @@ test("RFC 11 rule 28: a long line in a message that was changed does not hold up
   const error = errorAt(`x\n    at ${" (:1:1".repeat(8_000)}`, at(place(1)));
   error.message = "after";
   const before = performance.now();
-  assert.deepEqual(showError("survey", error).places, [place(1)]);
+  assert.deepEqual(showError("survey", error, noSecret).places, [place(1)]);
   assert.ok(performance.now() - before < 500);
 });
 
 test("RFC 11 rule 30: the name of the plugin is shown in its safe form too", () => {
-  assert.equal(showError("a\nb", "x").text, '"a\\nb" says: x');
+  assert.equal(showError("a\nb", "x", noSecret).text, '"a\\nb" says: x');
 });

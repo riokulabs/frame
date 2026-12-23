@@ -8,6 +8,7 @@ import { type LoadProblem, type PluginCode, type PluginManifest, safeText } from
 import { inWords } from "../in-words.ts";
 import { showError } from "../show-error.ts";
 import { comparePlugin, isPlainObject } from "./compare-plugin.ts";
+import type { HoldsSecret } from "./holds-secret.ts";
 
 interface Plugin {
   name: string;
@@ -54,8 +55,8 @@ const tooLong = (milliseconds: number): Reason => ({
   fix: "the plugin's author has to move work and waiting out of the code that runs on loading.",
 });
 
-function ownError({ name }: Plugin, error: unknown): Reason {
-  const { text, places } = showError(name, error);
+function ownError({ name }: Plugin, error: unknown, holdsSecret: HoldsSecret): Reason {
+  const { text, places } = showError(name, error, holdsSecret);
   return {
     message: text,
     places,
@@ -124,7 +125,7 @@ export const isLoadingCode = (): boolean => isListening;
 const oneTurn = () => new Promise((resolve) => setImmediate(resolve));
 
 /** Runs the code. Of all that goes wrong, the first counts. */
-async function run(plugin: Plugin, milliseconds: number): Promise<Loaded> {
+async function run(plugin: Plugin, holdsSecret: HoldsSecret, milliseconds: number): Promise<Loaded> {
   let reason: Reason | undefined;
   let code: PluginCode | undefined;
   let loading = true;
@@ -136,7 +137,7 @@ async function run(plugin: Plugin, milliseconds: number): Promise<Loaded> {
     return reason;
   };
   const onError = (error: unknown) => {
-    fail(ownError(plugin, error));
+    fail(ownError(plugin, error, holdsSecret));
   };
   const onExit = () => {
     writeSync(2, inWords(problemOf(plugin, fail(ended))));
@@ -181,13 +182,14 @@ async function run(plugin: Plugin, milliseconds: number): Promise<Loaded> {
 /** Loads the code of each plugin from the folder of its manifest. One run gives every problem. */
 export async function loadPlugins(
   plugins: readonly Plugin[],
+  holdsSecret: HoldsSecret,
   milliseconds = 10_000,
 ): Promise<{ ok: true; code: ReadonlyMap<string, PluginCode> } | { ok: false; problems: LoadProblem[] }> {
   const code = new Map<string, PluginCode>();
   const problems: LoadProblem[] = [];
   for (const plugin of plugins.toSorted((a, b) => (a.name < b.name ? -1 : 1))) {
-    const refusal = await refusalOf(plugin).catch((error: unknown) => ownError(plugin, error));
-    const loaded = refusal === undefined ? await run(plugin, milliseconds) : { reason: refusal };
+    const refusal = await refusalOf(plugin).catch((error: unknown) => ownError(plugin, error, holdsSecret));
+    const loaded = refusal === undefined ? await run(plugin, holdsSecret, milliseconds) : { reason: refusal };
     if ("reason" in loaded) {
       problems.push(problemOf(plugin, loaded.reason));
       continue;

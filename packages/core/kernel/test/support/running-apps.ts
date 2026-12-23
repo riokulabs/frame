@@ -4,7 +4,7 @@ import { connect } from "@unpublished/kernel";
 import { noSettings } from "../../src/settings/settings.ts";
 
 /** Plugins in the order of their start. `mail`, if it has services, provides what the others need. */
-export function appOf(plugins: Record<string, Partial<PluginCode>>): LoadedApp {
+export function appOf(plugins: Record<string, Partial<PluginCode>>, more: Partial<LoadedApp> = {}): LoadedApp {
   const names = Object.keys(plugins);
   const code = new Map(names.map((name) => [name, { key: name, ...plugins[name] }]));
   const capabilities = plugins.mail?.services ? [{ name: "run.notify", provider: "mail", version: "1.0.0" }] : [];
@@ -17,8 +17,15 @@ export function appOf(plugins: Record<string, Partial<PluginCode>>): LoadedApp {
     contextOf: connect(resolution, code, new Map()),
     core: noSettings("core"),
     settingsMark: "",
+    folder: "/app",
+    holdsSecret: () => false,
+    ...more,
   };
 }
+/** What stands in place of the text and the place of an error once the app has run. */
+export const textLeftOut = "The text of the error is left out, because the app was running.";
+export const placeUnknown = "The place is not known.";
+
 /** Without the places, which are tested with the texts of errors. */
 export const withoutPlaces = (problems: RunProblem[]) =>
   problems.map((problem) => ({ ...problem, where: problem.where.map((place) => place.split(":")[0]) }));

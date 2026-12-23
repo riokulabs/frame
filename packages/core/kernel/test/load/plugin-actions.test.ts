@@ -116,19 +116,22 @@ test("RFC 20 rule 20: a wrong list in the manifest is refused before any code ru
 
 test("RFC 20 rule 19: actions in the code that are no list are not loaded", async () => {
   for (const actions of ["null", "{}", '"mail.send"']) {
-    assert.deepEqual(await loadPlugins([plugin(`export default { key: "survey", actions: ${actions} };`)]), {
-      ok: false,
-      problems: [
-        {
-          code: "plugin.load_failed",
-          plugins: ["survey"],
-          message: '"actions" in the code is no list.',
-          where: ["survey: ./index.js"],
-          fix: "the plugin's author has to write it as a list of definitions, or leave it out.",
-        },
-      ],
-    });
+    assert.deepEqual(
+      await loadPlugins([plugin(`export default { key: "survey", actions: ${actions} };`)], () => false),
+      {
+        ok: false,
+        problems: [
+          {
+            code: "plugin.load_failed",
+            plugins: ["survey"],
+            message: '"actions" in the code is no list.',
+            where: ["survey: ./index.js"],
+            fix: "the plugin's author has to write it as a list of definitions, or leave it out.",
+          },
+        ],
+      },
+    );
   }
-  const { ok } = await loadPlugins([plugin('export default { key: "survey", actions: [] };')]);
+  const { ok } = await loadPlugins([plugin('export default { key: "survey", actions: [] };')], () => false);
   assert.equal(ok, true);
 });

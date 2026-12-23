@@ -1,0 +1,60 @@
+// The framework's own codes: a report may show them, whatever threw the error (RFC 11 rule 41).
+import type {
+  ActionCodeName,
+  LoadCode,
+  LockCode,
+  PluginError,
+  Refusal,
+  ResolveCode,
+  RunCode,
+  SettingsCode,
+} from "@unpublished/contracts";
+
+type OwnCode =
+  ActionCodeName | LoadCode | LockCode | PluginError["code"] | Refusal["code"] | ResolveCode | RunCode | SettingsCode;
+
+/** An object, so that the compiler names each code that is missing here. */
+const codes: Record<OwnCode, true> = {
+  "action.duplicate_name": true,
+  "action.forbidden_call": true,
+  "action.forbidden_write": true,
+  "action.invalid_definition": true,
+  "action.invalid_event": true,
+  "action.reserved_name": true,
+  "action.unknown": true,
+  "action.unknown_call": true,
+  "action.unknown_collection": true,
+  "action.unknown_write": true,
+  "action.write_not_allowed": true,
+  "action.wrong_owner": true,
+  "app.config_not_loaded": true,
+  "app.invalid_config": true,
+  "app.lock_invalid": true,
+  "app.lock_mismatch": true,
+  "app.lock_missing": true,
+  "app.lock_not_written": true,
+  "app.uncaught_error": true,
+  "input.invalid": true,
+  "plugin.circular_need": true,
+  "plugin.duplicate_key": true,
+  "plugin.incompatible_capability": true,
+  "plugin.invalid_choice": true,
+  "plugin.invalid_manifest": true,
+  "plugin.load_failed": true,
+  "plugin.manifest_mismatch": true,
+  "plugin.missing_capability": true,
+  "plugin.not_running": true,
+  "plugin.several_providers": true,
+  "plugin.start_failed": true,
+  "plugin.stop_failed": true,
+  "plugin.undeclared_capability": true,
+  "plugin.undeclared_setting": true,
+  "settings.file_not_loaded": true,
+  "settings.invalid_value": true,
+  "settings.missing": true,
+  "settings.secret_missing": true,
+  "settings.unknown": true,
+};
+const names = new Set<unknown>(Object.keys(codes));
+
+export const isOwnCode = (code: unknown): code is OwnCode => names.has(code);

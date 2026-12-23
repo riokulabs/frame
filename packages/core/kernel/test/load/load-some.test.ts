@@ -97,7 +97,11 @@ test("S-010.4 with an empty `only`, every problem of the whole app is found and 
 test("S-010.4 only the named plugins run and start, in an app that is resolved as a whole", async () => {
   const app = helpdeskWith();
   await lockApp(app);
-  const { contextOf, core, plugins, settingsMark, ...rest } = await loaded(app, {}, { only: ["mail-b", "clock"] });
+  const { contextOf, core, holdsSecret, plugins, settingsMark, ...rest } = await loaded(
+    app,
+    {},
+    { only: ["mail-b", "clock"] },
+  );
   assert.deepEqual(rest, {
     config,
     resolution: {
@@ -112,6 +116,7 @@ test("S-010.4 only the named plugins run and start, in an app that is resolved a
     },
     only: ["mail-b", "clock"],
     lock: "fits",
+    folder: app,
   });
   assert.deepEqual(
     plugins.map(({ name, key, folder }) => [name, key, folder]),
@@ -120,7 +125,7 @@ test("S-010.4 only the named plugins run and start, in an app that is resolved a
       ["mail-b", "mail-b", join(app, "node_modules/mail-b")],
     ],
   );
-  const partOfApp = { contextOf, core, plugins, settingsMark, ...rest };
+  const partOfApp = { contextOf, core, holdsSecret, plugins, settingsMark, ...rest };
   const run = startApp(partOfApp);
   assert.equal(await run.running, true);
   assert.deepEqual(
@@ -174,9 +179,17 @@ test("S-010.4 `config` stands in place of the file, and then no lock file is rea
     }
     for (const only of [undefined, ["mail-a"]]) {
       const options = only === undefined ? { config: other } : { config: other, only };
-      const { contextOf, core: _c, plugins, settingsMark: _, ...rest } = await loaded(app, {}, options);
+      const {
+        contextOf,
+        core: _c,
+        holdsSecret: _h,
+        plugins,
+        settingsMark: _,
+        ...rest
+      } = await loaded(app, {}, options);
       assert.deepEqual(rest, {
         config: other,
+        folder: app,
         resolution: { capabilities: [{ name: "some.notify", provider: "mail-a", version: "1.0.0" }], needs: [] },
         ...(only === undefined ? {} : { only }),
       });
@@ -233,6 +246,6 @@ test("S-010.4 with `only`, the lock file refuses nothing, and the app says how i
 test("S-010.4 an app that is loaded as a whole has neither `only` nor `lock`", async () => {
   const app = helpdeskWith();
   await lockApp(app);
-  const fields = ["config", "resolution", "plugins", "contextOf", "core", "settingsMark"];
+  const fields = ["config", "resolution", "plugins", "contextOf", "core", "settingsMark", "folder", "holdsSecret"];
   assert.deepEqual(Object.keys(await loaded(app, {})).sort(), fields.sort());
 });

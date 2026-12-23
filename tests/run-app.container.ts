@@ -161,7 +161,7 @@ test("S-014.4 a rejected promise that nobody handles ends the app", inTime, asyn
   assert.deepEqual([code, stdout], [1, isRunning]);
   assert.match(
     stderr,
-    /^error app\.uncaught_error\n {2}Nobody caught an error\.\n {2}the error says: no luck\n {2}Where: file:\/\/\/\S+\/survey\/index\.js:2:\d+\n {2}Fix: handle this error where it happens\.\n$/u,
+    /^error app\.uncaught_error\n {2}Nobody caught an error\.\n {2}The text of the error is left out, because the app was running\.\n {2}Where: \/\S+\/survey\/index\.js:2:\d+\n {2}Fix: handle this error where it happens\.\n$/u,
   );
 });
 

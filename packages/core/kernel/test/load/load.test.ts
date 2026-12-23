@@ -89,7 +89,7 @@ test("S-011.2 a step begins only when the one before it has no problem", async (
 test("S-011.3 gives the whole app, and a call reaches the chosen provider", async () => {
   const { app, mailA, mailB, survey } = helpdesk();
   const other = install(app, "other", {}, noServices);
-  const { contextOf, core: _, ...all } = await loaded(app);
+  const { contextOf, core: _, holdsSecret: _h, ...all } = await loaded(app);
   const rest = { ...all, plugins: all.plugins.map(withoutCode) };
   assert.deepEqual(
     all.plugins.map(({ code }) => code.key),
@@ -107,6 +107,7 @@ test("S-011.3 gives the whole app, and a call reaches the chosen provider", asyn
       { name: "survey", key: "csat", folder: survey },
     ],
     settingsMark: "8f6615ed0e88", // of [["core","databaseConnections",10],["core","databaseTls",true]]
+    folder: app,
   });
   assert.deepEqual(await contextOf("survey").use("load.notify").send({ to: "kim" }), { text: "mail-b to kim" });
   // Also the provider that was not chosen, and none that is only installed.
@@ -149,7 +150,7 @@ test("S-011.2 runs the copy whose manifest was read", async () => {
 
 test("S-011.3 gives the same for every order of the plugins, except in config and in places", async () => {
   const { app } = helpdesk();
-  const { contextOf: _, core: _c, config, ...expected } = await loaded(app);
+  const { contextOf: _, core: _c, holdsSecret: _h, config, ...expected } = await loaded(app);
   for (const plugins of [
     ["survey", "mail-a", "mail-b"],
     ["mail-a", "survey", "mail-b"],
@@ -158,7 +159,7 @@ test("S-011.3 gives the same for every order of the plugins, except in config an
     ["mail-b", "mail-a", "survey"],
   ]) {
     configure(app, { plugins, providers });
-    const { contextOf: __, core: _d, ...result } = await loaded(app);
+    const { contextOf: __, core: _d, holdsSecret: _i, ...result } = await loaded(app);
     assert.deepEqual(result, { ...expected, config: { ...config, plugins } });
   }
   configure(app, { plugins: ["mail-a", "mail-b", "../x"], providers });

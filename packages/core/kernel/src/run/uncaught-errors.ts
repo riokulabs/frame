@@ -1,9 +1,13 @@
 // Errors that nobody caught: the first is reported, and the others are counted (RFC 11 rule 25).
 import type { RunProblem } from "@unpublished/contracts";
-import { showError } from "../show-error.ts";
+import { holdsKnownSecret } from "../load/load.ts";
+import { type ShownError, showError } from "../show-error.ts";
+import type { Show } from "./plugin-steps.ts";
 
-export function uncaughtError(error: unknown): RunProblem {
-  const { text, places } = showError(undefined, error);
+/** For an error that comes before the app is started. */
+export const uncaughtError = (error: unknown): RunProblem => problemOf(showError(undefined, error, holdsKnownSecret));
+
+function problemOf({ text, places }: ShownError): RunProblem {
   return {
     code: "app.uncaught_error",
     message: `Nobody caught an error.\n${text}`,
@@ -17,12 +21,12 @@ export class UncaughtErrors {
   #more = 0;
 
   /** Gives a problem for the first one only. */
-  add(error: unknown): RunProblem[] {
+  add(error: unknown, show: Show): RunProblem[] {
     if (this.#first !== undefined) {
       this.#more += 1;
       return [];
     }
-    this.#first = uncaughtError(error);
+    this.#first = problemOf(show(undefined, error));
     return [this.#first];
   }
 
