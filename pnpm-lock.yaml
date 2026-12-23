@@ -282,6 +282,10 @@ importers:
         version: 26.6.12
 
   packages/core/schema:
+    dependencies:
+      '@unpublished/contracts':
+        specifier: workspace:*
+        version: link:../contracts
     devDependencies:
       '@types/node':
         specifier: 26.6.12
