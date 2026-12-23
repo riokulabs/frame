@@ -35,7 +35,7 @@ async function prepared(secret = "not used", files: Readonly<Record<string, stri
     "actions/team.ts": `import { defineAction } from "@unpublished/contracts"; const shared = globalThis.openAppTest;
       ${action("found", 'await ctx.data("team").create({ name: "Night" });')}
       ${action("wait", 'await ctx.data("team").create({ name: "Late" }); shared.begun(); await shared.mayEnd;')}
-      ${action("leak", "throw new Error(`Cannot connect with ${shared.secret} to it`);")}
+      ${action("leak", 'throw new Error("Cannot connect with " + shared.secret + " to it");')}
       ${action("change", 'await ctx.data("team").update("x", { name: "Day" });')}`,
     "access/roles.ts": `import { allow, defineRole } from "@unpublished/contracts";
       export const agent = defineRole("agent", { grants: ${JSON.stringify(rights)}.map((right) => allow(right)) });`,
