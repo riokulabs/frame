@@ -18,6 +18,17 @@ const begin = "START TRANSACTION";
 const read = "SELECT made_at FROM sys_test";
 const save = "INSERT INTO sys_test VALUES ('2026-12-23 10:00:00')";
 
+/** So many changes that MariaDB cleans up for a while after the transaction, and holds the table meanwhile. */
+const muchWork = [
+  "CREATE TABLE note (place bigint, words varchar(100))",
+  "CREATE INDEX by_words ON note (words)",
+  "INSERT INTO note VALUES (0, 'first')",
+  ...Array.from({ length: 12 }, (_, turn) => `INSERT INTO note SELECT place + ${2 ** turn}, words FROM note`),
+  begin,
+  "UPDATE note SET words = 'second'",
+  "DELETE FROM note WHERE place < 2000",
+];
+
 async function exists(options: DatabaseOptions, name: string): Promise<boolean> {
   const pool = await openPool(options);
   const from = { postgres: "pg_database WHERE datname", mariadb: "information_schema.schemata WHERE schema_name" };
@@ -74,7 +85,8 @@ for (const engine of engines) {
     const once = async (_: unknown, index: number) => {
       const { name, remove } = await makeTestDatabase(setup);
       const pool = await openPool({ ...setup, name });
-      await work(pool, [begin, save, index % 2 === 0 ? "COMMIT" : "ROLLBACK"], remove);
+      const texts = index % 4 < 2 ? muchWork : [begin, save];
+      await work(pool, [...texts, index % 2 === 0 ? "COMMIT" : "ROLLBACK"], remove);
       await pool.close(AbortSignal.timeout(2000));
     };
     for (let round = 0; round < 5; round += 1) {

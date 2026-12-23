@@ -54,12 +54,14 @@ const removers = {
       await query(`SET lock_wait_timeout = ${seconds}`, []);
       await query(`DROP DATABASE IF EXISTS ${name}`, []);
     };
-    // An open transaction keeps the tables that it used, and the server would wait for it for a day.
-    const isFree = await removeWithin(0).then(
-      () => true,
-      () => false,
-    );
-    if (isFree) {
+    const isRemovedWithin = (seconds: number) =>
+      removeWithin(seconds).then(
+        () => true,
+        () => false,
+      );
+    // An open transaction keeps the tables that it used, and the server would wait for it for a day. The server keeps
+    // them too for a moment, while it cleans up after one that has ended. So only one that stays counts.
+    if ((await isRemovedWithin(0)) || (await isRemovedWithin(1))) {
       return false;
     }
     const { rows } = await query(`SELECT ID AS id FROM information_schema.PROCESSLIST WHERE DB = '${name}'`, []);
@@ -68,7 +70,8 @@ const removers = {
       await query(`KILL ${Number(id)}`, []).catch(() => {});
     }
     await removeWithin(3);
-    return true;
+    // Without a connection nobody has a transaction, however long the server took.
+    return rows.length > 0;
   },
 };
 
