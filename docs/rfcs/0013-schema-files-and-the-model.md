@@ -114,8 +114,8 @@ error schema.duplicate_id
 46. A `target` names a collection of the app, of an enabled plugin, or `core.member`. Otherwise it gives `schema.unknown_collection`. A name that clashes counts as there.
 47. `title`, an index or `require` that names no field of its file gives `schema.unknown_field`. An index may also name `id`, `version`, `createdAt`, `createdBy`, `updatedAt` and `updatedBy`.
 48. A relation from a `global` to a `workspace` collection gives `schema.invalid_target`. `core.member` is a `workspace` collection.
-49. A relation to a `global` collection with an `onDelete`, whichever, gives `schema.invalid_value`.
-50. An index that names a field of the type `text`, `money`, `period` or `zonedDatetime` gives `schema.invalid_value`. So does a `require` that names a `number` or a `state`.
+49. A relation to a `global` collection with an `onDelete`, whichever, gives `schema.invalid_value` at `onDelete`.
+50. An index that names a field of the type `text`, `money`, `period` or `zonedDatetime` gives `schema.invalid_value`. So does a `require` that names a `number` or a `state`. The place is that entry.
 
 ### Merging: sizes
 
