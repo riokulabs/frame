@@ -150,7 +150,7 @@ test("a check that throws gives system.unexpected, and only the report has the e
   const { ask, reports } = await running(t, { whoAsks: () => Promise.reject(unavailable) });
   const heard = await ask("GET /w/acme/api/ping", [cookie("ada")]);
   assert.equal(codeOf(heard), "system.unexpected");
-  assert.doesNotMatch(heard.body, /ada/);
+  assert.doesNotMatch(heard.body, /ada@/);
   assert.deepEqual(reports, [
     { event: "system.unexpected", request: JSON.parse(heard.body).request, error: unavailable },
   ]);

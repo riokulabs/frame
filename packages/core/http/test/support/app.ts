@@ -46,7 +46,7 @@ export async function open(t: TestContext, options: Partial<ServerOptions<string
     report: (entry) => reports.push(entry),
     ...options,
   });
-  assert.ok(opened.ok);
+  assert.ok(opened.ok, opened.ok ? "" : opened.problem.message);
   const { server } = opened;
   t.after(() => server.stop());
   /** The lines of a request without its end. Nothing says that a body is missing, and nothing sends it. */
