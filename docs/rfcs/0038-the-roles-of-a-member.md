@@ -47,7 +47,7 @@ access.not_held  You cannot give the role "billing": it has more rights than you
 While an app is built, nobody has signed in yet. The first member comes from the command line:
 
 ```
-$ frame member add --roles owner,admin
+$ fw member add --roles owner,admin
 member:0197f0c2-0000-7000-8000-00000000000b
 ```
 
