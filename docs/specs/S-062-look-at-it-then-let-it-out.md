@@ -29,9 +29,12 @@ Acceptance criteria:
 - Given Tom's role holds for drafts in German, when he saves a French text, or a field that is the same in all languages, such as the price, then it fails with
   `access.denied`. He reads French and English as a reader does
 - Given somebody changes the public version directly, without a draft, when they do so, then they need the right to publish
+- Given Tim may publish the `title` of pages of team Blue and nothing else, when a draft also changes the price, or belongs to another team, and he publishes it, agrees
+  to it or sets a time, then it fails with `access.denied`, which names the fields that he may read. So nobody lets out what they may not publish
+- Given a page is taken offline, when somebody does so, then they need the right to publish all its fields
 - Given Ben may not publish pages, when he gives a role that may, then it fails with `access.not_held` (S-042.1)
 - Given a release turns on drafts for `page`, when it runs, then every page is public as before. Roles that could change pages can write drafts and publish
-  them, roles that could only read see no drafts, and the plan of the migration names both
+  them, but only the same fields of the same pages as before. Roles that could only read see no drafts, and the plan of the migration names both
 
 ### S-062.2: Let a second person look
 
@@ -47,10 +50,12 @@ Acceptance criteria:
 - Given Eva, her agent or her token changed the draft since it was last public, when she agrees to it herself, or an agent or a token does, then it fails with
   `publish.needs_other_person`
 - Given Olga does not agree, when she says why, then the draft stays as it is, and whoever may read it sees her reason
-- Given somebody tries another way, such as changing the public page directly, restoring an earlier version, a set time, an agent, a job or another plugin,
-  when nobody else agreed, then it fails with `publish.not_ready`, and nothing changes for readers. Only taking back a set needs no second person: it brings back what was public
+- Given somebody tries another way, such as changing the public page directly, restoring an earlier version, a set time, an agent, a job, another
+  plugin, or deleting a category that takes its public pages along, when nobody else agreed, then it fails with `publish.not_ready`, and nothing changes for readers. Only taking back a set needs no second person: it brings back what was public
 - Given the rule itself fails or gives no answer within 10 seconds, when somebody publishes, then nothing is published
 - Given the app asks for a second person, when a workspace turns that off, then it fails with `access.denied`. A workspace can ask for one where the app does not
+- Given a workspace asked for a second person itself, when somebody turns that off, then they need a right of its own, which neither publishing nor changing settings
+  includes. The history shows who turned it off or on, and when. An agent or a token cannot do it (`access.denied`)
 
 ### S-062.3: Let it out at the right time
 
@@ -64,7 +69,7 @@ Acceptance criteria:
 - Given the time has come, when the set goes out, then it is checked again, with Eva's rights of that moment (S-026.3, S-035.4). If anything stands in the way,
   then nothing is published, it is not tried again by itself, and Eva and everybody who may publish the set find it in their list with the reason
 - Given another set is being published just then, when the time has come, then this one waits for up to an hour, and after that it has failed in the same way
-- Given somebody changes a draft of the set before Friday, when they save, then they hear that it had a time. The time is taken away, and Eva finds that in
+- Given somebody changes a draft of the set before Friday, or adds one or takes one out, when they save, then they hear that it had a time. The time is taken away, and Eva finds that in
   her list
 - Given the app stood still on Friday, when it is back within an hour, then the set goes out. Later than that, it has failed in the same way
 - Given Olga may publish the set, when she changes or removes its time, then she can, and the history says who did it. If the time comes at the
@@ -109,7 +114,8 @@ Acceptance criteria:
 - **The list** of a member holds what waits for their yes, and what failed or lost its time. Mails about it come with the plugin for messages.
 - **A time** is at most one year away. A set has one time. If the workspace is paused when it comes, the same holds as for an app that stood still.
 - **If several errors apply,** the order of S-026 holds. `publish.needs_other_person` comes right after `access.denied`.
-- **Publishing** is `risky` for an agent (S-022), and writing a draft is `low`.
+- **For an agent,** everything after which something becomes public or stops being public is `risky` (S-022), so a person has to say yes: publishing, taking offline,
+  taking back a set, and setting or moving a time. Adding a draft to a set with a time takes the time away, as any change does. Writing a draft and removing a time are `low`.
 - **A role for one language** also decides which public texts its holder may read, only if it says so (S-044).
 - **An hour** of waiting, **a minute** after the time and **10 seconds** for the rule are starting values.
 
