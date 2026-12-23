@@ -106,8 +106,7 @@ is unknown.
 | Collection | `id`, `name`, `plural`, `scope` (`workspace` or `global`) | `title`, `mode` (`normal`, the default, or `append-only`), `extendable` (true or false) |
 | Addition   | `extends`: the name of a collection                       | Nothing                                                                                 |
 
-- **Files that add fields wait** for the test of FND-13. Until it is done, nobody builds them. It can change where the added
-  fields are stored, not how a file describes them.
+- **How many fields** plugins may add to one collection stands in S-021.6.
 - **`extendable`** says whether others may add fields. It is true by default. An append-only collection is always closed: there
   the default is false, and true is refused.
 - **IDs** are `col_`, `fld_` or `st_`, followed by lowercase letters, digits and underscores. At most 64 characters in all.

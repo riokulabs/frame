@@ -122,7 +122,7 @@ Acceptance criteria:
   gets `auth.principal_inactive`, and a token for reading only gets `auth.missing_scope`.
 - **When sign-ins cannot be looked up,** because the place where they are stored cannot be reached, a server lets a person go on whose sign-in it checked less than 15 minutes
   ago. A sign-in that was closed meanwhile can still work there for that time, and so can that of a user whom the operator blocked. Everything else in this spec counts at once even then. Whoever changes roles, makes a
-  token or needs a second proof gets `system.busy`, and so does everybody where the app asks for the highest security. The operator can take the 15 minutes away. Tokens and agents never have them (S-061.4).
+  token or needs a second proof gets `system.busy`, and so does everybody where the app asks for the highest security, and everybody whose sign-in this server last checked longer ago, or never. The operator can take the 15 minutes away. Tokens and agents never have them (S-061.4).
 - **A connection that stays open** gets nothing more after 30 seconds at most, once its sign-in, token, person or right is gone.
 - **The secret** of a token or of an account for a service is shown once, when it is made or replaced. It never stands in a list, the
   history, an error or a log.
