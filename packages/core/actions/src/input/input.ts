@@ -37,7 +37,8 @@ function checkFields(action: CatalogAction, input: unknown): Checked | Refusal {
   const faults: Fault[] = [];
   const values: [name: string, value: unknown][] = [];
   for (const [name, field] of Object.entries(action.input)) {
-    const outcome = checkField(field, given.get(name), action.target !== undefined);
+    const isLeftOut = isLink(action, name) && isUnavailable(given.get(name));
+    const outcome = checkField(field, isLeftOut ? undefined : given.get(name), action.target !== undefined);
     given.delete(name);
     if ("faults" in outcome) {
       faults.push(...outcome.faults.map((message) => ({ field: name, message })));
@@ -82,6 +83,16 @@ function entriesOf(input: unknown): Map<string, unknown> | undefined {
     }
   }
   return entries;
+}
+
+/** Whether this field of an action of the model holds one relation. The target is no relation. */
+const isLink = ({ source, target, input }: CatalogAction, name: string): boolean =>
+  source !== "code" && name !== target && input[name]?.type === "id" && !holdsSeveral(input[name]);
+
+/** What somebody got in place of a link that they may not see. It counts as not given (RFC 24 rule 57). */
+function isUnavailable(given: unknown): boolean {
+  const entries = entriesOf(given);
+  return entries?.size === 1 && entries.get("unavailable") === true;
 }
 
 /** Without a value and without faults, the field stays absent. */

@@ -1,7 +1,7 @@
 // A `data` that keeps its records in memory. It has the forms of RFC 24, and only as much of its rules as an action needs.
 import type { Asker, Principal } from "@unpublished/access";
 import type { RunnerOptions } from "@unpublished/actions";
-import type { Collection, RecordValues } from "@unpublished/contracts";
+import type { Collection, RecordValues, Seen } from "@unpublished/contracts";
 import {
   type Attempt,
   type Change,
@@ -9,6 +9,7 @@ import {
   type CommitHead,
   DataError,
   type NamedRecord,
+  type PartAccess,
   type Save,
 } from "@unpublished/data";
 
@@ -17,7 +18,21 @@ export interface Saved {
   readonly head: CommitHead;
   readonly part: ChangePart;
   readonly bearers: readonly Principal[];
-  readonly records: readonly (RecordValues & { readonly collection: string; readonly id: string })[];
+  readonly records: readonly (RecordValues & {
+    readonly collection: string;
+    readonly id: string;
+    readonly version?: number;
+  })[];
+}
+
+export interface Asked {
+  readonly collection: string;
+  readonly id: string;
+  /** Absent for an update. */
+  readonly transition?: string;
+  readonly values: RecordValues;
+  readonly seen: Seen | undefined;
+  readonly part: ChangePart;
 }
 
 type Kept = Saved["records"][number];
@@ -25,6 +40,8 @@ type Store = RunnerOptions["data"];
 export interface Memory extends Store {
   /** What was saved, one entry for each action. */
   readonly saved: Saved[];
+  /** Each change of a record that is there, as it was asked for, also in a try that was undone. */
+  readonly asked: Asked[];
   /** How often a transaction began. */
   begun: number;
 }
@@ -39,6 +56,8 @@ export interface MemoryOptions {
   readonly showsField?: (readers: readonly Principal[], field: string) => boolean;
   /** Records that are there before the action. Without this list, only what the action made can be read. */
   readonly there?: readonly Kept[];
+  /** What each transition sets, such as `{ "task.close": { status: "closed" } }`. */
+  readonly moves?: Readonly<Record<string, RecordValues>>;
   /** Whether each of these may read this record, and it is there. */
   readonly holds?: (record: NamedRecord) => boolean;
   /** How many tries end in a collision, once their work is done. */
@@ -46,10 +65,13 @@ export interface MemoryOptions {
 }
 
 export function memoryData(options: MemoryOptions): Memory {
-  const { names, refuse = () => undefined, holds = () => false, collisions = 0 } = options;
+  const { names, refuse = () => undefined, collisions = 0, there, moves = {} } = options;
+  const holds = options.holds ?? (there === undefined ? () => false : readingFrom(options, []).holds);
   const saved: Saved[] = [];
+  const asked: Asked[] = [];
   const memory: Memory = {
     saved,
+    asked,
     begun: 0,
     at: (workspaceId, work) => work({ workspaceId }),
     missing: async (_, named) => named.flatMap((record, index) => (holds(record) ? [] : [index])),
@@ -99,8 +121,21 @@ export function memoryData(options: MemoryOptions): Memory {
           const id = values.id ?? head.newId();
           return { id, version: 1, values };
         };
+        const change = async (one: Omit<Asked, "part">) => {
+          const { collection, id, transition, values, seen } = one;
+          asked.push({ ...one, part });
+          const { version, ...before } = await get(bearers, { collection, id });
+          const error = refuse(bearers, values) ?? wrongVersion(version, seen);
+          if (error !== undefined) {
+            throw error;
+          }
+          const moved = transition === undefined ? {} : moves[`${collection}.${transition}`];
+          records.push({ ...before, ...values, ...moved, collection, id, version: version + 1 });
+          return { version: version + 1 };
+        };
         const collectionOf = (name: string): Collection => ({
-          ...{ update: notHere, add: notHere },
+          add: notHere,
+          update: (id, values, seen) => change({ collection: name, id, values, seen }),
           get: (id, { select } = {}) => get(bearers, { collection: name, id }, select),
           create: async (values) => {
             const { id, version } = await create(values);
@@ -109,7 +144,9 @@ export function memoryData(options: MemoryOptions): Memory {
           },
         });
         const data = (name: string) => (names.includes(name) ? collectionOf(name) : notHere());
-        return { data, repeated: false, move: notHere };
+        const move: PartAccess["move"] = (collection, id, transition, values, seen) =>
+          change({ collection, id, transition, values, seen });
+        return { data, repeated: false, move };
       },
       load: async (named) => {
         if (!named.every(holds)) {
@@ -125,14 +162,14 @@ export function memoryData(options: MemoryOptions): Memory {
 
 /** What somebody may read of `records`, which this action made, and of those that were there. */
 function readingFrom({ shows = () => true, showsField = () => true, there }: MemoryOptions, records: readonly Kept[]) {
-  const fieldsFor = (readers: readonly Principal[], { collection: _, id: __, ...values }: Kept) =>
+  const fieldsFor = (readers: readonly Principal[], { collection: _, id: __, version: ___, ...values }: Kept) =>
     Object.fromEntries(Object.entries(values).filter(([field]) => showsField(readers, field)));
   const get = async (
     readers: readonly Principal[],
     { collection, id }: Pick<Kept, "collection" | "id">,
     select?: readonly string[],
   ) => {
-    const record = [...(there ?? []), ...records].find((one) => one.collection === collection && one.id === id);
+    const record = [...(there ?? []), ...records].findLast((one) => one.collection === collection && one.id === id);
     if (record === undefined && there === undefined) {
       return notHere();
     }
@@ -143,20 +180,33 @@ function readingFrom({ shows = () => true, showsField = () => true, there }: Mem
       throw new DataError("access.field_denied", "secret-text");
     }
     const values = Object.entries(fieldsFor(readers, record));
-    return { ...Object.fromEntries(values.filter(([field]) => select?.includes(field) ?? true)), id, version: 1 };
+    const shown = values.filter(([field]) => select?.includes(field) ?? true);
+    return { ...Object.fromEntries(shown), id, version: record.version ?? 1 };
   };
   const changed = (readers: readonly Principal[]): Change[] =>
     records
       .filter((record) => shows(readers, record))
       .map((record) => ({
         collection: { owner: "app", id: `col_${record.collection}` },
-        ...{ id: record.id, kind: "create", version: 1, after: fieldsFor(readers, record) },
+        kind: there?.some(({ id }) => id === record.id) ? "update" : "create",
+        ...{ id: record.id, version: record.version ?? 1, after: fieldsFor(readers, record) },
       }));
-  return { get, changed };
+  const holds = ({ collection, id, readers }: NamedRecord) =>
+    (there ?? []).some((one) => one.collection === collection && one.id === id && shows(readers, one));
+  return { get, changed, holds };
 }
 
 /** What the database says when another transaction is in the way. */
 export const collision = () => Object.assign(new Error("collision"), { code: "database.conflict" });
+/** Rules 10 and 12 of RFC 24, as if each version had replaced a value. */
+function wrongVersion(version: number, seen: Seen | undefined): Error | undefined {
+  if (seen === undefined) {
+    return new DataError("data.version_required", "Say which version you saw.");
+  }
+  return (seen.version ?? seen.expectedEditVersion) === version
+    ? undefined
+    : new DataError("data.version_conflict", `It has version ${version} now.`, ["subject"]);
+}
 const noSuchField = () => new DataError("input.invalid", "There is no such field.", ["workspaceId"]);
 const notHere = (): never => {
   throw new Error("The data in memory cannot do this.");
