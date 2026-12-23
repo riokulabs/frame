@@ -101,7 +101,7 @@ for (const engine of engines) {
       await strange("check_00000000000000a1"),
       await strange("check_00000000000000a2", table),
       await strange("check_00000000000000a3", "CREATE TABLE sys_test (id int)", "INSERT INTO sys_test VALUES (1)"),
-      await strange("check_00000000000000a4", ...oldMark, mark(1 * hour)),
+      await strange("check_00000000000000a4", ...oldMark, mark(30 * hour)),
       // Old, but with another name than a run gives.
       await strange("check_0123456789abcdef_prod", ...oldMark),
       await strange("check_0123456789abcdeF", ...oldMark),
