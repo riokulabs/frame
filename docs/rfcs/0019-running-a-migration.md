@@ -299,6 +299,6 @@ A lost connection gives the error of RFC 16. After it, the run can be started ag
 ## Changes
 
 - 2026-12-23, before it is built: rule 24 waits 1 second instead of 3, because everybody else who uses the table waits as long. That was measured on both databases. Rule 15 gives its table a name that nobody has.
+- 2026-12-23, by RFC 35: rules 37 and 53, and a new isolated database begins with the last migration that was contracted in the shared one.
 - 2026-12-23, rule 63: `public` is refused. In a trial on PostgreSQL 17, `GRANT ... TO "public"` gave an account without any right all tickets.
 - 2026-12-23, by RFC 25: rule 49 also takes the trash, one workspace at a time.
-- 2026-12-23, by RFC 35: rules 37 and 53, and a new isolated database begins with the last migration that was contracted in the shared one.
