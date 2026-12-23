@@ -50,6 +50,8 @@ async function account(t: TestContext, database: DatabaseOptions, start = "app",
   return { user, name, options: { ...database, user, password: { reveal: () => secret } } };
 }
 
+/** MariaDB asks for the value of a field only after it looked at the right, and also when no record is added. */
+const noDefault = 1364;
 const refusedBy: ReadonlySet<unknown> = new Set(["42501", 1142, 1143, 1044, 1045, 1227]);
 
 /** Whether the server lets this account do it. A statement that touches no record is enough for that. */
@@ -59,6 +61,14 @@ async function may(options: DatabaseOptions, statement: string): Promise<boolean
     return true;
   } catch (error) {
     assert.ok(error instanceof DatabaseError, String(error));
+    if (error.cause?.code === noDefault) {
+      return true;
+    }
+    if (options.engine === "mariadb" && error.code === "database.unavailable" && error.cause === undefined) {
+      // Without a right in any of its tables, MariaDB does not let the account into this database. It can still sign in.
+      await askServer({ ...options, name: "information_schema" }, "SELECT 1");
+      return false;
+    }
     assert.ok(refusedBy.has(error.cause?.code), `${statement}: ${error.cause?.code}`);
     return false;
   }
