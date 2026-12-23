@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { inspect } from "node:util";
 import { planMigration } from "@unpublished/database";
 import { type PreparedApp, prepareApp } from "@unpublished/runtime";
-import { address, appWith, example, migrated } from "../support/example-app.ts";
+import { address, appWith, example, migrated, production } from "../support/example-app.ts";
 
 const { "app.config.json": config } = example;
 const empty = { "app.config.json": config };
@@ -31,7 +31,7 @@ const noMigration = ["migration.missing", "migrations"];
 test("RFC 20 rule 29: an app with a collection needs an engine, a host, a name and an account", async () => {
   const app = await migrated(await appWith(example));
   const four = ["databaseEngine", "databaseHost", "databaseName", "databaseUser"].map(missing);
-  assert.deepEqual(await problemsOf(app, {}), four);
+  assert.deepEqual(await problemsOf(app, production), four);
   assert.deepEqual(await problemsOf(app, { ...address, APP__CORE__DATABASE_HOST: undefined }), [
     missing("databaseHost"),
   ]);
@@ -39,9 +39,9 @@ test("RFC 20 rule 29: an app with a collection needs an engine, a host, a name a
 
 test("RFC 20 rule 30: an app without a collection has no database, whatever its settings say", async () => {
   for (const [app, environment] of [
-    [await appWith(empty), {}],
+    [await appWith(empty), production],
     [await appWith(empty), address],
-    [await withSettings({ databaseHost: "/var/run/db", databasePort: 5432 }, empty), {}],
+    [await withSettings({ databaseHost: "/var/run/db", databasePort: 5432 }, empty), production],
   ] as const) {
     for (const outside of [true, false]) {
       const { database, notChecked, history } = await prepared(app, environment, { outside });
@@ -49,7 +49,7 @@ test("RFC 20 rule 30: an app without a collection has no database, whatever its 
     }
   }
   // They are checked all the same.
-  assert.deepEqual(await problemsOf(await withSettings({ databasePort: 0 }, empty), {}), [
+  assert.deepEqual(await problemsOf(await withSettings({ databasePort: 0 }, empty), production), [
     ["settings.invalid_value", 'app.config.json: settings["core"]["databasePort"]'],
   ]);
 });
@@ -58,13 +58,13 @@ test("RFC 20 rule 30: an app whose last collection was removed still needs a mig
   const app = await migrated(await appWith(example));
   rmSync(join(app, "schema"), { recursive: true });
   for (const outside of [true, false]) {
-    assert.deepEqual(await problemsOf(app, {}, { outside }), [noMigration]);
+    assert.deepEqual(await problemsOf(app, production, { outside }), [noMigration]);
   }
 });
 
 test("RFC 20 rule 31: with a mistake in the schema, no setting of the database is called missing", async () => {
   const app = await appWith({ ...example, "schema/ticket.json": "[]" });
-  assert.deepEqual(await problemsOf(app, {}), [["schema.invalid_value", "schema/ticket.json"]]);
+  assert.deepEqual(await problemsOf(app, production), [["schema.invalid_value", "schema/ticket.json"]]);
 });
 
 test("RFC 20 rule 30: without a finished migration an app can be checked, and not started", async () => {
@@ -113,7 +113,9 @@ test("RFC 20 rule 34: what the database is opened with, for both engines", async
   };
   const [plain, full] = [await migrated(await appWith(example)), await migrated(await withSettings(all))];
   for (const engine of ["postgres", "mariadb"]) {
-    const environment = { ...address, ...secrets, APP__CORE__DATABASE_ENGINE: engine };
+    // The port of one of the two comes from another place than the word would, so both run in production.
+    const onServer = { ...address, ...production, APP__CORE__ENVIRONMENT: undefined };
+    const environment = { ...onServer, ...secrets, APP__CORE__DATABASE_ENGINE: engine };
     const where = { engine, host: "db.internal", name: "helpdesk", user: "helpdesk_app" };
     const { database: short } = await prepared(plain, environment);
     const { keyOf, ...options } = short ?? assert.fail("no database");
@@ -142,7 +144,9 @@ test("RFC 20 rule 34: a path of a socket is refused as long as the connection ha
   const path = { databaseHost: "/var/run/postgresql" };
   const refused = [["settings.invalid_value", 'settings["core"]["databaseHost"]']];
   const app = await migrated(await withSettings(path));
-  const { APP__CORE__DATABASE_HOST: _, ...rest } = address;
+  // The host comes from another place than the word would, so the app runs in production.
+  const { APP__CORE__DATABASE_HOST: _, APP__CORE__ENVIRONMENT: _e, ...others } = address;
+  const rest = { ...others, ...production };
   // Nobody set `databaseTls`, so it is true, and the text has to name it.
   const outcome = await prepareApp(app, rest);
   assert.deepEqual(outcome.ok ? [] : outcome.problems.map(({ message, fix }) => [message, fix]), [

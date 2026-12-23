@@ -43,7 +43,8 @@ class Program {
   readonly ended: Promise<number | null>;
 
   constructor(folder: string) {
-    const child = spawn(process.execPath, [program, folder], { stdio: ["ignore", "pipe", "pipe"] });
+    const env = { ...process.env, APP__CORE__ENVIRONMENT: "development" };
+    const child = spawn(process.execPath, [program, folder], { env, stdio: ["ignore", "pipe", "pipe"] });
     child.stdout.setEncoding("utf8").on("data", (text) => {
       this.stdout += text;
     });

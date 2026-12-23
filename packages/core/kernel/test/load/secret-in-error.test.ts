@@ -5,12 +5,13 @@ import { test } from "node:test";
 import { inspect } from "node:util";
 import type { LoadedApp } from "@unpublished/contracts";
 import { loadApp, lockApp, startApp, uncaughtError } from "@unpublished/kernel";
+import { development } from "../support/environments.ts";
 import { newFolder, writeFiles } from "../support/plugin-folders.ts";
 
 const secret = "hunter2 opens it";
 const twoLines = "first line\nsecond line";
 const leftOut = "The text of the error is left out, because it contains a secret.";
-const environment = { MAIL_PASSWORD: secret, MAIL_KEY: twoLines };
+const environment = { ...development, MAIL_PASSWORD: secret, MAIL_KEY: twoLines };
 const settings = {
   type: "object",
   properties: {

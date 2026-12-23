@@ -13,13 +13,15 @@ test("the app of the guide runs until Ctrl+C, and says what the page shows", { t
   const page = await readFile(join(root, "docs/guides/first-app.md"), "utf8");
   const shown = /^```sh\nnode run\.ts\n```\n\n```text\n(.*?)^```$/msu.exec(page)?.[1];
   const config = [...page.matchAll(/^`app\.config\.json`:\n\n```json\n(.*?)^```$/gmsu)].at(-1)?.[1];
-  assert.ok(shown !== undefined && config !== undefined);
+  const ofComputer = /^`\.env`:\n\n```ini\n(.*?)^```$/msu.exec(page)?.[1];
+  assert.ok(shown !== undefined && config !== undefined && ofComputer !== undefined);
 
   // As the page leaves it: in a clone, with the plugins linked by npm. The folder is gone with the container.
   const clone = await mkdtemp(join(tmpdir(), "guide-"));
   const app = join(clone, "my-app");
   await cp(join(import.meta.dirname, "fixtures/guide"), app, { recursive: true });
   await writeFile(join(app, "app.config.json"), config);
+  await writeFile(join(app, ".env"), ofComputer);
   await mkdir(join(clone, "node_modules"));
   await symlink(join(root, "node_modules/@unpublished"), join(clone, "node_modules/@unpublished"));
   await mkdir(join(app, "node_modules"));

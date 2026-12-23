@@ -92,6 +92,7 @@ export type {
   Collection,
   CollectionName,
   DataAccess,
+  Entry,
   Got,
   ReadAccess,
   ReadCollection,
