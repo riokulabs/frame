@@ -156,6 +156,7 @@ export type CliCode =
   | "cli.production_target"
   | "cli.sign_in_required"
   | "cli.busy"
+  | "cli.table_in_use"
   | "cli.folder_not_empty"
   | "cli.foreign_folder"
   | "cli.internal_error";

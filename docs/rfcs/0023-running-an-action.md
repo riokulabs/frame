@@ -276,6 +276,7 @@ export interface Runner {
 export function makeRunner(options: {
   readonly actions: Actions;
   readonly model: Model; // RFC 13, that of the catalog: for the field of a change hook (rule 17)
+  readonly plugins: readonly string[]; // the keys of those that are enabled: only the hooks on others rest (rule 17)
   readonly run: ReadonlyMap<string, ActionDefinition["run"]>; // RFC 20 rule 26
   readonly hooks: readonly { readonly owner: string; readonly hook: unknown }[];
   readonly access: Access;
@@ -385,6 +386,6 @@ A small `data` in memory is enough for most of it. Rules 26 to 41 and 45 run on 
 
 - 2026-12-23, rules 35 and 39: the key of a job counts as long as the job is kept.
 - 2026-12-23, by RFC 34: `ctx.round`, `ctx.divide`, `rounds` of a hook, and two codes that reach the caller.
-- 2026-12-23, rule 6 says when the conditions of the grant for an action are tested, rule 12 that one input can have records for different readers, and `makeRunner` gets the model.
+- 2026-12-23, rule 6 says when the conditions of the grant for an action are tested, rule 12 that one input can have records for different readers, and `makeRunner` gets the model and the keys of the enabled plugins.
 - 2026-12-23, by RFC 26: rule 40 also looks for the answer after `database.outcome_unknown`, and a service has no token on the command line.
 - 2026-12-23, the index of `sys_request_key` has its name by RFC 17 rule 18.

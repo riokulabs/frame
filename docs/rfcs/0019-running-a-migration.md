@@ -103,7 +103,7 @@ On PostgreSQL, this is what runs:
 26. The time limits for statements (RFC 16 rules 27 and 47) do not hold here.
 27. A run gives `migration.changed` or `migration.wrong_start` before its first step, as in RFC 18 rules 8 and 9. That also holds when the hash in the journal is in no file, while a file has not run yet.
 28. `expand` gives `migration.too_large` before its first step when columns or indexes of earlier migrations, not contracted yet, are what makes it too large.
-29. In a database without a journal, or with one whose first run did not end (rule 61), `expand` creates the tables of the last model and of its `hidden` collections, these without foreign keys. It writes every migration down as expanded and contracted.
+29. In a database without a journal, or with one whose first run did not end (rule 61), `expand` creates all tables that `tablesOf` gives for the last model, also those of the framework, such as `sys_member`, and those of its `hidden` collections, these without foreign keys. It writes every migration down as expanded and contracted.
 30. A `signal` that is aborted stops the run after the step that is running, and gives back the lease.
 
 ### Filling
