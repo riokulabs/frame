@@ -13,3 +13,4 @@ export type {
 } from "./model.ts";
 export { columnNames, tableName } from "./names/names.ts";
 export type { Place, SchemaCode, SchemaProblem } from "./problem.ts";
+export { checkValue, type ValueShape } from "./values/values.ts";
