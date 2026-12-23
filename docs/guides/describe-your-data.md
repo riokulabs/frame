@@ -17,8 +17,8 @@ Everything on this page works today. A test follows it from top to bottom, so it
 - **A plugin cannot add a field** to a collection of yours.
 - **The framework cannot be installed, and has no license.** [A first app with plugins](./first-app.md) says what that means.
 
-**Where to import from:** the packages have names for the time being, such as `@unpublished/runtime`. The [RFCs](../rfcs/README.md) write `@scope/sdk` in their examples: that is `@unpublished/sdk`. The guides
-still import from `@unpublished/contracts`, which gives the same `defineAction` and all the others.
+**Where to import from:** the packages have names for the time being, such as `@unpublished/runtime`. The [RFCs](../rfcs/README.md) write `@scope/sdk` in their examples: that is `@unpublished/sdk`. The code of
+an app or a plugin imports from it. The other packages, such as `kernel`, are only for the small files that stand in for the command line.
 
 ## Before you begin
 
@@ -411,7 +411,7 @@ The actions so far come from your description. For anything else you write one y
 `actions/escalate.ts`:
 
 ```ts
-import { defineAction, target, text } from "@unpublished/contracts";
+import { defineAction, target, text } from "@unpublished/sdk";
 
 export const escalate = defineAction("ticket.escalate", {
   summary: "Give a ticket a high priority, and say why",
@@ -451,7 +451,7 @@ Now let it claim that it changes the status:
 `actions/escalate.ts`:
 
 ```ts
-import { defineAction, target, text } from "@unpublished/contracts";
+import { defineAction, target, text } from "@unpublished/sdk";
 
 export const escalate = defineAction("ticket.escalate", {
   summary: "Give a ticket a high priority, and say why",
@@ -481,7 +481,7 @@ The status moves only by its transitions, also for your own code. Put the priori
 `actions/escalate.ts`:
 
 ```ts
-import { defineAction, target, text } from "@unpublished/contracts";
+import { defineAction, target, text } from "@unpublished/sdk";
 
 export const escalate = defineAction("ticket.escalate", {
   summary: "Give a ticket a high priority, and say why",
