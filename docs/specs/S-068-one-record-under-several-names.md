@@ -34,7 +34,7 @@ Acceptance criteria:
 - Given Ana asks for all comments about one ticket, about any ticket, or about tickets that are open, when it runs, then she gets the right ones, and hidden records count as in S-050.1
 - Given somebody deletes a ticket, when comments are about it, then what `onDelete` says happens, as for every relation, also when a comment is added at that moment
 - Given a release adds the target `task`, when it is ready, then comments can be about every task, also an old one. Given it takes `customer` away, when I plan it, then the plan says that
-  comments about customers would lose their link, and finishing needs a yes (S-023.3)
+  comments about customers would lose their link, and finishing needs a yes (S-023.3). A relation to one collection can become one to several, if the old target is among them
 
 ### S-068.2: Put two records together
 
@@ -46,16 +46,18 @@ Acceptance criteria:
   link that led to B lead to A. In relations to many, A has the links of both, each once
 - Given B is merged, when anybody reads, changes or links to it by its old ID, then this happens to A, with the rights that they have for A, and the answer has the ID of A.
   Whoever may not read A gets the answer for an ID that nobody has
+- Given B was at version 7 and A at 6, when they are merged, then A has a version higher than any that A or B had. So a save with an old copy of either fails with
+  `data.version_conflict`
 - Given a list, a count or a condition, when it names B, then it gives the same as with A. B itself is in no list
 - Given Ana sends the versions of both, when one has changed since, then it fails with `data.version_conflict`. Without both versions, it fails with `data.version_required`
 - Given A and B are the same, or one is in the trash, when she merges them, then it fails with `input.invalid` or `data.not_found`. If B is merged already, its ID counts as the
   survivor's
-- Given another collection allows only one record for each customer, and both have one, when she merges them, then it fails with `data.conflict`, which names that collection, and nothing is
-  changed
+- Given another collection allows only one record for each customer, and both have one, when she merges them, then it fails with `data.conflict`, and nothing is
+  changed. The error names that collection only to those who may read it
 - Given a ticket of B is locked, or a message is append-only, when B is merged, then it is found at A all the same, and counts as unchanged
 - Given C is merged into B, and B then into A, when somebody asks for C, then they get A
 - Given Tom reads the history of A, when B was merged into it, then an entry says who did it, when, and which values A got. The older history of B is there too, marked as that
-  of B, with what he may read
+  of B, but only if he could read B by its last values, as for a deleted record (S-049.4). Otherwise nothing says that it is there
 - Given a dry run, when Ana asks for it, then she sees which values would be lost, and for each collection how many records that she may read would move
 
 ### S-068.3: Merge only what I may
@@ -92,6 +94,10 @@ Acceptance criteria:
 
 - Given `customer` can have IDs from `shop`, when the shop's program sends `1001` with values, then the customer who has it is changed, or a new one is made if nobody has it. Two such calls at the
   same moment make one customer
+- Given the call would replace a value, when it has no version, then it fails with `data.version_required`, as every change does (S-049.1). A program that has none, such as one with a nightly list, can say
+  that it overwrites. Then it replaces what it sends and nothing else, and the history has the old values
+- Given the customer with `1001` is hidden from the program, or it may not change them, when it sends `1001`, then nothing is changed or made. It fails with `data.conflict` for a hidden one, and as
+  every change does for one that it may read
 - Given a source that the schema does not name, or a value that is empty or longer than 255 characters, when it is sent, then it fails with `input.invalid`. `A1` and `a1` are two values, on both
   databases
 - Given another customer has `1001`, when somebody gives it to A as well, then it fails with `data.conflict`, which names the source, and that customer only to those who may
@@ -109,6 +115,7 @@ As an app developer, I can have old values removed from merged records too, so t
 Acceptance criteria:
 
 - Given B was merged into A, when `name` of A is removed for good (S-049.5), then no old name of B is left either, also if C had been merged into B
+- Given a large merge runs, when a name of A or B is removed for good, then that is done at once: `data.merging` does not hold it up, and the merge brings no old name back
 - Given an outside ID is personal, when it is removed for good, then nobody can read it any more. If the shop sends it again, a new customer can be made, and the one who asks for the
   removal is told this before
 

@@ -99,7 +99,7 @@ Acceptance criteria:
 - **Rules** can all change: transitions, `initial`, effects and categories of states, `onDelete`, `personal`, `extendable`, `title` and
   `plural`. They hold from the start of the new release. Records keep the state they have when `initial` changes. A new `plural`
   changes the address of the collection, and the plan says so.
-- **Refused** with `migration.unsupported_change`: everything else, such as `type`, `precision`, `scale`, `scope`, `mode`, `target`, and removing an option or state. So is
+- **Refused** with `migration.unsupported_change`: everything else, such as `type`, `precision`, `scale`, `scope`, `mode`, `target` except for what S-068.1 allows, and removing an option or state. So is
   a new field of the type `number` in a collection that exists: nobody has said in which order the old records get their numbers.
 - **A new field of the type `state`,** in a collection that exists, gets its `initial` in every record that is there, as if that were its fill value. The same holds for
   records that the old release still creates.
