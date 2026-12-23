@@ -46,11 +46,14 @@ interface Found {
 
 export class FileCheck {
   readonly #file: string;
+  readonly #textOf: (place: JsonPlace) => string;
   readonly #content: FileContent;
   readonly #whole = newSpot();
   readonly #found: Found[] = [];
 
-  constructor(file: string, content: FileContent) {
+  /** `textOf` writes a place, for a value that is no schema file. */
+  constructor(file: string, content: FileContent, textOf: (place: JsonPlace) => string = placeText) {
+    this.#textOf = textOf;
     this.#file = shownPath(file);
     this.#content = content;
     for (const [position, place] of content.places.entries()) {
@@ -181,7 +184,7 @@ export class FileCheck {
   ): void {
     const where = places.map((place) => ({
       file: this.#file,
-      ...(place.length === 0 ? {} : { place: placeText(place) }),
+      ...(place.length === 0 ? {} : { place: this.#textOf(place) }),
     }));
     this.#found.push({ position, absent, problem: { code, message, where, fix } });
   }
