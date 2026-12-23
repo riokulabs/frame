@@ -14,7 +14,7 @@ the catalog is made after the app is loaded (S-011).
 
 The examples use `ticket`, `message` and `csat` of RFC 1 in one model (S-021), and the action `ticket.reply` of RFC 3. It has the
 summary "Add a reply to a ticket", accepts `ticket`, `body` (required text) and `internal`, returns the ID of the message,
-writes `message` and emits `ticket.replied`. Its risk is `low` for an internal reply and `risky` for any other. The
+writes `message`, calls `ticket.wait` and emits `ticket.replied`. Its risk is `low` for an internal reply and `risky` for any other. The
 transition `close` names the event `closed`.
 
 Follows BEH-01, BEH-18, BEH-19, AIN-02, AIN-05, CON-03, CON-04, CON-16, DEV-01, FND-10, UCS-03, RFC 1, RFC 3 and RFC 6.
@@ -49,7 +49,7 @@ As an app developer, I can define an action once, so that every way in accepts a
 Acceptance criteria:
 
 - Given `ticket.reply`, when the catalog is made, then it holds that action with its summary, input, output,
-  writes, events and risk, and with version 1, because it states none
+  writes, calls, events and risk
 - Given a definition without a summary, input, output or risk, or with a key that this spec does not know, when the catalog is made,
   then it fails with `action.invalid_definition`, and the error names the action and the key
 - Given the app defines `ticket.close`, or defines `ticket.reply` twice, when the catalog is made, then it fails with
@@ -75,8 +75,8 @@ As an app developer, I can see what an action may do before it runs, so that I k
 
 Acceptance criteria:
 
-- Given `ticket.reply` in the catalog, when I look it up, then I see its owner, its source, what it accepts and returns, that it
-  writes `message`, that it emits `ticket.replied`, and that its risk depends on the input
+- Given `ticket.reply` in the catalog, when I look it up, then I see its owner, its source, what it accepts and returns, that it writes
+  `message`, that it calls `ticket.wait`, that it emits `ticket.replied`, and that its risk depends on the input
 - Given `ticket.reply`, when I ask for the risk of an internal reply, then the answer is `low`. For any other reply it is `risky`
 - Given a risk that depends on the input, when working it out fails or gives anything but `low`, `risky` or `forbidden`, then
   the answer is `forbidden`
@@ -90,6 +90,8 @@ Acceptance criteria:
   `action.unknown_write`, and the error names the action and `ticket.mood`
 - Given `ticket.reply` says that it writes `ticket.status`, when the catalog is made, then it fails with `action.forbidden_write`: a
   state changes only through its transition, which is an action of its own
+- Given `ticket.reply` says that it calls `ticket.pause`, which is not in the catalog, when the catalog is made, then it fails with
+  `action.unknown_call`, and the error names both actions
 - Given an action of the app emits `csat.rated`, or `ticket.created`, when the catalog is made, then it fails with
   `action.invalid_event`: the first belongs to `csat`, and the framework itself emits the second
 - Given the same files, or the plugins in another order, when the catalog is made again, then it is the same, value for value
@@ -123,7 +125,8 @@ Acceptance criteria:
 ## Limits
 
 - **An action's name** is that of its collection, a dot and a verb. A verb is written like the name of a field (S-020).
-- **An action's version** is a whole number from 1. Its permission has the action's name.
+- **An action's permission** has the action's name.
+- **An action's version** is 1. A definition cannot state one yet (BEH-08).
 - **An event's name** is that of a collection of the same author, a dot and a word written the same way. `created`, `updated`,
   `deleted` and `restored` belong to the framework.
 - **Input fields** have the types of S-020 except `number` and `state`, with the same limits, or are the ID of a record in a named
@@ -137,8 +140,9 @@ Acceptance criteria:
   of its own: that gives `action.reserved_name`.
 - **A required text or string** cannot be empty.
 - **What it writes** is a list of collections and fields. A collection stands for creating, changing and deleting its records,
-  except changing their state. A field stands for that field only. An action without such a list writes nothing, and one without
-  a list of events emits none.
+  except changing their state. A field stands for that field only. An action without such a list writes nothing, and one without a list of events emits none.
+- **What it calls** is a list of actions in the catalog. What a called action writes is not repeated in the caller's own list,
+  because each called action is checked on its own (BEH-19). An action without such a list calls none.
 - No limit on the number of actions, and no speed target.
 - Making the catalog needs no sign-in. Who may run an action is not decided here.
 
@@ -149,10 +153,11 @@ No difference: nothing here reads or writes a database.
 ## Not included
 
 - Running an action: permission, versions, locks, hooks, saving, history, events and repeats. So this spec does not yet refuse
-  a write that an action did not declare, or a call without a version.
+  a write or a call that an action did not declare, or a call without a version.
 - Reading records.
 - Comparing the actions of a plugin with what it states before its code runs (S-011).
-- Which other actions an action calls, and the warning when a role can run one but not the other.
+- The warning when a role can run an action but not one that it calls. The list of calls is there for it.
+- Whether an action is as risky as the actions that it calls. The catalog shows the risk of each.
 - Checking what an action returned, and several versions of one action side by side (BEH-08).
 - The content of events, and whether `ticket.updated` is emitted beside `ticket.closed`.
 - Managed fields (DAT-46), which need a test first. Fields that a plugin adds wait for the test of FND-13.
