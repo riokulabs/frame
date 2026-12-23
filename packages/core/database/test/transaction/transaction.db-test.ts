@@ -239,7 +239,7 @@ test("RFC 16 rule 23: a driver gets the next statement when the one before it is
       seen.push(`${text} ends`);
       return { rows: [], columns: [], count: 0 };
     },
-    ...{ works: () => true, breakOff: () => {}, end: async () => {} },
+    ...{ works: () => true, breakOff: () => {}, clean: async () => {}, end: async () => {} },
   };
   const { read } = callsOf("postgres", { use: (run) => run(connection), close: async () => {} });
   await read(acme, async (session) => {
@@ -272,6 +272,7 @@ test("RFC 16 rule 50: a connection whose transaction may still be open is closed
         return { rows: [], columns: [], count: 0 };
       },
       works: () => true,
+      clean: async () => {},
       breakOff: () => {
         broken += 1;
       },
