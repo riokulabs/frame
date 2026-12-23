@@ -97,7 +97,7 @@ test("a call without await fails the action, and never the whole app (rule 31)",
   for (const code of calls) {
     const { answer, app } = await refused(code, { refuse: deniedFor("bad") });
     assert.equal(answer.code, "action.failed");
-    assert.match(answer.number ?? "", /^[1-9][0-9]{11}$/);
+    assert.match(answer.request ?? "", /^[1-9][0-9]{11}$/);
     await nextTurn();
     assert.deepEqual(texts(app), [forgotten]);
   }
@@ -193,12 +193,12 @@ test("what the definition does not name is refused, and the report says what is 
       };
       const { answer, app } = await refused(hides ? hiding : code, { more });
       assert.deepEqual(answer, {
-        ...{ ok: false, code: "action.undeclared", action: "note.odd", number: answer.number },
+        ...{ ok: false, code: "action.undeclared", action: "note.odd", request: answer.request },
         message:
           "The action did something that its definition does not name. Nothing was saved. Tell the operator the number.",
       });
       assert.deepEqual(texts(app), [`note.odd does something that its definition does not name: ${missing}.`]);
-      assert.equal(app.reports[0]?.number, answer.number);
+      assert.equal(app.reports[0]?.request, answer.request);
     }
   }
 });

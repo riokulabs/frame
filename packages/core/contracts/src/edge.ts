@@ -27,7 +27,7 @@ export interface EdgeAnswer {
 }
 
 /** The number of the request is not in it, because `http` knows that itself. */
-export type Failure = Pick<ActionFailure, "code"> & Partial<Omit<ActionFailure, "ok" | "code" | "number">>;
+export type Failure = Pick<ActionFailure, "code"> & Partial<Omit<ActionFailure, "ok" | "code" | "request">>;
 
 /** For one request. Whoever asks and the workspace are fixed, and the edge does not see them. */
 export interface EdgeContext extends PluginContext {
