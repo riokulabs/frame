@@ -39,12 +39,12 @@ const mailCode = (name: string) =>
 const installMail = (app: string, name: string) => install(app, name, { provides }, mailCode(name));
 const ran = (folder: string) => existsSync(join(folder, "ran"));
 
-/** The app of the RFC: two plugins that send mail, and one that needs one of them. */
+/** The app of the RFC: two plugins that send mail, and one that needs one of them. Its key is not the name of its package. */
 function helpdesk(plugins = ["survey", "mail-b", "mail-a"]) {
   const app = newFolder("app");
   configure(app, { plugins, providers });
   const [mailA, mailB] = [installMail(app, "mail-a"), installMail(app, "mail-b")];
-  return { app, mailA, mailB, survey: install(app, "survey", { requires }, noServices) };
+  return { app, mailA, mailB, survey: install(app, "survey", { key: "csat", requires }, noServices) };
 }
 
 async function loaded(app: string): Promise<LoadedApp> {
@@ -87,7 +87,7 @@ test("S-011.3 gives the whole app, and a call reaches the chosen provider", asyn
   const rest = { ...all, plugins: all.plugins.map(withoutCode) };
   assert.deepEqual(
     all.plugins.map(({ code }) => code.key),
-    ["mail-a", "mail-b", "survey"],
+    ["mail-a", "mail-b", "csat"],
   );
   assert.deepEqual(rest, {
     config: { app: "helpdesk", plugins: ["survey", "mail-b", "mail-a"], providers },
@@ -98,7 +98,7 @@ test("S-011.3 gives the whole app, and a call reaches the chosen provider", asyn
     plugins: [
       { name: "mail-a", key: "mail-a", folder: mailA },
       { name: "mail-b", key: "mail-b", folder: mailB },
-      { name: "survey", key: "survey", folder: survey },
+      { name: "survey", key: "csat", folder: survey },
     ],
     settingsMark: "4f53cda18c2b", // of an empty list
   });
