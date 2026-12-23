@@ -87,11 +87,24 @@ error plugin.start_failed
 
 ### What a report shows of an error
 
+Rules 26 to 30 hold for an app that never ran, also while it stops after a failed start. For one that ran, rules 41 to 43 hold.
+
 26. Of any error it shows the message and the place: the first line of its `stack` after the message that names a place outside Node.js.
 27. If its `cause` is an error, that is shown in the same way, and so on, up to 3 causes below the error itself. If there is another one below, the report says that something was left out.
 28. If one of them has any other property of its own, the report says that something was left out, without its name or value.
 29. The text is that of RFC 9 rule 47. A thrown value that is not an error has no place. If reading the place throws, it is left out.
 30. RFC 9 rules 45 and 46 hold for all these texts. Loading (RFC 9 rule 32) shows a plugin's error by rules 26 to 29 too.
+
+### What it shows once the app ran
+
+41. From the moment of rule 13 on, a report shows nothing that an error says: not its message or name, no other property, nothing of its causes, and not a thrown value that is no error. In place of rules 26 to 28 it says "The text of the error is left out, because the app was running." It has a `code` of the error only if that is one of the framework's own.
+42. The place is shown only if it is a file below the real folder of the app or of an enabled plugin, and that file has this line and this column. A text of a customer can look like a place. If one of these is not so, or cannot be found out, the report says "The place is not known."
+43. What the framework itself knows stays: its own code, the plugin, a limit that has passed, how many more errors there were.
+
+### A secret in a message
+
+44. A message, or that of a cause, that contains the value of a secret setting is left out, and the report says "The text of the error is left out, because it contains a secret." This holds before the app ran, also while a plugin is loaded (RFC 9 rule 32). It looks for the whole value as it is. One that was cut or written in another form is not found.
+45. `LoadedApp` gets `holdsSecret(text)`, which answers yes or no. So nothing that writes a report gets the secrets themselves.
 
 ### The program
 
@@ -127,6 +140,7 @@ export interface PluginCode {
 }
 export interface LoadedApp {
   plugins: { name: string; key: string; folder: string; code: PluginCode }[]; // in the start order
+  holdsSecret(text: string): boolean; // rule 45
 }
 export interface ResolveProblem {
   circle?: { plugin: string; capability: string }[]; // each needs this capability from the next, the last from the first
@@ -178,7 +192,7 @@ export function runApp(appFolder: string): Promise<never>;
 
 - **Who may do this:** whoever runs the process. No request starts or stops an app.
 - **Data in errors:** drivers put values of records into properties such as `detail`. Rules 26 to 28 leave them out. A message can hold such values too, and nothing here can tell. So no text of a
-  report may go into a reply to a request.
+  report may go into a reply to a request. Once the app ran, no message is shown at all (rule 41). A plugin that reads records while it starts can still have a value in one.
 - **Limits stop mistakes, not attacks** (FND-05). Code that never pauses stops every timer here, and signals too. Whatever runs the process has to end it from outside.
 - **Workspaces:** the context of `start` and `stop` belongs to no workspace.
 - **Twice, two at once:** each process starts its app once. Two processes know nothing of each other, so a `start` has to expect that another process does the same at that moment.
@@ -205,17 +219,19 @@ export function runApp(appFolder: string): Promise<never>;
 
 `startApp` is tested in the test's own process, with limits of some milliseconds. `runApp` needs a process of its own for each test, which the test starts and signals itself.
 
-| Criteria | Rules        | Test                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| -------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| S-014.1  | 1 to 8       | The list in every order. A call inside `start`. Circles of two and of three, two circles in one group, a plugin that is its own provider, one that provides what it needs while the app chose another, a circle beside a missing capability, and one in which a plugin needs two capabilities of the next                                                                                                                                 |
-| S-014.2  | 9 to 13      | One that throws, one that waits, one that computes too long. The signal is aborted, and plugins that come later have neither started nor stopped. A failed `stop` after it: the start stands first                                                                                                                                                                                                                                        |
-| S-014.3  | 15 to 17, 22 | A call inside `stop`. One that throws and one that waits: the next is still stopped. A late call gets `plugin.not_running`, also through a context from before the start and to a plugin without `stop`                                                                                                                                                                                                                                   |
-| S-014.4  | 18 to 25     | Twenty slow ones, one of them without `stop`. A second stop, also while a plugin is starting, after a failed start and after an uncaught error. A stop during a `start` that is fulfilled, that throws, and that waits. An uncaught error while starting, running and stopping                                                                                                                                                            |
-| Errors   | 26 to 30     | An error with `detail`, alone, as a `cause`, and in an `AggregateError`. A chain of five errors. A message with a line that looks like a place. A thrown text, and `undefined`                                                                                                                                                                                                                                                            |
-| Program  | 31 to 39     | A plugin that opens a port and is not ready in time: the port no longer answers. A plugin with nothing open stays alive until SIGTERM, then 0. One that left a timer: 0. `process.exit(0)` in a `start`, in a `stop` and while running: 1 each, with one problem. A rejected promise that nobody handles: 1. A signal during a slow load: 0, and nothing about a plugin. An app that does not load: its problems on standard error, and 1 |
+| Criteria         | Rules        | Test                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ---------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S-014.1          | 1 to 8       | The list in every order. A call inside `start`. Circles of two and of three, two circles in one group, a plugin that is its own provider, one that provides what it needs while the app chose another, a circle beside a missing capability, and one in which a plugin needs two capabilities of the next                                                                                                                                 |
+| S-014.2          | 9 to 13      | One that throws, one that waits, one that computes too long. The signal is aborted, and plugins that come later have neither started nor stopped. A failed `stop` after it: the start stands first                                                                                                                                                                                                                                        |
+| S-014.3          | 15 to 17, 22 | A call inside `stop`. One that throws and one that waits: the next is still stopped. A late call gets `plugin.not_running`, also through a context from before the start and to a plugin without `stop`                                                                                                                                                                                                                                   |
+| S-014.4          | 18 to 25     | Twenty slow ones, one of them without `stop`. A second stop, also while a plugin is starting, after a failed start and after an uncaught error. A stop during a `start` that is fulfilled, that throws, and that waits. An uncaught error while starting, running and stopping                                                                                                                                                            |
+| Errors           | 26 to 30     | An error with `detail`, alone, as a `cause`, and in an `AggregateError`. A chain of five errors. A message with a line that looks like a place. A thrown text, and `undefined`                                                                                                                                                                                                                                                            |
+| S-014.4, S-057.4 | 41 to 45     | One word in the message, name, `code`, another field, a cause and as the thrown value, while the app runs, stops and after a failed start. A made-up place: a file outside, one that is not there, a line and a column too far. A secret in a message, in a cause, and one that is cut                                                                                                                                                    |
+| Program          | 31 to 39     | A plugin that opens a port and is not ready in time: the port no longer answers. A plugin with nothing open stays alive until SIGTERM, then 0. One that left a timer: 0. `process.exit(0)` in a `start`, in a `stop` and while running: 1 each, with one problem. A rejected promise that nobody handles: 1. A signal during a slow load: 0, and nothing about a plugin. An app that does not load: its problems on standard error, and 1 |
 
 ## Changes
 
 - 2026-12-23, rule 1: the resolution alone decides whom a plugin needs. The old sentence could be read as if a plugin that also provides the capability did not have to wait for the provider that the app chose.
 - 2026-12-23, rule 38: `AppRun` gets `endedFromOutside`. With only the promise `ended`, nothing could be reported while the process ends.
 - 2026-12-23, by RFC 20: `runApp` waits for the database before the first `start`. A signal in that time first takes back the row of the process, for 1 second at most. While the app runs, a release that is too old asks for a stop. The database is closed after the last plugin has stopped, within the time that the stop has left.
+- 2026-12-23, rules 41 to 45: once the app ran, a report shows no text of an error, because it can hold what a customer typed. A message with a secret is left out always (S-014).
