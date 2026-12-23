@@ -4,6 +4,7 @@ import { type Package, packageOf, packagesOf } from "../packages.ts";
 import type { Result } from "../result.ts";
 import { type Import, readImports, relativeTarget } from "../source.ts";
 import { forbidden, hasTable, mayImport, mayList, table, tablePlace } from "./import-table.ts";
+import { checkCommonJsFiles, checkLoader, checkType, isCommonJs } from "./module-loader.ts";
 import { checkPackageSettings, checkSharedSettings, sharedSettings } from "./package-settings.ts";
 
 // The files that may load a package whose name is known only while the code runs, such as one that loads plugins.
@@ -18,6 +19,7 @@ const dependencyFields = ["dependencies", "devDependencies", "peerDependencies",
 interface Manifest extends Partial<Record<(typeof dependencyFields)[number], Record<string, string>>> {
   exports?: unknown;
   imports?: unknown;
+  type?: unknown;
 }
 
 interface Known extends Package {
@@ -69,7 +71,8 @@ export function checkImports(files: Record<string, string>, scope: string): Resu
   const imports = readImports(
     Object.fromEntries(Object.entries(files).filter(([file]) => packageOf(file) !== undefined || inTests(file))),
   );
-  for (const item of imports) {
+  problems.push(...checkCommonJsFiles(files));
+  for (const item of imports.filter(({ file }) => !isCommonJs(file))) {
     const problem = inTests(item.file) ? checkTestsImport(item, packages, scope) : checkImport(item, packages, scope);
     if (problem !== undefined) {
       problems.push(`${item.file}:${item.line}: ${problem}`);
@@ -81,7 +84,7 @@ export function checkImports(files: Record<string, string>, scope: string): Resu
 function checkManifest(item: Known, packages: Packages, scope: string): string[] {
   const { folder, manifest } = item;
   const place = `${folder}/package.json`;
-  const problems: string[] = [];
+  const problems = checkType(place, manifest.type);
   if (manifest.imports !== undefined) {
     problems.push(
       `${place}: remove "imports" (import rule). It gives packages other names, which this check cannot follow.`,
@@ -147,11 +150,15 @@ function checkImport(item: Import, packages: Packages, scope: string): string | 
   if (own === undefined || importer?.folder !== own.folder || (hasTable(own) && table[own.name] === undefined)) {
     return undefined; // Reported once, for the whole package.
   }
+  const loader = checkLoader(item);
+  if (loader !== undefined) {
+    return loader;
+  }
   const inTest = file.startsWith(`${own.folder}/test/`);
   if (from === undefined) {
     return computedImports.includes(file)
       ? undefined
-      : 'this check cannot follow this import() or require() (plain import rule). Write import("...") with nothing but a text. If the ' +
+      : 'this check cannot follow this import() (plain import rule). Give it nothing but a text: import("..."). If the ' +
           "name is known only while the code runs, add the file to computedImports in scripts/check/imports/imports.ts, in a pull " +
           "request of its own.";
   }

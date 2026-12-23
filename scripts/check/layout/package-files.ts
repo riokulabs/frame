@@ -22,6 +22,13 @@ function mayHold(group: Group, path: string): boolean {
 export function checkPackageFiles(paths: string[]): string[] {
   return paths.flatMap((path) => {
     const item = packageOf(path);
+    if (item !== undefined && path.endsWith("/package.json") && path !== `${item.folder}/package.json`) {
+      return [
+        `${path}: a package has one package.json, in ${item.folder}/ (file rule). Another one could make the .ts files ` +
+          "beside it CommonJS, where the import rules do not see what they load. A test that needs one writes it to a " +
+          "temporary folder.",
+      ];
+    }
     if (item === undefined || item.group === "apps" || mayHold(item.group, path.slice(item.folder.length + 1))) {
       return [];
     }
