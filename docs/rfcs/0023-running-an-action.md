@@ -324,7 +324,7 @@ packages/core/actions/src/run/
 | `action.too_slow`        | Rule 10                           | Make the action do less at once, or do part of it later                                                                  |
 | `system.busy`            | Rule 26                           | Ask again with the same key                                                                                              |
 
-`decimal.rounding_needed` and `money.currency_mismatch` from code reach the caller as they are (RFC 34 rule 24).
+`decimal.rounding_needed` and `money.currency_mismatch` from code reach the caller as they are (RFC 34 rule 24). So does `settings.not_set_up` (RFC 10 rule 47), with the message of that rule, which names the plugin and the setting: somebody can set it up.
 
 For `database.unavailable`, `runAction` gives `workspace.unavailable`, for `database.busy` it gives `system.busy`, and for `database.outcome_unknown` it gives `system.outcome_unknown` (S-043.2, S-052). The report has the code of the database.
 
