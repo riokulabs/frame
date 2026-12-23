@@ -98,9 +98,10 @@ Acceptance criteria:
   one is killed 20 times, at least 2 minutes apart: a job that loses its server three times in a row has failed. Two programs outside
   the app keep lists: one sends the requests, the other is called by the jobs.
 - **It passes** if in the first part no request fails, which means no connection, a broken one, an error of the server, or no answer
-  after 30 seconds. In both parts, each confirmed change is there once, a change without a confirmation belongs to a request whose
-  answer was lost, and each change had one effect outside. A second call with the same key is allowed. 2 minutes after the last
-  replacement, no job waits or has failed.
+  after 30 seconds. In the second part only requests that were sent to the killed server fail, and each of them succeeds when it is sent
+  again with the same repeat key. In both parts, each confirmed change is there once, a change without a confirmation belongs to a
+  request whose answer was lost, and each change had one effect outside. A second call with the same key is allowed. 3 minutes after the
+  last replacement, every job is done.
 - **It has to be able to fail:** it does so with a server that stops at once, and with a job whose key changes when it is repeated.
 - The numbers of the test are starting values. If it fails, they may change, and the criteria do not. 60 stops without a fault show only
   that a fault comes in fewer than about 1 of 20.
