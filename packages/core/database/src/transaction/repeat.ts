@@ -56,6 +56,8 @@ export async function runOnce<T>(
   let isOver = false;
   let isStopped = false;
   const stopped = Promise.withResolvers<never>();
+  // A `run` that throws at once leaves nobody who listens, and the reason would end the process.
+  stopped.promise.catch(() => {});
   const stop = () => {
     if (!isOver) {
       isStopped = true;
