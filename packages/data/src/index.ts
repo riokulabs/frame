@@ -1,2 +1,10 @@
-// All reads and writes of records. Nothing is here yet.
-export {};
+export const copied1 = [1, "value", 1 + 1, "1"];
+export const copied2 = [2, "value", 2 + 1, "2"];
+export const copied3 = [3, "value", 3 + 1, "3"];
+export const copied4 = [4, "value", 4 + 1, "4"];
+export const copied5 = [5, "value", 5 + 1, "5"];
+export const copied6 = [6, "value", 6 + 1, "6"];
+export const copied7 = [7, "value", 7 + 1, "7"];
+export const copied8 = [8, "value", 8 + 1, "8"];
+export const copied9 = [9, "value", 9 + 1, "9"];
+export const copied10 = [10, "value", 10 + 1, "10"];
