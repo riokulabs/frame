@@ -91,10 +91,12 @@ const withManyStates = (file: CollectionFile): Found[] =>
     return [{ code: "schema.many_states", where, message, fix: "make some of them a field of their own." }];
   });
 
-/** One warning for the whole file. */
+/** One warning for the whole file. None for a state or a number that counts up: they say nothing about a person. */
 function withoutPersonal(file: CollectionFile): Found[] {
-  const open = file.content.fields.flatMap(({ name, personal }, index) =>
-    personal === undefined ? [{ name, at: { file, place: ["fields", index] } satisfies At }] : [],
+  const open = file.content.fields.flatMap(({ name, type, personal }, index) =>
+    personal === undefined && type !== "state" && type !== "number"
+      ? [{ name, at: { file, place: ["fields", index] } satisfies At }]
+      : [],
   );
   const [first, ...others] = open.map(({ at }) => at);
   if (first === undefined) {

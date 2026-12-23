@@ -9,11 +9,14 @@ import { plugin } from "../support/plugin-folders.ts";
 const base = { key: "mail", module: "./index.js" };
 const check = (hooks: unknown) => checkKeys([{ name: "mail", manifest: { format: 1, ...base, hooks } }]);
 const compare = (inCode: unknown, inManifest?: unknown) =>
-  comparePlugin({
-    name: "mail",
-    code: { key: "mail", hooks: inCode },
-    manifest: { format: 1, ...base, hooks: inManifest },
-  });
+  comparePlugin(
+    {
+      name: "mail",
+      code: { key: "mail", hooks: inCode },
+      manifest: { format: 1, ...base, hooks: inManifest },
+    },
+    () => false,
+  );
 const ask = { id: "mail.ask", on: "ticket.close", at: "inside" };
 const watch = { id: "mail.watch", on: "ticket.status", at: "change", writes: ["mail.letter", "ticket.notes"] };
 
