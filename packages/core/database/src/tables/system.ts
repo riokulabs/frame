@@ -90,8 +90,7 @@ export function accountTables(engine: Engine): Table[] {
   const realm = text(engine, "varchar(40)");
   const address = text(engine, "varchar(254)");
   const at = moment(engine);
-  // SHA-256. No form has bytes, and only the columns of a collection use theirs.
-  const digest: Typed = { form: "text", type: engine === "postgres" ? "bytea" : "binary(32)" };
+  const digest = text(engine, "varchar(71)");
   const ofUser = (table: string) => key("fk", table, ["user_id"], user);
   const [passwords, signIns, links] = ["sys_user_password", "sys_sign_in", "sys_link"] as const;
   return [

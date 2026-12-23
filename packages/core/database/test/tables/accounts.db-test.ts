@@ -8,7 +8,7 @@ import { builders, treeOf } from "../support/statements.ts";
 import { acme, idOf, makeDesk } from "../support/tables.ts";
 
 const at = "2026-12-23 10:00:00.123";
-const digest = (number: number) => Buffer.alloc(32, number);
+const digest = (number: number) => `sha256:${String(number).repeat(64)}`;
 const [one, two, nobody] = [idOf(1), idOf(2), idOf(9)];
 const taken = { code: "database.failed" };
 
@@ -79,8 +79,8 @@ for (const engine of engines) {
     const rows = {
       sys_user: { id: one, realm: long(40), address: long(254), made_at: at },
       sys_user_password: { user_id: one, hash: long(500) },
-      sys_sign_in: { hash: digest(0), user_id: one, made_at: at, ends_at: at },
-      sys_link: { realm: long(40), kind: long(20), address: long(254), hash: digest(255), ends_at: at },
+      sys_sign_in: { hash: long(71), user_id: one, made_at: at, ends_at: at },
+      sys_link: { realm: long(40), kind: long(20), address: long(254), hash: long(71), ends_at: at },
     };
     for (const [table, row] of Object.entries(rows)) {
       for (const column of Object.keys(row)) {
@@ -94,10 +94,8 @@ for (const engine of engines) {
       ]);
       assert.deepEqual(Object.fromEntries(read), row, table);
     }
-    if (engine === "mariadb") {
-      const signIn = { ...rows.sys_sign_in, hash: Buffer.alloc(33, 1) };
-      await assert.rejects(write("sys_sign_in", signIn), { code: "database.failed" });
-    }
+    const signIn = { ...rows.sys_sign_in, hash: long(72) };
+    await assert.rejects(write("sys_sign_in", signIn), { code: "database.failed" });
   });
 
   test(`${engine}: RFC 45 rule 38: no session reads or changes them`, async (t) => {

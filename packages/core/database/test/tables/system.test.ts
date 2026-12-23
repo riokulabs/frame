@@ -155,7 +155,7 @@ CREATE TABLE "sys_user_password" (
   CONSTRAINT "PK sys_user_password" PRIMARY KEY ("user_id")
 )
 CREATE TABLE "sys_sign_in" (
-  "hash" bytea NOT NULL,
+  "hash" varchar(71) COLLATE "C" NOT NULL,
   "user_id" uuid NOT NULL,
   "made_at" timestamptz(3) NOT NULL,
   "ends_at" timestamptz(3) NOT NULL,
@@ -165,7 +165,7 @@ CREATE TABLE "sys_link" (
   "realm" varchar(40) COLLATE "C" NOT NULL,
   "kind" varchar(20) COLLATE "C" NOT NULL,
   "address" varchar(254) COLLATE "C" NOT NULL,
-  "hash" bytea NOT NULL,
+  "hash" varchar(71) COLLATE "C" NOT NULL,
   "ends_at" timestamptz(3) NOT NULL,
   CONSTRAINT "PK sys_link" PRIMARY KEY ("realm", "kind", "address"),
   CONSTRAINT "UQ sys_link" UNIQUE ("hash")
@@ -233,7 +233,6 @@ test("RFC 23 to 25, 38 and 45, RFC 17 rules 6, 7 and 26: the seventeen tables on
     .replaceAll('COLLATE "C"', "COLLATE utf8mb4_nopad_bin")
     .replaceAll("timestamptz(3)", "datetime(3)")
     .replaceAll("jsonb", "json")
-    .replaceAll("bytea", "binary(32)")
     .replaceAll(" NULLS FIRST", "")
     .replaceAll("\n)", `\n)${options}`)
     .replaceAll('"', "`");
