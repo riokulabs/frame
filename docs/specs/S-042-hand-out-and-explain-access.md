@@ -2,8 +2,10 @@
 
 Status: accepted
 
-**Waits for a test:** story S-042.4, on a Galera cluster (AUT-10), and the number of rules for one person (AUT-12). Nobody builds these
-parts before.
+**Two parts wait for a test.** Nobody builds them before, and all the rest does not depend on them:
+
+- S-042.4 where the app uses several servers of a Galera cluster (AUT-10). On one server it does not wait.
+- The number of rules for one person (AUT-12), so `access.too_many_rules` and its warning.
 
 ## Purpose
 
@@ -99,8 +101,13 @@ Acceptance criteria:
 
 ## Limits
 
+- **If several errors apply,** the first of these is given: `access.person_only`, `access.denied`, `access.own_roles`, `access.not_held`,
+  `access.last_owner`, `access.too_many_rules`.
+- **The secret** of a token or of an account for a service is shown once, when it is made or replaced. It never stands in a list, the
+  history, an error or a log.
 - **Rules with a condition:** after joining those that are alike, one person can have at most 50 for one action. A change that would
-  exceed this fails with `access.too_many_rules`, and names the roles. From 20 on, there is a warning. The design plan proposes
+  exceed this fails with `access.too_many_rules`, and names the roles. From 20 on, there is a warning. If it is passed without such a change, for example by a
+  new release of the app, access goes on working, and the owners are warned. The design plan proposes
   these numbers, and AUT-12 tests them.
 - **The same rule can open other records.** Someone who gives "tickets of my teams" to a person in Blue lets them read Blue tickets,
   also when they cannot read these themselves. The guide for app developers says so.
