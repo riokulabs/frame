@@ -28,8 +28,10 @@ Acceptance criteria:
   `access.denied`
 - Given a role names an action, field or attribute that does not exist, or a condition that the database cannot check, when the app
   is checked, then it fails with `access.invalid_rule`. One run reports all such mistakes, each with its role and place
-- Given a role may read every `message`, but only some of the tickets that they belong to, when the app is checked, then it
-  gives the warning `access.wide_child`, and names the role and both collections
+- Given a role may read a `message` whose ticket it may not read, because of a condition or a restriction, when the app is checked, or a role or restriction is saved in a workspace
+  (S-042), then there is the warning `access.wide_child`, which names the role and both collections. It also comes if nobody can show that there is no such message, for
+  example when the grant for messages repeats "the team of its ticket is one of mine" and a restriction hides confidential tickets. It does not come when the grant follows the ticket (S-025.2), or
+  when nothing keeps any ticket from the role
 - Given a role may create tickets, but not set a required field that has no default, when the app is checked, then it gives the
   warning `access.cannot_create`
 - Given a hook of a plugin reads tickets, and the system role of the plugin has no grant for it, when Ana's action starts the hook, then the
@@ -47,6 +49,8 @@ Acceptance criteria:
   way gives the same 10
 - Given ticket B, when Ana reads, changes, deletes or links to it by its ID, then the answer equals the one for an ID that nobody has
 - Given a message of ticket B, when Ana lists messages, and her grant follows the ticket, then it is not there
+- Given a restriction hides a confidential Red ticket from Ana, when she reads messages in any way, and her grant follows the ticket, then those of this ticket
+  are not there either. To follow a ticket means its whole rule, with every restriction
 - Given a Red ticket has a customer whom Ana may not see, when she reads the ticket, then the customer is marked as unavailable, as a
   deleted one would be. When she saves the ticket with that mark, the link stays
 - Given Ana may read tickets, and may read their `billingNotes` on none of them or on some only, when she filters, sorts, searches or groups by it, or asks for its
@@ -68,6 +72,10 @@ Acceptance criteria:
   `access.field_denied`, which names the field, and nothing is saved. It also fails when she sends the value it already has
 - Given Ana also has `billing`, when she changes both fields on a Red ticket, then it succeeds. When she changes the `subject` of
   ticket B, then it fails with `access.field_denied`: no single grant covers this record and this field
+- Given Ana's grant covers all fields of a ticket except `billingNotes`, when `csat` adds the field `skip` to tickets, then the grant does not cover it, neither for reading nor for changing,
+  until somebody names it there. That holds as well for a grant that names no fields
+- Given such a grant in a role of the app, when a later release adds the app's own field `internalMargin`, then the grant covers it, and the plan of the migration says so (S-023). In a
+  role that was made in a workspace, it does not (S-042)
 - Given a Red ticket, when Ana moves it to team Blue, then it fails with `access.denied`: the rule must hold before and after
 - Given a role allows a wider state after the change, when Ana moves the ticket to Blue, then it succeeds
 - Given Ana creates a ticket for team Blue, when she saves it, then it fails with `access.denied`
@@ -80,6 +88,9 @@ Acceptance criteria:
 - Given Ana may run `ticket.merge`, when she sends a Red ticket and the ID of ticket B, then the answer is the one for an ID that nobody
   has, and nothing is saved. The code of an action reads with the rights of the person, and what it writes covers only new
   records and those that the person may read. An action that runs with a system role (S-022) uses the rights of that role
+- Given `csat.survey.submit` runs with a system role that reads every survey, when Ana sends the ID of one that she may not read, then the answer is the one for an ID
+  that nobody has, and nothing is saved. That holds for every record that she names in what she sends. Only an action that openly says that this is not
+  needed goes on, and the action catalog shows that (S-022)
 - Given `task` goes along with a deleted ticket (`cascade`), when Ana deletes a Red ticket, then she needs the right to delete tickets like this
   one, and a grant to delete tasks, whatever its condition. With both, all its tasks go, also those that she may not read. Without the
   second, it fails with `access.denied` for every ticket, with or without tasks, and names only the collection
@@ -125,6 +136,8 @@ Acceptance criteria:
 - **The answer for an ID that nobody has** is `data.not_found`, here and in every spec that speaks of it.
 - **Order:** if no grant names the action, the answer is `access.denied` before any record is read. After that, a record that the
   person may not read always looks as if it did not exist.
+- **An action with a system role** is held to the records that a person names by their ID. If its code looks a record up by something else that they sent, such as a number or a
+  reference, its author has to check that they may read it.
 - **What this does not stop:** someone who may see totals can compare two of them and work out a value.
 
 ## Both databases

@@ -103,7 +103,9 @@ Acceptance criteria:
   `ticket.delete`, and which of them need a right of their own (S-025)
 - Given `ticket.reply`, when I look it up, then I see that whoever may run it needs no other right for what it says that it writes, so it creates
   a message for someone who has no right to `message.create`. I also see that each action it calls needs a right of its own
-- Given an action that runs with the rights of a system role, when I look it up, then I also see the name of that role
+- Given an action that runs with the rights of a system role, when I look it up, then I also see the name of that role, and whether people may
+  name a record there that they may not read (S-025.3). If the definition does not say so, they may
+  not. An action without a system role that says so fails with `action.invalid_definition`
 - Given `ticket.reply` says that it writes `ticket.mood`, which does not exist, when the catalog is made, then it fails with
   `action.unknown_write`, and the error names the action and `ticket.mood`
 - Given `ticket.reply` says that it writes `ticket.status`, when the catalog is made, then it fails with `action.forbidden_write`: a

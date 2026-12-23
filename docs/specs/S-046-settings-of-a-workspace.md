@@ -63,6 +63,8 @@ Acceptance criteria:
 - Given a plugin without an account, when Ben sets `delayHours` of `survey`, then it is saved: nothing is shared, so the operator has to
   allow nothing by name
 - Given a change, when Ben reads the history, then it says who changed which setting and when
+- Given Ana may read the history of every record and has no right to the settings of `mail-a`, when she reads the history in any way, then no entry about
+  them is there, and nothing says that one is missing
 - Given a wrong value shuts everyone out of Acme, when the operator removes it on the command line, then they can get in. The value is
   not shown, and the history names the operator
 

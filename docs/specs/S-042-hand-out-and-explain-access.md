@@ -34,6 +34,11 @@ Acceptance criteria:
   `billingNotes`, then it fails with `access.not_held`: who sees which ticket would tell him the text
 - Given Ben changes or removes a role, when he does not hold all that it gave before, or somebody has it who holds more than he does,
   then it fails with `access.not_held`
+- Given Ben made a role that covers all fields of a ticket, or all except some, when a later release adds a field, then the role does not cover it. Whoever opens the role
+  sees which fields were added since, and it covers one only after they said yes to that field. A save without such a yes, for example of a new title, opens nothing. A yes to a field
+  that they do not have themselves fails with `access.not_held`
+- Given a role made in a workspace covers the field `note`, by its name or with all others, when a release removes `note` and a later one adds another field with that name, then the role does not cover
+  the new one: it counts as added since
 - Given Ben makes, changes or removes a restriction, when it is sent, then it fails with `access.denied`. Only an owner can, and
   nobody can change one that the app brings with it
 - Given Ana, who may not assign roles, when she gives one, then it fails with `access.denied`
@@ -97,7 +102,9 @@ Acceptance criteria:
   The account itself belongs to the workspace and works on
 - Given they do not replace it, or Ben left by himself, when an owner looks at the accounts, then this one is marked until somebody
   replaces the secret
-- Given Ana's change was checked before she lost the role, when it is saved a moment later, then it counts as made before
+- Given a long export or bulk change of Ana runs, when she is taken out of team Red, or loses in another way what a rule asks of her, then no later portion holds or changes a Red ticket, whatever
+  was written to it since. The portions before it stay
+- Given Ana's change was checked before she lost the role or left the team, when it is saved a moment later, then it counts as made before
 
 ## Limits
 
@@ -122,6 +129,7 @@ The answers are the same. How a server of a Galera cluster learns of a change ma
 ## Not included
 
 - The rules themselves and how they decide (S-025).
+- Whether somebody who left a team may still fetch the file of an export that was made before.
 - Whose rights count when one plugin calls another, which is not decided yet.
 - Trying out a change of roles before it is saved, and regular reviews of who has what (AUT-13, AUT-14).
 - Automations with an account of their own (AUT-09), share links (AUT-04), and approval by a second person (AUT-13).
