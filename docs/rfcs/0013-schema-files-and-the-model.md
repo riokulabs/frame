@@ -121,7 +121,7 @@ error schema.duplicate_id
 
 51. A collection has at most 250 fields, and its fields weigh at most 65,000: a `string` 2,050, an `enum` or `state` 258, a `zonedDatetime` 300, any other 24. More gives `schema.collection_too_large`.
 52. An index weighs at most 2,600: a `string` 2,052, an `enum` or `state` 260, any other entry 24. More gives `schema.index_too_large`.
-53. A `state` field with more than 30 states gives the warning `schema.many_states`. A file in which a field has no `personal` gives one warning `schema.personal_not_set`, which names each such field.
+53. A `state` field with more than 30 states gives the warning `schema.many_states`. A file in which a field has no `personal` gives one warning `schema.personal_not_set`, which names each such field, but none of the types `state` and `number`. Without the mark, these count as personal in the model too (rule 65).
 54. Warnings are given with a model and with problems, in the order of rule 55.
 
 ### Merging: the outcome
@@ -407,3 +407,4 @@ Expected results are written by hand and compared whole. Only reading needs a te
 - 2026-12-23, rule 85: `many` and `required` do not go together for files either. S-058.1 decides it, so that links and files follow one rule.
 - 2026-12-23, by RFC 25: rule 90. S-021 left it open for the design of deleting.
 - 2026-12-23, the fix of `schema.manifest_mismatch` speaks to the author too.
+- 2026-12-23, rule 53: no warning for `state` and `number`. Nobody writes the name of a person there, and the warning hid the fields that matter.
