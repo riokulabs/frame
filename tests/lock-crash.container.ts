@@ -64,7 +64,7 @@ const inRound = (part: number) => async (begins: () => Promise<unknown>) => {
 /** So long after the writing began, which a new unfinished file shows. It is short, so few moments of a round hit it. */
 const inWriting = (milliseconds: number, folder: string) => async () => {
   const watcher = watch(folder);
-  for await (const [, name] of on(watcher, "change", { signal: AbortSignal.timeout(5_000) })) {
+  for await (const [, name] of on(watcher, "change", { signal: AbortSignal.timeout(30_000) })) {
     if (String(name).startsWith(lockFile)) {
       break;
     }

@@ -273,10 +273,11 @@ test("S-020.2 a key or a value from the file begins no line", async () => {
 });
 
 test("S-020.2 a very long key around many values does not hold up the load", async () => {
-  const key = "k".repeat(17_000);
+  const key = "k".repeat(400_000);
   const before = performance.now();
-  assert.deepEqual(await check(withKeys(`"${key}":[${Array(2_000).fill(1).join()}]`)), [
+  assert.deepEqual(await check(withKeys(`"${key}":[${Array(150_000).fill(1).join()}]`)), [
     ["schema.unknown_key", `["${"k".repeat(215)}...]`],
   ]);
-  assert.ok(performance.now() - before < 1_000);
+  // Writing out the path of each value takes minutes. A busy computer needs far less than this without it.
+  assert.ok(performance.now() - before < 10_000);
 });
