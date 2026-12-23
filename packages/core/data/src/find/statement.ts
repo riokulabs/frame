@@ -1,10 +1,11 @@
 // The statement of a list: which records come, their columns, and which grants fit each of them (RFC 27 rules 5, 12, 14,
-// 16 and 19).
+// 16, 19 and 44).
 import type { Part as Granted, Rule } from "@unpublished/access";
-import type { Part, Plain } from "@unpublished/conditions";
+import { type Checked, type CheckedCondition, type Part, type Plain, plainOf } from "@unpublished/conditions";
 import type { Forms, Ref } from "@unpublished/contracts";
-import { type Session, systemNames, type Table, whereOf } from "@unpublished/database";
+import { maximumValues, type Session, systemNames, type Table, whereOf } from "@unpublished/database";
 import type { AnyCollection, Field } from "@unpublished/schema";
+import { DataError } from "../save/save.ts";
 import { namesIn } from "./names.ts";
 
 export interface Listed {
@@ -14,6 +15,10 @@ export interface Listed {
   readonly table: Table;
   /** For reading it. */
   readonly rule: Rule;
+  /** What the question asks for. Absent: all that may be read. */
+  readonly where?: Checked;
+  /** Which records of a related collection count: those that each bearer may read. */
+  readonly readable: (related: Ref) => Plain;
   /** Absent: every field. */
   readonly select?: readonly Part[];
   readonly limit: number;
@@ -38,7 +43,7 @@ const isAlways = (plain: Plain) => "and" in plain && plain.and.length === 0;
 
 /** One more record than the limit, so that the answer can say whether there are more. */
 export async function readRows(session: Session, listed: Listed) {
-  const { tables, table, rule, limit, offset } = listed;
+  const { tables, table, rule, where, readable, limit, offset } = listed;
   const at = { tables, collection: table.collection, name: "t" };
   const shape: Record<string, keyof Forms> = { id: "id", version: "integer" };
   const flags = new Map<Granted, string>();
@@ -68,9 +73,14 @@ export async function readRows(session: Session, listed: Listed) {
     .select(({ and }) => [...flags].map(([grant, flag]) => and([whereOf(at, grant.before, rule.params)]).as(flag)))
     .where("t.workspace_id", "=", session.workspaceId)
     .where(whereOf(at, rule.where, rule.params))
+    // The rules of related records stand inside. They are those of the same people, so their params are the same.
+    .where(whereOf(at, where === undefined ? { and: [] } : plainOf(where, readable), rule.params))
     .orderBy("t.id")
     .limit(limit + 1)
     .offset(offset);
+  if (query.compile().parameters.length > maximumValues) {
+    throw new DataError("data.query_too_large", tooLarge(where?.condition));
+  }
   const rows: readonly Values[] = await session.rows(query, shape);
   return { wanted, rows };
 }
@@ -98,6 +108,22 @@ function needsOf({ sides }: Rule, field: Ref, flagOf: (grant: Granted) => string
     const isCertain = parts.length > 0 && covering.length === parts.length;
     return isCertain || covering.some(({ before }) => isAlways(before)) ? [] : [covering.map(flagOf)];
   });
+}
+
+/** Its own size only. How large the rules are is not for whoever asks (RFC 22 rule 39). */
+function tooLarge(condition: CheckedCondition = { and: [] }): string {
+  const sizes = sizesIn(condition);
+  const values = sizes.reduce((sum, size) => sum + size, 0);
+  return `This question has ${sizes.length} comparisons and ${values} values in lists. Together with the access rules, that is too large.`;
+}
+
+/** For each comparison, how many values its list has. */
+function sizesIn(condition: CheckedCondition): number[] {
+  if ("form" in condition) {
+    return ["value" in condition && Array.isArray(condition.value) ? condition.value.length : 0];
+  }
+  const { relation: _relation, collection: _collection, ...parts } = { relation: 0, collection: 0, ...condition };
+  return Object.values(parts).flat().flatMap(sizesIn);
 }
 
 function columnsOf({ columns }: Table, part: Part) {

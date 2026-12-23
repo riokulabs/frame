@@ -18,11 +18,11 @@ const tablesIn = (engine: Engine, of = model): readonly Table[] => {
 const names = [
   ...["sys_record", "sys_counter", "sys_commit", "sys_change", "sys_change_values", "sys_change_large", "sys_made"],
   ...["sys_outbox", "sys_request_key", "sys_trash", "sys_trash_link"],
-  ...["sys_member_role", "sys_access"],
+  ...["sys_member_role", "sys_access", "sys_token", "sys_token_secret"],
 ];
 const accounts = ["sys_user", "sys_user_password", "sys_sign_in", "sys_link"];
 
-/** As RFC 23, RFC 24, RFC 25, RFC 38 and RFC 45 print them, for PostgreSQL. The hashes are those of RFC 17 rule 19, worked out apart from this code. */
+/** As RFC 23, RFC 24, RFC 25, RFC 38, RFC 39 and RFC 45 print them, for PostgreSQL. The hashes are those of RFC 17 rule 19, worked out apart from this code. */
 const tables = `CREATE TABLE "sys_record" (
   "workspace_id" uuid NOT NULL,
   "id" uuid NOT NULL,
@@ -141,6 +141,31 @@ CREATE TABLE "sys_access" (
   "version" bigint NOT NULL,
   CONSTRAINT "PK sys_access" PRIMARY KEY ("workspace_id")
 )
+CREATE TABLE "sys_token" (
+  "workspace_id" uuid NOT NULL,
+  "id" uuid NOT NULL,
+  "version" bigint NOT NULL,
+  "member_id" uuid NOT NULL,
+  "name" varchar(80) COLLATE "C" NOT NULL,
+  "scope" varchar(20) COLLATE "C" NOT NULL,
+  "days" integer NOT NULL,
+  "made_at" timestamptz(3) NOT NULL,
+  "ends_at" timestamptz(3) NOT NULL,
+  "stopped_at" timestamptz(3),
+  "stopped_by" uuid,
+  CONSTRAINT "PK sys_token" PRIMARY KEY ("workspace_id", "id")
+)
+CREATE TABLE "sys_token_secret" (
+  "workspace_id" uuid NOT NULL,
+  "id" uuid NOT NULL,
+  "token_id" uuid NOT NULL,
+  "hash" varchar(71) COLLATE "C" NOT NULL,
+  "first" varchar(12) COLLATE "C" NOT NULL,
+  "made_at" timestamptz(3) NOT NULL,
+  "ends_at" timestamptz(3),
+  "used_at" timestamptz(3),
+  CONSTRAINT "PK sys_token_secret" PRIMARY KEY ("workspace_id", "id")
+)
 CREATE TABLE "sys_user" (
   "id" uuid NOT NULL,
   "realm" varchar(40) COLLATE "C" NOT NULL,
@@ -180,8 +205,12 @@ CREATE INDEX "IX sys_trash by deletion" ON "sys_trash" ("workspace_id", "deletio
 CREATE INDEX "IX sys_trash by at" ON "sys_trash" ("workspace_id", "at", "record")
 CREATE INDEX "IX sys_trash_link" ON "sys_trash_link" ("workspace_id", "field", "record")
 CREATE INDEX "IX sys_member_role" ON "sys_member_role" ("workspace_id", "role")
+CREATE INDEX "IX sys_token" ON "sys_token" ("workspace_id", "member_id")
+CREATE INDEX "IX sys_token_secret" ON "sys_token_secret" ("workspace_id", "token_id")
 CREATE INDEX "IX sys_sign_in" ON "sys_sign_in" ("user_id")
 ALTER TABLE "sys_member_role" ADD CONSTRAINT "FK sys_member_role" FOREIGN KEY ("workspace_id", "member_id") REFERENCES "sys_member" ("workspace_id", "id") ON DELETE RESTRICT
+ALTER TABLE "sys_token" ADD CONSTRAINT "FK sys_token" FOREIGN KEY ("workspace_id", "member_id") REFERENCES "sys_member" ("workspace_id", "id") ON DELETE RESTRICT
+ALTER TABLE "sys_token_secret" ADD CONSTRAINT "FK sys_token_secret" FOREIGN KEY ("workspace_id", "token_id") REFERENCES "sys_token" ("workspace_id", "id") ON DELETE RESTRICT
 ALTER TABLE "sys_user_password" ADD CONSTRAINT "FK sys_user_password" FOREIGN KEY ("user_id") REFERENCES "sys_user" ("id") ON DELETE RESTRICT
 ALTER TABLE "sys_sign_in" ADD CONSTRAINT "FK sys_sign_in" FOREIGN KEY ("user_id") REFERENCES "sys_user" ("id") ON DELETE RESTRICT`;
 const hashes: Record<string, string> = {
@@ -209,6 +238,12 @@ const hashes: Record<string, string> = {
   "PK sys_access": "ae27e57457",
   "IX sys_member_role": "8d2da4bf5c",
   "FK sys_member_role": "95a91787c5",
+  "PK sys_token": "2af659c1ba",
+  "IX sys_token": "6729ce2504",
+  "FK sys_token": "6eea3ae396",
+  "PK sys_token_secret": "f82893169c",
+  "IX sys_token_secret": "506eb69d11",
+  "FK sys_token_secret": "2f3b05be47",
   "PK sys_user": "fba4dec570",
   "UQ sys_user": "6f4717a38d",
   "PK sys_user_password": "166912d137",
@@ -223,11 +258,11 @@ const expected = tables.replace(/"([PIFU][KXQ]) (\w+)( by \w+)?"/g, (whole: stri
   return `"sys_${kind.toLowerCase()}_${table}_${hashes[whole.slice(1, -1)]}"`;
 });
 
-test("RFC 23 to 25, 38 and 45: the seventeen tables on PostgreSQL, with the names of their keys and indexes", () => {
+test("RFC 23 to 25, 38, 39 and 45: the nineteen tables on PostgreSQL, with the names of their keys and indexes", () => {
   assert.equal(createStatements("postgres", tablesIn("postgres", modelOf()).slice(1)).join("\n"), expected);
 });
 
-test("RFC 23 to 25, 38 and 45, RFC 17 rules 6, 7 and 26: the seventeen tables on MariaDB", () => {
+test("RFC 23 to 25, 38, 39 and 45, RFC 17 rules 6, 7 and 26: the nineteen tables on MariaDB", () => {
   const options = " ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin";
   const onMariadb = expected
     .replaceAll('COLLATE "C"', "COLLATE utf8mb4_nopad_bin")
@@ -239,7 +274,7 @@ test("RFC 23 to 25, 38 and 45, RFC 17 rules 6, 7 and 26: the seventeen tables on
   assert.equal(createStatements("mariadb", tablesIn("mariadb", modelOf()).slice(1)).join("\n"), onMariadb);
 });
 
-test("RFC 24, 38 and 45: they stand after sys_member, once for all collections", () => {
+test("RFC 24, 38, 39 and 45: they stand after sys_member, once for all collections", () => {
   assert.deepEqual(
     tablesIn("postgres").map(({ name }) => name),
     ["csat__survey", "customer", "team", "ticket", "sys_member", ...names, ...accounts],

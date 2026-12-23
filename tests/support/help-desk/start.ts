@@ -4,7 +4,8 @@ import { cp, mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import type { Asker } from "@unpublished/contracts";
+import type { Asker, Failure } from "@unpublished/contracts";
+import { DataError } from "@unpublished/data";
 import rest from "@unpublished/edge-rest";
 import { openServer } from "@unpublished/http";
 import { type Kept, openHelpDesk, personOf, workspaceId } from "./help-desk.ts";
@@ -31,12 +32,20 @@ export interface HelpDesk {
   stop(): Promise<void>;
 }
 
+function failureOf(error: unknown): Failure | undefined {
+  if (!(error instanceof DataError)) {
+    return undefined;
+  }
+  const { code, message, fields } = error;
+  return { code, message, ...(fields.length > 0 ? { fields } : {}) };
+}
+
 /** In development, the server answers only this computer, and no page of another website. */
 export async function startHelpDesk(port: number): Promise<HelpDesk> {
   const clone = await mkdtemp(join(tmpdir(), "help-desk-"));
   const remove = () => rm(clone, { recursive: true });
   try {
-    const { kept, runner, actions, described } = await openHelpDesk(await copyOfApp(clone));
+    const { kept, runner, actions, described, find } = await openHelpDesk(await copyOfApp(clone));
     const { answer } = rest;
     if (answer === undefined) {
       throw new Error("The plugin for REST answers nothing.");
@@ -61,10 +70,8 @@ export async function startHelpDesk(port: number): Promise<HelpDesk> {
         use: () => {
           throw new Error("The help desk has no plugin that offers something.");
         },
-        find: () => {
-          throw new Error("The help desk cannot be read yet.");
-        },
-        failureOf: () => undefined,
+        find: (question) => find(asker, question),
+        failureOf,
         run: (action, input, key) =>
           runner.runAction({
             ...{ workspaceId: at, asker, cause: "request", action, input },
