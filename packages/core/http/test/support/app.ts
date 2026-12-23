@@ -61,9 +61,14 @@ export async function open(t: TestContext, options: Partial<ServerOptions<string
   assert.ok(opened.ok, opened.ok ? "" : opened.problem.message);
   const { server } = opened;
   t.after(() => server.stop());
-  /** The lines of a request without its end. Nothing says that a body is missing, and nothing sends it. */
-  const ask = async (line: string, headers: readonly string[] = [], host = `localhost:${port}`): Promise<Heard> => {
-    const text = [`${line} HTTP/1.1`, `Host: ${host}`, "Connection: close", ...headers, "", ""].join("\r\n");
+  /** A request as it stands here. If `headers` promises a body and there is none, nothing says so and nothing sends it. */
+  const ask = async (
+    line: string,
+    headers: readonly string[] = [],
+    host = `localhost:${port}`,
+    body = "",
+  ): Promise<Heard> => {
+    const text = [`${line} HTTP/1.1`, `Host: ${host}`, "Connection: close", ...headers, "", body].join("\r\n");
     return heardIn(await send(port, text));
   };
   return { server, port, calls, asked, reports, ask };

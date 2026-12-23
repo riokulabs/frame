@@ -20,6 +20,8 @@ type Headers = Readonly<Record<string, string>>;
 export interface Sites {
   /** Nothing if the request passes. */
   check(request: ReadRequest): SiteRefusal | undefined;
+  /** For the addresses that sign somebody in: another website must not do that either (RFC 45 rule 23). */
+  checkSigningIn(request: ReadRequest): SiteRefusal | undefined;
   /** The answer to the first question of a browser. Nothing if the request is none. */
   preflight(request: ReadRequest): { readonly status: 204; readonly headers: Headers } | undefined;
   /** What every other answer needs, so that a page of `allowOrigins` may read it. */
@@ -56,10 +58,15 @@ export function sitesOf(sites: OwnSites): Sites {
       ? {}
       : { "access-control-allow-origin": origin, "access-control-allow-credentials": "true", vary: "Origin" };
   };
+  const bringsCookie = ({ cookies }: ReadRequest) => cookies.some(([name]) => signInCookies.includes(name));
   return {
     headersFor,
+    checkSigningIn(request) {
+      const isOfBrowser = request.received.has("origin") || request.received.has("sec-fetch-site");
+      return (isOfBrowser || bringsCookie(request)) && !hasSign(request) ? foreign : undefined;
+    },
     check(request) {
-      if (!request.cookies.some(([name]) => signInCookies.includes(name))) {
+      if (!bringsCookie(request)) {
         return undefined;
       }
       if (request.bearer !== undefined) {

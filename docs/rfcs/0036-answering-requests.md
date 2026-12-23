@@ -191,10 +191,10 @@ WWW-Authenticate: Bearer
     | 30 seconds                                                       | What still runs is broken off (rule 38)                                                                                                    |
     | When nothing runs any more, but not before the step of 5 seconds | The plugins are asked to stop (RFC 11 rule 15)                                                                                             |
 
-    The whole stop still has 40 seconds (RFC 11 rule 18), so the plugins have 10 at least.
+    What is broken off has 1 second more to send its last answers. Only then, at 31 seconds, does the kernel give up on the server and report `server.stop_failed`. The whole stop still has 40 seconds (RFC 11 rule 18), so the plugins have 9 at least.
 
 38. A request is broken off so: its `signal` is aborted. If no byte of the answer was sent, it gets an answer. That is `system.outcome_unknown` if an action was begun in this request that succeeded or has not ended, and otherwise `system.busy`. If a part was sent, the connection is cut off without an end, so the other side sees that something is missing.
-39. After an error that nobody caught (RFC 11 rule 23), `/.ready` says no and no new connection is taken. What runs has 3 seconds, and is then broken off. The plugins have the rest of the 5.
+39. After an error that nobody caught (RFC 11 rule 23), `/.ready` says no and no new connection is taken. What runs has 3 seconds, and is then broken off. The kernel gives up on the server at 4 seconds. The plugins have the rest of the 5, so 1 second at least.
 40. A second `stop()` (RFC 11 rule 19) breaks everything off at once. What the server does from then on is no problem of the report. If it threw before, that stays in it (RFC 11 rule 19).
 41. If something was broken off, the log has the entry `server.broken_off`: how many requests, and how many for each action.
 
@@ -367,3 +367,4 @@ A server on a free port, with an edge and functions made up in the test. No data
 - 2026-12-23, rule 40: a second `stop()` does not make the server a problem.
 - 2026-12-23, rule 22: `whoAsks` can also give `system.busy`. Rule 12 allowed it already.
 - 2026-12-23, rule 4: a new connection without a request. Node.js counts it as a late one, and building showed it.
+- 2026-12-23, rules 37 and 39: the kernel waits 1 second longer than the server. With the same time for both, the app could end while the last answers were on their way, and report a fault that was none.
