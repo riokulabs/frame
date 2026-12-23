@@ -4,11 +4,14 @@ import type {
   AppConfig,
   LoadedApp,
   LoadProblem,
+  LockOutcome,
+  LockProblem,
   PluginManifest,
   Resolution,
   ResolveProblem,
 } from "@unpublished/contracts";
 import { connect } from "../connect.ts";
+import { lockProblemOf, updateLock } from "../lock/lock.ts";
 import { resolve, startOrder } from "../resolve/resolve.ts";
 import { type Environment, readSettings } from "../settings/settings.ts";
 import { checkKeys } from "./check-keys.ts";
@@ -18,10 +21,12 @@ import { readManifests } from "./read-manifests.ts";
 
 interface Failed {
   ok: false;
-  problems: (LoadProblem | ResolveProblem)[];
+  problems: (LoadProblem | ResolveProblem | LockProblem)[];
 }
 interface CheckedApp {
   ok: true;
+  /** The full path of the folder of the app. */
+  folder: string;
   config: AppConfig;
   resolution: Resolution;
   /** Sorted by the name of the package. */
@@ -29,7 +34,7 @@ interface CheckedApp {
 }
 
 /** The steps before any code of a plugin runs. Loading and locking an app both begin with them. */
-export async function checkApp(appFolder: string): Promise<CheckedApp | Failed> {
+async function checkApp(appFolder: string): Promise<CheckedApp | Failed> {
   const folder = absolutePath(appFolder); // Once: the current folder may change between the steps.
   const read = await readConfig(folder);
   if (!read.ok) {
@@ -49,11 +54,20 @@ export async function checkApp(appFolder: string): Promise<CheckedApp | Failed> 
     )
     .sort((a, b) => (a.name < b.name ? -1 : 1));
   const problems = checkKeys(plugins);
-  return problems.length > 0 ? { ok: false, problems } : { ok: true, config, resolution: resolved.resolution, plugins };
+  return problems.length > 0
+    ? { ok: false, problems }
+    : { ok: true, folder, config, resolution: resolved.resolution, plugins };
+}
+
+/** Writes `plugins.lock.json`, or gives every problem of the first step that has one. It runs no code of a plugin. */
+export async function lockApp(appFolder: string): Promise<LockOutcome> {
+  const checked = await checkApp(appFolder);
+  return checked.ok ? updateLock(checked) : checked;
 }
 
 /**
- * Gives the whole app, or every problem of the first step that has one. No code of a plugin runs before the last step.
+ * Gives the whole app, or every problem of the first step that has one. No code of a plugin runs before the last step,
+ * and none of an app that is not what its lock file records.
  *
  * With a problem, end the process: code that was loaded may still be running. No text of a problem may go into a reply
  * to a request. Never hand the app to a plugin: it gives the settings and secrets of every plugin.
@@ -65,6 +79,10 @@ export async function loadApp(
   const checked = await checkApp(appFolder);
   if (!checked.ok) {
     return checked;
+  }
+  const lockProblem = await lockProblemOf(checked);
+  if (lockProblem !== undefined) {
+    return { ok: false, problems: [lockProblem] };
   }
   const { config, resolution, plugins } = checked;
   const settled = await readSettings(

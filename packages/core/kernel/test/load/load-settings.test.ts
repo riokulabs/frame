@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { Secret } from "@unpublished/contracts";
-import { loadApp } from "@unpublished/kernel";
+import { loadApp, lockApp } from "@unpublished/kernel";
 import { newFolder, writeFiles } from "../support/plugin-folders.ts";
 
 /** An app with these plugins and settings. Each plugin writes the file `ran` when its code runs. */
@@ -34,6 +34,7 @@ test("RFC 10 rule 40: every mistake in the settings is reported at once, and no 
   const { app, ran } = appWith({ "mail-a": ofMail, alerts: "x", plain: undefined }, wrong);
   const file = join(app, "computer.json");
   writeFiles(app, { "computer.json": '{ "mail-a": { "prot": 1 } }' });
+  await lockApp(app);
   const result = await loadApp(app, { APP_SETTINGS_FILE: file, APP__MAIL_A__PORT: "x" });
   assert.deepEqual(result.ok ? [] : result.problems.map(({ code, where }) => [code, ...where]), [
     ["plugin.invalid_manifest", "alerts: settings"],
@@ -49,6 +50,7 @@ test("RFC 10 rule 40: every mistake in the settings is reported at once, and no 
 test("S-012.4 a plugin of a loaded app has its settings, from the environment of the process unless told otherwise", async () => {
   const { app, ran } = appWith({ "mail-a": ofMail }, { "mail-a": { host: "h", password: "env:MAIL_PASSWORD" } });
   const environment = { MAIL_PASSWORD: "hunter2", APP__MAIL_A__PORT: "25" };
+  await lockApp(app);
   const given = await loadApp(app, environment);
   assert.ok(given.ok);
   const { settings } = given.app.contextOf("mail-a");
