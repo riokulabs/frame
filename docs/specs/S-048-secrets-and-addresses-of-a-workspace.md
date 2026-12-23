@@ -81,7 +81,7 @@ Acceptance criteria:
 - Given any provider, when Acme and Birch use it at the same moment, then each gets its own account, also on connections that stay open.
   The test of S-010 checks this
 - Given a plugin was taken out, when 30 days have passed, then its secrets are deleted. Until then nothing uses them, and they count
-  again if the same package comes back. Another package with the same key gets none
+  again if the same package comes back. Another package with the same key gets none, unless the operator says yes to it (S-065.3)
 - Given Acme is deleted for good, when that is done, then its secrets are gone. A copy of Acme has none, and does not use the operator's
   until the operator says so
 
