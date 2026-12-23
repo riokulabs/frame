@@ -142,7 +142,7 @@ Fix: Take the change back, or accept it with "api accept --allow-breaking".
     - an action or the reading of a collection that an edge no longer offers. A new name, plural or target field counts as gone and new, because the address or the body changes;
     - an input that is gone, has another type or a narrower limit, lacks an option, or no longer takes `null` or an empty text; one that is now required, also a new one; an action that now takes a version, or no longer does;
     - a field of an output or a record that is gone, has another type or a new option or state, or was always there and can now be empty;
-    - a comparison or an order that a field no longer has, and a field that became `personal` and could stand in a filter.
+    - a comparison or an order that a field no longer has, a state that is gone, and a field that became `personal` and could stand in a filter.
 37. Everything else passes, and `check` says nothing about it. A changed role is not seen, and neither is a changed text.
 38. `api accept` writes the file. If something of rule 36 is in it, it names that and writes nothing without `--allow-breaking`. `api describe` writes the description to standard output, and `--openapi 3.1` the other one. Both need no database.
 39. `check` compares after the step that makes the catalog (RFC 20 rule 1). The app starts with a change that breaks somebody: `check` is there for a release, and a running app helps nobody by not starting.
@@ -166,7 +166,7 @@ export interface DescribedCollection {
   readonly relations: Readonly<Record<string, { readonly collection: string; readonly single: boolean }>>;
 }
 export interface Described {
-  readonly actions: readonly CatalogAction[];
+  readonly actions: readonly Omit<CatalogAction, "runsAs">[]; // rule 27
   readonly collections: readonly DescribedCollection[];
   readonly settings: Readonly<Record<string, unknown>>; // of this plugin, without secrets
 }
@@ -269,4 +269,4 @@ With a database, once on each: the same action over REST and from code gives the
 ## Changes
 
 - 2026-12-23, rule 6: where `off` can stand. The folder has the name of the package.
-- 2026-12-23, rules 27 and 36: `runsAs` is left out, and a new state counts like a new option.
+- 2026-12-23, rules 27 and 36: `runsAs` is left out, and a state that is new or gone counts.
