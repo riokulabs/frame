@@ -77,7 +77,7 @@ test("S-012.2 what no plugin states is unknown, and a close name is suggested", 
   }
 });
 
-test("S-012.2 a key that no plugin has is unknown, in the configuration and the file", async () => {
+test("S-012.2 a key that no plugin has is unknown in the configuration", async () => {
   const problem = (where: string, key: string, fix: string) => ({
     code: "settings.unknown",
     plugins: [],
@@ -85,17 +85,51 @@ test("S-012.2 a key that no plugin has is unknown, in the configuration and the 
     where: [where],
     fix,
   });
-  const file = '{"plugins":["mail-a"],"providers":{}}';
-  const { outcome, path } = await read({ config: { "mail-b": 1, surveys: {}, survey: {} }, file });
+  // In the configuration, the plugins do not stand under "settings", so there the name is unknown.
+  const { outcome } = await read({ config: { "mail-b": 1, plugins: [], surveys: {}, survey: {} } });
   assert.deepEqual(outcome, {
     ok: false,
     problems: [
       problem(inConfig('["mail-b"]'), "mail-b", 'write "mail-a", or take it out.'),
+      problem(inConfig('["plugins"]'), "plugins", "take it out."),
       problem(inConfig('["surveys"]'), "surveys", "take it out."),
-      problem(`${path}: ["plugins"]`, "plugins", "take it out."),
-      problem(`${path}: ["providers"]`, "providers", "take it out."),
     ],
   });
+});
+
+test("S-012.2 says that the plugins and the providers are the same on every computer", async () => {
+  const environment = { APP__PLUGINS: "[]", APP__PLUGINS__0: "x", APP__PROVIDERS: "{}", APP__PROVIDERS__X: "y" };
+  const { outcome, path } = await read({ file: '{"providers":{},"plugins":["mail-a"]}', environment });
+  const problem = (where: string, name: "plugins" | "providers") => ({
+    code: "settings.unknown",
+    plugins: [],
+    message: `The ${name} of an app are the same on every computer, so they cannot be chosen here.`,
+    where: [where],
+    fix: `take it out, and choose them under "${name}" in app.config.json.`,
+  });
+  assert.deepEqual(outcome, {
+    ok: false,
+    problems: [
+      problem(`${path}: ["plugins"]`, "plugins"),
+      problem(`${path}: ["providers"]`, "providers"),
+      problem("environment: APP__PLUGINS", "plugins"),
+      problem("environment: APP__PLUGINS__0", "plugins"),
+      problem("environment: APP__PROVIDERS", "providers"),
+      problem("environment: APP__PROVIDERS__X", "providers"),
+    ],
+  });
+});
+
+test("a plugin may have the key `plugins`", async () => {
+  const plugins = new Map([["@kite/p", manifestWith("plugins", { port: { type: "integer" } })]]);
+  for (const given of [{ file: '{"plugins":{"port":1}}' }, { environment: { APP__PLUGINS__PORT: "1" } }]) {
+    const { outcome } = await read({ ...given, plugins });
+    assert.deepEqual(outcome.ok && outcome.chosen.get("@kite/p")?.get("port"), { value: 1 });
+  }
+  const { outcome } = await read({ environment: { APP__PLUGINS__PROT: "1" }, plugins });
+  assert.deepEqual(outcome.ok || outcome.problems.map(({ plugins: of, fix }) => [of, fix]), [
+    [["@kite/p"], 'write "APP__PLUGINS__PORT", or take it out.'],
+  ]);
 });
 
 test("S-012.2 no name reaches what every object has", async () => {

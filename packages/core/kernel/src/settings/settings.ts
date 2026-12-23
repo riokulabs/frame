@@ -74,8 +74,8 @@ export async function readSettings(
   const path = environment.APP_SETTINGS_FILE;
   const file = path === undefined ? undefined : await readSettingsFile(path, milliseconds);
   const isFileBroken = file !== undefined && !file.ok;
-  const fromConfig = checkPlaces(settings, inConfig, plugins, unchecked);
-  const fromFile = file?.ok ? checkPlaces(file.content, `${shownPath(path ?? "")}: `, plugins, unchecked) : [];
+  const fromConfig = checkPlaces(settings, inConfig, plugins, unchecked, false);
+  const fromFile = file?.ok ? checkPlaces(file.content, `${shownPath(path ?? "")}: `, plugins, unchecked, true) : [];
   const fromEnvironment = readEnvironment(environment, plugins, unchecked);
   const all = plugins.map((plugin) => ({ plugin, ...choose(plugin, [fromEnvironment, fromFile, fromConfig]) }));
   const missing = all

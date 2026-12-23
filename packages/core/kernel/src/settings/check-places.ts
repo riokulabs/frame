@@ -2,7 +2,7 @@
 import { closestName } from "../closest-name.ts";
 import { quoted, shownSteps } from "../shown.ts";
 import { type Checked, checkGiven, type KnownPlugin, type Target } from "./check-given.ts";
-import { type SettingsProblem, takeOut } from "./problem.ts";
+import { choiceProblem, type SettingsProblem, takeOut } from "./problem.ts";
 
 type Fields = Readonly<Record<string, unknown>>;
 
@@ -49,12 +49,16 @@ function checkPart(plugin: KnownPlugin, part: unknown, before: string): Given[] 
   });
 }
 
-/** Sorted by key and then by name. Nothing is said about the plugins with the keys `unchecked`. */
+/**
+ * Sorted by key and then by name. Nothing is said about the plugins with the keys `unchecked`. `isOfComputer` says that
+ * the place belongs to one computer, and not to the app.
+ */
 export function checkPlaces(
   settings: Fields,
   before: string,
   plugins: readonly KnownPlugin[],
   unchecked: readonly string[],
+  isOfComputer: boolean,
 ): Given[] {
   const byKey = new Map(plugins.map((plugin) => [plugin.key, plugin]));
   const absent = [...byKey.keys(), ...unchecked].filter((key) => !Object.hasOwn(settings, key));
@@ -67,12 +71,15 @@ export function checkPlaces(
     if (unchecked.includes(key)) {
       return [];
     }
-    return wrong({
-      code: "settings.unknown",
-      plugins: [],
-      message: `No plugin of this app has the key ${quoted(key)}.`,
-      where: [where],
-      fix: takeOut(closestName(key, absent)),
-    });
+    const choice = isOfComputer ? choiceProblem(key, where) : undefined;
+    return wrong(
+      choice ?? {
+        code: "settings.unknown",
+        plugins: [],
+        message: `No plugin of this app has the key ${quoted(key)}.`,
+        where: [where],
+        fix: takeOut(closestName(key, absent)),
+      },
+    );
   });
 }

@@ -28,8 +28,7 @@ test("S-012.2 a variable that no setting has is unknown, and names the plugin wi
     ["@kite/b", manifestWith("a-", { other: value, last: value })],
   ]);
   const environment = {
-    APP__PLUGINS: "[]",
-    APP__PROVIDERS__X: "y",
+    APP__PLUGINS_X: "x",
     APP__A__SOME_NAMES: "marked",
     APP__A___LAST: "x",
     APP__A___LASTS: "x",
@@ -51,8 +50,7 @@ test("S-012.2 a variable that no setting has is unknown, and names the plugin wi
       problem("APP__A___ELSE", ["@kite/b"], "take it out."),
       problem("APP__A___LASTS", ["@kite/b"], "take it out."), // The close one is given already.
       problem("APP__A___OTTER", ["@kite/b"], 'write "APP__A___OTHER", or take it out.'),
-      problem("APP__PLUGINS", [], "take it out."),
-      problem("APP__PROVIDERS__X", [], "take it out."),
+      problem("APP__PLUGINS_X", [], "take it out."),
     ],
   });
 });

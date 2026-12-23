@@ -4,7 +4,7 @@ import { closestName } from "../closest-name.ts";
 import { quoted } from "../shown.ts";
 import { type Checked, checkGiven, type KnownPlugin, type Target } from "./check-given.ts";
 import type { Setting } from "./check-statement.ts";
-import { takeOut } from "./problem.ts";
+import { choiceProblem, takeOut } from "./problem.ts";
 
 export type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -79,11 +79,14 @@ export function readEnvironment(
     if (owner !== undefined && owner.name === undefined) {
       return [];
     }
-    const problem = {
+    const where = `environment: ${safeText(variable)}`;
+    const [name = ""] = variable.slice(start.length).split("__");
+    const choice = owner === undefined ? choiceProblem(name.toLowerCase(), where) : undefined;
+    const problem = choice ?? {
       code: "settings.unknown" as const,
       plugins: owner?.name === undefined ? [] : [owner.name],
       message: `No setting of this app has the variable ${quoted(variable)}.`,
-      where: [`environment: ${safeText(variable)}`],
+      where: [where],
       fix: takeOut(closestName(variable, absent)),
     };
     return [{ target: undefined, checked: { ok: false, problems: [problem] } }];
