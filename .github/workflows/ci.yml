@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  pull_request:
+    # "edited" runs the check again when only the text of the pull request changes.
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The latest commit of the pull request itself, not GitHub's merge of it, with its whole history.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Show the Node.js version and the commit
+        run: node --version && git rev-parse HEAD
+      - name: Install
+        run: npx --yes pnpm@12.29.0 install --frozen-lockfile
+      - name: Check
+        run: node --run check

@@ -1,0 +1,41 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "access"
+    },
+    {
+      "path": "actions"
+    },
+    {
+      "path": "conditions"
+    },
+    {
+      "path": "contracts"
+    },
+    {
+      "path": "control-plane"
+    },
+    {
+      "path": "data"
+    },
+    {
+      "path": "database"
+    },
+    {
+      "path": "http"
+    },
+    {
+      "path": "jobs"
+    },
+    {
+      "path": "kernel"
+    },
+    {
+      "path": "runtime"
+    },
+    {
+      "path": "schema"
+    }
+  ]
+}

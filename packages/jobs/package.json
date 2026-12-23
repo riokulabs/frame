@@ -1,0 +1,17 @@
+{
+  "name": "@unpublished/jobs",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The outbox relay, jobs, timers and batches.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "name": "@unpublished/access",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Access rules compiled into conditions and field sets.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ]
+}

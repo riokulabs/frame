@@ -1,0 +1,36 @@
+# Working in this repository
+
+Rioku Frame is a TypeScript framework in an early stage. The README has the layout and the commands.
+
+## Before you open a pull request
+
+Run `node --run check`. CI runs the same command. It runs every step and ends with one line: passed, or which steps
+failed. Each problem names the place and how to fix it. Only CI can see the text of the pull request.
+
+## Rules
+
+- ES modules only. A package offers what its `exports` field lists, and nothing else.
+- Local imports end in `.ts` everywhere. The build writes `.js` into the compiled code.
+- Use only TypeScript that Node.js can run by removing the types: no enums, namespaces or parameter properties.
+- A test states its expected result in full. It never calculates it with the code under test.
+- Tests of one package live in `packages/<name>/test/` and end in `.test.ts`. They use `node:test` and
+  `node:assert`.
+- Do not weaken a check to make a change pass. Change a check in a pull request of its own.
+- An error says where the problem is and how to fix it.
+
+## Dependencies
+
+- Ask first whether Node.js already has it. Add a package with `npx --yes pnpm@12.29.0 add --workspace-root --save-dev --save-exact <name>`.
+- No version younger than 7 days, and no install scripts. Do not add exceptions.
+- All packages are private. Never publish one.
+
+## Names
+
+`identity.json` holds the product name, the npm scope and the command. To change one, change it there, run the check,
+and correct each place it lists. Then run the install command to update the lock file.
+
+## Commits and pull requests
+
+- Subjects look like `feat(schema): merge two field lists`. Types: feat, fix, docs, test, build, ci, refactor.
+- No AI attribution: no co-author line for a tool, no "Generated with" line, no link to a conversation.
+- This repository is public. Nothing private goes in a commit, a pull request or an issue.

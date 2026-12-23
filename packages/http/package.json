@@ -1,0 +1,17 @@
+{
+  "name": "@unpublished/http",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The HTTP host, limits, health and mounting of edges.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ]
+}

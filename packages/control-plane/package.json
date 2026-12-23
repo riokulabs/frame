@@ -1,0 +1,17 @@
+{
+  "name": "@unpublished/control-plane",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The directory of workspaces, their placement and members.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ]
+}
