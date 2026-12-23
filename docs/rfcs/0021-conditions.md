@@ -63,10 +63,10 @@ The words `some`, `every` and `none` ask about related records:
    `id`, `createdBy`, `updatedBy` and a relation are compared with an ID, and only by `isEmpty`, `eq` and `in`. `version` counts as `integer`, `createdAt` and `updatedAt` as `datetime`.
 5. A value has the form of RFC 14 rule 45. It is never `null`. A text is brought into the form NFC, and one with the character U+0000 is refused, because PostgreSQL takes none.
 6. The value for a `state` is the name of a state, and for an `enum` an option.
-7. In the kind `access`, `{ "param": "<name>" }` can stand for a value. Who reads the condition says which names there are, and the type of each. Its type has to be that of the field. A list of values is only for `in`.
-8. A condition has at most 100 comparisons and 8 levels, and crosses at most 2 relations. A list has at most 500 values for `access` and 1,000 for `filter`. Each entry of rule 1 is a level, and `isEmpty` is a comparison.
+7. In the kind `access`, `{ "param": "<name>" }` can stand for a value. Who reads the condition says which names there are, and the type of each. Its type has to be that of the field. A list of values is only for `in`. A `param` never stands for the value of a `state` or an `enum`.
+8. A condition has at most 100 comparisons, 200 objects of rule 1 in all, 8 levels, and 10 relations, at most 2 of them one inside the other. A list has at most 500 values for `access` and 1,000 for `filter`, and all lists together 10,000. Each object of rule 1 is a level, and `isEmpty` is a comparison.
 9. `readCondition` gives the condition with owners and IDs in place of names, also for states. So it can be stored, and a new name changes nothing. With `readStored` such a one is read again and checked in the same way.
-10. Otherwise it gives faults: the place, such as `and[1].value`, and what is expected there. A fault never holds the value. There are at most 20, and `more` says whether there would be others.
+10. Otherwise it gives faults: the place, such as `and[1].value`, and what is expected there. A fault never holds the value. There are at most 20, and `more` says whether there would be others. The names that exist stand only in a fault about the collection of the question, never about a related one.
 11. The caller chooses the error: `access.invalid_rule` or `input.invalid`.
 
 ### What fits
@@ -78,11 +78,13 @@ The words `some`, `every` and `none` ask about related records:
 16. The caller says for each collection which of its records count, with `shown`: for `filter` those that the person may see, for `access` those that are not deleted. A related record that does not count is not there for `task.ticket`. For `customer`, everything that `some` asks about it is unknown.
 17. For `filter`, that also holds for each comparison of the field `customer` itself, also `isEmpty`: the ticket shows such a customer as unavailable. For `access`, the link itself is compared, whatever became of the customer.
 18. Texts are compared by their exact characters, and ordered by the numbers of their characters in Unicode. In `contains` and `startsWith`, `%`, `_` and `\` are characters like any other.
-19. A `bigint` and a `decimal` are compared with all their digits.
+19. A `bigint` and a `decimal` are compared with all their digits. Two forms of the same value are equal: `12.5` and `12.50`, or a `datetime` with and without `.000`. `holds` brings both sides into the form of RFC 16 rule 38 first.
 
 ### The plain form
 
 20. `plainOf` gives a form that has only `and`, `or`, comparisons, and `some` or `none` of related records. There is no "not", and each comparison has an opposite of its own: `ne`, `notIn`, `notContains`, `notStartsWith`, `isPresent`, and `gte` for `lt` and so on. `isMissing` stands beside them, for a `param`.
+
+    The values for the `param`s go through `paramsOf` once, and `holds` and `whereOf` take nothing else. A value without the form of rule 5 for its type counts as no value, and so does a list with one such entry, or with more entries than rule 8 allows. An empty list is a value. `paramsOf` names those that it refused, for the log.
 21. In it, an empty field passes no comparison but `isEmpty`, also none of the opposites. A `param` without a value passes none but `isMissing`. In SQL, both become `true` or `false`. So "unknown" in SQL and "false" in memory lead to the same, everywhere, and both databases get the same operators.
 22. `not` goes inward until it stands before a comparison, and turns `and` into `or`. Then the opposite of the comparison takes its place. For `filter`, "or is empty" is added.
 23. "Each related record fits" becomes "none of which it is not certain that it fits". For `access`, "and there is one" is added.
@@ -92,9 +94,9 @@ The words `some`, `every` and `none` ask about related records:
 
 ### In memory and in SQL
 
-26. `holds` answers for one record. If a value or relation that `needsOf` names was not given, it throws a `TypeError`: a guess could open something.
+26. `holds` answers for one record. It asks `has` for each `some` and `none`, with the condition inside. `shown` stands in there already (rule 24), so whoever answers looks at all of them. If a value or relation that `needsOf` names was not given, it throws a `TypeError`: a guess could open something.
 27. `whereOf` gives the part for `where` of a statement of RFC 16. Each related table is tied to the workspace (RFC 16 rule 53), and each value is sent apart from the text.
-28. Related records are asked for with `exists` and `not exists`, and never with a join. So no record comes twice.
+28. Related records are asked for with `exists` and `not exists`, and never with a join. So no record comes twice. Each related table gets a name of its own, which differs from every other one in the statement, also when a condition leads back to the same collection.
 29. On MariaDB, a `bigint` is sent as `cast(? as signed)`, and a `decimal` as `cast(? as decimal(38,s))`, where `s` is the number of its digits after the point. Otherwise MariaDB compares it with the column as a `double`, and `9007199254740993` equals `9007199254740992`. `stored` does that (RFC 16 rule 40), also for a value that is saved, and rule 56 of RFC 16 allows this one `cast`.
 30. `contains` and `startsWith` become `like`, with a `\` before each `%`, `_` and `\` of the value. That counts on the `sql_mode` of RFC 16 rule 42.
 31. An empty list sends no `in ()`, which is no SQL: it never fits, and its opposite is `is not null`.
@@ -135,10 +137,16 @@ export type Plain =
   | { readonly relation: Way; readonly collection: Ref; readonly none: Plain };
 export type Opposite = "isPresent" | "ne" | "notIn" | "notContains" | "notStartsWith";
 
-export type Params = Readonly<Record<string, Item | readonly Item[] | undefined>>;
+declare const checkedParams: unique symbol;
+export type Params = { readonly [checkedParams]: Readonly<Record<string, Item | readonly Item[] | undefined>> };
+export function paramsOf(
+  known: ConditionOptions["params"],
+  kind: Kind,
+  values: Readonly<Record<string, unknown>>,
+): { readonly params: Params; readonly refused: readonly string[] };
 export interface Loaded {
   value(field: Part): Item | null; // throws when it was not loaded
-  related(relation: Way): readonly Loaded[]; // the same
+  has(relation: Way, condition: Plain): boolean; // whether one of all related records fits, hidden and deleted ones included; the same
 }
 export function plainOf(checked: Checked, shown: (collection: Ref) => Plain): Plain;
 export function needsOf(plain: Plain): { readonly fields: readonly Part[]; readonly relations: readonly Way[] };
@@ -188,7 +196,7 @@ No codes of its own (rule 11). What a fault says is expected:
 - **A hidden record tells nothing:** neither a condition on it nor its opposite finds the record that points to it (rules 16 and 17). Whether somebody may use a field at all is not asked here. RFC 22 does that before.
 - **Workspaces:** each table of a condition is tied to the one of the statement, and a statement in which one is not is refused (RFC 16 rule 52).
 - **Text from outside** never becomes SQL: names come from the model, and values are sent apart.
-- **Cost:** the limits of rule 8 hold before anything runs. The names in a fault come from the model, so they tell somebody without rights which fields there are. Whoever answers strangers checks the right to the collection first.
+- **Cost:** the limits of rule 8 hold before anything runs. The names in a fault come from the model, so they tell somebody without rights which fields there are. Whoever answers strangers checks the right to the collection first. For a related collection the fault gives no names (rule 10).
 - **A stored condition** is checked again each time it is read (rule 9). One that names a removed field gives a fault, and RFC 22 says what a rule does then.
 
 ## What we did not choose, and why
@@ -202,11 +210,11 @@ No codes of its own (rule 11). What a fault says is expected:
 
 ## How to test it
 
-The test that decides is generated: random conditions of both kinds over random records with many gaps and hidden ones, and with some missing values for a `param`. Each is answered in four ways: by rules 12 to 19 read directly, with "unknown" as a third value; by `holds`; by PostgreSQL; and by MariaDB. All four have to give the same records. `check` runs a few hundred in memory, and the tests in containers a few thousand.
+The test that decides is generated: random conditions of both kinds over random records with many gaps and hidden ones, and with values for a `param` that are missing, wrong or an empty list. The same value comes in two forms, and some conditions lead back to the collection where they began. Each is answered in four ways: by rules 12 to 19 read directly, with "unknown" as a third value; by `holds`; by PostgreSQL; and by MariaDB. All four have to give the same records. `check` runs a few hundred in memory, and the tests in containers a few thousand.
 
 | Rules    | Test                                                                                                                                                                            |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 to 8   | One table: each form, each `op` with each type, one above and at each limit, `null`, a wrong key, U+0000                                                                        |
+| 1 to 8   | One table: each form, each `op` with each type, one above and at each limit, `null`, a wrong key, U+0000. A condition at every limit at once runs on both databases             |
 | 9 to 11  | A state, a field and a collection renamed after storing. A stored one that names a removed field. 21 faults. No fault holds a value                                             |
 | 12 to 19 | The generated test. By hand: rule 15, `a` and `a` with a space, an emoji beside U+FF5E, `100%`, `a_b`, `\`, two numbers that differ in the last of 30 digits                    |
 | 20 to 25 | The plain form of ten conditions, written by hand. `shown` left out                                                                                                             |
@@ -225,4 +233,4 @@ The test that decides is generated: random conditions of both kinds over random 
 
 ## Changes
 
-None.
+- 2026-12-23, before it is merged: rules 7, 8, 10, 19, 20, 26 and 28, after two reviews. A wrong value for a `param` could open records under `not`, and equal values in two forms could differ between memory and SQL.
