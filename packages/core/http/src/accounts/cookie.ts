@@ -9,7 +9,8 @@ export interface SignInCookie {
   with(secret: string): string;
   /** Takes it away from the browser. */
   readonly gone: string;
-  secretIn(request: Pick<ReadRequest, "cookies">): string | undefined;
+  /** One for each time that the cookie came. */
+  secretsIn(request: Pick<ReadRequest, "cookies">): readonly string[];
 }
 
 /** A browser gives a cookie to all ports of a computer, so two apps would take it from each other. */
@@ -21,6 +22,6 @@ export function signInCookie(port: number): SignInCookie {
     name,
     with: (secret) => written(secret, thirtyDays),
     gone: written("", 0),
-    secretIn: ({ cookies }) => cookies.find((cookie) => cookie[0] === name)?.[1],
+    secretsIn: ({ cookies }) => cookies.filter((cookie) => cookie[0] === name).map(([, secret]) => secret),
   };
 }
