@@ -23,7 +23,11 @@ test("RFC 14 rules 7, 8, 59 to 61: the settings and marks of a field", () => {
     ["input", id("customer", { required: true }), field("id", { collection: "customer" }, "required")],
     ["output", text({ required: true }), field("text", {}, "required")],
     ["output", { type: "number", settings: {} }, field("number", {})],
-    ["output", state("ticket.status", { required: true }), field("state", { field: "ticket.status" }, "required")],
+    [
+      "output",
+      state("ticket.status", { required: true }),
+      field("state", { field: "ticket.status", states: ["open", "waiting", "closed"] }, "required"),
+    ],
   ];
   for (const [side, given, expected] of cases) {
     assert.deepEqual(entryOf({ [side]: { a: given, none: undefined } })[side], { a: expected });

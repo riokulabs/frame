@@ -11,9 +11,9 @@ Decision: IDN-03, DAT-15 Result: failed Date: 2026-12-23
 On PostgreSQL and on MariaDB 11.8, 4 of 50 new people got no user, because all 20 of their sign-ins through a company were refused. On MariaDB 12.3 and Galera, all 50 got theirs.
 
 - **Why, as far as it is shown:** each refusal came while the app talked to the provider by OIDC. SAML had none. 1,000 sign-ins came at once, and both providers had 1.8 CPUs together. Most refusals are answers that came too late, or an error of the provider itself. None is about a wrong realm, a signature or a conflict in our database.
-- **Why, only likely:** that these four were refused for the same reasons as the others, because the test kept the reasons together and not for each person. And that the load was the cause: a run with more CPU has not been made yet.
+- **Why, only likely:** that these four were refused for the same reasons as the others, because the test kept the reasons together and not for each person. And that the load was the cause: in the extra run with more CPU everybody got a user, but 74 of 1,000 sign-ins were still refused.
 - **What the person sees:** the browser comes back from the company to the page of our app that the sign-in named, with `error` and `error_description` in its address, such as `discovery_failed` and `Discovery request timed out`. That can take 10 seconds. The library shows no page of its own here, so what the person reads is up to us. The test had no such page.
-- **Whether a second try works: nobody tested it.** The 20 tries of a person were sent at the same moment, so none of them was a second try. An answer that was refused cannot be sent again: the person has to start anew. For it speaks that all 2,500 company sign-ins in the mixed requests of each setup were accepted, 50 requests at a time, with the same providers and the same CPU. The extra run below tries it.
+- **Whether a second try works:** in the extra run it did, for five people who had at least one refusal, but also a user already. For somebody without a user it is not tested, because there was none left. In the first runs, the 20 tries of a person were sent at the same moment, so none of them was a second try. An answer that was refused cannot be sent again: the person has to start anew. For it speaks that all 2,500 company sign-ins in the mixed requests of each setup were accepted, 50 requests at a time, with the same providers and the same CPU.
 
 ### Which misses are real
 
@@ -164,9 +164,38 @@ No conflict ended as a success without its row, and none left a row without a su
 - Each refusal because of keys has its line in the log of the app, and none is about an issuer, a receiver or a signature.
 - Why Keycloak refused the codes is not shown. Probably they were too old by then.
 - On PostgreSQL and MariaDB 11.8, the errors 500 of authentik come from a limit of our own setup: its database had no connection left. For Galera that is likely as well: its log has the same message.
-- An extra run with more CPU for the providers is planned, as written above. It stands beside this result and does not change it.
+- An extra run with more CPU for the providers stands below, beside this result. It does not change it.
 
 **Conflicts that ended as another error.** On MariaDB 12.3 and on Galera, all 4 are the case that the second count describes: the same link for a new password was sent twice at once, one request lost, was repeated, and was rightly told that the link is used. On MariaDB 11.8 the one case was not logged. It is probably the same, but that is not shown.
+
+### The extra run of the company sign-ins
+
+Run once, on 2026-12-23 at 16:57 UTC, on PostgreSQL 16.16, with 5.6 CPUs for the two providers in place of 1.8. What it had to show stands above, from before the run.
+
+| Part                                  | First run      | Extra run    |
+| ------------------------------------- | -------------- | ------------ |
+| New people who got exactly one user   | 46 of 50       | **50 of 50** |
+| People with two users                 | 0              | 0            |
+| Sign-ins refused, of 1,000 at once    | 320            | **74**       |
+| Settings of the provider: too late    | 152            | 16           |
+| Settings of the provider: error 500   | 0              | 4            |
+| Its keys: too late                    | not told apart | 27           |
+| Its keys: error 500                   | not told apart | 12           |
+| Its keys, together                    | 100            | 39           |
+| authentik: error 500 at another place | 4              | 15           |
+| Keycloak: the code or its session     | 62             | 0            |
+| "Unauthorized", sender not shown      | 2              | 0            |
+| Conflicts in our database             | 0              | 0            |
+
+**Was only the load the reason? Not shown in full.** By the words from before the run, all 50 had to get one user, no fetch was to time out, and Keycloak was to refuse no code. The first and the last are met. The second is not: 43 fetches still came too late.
+
+- **All 74 refusals are of authentik by OIDC.** 11 of the 12 people who came that way had some. Each of the 12 got in with at least 8 of 20 tries. SAML and Keycloak had none.
+- **31 of them are errors 500,** and so have another cause than a timeout. The log of authentik has the same reason for each: its database had no connection left. That is a limit of our own setup.
+- **None is about a realm, a signature or our database.**
+
+**The second try: passed, for five people.** Nobody was without a user, so it was the first five with a refusal, as written before. At least 10 seconds after the last answer, each was signed in at the one try, in 0.3 to 0.8 seconds, and as the same user as before. It says nothing about a person who got no user at all.
+
+**What limits this run:** other programs used the same computer. While the visits were prepared, and perhaps in the first seconds of the answers, it had as little as 1% of its processors free. After that, at least 42%. So a part of the late fetches may come from the other programs. The providers had already served a small run with 5 people, so they were warm.
 
 ### Galera with three writers, experimental
 
@@ -233,12 +262,12 @@ The numbers allow this: realms stay apart and nobody gets two users, on all four
 
 Whether IDN-03 changes is not for this report. The options, and what each would need as proof:
 
-| Option                                                                                                | What it would need as proof                                                                                         |
-| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Keep Better Auth, and store the addresses of a provider with it, so that its settings are not fetched | The extra run and its second try, then the company part again with stored addresses: 50 of 50 on all setups         |
-| The same, and change the library so that it keeps the keys and takes an OIDC answer away first        | The part above, and 0 of 200 OIDC answers accepted twice. Somebody has to carry the change, or the library takes it |
-| Better Auth for passwords and passkeys, a client of our own for companies (IDN-15)                    | The company part, the mixed requests with OIDC and SAML, and the answers sent twice, all with the new client        |
-| Another library for all                                                                               | This whole test, and the eight questions                                                                            |
+| Option                                                                                                | What it would need as proof                                                                                                                |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Keep Better Auth, and store the addresses of a provider with it, so that its settings are not fetched | The company part again with stored addresses: 50 of 50 on all setups. The extra run had that on PostgreSQL alone, without stored addresses |
+| The same, and change the library so that it keeps the keys and takes an OIDC answer away first        | The part above, and 0 of 200 OIDC answers accepted twice. Somebody has to carry the change, or the library takes it                        |
+| Better Auth for passwords and passkeys, a client of our own for companies (IDN-15)                    | The company part, the mixed requests with OIDC and SAML, and the answers sent twice, all with the new client                               |
+| Another library for all                                                                               | This whole test, and the eight questions                                                                                                   |
 
 Three writers on Galera stay experimental in each of them.
 

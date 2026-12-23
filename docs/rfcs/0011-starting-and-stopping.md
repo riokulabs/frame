@@ -74,6 +74,8 @@ error plugin.start_failed
     time" or "not asked". A plugin without `stop` is never among them. One that is still starting gets `plugin.start_failed`, with the reason "not ready when the stop ended".
 19. A `stop()` while a stop is under way ends that stop at once, with the same problems as in rule 18. It does not matter what asked for the first: also after a failed start or an uncaught
     error, the first signal ends the stop.
+    The server of RFC 36 is no plugin. If it throws while it stops, or has not finished when the whole stop ends, the report has `server.stop_failed`. It is there once at most, with the first reason. One that threw stands where that happened, and one that has not finished comes last. What the server does after a second `stop()` is no problem, also if it throws then: everything is broken off at that moment, so nearly every request would make it one. An error from before the second `stop()` stays in the report.
+
 20. If a plugin is starting when a stop is asked for, its signal is aborted. The stop waits until its `start` settles or its 10 seconds are over, and only then stops the others.
 21. In rule 20, a `start` that is fulfilled makes the plugin ready, so it is stopped first. One that throws after the abort is no failure. One that is not ready in time is.
 22. From the moment that a plugin is asked to stop, a call to it by another plugin gives a promise that is rejected with `plugin.not_running`. A plugin without `stop` counts as asked when its turn
@@ -146,7 +148,7 @@ export interface ResolveProblem {
   circle?: { plugin: string; capability: string }[]; // each needs this capability from the next, the last from the first
 }
 
-export type RunCode = "plugin.start_failed" | "plugin.stop_failed" | "app.uncaught_error";
+export type RunCode = "plugin.start_failed" | "plugin.stop_failed" | "server.stop_failed" | "app.uncaught_error";
 export interface RunProblem {
   code: RunCode;
   plugin?: string;
@@ -185,6 +187,7 @@ export function runApp(appFolder: string): Promise<never>;
 | `plugin.circular_need` | Rules 3 and 4   | `<plugin>: requires["<name>"]` for each of the circle | Choose another provider for one of these capabilities, or disable one of the plugins                                                                                                                |
 | `plugin.start_failed`  | Rules 10 and 18 | `<plugin>`, with the place of its error               | By reason: correct what the plugin says, the `fix` of the framework's own error if it is one, or find out what it waits for                                                                         |
 | `plugin.stop_failed`   | Rules 17 to 19  | The same                                              | By reason. For "not asked": the plugins that took the time are named too                                                                                                                            |
+| `server.stop_failed`   | Rule 19         | The place of its error, or none                       | Find out what the server waits for or says                                                                                                                                                          |
 | `app.uncaught_error`   | Rules 25 and 38 | The place of the error. None for rule 38              | Handle the error there, or the `fix` of the framework's own error if it is one. That holds only before the moment of rule 13. For rule 38: look for `process.exit()` in the app and in every plugin |
 | `plugin.not_running`   | Rule 22         | Not a file: the call                                  | Finish such calls before the plugin's own `stop` ends                                                                                                                                               |
 
@@ -240,3 +243,4 @@ export function runApp(appFolder: string): Promise<never>;
 - 2026-12-23, by RFC 30: in production, "is running" is an entry of the log, and so are the problems at the start and the stop.
 - 2026-12-23, rule 38: whoever ends the process is not known. In a trial, the report blamed a good plugin for what the timer of another one did.
 - 2026-12-23, rules 27 and 28: the report does not say that something was left out. It named no place where the rest can be seen, and came with many ordinary mistakes, because errors of Node.js have a `code`.
+- 2026-12-23, by RFC 36: `server.stop_failed`, in rule 19.

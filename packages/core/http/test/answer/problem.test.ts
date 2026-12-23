@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Failure } from "@unpublished/contracts";
+import { problemOf } from "../../src/answer/answer.ts";
+
+const request = "0af7651916cd43dd8448eb211c80319c";
+const forAll = {
+  "x-content-type-options": "nosniff",
+  "cache-control": "no-store",
+  "content-type": "application/problem+json",
+};
+
+/** The body is read, so a test does not depend on the order in it. */
+function problem(failure: Failure, everyActionHadKey?: boolean) {
+  const { body, ...answer } = problemOf(failure, {
+    request,
+    ...(everyActionHadKey === undefined ? {} : { everyActionHadKey }),
+  });
+  return { ...answer, body: JSON.parse(String(body)) };
+}
+
+test("RFC 36: the example, whole", () => {
+  assert.deepEqual(problem({ code: "auth.required", message: "Sign in first." }), {
+    status: 401,
+    headers: { ...forAll, "www-authenticate": "Bearer" },
+    body: { title: "Sign in first.", status: 401, code: "auth.required", request, retry: false },
+  });
+});
+
+test("RFC 36 rule 33: without a message, the title is that of the table", () => {
+  const { body, headers } = problem({ code: "request.unknown_address" });
+  const title = "There is nothing at this address.";
+  assert.deepEqual(body, { title, status: 404, code: "request.unknown_address", request, retry: false });
+  assert.deepEqual(headers, forAll);
+});
+
+test("RFC 36 rule 33: shows what else is in a failure, and nothing that is not", () => {
+  const failure = {
+    code: "input.invalid",
+    message: "No.",
+    fields: ["title"],
+    hook: "csat.ask",
+    action: "ticket.create",
+  };
+  // An answer of an action can be passed on as it is, and code in JavaScript can add anything.
+  const more = {
+    ok: false,
+    number: "123",
+    detail: "ada@example.com",
+    constructor: "ada",
+    status: 200,
+    title: "t",
+    retry: true,
+  };
+  const { body, status } = problem({ ...failure, ...more, request: "other" } as Failure);
+  const { message, ...others } = failure;
+  assert.deepEqual(body, { ...others, title: message, status: 422, request, retry: false });
+  assert.equal(status, 422);
+});
+
+test("RFC 36 rule 35: of a code that a caller may not see, nothing is shown", () => {
+  for (const code of ["plugin.load_failed", "schema.invalid_json", "csat.ada", "", "constructor"]) {
+    const failure = { code, message: "ada@example.com", fields: ["ada"], hook: "ada", action: "ada" };
+    assert.deepEqual(problem(failure, true), {
+      status: 500,
+      headers: forAll,
+      body: {
+        title: "Something went wrong in the app.",
+        status: 500,
+        code: "system.unexpected",
+        request,
+        retry: false,
+      },
+    });
+  }
+});
+
+test("RFC 36 rules 33 and 36: whether the same request can work later, and when", () => {
+  const cases: [code: string, everyActionHadKey: boolean | undefined, retry: boolean, after: string | undefined][] = [
+    ["system.busy", undefined, true, "1"],
+    ["workspace.unavailable", undefined, true, "1"],
+    ["limit.exceeded", undefined, true, "1"],
+    ["request.in_progress", undefined, true, undefined],
+    ["request.too_slow", undefined, true, undefined],
+    // Without a key, the same request could save everything twice.
+    ["system.outcome_unknown", undefined, false, undefined],
+    ["system.outcome_unknown", false, false, undefined],
+    ["system.outcome_unknown", true, true, "1"],
+    ["action.too_slow", true, false, undefined],
+    ["limit.reached", true, false, undefined],
+    ["access.denied", true, false, undefined],
+  ];
+  for (const [code, everyActionHadKey, retry, after] of cases) {
+    const { body, headers } = problem({ code }, everyActionHadKey);
+    assert.equal(body.retry, retry, code);
+    assert.deepEqual(headers, { ...forAll, ...(after === undefined ? {} : { "retry-after": after }) }, code);
+  }
+});

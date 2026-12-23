@@ -170,17 +170,16 @@ const textOf = (moment: Temporal.Instant) => moment.toString({ smallestUnit: "mi
 /** Nothing if this is no name of a zone. */
 function dayIn(zone: unknown, now: number): Temporal.PlainDate | undefined {
   // The length first, so that nobody reads a very long one.
-  if (typeof zone !== "string" || zone.length > longestZone) {
-    return undefined;
-  }
-  // Temporal takes "+02:00" as well, which is no name.
-  if (!checkValue({ type: "zonedDatetime" }, { local: "2000-01-01T00:00:00", zone }).ok) {
+  if (typeof zone !== "string" || zone.length > longestZone || !/^[A-Za-z]/.test(zone)) {
     return undefined;
   }
   try {
-    return Temporal.Instant.fromEpochMilliseconds(now).toZonedDateTimeISO(zone).toPlainDate();
+    // Without `Intl`, which takes 15 times as long. A question can have thousands of zones.
+    const there = Temporal.Instant.fromEpochMilliseconds(now).toZonedDateTimeISO(zone);
+    // It also reads a zone out of a time, such as "T00Z". Then it is called something else.
+    return there.timeZoneId.toLowerCase() === zone.toLowerCase() ? there.toPlainDate() : undefined;
   } catch {
-    return undefined; // It knows fewer names. Its error quotes the text, so it goes no further.
+    return undefined; // Its error quotes the text, so it goes no further.
   }
 }
 

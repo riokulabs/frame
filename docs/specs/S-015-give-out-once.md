@@ -100,7 +100,8 @@ Acceptance criteria:
 
 ## Limits
 
-- At most 20 things in one action (UCS-02). More gives `input.invalid`. The limits of S-049 and S-051 hold beside it.
+- At most 20 things in one action (UCS-02). More gives `input.invalid`. Restoring has no such limit, because a deleted customer can bring back
+  more bookings than that. The limits of S-049, such as 500 records, and of S-051 hold for both.
 - (waits) 95 of 100 requests are answered within 250 ms, with 1,000 people at once on 1,000 things.
 - Values such as a seat are compared without regard to case and accents, as in S-050, unlike a `unique` field.
 - A period includes its start and not its end, in milliseconds. One without an end takes the thing from its start on for ever.

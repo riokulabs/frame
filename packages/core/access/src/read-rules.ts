@@ -166,6 +166,11 @@ const ofCollection: Readonly<Record<string, readonly RuleKey[]>> = {
 };
 const reading = /^(?<name>.+)\.read$/u;
 
+/** Those that belong to no collection and no action, with what they allow. They count in every workspace (RFC 37 rule 28). */
+export const coreRights: ReadonlyMap<string, string> = new Map([
+  ["core.description.read", "read the description of the app"],
+]);
+
 export function rightOf(name: unknown, place: string, around: Around): Right | undefined {
   const right = findRight(name, around);
   if (right === undefined) {
@@ -184,6 +189,7 @@ export function rightOf(name: unknown, place: string, around: Around): Right | u
 const closeRight = (name: string, { model, catalog }: Around) =>
   closestName(name, [
     ...[...model.collections, ...model.core].map((one) => `${one.name}.read`),
+    ...coreRights.keys(),
     ...catalog.map((action) => action.name),
   ]);
 
@@ -200,6 +206,9 @@ function rightsBeside(name: unknown, { model, catalog, report }: Around): readon
 export function findRight(name: unknown, { model, catalog }: Pick<Around, "model" | "catalog">): Right | undefined {
   if (typeof name !== "string") {
     return undefined;
+  }
+  if (coreRights.has(name)) {
+    return { name, owners: ["core"], keys: [] };
   }
   const find = (collection: unknown) => collectionNamed(model, collection);
   const read = find(reading.exec(name)?.groups?.name);

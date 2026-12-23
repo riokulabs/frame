@@ -149,10 +149,12 @@ test("RFC 17 rule 21: every table stands before the first foreign key, also when
     "sys_trash",
     "sys_trash",
     "sys_trash_link",
+    "sys_member_role",
   ];
-  const saving = [
+  const ofFramework = [
     ...["sys_record", "sys_counter", "sys_commit", "sys_change", "sys_change_values", "sys_change_large"],
     ...["sys_made", "sys_outbox", "sys_request_key", "sys_trash", "sys_trash_link"],
+    ...["sys_member_role", "sys_access"],
   ];
   for (const engine of engines) {
     const kinds = statements(engine, modelOf(post, thread)).map((text) =>
@@ -162,10 +164,10 @@ test("RFC 17 rule 21: every table stands before the first foreign key, also when
       kinds.map((text) => text.replace(/_[0-9a-f]{10}$/, "")),
       [
         ...["CREATE TABLE post", "CREATE TABLE thread", "CREATE TABLE sys_member"],
-        ...saving.map((name) => `CREATE TABLE ${name}`),
+        ...ofFramework.map((name) => `CREATE TABLE ${name}`),
         ...["CREATE INDEX sys_ix_post", "CREATE INDEX sys_ix_thread"],
         ...withIndex.map((name) => `CREATE INDEX sys_ix_${name}`),
-        ...["ALTER TABLE post", "ALTER TABLE thread"],
+        ...["ALTER TABLE post", "ALTER TABLE thread", "ALTER TABLE sys_member_role"],
       ],
     );
   }

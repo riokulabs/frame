@@ -2,17 +2,17 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { test as testWithoutLimit } from "node:test";
+import { type TestContext, test as testWithoutLimit } from "node:test";
 import { promisify } from "node:util";
 import type { LoadProblem } from "@unpublished/contracts";
 import { loadPlugins } from "../../src/load/load-plugins.ts";
 import { newFolder, plugin, pluginIn, type TestPlugin, writeFiles } from "../support/plugin-folders.ts";
+import { testClock } from "../support/test-clock.ts";
 
-/** For the tests that wait until it is over. A busy computer has to load a good plugin within it. In milliseconds. */
-const limit = 300;
 /** In milliseconds. Without it, a loader that waits forever would leave this process behind. */
 const longest = 10_000;
-const test = (name: string, body: () => Promise<void>) => testWithoutLimit(name, { timeout: longest }, body);
+const test = (name: string, body: (t: TestContext) => Promise<void>) =>
+  testWithoutLimit(name, { timeout: longest }, body);
 const esModule = '{ "type": "module" }';
 const good = 'export default { key: "survey" };';
 const script = join(import.meta.dirname, "../support/load-in-process.ts");
@@ -59,11 +59,11 @@ const problemsOf = (...plugins: TestPlugin[]) => problemsWithin(longest, plugins
 
 const execute = promisify(execFile);
 const run = (file: string, args: string[]) => execute(file, args, { timeout: longest, killSignal: "SIGKILL" });
-/** In a process of its own, because the test runner also listens for errors that nobody handles. */
+/** In its own process, as the test runner listens for errors too. One plugin never ends, so 1.5 seconds pass. */
 async function inProcess(
   ...plugins: TestPlugin[]
 ): Promise<{ problems: LoadProblem[]; before: number[]; after: number[] }> {
-  const { stdout } = await run(process.execPath, [script, JSON.stringify(plugins), String(limit)]);
+  const { stdout } = await run(process.execPath, [script, JSON.stringify(plugins), "1500"]);
   return JSON.parse(stdout);
 }
 
@@ -199,11 +199,14 @@ test("S-011.3 loads TypeScript of the app, .mjs without a type, a linked folder 
   });
 });
 
-test("S-011.3 names each plugin that takes too long, and not the one after them", async () => {
-  const problems = await problemsWithin(limit, [
-    plugin("await new Promise(() => {});", "a"),
-    plugin(`const start = performance.now(); while (performance.now() - start < 350); ${good}`, "b"),
-    plugin(`await new Promise((resolve) => setTimeout(resolve, 400)); ${good}`, "c"),
+test("S-011.3 names each plugin that takes too long, and not the one after them", async (t) => {
+  // The plugins themselves move the clock, so a good one has all the time that a busy computer needs.
+  t.after(() => Reflect.deleteProperty(globalThis, "clock"));
+  Object.assign(globalThis, { clock: testClock(t) });
+  const problems = await problemsWithin(300, [
+    plugin("clock.wait(300); await new Promise(() => {});", "a"),
+    plugin(`clock.compute(301); ${good}`, "b"),
+    plugin(`clock.wait(400); await new Promise((resolve) => setImmediate(resolve)); ${good}`, "c"),
     plugin(good, "d"),
   ]);
   assert.deepEqual(problems, [late("a"), late("b"), late("c")]);

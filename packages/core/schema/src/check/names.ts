@@ -61,16 +61,18 @@ export function checkName(file: FileCheck, place: JsonPlace, kind: NameKind, val
   }
 }
 
-export const idFormOf = (prefix: "col" | "fld" | "st"): string =>
+type IdPrefix = "col" | "fld" | "st" | "tak";
+
+export const idFormOf = (prefix: IdPrefix): string =>
   `"${prefix}_" and then small letters, digits and underscores, with at most ${longestId} characters in all`;
 
-export const isId = (prefix: "col" | "fld" | "st", value: unknown): boolean =>
+export const isId = (prefix: IdPrefix, value: unknown): boolean =>
   typeof value === "string" &&
   value.length <= longestId &&
   /^[a-z]+_[a-z0-9_]+$/.test(value) &&
   value.startsWith(`${prefix}_`);
 
-export function checkId(file: FileCheck, place: JsonPlace, prefix: "col" | "fld" | "st", value: unknown): void {
+export function checkId(file: FileCheck, place: JsonPlace, prefix: IdPrefix, value: unknown): void {
   if (!isId(prefix, value)) {
     const message = `${shownValue(value)} cannot be an ID here. It has to be ${idFormOf(prefix)}.`;
     file.refuse("schema.invalid_value", [place], message, "write such an ID.");
