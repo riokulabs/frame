@@ -39,7 +39,9 @@ Acceptance criteria:
 - Given a database is down, work piles up, or a database is not ready for this release, when I ask, then the state names it, since when,
   and what to do. The rest is still shown
 - Given a part cannot be found out within 5 seconds, when I ask, then it says `unknown` for that part, and never that it is well
-- Given nobody can sign in because a database is down, when I ask on the server itself, then I get the same state
+- Given nobody can sign in because a database is down, when I ask with a command on the server, then I get the same state. The command
+  needs access to the files and settings of the app. A request over the network gets no more for coming from the same computer: behind a
+  proxy, that is true of every stranger
 - Given a member without the right to see it, when they ask, then it fails with `access.denied`, and no role in an ordinary workspace
   gives that right. A stranger learns only whether the server is ready
 
@@ -80,9 +82,12 @@ Acceptance criteria:
 - Given the same, when the address for people does not begin with `https`, then it does not start, with the same code
 - Given several such faults, when it starts, then one run names all of them, each with what to do. No value is shown, no plugin has run,
   and nothing has answered
-- Given it runs for trying out, when it starts, then it needs none of this, says so, and can be reached only from the same computer. If
-  it is told to answer others, it does not start
-- Given a new app, when it runs for the first time, then no account in it has a password that came with the framework
+- Given it runs for trying out, when it starts, then it needs none of this and says so. It makes a key of its own, never one from a
+  guide, and shows a link in the window where it was started. If it is told to answer other computers, it does not start
+- Given the same, when a request has neither that link nor a sign-in or token of this app, then it learns only whether the server is
+  ready, wherever it comes from. So a proxy that was put in front by mistake, or a web page in my browser, opens nothing
+- Given a new app that nobody owns yet, when a stranger opens it first, then they find no way to become its owner, and no account with a
+  password that came with the framework. The first person comes in only through a link that a command on the server makes. It works once
 
 ### S-057.6: Take a risk only knowingly
 
@@ -91,7 +96,9 @@ As an operator, I can allow a risk by its name, so that it is a decision and not
 Acceptance criteria:
 
 - Given a web page of another address wants to use the app, a collection is open to everybody, the app may call addresses inside my
-  network, or its description can be read without signing in, when nobody allowed this by name, then it is off
+  network or without `https`, its description can be read without signing in, or it sends anything about itself to the makers of the
+  framework, when nobody allowed this by name, then it is off
+- Given an address outside my network passes a call on to one inside, when the app follows it, then that is refused in the same way
 - Given I allowed one of these, when I ask for the state, then it is there, as long as it is allowed. The log says it at each start
 - Given the connection to a database on another computer is not encrypted, or the account of the running app may change tables, when it
   starts, then it starts, and log and state have a warning
@@ -117,6 +124,7 @@ The same state and the same warnings.
 - A record of sign-ins and refusals that counts as proof (TRU-06), an archive for support, and more detail for one workspace for a time.
 - Files: from where they are served, and whether they are checked. That comes with files.
 - Replacing the key, and what happens when it is lost.
+- A warning on a database account that can pass by the second barrier between workspaces. It comes with that barrier (TEN-12).
 
 ## Open questions
 
