@@ -13,7 +13,9 @@ import type {
 } from "kysely";
 import type { Engine } from "../connect/connect.ts";
 import { forbiddenPart } from "./allowed.ts";
+import { halfOf } from "./half.ts";
 import { plain } from "./plain.ts";
+import { refuse } from "./refuse.ts";
 import { toSql } from "./to-sql.ts";
 
 /** What a query reads from, under one name. */
@@ -54,10 +56,6 @@ export function checkedStatement(
   return toSql(statement, engine);
 }
 
-function refuse(problem: string): never {
-  throw new TypeError(`${problem}. It was not sent to the database.`);
-}
-
 function checkTies(statement: RootOperationNode, workspaceId: string): void {
   const place: Place = { workspaceId, around: undefined, isInner: false };
   switch (statement.kind) {
@@ -95,24 +93,6 @@ function checkSelect(query: SelectQueryNode, place: Place): number | undefined {
   const halves = setOperations.map(({ expression }) => checkSelect(halfOf(expression), place));
   return halves.every((half) => half === own) ? own : undefined;
 }
-
-/** Rule 63: without brackets around the half, its order or limit would count for the whole. */
-function halfOf(expression: OperationNode): SelectQueryNode {
-  const half = withoutBrackets(expression);
-  const { orderBy, limit, offset, setOperations = [] } = half;
-  if (half === expression && (orderBy ?? limit ?? offset ?? setOperations[0]) !== undefined) {
-    refuse(
-      'A second half of "union", "intersect" or "except" has an order, a limit, an offset or another of these three of ' +
-        "its own, and that would count for the whole. Put this half into an inner query",
-    );
-  }
-  return half;
-}
-
-const withoutBrackets = (node: OperationNode): SelectQueryNode =>
-  node.kind === "ParensNode"
-    ? withoutBrackets((node as OperationNode & { node: OperationNode }).node)
-    : (node as SelectQueryNode);
 
 function addSource(node: OperationNode, scope: Scope): Source {
   const { alias, node: inside } =

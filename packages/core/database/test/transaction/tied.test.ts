@@ -46,10 +46,11 @@ test("RFC 16 rules 52 to 55, 60, 61 and 65: a statement with a table that is not
   }
 });
 
-type Query = ReturnType<ReturnType<typeof own>["select"]>;
+const idsOf = (build: Builder, table: string) => own(build, table).select(`${table}.id`);
+type Query = ReturnType<typeof idsOf>;
 /** In each, `half` stands without brackets. The same half in an inner query passes. */
 const places = (build: Builder, half: Query): Record<string, Statement> => {
-  const tickets = own(build, "ticket").select("ticket.id");
+  const tickets = idsOf(build, "ticket");
   return {
     "after union": tickets.union(half),
     "after intersect": tickets.intersect(half),
@@ -57,14 +58,14 @@ const places = (build: Builder, half: Query): Record<string, Statement> => {
     "as the third": tickets.union(tickets).union(half),
     "in a half in brackets": tickets.union((e) => e.parens(tickets.union(half))),
     "in an inner query of from": build.selectFrom(tickets.union(half).as("x")).select("x.id"),
-    "in an inner query of exists": tickets.where((e) => e.exists(own(build, "message").select("message.id").union(half))),
+    "in an inner query of exists": tickets.where((e) => e.exists(idsOf(build, "message").union(half))),
   };
 };
 
 test("RFC 16 rule 63: a second half with an end of its own is refused, and passes in an inner query", () => {
   for (const engine of engines) {
     const build = builders[engine];
-    const teams = own(build, "team").select("team.id");
+    const teams = idsOf(build, "team");
     const halves = {
       "an order": teams.orderBy("team.id"),
       "a limit": teams.limit(1),

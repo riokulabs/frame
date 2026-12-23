@@ -31,7 +31,10 @@ for (const engine of engines) {
     pool = await openPool({ ...(await emptyDatabase(t, engine)), max: 1 });
     await pool.use(async ({ query }) => {
       await query("CREATE TABLE ticket (workspace_id uuid, id varchar(9))", []);
-      await query(`INSERT INTO ticket VALUES ${["1", "2", "3", "4"].map((id) => `('${acme}', '${id}')`).join(", ")}`, []);
+      await query(
+        `INSERT INTO ticket VALUES ${["1", "2", "3", "4"].map((id) => `('${acme}', '${id}')`).join(", ")}`,
+        [],
+      );
       for (const [what, [statement, expected]] of Object.entries(casesOf(builders[engine]))) {
         const checked = checkedStatement({ toOperationNode: () => treeOf(statement) }, engine, acme);
         const { rows } = await query(checked.sql, checked.parameters);
