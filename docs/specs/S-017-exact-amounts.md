@@ -12,7 +12,7 @@ Computers count 0.1 and 0.2 as 0.30000000000000004. Over a year, such sums no lo
 A **decimal** is a number with a fixed count of digits after the point, its **scale**. **Money** is an amount together with its
 currency. In the examples, `price` is a decimal with 10 digits, 2 of them after the point, and `fee` is money.
 
-Follows UCS-04, DAT-01, DAT-04, DAT-11, DAT-16, DAT-20, CON-16, S-020 and S-022.
+Follows UCS-04, DAT-01, DAT-04, DAT-11, DAT-16, DAT-20, CON-16, S-020, S-022 and S-025.
 
 ## Stories
 
@@ -47,6 +47,7 @@ Acceptance criteria:
   many digits, it fails with `input.invalid`
 - Given a sum with more than 38 digits, when I ask for it, then it fails with `query.sum_too_large`
 - Given I may not read `price`, when I ask for its sum, then it is refused as for any hidden field
+- Given I may see 3 of 10 fees, when I ask for sums, then only the 3 count, and a currency that only hidden ones have is not named
 
 ### S-017.3: Never mix currencies
 
@@ -56,7 +57,14 @@ Acceptance criteria:
 
 - Given fees of 10 EUR, 5 EUR and 7 USD, when I ask for the sum for each currency, then I get 15 EUR and 7 USD
 - Given the same fees, when I ask for one sum, then it fails with `query.currency_needed`. That holds also when all are in EUR
-- Given I filter or sort by the amount of a fee without naming one currency, when I ask, then it fails with the same code
+- Given I filter or sort by the amount of a fee, or ask for the smallest, largest or average one, without naming one currency, when I
+  ask, then it fails with the same code. With EUR named, only fees in EUR count
+- Given a role, a restriction or a demand for a yes compares an amount and names no currency, when the app is checked, then it fails
+  with `access.invalid_rule`
+- Given a role may pay back "up to 100 EUR", or "not above 100 EUR", when its holder pays back 100 KWD, then it fails with
+  `access.denied`
+- Given "above 100 EUR needs a second person", when the amount is 5,000 USD, then it needs one too. A restriction on an amount in EUR
+  refuses one in USD
 - Given an action adds 10 EUR and 7 USD, when it runs, then it fails with `money.currency_mismatch`
 
 ### S-017.4: See how something was rounded
@@ -91,4 +99,6 @@ No difference may be seen. Where one of them would cut off, round or warn, the f
 ## Open questions
 
 - The report of Q-DAT-10.
+- The plan does not say what a condition gives for another currency. Proposed: what cannot be compared allows nothing and demands
+  everything, as S-025 does for a missing value.
 - UCS-04 names no rounding rules. Proposed: the three above, and "half away from zero" for averages.
