@@ -142,7 +142,8 @@ Acceptance criteria:
 - **"Smaller" and "larger"** go by the exact characters of a text, and the order of a list does not. So in a list by name, "larger than `M`" also finds `anna` and
   `müller`, since all small letters come after the capitals, and leaves out `Anna`.
 - **If several errors apply,** the first of these comes: `access.denied`, `input.invalid`, `data.page_mark_invalid`, `data.query_too_large`,
-  `access.field_not_readable` (S-025).
+  `access.field_not_readable` (S-025). A condition that is too large is not looked into further, so a mistake inside it is named only once it is
+  small enough.
 - **To be certain that there is only one,** asking first is not enough: two can ask at the same moment. A `unique` field, or a scarce thing (S-015), refuses the second.
 - **A mark** shows nobody what it holds, such as a value of a field sorted by.
 - **Gaps tell something:** whoever sees the numbers 1001 and 1005 knows that others were made between them (`number`), and an ID tells when its

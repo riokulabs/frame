@@ -5,9 +5,11 @@ export {
   type ActionFailure,
   type ActionReport,
   type ActionRequest,
+  checkHooks,
   type HookProblem,
   makeRunner,
   type PluginRun,
+  type RestingHook,
   type Runner,
   type RunnerOptions,
 } from "./run/run.ts";

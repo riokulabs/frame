@@ -17,6 +17,7 @@ interface Known {
   readonly plugins: ReadApp["plugins"];
   readonly mayUse: AppConfig["mayUse"];
   readonly holdsSecret: LoadedApp["holdsSecret"];
+  readonly testRole?: boolean | undefined;
 }
 
 /** What was made and is no export of a file in `access/` has no effect. Nobody would notice that (RFC 22 rule 1). */

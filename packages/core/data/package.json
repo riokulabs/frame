@@ -16,6 +16,7 @@
   ],
   "dependencies": {
     "@unpublished/access": "workspace:*",
+    "@unpublished/conditions": "workspace:*",
     "@unpublished/contracts": "workspace:*",
     "@unpublished/schema": "workspace:*"
   },

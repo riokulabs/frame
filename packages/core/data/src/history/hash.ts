@@ -4,16 +4,17 @@ import { hashOf, plainForm } from "@unpublished/schema";
 
 const longest = 8192; // bytes
 
-/** The value as it stands in the history: a large one by its hash, and every other one as it is. */
-export function asKept(value: Json): Json {
+/** A value as it stands in the history. It says its kind, so that one that looks like `{ large }` is still told apart. */
+export type Kept = { readonly value: Json } | { readonly large: string };
+
+/** A large value stands there by its hash, and every other one as it is. */
+export function asKept(value: Json): Kept {
   const plain = plainForm(value);
-  return Buffer.byteLength(plain) > longest ? { large: hashOf(plain) } : value;
+  return Buffer.byteLength(plain) > longest ? { large: hashOf(plain) } : { value };
 }
 
 /**
- * The hash of one changed field. A large value may be given itself or as it stands in the history, so the hash can be
- * worked out again when that value is gone. Rows that are saved depend on it: another way of making it needs a new
- * number in `form` (rule 59).
+ * The hash of one changed field. It can be worked out again when a large value is gone. Rows that are saved depend on
+ * it: another way of making it needs a new number in `form` (rule 59).
  */
-export const hashOfChange = (salt: string, old: Json, now: Json): string =>
-  hashOf(plainForm([salt, asKept(old), asKept(now)]));
+export const hashOfChange = (salt: string, old: Kept, now: Kept): string => hashOf(plainForm([salt, old, now]));

@@ -204,7 +204,7 @@ test("RFC 23 rule 17: `on` names an action or a field that the app has", () => {
   const change = (on: string) => hook("app.a", { on, at: "change" });
   const good = [
     ...[hook("app.a", { on: "csat.survey.create" }), hook("app.a", { on: "ticket.close", at: "inside" })],
-    hook("csat.a", { at: "inside", writes: ["csat.survey"], calls: ["ticket.close"], emits: ["csat.survey.sent"] }),
+    hook("csat.a", { at: "inside", writes: ["csat.survey"], calls: ["csat.survey.create"], emits: ["csat.survey.go"] }),
     ...["ticket.status", "ticket.number", "csat.survey.score"].map(change),
   ];
   assert.deepEqual(

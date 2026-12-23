@@ -1,4 +1,4 @@
-// The hooks of the app in `hooks/`, and those of its plugins (RFC 23 rule 19).
+// The hooks of the app in `hooks/`, and those of its plugins (RFC 23 rules 17 and 19).
 import assert from "node:assert/strict";
 import { symlinkSync } from "node:fs";
 import { join } from "node:path";
@@ -7,8 +7,9 @@ import { prepareApp } from "@unpublished/runtime";
 import { appWith, example } from "../support/example-app.ts";
 
 const esModule = { "package.json": { type: "module" } };
+/** On something of a plugin that is not enabled, so it rests and the app can start. */
 const hook = (id: string, more = "") =>
-  `{ id: "${id}", on: "ticket.close", at: "inside", run: () => "${id}", ${more} }`;
+  `{ id: "${id}", on: "crm.deal.close", at: "inside", run: () => "${id}", ${more} }`;
 /** The example app with the plugin mail, which has this code and these hooks in its manifest. */
 const withMail = (code: string, hooks: unknown, files: Readonly<Record<string, unknown>> = {}) =>
   appWith({
@@ -23,7 +24,7 @@ async function problemsOf(folder: string) {
   const prepared = await prepareApp(folder, {});
   return prepared.ok ? [] : prepared.problems.map(({ code, where }) => [code, ...where]);
 }
-const named = { id: "mail.ask", on: "ticket.close", at: "inside", writes: ["ticket"] };
+const named = { id: "mail.ask", on: "crm.deal.close", at: "inside", writes: ["ticket"] };
 
 test("RFC 23 rule 19: the hooks of the app and of its plugins are there, each with its owner and its place", async () => {
   const app = await withMail(
@@ -31,7 +32,7 @@ test("RFC 23 rule 19: the hooks of the app and of its plugins are there, each wi
     [named],
     {
       "hooks/z.js": `export default ${hook("app.z")};`,
-      "hooks/legal/a.ts": `export const one = ${hook("app.one")}; export const two = 5;`,
+      "hooks/legal/a.ts": `export const one = ${hook("app.one")};`,
       "hooks/.hidden.ts": "throw new Error();",
       "actions/reply.ts":
         'export const a = { name: "ticket.reply", summary: "x", input: {}, output: {}, risk: "low", run() {} };',
@@ -39,17 +40,21 @@ test("RFC 23 rule 19: the hooks of the app and of its plugins are there, each wi
   );
   const prepared = await prepareApp(app, {});
   assert.ok(prepared.ok, JSON.stringify(prepared));
-  const { hooks, run } = prepared.value;
-  // A hook with a mistake is here too: only the runner refuses it, with all the others.
+  const { hooks, resting, run } = prepared.value;
   assert.deepEqual(
     hooks.map(({ hook: given, ...rest }) => [rest, (given as { id?: string }).id]),
     [
       [{ owner: "app", place: "hooks/legal/a.ts" }, "app.one"],
-      [{ owner: "app", place: "hooks/legal/a.ts" }, undefined],
       [{ owner: "app", place: "hooks/z.js" }, "app.z"],
-      [{ owner: "mail", package: "@kite/mail" }, "mail.ask"],
+      [{ owner: "mail", package: "@kite/mail", mayWrite: [] }, "mail.ask"],
     ],
   );
+  // Whoever starts the app can say that these never run.
+  assert.deepEqual(resting, [
+    { id: "app.one", on: "crm.deal.close" },
+    { id: "app.z", on: "crm.deal.close" },
+    { id: "mail.ask", on: "crm.deal.close" },
+  ]);
   assert.deepEqual([...run.keys()], ["ticket.reply"]);
 });
 
@@ -81,7 +86,7 @@ test("RFC 23 rule 19: a plugin that gives other hooks once it was compared is re
     globalThis.changeHooks = change;`;
   for (const change of [
     "hooks.length = 0;",
-    'ask.on = "ticket.wait";',
+    'ask.on = "crm.deal.wait";',
     'ask.writes.push("message");',
     `hooks.push(${hook("mail.more")});`,
   ]) {
@@ -96,10 +101,10 @@ test("RFC 23 rule 19: a plugin that gives other hooks once it was compared is re
 
 test("RFC 23 rule 19: what was compared with the manifest is what counts, whatever the plugin changes later", async () => {
   const lists = { writes: ["ticket"], calls: ["ticket.close"], emits: ["mail.note.sent"] };
-  const inManifest = [{ id: "mail.ask", on: "ticket.close", at: "inside", ...lists }];
+  const inManifest = [{ id: "mail.ask", on: "crm.deal.close", at: "inside", ...lists }];
   const code = (list: string) => `const lists = ${JSON.stringify(lists)};
     const listOf = (name) => ${list};
-    const ask = { id: "mail.ask", on: "ticket.close", at: "inside", run() {}, writes: listOf("writes"),
+    const ask = { id: "mail.ask", on: "crm.deal.close", at: "inside", run() {}, writes: listOf("writes"),
       calls: listOf("calls"), emits: listOf("emits") };
     globalThis.changeHooks = () => {
       for (const list of Object.values(lists)) { list[0] = "plan"; list.push("message"); }
@@ -122,7 +127,7 @@ test("RFC 23 rule 19: what was compared with the manifest is what counts, whatev
       (globalThis as unknown as { changeHooks: () => void }).changeHooks();
       const [{ hook: given } = assert.fail()] = prepared.value.hooks;
       const { on, at, writes, calls, emits } = given as typeof lists & { on: string; at: string };
-      assert.deepEqual({ on, at, writes, calls, emits }, { on: "ticket.close", at: "inside", ...lists }, list);
+      assert.deepEqual({ on, at, writes, calls, emits }, { on: "crm.deal.close", at: "inside", ...lists }, list);
     }
   }
   assert.deepEqual([outcomes.slice(0, 3), outcomes.at(-1)], [[true, true, false], true]);
@@ -145,8 +150,79 @@ test("RFC 20 rule 25: a definition of the app that throws when it is read is nam
   const shy = `export default new Proxy({ name: "ticket.reply", summary: "x", input: {}, output: {}, risk: "low", run() {} },
     { get() { throw new Error("read"); } });`;
   assert.deepEqual(await problemsOf(await appWith({ ...files, "actions/a.js": shy })), []);
-  const prepared = await prepareApp(await appWith({ ...files, "hooks/a.js": closed }), {});
-  assert.ok(prepared.ok, JSON.stringify(prepared));
-  // Only the runner looks into it, and names this place.
-  assert.deepEqual(prepared.value.hooks, [{ owner: "app", place: "hooks/a.js", hook: undefined }]);
+  assert.deepEqual(await problemsOf(await appWith({ ...files, "hooks/a.js": closed })), [
+    ["action.invalid_hook", "hooks/a.js: hooks[0]"],
+  ]);
+});
+
+test("RFC 23 rule 17: an app whose hooks would have to run is refused, each hook with its file", async () => {
+  const running = (id: string, on: string, at: string) =>
+    `{ id: "${id}", on: "${on}", at: "${at}", run() { throw new Error("ran"); } }`;
+  const files = {
+    "hooks/before.ts": `export default ${running("app.guard", "ticket.close", "before")};`,
+    "hooks/inside.ts": `export default ${running("app.note", "ticket.close", "inside")};`,
+    "hooks/change.ts": `export default ${running("app.watch", "ticket.status", "change")};`,
+    "hooks/rests.ts": `export default ${hook("app.rests")};`,
+  };
+  const inManifest = [{ id: "mail.guard", on: "ticket.close", at: "before" }];
+  const code = `export default { key: "mail", hooks: [${running("mail.guard", "ticket.close", "before")}] };`;
+  const prepared = await prepareApp(await withMail(code, inManifest, files), {});
+  assert.deepEqual(
+    prepared.ok ? [] : prepared.problems,
+    [
+      ["app.guard", "hooks/before.ts: app.guard"],
+      ["app.watch", "hooks/change.ts: app.watch"],
+      ["app.note", "hooks/inside.ts: app.note"],
+      ["mail.guard", "mail (@kite/mail): mail.guard"],
+    ].map(([id, place]) => ({
+      code: "action.invalid_hook",
+      message: `${id} would have to run, and the framework cannot run a hook yet.`,
+      where: [place],
+      fix: "take the hook out until it can.",
+    })),
+  );
+  // A mistake is named instead, and not beside it.
+  const wrong = {
+    "hooks/a.ts": `export default ${running("app.guard", "ticket.clsoe", "before")};`,
+    "hooks/b.ts": `export const one = ${running("app.note", "ticket.close", "inside")}; export const two = 5;`,
+  };
+  assert.deepEqual(await problemsOf(await appWith({ ...example, ...esModule, ...wrong })), [
+    ["action.invalid_hook", "hooks/a.ts: app.guard: on"],
+    ["action.invalid_hook", "hooks/b.ts: hooks[2]"],
+  ]);
+});
+
+test("RFC 23 rule 17: a wrong name of something of an enabled plugin is a mistake, and the hook does not rest", async () => {
+  const app = await withMail('export default { key: "mail" };', undefined, {
+    "hooks/a.ts": 'export default { id: "app.guard", on: "mail.note.sned", at: "before", run() {} };',
+  });
+  assert.deepEqual(await problemsOf(app), [["action.invalid_hook", "hooks/a.ts: app.guard: on"]]);
+});
+
+test("RFC 23 rule 17: a hook that rests is no reason to refuse, and one that may fail or is on an action of the model is", async () => {
+  const at = (id: string, on: string, more: string) =>
+    `export default { id: "${id}", on: "${on}", at: "before", ${more} run() {} };`;
+  const app = await appWith({
+    ...{ ...example, ...esModule },
+    "hooks/a.js": at("app.rests", "crm.deal.close", ""),
+    "hooks/b.js": at("app.guard", "ticket.create", ""),
+    "hooks/c.js": at("app.hint", "ticket.close", "optional: true,"),
+  });
+  assert.deepEqual(await problemsOf(app), [
+    ["action.invalid_hook", "hooks/b.js: app.guard"],
+    ["action.invalid_hook", "hooks/c.js: app.hint"],
+  ]);
+});
+
+test("RFC 14 rule 26: a hook of a plugin needs the yes that app.config.json gives to its package", async () => {
+  const inManifest = [{ id: "mail.ask", on: "ticket.close", at: "inside", writes: ["ticket"] }];
+  const code = `export default { key: "mail", hooks: [{ ...${JSON.stringify(inManifest[0])}, run() {} }] };`;
+  const withYes = (mayWrite: object) =>
+    withMail(code, inManifest, { "app.config.json": { app: "helpdesk", plugins: ["@kite/mail"], mayWrite } });
+  const head = "mail (@kite/mail): mail.ask";
+  for (const mayWrite of [{}, { "@kite/mail": ["message"] }, { mail: ["ticket"] }]) {
+    assert.deepEqual(await problemsOf(await withYes(mayWrite)), [["action.invalid_hook", `${head}: writes[0]`]]);
+  }
+  // With the yes, only what every hook gets as long as none can run.
+  assert.deepEqual(await problemsOf(await withYes({ "@kite/mail": ["ticket"] })), [["action.invalid_hook", head]]);
 });

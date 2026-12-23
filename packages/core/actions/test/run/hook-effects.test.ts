@@ -23,8 +23,8 @@ const made = makeCatalog(model, [
 ]);
 assert.ok(made.ok, JSON.stringify(made));
 const { actions } = made;
-const wrongIn = (hook: unknown, owner = "csat", place?: string) => {
-  const given: GivenHook = { owner, hook, ...(place === undefined ? {} : { place }) };
+const wrongIn = (hook: unknown, owner = "csat", place?: string, mayWrite: readonly string[] = ["ticket", "plan"]) => {
+  const given: GivenHook = { owner, hook, mayWrite, ...(place === undefined ? {} : { place }) };
   const outcome = orderHooks({ model, actions, plugins: ["csat"], hooks: [given] });
   return outcome.ok ? [] : outcome.problems.map(({ message, where }) => [...where, message]);
 };
@@ -98,4 +98,18 @@ test("RFC 14 rule 3: a definition that throws when it is read is a mistake at it
   assert.deepEqual(wrongIn(closed({}), "app", "hooks/a.ts"), [
     ["hooks/a.ts: hooks[0]", "The definition has a wrong form."],
   ]);
+});
+
+test("RFC 14 rule 26: a hook of a plugin writes and calls only what the app lets the plugin, and one of the app all", () => {
+  const more = { writes: ["ticket.priority", "csat.survey"], calls: ["ticket.delete", "ticket.reply"] };
+  const given = hook("ticket.status", "change", more);
+  const why = (what: string) =>
+    `The definition says that it ${what}, but the app does not let csat write ticket. ` +
+    "If the app allows it, this plugin, also in later versions, could create, change and delete all records of ticket.";
+  assert.deepEqual(wrongIn(given, "csat", undefined, ["customer"]), [
+    ["csat: csat.ask: writes[0]", why("writes ticket.priority")],
+    ["csat: csat.ask: calls[0]", why("calls ticket.delete, and that writes ticket")],
+  ]);
+  assert.deepEqual(wrongIn(given, "csat", undefined, ["ticket"]), []);
+  assert.deepEqual(wrongIn({ ...given, id: "app.ask" }, "app", undefined, []), []);
 });

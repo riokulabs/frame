@@ -63,11 +63,92 @@ test("S-022.3 a plugin writes the collections of others only when the app names 
     ["the core, with a yes", csat(["core.member"], ["core.member"]), [forbidden(0)]],
     ["the other side of rule 24, with a yes", csat(["plan", "plan.name"], ["plan"]), [forbidden(0), forbidden(1)]],
     ["what does not exist", csat(["ticket.mood"]), [["action.unknown_write", at(0)]]],
-    ["a call", csat([], undefined, { calls: ["ticket.delete", "ticket.close"] }), []],
   ];
   for (const [what, author, problems] of cases) {
     assert.deepEqual(codes(problemsIn(author)), problems, what);
   }
+});
+
+const own = (name: string, writes: string[], calls: string[] = []) => ({ ...least, name, writes, calls });
+const helpers: Author[] = [
+  {
+    owner: "app",
+    definitions: [
+      own("ticket.look", []),
+      own("ticket.tidy", ["ticket.priority", "message"]),
+      own("ticket.sweep", [], ["ticket.look", "ticket.wipe"]),
+      own("ticket.wipe", [], ["ticket.sweep", "customer.delete"]),
+      own("ticket.split", ["message"], ["ticket.join", "ticket.tidy"]),
+      own("ticket.join", ["ticket.priority"], ["ticket.split"]),
+      own("ticket.copy", [], ["csat2.survey.copy"]),
+      own("ticket.ask", ["csat.survey"], ["csat.survey.submit"]),
+    ],
+  },
+  {
+    ...{ owner: "csat2", mayWrite: ["customer", "ticket"] },
+    definitions: [own("csat2.survey.copy", ["csat2.survey", "ticket"], ["customer.delete"])],
+  },
+];
+const refusedCall = (index: number) => [
+  "action.write_not_allowed",
+  `csat (@example/csat): csat.survey.submit: calls[${index}]`,
+];
+
+test("RFC 14 rule 26: a plugin calls what writes the collections of others only when the app names them for it", () => {
+  const ofTicket = ["ticket.create", "ticket.update", "ticket.delete", "ticket.restore", "ticket.close"];
+  const cases: [what: string, calls: string[], mayWrite: string[], problems: string[][]][] = [
+    ["each kind, without a yes", ofTicket, ["customer"], [0, 1, 2, 3, 4].map(refusedCall)],
+    ["each kind, with it", ofTicket, ["ticket"], []],
+    ["its own, and what goes with a delete", ["csat.survey.delete", "csat.survey.submit"], [], []],
+    ["what writes nothing", ["ticket.look"], [], []],
+    ["two collections, one with a yes", ["ticket.tidy"], ["ticket"], [refusedCall(0)]],
+    ["two collections, both with it", ["ticket.tidy"], ["message", "ticket"], []],
+    ["through actions of the app, in a circle", ["ticket.look", "ticket.sweep"], ["ticket"], [refusedCall(1)]],
+    ["the same with a yes", ["ticket.sweep"], ["customer"], []],
+    ["two that call each other, and message in two ways", ["ticket.split"], [], [refusedCall(0)]],
+    ["the same from the other one", ["ticket.join"], ["ticket"], [refusedCall(0)]],
+    ["the same with what both write", ["ticket.split", "ticket.join"], ["message", "ticket"], []],
+    ["another plugin", ["csat2.survey.copy"], ["ticket"], [refusedCall(0)]],
+    ["another plugin through the app", ["ticket.copy"], ["ticket"], [refusedCall(0)]],
+    ["another plugin that writes with a yes of its own", ["ticket.copy"], ["csat2.survey"], [refusedCall(0)]],
+    ["both", ["ticket.copy", "csat2.survey.copy"], ["csat2.survey", "ticket"], []],
+    ["back to itself", ["ticket.ask"], [], []],
+    ["what is not there", ["ticket.gone"], [], [["action.unknown_call", refusedCall(0)[1] ?? ""]]],
+    ["the other side of rule 24", ["plan.delete"], [], [["action.forbidden_call", refusedCall(0)[1] ?? ""]]],
+  ];
+  for (const [what, calls, mayWrite, problems] of cases) {
+    assert.deepEqual(codes(problemsIn(...helpers, csat([], mayWrite, { calls }))), problems, what);
+  }
+});
+
+test("RFC 14 rule 26: what a plugin writes too much stands once, and not again where it calls its own action", () => {
+  const definitions = [submit([], { calls: ["csat.survey.tidy"] }), own("csat.survey.tidy", ["ticket"])];
+  assert.deepEqual(codes(problemsIn({ owner: "csat", definitions })), [
+    ["action.write_not_allowed", "csat: csat.survey.tidy: writes[0]"],
+  ]);
+});
+
+test("RFC 14 rule 26: what the app reads when a plugin calls too much", () => {
+  assert.deepEqual(problemsIn(...helpers, csat([], [], { calls: ["ticket.tidy", "ticket.sweep"] })), [
+    {
+      code: "action.write_not_allowed",
+      actions: ["csat.survey.submit"],
+      message:
+        "csat.survey.submit says that it calls ticket.tidy, and that writes message and ticket, but the app does not let csat (@example/csat) write them. " +
+        "If the app allows it, this plugin, also in later versions, could create, change and delete all records of message and ticket.",
+      where: ["csat (@example/csat): csat.survey.submit: calls[0]"],
+      fix: 'if you want this, add "message" and "ticket" to mayWrite["@example/csat"] in app.config.json. Otherwise take the plugin out.',
+    },
+    {
+      code: "action.write_not_allowed",
+      actions: ["csat.survey.submit"],
+      message:
+        "csat.survey.submit says that it calls ticket.sweep, and that writes customer, but the app does not let csat (@example/csat) write customer. " +
+        "If the app allows it, this plugin, also in later versions, could create, change and delete all records of customer.",
+      where: ["csat (@example/csat): csat.survey.submit: calls[1]"],
+      fix: 'if you want this, add "customer" to mayWrite["@example/csat"] in app.config.json. Otherwise take the plugin out.',
+    },
+  ]);
 });
 
 test("S-022.3 the yes for one plugin is none for another, and the app needs none", () => {

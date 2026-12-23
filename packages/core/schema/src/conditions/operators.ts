@@ -70,7 +70,7 @@ const systemFields: Readonly<Record<SystemField, "id" | "integer" | "datetime">>
 };
 
 /** One that a plugin added has the plugin's key in front (rule 2). */
-const nameIn = ({ owner }: AnyCollection, field: Field): string =>
+export const nameIn = ({ owner }: AnyCollection, field: Field): string =>
   field.owner === owner ? field.name : `${field.owner}.${field.name}`;
 
 /** Without files and relations to several records, for which there are no rules yet. */

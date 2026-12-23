@@ -21,6 +21,13 @@ Each plugin declares what it uses in the `uses` part of its static manifest (FND
 
 These checks catch mistakes and make changes visible. A hostile plugin can avoid them, because it shares the process. The interface must use the words "declares" and "requests", never "is limited to".
 
+## What an operator should know
+
+**Trust a plugin as you trust your app's own code.**
+
+- All plugins run in one process with the app. The framework gives a plugin only its own settings. But the plugin's code can read the environment of the process, and every file that the process can read. The password of the database can be among them.
+- Commit both lock files: `plugins.lock.json` and the one of the package manager. Ours does not notice that the code of a plugin, or a field in its schema file, changed while its version stayed the same ([S-013](../../specs/S-013-lock-what-was-resolved.md)). The lock file of the package manager has to do that.
+
 ## Installing packages
 
 npm 12 changed the defaults in our favor. [Lifecycle scripts, implicit native builds, Git sources and remote URLs](https://github.blog/changelog/2026-07-08-npm-install-time-security-and-gat-bypass2fa-deprecation) now run or resolve only when allowed. The framework builds on this:

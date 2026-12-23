@@ -66,6 +66,16 @@ export {
 export type { AppCode, AppConfig, AppPlugins, LoadCode, LoadedApp, LoadProblem, SettingsCode } from "./app.ts";
 export type { Capabilities, CapabilityName, Client, Json, PluginContext, Service } from "./capabilities.ts";
 export type {
+  FoundRecord,
+  GroupPart,
+  Page,
+  Question,
+  Total,
+  Totals,
+  TotalsQuestion,
+  Unavailable,
+} from "./data/data.ts";
+export type {
   Collection,
   DataAccess,
   Got,
@@ -101,6 +111,7 @@ export {
   type Values,
   zonedDatetime,
 } from "./define-action.ts";
+export type { Described, DescribedCollection, DescribedField, Description } from "./described.ts";
 export type { JsonMistake } from "./json-text.ts";
 export type { LockCode, LockDifference, LockFile, LockOutcome, LockProblem } from "./lock.ts";
 export type { FieldRef, Form, Forms, Ref, SystemField } from "./model.ts";

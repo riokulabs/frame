@@ -1,9 +1,12 @@
 // Wires the core packages together for each role.
+
+export { type About, type Log, type LogOptions, makeLog } from "./observe/observe.ts";
 export {
   type AppModel,
   type AppProblem,
   type Prepared,
   type PreparedApp,
+  type PrepareOptions,
   prepareApp,
   readModel,
   type Step,

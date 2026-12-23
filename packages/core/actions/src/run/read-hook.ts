@@ -18,12 +18,15 @@ export interface GivenHook {
   readonly package?: string;
   /** Where it stands, such as "hooks/legal.ts". A problem names that instead of the owner. */
   readonly place?: string;
+  /** The collections of others that the app lets this plugin write. Without it, none. */
+  readonly mayWrite?: readonly string[];
   readonly hook: unknown;
 }
 export type At = HookDefinition["at"];
 /** What could be read of a hook. What has a mistake is absent or empty here, and the report names it. */
 export interface HookDraft {
   readonly owner: string;
+  readonly given: GivenHook;
   readonly report: Report;
   readonly place: Place;
   readonly id?: string;
@@ -105,7 +108,8 @@ export function readHook(given: GivenHook, index: number): HookDraft {
   }
 }
 
-function read({ owner, package: from, place: file, hook }: GivenHook, index: number): HookDraft {
+function read(source: GivenHook, index: number): HookDraft {
+  const { owner, package: from, place: file, hook } = source;
   const entries = entriesOf(hook);
   const given = entries?.get("id");
   const id = isId(given) && keyOf(given) === owner ? given : undefined;
@@ -129,7 +133,7 @@ function read({ owner, package: from, place: file, hook }: GivenHook, index: num
   const textsIn = (name: string) => (known === undefined ? [] : listIn(name, text));
   const on = good.get("on");
   return {
-    ...{ owner, report, place, good, before: idsIn("before"), after: idsIn("after") },
+    ...{ owner, given: source, report, place, good, before: idsIn("before"), after: idsIn("after") },
     effects: { writes: textsIn("writes"), calls: textsIn("calls"), emits: textsIn("emits") },
     ...(id === undefined ? {} : { id }),
     ...(known === undefined ? {} : { at: known }),

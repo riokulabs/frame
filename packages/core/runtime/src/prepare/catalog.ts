@@ -1,5 +1,12 @@
 // The catalog of an app, with the function of each action from code (RFC 20 rules 23 to 26), and its hooks (RFC 23).
-import { type Author, allowedFor, makeCatalog } from "@unpublished/actions";
+import {
+  type Author,
+  allowedFor,
+  checkHooks,
+  type HookProblem,
+  makeCatalog,
+  type RestingHook,
+} from "@unpublished/actions";
 import {
   type ActionDefinition,
   type ActionProblem,
@@ -17,8 +24,9 @@ export interface Catalog {
   readonly actions: Actions;
   /** The function of each action from code, by the name of the action. */
   readonly run: ReadonlyMap<string, ActionDefinition["run"]>;
-  /** Not checked yet: whoever makes the runner does that, and may not start the app when one is wrong. */
   readonly hooks: readonly OwnedHook[];
+  /** Those that never run, because the plugin that they are about is not enabled. Whoever starts the app names them. */
+  readonly resting: readonly RestingHook[];
 }
 export interface OwnedHook {
   /** `app`, or the key of a plugin. */
@@ -26,6 +34,8 @@ export interface OwnedHook {
   readonly package?: string;
   /** The file of a hook of the app. */
   readonly place?: string;
+  /** What the app lets this plugin write. */
+  readonly mayWrite?: readonly string[];
   readonly hook: unknown;
 }
 
@@ -35,7 +45,7 @@ export function catalogOf(
   { definitions, places, exports, hooks: ownHooks }: OwnCode,
   { config, plugins }: ReadApp,
   loaded: Pick<LoadedApp, "plugins" | "holdsSecret">,
-): { ok: true; value: Catalog } | { ok: false; problems: readonly (ActionProblem | LoadProblem)[] } {
+): { ok: true; value: Catalog } | { ok: false; problems: readonly (ActionProblem | LoadProblem | HookProblem)[] } {
   const codeOf = new Map(loaded.plugins.map(({ name, code }) => [name, code]));
   const authors: Author[] = [
     { owner: "app", definitions: definitions.map(readOnce), places, exports },
@@ -51,16 +61,23 @@ export function catalogOf(
   const hooks: OwnedHook[] = [
     ...ownHooks.map(({ place, hook }) => ({ owner: "app", place, hook: readOnce(hook) })),
     ...plugins.flatMap(({ name, key }) =>
-      definitionsIn(codeOf.get(name), "hooks").map((hook) => ({ owner: key, package: name, hook })),
+      definitionsIn(codeOf.get(name), "hooks").map((hook) => ({
+        ...{ owner: key, package: name, mayWrite: allowedFor(config.mayWrite, name), hook },
+      })),
     ),
   ];
   const problems = plugins.flatMap((plugin) => [...notNamed(plugin, made.actions), ...otherHooks(plugin, hooks)]);
   if (problems.length > 0) {
     return { ok: false, problems };
   }
+  const checked = checkHooks({ model, actions: made.actions, plugins: plugins.map(({ key }) => key), hooks });
+  if (!checked.ok) {
+    return checked;
+  }
   // `makeCatalog` has checked the form of each, and that no name stands twice.
   const all = authors.flatMap((author) => author.definitions as readonly ActionDefinition[]);
-  return { ok: true, value: { actions: made.actions, run: new Map(all.map(({ name, run }) => [name, run])), hooks } };
+  const run = new Map(all.map(({ name, run }) => [name, run]));
+  return { ok: true, value: { actions: made.actions, run, hooks, resting: checked.resting } };
 }
 
 /** Runs no code of the plugin: a getter counts as nothing. */
