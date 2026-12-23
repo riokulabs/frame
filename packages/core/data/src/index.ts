@@ -7,6 +7,7 @@ export {
   type CommitHead,
   DataError,
   type Emitted,
+  type NamedRecord,
   type PartAccess,
   type RecordStore,
   type RequestKey,

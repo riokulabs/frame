@@ -91,7 +91,7 @@ export function expand(
     if ("system" in field) {
       return field.system === "id" && isSame(of, from) ? inner : refused();
     }
-    return comparison.collection !== undefined && isSame(comparison.collection, from)
+    return "id" in field && comparison.collection !== undefined && isSame(comparison.collection, from)
       ? { relation: { to: field }, collection: from, some: inner }
       : refused();
   });
@@ -105,7 +105,7 @@ export function writtenOut(
   const start = { owner: "", id: "" }; // Nothing here asks which record it is about.
   return changed(condition, start, "", (comparison) => {
     const { field, value, collection } = comparison;
-    return isReadableParam(value) && collection !== undefined && !("system" in field)
+    return isReadableParam(value) && collection !== undefined && "id" in field
       ? { relation: { to: field }, collection, some: writtenOut(ruleOf(collection), ruleOf) }
       : comparison;
   });

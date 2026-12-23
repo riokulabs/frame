@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { makeRunner } from "@unpublished/actions";
 import { defineAction, id, period, state, string } from "@unpublished/contracts";
 import { DataError } from "@unpublished/data";
-import { ana, appOf, tom } from "../support/runner.ts";
+import { ana, appOf, model, tom } from "../support/runner.ts";
 
 const version7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const title = { title: string({ required: true }) };
@@ -189,12 +189,14 @@ test("a state is left out until it is known of which record it is", async () => 
   assert.deepEqual(await run("task.told", {}), { ok: true, output: {}, hidden: true, repeated: false });
 });
 
-test("no runner is made for an app with a hook, or without the function of an action", () => {
+test("RFC 23 rule 17: no runner is made for an app with a wrong hook, with one that would run, or without the function of an action", () => {
   const { actions, data } = appOf({ definitions: [addNote] });
   const options = {
     ...{
       actions,
       data,
+      model,
+      plugins: ["csat"],
       hooks: [],
       access: { ruleOf: () => assert.fail(), everywhere: () => assert.fail() },
       run: new Map([["note.add", addNote.run]]),
@@ -202,7 +204,13 @@ test("no runner is made for an app with a hook, or without the function of an ac
     ...{ principalsOf: async () => [], contextOf: () => assert.fail(), report: () => {} },
   };
   assert.equal(makeRunner(options).ok, true);
-  assert.deepEqual(makeRunner({ ...options, hooks: [{ owner: "csat", hook: {} }] }), {
+  const hook = { id: "csat.ask", on: "note.add", at: "before", run: async () => {} };
+  const withHook = (more: object) => makeRunner({ ...options, hooks: [{ owner: "csat", hook: { ...hook, ...more } }] });
+  const wrong = withHook({ on: "note.ad" });
+  assert.deepEqual(wrong.ok ? [] : wrong.problems.map(({ where }) => where), [["csat: csat.ask: on"]]);
+  const resting = withHook({ on: "legal.hold.create" });
+  assert.deepEqual(resting.ok && resting.resting, [{ id: "csat.ask", on: "legal.hold.create" }]);
+  assert.deepEqual(withHook({}), {
     ok: false,
     problems: [
       {

@@ -95,7 +95,7 @@ The words `some`, `every` and `none` ask about related records:
 ### In memory and in SQL
 
 26. `holds` answers for one record. It asks `has` for each `some` and `none`, with the condition inside. `shown` stands in there already (rule 24), so whoever answers looks at all of them. If a value or relation that `needsOf` names was not given, it throws a `TypeError`: a guess could open something.
-27. `whereOf` gives the part for `where` of a statement of RFC 16. Each related table is tied to the workspace (RFC 16 rule 53), and each value is sent apart from the text.
+27. `whereOf` gives the part for `where` of a statement of RFC 16. Each related table is tied to the `workspace_id` of the table from which the condition reaches it (RFC 16 rule 53), so no ID of a workspace is passed and none can be wrong. The caller ties the first one. A related table is named `sys_r1`, `sys_r2` and so on. If the caller's own name has this form, it is a `TypeError`. A table of a `global` collection has no `workspace_id` and is not tied, and each value is sent apart from the text.
 28. Related records are asked for with `exists` and `not exists`, and never with a join. So no record comes twice. Each related table gets a name of its own, which differs from every other one in the statement, also when a condition leads back to the same collection.
 29. On MariaDB, a `bigint` is sent as `cast(? as signed)`, and a `decimal` as `cast(? as decimal(38,s))`, where `s` is the number of its digits after the point. Otherwise MariaDB compares it with the column as a `double`, and `9007199254740993` equals `9007199254740992`. `stored` does that (RFC 16 rule 40), also for a value that is saved, and rule 56 of RFC 16 allows this one `cast`.
 30. `contains` and `startsWith` become `like`, with a `\` before each `%`, `_` and `\` of the value. That counts on the `sql_mode` of RFC 16 rule 42.
@@ -182,7 +182,9 @@ export function readCondition(model: Model, collection: Ref, input: unknown, opt
 export function readStored(model: Model, collection: Ref, input: unknown, options: ConditionOptions): ConditionRead;
 ```
 
-In `database`: `whereOf(session: Session, table: string, plain: Plain, params?: Params): Expression<unknown>`, where `table` is the name that the table has in the statement.
+In `database`: `whereOf(at: { tables: readonly Table[]; collection: Ref; name: string }, plain: Plain, params?: Params): Expression<SqlBool>`. `tables` is what `tablesOf` gives, `collection` is that of the statement, and `name` is the name that its table has there.
+
+A checked comparison of an amount has `isAmount: true`. Its form is that of a decimal, and a `param` does not show that its value has a currency. Without the mark, rule 37 could not add `isOther`.
 
 `Ref`, `FieldRef`, `SystemField`, `Field` and `Model` are those of RFC 13, and the first three move to `contracts`, since `conditions` imports nothing else. `Form` is a key of `Forms` of RFC 16, and moves there too. `Fault` is that of RFC 14, with a place in `field`.
 
@@ -258,3 +260,5 @@ The test that decides is generated: random conditions of both kinds over random 
 - 2026-12-23, before it is merged: rules 7, 8, 10, 19, 20, 26 and 28, after two reviews. A wrong value for a `param` could open records under `not`, and equal values in two forms could differ between memory and SQL.
 - 2026-12-23: rule 20 gives a `param` limits of its own. No `precision` and `scale` fit every `decimal`: with 38 and 38, `12.5` was refused, and a rule with it would never have fit.
 - 2026-12-23, for S-017.3: rules 32 to 38, on amounts of money. Before, a `money` had only `isEmpty`.
+- 2026-12-23, rule 27: `whereOf` gets the tables. Owners and IDs alone do not lead to a column.
+- 2026-12-23, by FR-483: `isAmount` on a checked comparison.

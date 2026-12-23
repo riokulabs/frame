@@ -52,11 +52,11 @@ export default definePlugin({
     on: "ticket.close",
     at: "inside",
     async run(ctx, { target }) {
-      const ticket = await ctx.data.ticket.get(target.id, { select: ["csat_skip"] });
+      const ticket = await ctx.data("ticket").get(target.id, { select: ["csat_skip"] });
       if (ticket.csat_skip) return;
       // A ticket can be reopened and closed again, so check first.
-      const known = await ctx.data["csat.survey"].exists({ ticket: target.id });
-      if (!known) await ctx.data["csat.survey"].create({ ticket: target.id });
+      const known = await ctx.data("csat.survey").exists({ ticket: target.id });
+      if (!known) await ctx.data("csat.survey").create({ ticket: target.id });
     },
   }],
 
@@ -65,7 +65,7 @@ export default definePlugin({
     event: "ticket.closed",
     delay: ({ settings }) => ({ hours: settings.delayHours }),
     async run(ctx, event) {
-      const ticket = await ctx.data.ticket.get(event.record, { select: ["status", "requester"] });
+      const ticket = await ctx.data("ticket").get(event.record, { select: ["status", "requester"] });
       if (ticket.status !== "closed") return;
       await ctx.use("comm.notify").send({
         to: ticket.requester, template: "csat.invite", key: ctx.job.id,
@@ -81,7 +81,7 @@ export default definePlugin({
     runsAs: "csat.system",
     risk: "low",
     async run(ctx, input) {
-      await ctx.data["csat.survey"].update(input.survey, {
+      await ctx.data("csat.survey").update(input.survey, {
         score: input.score, comment: input.comment, answeredAt: ctx.now,
       });
       return {};

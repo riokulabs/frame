@@ -1,6 +1,6 @@
-// How two values of a field are compared (RFC 21 rules 18 and 19). None of them is empty.
+// How two values of a field are compared (RFC 21 rules 18, 19 and 34). None of them is empty.
 import type { Form } from "@unpublished/contracts";
-import type { Item } from "./condition.ts";
+import type { Amount, Item } from "./condition.ts";
 
 /** The type of a value in JavaScript, or null for a form that is only empty or not. */
 const types: Readonly<Record<Form, "string" | "number" | "boolean" | null>> = {
@@ -38,6 +38,19 @@ export function compare(form: Form, a: Item, b: Item): number {
     return compareDigits(a, b);
   }
   return form === "datetime" ? compareTexts(withMilliseconds(a), withMilliseconds(b)) : compareTexts(a, b);
+}
+
+export const isAmount = (value: unknown): value is Amount => typeof value === "object" && value !== null;
+
+/** Two amounts. In two currencies there is no answer, not even that they are different. */
+export function compareAmounts(form: Form, a: Item, b: Item): number | "another currency" {
+  if (form !== "decimal" || !isAmount(a) || !isAmount(b)) {
+    throw new TypeError("An amount is compared only with another amount.");
+  }
+  if (typeof a.currency !== "string" || typeof b.currency !== "string") {
+    throw new TypeError("An amount has to have a currency.");
+  }
+  return a.currency === b.currency ? compare(form, a.amount, b.amount) : "another currency";
 }
 
 /** The place in `text` where `part` begins, or -1. Every character counts as itself. */

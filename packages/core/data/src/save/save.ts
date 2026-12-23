@@ -64,7 +64,7 @@ export interface PartAccess {
   /** After `create`: the same caller has made this record before (rule 28). */
   readonly repeated: boolean;
   move(
-    collection: Ref,
+    collection: string,
     id: string,
     transition: string,
     values: RecordValues,
@@ -72,12 +72,21 @@ export interface PartAccess {
   ): Promise<{ readonly version: number }>;
 }
 
+/** A record that the input of an action names. */
+export interface NamedRecord {
+  /** Its whole name, as in `ctx.data`. */
+  readonly collection: string;
+  readonly id: string;
+  /** Each of them has to be allowed to read it. */
+  readonly readers: readonly Principal[];
+}
+
 /** One try of one action. */
 export interface Save {
   /** Something is allowed only if each of `bearers` may do it. */
   part(part: ChangePart, bearers: readonly Principal[]): PartAccess;
   /** Step 9 of RFC 23. */
-  load(named: readonly { readonly collection: Ref; readonly id: string; readonly seen?: Seen }[]): Promise<void>;
+  load(named: readonly (NamedRecord & { readonly seen?: Seen })[]): Promise<void>;
   /** Only the records and fields that each reader may read, and never a secret. */
   changed(readers: readonly Principal[]): readonly Change[];
   /** Step 11 of RFC 23. */
@@ -107,11 +116,10 @@ export interface RecordStore {
     workspaceId: string,
     key: RequestKey,
   ): Promise<{ readonly inputHash: string; readonly answer: Json } | undefined>;
-  /** Gives the places in `named` of those that are not there for the readers (rule 53). */
+  /** Gives the places in `named` of those that are not there for their readers (rule 53). */
   missing(
     workspaceId: string,
-    readers: readonly Principal[],
-    named: readonly { readonly collection: Ref; readonly id: string; readonly deleted?: boolean }[],
+    named: readonly (NamedRecord & { readonly deleted?: boolean })[],
   ): Promise<readonly number[]>;
   /** For a hook that runs before the transaction (rule 54). */
   read(workspaceId: string, readers: readonly Principal[]): ReadAccess;

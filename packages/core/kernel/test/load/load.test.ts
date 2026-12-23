@@ -171,13 +171,13 @@ test("S-011.3 reports all problems of loading in one run, for every order of the
   const app = newFolder("app");
   install(app, "a", {}, `${noServices} throw new Error("x");`);
   install(app, "b", {}, 'const services = { key: "other" };');
-  install(app, "c", { provides }, 'const services = { provides: { "load.notify": "1.0.1" }, hooks: {} };');
+  install(app, "c", { provides }, 'const services = { provides: { "load.notify": "1.0.1" }, subscribes: {} };');
   const expected = [
     ["plugin.load_failed", "a: ./index.js"],
     ["plugin.manifest_mismatch", "b: key"],
     ["plugin.manifest_mismatch", 'c: provides["load.notify"]'],
     ["plugin.manifest_mismatch", 'c: provides["load.notify"]'],
-    ["plugin.manifest_mismatch", "c: hooks"],
+    ["plugin.manifest_mismatch", "c: subscribes"],
   ];
   for (const plugins of ["abc", "acb", "bac", "bca", "cab", "cba"].map((order) => [...order])) {
     configure(app, { plugins });

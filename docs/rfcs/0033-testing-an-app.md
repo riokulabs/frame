@@ -75,6 +75,8 @@ error conformance.different: the author's tests
 3. The database that a setup names has to be empty: without a table, a view or a routine. Otherwise the run gives `conformance.not_empty`, and nothing was written. So nobody points it at a database that is in use by mistake.
 4. The kit makes its own databases beside that one. Their names are `check_` and 16 random hexadecimal digits. Not `test_`: some MariaDB servers give every account all rights on such names. The first table in each is `sys_test`, with the time at which it was made, by the clock of the server and not by that of rule 11. Everything else happens in these databases only.
 5. A run removes its databases at its end. Before it begins, it also removes those with such a name whose `sys_test` is older than 24 hours. One without that table is never touched. `database` does this with three functions of its own, because nothing else may use a driver (RFC 16 rule 36): `makeTestDatabase`, `removeOldTestDatabases` and `isEmptyDatabase`. The only name that they take from outside is that of the setup. They make and remove nothing without a name of rule 4.
+
+   `makeTestDatabase(options, tables = [])` always makes the name itself, and gives `{ name, remove() }`. `remove` takes no name, and also ends connections that a failed test left open. With `tables`, it makes these too. That is for tests of our own packages: the kit makes them as in rule 8. If one cannot be made, the database is removed and the error thrown. On PostgreSQL it is made as in RFC 35 rule 22.
 6. Without a setup, `testApp` throws `test.no_setup`, and both tests of this RFC give "untested" with that code.
 
 ### An app under test
@@ -341,3 +343,4 @@ Tried on Node.js 26.15.1: a guard on `Socket.prototype.connect` and on the datag
 ## Changes
 
 - 2026-12-23, `prepareApp` makes `test.all` itself. The kit cannot list the rights before it has the catalog, and a role from a file cannot have a dot in its name.
+- 2026-12-23, rule 5: the form of `makeTestDatabase`.

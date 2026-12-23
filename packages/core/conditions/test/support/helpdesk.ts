@@ -16,7 +16,8 @@ export const is = (field: Part, form: Form, op: Operator, value?: Value): Checke
   ...(value === undefined ? {} : { value }),
 });
 
-const nameOf = (field: Part) => ("system" in field ? field.system : field.id);
+const nameOf = (field: Part) =>
+  "system" in field ? field.system : "currencyOf" in field ? `the currency of ${field.currencyOf.id}` : field.id;
 
 /** Every record counts. */
 export const all = (): Plain => ({ and: [] });

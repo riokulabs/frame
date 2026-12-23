@@ -58,7 +58,7 @@ export function appOf({ definitions = [], rights = [], roles, more, ...memory }:
   const data = memoryData({ names: ["note", "task"], ...memory });
   const reports: ActionReport[] = [];
   const outcome = makeRunner({
-    ...{ actions: made.actions, hooks: [], access: access.access, data },
+    ...{ actions: made.actions, model, plugins: [], hooks: [], access: access.access, data },
     run: new Map(definitions.map(({ name, run }) => [name, run])),
     principalsOf: principalsIn(roles ?? { "A ana": ["writer"] }),
     contextOf: () => ({ settings, use: () => assert.fail() }),

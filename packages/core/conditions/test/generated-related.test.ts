@@ -1,11 +1,14 @@
-// Random conditions about related records, answered by `holds` and by the rules read directly (RFC 21 rules 12 to 17).
+// Random conditions about related records, answered by `holds` and by the rules read directly (RFC 21 rules 12 to 17,
+// 34, 35 and 37).
 // Nothing here uses the code under test to work out an answer: otherwise both would have the same mistake.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  type Amount,
   type CheckedCondition,
   checkedParams,
   holds,
+  type Item,
   type Kind,
   type Loaded,
   type Params,
@@ -18,16 +21,17 @@ import { app, type Random, randomFrom } from "./support/helpdesk.ts";
 type Truth = boolean | "unknown";
 type Name = "ticket" | "customer" | "task";
 type Link = "ticket" | "customer";
-/** Each has a name, and links to others. Null is an empty field. */
+/** Each has a name, an amount, and links to others. Null is an empty field. */
 interface Row {
   readonly name: string | null;
+  readonly fee: Amount | null;
   readonly links: Readonly<Partial<Record<Link, Row | null>>>;
   readonly isShown: boolean | null;
 }
 interface World {
   readonly kind: Kind;
   readonly rows: Readonly<Record<Name, readonly Row[]>>;
-  readonly params: Readonly<Record<string, string | undefined>>;
+  readonly params: Readonly<Record<string, Item | undefined>>;
   /** Whether hidden records are left out, as they are to be. */
   readonly isHiding: boolean;
 }
@@ -51,18 +55,24 @@ const linkField = (link: Link): Ref => app(`fld_${link}`);
 /** The name in an ID such as "col_task". */
 const nameIn = (id: string) => id.slice("col_".length);
 const nameField = app("fld_name");
+const feeField = app("fld_fee");
 const shownField = app("fld_shown");
+
+const amountFrom = (random: Random): Amount => ({ amount: random(["9", "100"]), currency: random(["EUR", "USD"]) });
 
 function worldFrom(random: Random, kind: Kind): World {
   const isShown = () => random([true, true, true, false, null]);
   const name = () => random(["a", "b", null]);
   const several = <T>(make: () => T) => Array.from({ length: random([0, 1, 2, 3]) }, make);
   const oneOf = (rows: readonly Row[]) => (rows.length === 0 ? null : random([null, ...rows, ...rows]));
-  const row = (to: Row["links"]): Row => ({ name: name(), isShown: isShown(), links: to });
+  const row = (to: Row["links"]): Row => ({
+    ...{ name: name(), isShown: isShown(), links: to },
+    fee: random([null, amountFrom(random), amountFrom(random)]),
+  });
   const customer = several(() => row({}));
   const ticket = several(() => row({ customer: oneOf(customer) }));
   const task = several(() => row({ ticket: oneOf(ticket), customer: oneOf(customer) }));
-  const params = { known: random(["a", "b"]), missing: undefined };
+  const params = { known: random(["a", "b"]), limit: amountFrom(random), missing: undefined };
   return { kind, rows: { customer, ticket, task }, params, isHiding: true };
 }
 
@@ -79,11 +89,26 @@ function comparisonFrom(random: Random, world: World, name: Name): CheckedCondit
       { ...field, op: "in", value: [`${target}0`, `${target}1`] },
     ] as const);
   }
+  if (random([true, false])) {
+    return amountComparisonFrom(random, world);
+  }
   const value = world.kind === "access" ? random(["a", { param: "known" }, { param: "missing" }]) : "a";
   return random([
     { field: nameField, op: "isEmpty", form: "text" },
     { field: nameField, op: "eq", form: "text", value },
     { field: nameField, op: "gt", form: "text", value },
+  ] as const);
+}
+
+function amountComparisonFrom(random: Random, { kind }: World): CheckedCondition {
+  const amount = amountFrom(random);
+  const value = kind === "access" ? random([amount, { param: "limit" }, { param: "missing" }]) : amount;
+  const about = { field: feeField, form: "decimal", isAmount: true } as const;
+  return random([
+    { ...about, op: "isEmpty" },
+    { ...about, op: "lte", value },
+    { ...about, op: "gt", value },
+    { field: { currencyOf: feeField }, op: "eq", form: "text", value: "EUR" },
   ] as const);
 }
 
@@ -165,14 +190,17 @@ function ofRelated(world: World, row: Row, condition: OfRelation, seen: Set<stri
 
 type Comparison = Extract<CheckedCondition, { form: unknown }>;
 function compared(world: World, row: Row, condition: Comparison, seen: Set<string>): Truth {
-  const { field, op, collection: target, value } = condition;
+  const { field, op, collection: target, value, isAmount } = condition;
+  if ("currencyOf" in field) {
+    return row.fee === null ? (world.kind === "filter" ? false : "unknown") : row.fee.currency === value;
+  }
   assert.ok("id" in field);
   const link = nameIn(field.id) as Link;
   const linked = target === undefined ? undefined : row.links[link];
   if (world.kind === "filter" && linked && !counts(world, linked)) {
     return "unknown"; // Rule 17.
   }
-  const own = target === undefined ? row.name : linked ? idOf(world, link, linked) : null;
+  const own = isAmount ? row.fee : target === undefined ? row.name : linked ? idOf(world, link, linked) : null;
   if (op === "isEmpty") {
     return own === null;
   }
@@ -182,6 +210,14 @@ function compared(world: World, row: Row, condition: Comparison, seen: Set<strin
   }
   if (own === null || other === undefined) {
     return world.kind === "filter" ? false : "unknown";
+  }
+  if (typeof own === "object") {
+    const { amount, currency } = other as Amount;
+    if (own.currency !== currency) {
+      seen.add(`another currency for ${world.kind}`);
+      return "unknown"; // Rule 34.
+    }
+    return op === "lte" ? Number(own.amount) <= Number(amount) : Number(own.amount) > Number(amount);
   }
   return op === "eq" ? own === other : op === "gt" ? own > `${other}` : (other as readonly string[]).includes(own);
 }
@@ -193,6 +229,9 @@ function loaded(world: World, row: Row, params: Params): Loaded {
       assert.ok("id" in field);
       if (field.id === nameField.id) {
         return row.name;
+      }
+      if (field.id === feeField.id) {
+        return row.fee;
       }
       if (field.id === shownField.id) {
         return row.isShown;
@@ -206,7 +245,7 @@ function loaded(world: World, row: Row, params: Params): Loaded {
   };
 }
 
-test("RFC 21 rules 12 to 17: 1,500 random conditions about related records give the answer of the rules", () => {
+test("RFC 21 rules 12 to 17, 34, 35 and 37: 1,500 random conditions about related records give the answer of the rules", () => {
   const random = randomFrom(358);
   const seen = new Set<string>();
   for (let count = 0; count < 1500; count += 1) {
@@ -232,6 +271,7 @@ test("RFC 21 rules 12 to 17: 1,500 random conditions about related records give 
     ...["filter", "access"].flatMap((kind) => [
       ...[`${kind} true`, `${kind} false`],
       `a hidden record would change the answer for ${kind}`,
+      `another currency for ${kind}`,
     ]),
     "a param without a value",
   ];

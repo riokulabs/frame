@@ -1,4 +1,5 @@
-// The code of the app itself: the actions in the files below `actions/` (RFC 20 rules 11 to 16 and 18).
+// The code of the app itself: the actions in the files below `actions/` (RFC 20 rules 11 to 16 and 18), and the hooks
+// in those below `hooks/` (RFC 23 rule 19).
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { AppCode, LoadProblem } from "@unpublished/contracts";
@@ -8,6 +9,7 @@ export interface OwnCode {
   readonly definitions: readonly unknown[];
   /** The file of each definition. */
   readonly places: readonly string[];
+  readonly hooks: readonly { readonly place: string; readonly hook: unknown }[];
 }
 
 const isCode = (name: string) => /\.(?:ts|js|mjs)$/u.test(name) && !name.endsWith(".d.ts");
@@ -76,28 +78,31 @@ async function lookInto(folder: string, path: string, found: Found): Promise<voi
         : `${shownPath(file)} is no .ts, .js or .mjs file with code, so nobody loads it.`;
       found.refused.push({
         path: file,
-        problem: problem("app.unexpected_file", file, message, "move it out of actions."),
+        problem: problem("app.unexpected_file", file, message, `move it out of ${file.split("/")[0]}.`),
       });
     }
   }
 }
 
-async function findActions(folder: string): Promise<{ files: string[]; problems: LoadProblem[] }> {
+async function findFiles(
+  folder: string,
+  name: "actions" | "hooks",
+): Promise<{ files: string[]; problems: LoadProblem[] }> {
   const found: Found = { files: [], refused: [] };
   try {
-    const isThere = await isFolder(join(folder, "actions"));
+    const isThere = await isFolder(join(folder, name));
     if (isThere === false) {
-      const message = "actions is a link or a file. It has to be a folder.";
+      const message = `${name} is a link or a file. It has to be a folder.`;
       return {
         files: [],
-        problems: [problem("app.unexpected_file", "actions", message, "put a folder in its place.")],
+        problems: [problem("app.unexpected_file", name, message, "put a folder in its place.")],
       };
     }
     if (isThere) {
-      await lookInto(folder, "actions", found);
+      await lookInto(folder, name, found);
     }
   } catch (error) {
-    return { files: [], problems: [unreadable("actions", error)] };
+    return { files: [], problems: [unreadable(name, error)] };
   }
   const refused = found.refused.sort((a, b) => (a.path < b.path ? -1 : 1));
   return { files: found.files.sort(), problems: refused.map((entry) => entry.problem) };
@@ -111,15 +116,21 @@ export async function readOwnCode(
   for (const name of unsupported) {
     problems.push(...(await checkUnsupported(folder, name)));
   }
-  const found = await findActions(folder);
-  problems.push(...found.problems);
-  const loaded = await loadFiles(folder, found.files); // Also after a problem, so that one run gives them all.
+  const [actions, hooks] = [await findFiles(folder, "actions"), await findFiles(folder, "hooks")];
+  problems.push(...actions.problems, ...hooks.problems);
+  const loaded = await loadFiles(folder, [...actions.files, ...hooks.files]); // Also after a problem, so that one run gives them all.
   if (!loaded.ok) {
     return { ok: false, problems: [...problems, ...loaded.problems] };
   }
   if (problems.length > 0) {
     return { ok: false, problems };
   }
-  const definitions = loaded.exports.map(({ value }) => value);
-  return { ok: true, code: { definitions, places: loaded.exports.map(({ file }) => file) } };
+  const isHook = ({ file }: { readonly file: string }) => file.startsWith("hooks/");
+  const ofActions = loaded.exports.filter((one) => !isHook(one));
+  const code = {
+    definitions: ofActions.map(({ value }) => value),
+    places: ofActions.map(({ file }) => file),
+    hooks: loaded.exports.filter(isHook).map(({ file, value }) => ({ place: file, hook: value })),
+  };
+  return { ok: true, code };
 }

@@ -28,9 +28,9 @@ The app has an action that raises a ticket and counts it at the customer:
 
 ```ts
 async run(ctx, input) {
-  const ticket = await ctx.data.ticket.get(input.ticket);
-  await ctx.data.ticket.update(input.ticket, { priority: ticket.priority === "low" ? "normal" : "high" });
-  await ctx.data.customer.add(ticket.customer, { escalations: 1 });
+  const ticket = await ctx.data("ticket").get(input.ticket);
+  await ctx.data("ticket").update(input.ticket, { priority: ticket.priority === "low" ? "normal" : "high" });
+  await ctx.data("customer").add(ticket.customer, { escalations: 1 });
   return {};
 }
 ```
@@ -108,11 +108,13 @@ async run(ctx, input) {
 35. Each run of changes to one record by one part, with no other part in between, gives one row in `sys_change`, with the version that came out. It goes from the values before the first change to those after the last.
 36. If nothing differs in the end, and no field counts as changed by rule 16, there is no row, although the version rose. Readers have to accept gaps in the versions anyway.
 37. `fields` names each changed field by owner and ID, with a hash of its values. `sys_change_values` holds for each the old and the new value, and a random salt of 128 bits, written as 32 hexadecimal digits in small letters. The hash is the SHA-256 of the plain form of the list `[salt, old, new]`, with the salt as that text and the values as they stand in `sys_change_values`: a large one by its own SHA-256 (rule 49). So the hash can still be worked out when the large value is gone.
+
+    With the salt `00112233445566778899aabbccddeeff`, `low` as old and `high` as new value, the text is `["00112233445566778899aabbccddeeff","low","high"]`, and its SHA-256 `82084333b8b1f20bd4c8d0d43451abc9964611648cf9c165d3b36ee4bbfbdba0`.
 38. So the values of one field can be removed later, and the entry still proves the others. The salt goes together with them. Without it, nobody can guess what the removed hash was made from.
 39. A field marked as added and removed links holds these two lists of IDs in place of old and new.
 40. A new record of an append-only collection has only the names of its fields in the history, without values, salt and hash: it is its own proof. Every other new record has them, with `null` as old.
 41. A type of field that holds a secret gives `{ "secret": true }` in place of values and hash. No type does so yet.
-42. No action, hook or plugin reaches the `sys_` tables: they are no collections, and `ctx.data` has no entry for them. In `Table` (RFC 17) the collection of each is `core` and its own name, so that `keyOf` can name it.
+42. No action, hook or plugin reaches the `sys_` tables: they are no collections, and `ctx.data` throws for them. In `Table` (RFC 17) the collection of each is `core` and its own name, so that `keyOf` can name it.
 
 ### Events and limits
 
@@ -274,8 +276,9 @@ export interface Collection extends ReadCollection {
     seen?: Seen,
   ): Promise<{ readonly version: number }>;
 }
-export type ReadAccess = Readonly<Record<string, ReadCollection>>;
-export type DataAccess = Readonly<Record<string, Collection>>;
+// Throws for a name that no collection has, and names those there are.
+export type ReadAccess = (collection: string) => ReadCollection;
+export type DataAccess = (collection: string) => Collection;
 ```
 
 In `data`:
@@ -397,16 +400,17 @@ The `access` errors are those of RFC 22, `system.busy` that of RFC 23.
 
 ## What we did not choose, and why
 
-| Alternative                                             | Why not                                                                                                                                        |
-| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Write first, then test the rights in SQL                | Less code. But a taken value would be told to somebody who may not make that change, and on PostgreSQL the transaction is lost after it        |
-| No row in `sys_record`, and a look into the history     | One row less for each new record. But only a key over all collections stops two with one ID at the same moment, and S-068 needs the row anyway |
-| Numbers in blocks for each server                       | Two new tickets of one workspace would not wait for each other. But a later ticket could get a lower number, and DAT-44 says that they rise    |
-| A number from a transaction of its own                  | It would need a second connection while holding the first (RFC 16 rule 22). With a full pool, all wait for each other                          |
-| History split by month                                  | Removing old rows would be nearly free. But the app would need the right to change tables, or the operator a monthly task                      |
-| One hash for the whole entry, as in DAT-24's first form | Smaller. But removing one name for good would take the proof of all other fields with it                                                       |
-| Code that never needs a version                         | Easier to write. But code that read a value before somebody else changed it would overwrite that without a word                                |
-| Saving everything at the end                            | Fewer statements. But code would not find what it has just written                                                                             |
+| Alternative                                             | Why not                                                                                                                                                                                                                    |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ctx.data.ticket.get(…)`                                | Shorter. But TypeScript cannot know the names of an app, so with strict settings each call needs a `?.`, and then a wrong name does nothing, without a word. A call can get exact types later, without a change in any app |
+| Write first, then test the rights in SQL                | Less code. But a taken value would be told to somebody who may not make that change, and on PostgreSQL the transaction is lost after it                                                                                    |
+| No row in `sys_record`, and a look into the history     | One row less for each new record. But only a key over all collections stops two with one ID at the same moment, and S-068 needs the row anyway                                                                             |
+| Numbers in blocks for each server                       | Two new tickets of one workspace would not wait for each other. But a later ticket could get a lower number, and DAT-44 says that they rise                                                                                |
+| A number from a transaction of its own                  | It would need a second connection while holding the first (RFC 16 rule 22). With a full pool, all wait for each other                                                                                                      |
+| History split by month                                  | Removing old rows would be nearly free. But the app would need the right to change tables, or the operator a monthly task                                                                                                  |
+| One hash for the whole entry, as in DAT-24's first form | Smaller. But removing one name for good would take the proof of all other fields with it                                                                                                                                   |
+| Code that never needs a version                         | Easier to write. But code that read a value before somebody else changed it would overwrite that without a word                                                                                                            |
+| Saving everything at the end                            | Fewer statements. But code would not find what it has just written                                                                                                                                                         |
 
 ## Left out
 
@@ -461,3 +465,5 @@ All of it on both databases, except where a rule speaks only of memory.
 - 2026-12-23, rule 52: `answerOf` can say `"busy"`. Otherwise somebody could read "refused" about a reply that a newer release has saved.
 - 2026-12-23, rule 52: how `answerOf` finds out that a key is being saved. Reading alone would never have seen it.
 - 2026-12-23, rule 37: the order in the list and the form of the salt. A saved hash cannot be changed later.
+- 2026-12-23, rule 37: an example.
+- 2026-12-23, `ctx.data("ticket")` in place of `ctx.data.ticket`, before the first app is written. See "What we did not choose".

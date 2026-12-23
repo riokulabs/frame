@@ -69,13 +69,13 @@ The first ticket has a customer that Tom may not see. If Tom may read `dueAt` on
 
 ### The question
 
-1. A question has `from`, and can have `where`, `select`, `include`, `sort`, `limit`, `after`, `offset`, `count` and `strong`. Another key, or a value of another kind, gives `input.invalid`. So does each fault of RFC 21 rule 10. All faults of a question come at once.
+1. A question has `from`, and can have `where`, `select`, `include`, `sort`, `limit`, `after`, `offset`, `count` and `strong`. Another key, or a value of another kind, gives `input.invalid`. So does each fault of RFC 21 rule 10. All faults of a question come at once, 20 at most.
 2. `where` is a condition of the kind `filter` (RFC 21).
-3. In it, a value can be a time instead of a text. For a `datetime` it is `{ "now": true }`, or `{ "startOf": "day" | "week" | "month" | "year", "add": n, "zone": "…" }`. For a `date` it is `{ "today": n, "zone": "…" }`. `n` is a whole number from -10,000 to 10,000, and 0 if absent. A week begins on Monday.
+3. In it, a value can be a time instead of a text. For a `datetime` it is `{ "now": true }`, or `{ "startOf": "day" | "week" | "month" | "year", "add": n, "zone": "…" }`. For a `date` it is `{ "today": n, "zone": "…" }`. `n` is a whole number from -10,000 to 10,000, and 0 if absent. A moment before the year 1000 or after 9999 gives `input.invalid`. A week begins on Monday.
 4. Without `zone`, it is the zone of the workspace. `now` is one moment for the whole question. `data` works these values out before anything else, so no statement asks the clock of the database. For the next page they are worked out afresh.
 5. `select` names fields. Without it, all come that the person may read. `id` and `version` always come.
 6. `include` names relations of RFC 21 rule 3 and gives for each a question with only `where`, `select`, `include`, `sort` and `limit`. For one that leads to at most one record, only `select` and `include` are allowed. It goes 3 levels deep at most.
-7. `sort` names at most 3 fields, with `-` in front for the opposite direction. A field of a related record is written `customer.number`, over one relation of the collection itself. The same field twice, in either direction, gives `input.invalid`.
+7. `sort` names at most 3 fields, more give `data.query_too_large`, with `-` in front for the opposite direction. A field of a related record is written `customer.number`, over one relation of the collection itself. The same field twice, in either direction, gives `input.invalid`.
 8. `text`, `money`, `period`, a relation itself, `createdBy`, `updatedBy` and a field from the other side cannot be sorted by: `input.invalid`. A `zonedDatetime` goes by its moment.
 9. `limit` is 1 to 200, and 25 if absent. `after` and `offset` exclude each other.
 10. A page number is given as `offset`, and `offset` and `limit` together are at most 10,000.
@@ -103,7 +103,7 @@ The first ticket has a customer that Tom may not see. If Tom may read `dueAt` on
     On PostgreSQL, each field in the order names the place of empty values by rule 17: `asc nulls first` or `desc nulls last`. That holds in every place, in both statements, and for a field of a related record, also a unique one such as `customer.number`. Two kinds name none, because the index would not be used otherwise (RFC 17 rule 16): `id`, `createdAt` and `updatedAt` of the collection itself, which are never empty, and its own unique field if it stands first. In the statement for those with a value, this unique field stands alone, without later fields and without the ID, because no two records have the same. In every other order, the ID stands last. So two tickets of one customer both come, once each.
 23. A mark holds the values of the last record for the fields of `sort`, and its ID. It is encrypted with AES-256-GCM, with 12 random bytes for each. Bound to it, as further data, are the workspace, the asker (RFC 23 rule 36), the question as it was sent, without `after`, `offset`, `limit` and `count`, and the number of the order's rules.
 24. If a mark cannot be decrypted with exactly that, the answer is `data.page_mark_invalid`. So a changed mark, one of another person, and one of another question need no further check. The number of rule 23 rises when the order of RFC 21 rule 18 or of the options of a sorted field changes: it is a hash of both.
-25. Each workspace has a key of its own for marks. It comes from `core.appKey`, a new secret of at least 32 bytes, through HKDF: first with the purpose `page-mark` in `runtime`, then with the ID of the workspace in `data`. One key for all would, after some billions of marks, use the same 12 bytes twice. A mark for a page begins with the mark of the key that it was made with (S-078): the first 8 hexadecimal digits that HKDF gives from `core.appKey` for the purpose `key-mark`, and a point. A server that has two keys, because one is being changed, reads both and writes with the newer one. Once the old one is gone, rule 24 holds. `core.appKey` never leaves `runtime`, and is not used for anything directly. An app with a collection needs it in production. The RFC on a safe start says what holds in development.
+25. Each workspace has a key of its own for marks. It comes from `core.appKey`, a new secret of at least 32 bytes, through HKDF: first with the purpose `page-mark` in `runtime`, then with the ID of the workspace in `data`. HKDF is always used with SHA-256, an empty salt, the purpose or the ID in UTF-8 as `info`, and 32 bytes as the result. `core.appKey` goes in as the bytes of its text in UTF-8, also if the text looks like hexadecimal or base64. For the key `0123456789abcdef0123456789abcdef` and the purpose `page-mark`, the result begins with `dc75a010`. One key for all would, after some billions of marks, use the same 12 bytes twice. A mark for a page begins with the mark of the key that it was made with (S-078): the first 4 bytes, as 8 hexadecimal digits, that HKDF gives from `core.appKey` for the purpose `key-mark`, and a point. A server that has two keys, because one is being changed, reads both and writes with the newer one. Once the old one is gone, rule 24 holds. `core.appKey` never leaves `runtime`, and is not used for anything directly. An app with a collection needs it in production. The RFC on a safe start says what holds in development.
 
 ### Counts
 
@@ -174,7 +174,13 @@ export interface FoundRecord {
   readonly id: string;
   readonly version: number;
   readonly restricted?: readonly string[];
-  readonly [field: string]: Json | Unavailable | FoundRecord | Omit<Page, "next" | "count"> | undefined;
+  readonly [field: string]:
+    | readonly string[]
+    | Json
+    | Unavailable
+    | FoundRecord
+    | Omit<Page, "next" | "count">
+    | undefined;
 }
 export type Total =
   | { readonly count: "*" | string }
@@ -231,14 +237,14 @@ packages/core/data/src/find/
 
 ## Errors
 
-| Code                        | When                                                                                                                                                   | What the caller can do                                           |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
-| `access.denied`             | Rules 11, 49, 50                                                                                                                                       | Ask for the right to read this collection                        |
-| `input.invalid`             | Rules 1 to 9, 31 and 33, but for a number above a limit                                                                                                | Correct the named place                                          |
-| `data.page_mark_invalid`    | Rule 24                                                                                                                                                | Begin with the first page                                        |
-| `data.query_too_large`      | A `limit` above 200, more than 3 levels of `include`, more than 3 parts of `groupBy`. Rules 10, 36, 37, 40, 41 and 44, and the limits of RFC 21 rule 8 | Ask for less. The error names the limit, the number and the part |
-| `access.field_not_readable` | Rule 13                                                                                                                                                | Leave out the field                                              |
-| `data.query_too_slow`       | Rule 42                                                                                                                                                | Narrow the question, or have an index added                      |
+| Code                        | When                                                                                                                                                                                 | What the caller can do                                           |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| `access.denied`             | Rules 11, 49, 50                                                                                                                                                                     | Ask for the right to read this collection                        |
+| `input.invalid`             | Rules 1 to 9, 31 and 33, but for a number above a limit                                                                                                                              | Correct the named place                                          |
+| `data.page_mark_invalid`    | Rule 24                                                                                                                                                                              | Begin with the first page                                        |
+| `data.query_too_large`      | A `limit` above 200, more than 3 fields in `sort`, more than 3 levels of `include`, more than 3 parts of `groupBy`. Rules 10, 36, 37, 40, 41 and 44, and the limits of RFC 21 rule 8 | Ask for less. The error names the limit, the number and the part |
+| `access.field_not_readable` | Rule 13                                                                                                                                                                              | Leave out the field                                              |
+| `data.query_too_slow`       | Rule 42                                                                                                                                                                              | Narrow the question, or have an index added                      |
 
 The codes of the database become those of RFC 23: `workspace.unavailable`, `system.busy`. So nobody gets an empty list or a sum of 0 when the database fails (S-052.2).
 
@@ -328,3 +334,4 @@ The form of rule 21 is from Q-DAT-10. What was asked, each with 100,000 tickets 
 ## Changes
 
 - 2026-12-23, after the reviews: rules 4, 7, 8, 21 to 23, 25, 28, 33, 34, 36 and 49. `exists` could have said "no" about a hold on a ticket that was hidden or deleted.
+- 2026-12-23, rules 1, 3, 7 and 25, and `FoundRecord`: what building showed. Two packages use HKDF and have to do it alike.

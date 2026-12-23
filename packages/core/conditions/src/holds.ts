@@ -1,5 +1,5 @@
-// Answers a condition for one record in memory (RFC 21 rules 12, 16, 18, 19, 21 and 26).
-import { checkForm, compare, find } from "./compare.ts";
+// Answers a condition for one record in memory (RFC 21 rules 12, 16, 18, 19, 21, 26, 34 and 38).
+import { checkForm, compare, compareAmounts, find, isAmount } from "./compare.ts";
 import { checkedParams, type Item, type Params, type Part, type Way } from "./condition.ts";
 import { keyOf, needsOf, type Plain, wayKeyOf } from "./plain.ts";
 
@@ -34,7 +34,8 @@ export function holds(plain: Plain, record: Loaded, params?: Params): boolean {
     if ("relation" in part) {
       return hasRelated(record, part.relation, "some" in part ? part.some : part.none) === "some" in part;
     }
-    return passes(part, values.get(keyOf(part.field)) ?? null, params);
+    const value = values.get(keyOf(part.field)) ?? null;
+    return passes(part, "currencyOf" in part.field ? currencyIn(value) : value, params);
   };
   return fits(plain);
 }
@@ -57,7 +58,21 @@ function loadedValue(record: Loaded, field: Part): Item | null {
   if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
     return value;
   }
+  if (isAmount(value)) {
+    // Read once, so that a value that changes is the same in each comparison.
+    const { amount, currency } = value;
+    if (typeof amount === "string" && typeof currency === "string") {
+      return { amount, currency };
+    }
+  }
   throw new TypeError(`The field ${keyOf(field)} has something that is no value.`);
+}
+
+function currencyIn(value: Item | null): string | null {
+  if (value !== null && !isAmount(value)) {
+    throw new TypeError("Only an amount has a currency.");
+  }
+  return value === null ? null : value.currency;
 }
 
 /** What the record says. `undefined` or an error means that this was not loaded. */
@@ -82,7 +97,7 @@ function passes({ op, form, value: wanted }: Comparison, value: Item | null, par
   if (isAboutGap) {
     return (value === null) === (op === "isEmpty");
   }
-  if (op !== "in" && op !== "notIn" && !Object.hasOwn(comparisons, op)) {
+  if (op !== "in" && op !== "notIn" && op !== "isOther" && !Object.hasOwn(comparisons, op)) {
     throw new TypeError("Nobody knows this comparison.");
   }
   const isParam = typeof wanted === "object" && "param" in wanted;
@@ -96,17 +111,34 @@ function passes({ op, form, value: wanted }: Comparison, value: Item | null, par
   if (op === "in" || op === "notIn") {
     return listOf(op, other).some((item) => compare(form, value, item) === 0) === (op === "in");
   }
-  if (typeof other === "object") {
+  if (isList(other)) {
     throw new TypeError(`The comparison ${op} takes no list.`);
+  }
+  if (op === "isOther" || isAmount(value)) {
+    return amountPasses(op, compareAmounts(form, value, other));
   }
   return comparisons[op](value, other, form);
 }
+
+/** An amount in another currency passes nothing but `isOther`, also none of the opposites (rule 34). */
+function amountPasses(op: Comparison["op"], order: ReturnType<typeof compareAmounts>): boolean {
+  if (op !== "isOther" && !Object.hasOwn(orders, op)) {
+    throw new TypeError(`The comparison ${op} does not exist for an amount.`);
+  }
+  if (order === "another currency" || op === "isOther") {
+    return order === "another currency" && op === "isOther";
+  }
+  return orders[op as keyof typeof orders](order);
+}
+
+/** `Array.isArray` alone does not know a list that cannot be changed. */
+const isList = (value: Item | readonly Item[]): value is readonly Item[] => Array.isArray(value);
 
 const paramIn = (params: Params | undefined, name: string) =>
   params !== undefined && Object.hasOwn(params[checkedParams], name) ? params[checkedParams][name] : undefined;
 
 function listOf(op: string, value: Item | readonly Item[]): readonly Item[] {
-  if (typeof value !== "object") {
+  if (!isList(value)) {
     throw new TypeError(`The comparison ${op} needs a list.`);
   }
   return value;
@@ -114,13 +146,20 @@ function listOf(op: string, value: Item | readonly Item[]): readonly Item[] {
 
 type Compare = (value: Item, other: Item, form: Comparison["form"]) => boolean;
 
-const comparisons: Readonly<Record<Exclude<Comparison["op"], "isEmpty" | "isPresent" | "in" | "notIn">, Compare>> = {
+const orders = {
+  lt: (order: number) => order < 0,
+  lte: (order: number) => order <= 0,
+  gt: (order: number) => order > 0,
+  gte: (order: number) => order >= 0,
+};
+type Compared = Exclude<Comparison["op"], "isEmpty" | "isPresent" | "isOther" | "in" | "notIn">;
+const comparisons: Readonly<Record<Compared, Compare>> = {
   eq: (value, other, form) => compare(form, value, other) === 0,
   ne: (value, other, form) => compare(form, value, other) !== 0,
-  lt: (value, other, form) => compare(form, value, other) < 0,
-  lte: (value, other, form) => compare(form, value, other) <= 0,
-  gt: (value, other, form) => compare(form, value, other) > 0,
-  gte: (value, other, form) => compare(form, value, other) >= 0,
+  lt: (value, other, form) => orders.lt(compare(form, value, other)),
+  lte: (value, other, form) => orders.lte(compare(form, value, other)),
+  gt: (value, other, form) => orders.gt(compare(form, value, other)),
+  gte: (value, other, form) => orders.gte(compare(form, value, other)),
   contains: (value, other) => find(value, other) !== -1,
   notContains: (value, other) => find(value, other) === -1,
   startsWith: (value, other) => find(value, other) === 0,

@@ -25,9 +25,9 @@ export const discount = defineAction("order.discount", {
   rounds: { price: { digits: 2, rule: "half away from zero" } },
   risk: "low",
   async run(ctx, { order }) {
-    const { price } = await ctx.data.order.get(order);
+    const { price } = await ctx.data("order").get(order);
     const exact = Decimal.from(price).times("0.9"); // 53.973 for 59.97
-    await ctx.data.order.update(order, { price: ctx.round(exact, "price") }); // 53.97
+    await ctx.data("order").update(order, { price: ctx.round(exact, "price") }); // 53.97
   },
 });
 ```

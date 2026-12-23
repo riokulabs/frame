@@ -261,4 +261,5 @@ All problems of the RFCs that a command rests on: 1, except rule 8.
 
 ## Changes
 
+- 2026-12-23, by RFC 30: the command `state`, and `.run/` in the `.gitignore` of a new app.
 - 2026-12-23, after the reviews: the example has the port, rules 23, 27, 28, 34 and 36 say more, and RFC 10, 19 and 20 have what this one adds to them.

@@ -56,17 +56,18 @@ The control plane is small. It should have the most available database in the de
 
 ## Connection pools
 
-Connections follow databases, not workspaces, so shared placement needs few pools. Isolated placement needs different handling on each engine (TEN-13).
+Connections follow databases, not workspaces, so shared placement needs few pools. With isolated placement, each database has a pool of its own, on both engines (TEN-13, [ADR 5](../../decisions/adr/0005-one-pool-for-each-database.md)).
 
-- **PostgreSQL:** a connection belongs to one database, so each isolated database needs a pool. PgBouncer in transaction mode sits in front once a server holds more than about 20 application databases.
-- **MariaDB:** one connection can reach several databases on the same server. There is one pool per server and credential, and queries use [qualified table names](https://mariadb.com/docs/server/reference/sql-structure/sql-language-structure/identifier-qualifiers).
+- **PostgreSQL:** a connection belongs to one database. PgBouncer in transaction mode sits in front once a server holds more than about 20 application databases.
+- **MariaDB:** one connection can reach every database of its server. That is not used, because then only the name of the database in each statement would keep customers apart. A statement names no database.
 
-| Setting                            | Default             |
-| ---------------------------------- | ------------------- |
-| Connections per pool               | 10                  |
-| Connections per process, all pools | 50                  |
-| Idle pool closes after             | 60 seconds          |
-| Wait for a connection              | 2 seconds, then 503 |
+| Setting                                                         | Default             |
+| --------------------------------------------------------------- | ------------------- |
+| Connections in the shared pool                                  | 10                  |
+| Connections in the pool of an isolated database                 | 5                   |
+| Connections of a process in all isolated pools together         | 50                  |
+| Pool of an isolated database closes, when nobody uses it, after | 60 seconds          |
+| Wait for a connection                                           | 2 seconds, then 503 |
 
 Transaction pooling rules out some session features. [PgBouncer lists](https://www.pgbouncer.org/features.html) `SET`, `LISTEN` and session advisory locks among them, and it handles protocol-level prepared statements only when `max_prepared_statements` is above zero. The core therefore uses none of the first three on pooled connections. A `LISTEN` wake-up is an optional extra on a direct connection.
 

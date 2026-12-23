@@ -27,8 +27,8 @@ export const reply = defineAction("ticket.reply", {
   risk: ({ input }) => (input.internal ? "low" : "risky"),
 
   async run(ctx, input) {
-    const ticket = await ctx.data.ticket.get(input.ticket, { select: ["status"] });
-    const message = await ctx.data.message.create({
+    const ticket = await ctx.data("ticket").get(input.ticket, { select: ["status"] });
+    const message = await ctx.data("message").create({
       ticket: input.ticket, body: input.body, internal: input.internal,
     });
     if (!input.internal && ticket.status === "open") {
