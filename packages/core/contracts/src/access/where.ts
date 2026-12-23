@@ -1,8 +1,11 @@
 // Conditions of access rules, written as functions (RFC 22 rules 10 to 15). They give the objects of RFC 21 rule 1.
 // Nothing is checked here. What cannot be meant becomes null, which every check refuses, and is never left out.
+import type { Kinds } from "../action.ts";
 import type { SystemField } from "../model.ts";
 
 type Item = string | number | boolean;
+/** An amount of money always names its currency. */
+type Ordered = Item | Kinds["money"];
 /** The ID of the member. */
 export interface MemberValue {
   readonly param: "member";
@@ -27,10 +30,10 @@ interface Words {
   ne(value: Item | MemberValue): RuleCondition;
   in(values: readonly Item[] | AttributeValue): RuleCondition;
   notIn(values: readonly Item[] | AttributeValue): RuleCondition;
-  lt(value: Item): RuleCondition;
-  lte(value: Item): RuleCondition;
-  gt(value: Item): RuleCondition;
-  gte(value: Item): RuleCondition;
+  lt(value: Ordered): RuleCondition;
+  lte(value: Ordered): RuleCondition;
+  gt(value: Ordered): RuleCondition;
+  gte(value: Ordered): RuleCondition;
   contains(value: string): RuleCondition;
   startsWith(value: string): RuleCondition;
   isEmpty(): RuleCondition;
@@ -139,11 +142,22 @@ const nameOf = (name: unknown) => (typeof name === "string" ? name : null);
 const itemOf = (value: unknown) =>
   typeof value === "string" || typeof value === "number" || typeof value === "boolean" ? value : null;
 
+/** A copy, read once. What is missing in it stays missing, for the check. With anything else in it, it is no amount. */
+function amountOf(value: object): object | null {
+  const keys = Reflect.ownKeys(value);
+  return keys.length > 0 && keys.every((key) => key === "amount" || key === "currency")
+    ? Object.freeze(Object.fromEntries(keys.map((key) => [key, itemOf(Reflect.get(value, key))])))
+    : null;
+}
+
 function asValue(value: unknown): unknown {
   if (Array.isArray(value)) {
     return Object.freeze(Array.from(value, itemOf));
   }
-  return typeof value === "object" && value !== null && values.has(value) ? value : itemOf(value);
+  if (typeof value !== "object" || value === null) {
+    return itemOf(value);
+  }
+  return values.has(value) ? value : amountOf(value);
 }
 
 /**
