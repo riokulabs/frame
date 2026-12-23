@@ -35,6 +35,8 @@ Two sets of indexes are measured: one index for filtering and one for sorting, a
 
 **Beside the mark:** the public form with the team read from the shared row that won, instead of from the table. This shows what a record rule costs when it is about a field that the table does not hold.
 
+**One setting of PostgreSQL** can change how it reads: `random_page_cost`, which says how expensive it is to read a page out of order. The first test ran with the default, 4. The mark is decided with 4 here too, and for the fallback of the first report, so that the results can be compared. As extra information, the same reads run once more with 1.1, which is usual for fast disks: both sets of indexes of the public form, the fallback, and the two ways of the first test. These numbers do not change a result, neither here nor in the first test. On MariaDB the settings are those of the first test.
+
 ## Correct first
 
 On 2,000 documents, on each database:
