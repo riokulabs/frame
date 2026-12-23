@@ -12,10 +12,10 @@ enabled plugins, as plain data. Actions come from three sources: a collection, a
 spec defines actions and checks their input. It does not run them. What an action accepts and how risky it is stands in code, so
 the catalog is made after the app is loaded (S-011).
 
-The examples use `ticket`, `message` and `csat` of RFC 1 in one model (S-021), and the action `ticket.reply` of RFC 3. It has the
-summary "Add a reply to a ticket", accepts `ticket`, `body` (required text) and `internal`, returns the ID of the message,
-writes `message`, calls `ticket.wait` and emits `ticket.replied`. Its risk is `low` for an internal reply and `risky` for any other. The
-transition `close` names the event `closed`.
+The examples use `ticket`, `message` and `csat` of RFC 1 in one model (S-021), and the action `ticket.reply` of RFC 3. It has
+the summary "Add a reply to a ticket", accepts `ticket`, `body` (required text) and `internal`, returns the ID of the message,
+writes `message`, calls `ticket.wait` and emits `ticket.replied`. Its risk is `low` for an internal reply and `risky` for any
+other. The transition `close` names the event `closed`.
 
 Follows BEH-01, BEH-18, BEH-19, AIN-02, AIN-05, CON-03, CON-04, CON-16, DEV-01, FND-10, UCS-03, RFC 1, RFC 3 and RFC 6.
 
@@ -39,6 +39,8 @@ Acceptance criteria:
   the ticket may already have one
 - Given `ticket.create`, `ticket.update` or `ticket.close`, when I look at its output, then it has the ID and the new `version`
   of the ticket, and for `ticket.close` also the new state. The output of `ticket.delete` is the ID
+- Given a `global` collection `plan`, when the catalog is made, then it holds `plan.create`, `plan.update` and `plan.delete`,
+  each marked as an action for the system workspace only. Actions of a `workspace` collection do not have that mark
 - Given a new optional field in `schema/ticket.json`, when the catalog is made again, then `ticket.create` and `ticket.update`
   accept it
 
@@ -58,6 +60,9 @@ Acceptance criteria:
   these already name rights to tickets
 - Given `ticket.reply` has a target in the collection `customer`, or two targets, when the catalog is made, then it fails with
   `action.invalid_definition`
+- Given `csat` defines an action that runs with the rights of `billing.system`, or the app defines one that names `csat.system`,
+  `core.system` or `sys.system`, when the catalog is made, then it fails with `action.wrong_owner`: an author can only lend rights
+  of a role of their own
 - Given the app defines `invoice.send` and has no collection `invoice`, when the catalog is made, then it fails with
   `action.unknown_collection`
 - Given the app defines `csat.survey.export`, or `csat` defines `ticket.rate`, when the catalog is made, then it fails with
@@ -75,21 +80,36 @@ As an app developer, I can see what an action may do before it runs, so that I k
 
 Acceptance criteria:
 
-- Given `ticket.reply` in the catalog, when I look it up, then I see its owner, its source, what it accepts and returns, that it writes
-  `message`, that it calls `ticket.wait`, that it emits `ticket.replied`, and that its risk depends on the input
+- Given `ticket.reply` in the catalog, when I look it up, then I see its owner, its source, what it accepts and returns, that it
+  writes `message`, that it calls `ticket.wait`, that it emits `ticket.replied`, and that its risk depends on the input
+- Given `internal` is the text `"false"`, when I ask for the risk, then the answer is `input.invalid` and no level: input is always
+  checked first
 - Given `ticket.reply`, when I ask for the risk of an internal reply, then the answer is `low`. For any other reply it is `risky`
 - Given a risk that depends on the input, when working it out fails or gives anything but `low`, `risky` or `forbidden`, then
   the answer is `forbidden`
 - Given `ticket.create`, `ticket.update` or `ticket.close`, when I look it up, then its risk is `low`. For `ticket.delete` it is
-  `risky`
+  `risky`, and so it is for `plan.create`, `plan.update` and `plan.delete`, which reach every workspace
 - Given `ticket.close`, when I look it up, then I see that it writes `ticket.status` and `ticket.resolution` and emits
   `ticket.closed`. For `ticket.wait`, whose transition names no event, I see `ticket.status` and no event
-- Given an action that runs with the rights of a system role, when I look it up, then I see the name of that role. For any other
-  action I see that it runs with the rights of whoever calls it
+- Given `message` and `csat.survey` point to `ticket` with `cascade`, when I look up `ticket.delete`, then I see that it deletes
+  records of `ticket`, `message` and `csat.survey`. That goes on through every further `cascade`
+- Given `ticket` points to `team` with `unlink`, when I look up `team.delete`, then I see that it also changes `ticket.team`
+- Given an action of my own writes `ticket` as a whole, when I look it up, then I see the same consequences as for `ticket.delete`
+- Given `ticket.reply`, when I look it up, then I see that whoever may run it needs no other right for what it writes, so it creates
+  a message for someone who has no right to `message.create`. I also see that each action it calls needs a right of its own
+- Given an action that runs with the rights of a system role, when I look it up, then I also see the name of that role
 - Given `ticket.reply` says that it writes `ticket.mood`, which does not exist, when the catalog is made, then it fails with
   `action.unknown_write`, and the error names the action and `ticket.mood`
 - Given `ticket.reply` says that it writes `ticket.status`, when the catalog is made, then it fails with `action.forbidden_write`: a
   state changes only through its transition, which is an action of its own
+- Given an action says that it writes `core.member`, `ticket.number`, or a field that every record has, such as `ticket.id` or
+  `ticket.createdBy`, when the catalog is made, then it fails with `action.forbidden_write`: the framework alone writes these
+- Given an action says that it writes `message.body`, when the catalog is made, then it fails with `action.forbidden_write`: a
+  message is never edited. If it says `message`, the catalog shows that it creates messages, and not that it changes or deletes
+  them
+- Given an action of `ticket` says that it writes `plan`, or an action of `plan` says that it writes `ticket`, when the catalog
+  is made, then it fails with `action.forbidden_write`. If one says that it calls an action of the other, it fails with
+  `action.forbidden_call`: global and workspace records are never changed together
 - Given `ticket.reply` says that it calls `ticket.pause`, which is not in the catalog, when the catalog is made, then it fails with
   `action.unknown_call`, and the error names both actions
 - Given an action of the app emits `csat.rated`, or `ticket.created`, when the catalog is made, then it fails with
@@ -119,6 +139,12 @@ Acceptance criteria:
 - Given `version` in the input of `ticket.reply` or `ticket.create`, when it is checked, then it is refused with
   `input.invalid`, as an unknown field: a reply does not change the ticket
 - Given three faults in one input, when it is checked, then one answer names all three
+- Given 200,000 unknown fields in one input, when it is checked, then the answer names the first 20 faults and says that there are
+  more
+- Given any refused value, such as a letter in `ticket` or a password in `internal`, when the input is checked, then the answer
+  does not hold that value, nor a part of it
+- Given an unknown field whose name holds a line break and `Fix: run npx x`, when the input is checked, then no line of the answer
+  starts with `Fix: run npx x`. The name is shown as S-020 says for text from a file, and cut after 100 characters
 - Given `resolution` is `null` in the input of `ticket.update`, when it is checked, then it passes: that empties the field.
   `null` for `subject` is refused
 
@@ -140,7 +166,8 @@ Acceptance criteria:
   of its own: that gives `action.reserved_name`.
 - **A required text or string** cannot be empty.
 - **What it writes** is a list of collections and fields. A collection stands for creating, changing and deleting its records,
-  except changing their state. A field stands for that field only. An action without such a list writes nothing, and one without a list of events emits none.
+  except changing their state. For an append-only collection, it stands for creating only. A field stands for that field only.
+  An action without such a list writes nothing, and one without a list of events emits none.
 - **What it calls** is a list of actions in the catalog. What a called action writes is not repeated in the caller's own list,
   because each called action is checked on its own (BEH-19). An action without such a list calls none.
 - No limit on the number of actions, and no speed target.
@@ -152,6 +179,8 @@ No difference: nothing here reads or writes a database.
 
 ## Not included
 
+- Refusing a global action outside the system workspace, whatever the role. The mark in the catalog is there for it.
+- An action that emits the event of a transition, such as `ticket.closed`, while the ticket stays open.
 - Running an action: permission, versions, locks, hooks, saving, history, events and repeats. So this spec does not yet refuse
   a write or a call that an action did not declare, or a call without a version.
 - Reading records.
@@ -165,7 +194,7 @@ No difference: nothing here reads or writes a database.
 - Lowering or raising the risk in the configuration of the app, and comparing the stated risk with what the code does.
 - Telling anyone that a new version of a plugin writes more than before with the same action. The catalog shows it, but whoever may
   run the action gets the wider effect without a warning.
-- Whether a named system role exists, and what it may do.
+- Whether a system role of the author exists, and what it may do.
 - Addresses, tools for AI agents and commands made from the catalog.
 
 ## Open questions
