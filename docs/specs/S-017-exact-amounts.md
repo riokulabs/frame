@@ -44,8 +44,8 @@ Acceptance criteria:
   framework, then all three give the same
 - Given prices of `"1.00"`, `"1.00"` and `"1.01"`, when I ask for the average with 2 digits, then it is `"1.00"`. If I do not say how
   many digits, it fails with `input.invalid`
-- Given a sum with more than 38 digits, when I ask for it, then I get every digit (S-050.4). An action that saves it in a field that is too small
-  fails with `input.invalid`
+- Given a sum with more than 38 digits, when I ask for it, then I get every digit (S-050.4). When an action saves it in a field that is too
+  small, then the action fails with `action.failed`, and nothing is saved: whoever ran it sent nothing wrong
 - Given I may not read `price` on every record, when I ask for its sum, then it fails with `access.field_not_readable`
 - Given I may see 3 of 10 fees, when I ask for sums, then only the 3 count, and a currency that only hidden ones have is not named
 

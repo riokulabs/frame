@@ -8,6 +8,8 @@ A spec says what has to hold for one part of the framework: stories of the peopl
 
 The specs are listed by the [stage](../roadmap.md) in which most of each is built. The numbers only show the order in which they were begun.
 
+The parts of a spec that come in another stage stand [at the end](#parts-that-come-in-a-later-stage).
+
 ## Foundation: schema, actions and capabilities
 
 | Spec                                                 | What it settles                                             | Still open |
@@ -84,3 +86,16 @@ Other specs name these. Each rests as a whole on a test without a good result, s
 | S-035               | Work that is done later, and not lost                  | Q-BEH-3, Q-BEH-4 and Q-SHR-4                                     |
 | S-036               | A person's yes to what an agent wants to do            | Q-AIN-8                                                          |
 | S-044               | Several languages, and which one stands in for another | Q-DAT-3 failed, and another way is still to be measured          |
+
+## Parts that come in a later stage
+
+A stage is done without these parts of its specs. Some other specs name the stage beside a story, such as [S-046](./S-046-settings-of-a-workspace.md).
+
+| Story                                                | Part                                                                                                                | Comes in         |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| S-014.2                                              | Waiting for the database at the start, a database that is too new, and one isolated workspace that cannot be served | Data             |
+| S-024.1, S-042.2, S-042.4, S-051.1, S-051.2, S-052.3 | What holds for jobs, for the events that start them, and for mail                                                   | APIs and sign-in |
+| S-025.2, S-042.4                                     | Exports and changes of many records, which run as jobs                                                              | APIs and sign-in |
+| S-027.1                                              | The change of a filled record in the feed of the workspace                                                          | APIs and sign-in |
+| S-051.2                                              | Pressing "Send" twice in a page or a client of the framework                                                        | APIs and sign-in |
+| S-052.3                                              | The address at which a tool asks whether the app should be started again                                            | APIs and sign-in |
