@@ -10,7 +10,7 @@ A new app is running, and nobody has an account. Olga has to get in first, and t
 mail that opens doors, so nobody in between may read it.
 
 An **invitation** lets one address become a member of one workspace, with the roles that it names. The **operator** runs the app and has
-access to its server. Ben may manage members, and his own rights are as in S-042.
+access to its server. Ben is an administrator: he may manage members, and his own rights are as in S-042.
 
 Signing up, signing in and choosing a password have their own spec. Its rules for a link in a mail hold here too.
 
@@ -37,7 +37,7 @@ Acceptance criteria:
 
 ### S-059.2: Invite somebody
 
-As a member who manages Acme, I can invite a person by their address, so that they choose their own way in.
+As an administrator, I can invite a person by their address, so that they choose their own way in.
 
 Acceptance criteria:
 
@@ -68,13 +68,13 @@ Acceptance criteria:
   and she is no member. The same holds if the role got more rights since, and he does not have them
 - Given a member without the right to manage members, when they invite, look at invitations or take one back, then it fails with
   `access.denied`
-- Given an agent or a token, when it invites, then it fails with `access.person_only`, whatever its person may do
+- Given an agent, a token or an account for a service, when it invites, then it fails with `access.person_only`, whatever its person may do
 - Given Ben last proved who he is more than 10 minutes ago, when he invites, then it fails with `auth.step_up_required`: somebody else
   may sit at his open browser
 
 ### S-059.4: See who has not come yet
 
-As a member who manages Acme, I can see each open invitation, so that nobody waits for a mail that never came.
+As an administrator, I can see each open invitation, so that nobody waits for a mail that never came.
 
 Acceptance criteria:
 

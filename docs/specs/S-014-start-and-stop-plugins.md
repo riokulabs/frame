@@ -117,7 +117,7 @@ No difference.
   enforced here.
 - Starting several plugins at the same time, and starting or stopping one plugin while the app runs.
 - Cleaning up outside the process what a plugin that failed to start left behind, such as a file. It has to do that itself.
-- Keeping an error inside one request from stopping the app. The spec for answering requests has to settle that.
+- Keeping an error inside one request from stopping the app (S-055.4).
 - The order of plugins in the lock file.
 
 ## Open questions

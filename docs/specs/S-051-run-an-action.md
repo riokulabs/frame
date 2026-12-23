@@ -141,9 +141,9 @@ No difference in results and errors. Which of two colliding actions is repeated 
 
 ## Not included
 
-- What somebody hears when the app does not know whether it was saved, because the database failed.
+- What somebody hears when the app does not know whether it was saved, because the database failed (S-052).
 - Waiting for a person's yes, and what a `forbidden` risk stops.
-- Many records at once, larger work in portions, and work across several systems.
+- Many records at once (S-063), larger work in portions, and work across several systems.
 - Letting a definition say that it has no dry run, or that a key counts longer. So every action has a dry run.
 - How a plugin states its hooks (RFC 5), and how a program asks for a dry run.
 

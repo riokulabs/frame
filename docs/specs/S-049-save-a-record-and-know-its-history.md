@@ -118,7 +118,7 @@ Acceptance criteria:
 - One action changes at most 500 records in at most 5 seconds, together with all that goes along. More fails with
   `data.too_many_records`.
 - If several things are wrong, the first of these comes: `access.denied` for the whole action, `input.invalid` for the input (S-022),
-  `data.version_required`, `data.not_found`, any other `access` error, `data.append_only`, `data.locked`, `data.version_conflict`, then
+  `data.not_found`, `data.version_required`, any other `access` error, `data.append_only`, `data.locked`, `data.version_conflict`, then
   the rest.
 - A gap in the versions tells that something changed that the reader may not see.
 - `data.conflict` tells that somebody has a unique value, also in a record that the caller may not see. So a value that is private

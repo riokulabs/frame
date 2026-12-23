@@ -64,7 +64,7 @@ Acceptance criteria:
   the operator did not allow on the shared one are deleted
 - Given Acme has its own account and the app closes `host`, when `mail-a` sends for Acme, then it fails with `settings.not_set_up`: the
   password of Acme goes to no other address, and its mail through no other account
-- Given Ben tries out the connection, when it ends, after at most 10 seconds, then he hears that it worked, or: address not allowed, no
+- Given Ben tries out the connection, when it ends, after at most 15 seconds, then he hears that it worked, or: address not allowed, no
   connection, sign-in refused. No text of the other side is shown. After 10 tries in an hour, Acme gets `limit.exceeded` until the hour
   is over
 - Given Acme has its own account or none, when a mail goes out with which one can sign in, such as for a new password, then it uses the
@@ -80,7 +80,7 @@ Acceptance criteria:
 
 - Given any provider, when Acme and Birch use it at the same moment, then each gets its own account, also on connections that stay open.
   The test of S-010 checks this
-- Given a plugin was taken out, when 30 days have passed, then its secrets are deleted. Until then nothing uses them, and they count
+- Given a plugin was disabled, when 30 days have passed, then its secrets are deleted. Until then nothing uses them, and they count
   again if the same package comes back. Another package with the same key gets none, unless the operator says yes to it (S-065.3)
 - Given Acme is deleted for good, when that is done, then its secrets are gone. A copy of Acme has none, and does not use the operator's
   until the operator says so

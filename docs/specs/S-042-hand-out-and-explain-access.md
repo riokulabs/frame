@@ -107,7 +107,7 @@ Acceptance criteria:
 ## Limits
 
 - **If several errors apply,** who asks comes before what they may do. So every error that starts with `auth.` comes first, and of these
-  `auth.principal_inactive` before `auth.missing_scope`. Then the first of these is given: `access.person_only`, `access.denied`,
+  `auth.principal_inactive` before `auth.missing_scope`. Only `auth.step_up_required` comes after `access.denied`: nobody is asked to prove who they are for something that they may not do. Then the first of these is given: `access.person_only`, `access.denied`,
   `access.own_roles`, `access.not_held`, `access.last_owner`, `access.too_many_rules`. An agent of a suspended person that gives a role
   gets `auth.principal_inactive`, and a token for reading only gets `auth.missing_scope`.
 - **The secret** of a token or of an account for a service is shown once, when it is made or replaced. It never stands in a list, the

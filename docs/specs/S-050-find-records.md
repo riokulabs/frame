@@ -12,7 +12,7 @@ Every morning, Tom looks for the open tickets that have waited longest. The list
 silent about what he may not see.
 
 A **question** says which records of one collection somebody wants, in which order, and how many at once. It may ask for a count or
-for totals. A **mark** is what the answer to one page gives for asking the next.
+for totals. A **mark** is what the answer to one page gives for asking the next, and another thing than a mark in the feed (S-060).
 
 A ticket has a `subject`, a `priority` (`low`, `normal`, `high`), a `status`, a `team` that may be empty, and a customer. S-025 says who finds what, also
 through a relation, and S-024 keeps to one workspace. All of this holds for a person, an agent, a job and a plugin.

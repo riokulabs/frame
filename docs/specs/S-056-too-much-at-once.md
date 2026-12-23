@@ -74,8 +74,7 @@ Acceptance criteria:
 - Given Olga, when she looks, then she sees the limits of Acme, how much is used, and nothing of other workspaces. She can make a limit
   stricter for Acme, and take that back. More than the operator gave fails with `access.denied`, also
   when it is above the ceiling
-- Given Ana has no right to that, when she reads or changes limits, then it fails with `access.denied`. An agent or
-  a token gets `access.person_only`, whatever its person may do (S-042)
+- Given Ana has no right to that, when she reads or changes limits, then it fails with `access.denied`. An agent, a token or an account for a service gets `access.person_only`, whatever its person may do (S-042)
 - Given a limit was changed, when somebody with the right to it looks, then they see who changed it, when, and from what to what
 - Given a limit is so strict that nobody gets into Acme, when the operator removes it on the command line, then they can
 - Given 80 of 100 are used of something that stays, such as records, when that happens, then Olga and the operator can see a warning
