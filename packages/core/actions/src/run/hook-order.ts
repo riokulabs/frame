@@ -12,6 +12,7 @@ import {
   toProblems,
   withoutSecret,
 } from "../catalog/catalog.ts";
+import { isOfCore } from "../core-actions.ts";
 import { freeze } from "../freeze.ts";
 import { type At, type Effects, type GivenHook, type HookDraft, keyOf, readHook } from "./read-hook.ts";
 
@@ -144,7 +145,9 @@ const isOfPlugin = /^[a-z][a-z0-9-]*\.[^.]+\.[^.]/;
 
 /** Rule 17: what `on` names has to be there. Gives the hooks on something of a plugin that is not enabled. */
 function checkOn({ model, actions, plugins }: HookWorld, drafts: readonly HookDraft[]): HookDraft[] {
-  const names = new Set(actions.catalog.map(({ name }) => name));
+  const namesWhere = (core: boolean) =>
+    new Set(actions.catalog.filter((action) => isOfCore(action) === core).map(({ name }) => name));
+  const [ofCore, names] = [namesWhere(true), namesWhere(false)];
   const fields = new Set(
     model.collections.flatMap(({ owner, name, fields }) =>
       // A field that a plugin adds to a collection of others has the key of the plugin in front.
@@ -162,6 +165,11 @@ function checkOn({ model, actions, plugins }: HookWorld, drafts: readonly HookDr
     }
     if (isOfPlugin.test(on) && !["app", "core", "sys", ...plugins, ...collections].includes(keyOf(on))) {
       return true;
+    }
+    if (at !== "change" && ofCore.has(on)) {
+      const what = `is ${safeText(on)}, and no hook takes part in an action of the framework`;
+      report.refuse(inside(place, "on", ["id", "on"]), what, "take the hook out");
+      return false;
     }
     const own = collectionOf(on, collections);
     const near = own === undefined ? [] : [...known].filter((name) => name.startsWith(`${own}.`));
@@ -184,15 +192,17 @@ const collectionOf = (on: string, collections: readonly string[]) =>
  */
 function checkHookEffects({ model, actions }: HookWorld, drafts: readonly HookDraft[]): void {
   const collections = namesOf(model);
+  // No hook calls one of the framework, and none is named as what could be meant.
+  const catalog = actions.catalog.filter((action) => !isOfCore(action));
   const nothing = { summary: "", input: new Map(), output: new Map(), risk: "low" } as const;
   const asActions = drafts.map(({ given, report, place, on = "", effects }, index) => {
     // The names of all actions come from the definitions of the authors. Once is enough.
-    const author: Author = { ...given, definitions: index === 0 ? actions.catalog : [] };
+    const author: Author = { ...given, definitions: index === 0 ? catalog : [] };
     const about = collectionOf(on, collections);
     return { author, report, place, ...(about === undefined ? {} : { about }), ...nothing, ...effects };
   });
-  checkEffects(model, asActions, { calls: actions.catalog.map(({ name }) => name) });
-  checkAllowed(model, [], asActions, actions.catalog);
+  checkEffects(model, asActions, { calls: catalog.map(({ name }) => name) });
+  checkAllowed(model, [], asActions, catalog);
 }
 
 /** One problem for each ID that several hooks have. */
