@@ -117,6 +117,8 @@ Acceptance criteria:
 - A whole promise gets 10 seconds, with all calls that it makes, the limit that a plugin has to start (FND-11).
 - An app uses a capability when at least one of its plugins needs it. It is passed only when each of these is passed, and failed as
   soon as one is failed. Its providers get what they need from the app itself.
+- Checking the providers of an app needs no lock file. If there is one that cannot be read, or that the app differs from, the report
+  says so, and the result stays the same. Such an app still does not start (S-013).
 - "Untested" means that a promise is missing, never that a run could not start.
 - A check runs the code of the provider, of the providers named for its needs, and of the package that wrote the promises, all with the
   rights of the person who starts it. Nobody signs in.
@@ -134,8 +136,7 @@ that keeps a promise on only one of the two is failed.
 - Refusing to resolve or start an app because a provider was not checked. Resolving never runs plugin code (FND-10).
 - Keeping a provider that is being checked away from outside systems, and seeing what it sent there. Until then, a provider that
   sends real mail does so in a check as well, so promises may use only addresses that belong to nobody.
-- Giving a provider the settings that it needs. That comes with the settings of plugins. Until then, one that cannot work without
-  them fails.
+- How a provider gets its settings. In a check they come from the file and the environment, as S-012 says.
 - Comparing an answer with the kind that the capability declares. An answer such as a number in place of a text breaks a promise only
   when a promise looks at it.
 - Keeping a promise away from what is stored already. Before the first capability that stores data gets promises, it has to be settled
