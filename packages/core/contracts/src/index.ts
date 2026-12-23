@@ -13,6 +13,34 @@ export type {
 } from "./action.ts";
 export type { AppConfig, AppPlugins, LoadCode, LoadedApp, LoadProblem } from "./app.ts";
 export type { Capabilities, CapabilityName, Client, Json, PluginContext, Service } from "./capabilities.ts";
+export {
+  type ActionCode,
+  type ActionContext,
+  type ActionDefinition,
+  bigint,
+  boolean,
+  choice,
+  date,
+  datetime,
+  decimal,
+  defineAction,
+  flag,
+  float,
+  id,
+  integer,
+  money,
+  number,
+  period,
+  type Shape,
+  type Shapes,
+  state,
+  string,
+  target,
+  text,
+  time,
+  type Values,
+  zonedDatetime,
+} from "./define-action.ts";
 export type { ManifestRead, PluginCode, PluginManifest } from "./plugin.ts";
 export { PluginError } from "./plugin-error.ts";
 export { type JsonPlace, type JsonRead, readJson } from "./read-json.ts";
