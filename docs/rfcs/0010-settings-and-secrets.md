@@ -134,7 +134,7 @@ error settings.unknown
 34. `settings.get(name)` gives the value, or `undefined` for a setting that has none.
 35. For a name that the plugin does not state, it throws `plugin.undeclared_setting`.
 36. `settings` as JSON, and printed by Node.js, shows each setting that has a value, and `[secret]` for a secret.
-37. The values, lists too, are frozen and do not change while the app runs.
+37. The values that the operator gives, lists too, are frozen and do not change while the app runs. Rules 45 to 49 say what holds for a workspace.
 
 ### The mark
 
@@ -153,6 +153,15 @@ error settings.unknown
     empty for the file as a whole, for an unknown key, and for a variable that starts with none. No text of a problem holds a value. A reference that rule 27 accepts is shown.
 43. All other texts from outside are shown as in RFC 9 rule 45. A place inside an object is written as in RFC 9 rule 17.
 44. The types are in `contracts`. `readSettings` is in `kernel`. It takes the 10 seconds of rule 29 as its last argument, for tests. `loadApp` offers no way to change them.
+
+### Values of a workspace
+
+45. A context belongs to one run: a request, a job or an event. It knows the workspace of that run, or that there is none, such as in `start` and `stop` of a plugin.
+46. `ctx.use` hands on this workspace to the context that the provider gets, and still nothing else of the caller (RFC 8 rule 43). So `mail-a` sends with the settings of the workspace for which it was called.
+47. `settings.get` gives the value that counts for this workspace by S-046.2. The name and form of the call stay as in rule 34. If the setting is required and nothing counts for this workspace, it throws `settings.not_set_up`, which names the plugin and the setting (S-046.1).
+48. In one run, a setting has one value, also in every provider that is called there. A change counts from the next run on, on every server and without a new start.
+49. In a context without a workspace, `get` throws `plugin.no_workspace` for a setting that its plugin opens to workspaces. Otherwise a plugin that keeps the context of its `start` would use the operator's value for every customer, and nobody would notice. All other settings can be read there.
+50. The mark of rule 38 counts only values of the operator.
 
 ## Tables and types
 
@@ -188,7 +197,7 @@ export type SettingsCode =
   | "settings.secret_missing";
 ```
 
-`PluginError` also gets the code `plugin.undeclared_setting`. In `kernel`:
+`PluginError` also gets the codes `plugin.undeclared_setting`, `plugin.no_workspace` and `settings.not_set_up`. In `kernel`:
 
 ```ts
 export type Environment = Readonly<Record<string, string | undefined>>;
@@ -215,6 +224,8 @@ Both maps have the package names as keys, as in RFC 8, and `settings` has every 
 | `settings.missing`          | Rule 26 | `app.config.json: settings["<key>"]["<name>"]`   | Set it there, or in its variable, which is named                               |
 | `settings.secret_missing`   | Rule 31 | The place of the reference                       | By reason. It names the reference                                              |
 | `plugin.undeclared_setting` | Rule 35 | Not a file: the call                             | Add the name to `settings.properties` in the manifest                          |
+| `plugin.no_workspace`       | Rule 49 | Not a file: the call                             | Read it with the context of the request, job or event                          |
+| `settings.not_set_up`       | Rule 47 | Not a file: the call                             | Set it for this workspace                                                      |
 
 The place of a value is `app.config.json: settings["<key>"]["<name>"]`, `<path of the file>: ["<key>"]["<name>"]` or `environment: <variable>`.
 
@@ -226,7 +237,7 @@ The place of a value is `app.config.json: settings["<key>"]["<name>"]`, `<path o
 - **A secret inside an ordinary setting,** such as `smtp://app:<password>@mail`, is not noticed. The guide for authors says: an address that can hold a password is a secret setting.
 - **The mark** is no secret, but someone who sees it can try out settings that have few possible values. The design that shows it decides who sees it.
 - **A network drive that hangs** can still keep the process from ending: the system then does not return from opening the file.
-- **Workspaces:** settings belong to the app, not to a workspace. No plugin may take one for the choice of a customer.
+- **Workspaces:** the operator's values belong to the app. A setting that its plugin opens can have another value in each workspace, and rules 45 to 49 keep these apart. A plugin that puts such a value into a variable of its own can still mix them up (FND-05).
 - **Repeat, retry, two at once, a crash:** reading changes nothing. A process that starts later can see newer values. The mark shows that, except for secrets.
 
 ## What we did not choose, and why
@@ -258,9 +269,10 @@ Most tests call `readSettings` with plain objects. Files and pipes are in a temp
 | S-012.2  | 11 to 18, 24, 25  | One setting in all four places, taken away one by one. `" 5"` and `"5\n"` for a number. `post` beside `host` and `port`, and `hots` beside `host`. A broken file whose reference would have replaced one that is absent. A list in two. `APP__PLUGINS`, `APP__PROVIDERS__X` and `APP__MAIL_A__PROT`. A key `a-` beside `a`. `__proto__` in the configuration and in the file, as a key and as a setting's name                        |
 | S-012.3  | 23, 27 to 32, 42  | A file with no, one and two line breaks; empty; 65,537 bytes; a folder. A pipe without a writer, with the limit set to 50 ms: the test's own process ends. A `Secret` in a text, in JSON, in each format of `util.format`, in `console.dir`, in a failed `assert.deepStrictEqual`, copied with `...`, and through `structuredClone`. A pipe whose writer comes late, and one whose writer pauses between two parts. A byte order mark |
 | S-012.4  | 33 to 37          | `survey` asks for `password` and for `constructor`. A plugin that the resolution does not know asks for `host`. Changing a list throws, and the next `get` gives the old one                                                                                                                                                                                                                                                          |
+| S-046.2  | 45 to 50          | Two runs at once, for Acme and Birch, each through two providers: neither sees a value of the other. A value that changes during a run, and the next run. The context of `start`, kept and used in a hook: `plugin.no_workspace` for an open setting, the value for any other. A required one without a value                                                                                                                         |
 | S-012.5  | 38, 39            | The same values from other places; one other value; another secret; an optional secret set and not set. One mark is written out by hand                                                                                                                                                                                                                                                                                               |
 | Reports  | 40 to 43          | Each error with a marked value: it stands in no field of the result. A setting's name with a line break. The whole list for one app with a mistake of each kind, in order                                                                                                                                                                                                                                                             |
 
 ## Changes
 
-None.
+- 2026-12-23: rules 45 to 50 and rule 37. By S-046.2, a workspace changes a value without a new start. How a plugin opens a setting, and where the values of a workspace are stored, comes with the design of S-046. Until then no setting is open.
