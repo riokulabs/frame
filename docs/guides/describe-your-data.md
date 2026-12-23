@@ -32,7 +32,7 @@ mkdir help-desk
 cd help-desk
 ```
 
-If you have a clone from the first guide, only the last two lines are needed. All files below go in `help-desk`, and all commands run there. You also find them in
+If you have a clone from the first guide, run `git pull` in `frame` and go on from the third line: the clone may be older than this page. All files below go in `help-desk`, and all commands run there. You also find them in
 [`tests/fixtures/guide-data/`](../../tests/fixtures/guide-data).
 
 ## 1. Make an app without plugins
@@ -168,7 +168,7 @@ node check.ts
 customer: create, delete, restore, update
 ```
 
-You wrote no action, and there are four. Every way to change data is an action, and these four come with each collection.
+You wrote no action, and there are four. Every way to change data is an action, and these four come with each collection. If nothing is printed, no file was found: the folder has to be called `schema/`.
 
 ## 3. Describe the tickets
 
@@ -227,8 +227,21 @@ Three kinds of field are new:
 
 - **`enum`** is one of a few values.
 - **`relation`** points to a record of another collection. `restrict` means that a customer with tickets cannot be deleted.
-- **`state`** is a status. It has the states, and the **transitions**: the only ways from one to another. A closed ticket is `locked`, so nobody edits it by accident. To close one, there has to be a
-  `resolution`.
+- **`state`** is a status. It has the states, and the **transitions**: the only ways from one to another. A closed ticket is `locked`, so nobody edits it by accident. To close one, there has to be a `resolution`.
+  The `category` tells what a state means, whatever its name is: `new`, `active`, `waiting`, `done` or `canceled`.
+
+These are the types that you need most often:
+
+| Type                 | For                                                                              |
+| -------------------- | -------------------------------------------------------------------------------- |
+| `string`, `text`     | A short text with a `max`, and a long one                                        |
+| `integer`, `decimal` | A number that somebody enters. `decimal` needs a `precision` and a `scale`       |
+| `number`             | A number that counts up by itself, such as that of a ticket. Nobody can enter it |
+| `money`              | An amount with its currency                                                      |
+| `boolean`            | Yes or no                                                                        |
+| `date`, `datetime`   | A day, and a moment                                                              |
+
+Now check both files:
 
 ```sh
 node check.ts
@@ -307,7 +320,7 @@ Where: schema/ticket.json: fields[2].target
 Fix: write one of these, or enable the plugin that brings it.
 ```
 
-The message has a code, the place, and what you can write there. One run names all that it can find, so you do not repair one only to meet the next. Put the right name back:
+The message has a code, the place, and what you can write there. One run names every mistake inside the files. When these are gone, the next one names what does not fit between them, such as this wrong target. Put the right name back:
 
 `schema/ticket.json`:
 
