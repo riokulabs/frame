@@ -31,6 +31,7 @@ const properties: Statement["properties"] = {
   databaseConnections: { type: "integer", minimum: 1, maximum: 1000, default: 10 },
   databaseAppUser: text,
   databaseAppHost: text,
+  appKey: secret,
 };
 
 /** No package has this name, so nothing takes the framework for a plugin. */
