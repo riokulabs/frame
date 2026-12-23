@@ -56,7 +56,7 @@ Once it was applied, the app starts by itself.
 
 ### The steps
 
-1. `prepareApp` has seven steps, and RFC 22 rule 37 adds `access`. Each runs when the steps that it needs had no problem:
+1. `prepareApp` has seven steps. RFC 22 rule 37 adds `access`, and RFC 37 rule 39 adds `api`, which compares with `api.json`, needs `actions`, and runs only for `check`. Each runs when the steps that it needs had no problem:
 
    | Step         | What it does                                                                      | Needs                       |
    | ------------ | --------------------------------------------------------------------------------- | --------------------------- |
@@ -337,6 +337,7 @@ The times of rules 37, 41 and 43 are arguments of an inner function, so tests do
 
 ## Changes
 
+- 2026-12-23, by RFC 37: the step `api` in rule 1.
 - 2026-12-23, by RFC 23: `hooks/` is a folder of the app, loaded like `actions/`, and the manifest of a plugin may have `hooks` (rules 16 to 19 and 52 there).
 - 2026-12-23, by RFC 31: rule 28 names `publicUrl`, `host`, `port` and five settings that allow a risk. `loadApp` calls `isSafe` between the settings and the code.
 - 2026-12-23, rules 53 and 54: a folder with a similar name, such as `schemas/`, gives a warning. Nothing in it is read, and nobody was told.

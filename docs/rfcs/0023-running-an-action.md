@@ -268,6 +268,9 @@ export interface ActionFailure {
   readonly code: string;
   readonly message: string;
   readonly fields?: readonly string[]; // of the caller's own input
+  readonly faults?: readonly { readonly field: string; readonly expected: string }[]; // with `input.invalid`, never the value
+  readonly more?: true; // there are more than the 20 in `faults`
+  readonly current?: { readonly version: number; readonly changed: readonly string[] }; // with `data.version_conflict` of the target: RFC 24 rule 13
   readonly hook?: string;
   readonly action?: string;
   readonly request: string; // RFC 30 rule 3. For rule 34 it is the number there
@@ -395,6 +398,7 @@ A small `data` in memory is enough for most of it. Rules 26 to 41 and 45 run on 
 
 ## Changes
 
+- 2026-12-23, by RFC 37: `faults`, `more` and `current` in a failure. `checkInput` knew what was expected, and `runAction` passed on only the names.
 - 2026-12-23, by RFC 30: `ActionFailure` has `request` in place of `number`. The text of rule 34 never reaches the log.
 - 2026-12-23, rules 35 and 39: the key of a job counts as long as the job is kept.
 - 2026-12-23, by RFC 34: `ctx.round`, `ctx.divide`, `rounds` of a hook, and two codes that reach the caller.

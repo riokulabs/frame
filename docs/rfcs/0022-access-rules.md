@@ -58,7 +58,7 @@ With `allow("message.read")` instead, checking the app warns: `agent` can read a
 
    Nothing is lost without a word: if `defineRole`, `defineRestriction` or `defineAttribute` makes something while a file of `access/` is loaded, and no file there exports it, that file gives `access.invalid_rule`. The fix says to export it or to take it out. It counts also when a shared file outside `access/` made it. A shared file that offers a choice exports functions which make them.
 2. The name of a role matches `^[a-z][a-z0-9-]*$`, that of an attribute `^[a-z][a-zA-Z0-9]*$`. Both have at most 40 characters. No name comes twice, and no attribute is called `member`. `owner` and `public` are no names for a role: later designs give them a meaning.
-3. A grant names a right: `<collection>.read`, or an action of the catalog (RFC 14). There is no sign for "all".
+3. A grant names a right: `<collection>.read`, or an action of the catalog (RFC 14). There is no sign for "all". `core.state.read` (RFC 30 rule 42) and `core.description.read` (RFC 37 rule 28) are rights too, without fields or a condition.
 4. A restriction names a right too. It has `must`, a condition, and `message`, a text of 1 to 200 characters.
 5. An attribute stands for the records of the collection `from` for which `where` holds. Its condition may use `principal.member`, but no attribute.
 6. A grant may have `where`, `check` and `fields`:
@@ -294,6 +294,7 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 
 ## Changes
 
+- 2026-12-23, by RFC 37: the right to the description, in rule 3.
 - 2026-12-23, rules 21 and 24: what `runsAs` of a plugin's action may name, and the warning also for a role that may not read the parent at all.
 - 2026-12-23, rules 1 and 19: a restriction that is made and not exported is a mistake, because what it protects would be open. A condition of a plugin that looks at records of others needs a yes for reading them.
 - 2026-12-23, rules 19, 24 and 28: the role of a plugin counts only for a system role. The warning leaves out relations to a member, because they would hide the ones that count.

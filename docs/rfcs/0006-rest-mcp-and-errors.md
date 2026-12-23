@@ -56,7 +56,7 @@ The last two rows follow CON-17. An app's collection therefore cannot have the s
 ## Reading
 
 ```
-GET /api/v1/tickets?filter[status]=open&sort=-updatedAt&fields=number,subject&limit=25
+GET /api/v1/tickets?filter[status]=open&sort=-updatedAt&select=number,subject&limit=25
 ```
 
 Anything more complex sends a query document with `QUERY`, or `POST` where that is not available.
@@ -109,3 +109,7 @@ These are the errors that closing a ticket can produce:
 ## Open
 
 - Should a 412 include the fields that changed? It helps people, but may reveal a field they cannot read. Proposal: only the readable ones.
+
+## Changes
+
+- 2026-12-23, by RFC 37: `fields` in an address is called `select`, as in a question. A filter in the address works only for a field that is not personal.

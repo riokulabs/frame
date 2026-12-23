@@ -292,4 +292,5 @@ No other package writes to standard output or knows OpenTelemetry. `actions`, `d
 
 ## Changes
 
+- 2026-12-23, by RFC 37: `core.description.read` is a right of the same kind as that of rule 42, but it counts in each workspace.
 - 2026-12-23, by RFC 23 rule 42: `action.output_cut` is gone, because a further field makes the action fail.
