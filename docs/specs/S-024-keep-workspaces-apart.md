@@ -67,11 +67,14 @@ nobody learns who my customers are.
 
 Acceptance criteria:
 
-- Given an address that belongs to no workspace, when someone opens it, then the answer equals the one for a workspace that they
-  may not see
+- Given an address that names a workspace which does not exist, when someone opens it, with or without a token, then the answer equals
+  the one for a workspace that they may not see
+- Given the app has one common address that names no workspace, when a token of Acme or an allowed header with Acme arrives there,
+  then the request works for Acme. With neither, the answer is that same one
 - Given a token of Acme, when it is used at the address of Birch, then no record is read, and the answer is that same one. Only the
   log of the app says `workspace.mismatch`
-- Given an allowed header names Birch at the address of Acme, when the request arrives, then the same happens. No way of naming a
+- Given an allowed header names Birch at the address of Acme, or together with a token of Acme, when the request arrives, then the
+  same happens. No way of naming a
   workspace wins over another
 - Given a request names its workspace in a header, when the app did not allow that, then the header counts for nothing
 
