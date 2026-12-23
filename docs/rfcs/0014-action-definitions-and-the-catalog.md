@@ -106,16 +106,24 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 34. `systemWorkspaceOnly` is true for every action of a `global` collection, and for no other.
 35. `takesVersion` is true for `update`, `delete`, transitions, and an own action that has a target and writes its collection or a field of it. Never for an append-only collection.
 
+### Fields in the catalog
+
+59. `required` means that the caller has to give the value, or that an output always has it. With a default, or where rule 13 makes a field optional, it is false. In an output of rule 13, it is true.
+60. `notEmpty` is true for a `text` or `string` that the model or the definition requires, also when it has a default, and for the fields of a transition. In an output, `notEmpty` and `nullable` are false.
+61. `settings` has only these, for actions from the model and from code alike: `max`, `min`, `precision`, `scale` and `options` of the type, with what S-020 sets when nothing is written; `default` where rule 40
+    fills it in; `collection` of an ID, and `target: true` of the target; `field` of a state. The output `version` is an `integer` with `{}`.
+
 ### Checking input
 
 36. `checkInput` finds the action by an own entry. Without one it gives `action.unknown`, also for `constructor`.
 37. The input is a plain object without getters. Anything else is one fault without a field. An entry that is `undefined` counts as absent, everywhere in it.
-38. Known fields are checked in the order of the definition, then unknown names in the order of `Object.keys`. The check stops at the 21st fault. It names 20 and sets `more`.
+38. Known fields are checked in the order of the definition, then unknown names in the order of `Object.keys`. The check stops at the 21st fault. It names 20 and sets `more`. `version` and
+    `expectedEditVersion` of rule 43 come between the two.
 39. A field gives one fault, a value with parts one for each part.
 40. A field that is absent gets its default in `create` and in own actions. In `update` and transitions it stays absent: a default would overwrite what the record holds.
 41. In `create` and `update`, `null` passes for a field that the model does not require: `nullable` in the catalog. Everywhere else it is refused.
 42. An empty `text` or `string` is refused if the field is required, in the model or in the definition, and in transitions. Otherwise it passes.
-43. If `takesVersion`, `version` or `expectedEditVersion` may come, a safe integer from 1. Both at once give one fault. They stand in `seen`, not in `values`. In any other action they are unknown fields.
+43. If `takesVersion`, `version` or `expectedEditVersion` may come, a safe integer from 1. Both at once give one fault, for `expectedEditVersion`. They stand in `seen`, not in `values`. In any other action they are unknown fields.
 44. Values are passed on unchanged, copied with their parts. Each entry is read once.
 
 ### Forms of values
@@ -168,23 +176,23 @@ No tables. In `contracts`:
 ```ts
 export type Level = "low" | "risky" | "forbidden";
 export interface Kinds {
-  string: string;
-  text: string;
-  integer: number;
-  float: number;
-  bigint: string;
-  decimal: string;
-  boolean: boolean;
-  enum: string;
-  date: string;
-  time: string;
-  datetime: string;
-  id: string;
-  number: number;
-  state: string;
-  money: { amount: string; currency: string };
-  zonedDatetime: { local: string; zone: string };
-  period: { start: string; end: string | null };
+  readonly string: string;
+  readonly text: string;
+  readonly integer: number;
+  readonly float: number;
+  readonly bigint: string;
+  readonly decimal: string;
+  readonly boolean: boolean;
+  readonly enum: string;
+  readonly date: string;
+  readonly time: string;
+  readonly datetime: string;
+  readonly id: string;
+  readonly number: number;
+  readonly state: string;
+  readonly money: { readonly amount: string; readonly currency: string };
+  readonly zonedDatetime: { readonly local: string; readonly zone: string };
+  readonly period: { readonly start: string; readonly end: string | null };
 }
 // `Filled`: the value is always there, because the field is required or has a default.
 export interface Shape<K extends keyof Kinds = keyof Kinds, Filled extends boolean = boolean> {
@@ -199,20 +207,20 @@ export type Values<S extends Shapes> = {
 
 export interface ActionContext {} // RFC 3 fills it
 export interface ActionCode<I extends Shapes, O extends Shapes> {
-  summary: string;
-  input: I;
-  output: O;
-  writes?: readonly string[];
-  calls?: readonly string[];
-  emits?: readonly string[];
-  runsAs?: string;
-  risk: Level | ((of: { readonly input: Values<I> }) => Level);
+  readonly summary: string;
+  readonly input: I;
+  readonly output: O;
+  readonly writes?: readonly string[];
+  readonly calls?: readonly string[];
+  readonly emits?: readonly string[];
+  readonly runsAs?: string;
+  readonly risk: Level | ((of: { readonly input: Values<I> }) => Level);
   run(ctx: ActionContext, input: Values<I>): Promise<Values<O>>;
 }
 // What defineAction returns. `never` lets a list hold different actions.
 export interface ActionDefinition extends Omit<ActionCode<Shapes, Shapes>, "risk" | "run"> {
-  name: string;
-  risk: Level | ((of: never) => Level);
+  readonly name: string;
+  readonly risk: Level | ((of: never) => Level);
   run(ctx: ActionContext, input: never): Promise<unknown>;
 }
 export declare function defineAction<const I extends Shapes, const O extends Shapes>(
@@ -221,31 +229,32 @@ export declare function defineAction<const I extends Shapes, const O extends Sha
 ): ActionDefinition;
 
 export interface CatalogField {
-  type: keyof Kinds;
-  settings: Readonly<Record<string, unknown>>;
-  required: boolean;
-  nullable: boolean;
+  readonly type: keyof Kinds;
+  readonly settings: Readonly<Record<string, unknown>>;
+  readonly required: boolean; // the caller has to give it: rule 59
+  readonly nullable: boolean; // null passes: rule 41
+  readonly notEmpty: boolean; // an empty text is refused: rule 42
 }
 export interface CatalogAction {
-  name: string;
-  owner: string;
-  source: "collection" | "transition" | "code";
-  version: 1;
-  summary: string;
-  input: Readonly<Record<string, CatalogField>>;
-  output: Readonly<Record<string, CatalogField>>;
-  target?: string;
-  takesVersion: boolean;
-  systemWorkspaceOnly: boolean;
-  runsAs?: string;
-  writes: readonly string[];
-  creates: readonly string[];
-  changes: readonly string[];
-  deletes: readonly string[];
-  calls: readonly string[];
-  emits: readonly string[];
-  permissions: readonly string[];
-  risk: Level | "by input";
+  readonly name: string;
+  readonly owner: string;
+  readonly source: "collection" | "transition" | "code";
+  readonly version: 1;
+  readonly summary: string;
+  readonly input: Readonly<Record<string, CatalogField>>;
+  readonly output: Readonly<Record<string, CatalogField>>;
+  readonly target?: string;
+  readonly takesVersion: boolean;
+  readonly systemWorkspaceOnly: boolean;
+  readonly runsAs?: string;
+  readonly writes: readonly string[];
+  readonly creates: readonly string[];
+  readonly changes: readonly string[];
+  readonly deletes: readonly string[];
+  readonly calls: readonly string[];
+  readonly emits: readonly string[];
+  readonly permissions: readonly string[];
+  readonly risk: Level | "by input";
 }
 export type ActionCodeName =
   | "action.invalid_definition"
@@ -260,32 +269,36 @@ export type ActionCodeName =
   | "action.forbidden_call"
   | "action.invalid_event";
 export interface ActionProblem {
-  code: ActionCodeName;
-  actions: string[];
-  message: string;
-  where: string[];
-  fix: string;
+  readonly code: ActionCodeName;
+  readonly actions: readonly string[];
+  readonly message: string;
+  readonly where: readonly string[];
+  readonly fix: string;
 }
 export interface Fault {
-  field?: string;
-  message: string;
+  readonly field?: string;
+  readonly message: string;
 }
 export type Refusal =
-  { ok: false; code: "input.invalid"; faults: Fault[]; more: boolean } | { ok: false; code: "action.unknown" };
+  | { readonly ok: false; readonly code: "input.invalid"; readonly faults: readonly Fault[]; readonly more: boolean }
+  | { readonly ok: false; readonly code: "action.unknown" };
 export type Checked = {
-  ok: true;
-  values: Readonly<Record<string, unknown>>;
-  seen?: { version: number } | { expectedEditVersion: number };
+  readonly ok: true;
+  readonly values: Readonly<Record<string, unknown>>;
+  readonly seen?: { readonly version: number } | { readonly expectedEditVersion: number };
 };
 export interface Actions {
-  catalog: readonly CatalogAction[];
+  readonly catalog: readonly CatalogAction[];
   checkInput(name: string, input: unknown): Checked | Refusal;
-  riskOf(name: string, input: unknown): { ok: true; level: Level; failed: boolean } | Refusal;
+  riskOf(
+    name: string,
+    input: unknown,
+  ): { readonly ok: true; readonly level: Level; readonly failed: boolean } | Refusal;
 }
 ```
 
 The helpers are `string`, `text`, `integer`, `float`, `bigint`, `decimal`, `boolean`, `choice` (an `enum`), `date`, `time`, `datetime`, `money`, `zonedDatetime`, `period`, `id` and `target`, and `number` and `state` for outputs. `flag()`
-is `boolean({ default: false })`. `settings` holds what the helper was given; for an ID that is `collection`, and `target: true` for the target.
+is `boolean({ default: false })`. `settings` of a `Shape` holds what the helper was given; for an ID that is `collection`, and `target: true` for the target.
 
 In `actions`:
 
@@ -293,12 +306,14 @@ In `actions`:
 export declare function makeCatalog(
   model: Model,
   authors: readonly {
-    owner: string;
-    package?: string;
-    definitions: readonly unknown[];
-    mayWrite?: readonly string[];
+    readonly owner: string;
+    readonly package?: string;
+    readonly definitions: readonly unknown[];
+    readonly mayWrite?: readonly string[];
   }[],
-): { ok: true; actions: Actions } | { ok: false; problems: ActionProblem[] };
+):
+  | { readonly ok: true; readonly actions: Actions }
+  | { readonly ok: false; readonly problems: readonly ActionProblem[] };
 ```
 
 In `schema`:
@@ -316,33 +331,35 @@ export interface ValueShape {
 export declare function checkValue(
   shape: ValueShape,
   value: unknown,
-): { ok: true; value: unknown } | { ok: false; faults: string[] };
+): { readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly faults: readonly string[] };
 ```
 
 `checkValue` knows rules 45 and 46. Whether a value may be absent, `null` or empty is asked before it, by rules 40 to 42.
 
-In `contracts`, `AppConfig` (RFC 9) gets `mayWrite?: Record<string, string[]>`.
+In `contracts`, `AppConfig` (RFC 9) gets `mayWrite?: Record<string, readonly string[]>`.
 
 An `owner` that stands twice in `authors` is a mistake of the caller: `makeCatalog` throws.
 
 ## Errors
 
-`A` is the action and `P` the author: `app`, or `csat (@example/csat)`. `where` is `P: A: <entry>`, such as `app: ticket.reply: writes[1]`. Without a usable name, `A` is `actions[2]`, counted from 0. In this order for one place:
+`A` is the action and `P` the author: `app`, or `csat (@example/csat)`. `where` is `P: A: <entry>`, such as `app: ticket.reply: writes[1]`. Inside an entry, a dot stands before a name that is known or has the
+form of rule 6, and any other name stands as `["<name>"]`: `input.body`, `input.body.max`, `output["a b"]`. An absent entry stands at its own place. If several authors share a problem, each place names its own. Without a usable name, `A` is `actions[2]`, counted from 0. In this order for one place:
 
-| Code                        | What is wrong                                                                                        | `fix`                                                                                                               |
-| --------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `action.invalid_definition` | The entry is absent, unknown or has a wrong form, or is an ID that rule 24 forbids                   | What is expected there. For an unknown entry, the known ones                                                        |
-| `action.wrong_owner`        | `A` belongs to another author, or `runsAs` names a role of another                                   | Use a collection, or a role, of your own                                                                            |
-| `action.unknown_collection` | No collection has this name: in `A`, in an ID, in a `state` output or in `mayWrite`                  | The collections there are                                                                                           |
-| `action.duplicate_name`     | `A` exists more than once: each source                                                               | Give the action another verb                                                                                        |
-| `action.reserved_name`      | The verb names a right, or the input field belongs to the framework                                  | Choose another name                                                                                                 |
-| `action.unknown_write`      | The collection or field does not exist                                                               | Write the name of a collection or of one of its fields                                                              |
-| `action.forbidden_write`    | What of rule 23 or 24 applies                                                                        | For a state: call its transition. Otherwise take it out                                                             |
-| `action.write_not_allowed`  | The plugin, `A` and the collection, and that whoever may run `A` could then change its records       | If you want this, add the collection to `mayWrite["<package>"]` in `app.config.json`. Otherwise take the plugin out |
-| `action.unknown_call`       | `A` and the action that does not exist                                                               | Correct the name, or define it                                                                                      |
-| `action.forbidden_call`     | One is global and the other is not                                                                   | Take it out                                                                                                         |
-| `action.invalid_event`      | It belongs to another author, to the framework, or to the other side of rule 24, or has no such form | Use a collection of your own and a word of your own                                                                 |
-| `input.invalid`             | For each fault, the field and what is expected                                                       | Correct these fields                                                                                                |
+| Code                        | What is wrong                                                                                                                                                                          | `fix`                                                                                                               |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `action.invalid_definition` | The entry is absent, unknown or has a wrong form, or is an ID that rule 24 forbids                                                                                                     | What is expected there. For an unknown entry, the known ones                                                        |
+| `action.wrong_owner`        | `A` belongs to another author, or `runsAs` names a role of another                                                                                                                     | Use a collection, or a role, of your own                                                                            |
+| `action.unknown_collection` | No collection has this name: in `A`, in an ID, in a `state` output or in `mayWrite`. If a `state` output names a field that is no state field there, it is `action.invalid_definition` | The collections there are                                                                                           |
+| `action.duplicate_name`     | `A` exists more than once: each source                                                                                                                                                 | Give the action another verb                                                                                        |
+| `action.reserved_name`      | The verb names a right, or the input field belongs to the framework                                                                                                                    | Choose another name                                                                                                 |
+| `action.unknown_write`      | The collection or field does not exist                                                                                                                                                 | Write the name of a collection or of one of its fields                                                              |
+| `action.forbidden_write`    | What of rule 23 or 24 applies                                                                                                                                                          | For a state: call its transition. Otherwise take it out                                                             |
+| `action.write_not_allowed`  | The plugin, `A` and the collection, and that whoever may run `A` could then change its records                                                                                         | If you want this, add the collection to `mayWrite["<package>"]` in `app.config.json`. Otherwise take the plugin out |
+| `action.unknown_call`       | `A` and the action that does not exist                                                                                                                                                 | Correct the name, or define it                                                                                      |
+| `action.forbidden_call`     | One is global and the other is not                                                                                                                                                     | Take it out                                                                                                         |
+| `action.invalid_event`      | It belongs to another author, to the framework, or to the other side of rule 24, or has no such form                                                                                   | Use a collection of your own and a word of your own                                                                 |
+| `input.invalid`             | For each fault, the field and what is expected                                                                                                                                         | Correct these fields                                                                                                |
+| `action.unknown`            | No text: the caller knows the name that it gave                                                                                                                                        | None                                                                                                                |
 
 A list of names in a text ends after 20 with "and N more".
 
