@@ -16,7 +16,8 @@
   ],
   "dependencies": {
     "@unpublished/contracts": "workspace:*",
-    "@unpublished/schema": "workspace:*"
+    "@unpublished/schema": "workspace:*",
+    "kysely": "0.29.9"
   },
   "devDependencies": {
     "@types/node": "26.6.12"
