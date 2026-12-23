@@ -14,6 +14,8 @@ export const table: Record<string, string[]> = {
   jobs: ["contracts", "database", "data", "actions"],
   "control-plane": ["contracts", "schema", "database", "data", "actions"],
   http: ["contracts", "kernel"],
+  calls: ["contracts"], // RFC 48
+  mail: ["contracts"], // RFC 51
   runtime: [
     "contracts",
     "conditions",
