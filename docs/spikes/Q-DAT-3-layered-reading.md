@@ -1,6 +1,8 @@
 # Spike: does layered reading stay fast with locale fallback?
 
-Decision: DAT-22 Result: not run yet Date: 2026-12-22
+Decision: DAT-22 Result: not finished, the times are missing Date: 2026-12-22
+
+**State:** the answers are right on both databases, with IDs as DAT-08 wants them. The times, which the mark is about, are not measured yet.
 
 ## Question and pass mark
 
@@ -18,3 +20,23 @@ How the mark is read, fixed before the first run:
 - **Two ways to write the SQL** are measured: one query with `NOT EXISTS` for layer and locale together, and one branch for each locale, merged. On one database, one and the same way must meet the limit for all filter values and both orders. The two databases may use different ways, because the framework writes the SQL for each of them; the report says so if they do. No hint is given to the database.
 - **Correct first:** on 2,000 generated documents both ways must give the same records, order, locale and count as a plain calculation in memory, for 300 different reads. The languages of a read are one to three of the five, in any order, so some documents have none of them. Half of the titles come from a short list: equal ones, and ones that a language, upper case, a space at the end or an emoji would sort in another way. The right order is by the bytes of UTF-8. A wrong answer is a miss, however fast.
 - **The test itself:** without the layer rule for the locale rows, the comparison must fail.
+
+## Results so far: the answers
+
+PostgreSQL 16.16 and MariaDB 11.8.10, 2,000 documents, 300 different reads for each row of the table. 290 of the 300 reads found something, and 207 had equal titles in the result.
+
+| Way to write the SQL                   | IDs       | Wrong, PostgreSQL | Wrong, MariaDB |
+| -------------------------------------- | --------- | ----------------- | -------------- |
+| One query                              | version 4 | 0 of 300          | **200 of 300** |
+| One branch for each locale             | version 4 | 0 of 300          | **200 of 300** |
+| One query                              | version 7 | 0 of 300          | 0 of 300       |
+| One branch for each locale             | version 7 | 0 of 300          | 0 of 300       |
+| Either, layer rule left out on purpose | version 7 | 122 of 300        | 122 of 300     |
+
+**The first run was wrong on MariaDB, and the reason is the test data.** The records had IDs of version 4. MariaDB sorts a `uuid` column of versions below 6 with its parts turned round, so records with equal titles come in another order than on PostgreSQL. In all 200 reads this was the only difference: same number, same titles in the same order, right locale. DAT-08 says that IDs are of version 7. With those, the same reads were repeated on both databases, and all were right. How the mark is read did not name the version of the IDs. The repeat was decided after the first result was seen.
+
+**This matters outside of the test too:** if a record can ever have an ID of another version, for example from an import or from a client, then lists with equal values are sorted differently on the two databases.
+
+## Not measured yet
+
+The sixteen medians on each database, with 200,000 documents. That needs a quiet computer.
