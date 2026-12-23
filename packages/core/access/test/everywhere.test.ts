@@ -57,3 +57,10 @@ test("RFC 22 rules 9 and 35: a system field counts with each grant, and what doe
   assert.equal(access.everywhere([ana("other")], app("col_nothing"), app("fld_title")), false);
   assert.equal(access.everywhere([ana("other")], app("col_survey"), { system: "id" }), false);
 });
+
+test("RFC 21 rule 38: whoever may not read an amount everywhere may not ask for its currency either", () => {
+  const title = { currencyOf: app("fld_title") };
+  const asks = (...grants: readonly unknown[]) =>
+    accessOf({ agent: grants }).everywhere([ana("agent")], app("col_ticket"), title);
+  assert.deepEqual([asks(all("title")), asks(all("team"))], [true, false]);
+});

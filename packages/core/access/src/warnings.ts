@@ -58,7 +58,7 @@ function asks(condition: CheckedCondition, relation: Ref): boolean {
   if ("and" in condition) {
     return condition.and.some((one) => asks(one, relation));
   }
-  return "field" in condition && isReadableParam(condition.value) && !("system" in condition.field)
+  return "field" in condition && isReadableParam(condition.value) && "id" in condition.field
     ? isSame(condition.field, relation)
     : false;
 }

@@ -4,9 +4,12 @@ import type { FieldRef, Form, Ref, SystemField } from "@unpublished/contracts";
 /** What somebody looks for, or what somebody may do. A gap in the data means something else in each. */
 export type Kind = "filter" | "access";
 export type Param = { readonly param: string };
-export type Item = string | number | boolean;
+/** Only amounts in the same currency are compared (rule 34). */
+export type Amount = { readonly amount: string; readonly currency: string };
+export type Item = string | number | boolean | Amount;
 export type Operator = "isEmpty" | "eq" | "in" | "lt" | "lte" | "gt" | "gte" | "contains" | "startsWith";
-export type Part = Ref | { readonly system: SystemField };
+/** `currencyOf` for the currency of an amount, such as `fee.currency` (rule 36). */
+export type Part = Ref | { readonly system: SystemField } | { readonly currencyOf: Ref };
 /** A relation field of the collection, or one of another collection that points to it. */
 export type Way = { readonly to: Ref } | { readonly from: FieldRef };
 
@@ -31,8 +34,11 @@ export type CheckedCondition =
   | { readonly and: readonly CheckedCondition[] }
   | { readonly or: readonly CheckedCondition[] }
   | { readonly not: CheckedCondition }
-  /** `collection` for a relation field: the link itself is compared. */
-  | (Comparison & { readonly form: Form; readonly collection?: Ref })
+  /**
+   * `collection` for a relation field: the link itself is compared. `isAmount` for an amount of money, whose form is that
+   * of its number: a param does not show that its value has a currency.
+   */
+  | (Comparison & { readonly form: Form; readonly collection?: Ref; readonly isAmount?: true })
   | { readonly relation: Way; readonly collection: Ref; readonly some: CheckedCondition }
   | { readonly relation: Way; readonly collection: Ref; readonly every: CheckedCondition }
   | { readonly relation: Way; readonly collection: Ref; readonly none: CheckedCondition };
