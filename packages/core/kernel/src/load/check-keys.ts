@@ -14,12 +14,12 @@ const reservedKeys: readonly unknown[] = ["sys", "core", "app"];
 // No name is "." or "..": the first lookahead stands before each name.
 const moduleForm = /^\.(?:\/(?!\.{1,2}(?:\/|$))[a-zA-Z0-9._+@-]+)+(?<=\.(?:js|mjs|ts))$/;
 
-const ownEntry = (manifest: PluginToCheck["manifest"], name: string): unknown =>
+export const ownEntry = (manifest: PluginToCheck["manifest"], name: string): unknown =>
   Object.hasOwn(manifest, name) ? manifest[name] : undefined;
 
 const matches = (form: RegExp, value: unknown): value is string => typeof value === "string" && form.test(value);
 
-const invalid = (plugin: string, place: string, message: string, fix: string): LoadProblem => ({
+export const invalid = (plugin: string, place: string, message: string, fix: string): LoadProblem => ({
   code: "plugin.invalid_manifest",
   plugins: [plugin],
   message: `The manifest of ${safeText(plugin)} ${message}`,
