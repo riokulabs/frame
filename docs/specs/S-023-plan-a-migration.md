@@ -2,7 +2,9 @@
 
 Status: accepted
 
-**Waits for a test:** fields that a plugin adds to a collection of another owner (FND-13). Nobody builds that part before.
+**One part waits for a test:** everything here about fields that a plugin adds to a collection of another owner (FND-13), such as `score` that
+`csat` adds to `ticket`. Nobody builds that part before. If the test fails, these fields are stored elsewhere, and the plan lists their
+changes there. All the rest, also the collections that a plugin brings itself, does not depend on it.
 
 ## Purpose
 
@@ -69,7 +71,7 @@ Acceptance criteria:
   names the owner, collection and field, and stays unfinished
 - Given I confirmed the loss of `resolution`, and then also remove `priority`, when I finish, then it fails for `priority` alone
 - Given a new version of `csat` removes one of its fields, when I finish, then my yes is needed as for my own
-- Given the relation `team` changes to `cascade`, or a field is no longer `personal`, when I finish, then my yes is needed too: records
+- Given the relation `team` changes to `cascade`, or a field is no longer `personal`, also one that had no mark and now has `false` (S-021), when I finish, then my yes is needed too: records
   can now be deleted along with others, or are no longer found when a person's data must be erased
 - Given a removed collection, when I finish, then one yes for the collection covers its fields
 - Given I take `csat` out of the app, when I plan, then no record is removed: they stay, hidden. The migration lists that their links
