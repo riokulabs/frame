@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -62,6 +62,8 @@ function file(name: string, text: string): string {
   writeFileSync(join(folder, name), `${start}${text}\n`);
   return name;
 }
+
+const only = (engine: string, what: string) => `if (server.engine === "${engine}") { ${what} }`;
 
 const passes = file("passes.cjs", 'test("works", () => {});');
 
@@ -128,14 +130,15 @@ test("each server gets limits, a free name and port, and a password that no list
   assert.notEqual(first?.password, second?.password);
 });
 
-test("a file gets the address of one server and its certificate", async () => {
+test("a file gets the address of one server, its certificate and a database", async () => {
   const { program } = standIn("address");
   const name = file(
     "address.cjs",
     `const assert = require("node:assert/strict");
 test("address", () => {
-  const { password, ...rest } = server;
+  const { password, database, ...rest } = server;
   assert.match(password, /^[0-9a-f]{32}$/);
+  assert.match(database, /^test_[0-9a-f]{16}$/);
   assert.deepEqual(rest, server.engine === "postgres"
     ? { engine: "postgres", host: "127.0.0.1", port: 40001, user: "postgres", ca: "a certificate\\n" }
     : { engine: "mariadb", host: "127.0.0.1", port: 40002, user: "root", ca: "a certificate\\n" });
@@ -145,7 +148,63 @@ test("address", () => {
   assert.equal(passed, true, lines.join("\n"));
 });
 
-const only = (engine: string, what: string) => `if (server.engine === "${engine}") { ${what} }`;
+/** The names after these words in what the server was told, in their order. */
+const named = (calls: Call[], words: string) =>
+  calls.flatMap(({ args }) => new RegExp(`${words} (\\w+)`, "u").exec(args.join(" "))?.[1] ?? []);
+
+test("each file gets a database of its own on each server, and exactly that one is removed", async () => {
+  const { program, calls } = standIn("own-database");
+  const fails = file("fails-too.cjs", 'test("works", () => { throw new Error("wrong"); });');
+  await run(program, [passes, fails]);
+  const made = named(calls(), "CREATE DATABASE");
+  assert.equal(new Set(made).size, 4);
+  assert.deepEqual(named(calls(), "DROP DATABASE").sort(), made.sort());
+});
+
+test("a file whose database cannot be made fails with the reason, and does not run", async () => {
+  const { program, calls } = standIn(
+    "not-made",
+    'if (args.includes("psql") && args.join(" ").includes("CREATE")) { console.error("disk full"); process.exit(1); }',
+  );
+  const name = file(
+    "marks.cjs",
+    `require("node:fs").writeFileSync("ran-on-" + server.engine, "");\n${only("mariadb", 'test("works", () => {});')}`,
+  );
+  const { passed, lines } = await run(program, [name]);
+  assert.equal(passed, false);
+  assert.deepEqual(lines.join("\n").trimEnd().split(/\n+/u), [
+    "FAILED marks.cjs: on postgres its database could not be made",
+    "       disk full",
+    "test:db FAILED: marks.cjs",
+  ]);
+  assert.deepEqual(
+    ["postgres", "mariadb"].map((engine) => existsSync(join(folder, `ran-on-${engine}`))),
+    [false, true],
+  );
+  assert.equal(named(calls(), "DROP DATABASE").length, 1);
+});
+
+test("a database that is left fails the run and is named, beside what is wrong with the file", async () => {
+  const { program, calls } = standIn(
+    "not-removed",
+    'if (args.includes("psql") && args.join(" ").includes("DROP")) { console.error("still in use"); process.exit(1); }',
+  );
+  const wrong = file("wrong.cjs", `test("works", () => { ${only("postgres", 'throw new Error("wrong here")')} });`);
+  const { passed, lines } = await run(program, [passes, wrong]);
+  assert.equal(passed, false);
+  const [first, second] = calls()
+    .filter(({ args }) => args.includes("psql"))
+    .flatMap((call) => named([call], "CREATE DATABASE"));
+  assert.deepEqual(
+    lines.filter((line) => /^\S/u.test(line)),
+    [
+      `FAILED passes.cjs: on postgres its database ${first} is left`,
+      `FAILED wrong.cjs: on postgres exit code 1; its database ${second} is left`,
+      "test:db FAILED: passes.cjs, wrong.cjs",
+    ],
+  );
+  assert.match(lines.join("\n"), /wrong here.*^ {7}still in use$/msu);
+});
 
 test("a file counts only when its tests ran and passed on both servers", async () => {
   const { program } = standIn("both");
@@ -228,6 +287,7 @@ test("a known file or server that ends in another way fails the run", async () =
     root: folder,
     file: passes,
     seconds: 30,
+    copies: 1,
     problems: { postgres: "exit code 1", mariadb: undefined },
   };
   const servers = [/^answers/u, /^it was accepted/u].flatMap((reason) =>
