@@ -76,6 +76,11 @@ test("RFC 22 rule 28: without a grant for the right the rule fits nothing", () =
   nothing([ana("agent")], access, "toString");
   nothing([ana("agent"), ben("constructor")], access);
   assert.equal(access.ruleOf([ana("constructor")], "ticket.update").never, false);
+  // A list with a hole, such as one that was made with a length and not filled.
+  nothing(new Array(1), access);
+  const withHole = [ana("agent")];
+  withHole[2] = ana("agent");
+  nothing(withHole, access);
 });
 
 test("RFC 22 rules 27 and 31: an agent has nothing yet, and nobody else is taken for a member", () => {

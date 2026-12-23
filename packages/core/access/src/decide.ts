@@ -35,7 +35,8 @@ export function decide(question: Question): Decision {
   const next = typeof after === "string" ? undefined : after;
   /** By side, the parts that fit. For a change it is the same part before and after (rule 30). */
   const fitting = rule.sides.map(({ parts }) => parts.filter((part) => fitsBoth(part, rule, record, next)));
-  if (!declared && (rule.never || fitting.length === 0 || fitting.some((parts) => parts.length === 0))) {
+  // With nobody in the list no restriction is asked either, so a declared right does not help.
+  if (rule.sides.length === 0 || (!declared && (rule.never || fitting.some((parts) => parts.length === 0)))) {
     return { ok: false, code: "access.denied" };
   }
   const refusing = rule.must.find(

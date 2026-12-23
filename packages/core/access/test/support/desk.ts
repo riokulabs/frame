@@ -5,10 +5,10 @@ import type { Item, Loaded } from "@unpublished/conditions";
 import { type CatalogAction, defineRole } from "@unpublished/contracts";
 import type { Collection, Field, Model } from "@unpublished/schema";
 
-const text = (name: string, owner = "app"): Field => ({
+export const text = (name: string, owner = "app"): Field => ({
   ...{ owner, id: `fld_${name}`, name, type: "string", required: false, unique: false, max: 200 },
 });
-const link = (name: string, target: string, owner = "app"): Field => ({
+export const link = (name: string, target: string, owner = "app"): Field => ({
   ...{ owner, id: `fld_${name}`, name, type: "relation", required: false, unique: false },
   ...{
     target: { owner: target === "member" ? "core" : "app", id: `col_${target}` },
@@ -20,7 +20,7 @@ export const collection = (name: string, fields: readonly Field[], owner = "app"
   ...{ owner, id: `col_${name.split(".").at(-1)}`, name, plural: `${name}s`, scope: "workspace", mode: "normal" },
   ...{ extendable: true, fields, indexes: [], pointedAtBy: [] },
 });
-const pointing = (from: string, field: string) => ({
+export const pointing = (from: string, field: string) => ({
   collection: { owner: "app", id: `col_${from}` },
   field: { owner: "app", id: `fld_${field}` },
 });

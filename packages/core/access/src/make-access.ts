@@ -2,7 +2,9 @@
 import type { Plain } from "@unpublished/conditions";
 import { type CatalogAction, type Ref, safeText, safeValue } from "@unpublished/contracts";
 import type { Model } from "@unpublished/schema";
+import type { ReadAttribute } from "./expand.ts";
 import type { Report } from "./read-function.ts";
+import { type ReadRestriction, readAttribute, readRestriction } from "./read-restriction.ts";
 import { entriesOf, type ReadGrant, readGrants } from "./read-rules.ts";
 import { type RuleOf, rulesOf } from "./rule-of.ts";
 
@@ -36,41 +38,73 @@ export type AccessRead =
   | { readonly ok: true; readonly access: Access; readonly warnings: readonly AccessProblem[] }
   | { readonly ok: false; readonly problems: readonly AccessProblem[] };
 
-const roleName = /^[a-z][a-z0-9-]{0,39}$/u;
-const reserved = ["owner", "public"];
 /** By `kind`, the keys that `defineRole` and the others give. */
 const kinds: Readonly<Record<string, readonly string[]>> = {
   role: ["kind", "name", "written"],
   restriction: ["kind", "right", "written"],
   attribute: ["kind", "name", "written"],
 };
+const names = {
+  role: {
+    pattern: /^[a-z][a-z0-9-]{0,39}$/u,
+    reserved: ["owner", "public"],
+    fix: "start with a small letter. Then come small letters, digits and hyphens, 40 characters at most.",
+  },
+  attribute: {
+    pattern: /^[a-z][a-zA-Z0-9]{0,39}$/u,
+    reserved: ["member"],
+    fix: "start with a small letter. Then come letters and digits, 40 characters at most.",
+  },
+};
 
 export function makeAccess({ model, catalog, own, plugins, shown }: AccessOptions): AccessRead {
   const problems: AccessProblem[] = [];
-  const roles = new Map<string, readonly ReadGrant[]>();
-  /** Where each name of a role stands. */
-  const named = new Map<string, string[]>();
-  for (const { file, name, value } of own) {
+  const all = own.map(({ file, name, value }) => {
     const at = `${safeText(file)}: ${safeText(name)}`;
-    const report = reporting(problems, at);
-    const given = entriesOf(value);
-    const kind = kindOf(given);
-    if (kind !== "role") {
-      reportOther(report, kind);
-      continue;
+    const given = entriesOf(value) ?? new Map<string, unknown>();
+    return { at, given, kind: kindOf(given), report: reporting(problems, at) };
+  });
+  const attributes = new Map<string, ReadAttribute>();
+  const roles = new Map<string, readonly ReadGrant[]>();
+  const restrictions: ReadRestriction[] = [];
+  const named = { role: new Map<string, string[]>(), attribute: new Map<string, string[]>() };
+  const nameIn = (kind: keyof typeof named, { at, given, report }: (typeof all)[number]) => {
+    const name = given.get("name");
+    if (checkName(report, kind, name)) {
+      named[kind].set(name, [...(named[kind].get(name) ?? []), `${at}: name`]);
     }
-    const role = given?.get("name");
-    if (checkName(report, role)) {
-      named.set(role, [...(named.get(role) ?? []), `${at}: name`]);
-    }
-    const grants = readGrants(given?.get("written"), { model, catalog, report });
-    if (typeof role === "string") {
-      roles.set(role, grants);
+    return typeof name === "string" ? name : undefined;
+  };
+  // First, because every role and restriction may use them.
+  for (const one of all.filter(({ kind }) => kind === "attribute")) {
+    const name = nameIn("attribute", one);
+    const attribute = readAttribute(one.given, { model, report: one.report });
+    // `principal.member` stays the member, whatever somebody calls so.
+    if (name !== undefined && name !== "member") {
+      attributes.set(name, attribute);
     }
   }
-  for (const [name, where] of [...named].filter(([, places]) => places.length > 1)) {
-    const message = `${where.length} roles are called ${safeValue(name)}.`;
-    problems.push({ code: "access.invalid_rule", message, where, fix: "give each role a name of its own." });
+  for (const one of all.filter(({ kind }) => kind !== "attribute")) {
+    const { given, kind, report } = one;
+    const around = { model, catalog, attributes, report };
+    if (kind === "role") {
+      const name = nameIn("role", one);
+      const grants = readGrants(given.get("written"), around);
+      if (name !== undefined) {
+        roles.set(name, grants);
+      }
+    } else if (kind === "restriction") {
+      restrictions.push(...[readRestriction(given, around) ?? []].flat());
+    } else {
+      const fix = "export only what `defineRole`, `defineRestriction` or `defineAttribute` gives.";
+      report("", "This export is no role, restriction or attribute.", fix);
+    }
+  }
+  for (const kind of ["attribute", "role"] as const) {
+    for (const [name, where] of [...named[kind]].filter(([, places]) => places.length > 1)) {
+      const message = `${where.length} ${kind}s are called ${safeValue(name)}.`;
+      problems.push({ code: "access.invalid_rule", message, where, fix: `give each ${kind} a name of its own.` });
+    }
   }
   for (const plugin of plugins.filter(({ runsAs }) => runsAs !== undefined)) {
     const message = "A plugin cannot have a role of its own yet, so its hooks and jobs may do nothing.";
@@ -79,7 +113,7 @@ export function makeAccess({ model, catalog, own, plugins, shown }: AccessOption
   }
   return problems.length > 0
     ? { ok: false, problems }
-    : { ok: true, access: { ruleOf: rulesOf(roles, shown) }, warnings: [] };
+    : { ok: true, access: { ruleOf: rulesOf({ roles, restrictions, shown }) }, warnings: [] };
 }
 
 const reporting =
@@ -88,36 +122,23 @@ const reporting =
     problems.push({ code: "access.invalid_rule", message, where: [place === "" ? at : `${at}: ${place}`], fix });
   };
 
-function kindOf(given: ReadonlyMap<string, unknown> | undefined): string | undefined {
-  const kind = given?.get("kind");
+function kindOf(given: ReadonlyMap<string, unknown>): string | undefined {
+  const kind = given.get("kind");
   const keys = typeof kind === "string" && Object.hasOwn(kinds, kind) ? kinds[kind] : undefined;
-  return keys !== undefined && given?.size === keys.length && keys.every((key) => given.has(key))
+  return keys !== undefined && given.size === keys.length && keys.every((key) => given.has(key))
     ? String(kind)
     : undefined;
 }
 
-function reportOther(report: Report, kind: string | undefined) {
-  if (kind === undefined) {
-    const fix = "export only what `defineRole`, `defineRestriction` or `defineAttribute` gives.";
-    report("", "This export is no role, restriction or attribute.", fix);
-    return;
-  }
-  // Left out without a word, a restriction would let everybody through.
-  const message =
-    kind === "restriction"
-      ? "A restriction cannot be used yet, so nothing would be held back by it."
-      : "An attribute cannot be used yet, so no rule can ask for it.";
-  report("", message, "take it out until it can.");
-}
-
-function checkName(report: Report, name: unknown): name is string {
-  if (typeof name !== "string" || !roleName.test(name)) {
-    const fix = "start with a small letter. Then come small letters, digits and hyphens, 40 characters at most.";
-    report("name", `${safeValue(name)} cannot be the name of a role.`, fix);
+function checkName(report: Report, kind: keyof typeof names, name: unknown): name is string {
+  const { pattern, reserved, fix } = names[kind];
+  if (typeof name !== "string" || !pattern.test(name)) {
+    report("name", `${safeValue(name)} cannot be the name of ${kind === "role" ? "a role" : "an attribute"}.`, fix);
     return false;
   }
   if (reserved.includes(name)) {
-    report("name", `The name ${safeValue(name)} is kept for later.`, "take another name.");
+    const why = kind === "role" ? "is kept for later" : "stands for the member who asks";
+    report("name", `The name ${safeValue(name)} ${why}.`, "take another name.");
   }
   return true;
 }

@@ -2,6 +2,7 @@
 import type { Checked } from "@unpublished/conditions";
 import { type Ref, type RuleFunction, type RuleRead, readRule, safeText, safeValue } from "@unpublished/contracts";
 import { type Model, readCondition } from "@unpublished/schema";
+import { type Attributes, expand } from "./expand.ts";
 
 export type Report = (place: string, message: string, fix: string) => void;
 
@@ -9,6 +10,8 @@ interface About {
   readonly model: Model;
   /** Absent if nobody knows which record it is about. Then only the function itself is checked. */
   readonly collection: Ref | undefined;
+  /** Those that the condition may use. Absent in an attribute, which may use none. */
+  readonly attributes: Attributes | undefined;
   readonly report: Report;
 }
 
@@ -17,7 +20,8 @@ const arrow =
   "goes into a function of its own, which this one calls.";
 
 /** Calls it once, and only if its text shows that JavaScript drops nothing in it. */
-export function readFunction(given: unknown, place: string, { model, collection, report }: About): Checked | undefined {
+export function readFunction(given: unknown, place: string, about: About): Checked | undefined {
+  const { collection, report } = about;
   const why = refusedText(given);
   if (why !== undefined) {
     return report(place, why, arrow) as undefined;
@@ -32,7 +36,7 @@ export function readFunction(given: unknown, place: string, { model, collection,
   if (!isWhole || collection === undefined) {
     return undefined;
   }
-  return checkCondition(read.condition, place, { model, collection, report });
+  return checkCondition(read.condition, place, { ...about, collection });
 }
 
 const comment = String.raw`\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/[^\n\r\u2028\u2029]*[\n\r\u2028\u2029]`;
@@ -86,43 +90,86 @@ function checkParts({ condition, unused, repeated, foreign }: RuleRead, place: s
   return condition !== undefined && foreign.length + unused.length + repeated.length === 0;
 }
 
-/** Without a session nobody knows the member, so the comparison is then unknown and lets nobody through. */
-/** What a condition may ask of whoever asks, by the name of the param. */
+/**
+ * What a condition may ask of whoever asks, by the name of the param. Without a session nobody knows the member, so the
+ * comparison is then unknown and lets nobody through.
+ */
 export const knownParams = { member: { type: "id", list: false } } as const;
 
 function checkCondition(
   written: unknown,
   place: string,
-  { model, collection, report }: About & { readonly collection: Ref },
+  { model, collection, attributes, report }: About & { readonly collection: Ref },
 ): Checked | undefined {
-  const outcome = readCondition(model, collection, written, { kind: "access", params: knownParams });
-  if (outcome.ok) {
-    return outcome.checked;
+  const known = Object.fromEntries([...(attributes?.keys() ?? [])].map((name) => [name, { type: "id", list: true }]));
+  const outcome = readCondition(model, collection, withParams(written), {
+    ...{ kind: "access", params: { ...known, ...knownParams } },
+  });
+  const at = (field: string) => (field === "" ? place : `${place}.${field}`);
+  const refuse = (field: string, name: string) => report(at(field), ...misplaced(name, attributes));
+  if (!outcome.ok) {
+    const special = new Map(specialIn(written, ""));
+    for (const { field = "", message } of outcome.faults) {
+      const what = special.get(field);
+      if (what === undefined) {
+        report(at(field), message, "correct this part of the condition.");
+      } else if (what === readable) {
+        report(at(field), "`isReadable` cannot be used yet.", "correct this part of the condition.");
+      } else {
+        refuse(field, what.attribute);
+      }
+    }
+    if (outcome.more) {
+      report(place, "This condition has more mistakes than these.", "correct them first.");
+    }
+    return undefined;
   }
-  const missing = new Map(notYet(written, ""));
-  for (const { field = "", message } of outcome.faults) {
-    const at = field === "" ? place : `${place}.${field}`;
-    report(at, missing.get(field) ?? message, "correct this part of the condition.");
-  }
-  if (outcome.more) {
-    report(place, "This condition has more mistakes than these.", "correct them first.");
-  }
-  return undefined;
+  const condition = expand(outcome.checked.condition, collection, "", { attributes: attributes ?? new Map(), refuse });
+  return { kind: "access", condition };
 }
 
-/** What rule 13 and 14 allow and is not built yet, by its place. No form of a condition has it, so it is refused. */
-function notYet(written: unknown, place: string): [place: string, message: string][] {
+function misplaced(name: string, attributes: Attributes | undefined): [message: string, fix: string] {
+  const shown = `principal.${safeText(name)}`;
+  if (attributes === undefined) {
+    return [`An attribute cannot use ${shown}, only \`principal.member\`.`, "write its condition here again."];
+  }
+  return attributes.has(name)
+    ? [
+        `${shown} cannot stand here.`,
+        "use it only in `in` or `notIn`, for `id` or for a relation to the collection that the attribute is about.",
+      ]
+    : [`There is no ${shown}.`, "write it with `defineAttribute`, or use `principal.member`."];
+}
+
+/** The written form of RFC 21 knows params, and no attributes. */
+function withParams(written: unknown): unknown {
+  if (Array.isArray(written)) {
+    return written.map(withParams);
+  }
+  if (typeof written !== "object" || written === null) {
+    return written;
+  }
+  return "attribute" in written
+    ? { param: written.attribute }
+    : Object.fromEntries(Object.entries(written).map(([key, inside]) => [key, withParams(inside)]));
+}
+
+const readable = "readable";
+/** What only a rule can have, by its place: an attribute, or `isReadable`, which no form of a condition has yet. */
+function specialIn(
+  written: unknown,
+  place: string,
+): [place: string, what: typeof readable | { readonly attribute: string }][] {
   if (typeof written !== "object" || written === null) {
     return [];
   }
   if ("readable" in written) {
-    return [[place, "`isReadable` cannot be used yet."]];
+    return [[place, readable]];
   }
   if ("attribute" in written) {
-    const name = `principal.${safeText(String(written.attribute))}`;
-    return [[place, `There is no ${name}. Only \`principal.member\` can be used yet.`]];
+    return [[place, { attribute: String(written.attribute) }]];
   }
   return Object.entries(written).flatMap(([key, inside]) =>
-    notYet(inside, Array.isArray(written) ? `${place}[${key}]` : `${place}${place === "" ? "" : "."}${key}`),
+    specialIn(inside, Array.isArray(written) ? `${place}[${key}]` : `${place}${place === "" ? "" : "."}${key}`),
   );
 }
