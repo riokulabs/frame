@@ -1,0 +1,39 @@
+// A secret that a plugin gets, and that does not show itself (RFC 10 rule 32).
+import { inspect } from "node:util";
+
+export interface Secret {
+  reveal(): string;
+}
+
+const shown = "[secret]";
+
+class HiddenText implements Secret {
+  // Not `private`: that is a property like any other when the program runs.
+  readonly #text: string;
+
+  constructor(text: string) {
+    this.#text = text;
+  }
+
+  reveal(): string {
+    return this.#text;
+  }
+
+  toString(): string {
+    return shown;
+  }
+
+  toJSON(): string {
+    return shown;
+  }
+
+  [inspect.custom](): string {
+    return shown;
+  }
+}
+
+// Every plugin with a secret can reach these two, and could otherwise read the secrets of the others.
+Object.freeze(HiddenText.prototype);
+Object.freeze(HiddenText);
+
+export const createSecret = (text: string): Secret => new HiddenText(text);
