@@ -1,13 +1,13 @@
 // Reads a restriction and an attribute (RFC 22 rules 4, 5, 7 and 23).
-import type { Checked } from "@unpublished/conditions";
 import { safeText, safeValue } from "@unpublished/contracts";
 import type { ReadAttribute } from "./expand.ts";
-import { readFunction } from "./read-function.ts";
+import { noSize } from "./limits.ts";
+import { type ReadCondition, readFunction } from "./read-function.ts";
 import { type Around, checkKeys, collectionNamed, entriesOf, rightOf } from "./read-rules.ts";
 
 export interface ReadRestriction {
   readonly right: string;
-  readonly must: Checked;
+  readonly must: ReadCondition;
   readonly message: string;
 }
 
@@ -45,7 +45,7 @@ export function readAttribute(
   const rule = entriesOf(given.get("written"));
   if (rule === undefined) {
     report("", "This attribute is no plain object.", "write `{ from, where }`.");
-    return { from: undefined, condition: undefined };
+    return { from: undefined, condition: undefined, size: noSize };
   }
   checkKeys(rule, ["from", "where"], "", report);
   const name = rule.get("from");
@@ -56,7 +56,7 @@ export function readAttribute(
     report("from", message, "write the name of the collection whose records it stands for.");
   }
   const where = conditionOf(rule, "where", { model, collection: from, attributes: undefined, report });
-  return { from: from && { owner: from.owner, id: from.id }, condition: where?.condition };
+  return { from: from && { owner: from.owner, id: from.id }, condition: where?.condition, size: where?.size ?? noSize };
 }
 
 /** The condition that has to be there. One that is there but undefined was reported with the keys. */
@@ -64,7 +64,7 @@ function conditionOf(
   rule: ReadonlyMap<string, unknown>,
   key: "must" | "where",
   about: Parameters<typeof readFunction>[2],
-): Checked | undefined {
+): ReadCondition | undefined {
   if (!rule.has(key)) {
     return about.report(key, "The condition is missing.", `write \`${key}\` as a function.`) as undefined;
   }

@@ -190,20 +190,26 @@ test("RFC 22 rule 10: each function is called once, and one that throws hides no
 });
 
 test("RFC 22 rules 13, 14 and 23: a mistake in a condition has its place in it", () => {
-  const readable = "`isReadable` cannot be used yet.";
+  const readable = "`isReadable()` stands only behind a relation.";
   const one = 'Expected: a param of the type "id" that is a list.';
   const cases: [(given: Given) => unknown, [string, string][]][] = [
     [
       ({ record, principal }) =>
-        record.team.in(principal.teams).or(record.team.isReadable(), record.team.eq(principal.owner)),
+        record.team.in(principal.teams).or(record.title.isReadable(), record.team.eq(principal.owner)),
       [
         [".or[0].value", "There is no principal.teams."],
         [".or[1]", readable],
         [".or[2].value", "There is no principal.owner."],
       ],
     ],
-    [({ record }) => record.team.isReadable(), [["", readable]]],
-    [({ record }) => related(record, "task.ticket").none((task) => task.ticket.isReadable()), [[".none", readable]]],
+    [({ record }) => record.team.isReadable(), []],
+    [({ record }) => record.id.isReadable(), [["", readable]]],
+    [({ record }) => related(record, "task.ticket").none((task) => task.state.isReadable()), [[".none", readable]]],
+    [({ record }) => record.team.isReadable(false), [["", "`isReadable` takes no value."]]],
+    [
+      ({ record, principal }) => record.team.in(principal["isReadable()"]),
+      [[".value", "There is no principal.isReadable()."]],
+    ],
     [({ record, principal }) => record.team.notIn(principal.member), [[".not.value", one]]],
     [({ record }) => record.team.notIn(), [[".not.value", "Expected: a list of values."]]],
     [({ record }) => record.team.in(), [[".value", "Expected: a list of values."]]],

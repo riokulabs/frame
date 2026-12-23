@@ -1,9 +1,9 @@
 // Reads the grants of a role (RFC 22 rules 3, 6, 8 to 10, 15, 16 and 23).
-import type { Checked } from "@unpublished/conditions";
 import { type CatalogAction, type Ref, safeText, safeValue } from "@unpublished/contracts";
 import type { Collection, CoreCollection, Model, SystemField } from "@unpublished/schema";
 import type { Attributes } from "./expand.ts";
-import { type Report, readFunction, readWritten } from "./read-function.ts";
+import { noSize } from "./limits.ts";
+import { type ReadCondition, type Report, readFunction, readWritten } from "./read-function.ts";
 
 /** One grant of a role. */
 export interface ReadGrant {
@@ -11,9 +11,9 @@ export interface ReadGrant {
   /** Of the record that it is about. Absent for an action without a target. */
   readonly collection?: Ref;
   /** Without a `where`, one that every record fits. */
-  readonly before: Checked;
+  readonly before: ReadCondition;
   /** Only for a change: `check`, or the same as before. */
-  readonly after?: Checked;
+  readonly after?: ReadCondition;
   /** The owner and the ID of each, with a dot. Empty where the right is not about fields. */
   readonly fields: ReadonlySet<string>;
 }
@@ -103,7 +103,7 @@ function readGrant(given: unknown, place: string, around: Around): ReadGrant | u
   return readRuleOf(rule, right, place, around);
 }
 
-const everyRecord: Checked = { kind: "access", condition: { and: [] } };
+const everyRecord: ReadCondition = { kind: "access", condition: { and: [] }, place: "", size: noSize };
 
 export function readRuleOf(
   rule: ReadonlyMap<string, unknown>,
