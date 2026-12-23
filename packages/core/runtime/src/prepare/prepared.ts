@@ -2,11 +2,20 @@
 import type { AccessProblem } from "@unpublished/access";
 import type { HookProblem } from "@unpublished/actions";
 import type { ActionProblem, LoadProblem, LockProblem, ResolveProblem } from "@unpublished/contracts";
+import type { DatabaseProblem, MigrationProblem } from "@unpublished/database";
 import type { SchemaProblem } from "@unpublished/schema";
 
-export type Step = "app" | "schema" | "plugins" | "code" | "actions" | "access";
+export type Step = "app" | "schema" | "migrations" | "plugins" | "code" | "tables" | "actions" | "access";
 export type AppProblem =
-  LoadProblem | ResolveProblem | LockProblem | SchemaProblem | ActionProblem | HookProblem | AccessProblem;
+  | LoadProblem
+  | ResolveProblem
+  | LockProblem
+  | SchemaProblem
+  | MigrationProblem
+  | DatabaseProblem
+  | ActionProblem
+  | HookProblem
+  | AccessProblem;
 
 export type Prepared<T> =
   | { readonly ok: true; readonly value: T }

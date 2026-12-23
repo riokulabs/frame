@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
-import { appWith, example } from "../support/example-app.ts";
+import { address, appWith, example, migrated } from "../support/example-app.ts";
 
 const script = 'import { runApp } from "@unpublished/runtime"; await runApp(process.argv[1]);';
 
@@ -18,15 +18,20 @@ const appOf = (files: Readonly<Record<string, unknown>>) =>
     ...files,
   });
 
-function run(app: string) {
-  const { status, stdout, stderr } = spawnSync(process.execPath, ["--input-type=module", "--eval", script, app], {
-    ...{ cwd: import.meta.dirname, encoding: "utf8", timeout: 10_000 }, // From here, the name of the package is found.
-  });
+async function run(app: string) {
+  const { status, stdout, stderr } = spawnSync(
+    process.execPath,
+    ["--input-type=module", "--eval", script, await migrated(app)],
+    {
+      env: { ...process.env, ...address },
+      ...{ cwd: import.meta.dirname, encoding: "utf8", timeout: 10_000 }, // From here, the name of the package is found.
+    },
+  );
   return { status, stdout, stderr };
 }
 
 test("RFC 20 rule 35: mistakes in a schema file and in an action's file are reported, and nothing is started", async () => {
-  const { status, stdout, stderr } = run(
+  const { status, stdout, stderr } = await run(
     await appOf({ "schema/broken.json": "{ broken", "actions/escalate.ts": 'throw new Error("no luck");' }),
   );
   assert.deepEqual([status, stdout], [1, ""]);
@@ -40,7 +45,7 @@ test("RFC 20 rule 35: an action that does not fit the model is reported, and not
   const action = `export default {
     name: "ticket.escalate", summary: "Does it.", input: {}, output: {}, risk: "low", writes: ["ticket.status"], run() {},
   };`;
-  const { status, stdout, stderr } = run(await appOf({ "actions/escalate.ts": action }));
+  const { status, stdout, stderr } = await run(await appOf({ "actions/escalate.ts": action }));
   assert.deepEqual([status, stdout], [1, ""]);
   assert.equal(
     stderr,
@@ -53,7 +58,7 @@ test("RFC 20 rule 35: an action that does not fit the model is reported, and not
 });
 
 test("RFC 20 rule 9: a warning of merging is not printed, and the app is started", async () => {
-  const { status, stdout, stderr } = run(await appOf({}));
+  const { status, stdout, stderr } = await run(await appOf({}));
   assert.deepEqual([status, stdout], [1, "started\n"]);
   assert.match(stderr, /^error plugin\.start_failed\n(?: {2}[^\n]+\n)+$/u);
 });
@@ -61,7 +66,7 @@ test("RFC 20 rule 9: a warning of merging is not printed, and the app is started
 test("RFC 23 rule 17: a hook that would have to run stops the start, and one that rests is named", async () => {
   const hook = (on: string) =>
     `export default { id: "app.guard", on: "${on}", at: "before", run() { console.log("ran"); } };`;
-  const refused = run(await appOf({ "hooks/guard.ts": hook("ticket.close") }));
+  const refused = await run(await appOf({ "hooks/guard.ts": hook("ticket.close") }));
   assert.deepEqual(refused, {
     ...{ status: 1, stdout: "" },
     stderr: `error action.invalid_hook
@@ -70,7 +75,7 @@ test("RFC 23 rule 17: a hook that would have to run stops the start, and one tha
   Fix: take the hook out until it can.
 `,
   });
-  const { stdout, stderr } = run(await appOf({ "hooks/guard.ts": hook("crm.deal.close") }));
+  const { stdout, stderr } = await run(await appOf({ "hooks/guard.ts": hook("crm.deal.close") }));
   assert.equal(stdout, "started\n");
   assert.match(
     stderr,
@@ -99,11 +104,7 @@ test("S-057.4 no message of the start shows a secret that stands in a hook", asy
       ["app.guard", "crm.hunter2.close"],
       ["app.guard", "ticket.hunter2"],
     ] as const) {
-      reports.push(
-        run(await appOf(withSecret(id, on)))
-          .stderr.split("\n")
-          .slice(0, 2),
-      );
+      reports.push((await run(await appOf(withSecret(id, on)))).stderr.split("\n").slice(0, 2));
     }
     assert.deepEqual(reports, [
       [
@@ -128,7 +129,7 @@ test("a folder that nobody reads is named behind the error that it causes", asyn
     "access/phone.ts": `import { allow, defineRole } from "${access}";
 export const phone = defineRole("phone", { grants: [allow("customer.register")] });`,
   };
-  const { status, stdout, stderr } = run(await appOf(files));
+  const { status, stdout, stderr } = await run(await appOf(files));
   assert.deepEqual([status, stdout], [1, ""]);
   assert.equal(
     stderr,

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { type PreparedApp, prepareApp, readModel } from "@unpublished/runtime";
-import { appWith, example } from "../support/example-app.ts";
+import { address, appWith, example, migrated } from "../support/example-app.ts";
 
 const contracts = join(import.meta.dirname, "../../../contracts");
 /** Its files import the framework as those of every app do: by the name of the package. */
@@ -22,12 +22,12 @@ const mayDo = ({ ruleOf }: PreparedApp, name: string, rights: readonly string[])
   rights.filter((right) => !ruleOf(member(name), right).never);
 
 async function prepared(folder: string): Promise<PreparedApp> {
-  const outcome = await prepareApp(folder, {});
+  const outcome = await prepareApp(folder, {}, { outside: false });
   assert.ok(outcome.ok, JSON.stringify(outcome));
   return outcome.value;
 }
 async function failed(folder: string, environment = {}) {
-  const outcome = await prepareApp(folder, environment);
+  const outcome = await prepareApp(await migrated(folder), { ...address, ...environment });
   assert.ok(!outcome.ok);
   return outcome;
 }
@@ -82,7 +82,15 @@ test("RFC 22 rule 37: access/ is loaded after the plugins and actions/, and neve
     "access/a.ts": `${imports} ${log("access/a.ts")} export const a = ${role("a", "ticket.reply")};`,
   };
   const wrong = { ...files, "app.config.json": { app: "helpdesk", plugins: ["mail"], unknown: true } };
-  assert.deepEqual((await failed(await app(wrong))).notRun, ["schema", "plugins", "code", "actions", "access"]);
+  assert.deepEqual((await failed(await app(wrong))).notRun, [
+    "schema",
+    "migrations",
+    "plugins",
+    "code",
+    "tables",
+    "actions",
+    "access",
+  ]);
   assert.equal(order(), undefined);
   assert.deepEqual(mayDo(await prepared(await app(files)), "a", ["ticket.reply"]), ["ticket.reply"]);
   assert.deepEqual(order(), ["mail", "actions/z.ts", "access/a.ts", "access/b.ts"]);
@@ -92,7 +100,7 @@ test("RFC 22 rule 37: files of both folders fail in one run, and each earlier st
   const wrongRole = { "access/a.ts": `${imports} export const a = ${role("a", "nothing.read")};` };
   const both = await app({ "access/a.ts": 'throw new Error("two");', "actions/b.ts": 'throw new Error("one");' });
   const at = (file: string) => `${pathToFileURL(join(both, file)).href}:1:7`;
-  assert.deepEqual(await prepareApp(both, {}), {
+  assert.deepEqual(await prepareApp(both, {}, { outside: false }), {
     ok: false,
     problems: [threw("actions/b.ts", "one", at("actions/b.ts")), threw("access/a.ts", "two", at("access/a.ts"))],
     notRun: ["actions", "access"],
@@ -105,8 +113,8 @@ test("RFC 22 rule 37: files of both folders fail in one run, and each earlier st
   };
   for (const [files, code, notRun] of [
     [{ "actions/b.ts": "export const b = 7;" }, "action.invalid_definition", ["access"]],
-    [{ "schema/ticket.json": "[]" }, "schema.invalid_value", ["actions", "access"]],
-    [{ ...plugin, ...mail }, "plugin.load_failed", ["actions", "access"]],
+    [{ "schema/ticket.json": "[]" }, "schema.invalid_value", ["migrations", "tables", "actions", "access"]],
+    [{ ...plugin, ...mail }, "plugin.load_failed", ["tables", "actions", "access"]],
   ] as const) {
     const outcome = await failed(await app({ ...wrongRole, ...files }));
     assert.deepEqual([outcome.problems.map((one) => one.code), outcome.notRun], [[code], notRun]);
@@ -120,7 +128,7 @@ test("RFC 22 rules 1 and 2: every mistake in access/ is named in one run, with i
     "access/a.ts": `${imports} export const agent = ${role("agent", "nothing.read")}; export const helper = 7;`,
     "access/b.ts": `${imports} export const again = ${role("agent")};`,
   });
-  assert.deepEqual(await prepareApp(folder, {}), {
+  assert.deepEqual(await prepareApp(folder, {}, { outside: false }), {
     ok: false,
     problems: [
       problem(

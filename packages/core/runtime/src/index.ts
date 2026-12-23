@@ -2,6 +2,7 @@
 
 export { type About, type Log, type LogOptions, makeLog } from "./observe/observe.ts";
 export {
+  type AppDatabase,
   type AppModel,
   type AppProblem,
   type Prepared,
