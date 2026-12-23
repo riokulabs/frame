@@ -78,7 +78,7 @@ The parts of a spec that come in another stage stand [at the end](#parts-that-co
 | [S-080](./S-080-who-was-in-our-data.md)                       | Who came in, was refused, or took data out                                 | What is noted about a company's service: Q-IDN-2                                      |
 | [S-084](./S-084-work-at-fixed-times.md)                       | Work that begins at fixed times, once each time                            | Rests on jobs: S-035                                                                  |
 | [S-086](./S-086-try-something-with-real-data.md)              | Trying something with the real data, without anybody outside hearing of it |                                                                                       |
-| [S-088](./S-088-change-the-records-in-a-migration.md)       | Giving the old records another shape: a value worked out, another type, an option or state that goes |                                                                                           |
+| [S-088](./S-088-change-the-records-in-a-migration.md)         | Giving old records another shape, such as another type of a field          |                                                                                       |
 
 ## Drafts: drafts and languages in the core
 

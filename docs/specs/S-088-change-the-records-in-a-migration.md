@@ -10,11 +10,11 @@ A release needs the old records in another shape. Until now, a migration (S-023)
 
 A **conversion** says how the new value of one field comes from the record. It is a small piece of code or a map, and belongs to the migration. There are three kinds:
 
-| Kind | Example | The app developer gives |
-| --- | --- | --- |
-| A new field | `fullName` from `first` and `last` | the fields it reads, and code |
-| Another type | `hours` was text and becomes a `decimal` | code in both directions |
-| An option or state goes | `later` becomes `low`; `parked` becomes `open` | a map |
+| Kind                    | Example                                        | The app developer gives       |
+| ----------------------- | ---------------------------------------------- | ----------------------------- |
+| A new field             | `fullName` from `first` and `last`             | the fields it reads, and code |
+| Another type            | `hours` was text and becomes a `decimal`       | code in both directions       |
+| An option or state goes | `later` becomes `low`; `parked` becomes `open` | a map                         |
 
 As an app developer might write them. The names are an example, and the design decides them:
 
@@ -103,16 +103,16 @@ The same records get the same values. The code runs in the framework and never i
 
 None of this is true before it is built. Until then, S-023 and S-027 hold as they stand.
 
-| Where | Today | With this |
-| --- | --- | --- |
-| S-023.1 and "Limits" | another type, and an option or state that goes, are refused | allowed with a conversion, for the fields above |
-| S-023, "Limits" | a fill value is one fixed value | or it comes from a conversion |
-| S-023, "Not included" | a type, digits, an option, a state, upgrades with code | only what this page does not include |
-| S-027.1 | a finished step never runs again | expanding again does what the old release changed since |
-| S-027.1 | a migration that was edited gives `migration.changed` | not for a conversion, as long as the migration was not expanded to its end |
-| S-027.2 | what one release changes, the other reads at once | for a converted field, the new release reads it after expanding again |
-| S-027.3 | contracting fills what is still empty | it also works out what the old release changed |
-| S-049.1 | filling an empty field does not count as replacing a value | neither does a conversion |
+| Where                 | Today                                                       | With this                                                                  |
+| --------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------- |
+| S-023.1 and "Limits"  | another type, and an option or state that goes, are refused | allowed with a conversion, for the fields above                            |
+| S-023, "Limits"       | a fill value is one fixed value                             | or it comes from a conversion                                              |
+| S-023, "Not included" | a type, digits, an option, a state, upgrades with code      | only what this page does not include                                       |
+| S-027.1               | a finished step never runs again                            | expanding again does what the old release changed since                    |
+| S-027.1               | a migration that was edited gives `migration.changed`       | not for a conversion, as long as the migration was not expanded to its end |
+| S-027.2               | what one release changes, the other reads at once           | for a converted field, the new release reads it after expanding again      |
+| S-027.3               | contracting fills what is still empty                       | it also works out what the old release changed                             |
+| S-049.1               | filling an empty field does not count as replacing a value  | neither does a conversion                                                  |
 
 ## Not included
 
