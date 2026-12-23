@@ -49,7 +49,7 @@ Module federation is rejected. It solves the same sharing problem with its own r
 
 ## Slots
 
-A slot has a name, a typed input, a cardinality and a stability label. Phase 5 delivers these with the UI SDK, because the three test applications need them:
+A slot has a name, a typed input, a cardinality and a stability label. The stage First apps delivers these with the UI SDK, because the three test applications need them:
 
 - `nav.item`, `page`, `settings.page`, `command`
 - `list.column`, `list.action`, `list.bulkAction`, `list.layout`
@@ -65,7 +65,7 @@ Rules:
 - Plugins can define slots. Theirs are named with the plugin ID.
 - There is no way to patch another component. A missing slot is a feature request.
 
-The manifest lists UI entries as data, so tools can read them without running code (FND-10):
+The manifest will list UI entries as data. Until this is designed, a manifest with this section is refused ([RFC 9](../../rfcs/0009-loading-an-app.md)). Tools can then read them without running code (FND-10):
 
 ```
 "admin": {

@@ -1,0 +1,130 @@
+// The names that something had before (RFC 18 rules 14 and 19). Tables and columns keep the first one.
+import { type Collection, columnNames, type Field, type Model, type Ref } from "@unpublished/schema";
+import type { StoredNames } from "../tables/tables.ts";
+import type { Stored, UnsupportedChange } from "./compare.ts";
+
+/** What this needs of a history: its finished migrations in their order. */
+export interface Past {
+  readonly finished: readonly { readonly migration: Stored }[];
+}
+
+export interface NameInUse extends Omit<UnsupportedChange, "code"> {
+  readonly code: "migration.name_in_use";
+}
+
+/** Everything that ever had an ID, with all its names, the first one first. */
+interface Known<T> {
+  readonly ref: Ref;
+  readonly names: string[];
+  readonly first: T;
+  isThere: boolean; // in the last migration
+}
+interface KnownCollection extends Known<Collection> {
+  readonly fields: Map<string, Known<Field>>;
+}
+
+const refText = ({ owner, id }: Ref) => JSON.stringify([owner, id]);
+
+function remember<T extends Collection | Field, K extends Known<T>>(known: Map<string, K>, one: T, make: () => K): K {
+  const entry = known.get(refText(one)) ?? make();
+  known.set(refText(one), entry);
+  entry.isThere = true;
+  if (!entry.names.includes(one.name)) {
+    entry.names.push(one.name);
+  }
+  return entry;
+}
+
+function everythingIn({ finished }: Past): Map<string, KnownCollection> {
+  const known = new Map<string, KnownCollection>();
+  const start = <T extends Collection | Field>(one: T): Known<T> => ({
+    ...{ ref: { owner: one.owner, id: one.id }, names: [], first: one, isThere: true },
+  });
+  for (const { migration } of finished) {
+    for (const collection of known.values()) {
+      collection.isThere = false;
+    }
+    for (const one of [...migration.model.collections, ...migration.hidden]) {
+      const collection = remember(known, one, () => ({ ...start(one), fields: new Map() }));
+      for (const field of collection.fields.values()) {
+        field.isThere = false;
+      }
+      for (const field of one.fields) {
+        remember(collection.fields, field, () => start(field));
+      }
+    }
+  }
+  return known;
+}
+
+export function storedNames(history: Past): StoredNames {
+  const known = everythingIn(history);
+  return (collection, field) => {
+    const found = known.get(refText(collection));
+    return (field === undefined ? found : found?.fields.get(refText(field)))?.first.name;
+  };
+}
+
+/** Each name, ID or column of the model that something else had in an earlier migration. */
+export function namesInUse(history: Past, model: Model): NameInUse[] {
+  const known = everythingIn(history);
+  return model.collections.flatMap((collection) => {
+    const { name } = collection;
+    const before = known.get(refText(collection));
+    if (before?.isThere === false) {
+      return [usedId(name, collection, "a collection")];
+    }
+    const other = otherWith(known, collection);
+    return [
+      ...(other === undefined ? [] : [usedName(name, name, `the collection ${other.ref.id}`)]),
+      // A new collection has a table of its own.
+      ...(before === undefined ? [] : collection.fields.flatMap((field) => ofField(name, before.fields, field))),
+    ];
+  });
+}
+
+/** What has another ID and had this name. */
+const otherWith = <K extends Known<unknown>>(known: ReadonlyMap<string, K>, one: Collection | Field): K | undefined =>
+  [...known].find(([key, { names }]) => key !== refText(one) && names.includes(one.name))?.[1];
+
+function ofField(collection: string, known: ReadonlyMap<string, Known<Field>>, field: Field): NameInUse[] {
+  const place = `${collection}: fields: ${field.name}`;
+  const before = known.get(refText(field));
+  if (before?.isThere === false) {
+    return [usedId(place, field, `a field of ${collection}`)];
+  }
+  const other = otherWith(known, field);
+  if (other !== undefined) {
+    return [usedName(place, field.name, `the field ${other.ref.id} of ${collection}`)];
+  }
+  return before === undefined ? usedColumn(place, collection, known, field) : [];
+}
+
+function usedColumn(
+  place: string,
+  collection: string,
+  known: ReadonlyMap<string, Known<Field>>,
+  field: Field,
+): NameInUse[] {
+  const columns = columnNames(field);
+  return [...known.values()].flatMap(({ ref, first }) => {
+    const column = columnNames(first).find((one) => columns.includes(one));
+    const message =
+      `The column ${column}, which the field ${field.name} of ${collection} needs, ` +
+      `belongs to the field ${ref.id}, once called ${first.name}.`;
+    return column === undefined ? [] : [inUse(place, message, otherName)];
+  });
+}
+
+const otherName = "Choose another name.";
+const inUse = (place: string, message: string, fix: string): NameInUse => ({
+  ...{ code: "migration.name_in_use", message, where: [{ place }], fix },
+});
+const usedName = (place: string, name: string, whose: string) =>
+  inUse(place, `The name ${name} belonged to ${whose} before.`, otherName);
+const usedId = (place: string, { id }: Ref, what: string) =>
+  inUse(
+    place,
+    `The ID ${id} belonged to ${what} that was removed before.`,
+    "Give it a new ID, and a name that nothing had before.",
+  );

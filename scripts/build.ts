@@ -4,8 +4,9 @@ import { globSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 const root = join(import.meta.dirname, "..");
-for (const folder of globSync("packages/*/dist", { cwd: root })) {
-  rmSync(join(root, folder), { recursive: true });
+// The notes of the compiler go too. Otherwise it would take the packages for built.
+for (const old of globSync(["packages/*/*/dist", "packages/*/*/.tsbuildinfo"], { cwd: root })) {
+  rmSync(join(root, old), { recursive: true });
 }
 const { status, error } = spawnSync(join(root, "node_modules/.bin/tsc"), ["--build"], {
   cwd: join(root, "packages"),

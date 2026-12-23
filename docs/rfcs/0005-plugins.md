@@ -1,8 +1,10 @@
 # RFC 5: Plugins
 
-**Status:** Accepted on December 22, 2026. **Builds on:** FND-04, FND-08, FND-10, FND-12, FND-13, FND-15. **Needs:** [RFC 1](./0001-schema-files.md), [3](./0003-actions.md) and [4](./0004-access-rules.md).
+**Status:** Accepted on December 22, 2026. Fields that a plugin adds to another collection stand in its table, 20 at most unless the app says more ([ADR 4](../decisions/adr/0004-added-fields-are-columns-with-a-limit.md)). **Builds on:** FND-04, FND-08, FND-10, FND-12, FND-13, FND-15. **Needs:** [RFC 1](./0001-schema-files.md), [3](./0003-actions.md) and [4](./0004-access-rules.md).
 
 A plugin is a finished npm package. It can add collections, fields and actions, and join in at fixed points. It never changes the core or another plugin.
+
+This RFC shows the whole. The exact rules stand elsewhere, and count where they differ: capabilities in [RFC 8](./0008-capabilities-and-the-resolver.md), the manifest and loading in [RFC 9](./0009-loading-an-app.md), settings in [RFC 10](./0010-settings-and-secrets.md), schema files in RFC 13 and actions in RFC 14.
 
 _Where the csat plugin attaches: the plugin attaches at six points and changes nothing else_
 
@@ -10,7 +12,7 @@ _Where the csat plugin attaches: the plugin attaches at six points and changes n
 flowchart LR
   subgraph P["csat plugin"]
     C["Collection: csat.survey"]
-    M["Managed field: score"]
+    M["Added field: skip"]
     A["Action: csat.survey.submit"]
     H["Inside hook: create a survey"]
     S["Subscription: send the survey"]
@@ -34,14 +36,15 @@ flowchart LR
 
 ## The example
 
-`csat` sends a customer a short survey after a ticket closes, and shows the score on the ticket. It uses most kinds of extension:
+`csat` sends a customer a short survey after a ticket closes, and keeps the score. It uses most kinds of extension:
 
 ```
 import { definePlugin, defineAction, id, integer, text } from "@scope/sdk";
+import type {} from "@example/contract-notify"; // the types of comm.notify
 
 export default definePlugin({
   key: "csat",
-  requires: { "comm.notify": "^1.0", "core.jobs": "^1.0" },
+  requires: { "comm.notify": "^1.0" },
   runsAs: { role: "csat.system", grants: ["csat.survey.read", "csat.survey.create", "csat.survey.update", "ticket.read"] },
 
   hooks: [{
@@ -49,6 +52,8 @@ export default definePlugin({
     on: "ticket.close",
     at: "inside",
     async run(ctx, { target }) {
+      const ticket = await ctx.data.ticket.get(target.id, { select: ["csat_skip"] });
+      if (ticket.csat_skip) return;
       // A ticket can be reopened and closed again, so check first.
       const known = await ctx.data["csat.survey"].findOne({ ticket: target.id });
       if (!known) await ctx.data["csat.survey"].create({ ticket: target.id });
@@ -60,7 +65,7 @@ export default definePlugin({
     event: "ticket.closed",
     delay: ({ settings }) => ({ hours: settings.delayHours }),
     async run(ctx, event) {
-      const ticket = await ctx.data.ticket.get(event.data.id, { select: ["status", "requester"] });
+      const ticket = await ctx.data.ticket.get(event.record, { select: ["status", "requester"] });
       if (ticket.status !== "closed") return;
       await ctx.use("comm.notify").send({
         to: ticket.requester, template: "csat.invite", key: ctx.job.id,
@@ -71,34 +76,37 @@ export default definePlugin({
   actions: [defineAction("csat.survey.submit", {
     summary: "Record a customer's answer",
     input: { survey: id("csat.survey"), score: integer({ min: 1, max: 5 }), comment: text() },
-    writes: ["csat.survey", "ticket.csat_score"],
+    output: {},
+    writes: ["csat.survey"],
     runsAs: "csat.system",
     risk: "low",
     async run(ctx, input) {
-      const survey = await ctx.data["csat.survey"].get(input.survey, { select: ["ticket"] });
-      await ctx.data["csat.survey"].update(survey, {
+      await ctx.data["csat.survey"].update(input.survey, {
         score: input.score, comment: input.comment, answeredAt: ctx.now,
       });
-      await ctx.data.ticket.setManaged(survey.ticket, { csat_score: input.score });
+      return {};
     },
   })],
 });
 ```
 
+A plugin that provides a capability names it under `provides` and brings its code under `services` ([RFC 8](./0008-capabilities-and-the-resolver.md)).
+
+The action writes only what belongs to `csat`. To write a collection of the app, a plugin needs the yes of the app (S-022).
+
 ## The manifest
 
-Building the plugin turns that file into plain data. Tools can read it without running any code:
+Building the plugin turns that file into plain data, `plugin.manifest.json`. Tools can read it without running any code:
 
 ```
 {
   "format": 1,
   "key": "csat",
-  "name": "@example/csat",
-  "version": "1.2.0",
+  "module": "./dist/index.js",
   "provides": {},
-  "requires": { "comm.notify": "^1.0", "core.jobs": "^1.0" },
+  "requires": { "comm.notify": "^1.0" },
   "schema": ["csat.survey"],
-  "extends": { "ticket": ["score"] },
+  "extends": { "ticket": ["skip"] },
   "actions": ["csat.survey.submit"],
   "hooks": [{ "on": "ticket.close", "at": "inside", "id": "csat.create-survey" }],
   "subscribes": [{ "event": "ticket.closed", "id": "csat.send-survey" }],
@@ -108,6 +116,8 @@ Building the plugin turns that file into plain data. Tools can read it without r
   "uses": { "hosts": [], "secrets": [], "rawSql": false }
 }
 ```
+
+The name and version stand in `package.json`. `extends`, `hooks`, `subscribes`, `runsAs` and `uses` are refused until an RFC gives their rules, so that nobody relies on a promise that nothing keeps.
 
 ## Where a plugin can join in
 
@@ -122,21 +132,22 @@ Building the plugin turns that file into plain data. Tools can read it without r
 
 ## Installing
 
-| Step       | What happens                                                                         |
-| ---------- | ------------------------------------------------------------------------------------ |
-| 1. Add     | npm downloads the package. None of its code runs                                     |
-| 2. Resolve | Find a provider for each need, and fix the order of hooks. Write `plugins.lock.json` |
-| 3. Merge   | Combine its schema with yours ([RFC 1](./0001-schema-files.md))                      |
-| 4. Plan    | Create one migration, shown before it runs                                           |
-| 5. Apply   | Run the migration, then restart                                                      |
+| Step       | What happens                                                                               |
+| ---------- | ------------------------------------------------------------------------------------------ |
+| 1. Add     | npm downloads the package. None of its code runs                                           |
+| 2. Resolve | Find a provider for each need. Later also: fix the order of hooks, and write the lock file |
+| 3. Merge   | Combine its schema with yours ([RFC 1](./0001-schema-files.md))                            |
+| 4. Plan    | Create one migration, shown before it runs                                                 |
+| 5. Apply   | Run the migration, then restart                                                            |
 
 `csat` needs `comm.notify`. It does not care which plugin provides it. If none does:
 
 ```
 error plugin.missing_capability
-  csat 1.2.0 needs comm.notify ^1.0, and no enabled plugin provides it.
-  Known providers: @scope/notify
-  Fix: fw plugin add @scope/notify
+  comm.notify has no provider.
+  Needed by: @example/csat ^1.0
+  Where: @example/csat: requires["comm.notify"]
+  Fix: enable a plugin that provides it, or disable @example/csat.
 ```
 
 ## Turning off and removing
@@ -147,17 +158,17 @@ error plugin.missing_capability
 | Disabled in the app         | No        | Kept, hidden           |
 | Purged, by explicit command | No        | Deleted by a migration |
 
-While `csat` is disabled, `csat_score` stays in the table and is hidden from the API. Tickets still work, because an added field can never be required.
+While `csat` is disabled, `csat_skip` stays in the table and is hidden from the API. Tickets still work, because an added field can never be required.
 
 ## When a plugin misbehaves
 
-| Problem                          | What happens                                                           |
-| -------------------------------- | ---------------------------------------------------------------------- |
-| A hook throws                    | The action fails and nothing is saved. The error names the hook        |
-| A hook is slow                   | The framework stops waiting after 250 ms, and the action fails         |
-| A hook blocks the whole process  | Cannot be prevented. It is measured and reported                       |
-| A subscription fails             | It is retried 10 times, then listed as failed. The ticket stays closed |
-| It reads what it did not declare | Refused, with the missing manifest line                                |
+| Problem                          | What happens                                                                                                      |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| A hook throws                    | The action fails and nothing is saved. The error names the hook                                                   |
+| A hook is slow                   | The framework stops waiting, and the action fails: after 250 ms inside the transaction, after 2 seconds before it |
+| A hook blocks the whole process  | Cannot be prevented. It is measured and reported                                                                  |
+| A subscription fails             | It is retried 10 times, then listed as failed. The ticket stays closed                                            |
+| It reads what it did not declare | Refused, with the missing manifest line                                                                           |
 
 Plugins are trusted code. These limits catch mistakes, not attacks.
 
@@ -170,3 +181,9 @@ Plugins are trusted code. These limits catch mistakes, not attacks.
 ## Open
 
 - Should a plugin be able to declare that its inside hook is optional, so its failure does not stop the action? The rule today is no. `csat` is a fair argument for yes: a survey fault should not stop anyone closing a ticket. One answer is to create the survey in the subscription instead, which costs a short delay.
+
+## Changes
+
+- 2026-12-22: the score stays in `csat.survey`, because the test of managed fields failed (DAT-46, ADR 3). The added field is now `skip`.
+- 2026-12-22: the example resolves and has the types it uses: `core.jobs` is gone, since what the core supplies is no capability to ask for, and the contract is imported.
+- 2026-12-22: the manifest has the form of RFC 9, and says which of its parts are still refused. The error has the form of RFC 8.

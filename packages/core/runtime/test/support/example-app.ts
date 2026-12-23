@@ -1,0 +1,56 @@
+// Apps in folders of their own, and the schema files of the example app (RFC 1), as short as they can be.
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { lockApp } from "@unpublished/kernel";
+
+const temporary = realpathSync(mkdtempSync(join(tmpdir(), "runtime-")));
+process.on("exit", () => rmSync(temporary, { recursive: true, force: true }));
+
+/** `files` by their path in the app. What is no text is written as JSON. An app that can be locked is locked. */
+export async function appWith(files: Readonly<Record<string, unknown>>): Promise<string> {
+  const app = mkdtempSync(join(temporary, "app-"));
+  for (const [file, content] of Object.entries(files)) {
+    const path = join(app, file);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, typeof content === "string" ? content : JSON.stringify(content));
+  }
+  await lockApp(app);
+  return app;
+}
+
+const collection = (
+  name: string,
+  fields: readonly { name: string; personal?: boolean | undefined }[],
+  more: object = {},
+) => ({
+  ...{ format: 1, id: `col_${name}`, name, plural: `${name}s`, scope: "workspace" },
+  fields: fields.map((field) => ({ id: `fld_${name}_${field.name}`, personal: false, ...field })),
+  ...more,
+});
+const named = { name: "name", type: "string", required: true };
+const relation = (target: string) => ({ name: target, type: "relation", target });
+const status = {
+  ...{ name: "status", type: "state", initial: "open" },
+  states: [
+    { id: "st_open", name: "open", category: "active" },
+    { id: "st_waiting", name: "waiting", category: "waiting" },
+    { id: "st_closed", name: "closed", category: "done" },
+  ],
+  transitions: [
+    { action: "wait", from: ["open"], to: "waiting" },
+    { action: "close", from: ["open", "waiting"], to: "closed" },
+    { action: "reopen", from: ["waiting", "closed"], to: "open" },
+  ],
+};
+
+/** An app without plugins. One field does not say whether it is personal, which gives a warning. */
+export const example = {
+  "app.config.json": { app: "helpdesk", plugins: [] },
+  "schema/customer.json": collection("customer", [{ ...named, personal: true }]),
+  "schema/message.json": collection("message", [{ ...relation("ticket"), personal: undefined }], {
+    mode: "append-only",
+  }),
+  "schema/sales/team.json": collection("team", [named]),
+  "schema/ticket.json": collection("ticket", [named, relation("customer"), relation("team"), status]),
+};

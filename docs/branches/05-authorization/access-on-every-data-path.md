@@ -1,6 +1,6 @@
 # Access on every data path
 
-Access must give the same answer whether a record is opened, listed, counted, searched, joined or changed in bulk. One compiled rule per record type is attached to all of these paths.
+Access must give the same answer whether a record is opened, listed, counted, searched, joined or changed in bulk. One compiled rule per record type is attached to all of these paths. [S-025](../../specs/S-025-one-rule-for-every-way-to-a-record.md) decides what each path answers.
 
 ## Related records
 
@@ -44,18 +44,9 @@ An external engine works in three steps:
 
 ## Bulk actions
 
-A bulk action is many small decisions, not one large one.
+A bulk action is many small decisions, not one large one. [S-063](../../specs/S-063-change-many-records-in-one-go.md) decides how it behaves: the records are fixed at the start, each has a result of its own, and a hidden ID answers like one that nobody has.
 
-| Property            | Behavior                                                                       |
-| ------------------- | ------------------------------------------------------------------------------ |
-| Selection by ID     | Up to 1,000 per request. Hidden IDs report "not found"                         |
-| Selection by filter | Runs once with the user's own access. The matching IDs are then fixed (BEH-09) |
-| Execution           | Each batch repeats the full rule in its `UPDATE` or `DELETE`                   |
-| Result              | One outcome per item                                                           |
-| All or nothing      | Optional, up to 500 records in one transaction                                 |
-| Large jobs          | Run in a worker as the user who started them                                   |
-
-A person needs permission for the action itself. The `bulk` permission is separate and can be withheld. A preview returns the count and a sample before anything changes. Access is checked again at each batch, so removing someone's role stops the rest of their job.
+A person needs permission for the action itself, and the separate right to bulk changes. Access is checked again while it runs, so removing someone's role stops the rest at the latest 100 records later. Large jobs run in a worker as the user who started them.
 
 ## Exports, files, events and history
 
@@ -107,3 +98,7 @@ Every plugin that adds a data path must run it.
 - Connectivity: webhooks and live updates send little by default.
 - Experience: forms must show restricted fields as locked, not empty.
 - Shared rules: totals and exports count toward workspace limits.
+
+## Changing without reading
+
+Who may change a field but not read it learns nothing by trying values: the same value counts as a change too, also in a dry run, and adding to a number needs the right to read it. A unique field is the exception: `data.conflict` says that somebody has this value. To keep such a value from somebody, withhold both rights (RFC 24).

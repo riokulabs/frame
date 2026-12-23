@@ -12,11 +12,7 @@ point at nothing, or are read differently by each tool.
 plugin that brought it. A plugin's **key**, such as `csat`, stands before the names of what it adds.
 
 The examples use the files of RFC 1: `ticket`, `message`, `customer` and `team` of the app, and a plugin `csat` that brings the
-collection `csat.survey` and adds `score` to `ticket`. They fit together, unless a criterion says otherwise.
-
-**Added fields wait.** Everything here about fields that a plugin adds to a collection of another owner rests on FND-13, which
-still needs a test. Until it is done, nobody builds these parts. If it fails, the fields still exist and keep their names in
-the model, but they are stored elsewhere. Then the rules about stored names change for them.
+collection `csat.survey` and adds `skip` to `ticket`. They fit together, unless a criterion says otherwise.
 
 Follows DAT-03, DAT-04, DAT-05, DAT-42, DAT-45, FND-10, FND-13, BEH-18, CON-16, CON-17, DEV-01 and RFC 1.
 
@@ -29,7 +25,7 @@ As an app developer, I get one model that says who brought each part, so that I 
 Acceptance criteria:
 
 - Given the app and `csat`, when they are merged, then the model holds five collections, not counting those of the core.
-  `csat.survey` and the field `csat_score` of `ticket` have the owner `csat`, and everything else has the owner app
+  `csat.survey` and the field `csat_skip` of `ticket` have the owner `csat`, and everything else has the owner app
 - Given the app without plugins, when it is merged, then the model holds its four collections
 - Given a file leaves out a setting that has a default, when it is merged, then the model holds the default, and the hash is
   the same as when the file writes it out
@@ -60,7 +56,7 @@ As an app developer, I hear which two parts clash and where, so that I can chang
 
 Acceptance criteria:
 
-- Given `csat` and a plugin `drafts` both have a field `fld_score`, when they are merged, then it succeeds, and the model holds
+- Given `csat` and a plugin `drafts` both have a field `fld_skip`, when they are merged, then it succeeds, and the model holds
   both, each with its owner. The same holds for the app and a plugin: an ID counts together with its owner
 - Given `fld_tk_sub` stands in `ticket` and in `customer`, when they are merged, then it fails with `schema.duplicate_id`. The
   error names both files, places and names, and says to give the newer one a new ID, or, in a plugin, to tell its author. The
@@ -71,9 +67,9 @@ Acceptance criteria:
   and `csat` may both have `surveys`
 - Given the app has the plural `csat` and the plugin `csat` is enabled, when they are merged, then it fails with
   `schema.duplicate_name`: both would get the same address. The same holds for a collection of the app with the name `csat`:
-  `csat.survey` could then be its field `survey` or the collection of the plugin. If only the plugin is taken out, it succeeds
+  `csat.survey` could then be its field `survey` or the collection of the plugin. If only the plugin is disabled, it succeeds
 - Given `ticket` has a relation `team` and an integer `teamId`, when it is merged, then it fails with `schema.duplicate_name`:
-  both would be stored as `team_id`. The same holds for a field `csatScore` of the app beside `score` that `csat` adds
+  both would be stored as `team_id`. The same holds for a field `csatSkip` of the app beside `skip` that `csat` adds
 - Given three clashes in different files, when they are merged, then one run reports all three, in the same order on every run
   and for every order of the plugins
 
@@ -85,7 +81,7 @@ Acceptance criteria:
 
 - Given the app has no `ticket`, when it is merged with `csat`, then it fails with `schema.unknown_collection`. The error names
   `csat`, the file, the place, `ticket` and the collections there are. That holds for a target and for `extends`
-- Given a relation to `core.member`, which the core supplies, when it is merged, then it succeeds
+- Given a relation of the app to `core.member`, which the core supplies, when it is merged, then it succeeds. For one of a plugin, see S-021.5
 - Given `title`, `indexes` or `require` names a field that its file does not have, when it is merged, then it fails with
   `schema.unknown_field`, and the error names the place and the field. An index may also name `id`, `version`, `createdAt`,
   `createdBy`, `updatedAt` and `updatedBy`
@@ -118,6 +114,10 @@ Acceptance criteria:
 - Given `csat` adds a relation to `ticket` with `restrict` or `cascade`, or without `onDelete`, when it is merged, then it fails
   with `schema.invalid_addition`: only `unlink` neither deletes a ticket nor keeps another record from being deleted. A relation
   to a global collection has no `onDelete`, and succeeds
+- Given `csat.survey`, a collection of its own, has a relation to `ticket`, to `core.member` or to a collection of another plugin, with `restrict` or without
+  `onDelete`, which means the same, when it is merged, then it fails with `schema.needs_yes`: nobody could delete a ticket that has a survey. The error
+  names `csat`, the relation and what it would hold back. If the app's configuration allows `csat` to hold back tickets, it succeeds. With `unlink` or
+  `cascade`, it needs no such yes
 - Given `csat` adds a field with both `unique` and a `default`, when it is merged, then it fails with `schema.invalid_addition`: the
   second ticket could not be saved
 - Given a file of `csat` adds something that its manifest does not list, or the manifest lists something that no file adds, when it
@@ -142,6 +142,12 @@ Acceptance criteria:
   error names the index, its weight and the limit. With two of them, it succeeds
 - Given `ticket` is within the limit alone and not with the fields that `csat` adds, when it is merged, then it fails in the same way, and
   the error also names `csat`
+- Given the enabled plugins together add 20 fields to `ticket`, when it is merged, then it succeeds. With 21, it fails with `schema.too_many_fields`. The error names `ticket`, the limit and each plugin with
+  its number of fields. It says how to allow more, and that lists of `ticket` can then become several times slower
+- Given the app's configuration allows 40 added fields for `ticket`, by its name, when it is merged, then up to 40 succeed, and `customer` still has its 20. A plugin cannot allow it, and all other limits
+  stay as they are
+- Given the configuration says 101, 19 or no whole number, when the app is loaded, then it fails with `app.invalid_config`, which names the collection. If it names a
+  collection that does not exist, merging fails with `schema.unknown_collection`
 
 ### S-021.7: Hear about a field that nobody classified
 
@@ -153,7 +159,7 @@ Acceptance criteria:
 - Given `resolution` of `ticket` has no `personal`, when it is merged, then it succeeds with the warning `schema.personal_not_set`. The
   warning names the file and the field, and says that the field is treated as personal until it has `"personal": true` or `false`
 - Given three fields of one file have no `personal`, when it is merged, then there is one warning for that file, and it names all three
-- Given the field `score` that `csat` adds has no `personal`, when it is merged, then the warning also names `csat`
+- Given the field `skip` that `csat` adds has no `personal`, when it is merged, then the warning also names `csat`
 - Given a field has no `personal`, when it is merged, then the model says that nobody decided, and not `false`. Its hash is another one than
   with `true` or `false`
 - Given every field has `personal`, when it is merged, then there is no such warning
@@ -176,7 +182,9 @@ Acceptance criteria:
 - **An added field** is called key, underscore, name. In its own file, it goes by the name alone.
 - **Order:** collections stand in the order of their names. Fields stand as in the file of the owner, then the added ones by the
   key of their plugin.
-- **Added fields:** at most 100 for each collection, from all plugins together. More gives `schema.too_many_fields`.
+- **Added fields:** at most 20 for each collection, from all enabled plugins together (ADR 4), and up to 100 where the app allows it. 20 is the highest number that cost nothing in a test, not the edge. Every
+  one counts, also if it is empty in most records. A plugin that needs more has a collection of its own.
+  Enabling a plugin gives nobody a right to its added fields: a grant for all fields covers one only after a role names it (S-025.3).
 - **A name in the database** has at most 63 characters, the limit of PostgreSQL. It follows from the names by DAT-45, with
   `answeredAt` stored as `answered_at`. A longer one gives `schema.name_too_long`.
 - **An index** cannot name a field of the type `text`, `money`, `period` or `zonedDatetime`. An index in an addition names only
@@ -198,9 +206,8 @@ although MariaDB allows 64. So do the limits on size, although each database wou
 - The first name of a renamed collection or field, which its table or column keeps (DAT-45).
 - Data that a disabled or removed plugin leaves behind (EVO-08).
 - Which plugins are enabled, where a plugin keeps its files, and checking its key (S-011).
-- What a relation of a plugin does when the app deletes a record. With `restrict`, the default, `csat` could keep the app from
-  deleting a ticket. The design of deleting has to answer this.
-- Managed fields (DAT-46), which need a test first.
+- Fields that only the code of their owner may write. There are none: what a plugin keeps about a record of another owner stands in a
+  collection of the plugin (DAT-46, ADR 3).
 - The content of the collections that the core supplies. Only `core.member` is known so far, and nobody can add to it yet.
 - Fields that the app adds to the collection of a plugin, other names that it gives to added fields, and hiding them.
 - A name for the other side of a relation.

@@ -1,0 +1,70 @@
+// The SQL that creates tables (RFC 17 rules 16, 17, 20, 21 and 24 to 26). Every name and text in it is written here.
+import type { Engine } from "../connect/connect.ts";
+import type { Column } from "./columns.ts";
+import type { Key, Table } from "./keys.ts";
+
+/** Without it, a server with other settings would ignore the foreign keys or refuse an index (rule 26). */
+const options = {
+  postgres: "",
+  mariadb: " ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin",
+};
+
+/** First the tables with their indexes, then all foreign keys, so that two collections can point to each other. */
+export function createStatements(engine: Engine, tables: readonly Table[]): readonly string[] {
+  const ofKind = (kind: Key["kind"], write: (table: Table, key: Key) => string) =>
+    tables.flatMap((table) => table.keys.filter((key) => key.kind === kind).map((key) => write(table, key)));
+  return [
+    ...tables.map((table) => createTable(engine, table)),
+    ...ofKind("ix", (table, key) => createIndex(engine, table, key)),
+    ...ofKind("fk", (table, key) => addForeignKey(engine, table, key)),
+  ];
+}
+
+function createTable(engine: Engine, { name, columns, keys }: Table): string {
+  const constraint = (key: Key, kind: string) =>
+    `CONSTRAINT ${quoted(engine, key.name)} ${kind} (${listed(engine, key.columns)})`;
+  const lines = [
+    ...columns.map((column) => columnText(engine, column)),
+    ...keys.filter(({ kind }) => kind === "pk").map((key) => constraint(key, "PRIMARY KEY")),
+    ...keys.filter(({ kind }) => kind === "uq").map((key) => constraint(key, "UNIQUE")),
+  ];
+  return `CREATE TABLE ${quoted(engine, name)} (\n  ${lines.join(",\n  ")}\n)${options[engine]}`;
+}
+
+export function columnText(engine: Engine, { name, type, required, default: value }: Column): string {
+  const ofDefault = value === undefined ? "" : ` DEFAULT ${literal(engine, value)}`;
+  return `${quoted(engine, name)} ${type}${required ? " NOT NULL" : ""}${ofDefault}`;
+}
+
+/** PostgreSQL sorts empty values last. Then it would not use the index for a list in which they are lowest. */
+export function createIndex(engine: Engine, { name, columns }: Table, key: Key, kind = "INDEX"): string {
+  const mayBeEmpty = new Set(columns.filter(({ required }) => !required).map((column) => column.name));
+  const parts = key.columns.map(
+    (column) => quoted(engine, column) + (engine === "postgres" && mayBeEmpty.has(column) ? " NULLS FIRST" : ""),
+  );
+  return `CREATE ${kind} ${quoted(engine, key.name)} ON ${quoted(engine, name)} (${parts.join(", ")})`;
+}
+
+export const addForeignKey = (engine: Engine, { name }: Table, key: Key): string =>
+  `ALTER TABLE ${quoted(engine, name)} ADD CONSTRAINT ${quoted(engine, key.name)} ` +
+  `FOREIGN KEY (${listed(engine, key.columns)}) ` +
+  `REFERENCES ${quoted(engine, key.target ?? "")} (${listed(engine, ["workspace_id", "id"])}) ON DELETE RESTRICT`;
+
+export const listed = (engine: Engine, names: readonly string[]) =>
+  names.map((name) => quoted(engine, name)).join(", ");
+
+export function quoted(engine: Engine, name: string): string {
+  const mark = engine === "postgres" ? '"' : "`";
+  return mark + name.replaceAll(mark, mark + mark) + mark;
+}
+
+/**
+ * A text of a schema file, as a value in SQL. It counts on the `sql_mode` of RFC 16 rule 42: with NO_BACKSLASH_ESCAPES,
+ * a doubled "\" would stay two.
+ */
+export function literal(engine: Engine, value: string | number | boolean): string {
+  if (typeof value !== "string") {
+    return String(value);
+  }
+  return `${engine === "postgres" ? "E" : ""}'${value.replace(/['\\]/g, "$&$&")}'`;
+}

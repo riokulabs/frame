@@ -1,0 +1,70 @@
+// An app: its configuration, and what loading it gives (RFC 9).
+import type { PluginContext } from "./capabilities.ts";
+import type { LockProblem } from "./lock.ts";
+import type { PluginCode } from "./plugin.ts";
+import type { Resolution } from "./resolution.ts";
+import type { Settings } from "./settings.ts";
+
+export interface AppPlugins {
+  plugins: readonly string[];
+  /** The chosen provider of a capability, by the name of its package. */
+  providers?: Record<string, string>;
+}
+
+export interface AppConfig extends AppPlugins {
+  app: string;
+  /** The collections of others that a plugin may write, by the name of its package. Look it up as an own entry. */
+  mayWrite?: Record<string, readonly string[]>;
+  /** The collections of others whose records a plugin may keep from being deleted, in the same form (RFC 13 rule 90). */
+  mayHold?: Record<string, readonly string[]>;
+  /** By the key of a plugin, or `core` for the framework, as they are written there: other places can give other values. */
+  settings?: Record<string, unknown>;
+}
+
+export type LoadCode =
+  | "app.config_not_loaded"
+  | "app.invalid_config"
+  | "app.similar_folder"
+  | "plugin.duplicate_key"
+  | "plugin.invalid_manifest"
+  | "plugin.load_failed"
+  | "plugin.manifest_mismatch";
+
+export type SettingsCode =
+  | "settings.file_not_loaded"
+  | "settings.unknown"
+  | "settings.invalid_value"
+  | "settings.missing"
+  | "settings.secret_missing";
+
+/** Of the files with the app's own code (RFC 20). */
+export type AppCode = "app.load_failed" | "app.unexpected_file" | "app.unsupported_folder";
+
+export interface LoadProblem {
+  code: LoadCode | SettingsCode | AppCode;
+  /** Names of packages. None for a problem of the app itself. */
+  plugins: string[];
+  message: string;
+  where: string[];
+  fix: string;
+}
+
+export interface LoadedApp {
+  config: AppConfig;
+  resolution: Resolution;
+  /** Those whose code is loaded, in the order in which they start. */
+  plugins: { name: string; key: string; folder: string; code: PluginCode }[];
+  contextOf(plugin: string): PluginContext;
+  /** The settings of the framework itself, such as the password of the database. No plugin gets them. */
+  core: Settings;
+  /** The same on two servers when their settings are the same. A secret counts only as set or not set. */
+  settingsMark: string;
+  /** The full real path of the folder of the app. */
+  folder: string;
+  /** Whether a text contains the value of a secret setting of any plugin. Ask before you write a text of an error. */
+  holdsSecret(text: string): boolean;
+  /** The app was loaded for a check: not as a whole, but with the code of these plugins only (RFC 12). */
+  only?: readonly string[];
+  /** Whether the whole app is what its lock file records. It is there only with `only` (RFC 15 rule 25). */
+  lock?: "fits" | LockProblem;
+}

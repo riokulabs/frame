@@ -46,7 +46,7 @@ Requests expire after 24 hours. The same agent grant can have 20 waiting. Simila
 
 MCP lets a server ask the client for more input during a call. We do not count that answer as approval. It arrives through the client, so the server cannot prove a person gave it.
 
-**Before the admin exists,** approval happens on the command line (AIN-14). The command shows the exact plan, then asks for a passkey or one-time code for that request. A coding agent can run commands too, so a signed-in terminal is not enough. Tokens cannot approve, and the code is never read from a flag, a variable or a file. The approvals plugin ships in phase 3 for this reason.
+**Before the admin exists,** approval happens on the command line (AIN-14). The command shows the exact plan, then asks for a passkey or one-time code for that request. A coding agent can run commands too, so a signed-in terminal is not enough. Tokens cannot approve, and the code is never read from a flag, a variable or a file. For this reason, the approvals plugin ships in the stage APIs and sign-in.
 
 ## Dry run limits
 
@@ -54,10 +54,10 @@ A plan runs the action in a transaction, collects database changes and queued wo
 
 - It is valid only for the record versions it lists. It is not a promise about later state.
 - It never contacts outside systems, and says so for each queued effect.
-- Fields the caller cannot read are counted but not shown.
+- What the caller cannot read is left out. The plan says that there may be more whenever the action can touch something that they may not read, whether it does or not ([S-051.5](../../specs/S-051-run-an-action.md)).
 - It is limited to 5 seconds and 500 changed records, like any transaction. Larger work is planned as a bulk operation with counts and a sample.
 - It does not find conflicts that appear only at commit, such as those on Galera.
-- It works by default. An action that opts out must give a reason, and always needs approval for agents.
+- Every action has one. None can opt out.
 
 ## Audit and limits
 

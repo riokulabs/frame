@@ -1,27 +1,31 @@
-# Phases and exit tests
+# Stages and exit tests
 
-> **This is a plan.** Nothing in it is built unless the code in this repository shows it. An accepted RFC or spec wins over it.
+> **This is a plan.** Nothing in it is built unless the code in this repository shows it. An accepted RFC or spec wins over it. What exists so far stands in the [README](../README.md), and which specs are agreed and which still wait for a test in [Specs](./specs/README.md).
 
-The first public release follows phase 3. It is an early 0.x release with the APIs, MCP, command line and sign-in, and no admin (EVO-13). Version 1 is phases 1 to 5. Each phase ends when its exit test passes, not on a date.
+The first public release follows the third stage, APIs and sign-in. It is an early 0.x release with the APIs, MCP, command line and sign-in, and no admin (EVO-13). Version 1 is complete after the fifth, First apps. Each stage ends when its exit test passes, not on a date.
 
 ## Build plan
 
-Before phase 1, plugin fields get an early test (Q-FND-2 and Q-DAT-25).
+Each stage names its main parts. The [specs](./specs/README.md) are listed by the same stages, and [some parts of a spec](./specs/README.md#parts-that-come-in-a-later-stage) come in a later one than the rest.
 
-1. **Schema, actions and capabilities**
-   - Build the schema source interface with its file source, the IR compiler, action definitions and the capability resolver.
+Plugin fields had an early test (Q-FND-2 and Q-DAT-25), and both failed. So a value that a plugin keeps about a record stays in the plugin's own collection ([ADR 3](./decisions/adr/0003-plugin-values-stay-with-the-plugin.md)). Fields that it adds are columns of the same table, at most 20 unless the app says more ([ADR 4](./decisions/adr/0004-added-fields-are-columns-with-a-limit.md)).
+
+1. **Foundation:** schema, actions and capabilities
+   - Build the schema source interface with its file source, the compiler that merges all schema files into one model, action definitions and the capability resolver.
    - _Exit:_ two plugins offering the same capability can be swapped by configuration alone.
-2. **Database, data and tenancy**
-   - Build both engines, migrations, the control plane, workspace scoping, access policies, layer storage, allocation, append-only collections and exact decimals.
+2. **Data:** databases, access and tenancy
+   - Build both engines, migrations, the control plane, workspace scoping, access rules, the design of how layers are stored, giving out a scarce thing only once (allocation), append-only collections and exact decimals.
+   - Let an app wait for its database when it starts, and say what a saved change survives there. Compare the speed with code written by hand, and with Payload.
+   - Build the first commands: check an app, plan and run its migrations, and start it. A command that deletes something for good runs only after the database that is meant was named.
    - _Exit:_ the conformance and leak tests pass on PostgreSQL, MariaDB and three-node Galera, in shared and isolated modes. Field renames keep their data. Race tests show no double allocation and no lost confirmation. Ledger totals can be rebuilt, and decimals give equal results on both engines.
-3. **Surfaces and services**
-   - Build the edge contract, REST with OpenAPI, MCP, CLI, authentication, cache, sessions and jobs. Build Better Auth and an outside OpenID Connect provider as two sign-in implementations. Prototype a small gRPC edge to test the contract. Build the approvals plugin with command-line approval.
+3. **APIs and sign-in:** surfaces and services
+   - Build the edge contract, REST with OpenAPI, MCP, the other commands, authentication, cache, sessions and jobs. Build Better Auth and an outside OpenID Connect provider as two sign-in implementations. Prototype a small gRPC edge to test the contract. Build the approvals plugin with command-line approval.
    - _Exit:_ three replicas survive a rolling deploy under load with no lost jobs and no duplicate effects from idempotent handlers.
-4. **Drafts plugin and a deliberate fork**
-   - The core already stores, plans and publishes layers. Build the drafts plugin with its screens, policy and workflow, then fork that plugin.
+4. **Drafts:** drafts and languages in the core, the drafts plugin and a deliberate fork
+   - First let the core store, plan and publish layers. Then build the drafts plugin with its policy and workflow, and fork that plugin. Its screens come in First apps, with the slot contract: the rules by which a plugin adds a screen.
    - _Exit:_ neither version needs a core change, and the fork passes the contract tests.
-5. **Three sample applications and the first admin**
-   - Build small equipment inventory, rental desk and ticketing applications, in that order, with basic admin screens. They test the framework. Build the slot contract, the UI SDK and a small local schema builder with them.
+5. **First apps:** three sample applications and the first admin
+   - Build small equipment inventory, rental desk and ticketing applications, in that order, with basic admin screens. They test the framework. Build the slot contract, the UI SDK, the screens of the drafts plugin and a small local schema builder with them.
    - _Exit:_ all three run on public interfaces only, and an agent can complete the fixed task set in each. A plugin adds a screen through the slot contract, and the local builder makes a schema change with its migration.
 6. **After version 1**
    - Full admin, and the Git writer for the schema builder.
@@ -42,9 +46,9 @@ The three applications stress different parts on purpose. The equipment inventor
 
 These now have their own pages:
 
-- Risks: the ten that matter most, and the full register
-- Tests to run: experiments with pass marks. Those that touch storage, access and jobs belong in phases 1 to 3
-- Questions we answered: everything settled along the way, with reasons
+- [Risks](./risks/README.md): the ten that matter most, and the [full register](./risks/register.md)
+- [Tests to run](./risks/tests-to-run.md): experiments with pass marks. Those that touch storage, access and jobs belong in the first three stages
+- [Questions we answered](./decisions/questions.md): everything settled along the way, with reasons
 
 ## General sources
 

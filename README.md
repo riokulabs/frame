@@ -1,6 +1,11 @@
 # Rioku Frame
 
-An early-stage TypeScript framework. The packages are still empty.
+An early-stage TypeScript framework. Parts of the core are written and tested,
+and some packages are still empty. An app made of plugins can start and stop. It cannot save anything yet, nobody can
+sign in, and there is no API.
+
+What works today, step by step: [A first app with plugins](./docs/guides/first-app.md) and
+[Describe your data](./docs/guides/describe-your-data.md).
 
 There is no license yet, so you may read this code but not use it. Issues are welcome. Code from outside cannot be
 accepted until there is a license.
@@ -18,11 +23,14 @@ You need git and Node.js 26.15.1 or a later 26.x. `.node-version` names the exac
 | `node --run test`                | Runs all tests. Build first                                                                                    |
 | `node --run check`               | Runs everything a pull request must pass, build and tests included. Needs the network and the full git history |
 | `node --run test:check`          | Proves on copies of the repository that a failure makes the check fail. CI runs it too                         |
+| `node --run test:db`             | Runs every `.db-test.ts` on PostgreSQL 16 and on MariaDB 11.8. Needs podman. CI runs it too                    |
 | `node --run fix`                 | Repairs formatting and simple lint errors                                                                      |
 
 ## Layout
 
-- `packages/`: the twelve packages of the core. They share one version and are not published.
+- `packages/core/`: the twelve packages of the core. They share one version and are not published.
+- `packages/public/`, `packages/capabilities/`, `packages/plugins/`: what others install, the services that a plugin can
+  provide, and our own plugins. Nothing is there yet.
 - `scripts/check/`: the checks behind `node --run check`.
 - `tests/`: tests that look at all packages together.
 - `identity.json`: the product name, the npm scope and the command. The check fails when a file shows another one.

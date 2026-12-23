@@ -1,0 +1,41 @@
+// Whether a text holds a secret of the app, so that nothing that writes a report gets the secrets (RFC 11 rules 44 and 45).
+import type { PluginManifest, Secret, Settings } from "@unpublished/contracts";
+import { checkStatement, coreWith, type Statement } from "../settings/settings.ts";
+
+export type HoldsSecret = (text: string) => boolean;
+
+/** Of the app that this process loaded last. For an error that comes before anybody has the app. */
+let latest: HoldsSecret | undefined = () => false;
+/** Nothing while an app is loaded whose settings were not read, or have a mistake: then nobody knows its secrets. */
+export const knownSecrets = (): HoldsSecret | undefined => latest;
+/** Instead of the text of an error while they are not known. */
+export const secretsUnknown = (fix: string) => ({
+  message: "The text of the error is left out, because the secrets of the app are not known.",
+  fix: `correct the settings to see it. Then: ${fix}`,
+});
+export const forgetSecrets = (): void => {
+  latest = undefined;
+};
+
+/** `settings` has every plugin in `plugins`, by its name. `core` has those of the framework itself. */
+export function secretsOf(
+  plugins: readonly { name: string; manifest: PluginManifest }[],
+  { settings, core }: { settings: ReadonlyMap<string, Settings>; core: Settings },
+): HoldsSecret {
+  const secrets = [
+    ...secretsIn(coreWith().properties, core),
+    ...plugins.flatMap(({ name, manifest }) => {
+      const outcome = checkStatement(name, manifest.settings);
+      return outcome.ok ? secretsIn(outcome.statement.properties, settings.get(name)) : [];
+    }),
+  ];
+  const holdsSecret: HoldsSecret = (text) => secrets.some((secret) => text.includes(secret));
+  latest = holdsSecret;
+  return holdsSecret;
+}
+
+const secretsIn = (properties: Statement["properties"], settings: Settings | undefined): string[] =>
+  Object.entries(properties)
+    .filter(([, { secret }]) => secret === true)
+    .map(([setting]) => settings?.get<Secret | undefined>(setting)?.reveal())
+    .filter((text) => text !== undefined);

@@ -1,0 +1,36 @@
+// Schema files, merging them, and the resulting model.
+export { type CheckOutcome, checkModel } from "./check/check.ts";
+export {
+  type ConditionFault,
+  type ConditionOptions,
+  type ConditionRead,
+  paramsOf,
+  readCondition,
+  readStored,
+} from "./conditions/conditions.ts";
+export {
+  fieldsWeight,
+  type MergeOutcome,
+  mergeSchema,
+  mostFields,
+  mostWeight,
+  type PluginSchema,
+} from "./merge/merge.ts";
+export type {
+  Collection,
+  CoreCollection,
+  Field,
+  FieldRef,
+  FileKind,
+  IndexPart,
+  Model,
+  Ref,
+  State,
+  SystemField,
+  Transition,
+} from "./model.ts";
+export { columnNames, tableName } from "./names/names.ts";
+export type { Place, SchemaCode, SchemaProblem } from "./problem.ts";
+export { readSchema } from "./read/read.ts";
+export { checkValue, type ValueShape } from "./values/values.ts";
+export { hashOf, plainForm, type ReadOutcome, type SchemaSource, type SchemaVersion } from "./version.ts";

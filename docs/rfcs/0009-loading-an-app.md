@@ -55,7 +55,7 @@ error app.invalid_config
    passed over.
 4. For text that is not JSON, the error also names the line and the column of the first character with which it cannot be JSON any more. Both count from 1, in Unicode
    characters. It shows nothing of the text, so the message of `JSON.parse` is not passed on.
-5. The file holds an object. Its names are `app`, `plugins`, `providers`, `settings` (RFC 10) and `$schema`, and no others.
+5. The file holds an object. Its names are `app`, `plugins`, `providers`, `settings` (RFC 10), `mayWrite` (RFC 14), `mayUse` (RFC 22), `mayHold` (RFC 13) and `$schema`, and no others.
 6. `app` and `plugins` are required.
 7. `app` is a text of 1 to 100 Unicode characters.
 8. `plugins` is a list of package names. It may be empty.
@@ -75,7 +75,7 @@ error app.invalid_config
 
 ### Checking the keys
 
-19. After resolving, each enabled plugin needs a `key` in its manifest: a text that matches `^[a-z][a-z0-9-]*$`. Otherwise it gets `plugin.invalid_manifest`.
+19. After resolving, each enabled plugin needs a `key` in its manifest: a text that matches `^[a-z][a-z0-9-]*$`, with at most 64 characters. Otherwise it gets `plugin.invalid_manifest`.
 20. The keys `sys`, `core` and `app` give the same: they belong to the framework and to the app itself.
 21. A key that rules 19 and 20 accept and that several enabled plugins have gives one `plugin.duplicate_key`, which names all of them.
 22. The manifest names the plugin's code under `module`: `./`, then names joined by `/`. Each name has only letters from a to z in both sizes, digits, `.`, `_`, `-`, `+` and `@`, and is neither `.` nor
@@ -106,7 +106,7 @@ error app.invalid_config
 35. `key`, `provides` and `requires` of the code equal those of the manifest: the same names with the same values. A `provides` or `requires` that is absent equals an
     empty one. A difference gives `plugin.manifest_mismatch`.
 36. A capability in `services` that the manifest does not provide gives `plugin.manifest_mismatch`.
-37. A capability that the manifest provides and for which `services` has no usable service (RFC 8 rule 50) gives `plugin.invalid_manifest`, whether or not the plugin was chosen for it.
+37. A capability that the manifest provides and for which `services` has no usable service (RFC 8 rule 50) gives `plugin.manifest_mismatch`, whether or not the plugin was chosen for it.
 38. A field of the code other than `key`, `provides`, `requires`, `services`, `start` and `stop` gives `plugin.manifest_mismatch`. It would otherwise have no effect, and nobody would
     hear of it.
 39. So does a field of the manifest other than `format`, `key`, `module`, `provides`, `requires`, `schema` (RFC 13) and `settings` (RFC 10). A field that both have and neither may have gives one problem.
@@ -194,14 +194,14 @@ export function loadPlugins(
 
 ## Errors
 
-| Code                       | When                      | `where`                                                                    | `fix`                                                                                                                                              |
-| -------------------------- | ------------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app.config_not_loaded`    | Rules 3 and 4             | The full path of `app.config.json`, with line and column if it is not JSON | Create the file, start in the app's folder, or repair it at that place                                                                             |
-| `app.invalid_config`       | Rules 14 and 18           | `app.config.json: <place>`, or only the file                               | What is expected there, or the suggestion                                                                                                          |
-| `plugin.invalid_manifest`  | Rules 19, 20, 22 and 37   | `<plugin>: key`, `<plugin>: module` or `<plugin>: provides["<name>"]`      | Tell the plugin's author; for rule 37 the service is missing or no plain object with methods                                                       |
-| `plugin.duplicate_key`     | Rule 21                   | `<plugin>: key`, for each                                                  | Disable all but one                                                                                                                                |
-| `plugin.load_failed`       | Rules 28, 29 and 31 to 34 | `<plugin>: <path of its module>`                                           | By reason: file missing, outside its folder, TypeScript only, no ES module, not finished in time, no plugin in it, process ended, or its own error |
-| `plugin.manifest_mismatch` | Rules 35, 36, 38 and 39   | `<plugin>: <field>`, with the name inside it                               | The author has to build the manifest again. Both values are shown. For rule 39: this version of the framework does not know the field              |
+| Code                       | When                      | `where`                                                                    | `fix`                                                                                                                                                                                                                                                                              |
+| -------------------------- | ------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app.config_not_loaded`    | Rules 3 and 4             | The full path of `app.config.json`, with line and column if it is not JSON | Create the file, start in the app's folder, or repair it at that place                                                                                                                                                                                                             |
+| `app.invalid_config`       | Rules 14 and 18           | `app.config.json: <place>`, or only the file                               | What is expected there, or the suggestion                                                                                                                                                                                                                                          |
+| `plugin.invalid_manifest`  | Rules 19, 20 and 22       | `<plugin>: key` or `<plugin>: module`                                      | Tell the plugin's author                                                                                                                                                                                                                                                           |
+| `plugin.duplicate_key`     | Rule 21                   | `<plugin>: key`, for each                                                  | Disable all but one                                                                                                                                                                                                                                                                |
+| `plugin.load_failed`       | Rules 28, 29 and 31 to 34 | `<plugin>: <path of its module>`                                           | By reason: file missing, outside its folder, TypeScript only, no ES module, not finished in time, no plugin in it, process ended, or its own error. It says what to do if the plugin is yours, and otherwise to tell its author                                                    |
+| `plugin.manifest_mismatch` | Rules 35 to 39            | `<plugin>: <field>`, with the name inside it                               | If the plugin is yours, write in the manifest what the code has, or the other way round. Otherwise tell its author. Both values are shown. For rule 37: the service is missing or no plain object with methods. For rule 39: this version of the framework does not know the field |
 
 The codes of RFC 8 come from resolving, unchanged.
 
@@ -257,3 +257,11 @@ A test with 50 plugins has to show how long an app takes to load (Q-FND-6). It i
   plugin is loaded is not taken for the plugin's doing (rule 34); `plugins` of a `LoadedApp` stands in the start order and has the code.
 - 2026-12-22, by RFC 12: `loadApp` also takes `config` and `only`. With `only`, an app is loaded in part, for checks alone, and rule 37 holds only for the plugins that are loaded.
 - 2026-12-22, by RFC 13: rule 39 gets `schema`, the names of the collections that a plugin brings.
+- 2026-12-22, by RFC 14: rule 5 gets `mayWrite`, the collections of others that a plugin may write.
+- 2026-12-23, by RFC 15: after the keys are checked, the app is compared with its lock file. Without one, it is not loaded. A check (RFC 12) needs none. `loadApp` gets four more codes for that, three of which it gives.
+- 2026-12-23, by RFC 20: rules 38 and 39 get `actions`, and both sides are compared by name. `loadApp` also takes `read` and `required`. The part up to the lock file is `readApp`. The rules for loading a file also hold for the app's own code.
+- 2026-12-23, rule 37: a missing or unusable service gives `plugin.manifest_mismatch`, as every other difference between the code and its manifest does.
+- 2026-12-23, the fixes of `plugin.load_failed` and `plugin.manifest_mismatch` speak to the author too: most plugins are first written by whoever writes the app.
+- 2026-12-23, by RFC 13 and 22: rule 5 gets `mayUse` and `mayHold`.
+- 2026-12-23, by RFC 33: the manifest may have `samples`, a path as in rule 22, and `databases`, a list of `postgres` and `mariadb` with at least one.
+- 2026-12-23, rule 19: a key has at most 64 characters. Names made from it stand in columns with a limit, and the first record would have failed there.

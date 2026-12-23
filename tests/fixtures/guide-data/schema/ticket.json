@@ -1,0 +1,46 @@
+{
+  "format": 1,
+  "id": "col_ticket01",
+  "name": "ticket",
+  "plural": "tickets",
+  "scope": "workspace",
+  "title": "subject",
+  "fields": [
+    { "id": "fld_tk_subject", "name": "subject", "type": "string", "max": 200, "required": true, "personal": true },
+    {
+      "id": "fld_tk_priority",
+      "name": "priority",
+      "type": "enum",
+      "options": ["low", "normal", "high"],
+      "default": "normal",
+      "personal": false
+    },
+    {
+      "id": "fld_tk_requester",
+      "name": "requester",
+      "type": "relation",
+      "target": "customer",
+      "required": true,
+      "onDelete": "restrict",
+      "personal": true
+    },
+    { "id": "fld_tk_resolution", "name": "resolution", "type": "text", "personal": true },
+    {
+      "id": "fld_tk_status",
+      "name": "status",
+      "type": "state",
+      "personal": false,
+      "initial": "open",
+      "states": [
+        { "id": "st_open", "name": "open", "category": "active" },
+        { "id": "st_waiting", "name": "waiting", "category": "waiting" },
+        { "id": "st_closed", "name": "closed", "category": "done", "effects": ["locked"] }
+      ],
+      "transitions": [
+        { "action": "wait", "from": ["open"], "to": "waiting" },
+        { "action": "close", "from": ["open", "waiting"], "to": "closed", "require": ["resolution"] },
+        { "action": "reopen", "from": ["waiting", "closed"], "to": "open" }
+      ]
+    }
+  ]
+}

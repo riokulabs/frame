@@ -62,10 +62,10 @@ schema      14 collections, no changes
 plugins     11 resolved
 migration   pending: estimated-hours
 
-error MIGRATION_NOT_SEALED
+error migration.unfinished
   migrations/pending.ts
-  A pending migration cannot be merged.
-  Fix: fw migrate seal
+  An unfinished migration cannot be merged.
+  Fix: fw migrate finish
 ```
 
 ## Depends on

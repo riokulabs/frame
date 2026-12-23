@@ -1,0 +1,249 @@
+// Reads the grants of a role (RFC 22 rules 3, 6, 8 to 10, 15, 16 and 23).
+import type { Checked } from "@unpublished/conditions";
+import { type CatalogAction, type Ref, safeText, safeValue } from "@unpublished/contracts";
+import type { Collection, CoreCollection, Model, SystemField } from "@unpublished/schema";
+import type { Attributes } from "./expand.ts";
+import { type Report, readFunction, readWritten } from "./read-function.ts";
+
+/** One grant of a role. */
+export interface ReadGrant {
+  readonly right: string;
+  /** Of the record that it is about. Absent for an action without a target. */
+  readonly collection?: Ref;
+  /** Without a `where`, one that every record fits. */
+  readonly before: Checked;
+  /** Only for a change: `check`, or the same as before. */
+  readonly after?: Checked;
+  /** The owner and the ID of each, with a dot. Empty where the right is not about fields. */
+  readonly fields: ReadonlySet<string>;
+}
+
+export interface Around {
+  readonly model: Model;
+  readonly catalog: readonly CatalogAction[];
+  readonly attributes: Attributes | undefined;
+  /** The conditions are plain data, as in a manifest, and no functions. */
+  readonly isWritten?: boolean;
+  readonly report: Report;
+}
+type AnyCollection = Collection | CoreCollection;
+type RuleKey = "where" | "check" | "fields";
+export interface Right {
+  readonly name: string;
+  /** Whoever has to agree that others get it: the owner of the collection, and that of the action. */
+  readonly owners: readonly string[];
+  readonly collection?: AnyCollection;
+  readonly isReading?: boolean;
+  /** What a grant for it may have (rule 6). */
+  readonly keys: readonly RuleKey[];
+}
+
+/** The entries of a plain object, without running a getter. Undefined for anything else. */
+export function entriesOf(value: unknown): ReadonlyMap<string, unknown> | undefined {
+  if (typeof value !== "object" || value === null || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) {
+    return undefined;
+  }
+  const entries = Reflect.ownKeys(value).map(
+    (key) => [String(key), Object.getOwnPropertyDescriptor(value, key)] as const,
+  );
+  return entries.every(([, entry]) => entry !== undefined && "value" in entry)
+    ? new Map(entries.map(([key, entry]) => [key, entry?.value]))
+    : undefined;
+}
+
+export function readGrants(written: unknown, around: Around): readonly ReadGrant[] {
+  const role = entriesOf(written);
+  const grants = role?.get("grants");
+  if (role !== undefined) {
+    checkKeys(role, ["grants"], "", around.report);
+  }
+  if (!Array.isArray(grants)) {
+    around.report("grants", "A role needs a list of grants.", 'write `{ grants: [allow("<right>")] }`.');
+    return [];
+  }
+  return Array.from(grants, (grant: unknown, at) => readGrant(grant, `grants[${at}]`, around) ?? []).flat();
+}
+
+/** Each key has to be one that counts, and to have a value: a forgotten one would leave a grant for every record. */
+export function checkKeys(
+  given: ReadonlyMap<string, unknown>,
+  known: readonly string[],
+  place: string,
+  report: Report,
+) {
+  for (const [key, value] of given) {
+    const at = place === "" ? safeText(key) : `${place}.${safeText(key)}`;
+    if (!known.includes(key)) {
+      report(at, `${safeValue(key)} means nothing here.`, `write only ${known.join(", ")}.`);
+    } else if (value === undefined) {
+      const fix = "give it a value or take it out. Two files that import each other can cause this.";
+      report(at, `${safeValue(key)} is there, but undefined.`, fix);
+    }
+  }
+}
+
+function readGrant(given: unknown, place: string, around: Around): ReadGrant | undefined {
+  const { report } = around;
+  const grant = entriesOf(given);
+  if (grant === undefined || !grant.has("right")) {
+    return report(place, "This is no grant.", 'write `allow("<right>")`.') as undefined;
+  }
+  checkKeys(grant, ["right", "written"], place, report);
+  const right = rightOf(grant.get("right"), `${place}.right`, around);
+  const written = grant.get("written");
+  const rule = written === undefined ? new Map<string, unknown>() : entriesOf(written);
+  if (rule === undefined) {
+    return report(
+      place,
+      "The rule of this grant is no plain object.",
+      "write `{ where, check, fields }`.",
+    ) as undefined;
+  }
+  checkKeys(rule, ["where", "check", "fields"], place, report);
+  return readRuleOf(rule, right, place, around);
+}
+
+const everyRecord: Checked = { kind: "access", condition: { and: [] } };
+
+export function readRuleOf(
+  rule: ReadonlyMap<string, unknown>,
+  right: Right | undefined,
+  place: string,
+  { model, attributes, isWritten = false, report }: Around,
+): ReadGrant | undefined {
+  /** Whether there is something to read. It is read even if the right is wrong, so that all mistakes show at once. */
+  const has = (key: RuleKey) => {
+    if (rule.get(key) === undefined) {
+      return false;
+    }
+    const isAllowed = right === undefined || right.keys.includes(key);
+    if (!isAllowed) {
+      const fix = right.keys.length === 0 ? "take it out." : `write only ${right.keys.join(", ")}.`;
+      report(`${place}.${key}`, `A grant for ${safeText(right.name)} cannot have ${safeValue(key)}.`, fix);
+    }
+    return isAllowed;
+  };
+  const read = isWritten ? readWritten : readFunction;
+  const conditionIn = (key: "where" | "check") =>
+    has(key)
+      ? read(rule.get(key), `${place}.${key}`, { model, collection: right?.collection, attributes, report })
+      : everyRecord;
+  const before = conditionIn("where");
+  const check = conditionIn("check");
+  const list = has("fields") ? rule.get("fields") : undefined;
+  if (right === undefined) {
+    return undefined;
+  }
+  const { name, collection, isReading = false, keys } = right;
+  const fields =
+    collection !== undefined && keys.includes("fields")
+      ? fieldsOf(list, collection, { place: `${place}.fields`, isReading, report })
+      : new Set<string>();
+  // One with a fault is never taken for one that is not there.
+  if (before === undefined || check === undefined) {
+    return undefined;
+  }
+  return {
+    right: name,
+    ...(collection === undefined ? {} : { collection: { owner: collection.owner, id: collection.id } }),
+    before,
+    ...(keys.includes("check") ? { after: rule.has("check") ? check : before } : {}),
+    fields,
+  };
+}
+
+export const collectionNamed = (model: Model, name: unknown) =>
+  [...model.collections, ...model.core].find((one): one is AnyCollection => one.name === name);
+
+/** The keys of the table in rule 6. */
+const ofCollection: Readonly<Record<string, readonly RuleKey[]>> = {
+  create: ["where", "fields"],
+  update: ["where", "check", "fields"],
+  delete: ["where"],
+};
+const reading = /^(?<name>.+)\.read$/u;
+
+export function rightOf(name: unknown, place: string, around: Around): Right | undefined {
+  const right = findRight(name, around);
+  if (right === undefined) {
+    const fix = 'write "<collection>.read" or the name of one action. There is no sign for "all".';
+    around.report(place, `No collection and no action gives the right ${safeValue(name)}.`, fix);
+  }
+  return right;
+}
+
+function findRight(name: unknown, { model, catalog }: Around): Right | undefined {
+  if (typeof name !== "string") {
+    return undefined;
+  }
+  const find = (collection: unknown) => collectionNamed(model, collection);
+  const read = find(reading.exec(name)?.groups?.name);
+  if (read !== undefined) {
+    return { name, owners: [read.owner], collection: read, isReading: true, keys: ["where", "fields"] };
+  }
+  const action = catalog.find((one) => one.name === name);
+  if (action === undefined) {
+    return undefined;
+  }
+  const dot = name.lastIndexOf(".");
+  const verb = name.slice(dot + 1);
+  const keys = action.source === "collection" && Object.hasOwn(ofCollection, verb) ? ofCollection[verb] : undefined;
+  const { target } = action;
+  const collection = find(
+    target === undefined ? keys && name.slice(0, dot) : action.input[target]?.settings.collection,
+  );
+  return collection === undefined
+    ? { name, owners: [action.owner], keys: [] }
+    : { name, owners: [action.owner, collection.owner], collection, keys: keys ?? ["where", "check"] };
+}
+
+// Every grant for reading covers them, and no other one can (rule 9).
+const systemFields: Readonly<Record<SystemField, true>> = {
+  ...{ id: true, version: true, createdAt: true, createdBy: true, updatedAt: true, updatedBy: true },
+};
+
+/** Which fields a grant covers (rule 8). Without a list, those of the owner of the collection, and never one of a plugin. */
+function fieldsOf(
+  given: unknown,
+  collection: AnyCollection,
+  { place, isReading, report }: { readonly place: string; readonly isReading: boolean; readonly report: Report },
+): ReadonlySet<string> {
+  const all = new Map(
+    ("fields" in collection ? collection.fields : []).map((field) => [
+      field.owner === collection.owner ? field.name : `${field.owner}.${field.name}`,
+      field,
+    ]),
+  );
+  const keyOf = ({ owner, id }: Ref) => `${owner}.${id}`;
+  const namesIn = (list: readonly unknown[], at: string, isExcept: boolean) =>
+    Array.from(list, (name, index) => {
+      const field = typeof name === "string" ? all.get(name) : undefined;
+      if (field !== undefined) {
+        return keyOf(field);
+      }
+      const isSystem = typeof name === "string" && Object.hasOwn(systemFields, name);
+      if (isSystem && (isExcept || !isReading)) {
+        const message = isReading
+          ? `Every grant for reading shows ${safeValue(name)}.`
+          : `Nobody can give or change ${safeValue(name)}.`;
+        report(`${at}[${index}]`, message, "take it out.");
+      } else if (!isSystem) {
+        const message = `${safeText(collection.name)} has no field ${safeValue(name)}.`;
+        const fix =
+          'correct the name. One that a plugin added has the key of the plugin in front, such as "csat.skip".';
+        report(`${at}[${index}]`, message, fix);
+      }
+      return undefined;
+    }).filter((key) => key !== undefined);
+  if (Array.isArray(given)) {
+    return new Set(namesIn(given, place, false));
+  }
+  const entries = entriesOf(given);
+  const except = entries?.size === 1 ? entries.get("except") : undefined;
+  if (given !== undefined && !Array.isArray(except)) {
+    report(place, "This is no list of fields.", 'write a list of names, or `except("<name>")`.');
+  }
+  const hidden = new Set(Array.isArray(except) ? namesIn(except, `${place}.except`, true) : []);
+  const own = [...all.values()].filter(({ owner }) => owner === collection.owner).map(keyOf);
+  return new Set(own.filter((key) => !hidden.has(key)));
+}

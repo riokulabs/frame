@@ -9,10 +9,10 @@ Status: accepted
 One app serves many customers. None of them may ever see or change the data of another, whether the way there is a list, a search,
 a job at night or a plugin.
 
-A **workspace** is one customer with its own data. The example is the ticketing app of RFC 2 with the workspaces Acme and Birch.
+A **workspace** is one customer or group with its own data. The example is the ticketing app of RFC 2 with the workspaces Acme and Birch.
 S-028 says where their data is stored and what the people who run the platform can see.
 
-Follows TEN-01, TEN-02, TEN-05, TEN-09, CON-16 and RFC 2.
+Follows TEN-01, TEN-02, TEN-05, TEN-09, DAT-08, CON-16 and RFC 2.
 
 ## Stories
 
@@ -25,7 +25,7 @@ Acceptance criteria:
 - Given Acme and Birch both have a ticket with the same ID, when code that works for Acme reads, changes or deletes that ID, then it
   gets the ticket of Acme, and that of Birch is as before
 - Given a ticket that only Birch has, when code that works for Acme asks for it, then the answer equals the one for an ID that
-  nobody has
+  nobody has (S-025)
 - Given that ticket, when code for Acme saves a message that points to it, then it is refused in the same way, and nothing is saved
 - Given a write goes to the database without the checks of the framework, when a message of Acme points to a ticket of Birch, then
   the database itself refuses it
@@ -67,13 +67,14 @@ nobody learns who my customers are.
 
 Acceptance criteria:
 
-- Given an address that names a workspace which does not exist, when someone opens it, with or without a token, then the answer equals
-  the one for a workspace that they may not see
+- Given an address that names a workspace which does not exist, or one that they are no member of, when somebody asks there with a valid sign-in or token, then it fails with `workspace.not_found`,
+  the same for both. Without one, or with an invented token, it fails with `auth.required`, whatever the address: so nobody finds out who my customers are
 - Given the app has one common address that names no workspace, when a token of Acme or an allowed header with Acme arrives there,
-  then the request works for Acme. With neither, the answer is that same one
+  then the request works for Acme. With neither, it fails with one of these two, in the same way
 - Given that address and an allowed header, when someone who is no member of Acme names Acme in it, and then a workspace that does
-  not exist, then both answers are that same one, whatever they ask for
-- Given a token of Acme, when it is used at the address of Birch, then no record is read, and the answer is that same one. Only the
+  not exist, then both fail with
+  `workspace.not_found`, whatever they ask for
+- Given a token of Acme, when it is used at the address of Birch, then no record is read, and it fails with `workspace.not_found`. Only the
   log of the app says `workspace.mismatch`
 - Given an allowed header names Birch at the address of Acme, or together with a token of Acme, when the request arrives, then the
   same happens. No way of naming a workspace wins over another
@@ -81,9 +82,15 @@ Acceptance criteria:
 
 ## Limits
 
-- **An ID** is unique only within its workspace.
+- **What a workspace shows to everybody,** such as a public picture (S-058), is answered without a sign-in. So whoever finds such an address knows that the workspace exists.
+
+- **An ID** of a record is unique only within its workspace, and always of version 7 (DAT-08), so that both databases sort IDs alike. One from
+  outside that is not, in an action, a read, a filter or an import, fails with `input.invalid`. That tells nothing: no record has such an ID.
+  An import keeps a foreign ID in a field.
 - **Workspaces are flat:** none contains another.
-- **Global collections** belong to no workspace. Every workspace can read them, and only the system workspace of S-028 writes them.
+- **Global collections** belong to no workspace. They can be read from every workspace, by whoever a role there allows it (S-025). Only the system
+  workspace of S-028 writes them. An action of such a collection that runs for any other workspace fails with `access.denied`, before
+  anything is read, whatever the role, and also for a plugin or a job.
 - **What this does not stop:** a plugin with permission for its own SQL, and anyone with the account of the database.
 
 ## Both databases

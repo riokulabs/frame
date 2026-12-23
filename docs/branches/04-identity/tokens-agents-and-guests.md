@@ -4,19 +4,21 @@ Every request has one subject, whose access applies, and optionally one actor, w
 
 ## Principals
 
-| Principal          | Subject             | Actor         | Limited by                                           |
-| ------------------ | ------------------- | ------------- | ---------------------------------------------------- |
-| Person             | The member          | None          | Their roles                                          |
-| Personal token     | The member          | The token     | The member's current roles and the token's scopes    |
-| Service account    | The service account | None          | Its own roles                                        |
-| Agent for a person | The member          | The agent     | The member's roles, the agent's roles and the scopes |
-| Support access     | The operator        | None          | The support grant                                    |
-| Share link         | The link            | None          | The records and actions it names                     |
-| Embed token        | The member          | The host page | One screen, and the member's roles                   |
+| Principal          | Subject             | Actor         | Limited by                                                           |
+| ------------------ | ------------------- | ------------- | -------------------------------------------------------------------- |
+| Person             | The member          | None          | Their roles                                                          |
+| Personal token     | The member          | The token     | The member's current roles and the token's scopes                    |
+| Service account    | The service account | None          | Its own roles                                                        |
+| Agent for a person | The member          | The agent     | The member's roles, those of each agent in the chain, and the scopes |
+| Support access     | The operator        | None          | The support grant                                                    |
+| Share link         | The link            | None          | The records and actions it names                                     |
+| Embed token        | The member          | The host page | One screen, and the member's roles                                   |
 
 A **service account belongs to the workspace**, not to a person. It has a responsible contact, but keeps working when that contact leaves. Its access was limited at creation, because nobody can hand out grants they lack. A **personal token** or agent is different: it stays within its person's current access and stops when that person is suspended.
 
 ## Tokens
+
+[S-061](../../specs/S-061-the-life-of-a-token.md) decides the life of a token, and [S-042.2](../../specs/S-042-hand-out-and-explain-access.md) what it may do.
 
 - The format is a readable prefix, a public ID, a random secret and a checksum. The prefix lets secret scanners find leaks.
 - Only a hash is stored. The secret is shown once (TRU-01).
@@ -29,9 +31,9 @@ A **service account belongs to the workspace**, not to a person. It has a respon
 
 ## Delegation
 
-The model follows [RFC 8693](https://www.rfc-editor.org/rfc/rfc8693.html). The subject stays the subject, and an `act` claim names the actor. When an agent calls another agent, earlier actors are kept for the audit trail, but only the current one counts for access. That is what the RFC requires.
+The form follows [RFC 8693](https://www.rfc-editor.org/rfc/rfc8693.html). The subject stays the subject, and an `act` claim names the actor. When an agent calls another agent, the earlier actors stay in the claim, and we are stricter than that RFC, where only the current one counts for access. Here all of them count: what is passed on is never wider than what it came from, in roles, scopes, workspace and end. So the last agent may only do what the person and every agent before it may do (AUT-03, [RFC 22](../../rfcs/0022-access-rules.md)).
 
-A delegation record stores subject, actor, workspace, scopes, purpose and expiry. It lasts one hour by default. Ending it blocks every token made from it. The longest chain is three actors.
+A delegation record stores subject, actor, workspace, scopes, purpose and expiry. It lasts one hour by default. Ending it ends every token and delegation made from it, along the whole chain. The longest chain is three actors.
 
 Version 1 creates delegations through our own action. The standard token exchange endpoint can be added later without changing the model.
 
@@ -46,7 +48,7 @@ Each realm that accepts agents acts as an OAuth authorization server for this ap
 | Discovery            | Publish resource and server metadata                                                                                                                                 |
 | Audience             | One resource URL per workspace. Any other audience is rejected                                                                                                       |
 | Issuer               | Return `iss`, now recommended and expected to become mandatory                                                                                                       |
-| Token life           | Access 15 minutes, refresh 14 days, rotated on every use                                                                                                             |
+| Token life           | Access 15 minutes, refresh 14 days, rotated on every use. A refresh secret that comes a second time ends both ([S-061.6](../../specs/S-061-the-life-of-a-token.md))  |
 | Missing scope        | 403 with all the scopes needed for that call                                                                                                                         |
 
 The consent page names the client, the redirect host, the workspace and the scopes in plain words. It adds a warning when the client returns only to `localhost`, because [anyone can claim that address](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/security-considerations.md).
@@ -64,11 +66,11 @@ A token received from a client is never forwarded to another service.
 
 Sharing itself is a plugin (AUT-04). Core supplies the link principal.
 
-An **embed token** shows one admin screen inside another product. The host's server requests it for a named member, using a service account that an admin allowed to do so. It lasts 10 minutes, works for one screen, one workspace and listed parent origins, and is never stored in a cookie.
+An **embed token** shows one admin screen inside another product. The host's server requests it for a named member, using a service account that an admin allowed to do so. It lasts 10 minutes, works for one screen, one workspace and listed parent origins, and is never stored in a cookie. Embed tokens come with the screens, in the stage First apps.
 
 ## Support access
 
-Operators never become the customer's user. They act under their own name, with a grant that states the workspace, reason, level and end time.
+This is planned (IDN-14). Operators never become the customer's user. They act under their own name, with a grant that states the workspace, reason, level and end time.
 
 - Read-only is the default, for one hour and at most eight.
 - The workspace chooses whether to approve each request, allow it with notice, or refuse it.

@@ -1,0 +1,240 @@
+// What a condition can name in a collection: its fields with their comparisons, and its relations (RFC 21 rules 2 to 7).
+import {
+  checkedParams,
+  type Item,
+  type Kind,
+  type Operator,
+  type Params,
+  type Part,
+  type Way,
+} from "@unpublished/conditions";
+import type { Form, Ref } from "@unpublished/contracts";
+import type { Collection, CoreCollection, Field, Model, State, SystemField } from "../model.ts";
+import { listOf } from "../shown.ts";
+import { checkValue, type ValueShape } from "../values/values.ts";
+import { longestList } from "./limits.ts";
+
+export type AnyCollection = Collection | CoreCollection;
+
+/** The type of a value, as a param has it too. A relation has the type "id". */
+export type ComparedType = Exclude<Field["type"], "file" | "relation"> | "id";
+
+export interface Compared {
+  /** As a condition from outside writes it (rule 2). */
+  readonly name: string;
+  readonly part: Part;
+  readonly type: ComparedType;
+  /** Of a relation field: where it leads. */
+  readonly target?: Ref;
+  readonly shape: ValueShape | { readonly states: readonly State[] };
+}
+
+const equal: readonly Operator[] = ["isEmpty", "eq", "in"];
+const order: readonly Operator[] = ["lt", "lte", "gt", "gte"];
+const inside: readonly Operator[] = ["contains", "startsWith"];
+
+/** Of a type with several columns, the form is that of the first. Only whether it is empty is asked. */
+const types: Readonly<Record<ComparedType, readonly [form: Form, operators: readonly Operator[]]>> = {
+  id: ["id", equal],
+  string: ["text", [...equal, ...order, ...inside]],
+  text: ["text", ["isEmpty", ...inside]],
+  integer: ["integer", [...equal, ...order]],
+  number: ["integer", [...equal, ...order]],
+  bigint: ["bigint", [...equal, ...order]],
+  decimal: ["decimal", [...equal, ...order]],
+  float: ["float", ["isEmpty", ...order]],
+  boolean: ["boolean", ["isEmpty", "eq"]],
+  date: ["date", [...equal, ...order]],
+  time: ["time", [...equal, ...order]],
+  datetime: ["datetime", [...equal, ...order]],
+  enum: ["text", equal],
+  state: ["text", equal],
+  money: ["decimal", ["isEmpty"]],
+  period: ["datetime", ["isEmpty"]],
+  zonedDatetime: ["localDatetime", ["isEmpty"]],
+};
+export const formOf = ({ type }: Compared): Form => types[type][0];
+export const operatorsOf = ({ type }: Compared): readonly Operator[] => types[type][1];
+
+const systemFields: Readonly<Record<SystemField, "id" | "integer" | "datetime">> = {
+  id: "id",
+  version: "integer",
+  createdAt: "datetime",
+  createdBy: "id",
+  updatedAt: "datetime",
+  updatedBy: "id",
+};
+
+/** One that a plugin added has the plugin's key in front (rule 2). */
+const nameIn = ({ owner }: AnyCollection, field: Field): string =>
+  field.owner === owner ? field.name : `${field.owner}.${field.name}`;
+
+/** Without files and relations to several records, for which there are no rules yet. */
+export function comparedIn(collection: AnyCollection): Compared[] {
+  const fields = "fields" in collection ? collection.fields : [];
+  return [
+    ...fields.flatMap((field) => comparedOf(nameIn(collection, field), field)),
+    ...(Object.keys(systemFields) as SystemField[]).map((system) => {
+      const type = systemFields[system];
+      return { name: system, part: { system }, type, shape: { type } };
+    }),
+  ];
+}
+
+function comparedOf(name: string, field: Field): Compared[] {
+  const part = { owner: field.owner, id: field.id };
+  switch (field.type) {
+    case "file":
+      return [];
+    case "relation":
+      return "many" in field ? [] : [{ name, part, type: "id", target: field.target, shape: { type: "id" } }];
+    case "number":
+      return [{ name, part, type: "number", shape: { type: "integer" } }];
+    case "state":
+      return [{ name, part, type: "state", shape: { states: field.states } }];
+    default:
+      return [{ name, part, type: field.type, shape: field }];
+  }
+}
+
+/** How a state is written, and whether a fault may name what there is (rules 9 and 10). */
+export interface Reader {
+  readonly isStored: boolean;
+  readonly givesNames: boolean;
+}
+
+/** One value, never a param. A fault says what is expected and never shows the value. */
+export function readItem(
+  { shape }: Compared,
+  given: unknown,
+  { isStored, givesNames }: Reader,
+): { readonly item: Item } | { readonly expected: string } {
+  if ("states" in shape) {
+    const state = shape.states.find(({ id, name }) => (isStored ? id : name) === given);
+    const names = shape.states.map(({ name }) => name);
+    return state === undefined
+      ? expected(given, givesNames ? `one of these: ${listOf(names)}` : "a state of this field")
+      : { item: state.id };
+  }
+  const outcome = checkValue(shape, given);
+  if (!outcome.ok) {
+    const { options } = shape;
+    return expected(given, givesNames && options ? `one of these: ${listOf(options)}` : outcome.faults.join(", "));
+  }
+  return { item: itemOf(outcome.value) };
+}
+
+/** Every type that has a comparison with a value is a text, a number or a boolean. */
+const itemOf = (value: unknown) => (typeof value === "string" ? value.normalize("NFC") : (value as Item));
+
+const expected = (given: unknown, what: string) => ({
+  expected: `Expected: ${what}.${given === null ? ' A field without a value is found with "isEmpty".' : ""}`,
+});
+
+/** What `{ param }` can stand for: the type of its value, or of each value of its list. */
+export type KnownParams = Readonly<Record<string, { readonly type: Field["type"] | "id"; readonly list: boolean }>>;
+
+const mostDigits = 38;
+
+/** A param has no limits of its own, so the largest that a field may have count (RFC 13). */
+const largest: Readonly<Partial<Record<Field["type"] | "id", ValueShape>>> = {
+  string: { type: "string", max: 512 },
+  text: { type: "text" },
+  integer: { type: "integer" },
+  number: { type: "integer" },
+  bigint: { type: "bigint" },
+  // As many on each side of the point. Together they are counted below.
+  decimal: { type: "decimal", precision: 2 * mostDigits, scale: mostDigits },
+  float: { type: "float" },
+  boolean: { type: "boolean" },
+  date: { type: "date" },
+  time: { type: "time" },
+  datetime: { type: "datetime" },
+  id: { type: "id" },
+  relation: { type: "id" },
+};
+
+/** The values for the params of a condition. One without the form of its type counts as no value (rule 20). */
+export function paramsOf(
+  known: KnownParams | undefined,
+  kind: Kind,
+  values: Readonly<Record<string, unknown>>,
+): { readonly params: Params; readonly refused: readonly string[] } {
+  const refused: string[] = [];
+  const good: [name: string, value: Item | readonly Item[]][] = [];
+  for (const [name, given] of Object.entries(values)) {
+    const param = known !== undefined && Object.hasOwn(known, name) ? known[name] : undefined;
+    const shape = param && largest[param.type];
+    const value = shape && (param.list ? paramList(shape, given, longestList[kind]) : paramItem(shape, given));
+    if (value !== undefined) {
+      good.push([name, value]);
+    } else if (given !== undefined) {
+      refused.push(name);
+    }
+  }
+  return { params: { [checkedParams]: Object.fromEntries(good) }, refused };
+}
+
+function paramList(shape: ValueShape, given: unknown, longest: number): readonly Item[] | undefined {
+  if (!Array.isArray(given) || given.length > longest) {
+    return undefined;
+  }
+  const items = Array.from(given, (item: unknown) => paramItem(shape, item));
+  return items.every((item) => item !== undefined) ? items : undefined;
+}
+
+function paramItem(shape: ValueShape, given: unknown): Item | undefined {
+  const outcome = checkValue(shape, given);
+  if (!outcome.ok) {
+    return undefined;
+  }
+  const item = itemOf(outcome.value);
+  // A lone 0 before the point counts as no digit, as in a field.
+  const digits = shape.type === "decimal" ? String(item).replace(/^-?0?|\D/g, "").length : 0;
+  return digits > mostDigits ? undefined : item;
+}
+
+export function collectionIn(model: Model, { owner, id }: Ref): AnyCollection {
+  const found = [...model.collections, ...model.core].find((one) => one.owner === owner && one.id === id);
+  if (found === undefined) {
+    throw new TypeError(`The model has no collection with the owner ${owner} and the ID ${id}.`);
+  }
+  return found;
+}
+
+export interface Relation {
+  /** As a condition from outside writes it (rule 3). */
+  readonly name: string;
+  readonly part: Way;
+  readonly collection: Ref;
+  /** It leads to one record at most. */
+  readonly isSingle: boolean;
+}
+
+/** Its own relation fields, then those of others that lead here. One to several records has no rules yet. */
+export function relationsOf(model: Model, collection: AnyCollection): Relation[] {
+  const own = "fields" in collection ? collection.fields : [];
+  return [
+    ...own.flatMap((field) => {
+      const { owner, id } = field;
+      return field.type === "relation" && !("many" in field)
+        ? [{ name: nameIn(collection, field), part: { to: { owner, id } }, collection: field.target, isSingle: true }]
+        : [];
+    }),
+    ...collection.pointedAtBy.flatMap((from) => {
+      const other = collectionIn(model, from.collection);
+      const fields = "fields" in other ? other.fields : [];
+      const field = fields.find(({ owner, id }) => owner === from.field.owner && id === from.field.id);
+      return field === undefined || ("many" in field && field.type === "relation")
+        ? []
+        : [
+            {
+              name: `${other.name}.${nameIn(other, field)}`,
+              part: { from },
+              collection: from.collection,
+              isSingle: false,
+            },
+          ];
+    }),
+  ];
+}

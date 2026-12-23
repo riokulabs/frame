@@ -17,13 +17,13 @@ An **organization** is an optional group in the control plane. It can hold billi
 | A marketplace with many sellers   | One workspace, with sellers as groups (UCS-05)             |
 | One person in many workspaces     | One identity with several memberships                      |
 
-An organization administrator gets access to a workspace only through a normal membership. A plugin can create those memberships in bulk, and each one is audited.
+An organization administrator gets access to a workspace only through a normal membership. Only a member of that workspace with the right to do so can add it ([S-028.2](../../specs/S-028-place-workspaces.md)), and each one is audited.
 
 ## Global collections
 
 A global collection holds platform data that all workspaces read, such as countries or product plans. It lives in the control plane.
 
-- Workspaces have read access. Only system workspace members with the right permission can write.
+- Every workspace can read them, for members whose role allows it ([S-024](../../specs/S-024-keep-workspaces-apart.md)). Only system workspace members with the right permission can write.
 - A workspace record stores the global record's ID, without a foreign key. The field type marks it as a weak reference. A write checks that the global record exists and is not retired.
 - Reads go through a cache with a 60 second age. The query planner fetches global records in a second step, so a workspace query cannot filter or sort by their fields.
 - A deleted global record is marked retired and stays readable. This prevents broken references.
@@ -51,13 +51,13 @@ Platform operators see usage counts through the system workspace. They do not se
 
 ## Limits and plans
 
-The core has one limits service with three kinds of limit (TEN-14). Limits are defined in one catalog, and the Limits and fairness page holds the default values (SHR-02).
+The core has one limits service with three kinds of limit (TEN-14). [S-056](../../specs/S-056-too-much-at-once.md) decides what a caller sees at a limit. Limits are defined in one catalog, and the Limits and fairness page holds the default values (SHR-02).
 
-| Kind        | Example                   | How it is counted               | Accuracy                                                 |
-| ----------- | ------------------------- | ------------------------------- | -------------------------------------------------------- |
-| Rate        | Requests, AI calls        | Token bucket                    | Per process share by default. Exact with a shared driver |
-| Concurrency | Running queries, jobs     | Slots with leases               | Close to exact                                           |
-| Stock       | Records, storage, members | Usage counters updated by a job | Up to 60 seconds behind                                  |
+| Kind        | Example                   | How it is counted               | Accuracy                                                                                                   |
+| ----------- | ------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Rate        | Requests, AI calls        | Token bucket                    | Each server counts by itself, so three servers allow up to three times as many. Exact with a shared driver |
+| Concurrency | Running queries, jobs     | Slots with leases               | Close to exact                                                                                             |
+| Stock       | Records, storage, members | Usage counters updated by a job | Up to 60 seconds behind                                                                                    |
 
 - An action or plugin declares a limit name and unit. The deployment sets the values.
 - A plan is a named set of values in the control plane. A workspace can override single values, with an expiry date.

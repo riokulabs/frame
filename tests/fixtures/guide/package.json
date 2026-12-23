@@ -1,0 +1,10 @@
+{
+  "name": "my-app",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "hello-long": "file:./plugins/hello-long",
+    "hello-short": "file:./plugins/hello-short",
+    "welcome": "file:./plugins/welcome"
+  }
+}

@@ -1,6 +1,8 @@
 # RFC 1: Schema files and the merged model
 
-**Status:** Accepted on December 22, 2026. **Builds on:** DAT-03, DAT-04, DAT-05, DAT-16, DAT-42, FND-13.
+**Status:** Accepted on December 22, 2026. Fields that a plugin adds to another collection stand in its table, 20 at most unless the app says more ([ADR 4](../decisions/adr/0004-added-fields-are-columns-with-a-limit.md)). **Builds on:** DAT-03, DAT-04, DAT-05, DAT-16, DAT-42, FND-13.
+
+This RFC shows the idea. RFC 13 has the exact rules for checking and merging, and S-020 has every key and limit. Where they differ from this page, they count.
 
 Each collection has its own JSON file. The compiler merges your files with those of every enabled plugin into one model, and everything else is generated from that model.
 
@@ -9,7 +11,7 @@ _How schema files become one model: many small files become one model, and every
 ```mermaid
 flowchart LR
   A["Your schema files<br/>ticket, message, customer, team"] --> M
-  B["The csat plugin adds<br/>a survey collection, a score field on ticket"] --> M
+  B["The csat plugin adds<br/>a survey collection, a skip field on ticket"] --> M
   M["Merge<br/>check files, combine, check it all"] --> O["One model<br/>with owners and a hash"]
   O --> T["Tables, migration"]
   O --> R["REST and MCP"]
@@ -50,7 +52,7 @@ This is `schema/ticket.json`:
       ],
       "transitions": [
         { "action": "wait", "from": ["open"], "to": "waiting" },
-        { "action": "close", "from": ["open", "waiting"], "to": "closed", "require": ["resolution"] },
+        { "action": "close", "from": ["open", "waiting"], "to": "closed", "require": ["resolution"], "event": "closed" },
         { "action": "reopen", "from": ["waiting", "closed"], "to": "open" }
       ]
     }
@@ -59,16 +61,19 @@ This is `schema/ticket.json`:
 }
 ```
 
-| Key              | Meaning                                                      |
-| ---------------- | ------------------------------------------------------------ |
-| format           | Version of the file format, so old files can be upgraded     |
-| id               | Permanent. Never shown to users, never reused                |
-| `name`, `plural` | Used in code and in addresses. Both can change               |
-| scope            | `workspace` or `global`. There is no default                 |
-| title            | The field shown when another record links here               |
-| mode             | `normal`, or `append-only` for records that are never edited |
+| Key              | Meaning                                                               |
+| ---------------- | --------------------------------------------------------------------- |
+| format           | Version of the file format, so old files can be upgraded              |
+| id               | Permanent. Never shown to users, never reused                         |
+| `name`, `plural` | Used in code and in addresses. Both can change                        |
+| scope            | `workspace` or `global`. There is no default                          |
+| title            | The field shown when another record links here                        |
+| mode             | `normal`, or `append-only` for records that are never edited          |
+| extendable       | Whether others may add fields. True, unless the mode is `append-only` |
 
 Every record also gets `id`, `version`, `createdAt`, `createdBy`, `updatedAt` and `updatedBy`. A file cannot declare a field with one of these names.
+
+A field also says with `personal` whether it holds data about a person. The examples leave it out to stay short. Merging then gives a warning, and the field counts as personal.
 
 `message.json` shows an append-only collection:
 
@@ -98,11 +103,11 @@ Both are now in the field catalog (DAT-44, BEH-18).
 | number | A rising number per workspace, set by the system. It may have gaps                                                             |
 | state  | States, transitions and their effects. Each transition becomes an action, such as `ticket.close`. No other write can change it |
 
-A transition's `require` list becomes extra input for its action. `ticket.close` therefore accepts `resolution`, and refuses if it is empty in both the input and the record.
+A transition's `require` list becomes extra input for its action. `ticket.close` therefore accepts `resolution`, and refuses if it is empty in both the input and the record. Its `event` is the word for what happened: `ticket.closed`. Without it, the transition has no event of its own. An action cannot be called `create`, `read`, `update`, `delete` or `restore`.
 
 ## What a plugin adds
 
-A plugin ships files in the same format. Its own collection carries its key as a prefix:
+A plugin ships files in the same format, in a folder `schema/` beside its manifest. The manifest lists the collections, and a difference is an error. Its own collection carries its key as a prefix:
 
 ```
 {
@@ -120,48 +125,48 @@ A plugin ships files in the same format. Its own collection carries its key as a
 }
 ```
 
-A second kind of file adds fields to someone else's collection:
+A second kind of file adds fields to someone else's collection. **This does not work yet:** the check refuses such a file.
 
 ```
 {
   "format": 1,
   "extends": "ticket",
   "fields": [
-    { "id": "fld_cs_tsc", "name": "score", "type": "integer", "managed": true }
+    { "id": "fld_cs_skp", "name": "skip", "type": "boolean", "default": false }
   ]
 }
 ```
 
-The merged field is called `csat_score`. The plugin writes only `score`, and the compiler adds the prefix.
+The merged field is called `csat_skip`. The plugin writes only `skip`, and the compiler adds the prefix. Whoever has a role that names this field can set it (S-025.3), and that ticket gets no survey. The person who handled it badly could do so too, so an app that minds does not name it in their role (RFC 4).
 
-`"managed": true` means that only the plugin that owns the field may write it (DAT-46). [RFC 3](./0003-actions.md) explains why this is needed.
+Such a field is an ordinary field of the ticket. A value that the plugin keeps about the ticket, such as the score, stays in the plugin's own collection (DAT-46, ADR 3). [RFC 3](./0003-actions.md) says why.
 
 ## Merging
 
 1. Read every file from the schema source.
-2. Read the schema files inside each enabled plugin, in lock file order.
+2. Read the schema files inside each enabled plugin, in the order of their package names.
 3. Check each file against its format.
 4. Combine them. Record the owner of every collection and field.
-5. Check the whole: every target exists, no ID or name is used twice, closed collections were not extended.
+5. Check the whole: every target exists, no ID of one owner and no name is used twice, no two names give the same table or column, closed collections were not extended.
 6. Derive the other side of each relation.
 7. Write the model and its hash.
 
-The result has a fixed order, so the same files always give the same hash. A failure stops the build, and nothing is half applied.
+The result has a fixed order, so the same files always give the same hash. One run reports every mistake. With any of them there is no model, and nothing is half applied.
 
 ## What a clash looks like
 
 ```
 error schema.duplicate_id
-  fld_tk_sub is used twice.
-    schema/ticket.json            fields[1]  "subject"
-    schema/customer.json          fields[2]  "nickname"
-  An ID must be unique. Was this field copied?
-  Fix: give the newer field a new ID with  fw schema new-id
+  fld_tk_sub is used twice: for "nickname" and for "subject".
+  Where: schema/customer.json: fields[2].id
+  Where: schema/ticket.json: fields[1].id
+  Fix: give the newer one a new ID.
 ```
 
 ## Rules
 
 - A rename changes `name` and keeps `id`. Data, rules and saved views follow the ID.
+- An ID counts together with its owner: the app, or the key of a plugin. Two plugins may use the same one.
 - One side owns a relation. The other side is never written down.
 - Unknown keys are errors, so a typing mistake cannot be ignored silently.
 - A plugin can add, but never change or remove, what it does not own.
@@ -175,3 +180,9 @@ error schema.duplicate_id
 ## Open
 
 - Nothing. Stored rules use the state's ID, as they do for fields, so a state can be renamed safely.
+
+## Changes
+
+- 2026-12-22: managed fields are gone, because their test failed (DAT-46, ADR 3). The example of an added field is now `skip`.
+- 2026-12-22: a transition names its event; five names for actions are reserved; IDs count together with their owner; names of tables and columns are compared too; the order is that of the package names. S-020 and S-021 settled this.
+- 2026-12-22: where a plugin's schema files are, and the form of the error, as in RFC 8.

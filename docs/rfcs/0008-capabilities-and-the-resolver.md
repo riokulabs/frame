@@ -97,7 +97,7 @@ With `"providers": { "comm.notify": "mail-b" }` it resolves, and `survey` reache
 
 13. `resolve` uses only its input. It reads no file and writes none.
 14. A plugin whose manifest cannot be used gives one `plugin.invalid_manifest`, for the first of these that applies:
-    1. `resolve` got nothing for it, or the reason `package_not_found`
+    1. `resolve` got nothing for it, or the reason `package_not_found`. Only this one gives `plugin.not_installed` instead
     2. the reason `no_manifest`
     3. the reason `not_json` or `name_twice`
     4. the content is not an object
@@ -153,12 +153,12 @@ With `"providers": { "comm.notify": "mail-b" }` it resolves, and `survey` reache
 43. A call passes on two things: the provider's own context, then the input. The caller's context is never passed on.
 44. A context holds `use` and `settings` (RFC 10), and nothing else. It gives no access to data.
 45. In a call, `this` is the provider's service.
-46. What the provider's method returns or throws reaches the caller unchanged.
+46. What the provider's method returns or throws reaches the caller unchanged. Nothing is copied on the way, and the same holds for the input. So a provider gives a new object with each call and keeps none that it gave, unless it is frozen with all its parts. And a caller leaves its input alone until the call is over. Otherwise one plugin could sort a list, and another one would get it sorted. A contract run notices an object that is given twice (RFC 12 rule 23).
 47. `ctx.use(name)` throws `plugin.undeclared_capability` when the resolution holds no need of that name for the calling plugin. No provider's code has run then.
 48. So a plugin that the resolution does not know gets a context too, and every `use` of it is refused.
 49. Wherever a capability's name is looked up, only an own entry counts, never something that every JavaScript object has. So `ctx.use("constructor")` is
     refused by rule 47.
-50. `connect` throws `plugin.invalid_manifest` when the settled provider has no usable service for that capability. A service is usable when it is a plain object, so its
+50. `connect` throws `plugin.manifest_mismatch` when the settled provider has no usable service for that capability. A service is usable when it is a plain object, so its
     prototype is `Object.prototype` or `null`, and at least one of its own entries is a function. No instance of a class is, whatever its fields hold.
 51. `connect` calls no method of a service.
 52. `connect` takes a resolution that `resolve` returned. What it does with one written by hand is not promised.
@@ -232,6 +232,7 @@ export interface Resolution {
   needs: { capability: string; plugin: string; range: string }[];
 }
 export type ResolveCode =
+  | "plugin.not_installed"
   | "plugin.invalid_manifest"
   | "plugin.invalid_choice"
   | "plugin.missing_capability"
@@ -254,7 +255,7 @@ export type ResolveOutcome = { ok: true; resolution: Resolution } | { ok: false;
 
 export class PluginError extends Error {
   // thrown by connect and by ctx.use
-  readonly code: "plugin.undeclared_capability" | "plugin.invalid_manifest";
+  readonly code: "plugin.undeclared_capability" | "plugin.manifest_mismatch";
   readonly fix: string;
 }
 ```
@@ -281,16 +282,17 @@ brackets hold `N` in its safe form (rule 39), so for `comm.notify` the text is `
 - **Providers:** each with its version, and "does not fit" with the names in `misfits`. Without any: "No enabled plugin provides it."
 - **Needs:** each plugin with its range. Without any: "No plugin needs it."
 
-| Code                                      | What is wrong                                                          | Other parts | `where`                                                               | `fix`                                                                                                            |
-| ----------------------------------------- | ---------------------------------------------------------------------- | ----------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `plugin.invalid_manifest`, for a value    | Each plugin, `N` and the value                                         | None        | For each value `P: provides[N]` or `P: requires[N]`                   | Write an exact version under `provides`, a range under `requires`                                                |
-| The same, for rule 14                     | `P`, and what is wrong. For line 8, each name that breaks rule 2       | None        | For line 1 `app: plugins`, otherwise `P: plugin.manifest.json`        | Install the package, or correct the manifest                                                                     |
-| `plugin.invalid_choice`                   | `N`, the choice, and whether it is not enabled or does not provide `N` | Both        | `app: providers[N]`                                                   | Choose one of the providers. Without any: there is no plugin to choose, so enable one                            |
-| `plugin.missing_capability`               | `N` has no provider                                                    | Both        | For each need `P: requires[N]`. Rule 25 leaves no case without a need | Enable a plugin that provides it, or disable those that need it, by name                                         |
-| `plugin.several_providers`                | `N`, how many, none chosen                                             | Both        | `app: providers[N]`                                                   | Choose one of the providers                                                                                      |
-| `plugin.incompatible_capability`          | `N`, and the settled provider                                          | Both        | `P: requires[N]` for each plugin that it does not fit                 | With `solvedBy`: choose one of those. Without: one must change, the provider or the plugins that it does not fit |
-| `plugin.undeclared_capability`            | The calling plugin and `N`                                             | None        | Not a file: the call                                                  | Add the missing line under `requires`: `N: "<range>"`, with `N` in its safe form                                 |
-| `plugin.invalid_manifest`, from `connect` | The provider, `N`, and that its code has no usable service             | None        | Not a file: the code                                                  | Write the service as an object with its methods, not as a class, or take `N` out of `provides`                   |
+| Code                                       | What is wrong                                                          | Other parts | `where`                                                               | `fix`                                                                                                            |
+| ------------------------------------------ | ---------------------------------------------------------------------- | ----------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `plugin.invalid_manifest`, for a value     | Each plugin, `N` and the value                                         | None        | For each value `P: provides[N]` or `P: requires[N]`                   | Write an exact version under `provides`, a range under `requires`                                                |
+| `plugin.not_installed`                     | `P` stands in `plugins`, and no package with this name is installed    | None        | `app: plugins`                                                        | Install the package, or take it out of `plugins`                                                                 |
+| `plugin.invalid_manifest`, for rule 14     | `P`, and what is wrong. For line 8, each name that breaks rule 2       | None        | `P: plugin.manifest.json`                                             | Correct the manifest                                                                                             |
+| `plugin.invalid_choice`                    | `N`, the choice, and whether it is not enabled or does not provide `N` | Both        | `app: providers[N]`                                                   | Choose one of the providers. Without any: there is no plugin to choose, so enable one                            |
+| `plugin.missing_capability`                | `N` has no provider                                                    | Both        | For each need `P: requires[N]`. Rule 25 leaves no case without a need | Enable a plugin that provides it, or disable those that need it, by name                                         |
+| `plugin.several_providers`                 | `N`, how many, none chosen                                             | Both        | `app: providers[N]`                                                   | Choose one of the providers                                                                                      |
+| `plugin.incompatible_capability`           | `N`, and the settled provider                                          | Both        | `P: requires[N]` for each plugin that it does not fit                 | With `solvedBy`: choose one of those. Without: one must change, the provider or the plugins that it does not fit |
+| `plugin.undeclared_capability`             | The calling plugin and `N`                                             | None        | Not a file: the call                                                  | Add the missing line under `requires`: `N: "<range>"`, with `N` in its safe form                                 |
+| `plugin.manifest_mismatch`, from `connect` | The provider, `N`, and that its code has no usable service             | None        | Not a file: the code                                                  | Write the service as an object with its methods, not as a class, or take `N` out of `provides`                   |
 ## Security and tenancy
 
 - **Who may do this:** whoever can change the app's files. Nothing here is reached by a request.
@@ -319,7 +321,7 @@ brackets hold `N` in its safe form (rule 39), so for `comm.notify` the text is `
 | Refusing a capability that nobody declared                           | A manifest does not say where a contract is. A misspelled name still fails, as a missing capability                                                                            |
 ## Left out
 
-- **Named here because builders will meet it:** `@scope/sdk` later passes on these types with `export * from "@scope/contracts"`, and adds
+- **Named here because builders will meet it:** `@scope/sdk` later passes on these types, each by its name (ADR 2 rule 10), and adds
   `definePlugin`. Until then tests import from `contracts` and write manifests by hand.
 - **Whose rights count when one plugin calls another.** FND-20 does not cover it. It has to be decided before the first plugin that reads records.
 - Known providers that are installed but not enabled. RFC 5 shows them in its example, and that stays the aim.
@@ -361,3 +363,6 @@ temporary folder. One of them lists only `"."` under `exports`.
 - 2026-12-22, rule 10: a name such as `../side` or `one/deep/x` is no package name. Tried on Node.js 26: for the first, `findPackageJSON` gives a folder outside the app, for the
   second the package `one`, and for `node:fs` it throws.
 - 2026-12-22, rule 37: how the parts of a message are joined.
+- 2026-12-23, rule 50 and `PluginError`: code that lacks what its manifest states gives `plugin.manifest_mismatch`. `plugin.invalid_manifest` stands only for a manifest that is wrong by itself.
+- 2026-12-23, rule 46: a value that goes through a service is shared, so who may change it is said. In a trial, one plugin changed what another one got.
+- 2026-12-23, rule 14: a plugin that is not installed gives `plugin.not_installed`. An app developer looked for a mistake in a manifest that was not there.

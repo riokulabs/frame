@@ -28,7 +28,7 @@ A proposal stores the commit and file hashes it started from. If the target has 
 
 The writer updates its own branch only and never pushes to the main branch. It uses an installation token limited to one repository. The person who opened the proposal is named in the commit. The local builder is absent from production builds. A hosted builder appears only to members of the system workspace, since schema is shared by all workspaces. It is absent when no writer is installed, so production cannot change its own schema (DAT-03).
 
-The version 1 builder covers collections, fields, relations, groups, components and labels. Rules, states and hooks are edited in files, with a link from the builder.
+The version 1 builder covers collections, fields, relations and components ([S-064](../../specs/S-064-put-a-page-together.md)). Groups and labels follow once a schema file can hold them ([S-020](../../specs/S-020-read-the-schema-files.md)). Rules, states and hooks are edited in files, with a link from the builder.
 
 ## Accessibility
 
@@ -47,7 +47,7 @@ A plugin's `check` runs the automated tests on its components. The result is pub
 
 - **Theme:** colors, type, spacing and radius are CSS variables with a published list. Light, dark and high contrast ship. A theme that fails contrast is rejected by `check`, with an explicit override.
 - **White label:** name, logo, icons, accent, mail sender and support link can differ per workspace. The accent has a contrast check. Custom CSS against internal class names is unsupported.
-- **Language:** each package has message files per locale, loaded when needed. Schema labels can hold one text per locale. Missing text falls back to the application's default, then English. Layout uses logical directions, so right-to-left works.
+- **Language:** each package has message files per locale, loaded when needed. Labels in the schema, with one text per locale, are planned. Missing text falls back to the application's default, then English. Layout uses logical directions, so right-to-left works.
 - **Time:** values are stored in UTC and shown in the person's zone, which is named beside the value when it differs from the workspace's.
 - **Small screens:** all reading, search, single edits and approvals work at 320 CSS pixels. The builder, dashboards editing and wide bulk editing need a larger screen. Offline work is left to a plugin (UCS-07).
 

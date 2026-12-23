@@ -28,9 +28,11 @@ As an app developer, I get the actions that follow from my schema, so that I wri
 Acceptance criteria:
 
 - Given `ticket`, when the catalog is made, then it holds `ticket.create`, `ticket.update`, `ticket.delete`, `ticket.wait`,
-  `ticket.close` and `ticket.reopen`, each with a summary that is not empty
+  `ticket.close` and `ticket.reopen`, each with a summary that is not empty. It also holds
+  `ticket.restore`, which brings a deleted ticket back (S-049.3). Its input is the target `id`, without a version, because nobody can change a ticket while it is deleted. Its output is that of
+  `ticket.update`, its risk is `low`, and it shows what may come back along with the ticket
 - Given `message`, which is append-only, when the catalog is made, then it holds `message.create`, and neither `message.update` nor
-  `message.delete`
+  `message.delete` nor `message.restore`
 - Given `ticket.create`, when I look at its input, then it has every field of `ticket` except `number` and `status`: a person cannot
   set a number or a state. `subject` and `requester` are required. `priority` is not
 - Given `ticket.update`, when I look at its input, then it has the same fields, none of them required, and the
@@ -58,9 +60,9 @@ Acceptance criteria:
   then it fails with `action.invalid_definition`, and the error names the action and the key
 - Given the app defines `ticket.close`, or defines `ticket.reply` twice, when the catalog is made, then it fails with
   `action.duplicate_name`, and the error names both sources
-- Given the app defines `ticket.read` or `ticket.restore`, or `message.update` or `message.delete`, when the catalog is made, then it fails
+- Given the app defines `ticket.read`, or `message.update` or `message.delete`, when the catalog is made, then it fails
   with `action.reserved_name`. `create`, `read`, `update`, `delete` and `restore` name rights in every collection, also where the catalog
-  has no such action. Where it has one, as for `ticket.update`, the code is `action.duplicate_name`
+  has no such action. Where it has one, as for `ticket.update` and `ticket.restore`, the code is `action.duplicate_name`
 - Given `ticket.reply` has a target in the collection `customer`, or two targets, when the catalog is made, then it fails with
   `action.invalid_definition`
 - Given `csat` defines an action that runs with the rights of `billing.system`, or the app defines one that names `csat.system`,
@@ -99,17 +101,20 @@ Acceptance criteria:
 - Given `message` and `csat.survey` point to `ticket` with `cascade`, when I look up `ticket.delete`, then I see that it deletes
   records of `ticket`, `message` and `csat.survey`. That goes on through every further `cascade`
 - Given `ticket` points to `team` with `unlink`, when I look up `team.delete`, then I see that it also changes `ticket.team`
-- Given an action of my own writes `ticket` as a whole, when I look it up, then I see the same consequences as for `ticket.delete`
-- Given `ticket.reply`, when I look it up, then I see that whoever may run it needs no other right for what it writes, so it creates
+- Given an action of my own writes `ticket` as a whole, when I look it up, then I see the same consequences as for
+  `ticket.delete`, and which of them need a right of their own (S-025)
+- Given `ticket.reply`, when I look it up, then I see that whoever may run it needs no other right for what it says that it writes, so it creates
   a message for someone who has no right to `message.create`. I also see that each action it calls needs a right of its own
-- Given an action that runs with the rights of a system role, when I look it up, then I also see the name of that role
+- Given an action that runs with the rights of a system role, when I look it up, then I also see the name of that role, and whether people may
+  name a record there that they may not read (S-025.3). If the definition does not say so, they may
+  not. An action without a system role that says so fails with `action.invalid_definition`
 - Given `ticket.reply` says that it writes `ticket.mood`, which does not exist, when the catalog is made, then it fails with
   `action.unknown_write`, and the error names the action and `ticket.mood`
 - Given `ticket.reply` says that it writes `ticket.status`, when the catalog is made, then it fails with `action.forbidden_write`: a
   state changes only through its transition, which is an action of its own
 - Given an action says that it writes `core.member`, `ticket.number`, or a field that every record has, such as `ticket.id` or
   `ticket.createdBy`, when the catalog is made, then it fails with `action.forbidden_write`: the framework alone writes these
-- Given `csat.survey.submit` says that it writes `ticket`, or a field of it such as `ticket.priority`, and the app does not name `ticket` as a
+- Given `csat.survey.submit` says that it writes `ticket`, or a field of it such as `ticket.priority`, and the app does not name `ticket` in its configuration as a
   collection that `csat` may write, when the catalog is made, then it fails with `action.write_not_allowed`. The error names `csat`,
   the action and `ticket`. Otherwise whoever may answer a survey could change and delete tickets, and nobody had agreed to that
 - Given the app names `ticket` for `csat`, when the catalog is made, then it succeeds. That holds for `csat` and `ticket`
@@ -151,6 +156,8 @@ Acceptance criteria:
 - Given `"internl": true`, when it is checked, then it is refused with `input.invalid`, and the error names `internl`
 - Given `priority` is `urgent` in the input of `ticket.create`, when it is checked, then it is refused with `input.invalid`, and
   the error names the field and the values it may have
+- Given an ID of a record that has the form of an ID but is not of version 7, when the input of any action is checked, then it is refused with
+  `input.invalid`, which names the field, before any record is read (S-024)
 - Given `status` in the input of `ticket.update`, when it is checked, then it is refused with `input.invalid`: a state changes only
   through a transition
 - Given `version` 7 in the input of `ticket.update`, `ticket.delete` or `ticket.close`, when it is checked, then it passes. The
@@ -177,6 +184,8 @@ Acceptance criteria:
 - **Input fields** have the types of S-020 except `number` and `state`, with the same limits, or are the ID of a record in a named
   collection. At most one of them is the **target**: the record that the action is about. It is always required, and belongs to
   the collection in the action's name. Any other record is a plain ID, which only points to it.
+- **A field for several** links (S-054) or files (S-058) takes either a whole list, which replaces what is there, or what to add and what to remove. Both at once are refused with
+  `input.invalid`.
 - **Output fields** have the types of S-020, or are the ID of a record in a named collection. An action that returns nothing
   says so.
 - **The version that the caller has seen** may come with every action whose target can change: `update`, `delete`, each
@@ -198,7 +207,7 @@ No difference: nothing here reads or writes a database.
 
 ## Not included
 
-- Refusing a global action outside the system workspace, whatever the role. The mark in the catalog is there for it.
+- Refusing a global action outside the system workspace, whatever the role (S-024). The mark in the catalog is there for it.
 - An action that emits the event of a transition, such as `ticket.closed`, while the ticket stays open.
 - Running an action: permission, versions, locks, hooks, saving, history, events and repeats. So this spec does not yet refuse
   a write or a call that an action did not declare, or a call without a version.
@@ -208,7 +217,7 @@ No difference: nothing here reads or writes a database.
 - Whether an action is as risky as the actions that it calls. The catalog shows the risk of each.
 - Checking what an action returned, and several versions of one action side by side (BEH-08).
 - The content of events, and whether `ticket.updated` is emitted beside `ticket.closed`.
-- Managed fields (DAT-46), which need a test first. Fields that a plugin adds wait for the test of FND-13.
+- Fields that only the code of their owner may write. There are none (DAT-46, ADR 3).
 - Sign-in strength, scarce resources, many records at once, how long a repeat key is kept, and opting out of a dry run.
 - Lowering or raising the risk in the configuration of the app, and comparing the stated risk with what the code does.
 - Telling anyone that a new version of a plugin writes more than before with the same action. The catalog shows it, but whoever may

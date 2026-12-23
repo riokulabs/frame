@@ -31,7 +31,7 @@ await fw.ticket.update(ticket, { subject: "Printer on fire" });
 
 Passing the record supplies its version. Passing an ID alone does not compile for a replacing update (DAT-06).
 
-Retries happen only for reads, for calls with an idempotency key, and for creates that carry their own UUIDv7. A repeated create with the same content counts as done. The client accepts unknown output fields. Each reply carries the schema hash, and in development a mismatch prints a warning with the command that fixes it.
+Retries happen only for reads, for calls with an idempotency key, and for creates that carry their own UUIDv7. A repeated create with the same content counts as done for whoever created the record and may still read it ([S-049.1](../../specs/S-049-save-a-record-and-know-its-history.md)). The client accepts unknown output fields. Each reply carries the schema hash, and in development a mismatch prints a warning with the command that fixes it.
 
 Other languages use the OpenAPI document with a standard generator. We test two generators in CI but do not publish those clients.
 

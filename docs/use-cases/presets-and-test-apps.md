@@ -105,7 +105,7 @@ It lends equipment and rooms, and is deliberately small.
 4. Balances rebuilt from ledger entries equal the shown balances.
 5. A customer cannot learn who holds an item.
 
-Allocation, ledger and decimal tests run in phase 2, before the application exists. The application then tests usability, not basic safety.
+Allocation, ledger and decimal tests run in the stage Data, before the application exists. The application then tests usability, not basic safety.
 
 ## Ticketing scope
 
@@ -135,6 +135,6 @@ It takes requests by email or form and sees them through to an answer. It has at
 
 ## Affects
 
-- Roadmap: phase 5 has three applications, and phase 2 has race, ledger and decimal tests.
+- Roadmap: the stage First apps has three applications, and the stage Data has race, ledger and decimal tests.
 - Developer experience: each preset becomes a starter template.
 - Plugins: presets are the clearest examples for plugin authors.

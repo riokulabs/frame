@@ -44,7 +44,7 @@ docs/            specs, RFCs and decisions
 ```
 
 1. A package is `packages/<group>/<name>`. The groups are the four above. A sample app is `apps/<name>` and looks like the project of an app developer (DEV-02). Its own plugins are packages
-   too, in `apps/<name>/plugins/<plugin>`, and follow the rules for `plugins`. Of the rules below, 2 to 4, 9, 17 and 20 to 31 hold for the app itself, and its tests are in its `test/`. The name of a package is the package's name without the scope, and no two groups have the same one. (check)
+   too, in `apps/<name>/plugins/<plugin>`, and follow the rules for `plugins`. Of the rules below, 2 to 4, 9, 17, 20 to 31 and 37 hold for the app itself, and its tests are in its `test/`. The name of a package is the package's name without the scope, and no two groups have the same one. (check)
 2. What a group may import, by name, as a type or not, and what its `package.json` may list (check):
 
    | Group          | May import                                                                                                                                      |
@@ -103,13 +103,13 @@ packages/core/kernel/
 16. A test may import every file of its own package, past the doors too. From another package it takes only what `exports` offers. (check)
 17. The ending says what a test needs (check):
 
-    | Ending           | Is for                                         | Run by                                                                                    |
-    | ---------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------- |
-    | `.test.ts`       | Everything that needs no server and no waiting | `node --run test`, and so `check`                                                         |
-    | `.types.test.ts` | What must compile, and what must not           | The same                                                                                  |
-    | `.db-test.ts`    | What needs a real database                     | `node --run test:db`, on PostgreSQL and MariaDB, in CI as a job of its own that must pass |
+    | Ending           | Is for                                         | Run by                                                                                               |
+    | ---------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+    | `.test.ts`       | Everything that needs no server and no waiting | `node --run test`, and so `check`                                                                    |
+    | `.types.test.ts` | What must compile, and what must not           | The same                                                                                             |
+    | `.db-test.ts`    | What needs a real database                     | `node --run test:db`, on PostgreSQL and MariaDB, in CI as a step of the job `check`, which must pass |
 
-18. `test:db` and its job come with the first `.db-test.ts`. Until then `check` refuses that ending, so that no such test lies there and never runs. (check)
+18. `test:db` and its step in CI come with the first `.db-test.ts`. Until then `check` refuses that ending, so that no such test lies there and never runs. (check)
 19. A test over several packages is in `tests/`. The promises of a capability are in the package of that capability (S-010). Helpers that several packages need, and the leak test, are in `testing`. (review)
 
 ### Code
@@ -120,7 +120,7 @@ Where an accepted RFC writes a type or a signature, the RFC wins, to the letter,
 21. Exports have names. A default export is only for the `src/index.ts` of a plugin, a file of an app, or a file that a tool reads. (lint)
 22. Functions and plain data. A class is only for an error, or to keep something private. (review)
 23. What can go wrong in normal use is a result: `{ ok: true, ... }` or `{ ok: false, problems }`, with all problems at once. `throw` is for a mistake in the calling code and for a fault. (review)
-24. An error has a code of the form `area.reason` (CON-16) and says how to fix it. An error that wraps another keeps it as `cause`. (review)
+24. An error has a code of the form `area.reason` (CON-16) and says how to fix it. An error that wraps another keeps it as `cause`. An RFC can leave out text of a foreign program there, if it may hold values of records. (review)
 25. "Not there" is `undefined`. `null` stands only in data where it is a value, such as JSON or a column. (review)
 26. Every promise is waited for or handed on. What can take long takes an `AbortSignal` with the name `signal`. A time is a number of milliseconds, and its name ends in `Ms`. (review)
 27. Fields of exported types, and lists that a function receives, are `readonly`, unless changing them is their purpose. (review)

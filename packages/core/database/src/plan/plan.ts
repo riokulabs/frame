@@ -1,0 +1,104 @@
+// Planning a migration (RFC 18). This is what the rest of the package uses.
+import { isDeepStrictEqual } from "node:util";
+import type { Model } from "@unpublished/schema";
+import type { Change } from "./compare.ts";
+import { required } from "./cost.ts";
+import { differenceSince, nothingStored } from "./difference.ts";
+import { readHistory } from "./history.ts";
+import { type Answers, giveAnswers } from "./losses.ts";
+import type { Adopted, Migration, Outcome } from "./migration.ts";
+import { namesInUse, storedNames } from "./names.ts";
+import { tooLargeAlone, tooLargeTogether } from "./sizes.ts";
+import { removeUnfinished, unfinishedName, writeMigration } from "./write.ts";
+
+export {
+  type Change,
+  type ChangeKind,
+  type ChangeRef,
+  type Comparison,
+  compareModels,
+  type Stored,
+  type UnsupportedChange,
+} from "./compare.ts";
+export type { Cost } from "./cost.ts";
+export { checkHistory, finishMigration } from "./finish.ts";
+export { readHistory } from "./history.ts";
+export type { Answers } from "./losses.ts";
+export type { Adopted, History, Migration, MigrationCode, MigrationProblem, Outcome } from "./migration.ts";
+export { type NameInUse, namesInUse, type Past, storedNames } from "./names.ts";
+export { type TooLarge, tooLargeTogether } from "./sizes.ts";
+
+/**
+ * Writes what changes since the last finished migration into `next.json`, or removes that file if nothing does.
+ * `packages` has the key and the package of every enabled plugin. Throws if the file cannot be written.
+ */
+export async function planMigration(
+  folder: string,
+  model: Model,
+  packages: Readonly<Record<string, string>>,
+  answers: Answers = {},
+): Promise<Outcome<{ readonly migration?: Migration }>> {
+  const read = await readHistory(folder);
+  if (!read.ok) {
+    return read;
+  }
+  const { finished, next } = read.history;
+  const last = finished.at(-1)?.migration;
+  const difference = differenceSince(last, model, packages);
+  const names = storedNames(read.history);
+  const problems = [
+    ...(difference.ok ? [] : difference.problems),
+    ...namesInUse(read.history, model),
+    ...tooLargeAlone(model, names),
+    ...tooLargeTogether(last ?? nothingStored, model, names),
+  ];
+  if (!difference.ok || problems.length > 0) {
+    return { ok: false, problems };
+  }
+  const answered = giveAnswers(
+    {
+      format: 1,
+      after: last?.hash ?? null,
+      changes: difference.changes.map((change) => withAnswers(change, next?.changes ?? [])),
+      adopted: difference.adopted.map((one) => ({ ...one, ...yesIn(next?.adopted ?? [], one) })),
+      packages: difference.packages,
+      model,
+      hidden: difference.hidden,
+    },
+    answers,
+  );
+  if (!answered.ok) {
+    return answered;
+  }
+  if (difference.changes.length === 0 && difference.adopted.length === 0) {
+    await removeUnfinished(folder);
+    return { ok: true };
+  }
+  return { ok: true, migration: await writeMigration(folder, unfinishedName, answered.migration) };
+}
+
+/** What says which change it is. With another value it is another change, and needs a new answer. */
+const identity = ({ collection, field, part, change, from, to, loss }: Change) => ({
+  ...{ collection, field, part, change, from, to, loss },
+});
+
+/** Somebody may have written anything into the old plan. */
+const sameIn = <T extends object>(old: readonly T[], one: T, identityOf: (one: T) => object): T | undefined =>
+  old.find((was) => typeof was === "object" && was !== null && isDeepStrictEqual(identityOf(was), identityOf(one)));
+
+const confirmed = (was: { readonly confirmed?: unknown } | undefined) =>
+  was?.confirmed === true ? ({ confirmed: true } as const) : {};
+
+const yesIn = (old: readonly Adopted[], one: Adopted) =>
+  confirmed(sameIn(old, one, ({ key, from, to }) => ({ key, from, to })));
+
+/** Rule 15. A change that already has a fill value keeps its own. */
+function withAnswers(change: Change, old: readonly Change[]): Change {
+  const was = sameIn(old, change, identity);
+  const takesFill = change.change === "require" && change.to === true && change.fill === undefined;
+  return {
+    ...change,
+    ...(change.loss ? confirmed(was) : {}),
+    ...(takesFill && was?.fill !== undefined ? { ...required(true, true), fill: was.fill } : {}),
+  };
+}
