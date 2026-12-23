@@ -4,7 +4,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { checkHiddenTests, checkTestFiles, checkTestRun } from "./test-files.ts";
+import { checkGuards, checkHiddenTests, checkTestFiles, checkTestRun } from "./test-files.ts";
 
 const script = 'node --test "tests/**/*.test.ts" "packages/*/*/test/**/*.test.ts" "scripts/**/*.test.ts"';
 
@@ -55,20 +55,57 @@ test("refuses a test that needs a database while no command runs it", () => {
   assert.match(problems[0] ?? "", /read\.db-test\.ts: .*Add "test:db"/);
 });
 
-const containers = 'node run.ts "packages/*/*/test/**/*.container-test.ts"';
+const containers = 'node run.ts "tests/*.container.ts"';
 
 test("knows the tests that run in containers, and says that check leaves them out", () => {
-  const files = ["tests/a.test.ts", "packages/core/data/test/deep/b.container-test.ts"];
+  const files = ["tests/a.test.ts", "tests/b.container.ts"];
   assert.deepEqual(checkTestFiles(files, script, containers), {
     problems: [],
     note: "1 test files, and 1 that only test:container runs",
   });
-  for (const file of ["tests/b.container-test.ts", "packages/core/data/src/b.container-test.ts"]) {
-    const { problems } = checkTestFiles(["tests/a.test.ts", file], script, containers);
-    assert.match(problems.join("\n"), /^\S+\/b\.container-test\.ts: no test run reads this file/);
-  }
   const text = 'import { test } from "node:test";\n';
-  assert.deepEqual(checkHiddenTests({ [files[1] ?? ""]: text }, `${script} ${containers}`), []);
+  assert.deepEqual(checkHiddenTests({ "tests/b.container.ts": text }, `${script} ${containers}`), []);
+});
+
+test("refuses a test for a container where a plain `node --test` finds it, or where nothing runs it", () => {
+  for (const file of [
+    "packages/core/data/test/b.container.ts",
+    "packages/core/data/src/b.container.ts",
+    "tests/deep/b.container.ts",
+    "tests/test/b.container.ts",
+    "tests/test-b.container.ts",
+    "tests/b.container.mts",
+  ]) {
+    const { problems } = checkTestFiles(["tests/a.test.ts", file], script, containers);
+    assert.equal(problems.length, 1, file);
+    assert.ok(problems[0]?.startsWith(`${file}: a test for a container is tests/<name>.container.ts`), problems[0]);
+  }
+  const { problems } = checkTestFiles(["tests/a.test.ts", "tests/b.container-test.ts"], script, containers);
+  assert.match(problems.join("\n"), /^tests\/b\.container-test\.ts: no test run reads this file/);
+});
+
+test("refuses a test for a container that does not begin with the guard", () => {
+  const guard = 'import "../scripts/check/containers/in-container.ts";';
+  const rest = 'import { test } from "node:test";\n';
+  const check = (text: string) => checkGuards({ "tests/a.container.ts": text, "tests/b.test.ts": rest }, containers);
+  assert.deepEqual(check(`${guard}\n${rest}`), []);
+  for (const text of [
+    "",
+    rest,
+    `${rest}${guard}\n`,
+    `// ${guard}\n${rest}`,
+    `/*\n${guard}\n*/\n${rest}`,
+    `import "./other.ts"; ${guard}\n`,
+    `${guard} process.exit();\n`,
+    `import type {} from "../scripts/check/containers/in-container.ts";\n${rest}`,
+  ]) {
+    const problems = check(text);
+    assert.equal(problems.length, 1, text);
+    assert.match(
+      problems[0] ?? "",
+      /^tests\/a\.container\.ts:1: the first line has to be import "\.\.\/scripts\/check\/containers\/in-container\.ts";/,
+    );
+  }
 });
 
 test("follows the patterns of the test script", () => {
@@ -163,4 +200,5 @@ for (const file of ["packages/core/data/test/a.test.ts", "tests/a.test.ts", "scr
 test("fails for a test file that holds no tests, which the runner counts as one that passed", () => {
   const { problems } = checkTestRun("✔ tests/a.test.ts (90ms)\n✔ names b.test.ts (1ms)\nℹ pass 2\nℹ skipped 0\n");
   assert.deepEqual(problems, ["tests/a.test.ts holds no tests. Add one, or remove the file."]);
+  assert.equal(checkTestRun("✔ tests/a.container.ts (90ms)\nℹ pass 1\n").problems.length, 1);
 });

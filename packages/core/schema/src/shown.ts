@@ -34,6 +34,14 @@ export const isTooLarge = (value: unknown) => typeof value === "number" && !Numb
 
 export const shownValue = (value: unknown) => (isTooLarge(value) ? "a number that is too large" : safeValue(value));
 
+const longestList = 20;
+
+/** The values with commas between them. A long list is cut. */
+export function listOf(values: readonly unknown[]): string {
+  const more = values.length - longestList;
+  return `${values.slice(0, longestList).map(shownValue).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+}
+
 /** Such as fields[7].states[0].name. A key that the format does not know there stands in brackets. */
 export function placeText(place: JsonPlace): string {
   let text = "";

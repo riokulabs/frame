@@ -49,14 +49,14 @@ const passes = 'if (args[0] === "run") console.log("✔ works (1ms)\\nℹ pass 1
 
 test("each file gets a container of its own with limits, and nothing of the computer", async () => {
   const { program, calls } = standIn("limits", passes);
-  const { passed, lines } = await run(program, ["a.container-test.ts", "b.container-test.ts"]);
+  const { passed, lines } = await run(program, ["tests/a.container.ts", "tests/b.container.ts"]);
   assert.deepEqual(
     [passed, lines],
     [
       true,
       [
-        "ok     a.container-test.ts (1 passed, 0 skipped)",
-        "ok     b.container-test.ts (1 passed, 0 skipped)",
+        "ok     tests/a.container.ts (1 passed, 0 skipped)",
+        "ok     tests/b.container.ts (1 passed, 0 skipped)",
         "test:container passed",
       ],
     ],
@@ -85,8 +85,8 @@ test("each file gets a container of its own with limits, and nothing of the comp
     ...["--volume", "/repo:/repository:ro"],
     ...["--workdir", "/repository"],
     image,
-    ...["sh", "-c", 'node --test --test-reporter=spec "$1"; exit $?', "sh"],
-    "a.container-test.ts",
+    ...["sh", "-c", 'node --test --test-reporter=spec "$1"; exit $?', "container-test"],
+    "tests/a.container.ts",
   ]);
 });
 
@@ -110,16 +110,16 @@ test("a file that fails is named, and its output is shown", async () => {
 test("a file without tests, or with skipped ones only, fails", async () => {
   const { program } = standIn(
     "empty",
-    'if (args[0] === "run") console.log(file === "a.container-test.ts" ? "✔ a.container-test.ts (1ms)\\nℹ pass 1" : "ℹ pass 0\\nℹ skipped 1");',
+    'if (args[0] === "run") console.log(file === "tests/a.container.ts" ? "✔ tests/a.container.ts (1ms)\\nℹ pass 1" : "ℹ pass 0\\nℹ skipped 1");',
   );
-  const { passed, lines } = await run(program, ["a.container-test.ts", "b.container-test.ts"]);
+  const { passed, lines } = await run(program, ["tests/a.container.ts", "tests/b.container.ts"]);
   assert.equal(passed, false);
   assert.deepEqual(
     lines.filter((line) => /^\S/u.test(line)),
     [
-      "FAILED a.container-test.ts: no test ran in it",
-      "FAILED b.container-test.ts: no test ran in it",
-      "test:container FAILED: a.container-test.ts, b.container-test.ts",
+      "FAILED tests/a.container.ts: no test ran in it",
+      "FAILED tests/b.container.ts: no test ran in it",
+      "test:container FAILED: tests/a.container.ts, tests/b.container.ts",
     ],
   );
 });
@@ -146,7 +146,7 @@ test("no such file passes and says so", async () => {
   const { program } = standIn("none", passes);
   assert.deepEqual(await run(program, []), {
     passed: true,
-    lines: ["test:container passed: none, no file ends in .container-test.ts"],
+    lines: ["test:container passed: none, tests/ holds no file that ends in .container.ts"],
   });
 });
 
