@@ -80,7 +80,31 @@ Acceptance criteria:
 - Given a wrong value, when he saves, then the reason stands beside its field
 - Given he has no right to `mail-a`, when he looks, then it is not there
 
+### S-046.4: Decide what my workspace uses (Data)
+
+As an administrator, I can say which plugins my workspace uses, and in which time zone it lives, so that people see what fits them.
+
+Acceptance criteria:
+
+- Given Ben has the right to it, when he turns `survey` off for Acme, then its actions, collections and added fields are not there for anybody in Acme, on every server. An action of it answers as
+  one that does not exist, and a collection or field as one with a wrong name. Birch notices nothing, and no data is deleted
+- Given jobs of `survey` wait for Acme, when it is off, then they wait on, and its hooks and subscriptions do not run there. When it is on again, the jobs run, and all that it stored is there.
+  Events from the time between are not made up for
+- Given another plugin that is on in Acme needs `survey`, or nothing else provides a capability of it that is used there, when Ben turns it off, then it fails with `plugin.still_needed`, which
+  names what needs it
+- Given nobody said anything, when a workspace is created or a plugin is added to the app, then the plugin is on, unless the app says that it starts as off. The app can also say that no workspace
+  may turn it off: then it fails with `settings.operator_only`
+- Given Ben sets the time zone of Acme to `Europe/Berlin`, when somebody asks for "due today", then that day counts (S-050.1). A new workspace has `UTC`, and it is never empty. A zone that does
+  not exist fails with `settings.invalid_value`
+- Given somebody without the right to it, when they change the name, the time zone or a plugin of Acme, then it fails with `access.denied`. An agent, a token or an account for a service gets
+  `access.person_only`
+- Given any of this was changed, when somebody with the right to it reads the history, then it says who changed what, and when
+
 ## Limits
+
+- **A workspace** has one name of 1 to 100 characters and one time zone. Its languages come with the spec on languages.
+- **Data of a plugin that is off** is still found when a person's data is exported or erased. What `onDelete` says of its links still holds, unlike for a disabled plugin
+  (S-023.3), because the tables are the same for all workspaces. If such a link keeps a record from being deleted, the error names the plugin that is off.
 
 - **Assumed for version 1:** one provider of each capability for the whole app (FND-09), so workspaces differ only in accounts and
   values. Single members have no accounts.

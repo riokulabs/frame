@@ -27,6 +27,8 @@ Acceptance criteria:
   height, when the schema is read, then it succeeds
 - Given `kinds` is missing or empty, or names a kind that the framework does not know, when it is read, then it fails with
   `schema.missing_key` or `schema.invalid_value`, which names the kinds there are. There is no word for "all"
+- Given `required` stands at a field for one file, when it is read, then it succeeds, and a return without that file is refused with `input.invalid`. Together with `"many": true` it fails with
+  `schema.invalid_value`, as for links (S-054)
 - Given `sizes` stands at a field that takes no pictures, such as one with only `svg`, when it is read, then it fails with `schema.invalid_value`. At one that
   takes `jpg` and `svg`, it succeeds, and an `svg` says that it has no sizes
 - Given `"public": true` stands at a field without `sizes`, or at one that also takes other kinds than pictures, such as `svg`, when it is read, then it fails with
@@ -126,6 +128,7 @@ Acceptance criteria:
 - **A public picture** is seen by whoever has its address, also when its article is hidden from them later. Those who copied it keep it, and others on the way may
   keep it for a time.
 - **A field for files** has no default, and a migration can fill in none (S-023).
+- **`title` and an index** cannot name a field for files: that fails with `schema.invalid_value`. `require` of a transition can, and then asks for at least one.
 - **Finding:** a condition can ask whether a field has a file. Nobody can sort or group by it.
 - **The place where a photo was taken** stays in the original: for whoever may read the field, and for a public one only for whoever may change it. So
   `personal` should be true.

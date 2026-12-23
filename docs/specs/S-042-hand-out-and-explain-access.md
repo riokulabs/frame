@@ -42,14 +42,18 @@ Acceptance criteria:
 - Given Ana, who may not assign roles, when she gives one, then it fails with `access.denied`
 - Given Ben, when he gives himself a role, takes one from himself, or changes one that he has, then it fails with `access.own_roles`.
   He can leave the workspace
-- Given Ben, when he takes a role from Olga, or changes any member who holds more than he does, then it fails with `access.denied`
+- Given Ben, when he takes a role from Olga, or changes any member who holds more than he does, then it fails with `access.not_held`
 - Given Olga, when she gives any role of her workspace, also to herself, then it succeeds
 - Given Olga is the only owner who is not suspended, when she leaves, gives up that role, or is suspended or removed by anyone, then it
   fails with `access.last_owner`. If two owners leave at the same moment, one of them fails
 - Given the rule for tickets depends on teams, and a role may change teams, whatever else it may do, when the app is checked or that role is
   saved, then there is the warning `access.open_attribute`, which names the role and `team`: its holder can join a team, and
   so reach its tickets
-- Given any of these changes was made, when I read the history, then it says who gave or took what, from whom, and when
+- Given Ben last proved who he is more than 10 minutes ago, when he gives a role, or makes or widens a role, or changes or removes a restriction, then it fails with
+  `auth.step_up_required`: somebody else may sit at his open browser. Taking a right away needs no such proof, so that it is never held up. The same holds for Olga
+- Given any of these changes was made, when somebody who may manage members reads the history, then it says who gave or took what, from whom, and when
+- Given Ana may read the history of every record, and may not manage members, when she reads the history in any way, then she sees of roles, invitations (S-059), receivers (S-060) and tokens
+  (S-061) only what is about herself: her own roles and tokens. Nothing says that an entry is missing. Whoever has the right to one of these sees its entries
 
 ### S-042.2: Let an agent work for a person
 

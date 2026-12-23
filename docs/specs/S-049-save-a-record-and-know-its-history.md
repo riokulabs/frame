@@ -75,7 +75,8 @@ Acceptance criteria:
   also a closed one. A ticket that got team Red, or was emptied again after that, stays as it is, and so does one in the trash
 - Given something comes back or gets its link back along with a record, when that is restored, then the same rights are needed as for
   deleting it (S-025), with `restore` in place of `delete`. Without them, it fails with `access.denied`
-- Given its version was 7, when it is back, then its version is higher than any it had, so that an old copy never fits
+- Given its version was 7, when it is back, then its version is higher than any it had, so that an old copy never fits. Restoring needs no version, because
+  nobody can change a ticket while it is deleted
 - Given its reference is taken by now, or a record that it must point to is gone, when it is restored, then it fails with
   `data.conflict`, which names the field. A relation that may be empty is emptied if its target is gone
 - Given somebody may not restore it, when they try, then it fails with `access.denied`, or with `data.not_found` if they could not read
@@ -115,11 +116,12 @@ Acceptance criteria:
 ## Limits
 
 - By default, the trash keeps 30 days, old and new values 90 days, and the entries 400 days (DAT-24).
-- One action changes at most 500 records in at most 5 seconds, together with all that goes along. More fails with
-  `data.too_many_records`.
+- One action changes at most 500 records in at most 5 seconds, together with all that goes along and with
+  its before hooks (S-051). More records fail with
+  `data.too_many_records`, and more time with `action.too_slow`.
 - If several things are wrong, the first of these comes: `access.denied` for the whole action, `input.invalid` for the input (S-022),
-  `data.not_found`, `data.version_required`, any other `access` error, `data.append_only`, `data.locked`, `data.version_conflict`, then
-  the rest.
+  `data.not_found`, `data.version_required`, any other `access` error, `data.append_only`, `data.locked`, `data.version_conflict`,
+  `state.not_allowed`, then the rest.
 - A gap in the versions tells that something changed that the reader may not see.
 - `data.conflict` tells that somebody has a unique value, also in a record that the caller may not see. So a value that is private
   should not be unique.

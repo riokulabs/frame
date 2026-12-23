@@ -30,7 +30,8 @@ Acceptance criteria:
 - Given the app has settings for a key that no plugin of the app has, when the app is loaded, then it fails with the same code
 - Given `delayHours` is `-1`, or a text that is no whole number, when the app is loaded, then it fails with `settings.invalid_value`. The
   error names the plugin, the setting, where the value came from and what is allowed, and does not show the value
-- Given `host` is set nowhere, when the app is loaded, then it fails with `settings.missing`, and the error names `mail-a` and `host`
+- Given `host` is set nowhere, when the app is loaded, then it fails with `settings.missing`, and the error names `mail-a` and `host`.
+  Only a setting that a workspace may set does not stop the app (S-046.1)
 - Given all of these mistakes at once, when the app is loaded, then one run names each of them, and no code of a plugin has run
 - Given a default that breaks the rule of its own setting, when the app is loaded, then it fails with `plugin.invalid_manifest`
 
@@ -102,7 +103,8 @@ Acceptance criteria:
 
 - Kinds of settings: text, number, whole number, yes or no, one of a fixed list, and a list of these. A plugin may give a smallest and a
   largest value or length.
-- Settings are checked after the app is resolved and compared with its lock file, and before any code of a plugin runs. A new value needs a new start.
+- Settings are checked after the app is resolved and compared with its lock file, and before any code of a plugin runs. A new value needs a new
+  start, but not one that a workspace sets (S-046.2).
 - A reference to a file names its full path. Nothing else than the environment and files is offered yet.
 - Any text from outside the framework, such as a setting's name or a reference, is shown in a report as S-011 says. A value that is
   refused is never shown, wherever it came from.

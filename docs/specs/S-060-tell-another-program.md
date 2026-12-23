@@ -71,7 +71,7 @@ Acceptance criteria:
   `auth.step_up_required`
 - Given he takes an event that the account can never get, because it may not read all that the action may change, when he saves, then he hears which one
 - Given Ben is suspended or leaves, when that happens, then his receivers go on, and are marked "secret known to somebody who left" until the secret is replaced
-- Given an address inside a network, or one that leads there later, when it is saved or called, then it fails with `event.address_not_allowed`, and nothing is
+- Given an address inside a network, or one that leads there later, when it is saved or called, then it fails with `address.not_allowed`, and nothing is
   sent. The rules are those of S-048.2. Only encrypted addresses are allowed, unless the operator allows another by name
 - Given a receiver was set up, when its secret is shown, then that happens once. Each call is signed with it, together with its time and ID, so that Sync can
   tell a false, a changed and an old one
@@ -117,7 +117,7 @@ Acceptance criteria:
 - **A suspended workspace** calls nobody. What waits goes out when it is back, and that time does not count towards the 24 hours of
   tries or the 5 days. In a copy of a workspace, all receivers are turned off.
 - **What the times tell:** whoever sees that an ID of an event is missing at a receiver cannot conclude anything: rights, tries and turning off look the same there.
-- **If several errors apply,** the order is `access.person_only`, `access.denied`, `auth.step_up_required`, `input.invalid`, `access.not_held`, `event.address_not_allowed`.
+- **If several errors apply,** the order is `access.person_only`, `access.denied`, `auth.step_up_required`, `input.invalid`, `access.not_held`, `address.not_allowed`.
 - **Every name of an event** that goes out starts with the prefix of the app, such as `com.example.`. An app without one does not start, and the error says
   which setting is missing, with an example.
 - **An address** can hold a secret in its path. So logs and errors show only its host, and only who may change receivers sees all of it.
