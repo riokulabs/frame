@@ -221,7 +221,7 @@ The test that decides is generated: random conditions of both kinds over random 
 | 26       | A field and a relation that were not loaded                                                                                                                                     |
 | 27 to 31 | A task of another workspace that points to a ticket of this one, written past the framework, is never found. An empty list. Rule 29 without the `cast` fails the generated test |
 
-**Tried so far:** 9,000 generated conditions with hidden and deleted records, and 6,000 without, on 120 tickets, PostgreSQL 16 and MariaDB 11.8: no difference. With numbers sent as text and no `cast`, 12 of 2,000 were wrong on MariaDB. Two rules broken on purpose were noticed. Another 6,000 with missing values for a `param` in memory only: no difference, and without `isMissing` 67 of 3,000 were wrong. The SQL was written directly, without Kysely and without workspaces. How fast it is on many records was not measured.
+**Tried so far:** 9,000 generated conditions with hidden and deleted records, and 6,000 without, on 120 tickets, PostgreSQL 16 and MariaDB 11.8: no difference. With numbers sent as text and no `cast`, 12 of 2,000 were wrong on MariaDB. Two rules broken on purpose were noticed. Another 6,000 with missing values for a `param`, in memory and on both databases: no difference. Without `isMissing`, 21 of 1,200 were wrong, in all three alike. The SQL was written directly, without Kysely and without workspaces. How fast it is on many records was not measured.
 
 ## Left out
 
