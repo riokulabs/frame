@@ -28,9 +28,11 @@ As an app developer, I get the actions that follow from my schema, so that I wri
 Acceptance criteria:
 
 - Given `ticket`, when the catalog is made, then it holds `ticket.create`, `ticket.update`, `ticket.delete`, `ticket.wait`,
-  `ticket.close` and `ticket.reopen`, each with a summary that is not empty
+  `ticket.close` and `ticket.reopen`, each with a summary that is not empty. It also holds
+  `ticket.restore`, which brings a deleted ticket back (S-049.3). Its input is the target `id`, without a version, because nobody can change a ticket while it is deleted. Its output is that of
+  `ticket.update`, its risk is `low`, and it shows what may come back along with the ticket
 - Given `message`, which is append-only, when the catalog is made, then it holds `message.create`, and neither `message.update` nor
-  `message.delete`
+  `message.delete` nor `message.restore`
 - Given `ticket.create`, when I look at its input, then it has every field of `ticket` except `number` and `status`: a person cannot
   set a number or a state. `subject` and `requester` are required. `priority` is not
 - Given `ticket.update`, when I look at its input, then it has the same fields, none of them required, and the
@@ -58,9 +60,9 @@ Acceptance criteria:
   then it fails with `action.invalid_definition`, and the error names the action and the key
 - Given the app defines `ticket.close`, or defines `ticket.reply` twice, when the catalog is made, then it fails with
   `action.duplicate_name`, and the error names both sources
-- Given the app defines `ticket.read` or `ticket.restore`, or `message.update` or `message.delete`, when the catalog is made, then it fails
+- Given the app defines `ticket.read`, or `message.update` or `message.delete`, when the catalog is made, then it fails
   with `action.reserved_name`. `create`, `read`, `update`, `delete` and `restore` name rights in every collection, also where the catalog
-  has no such action. Where it has one, as for `ticket.update`, the code is `action.duplicate_name`
+  has no such action. Where it has one, as for `ticket.update` and `ticket.restore`, the code is `action.duplicate_name`
 - Given `ticket.reply` has a target in the collection `customer`, or two targets, when the catalog is made, then it fails with
   `action.invalid_definition`
 - Given `csat` defines an action that runs with the rights of `billing.system`, or the app defines one that names `csat.system`,
@@ -182,6 +184,8 @@ Acceptance criteria:
 - **Input fields** have the types of S-020 except `number` and `state`, with the same limits, or are the ID of a record in a named
   collection. At most one of them is the **target**: the record that the action is about. It is always required, and belongs to
   the collection in the action's name. Any other record is a plain ID, which only points to it.
+- **A field for several** links (S-054) or files (S-058) takes either a whole list, which replaces what is there, or what to add and what to remove. Both at once are refused with
+  `input.invalid`.
 - **Output fields** have the types of S-020, or are the ID of a record in a named collection. An action that returns nothing
   says so.
 - **The version that the caller has seen** may come with every action whose target can change: `update`, `delete`, each

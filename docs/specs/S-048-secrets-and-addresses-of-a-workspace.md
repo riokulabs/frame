@@ -32,8 +32,10 @@ Acceptance criteria:
   next password would go to that address
 - Given Olga types in a password, when she saves it, then she first sees to which address it will go, and who set that. If she enters a
   new address with it, that is the one. If a saved address was changed in the meantime, saving fails with `data.version_conflict`
+- Given Ben last proved who he is more than 10 minutes ago, when he saves a secret or changes an address, then it fails with `auth.step_up_required`. Stopping a secret needs no such proof. A
+  token whose rights name it (below) is not asked
 - Given an agent, when it changes a secret or an address, then it fails with `access.person_only`. A token may do so if its rights name
-  it. Otherwise it gets `auth.missing_scope`. Both come before the errors of S-046, and `settings.address_not_allowed` comes after
+  it. Otherwise it gets `auth.missing_scope`. Both come before the errors of S-046, `auth.step_up_required` after `access.denied`, and `address.not_allowed` after
   `settings.invalid_value`
 - Given a marked text as the password, when it is saved, used and refused, then it is in no answer, error, log, history, event, job,
   held request, dry run or export
@@ -51,7 +53,9 @@ As an operator, I can let workspaces choose an address, so that none reaches my 
 Acceptance criteria:
 
 - Given Ben sets the address to `localhost`, `169.254.169.254`, another address inside a network, or a name that leads to one, when he
-  saves, then it fails with `settings.address_not_allowed`
+  saves, then it fails with `address.not_allowed`
+- Given the way to an address is not encrypted, or the other side cannot prove that it is the one that was named, when `mail-a` connects for Acme, then nothing is sent, also no password. An address
+  that itself says that it is not encrypted, such as one with `http`, fails with `address.not_allowed` when it is saved. Only the operator can allow one by name (S-057.6)
 - Given a name that leads inside only later, or a value that its plugin wrongly calls no address, when `mail-a` connects for Acme, then
   it fails with the same code, and nothing is sent. If the other side points to another address, nothing goes there
 - Given Acme has a password, when `host` or `port` is changed, then the password is deleted and has to be typed in again, unless the
@@ -64,7 +68,7 @@ Acceptance criteria:
   the operator did not allow on the shared one are deleted
 - Given Acme has its own account and the app closes `host`, when `mail-a` sends for Acme, then it fails with `settings.not_set_up`: the
   password of Acme goes to no other address, and its mail through no other account
-- Given Ben tries out the connection, when it ends, after at most 10 seconds, then he hears that it worked, or: address not allowed, no
+- Given Ben tries out the connection, when it ends, after at most 15 seconds, then he hears that it worked, or: address not allowed, no
   connection, sign-in refused. No text of the other side is shown. After 10 tries in an hour, Acme gets `limit.exceeded` until the hour
   is over
 - Given Acme has its own account or none, when a mail goes out with which one can sign in, such as for a new password, then it uses the
@@ -80,7 +84,7 @@ Acceptance criteria:
 
 - Given any provider, when Acme and Birch use it at the same moment, then each gets its own account, also on connections that stay open.
   The test of S-010 checks this
-- Given a plugin was taken out, when 30 days have passed, then its secrets are deleted. Until then nothing uses them, and they count
+- Given a plugin was disabled, when 30 days have passed, then its secrets are deleted. Until then nothing uses them, and they count
   again if the same package comes back. Another package with the same key gets none, unless the operator says yes to it (S-065.3)
 - Given Acme is deleted for good, when that is done, then its secrets are gone. A copy of Acme has none, and does not use the operator's
   until the operator says so

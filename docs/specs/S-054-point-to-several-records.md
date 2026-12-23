@@ -120,7 +120,7 @@ No difference.
 
 - An order that somebody chooses, such as for the pictures of an article. It comes with files.
 - Data about a link, such as since when. An ordinary collection with two relations does that today.
-- Links to records of any collection, and trees.
+- Links to records of any collection (S-068), and trees.
 - Turning a relation to one into one to many (DAT-27).
 - At least one link at all times. `require` asks for it at a transition.
 

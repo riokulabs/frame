@@ -67,19 +67,22 @@ nobody learns who my customers are.
 
 Acceptance criteria:
 
-- Given an address that names a workspace which does not exist, when someone opens it, with or without a token, then the answer equals
-  the one for a workspace that they may not see
+- Given an address that names a workspace which does not exist, or one that they are no member of, when somebody asks there with a valid sign-in or token, then it fails with `workspace.not_found`,
+  the same for both. Without one, or with an invented token, it fails with `auth.required`, whatever the address: so nobody finds out who my customers are
 - Given the app has one common address that names no workspace, when a token of Acme or an allowed header with Acme arrives there,
-  then the request works for Acme. With neither, the answer is that same one
+  then the request works for Acme. With neither, it fails with one of these two, in the same way
 - Given that address and an allowed header, when someone who is no member of Acme names Acme in it, and then a workspace that does
-  not exist, then both answers are that same one, whatever they ask for
-- Given a token of Acme, when it is used at the address of Birch, then no record is read, and the answer is that same one. Only the
+  not exist, then both fail with
+  `workspace.not_found`, whatever they ask for
+- Given a token of Acme, when it is used at the address of Birch, then no record is read, and it fails with `workspace.not_found`. Only the
   log of the app says `workspace.mismatch`
 - Given an allowed header names Birch at the address of Acme, or together with a token of Acme, when the request arrives, then the
   same happens. No way of naming a workspace wins over another
 - Given a request names its workspace in a header, when the app did not allow that, then the header counts for nothing
 
 ## Limits
+
+- **What a workspace shows to everybody,** such as a public picture (S-058), is answered without a sign-in. So whoever finds such an address knows that the workspace exists.
 
 - **An ID** of a record is unique only within its workspace, and always of version 7 (DAT-08), so that both databases sort IDs alike. One from
   outside that is not, in an action, a read, a filter or an import, fails with `input.invalid`. That tells nothing: no record has such an ID.

@@ -11,7 +11,7 @@ export type {
   Level,
   Refusal,
 } from "./action.ts";
-export type { AppConfig, AppPlugins, LoadCode, LoadedApp, LoadProblem } from "./app.ts";
+export type { AppConfig, AppPlugins, LoadCode, LoadedApp, LoadProblem, SettingsCode } from "./app.ts";
 export type { Capabilities, CapabilityName, Client, Json, PluginContext, Service } from "./capabilities.ts";
 export {
   type ActionCode,
@@ -46,3 +46,4 @@ export { PluginError } from "./plugin-error.ts";
 export { type JsonPlace, type JsonRead, readJson } from "./read-json.ts";
 export type { Resolution, ResolveCode, ResolveOutcome, ResolveProblem } from "./resolution.ts";
 export { safeText, safeValue } from "./safe-text.ts";
+export type { Secret, Settings, SettingValue } from "./settings.ts";

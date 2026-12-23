@@ -27,6 +27,8 @@ Acceptance criteria:
   height, when the schema is read, then it succeeds
 - Given `kinds` is missing or empty, or names a kind that the framework does not know, when it is read, then it fails with
   `schema.missing_key` or `schema.invalid_value`, which names the kinds there are. There is no word for "all"
+- Given `required` stands at a field for one file, when it is read, then it succeeds, and a return without that file is refused with `input.invalid`. Together with `"many": true` it fails with
+  `schema.invalid_value`, as for links (S-054)
 - Given `sizes` stands at a field that takes no pictures, such as one with only `svg`, when it is read, then it fails with `schema.invalid_value`. At one that
   takes `jpg` and `svg`, it succeeds, and an `svg` says that it has no sizes
 - Given `"public": true` stands at a field without `sizes`, or at one that also takes other kinds than pictures, such as `svg`, when it is read, then it fails with
@@ -76,8 +78,8 @@ Acceptance criteria:
   only where the field can be read, and shows only sizes
 - Given the same picture, when somebody asks for the original in any way, also through the history or an export, then they get it only if they may change this
   field of this article. Everybody else hears that there are only sizes, and nothing of what the original holds
-- Given Tom may read this article and make articles, but not change the picture of this one, when he copies it, then the copy has no picture, and the answer says
-  so. If an article needs one, then copying fails with `access.denied`. Whoever gets the original here gets it in the copy too
+- Given Tom may read this article and make articles, but not change the picture of this one, when he copies it, then the copy has no picture. The answer says
+  so, but only for a field that he may read. If an article needs one, then copying fails with `access.denied`. Whoever gets the original here gets it in the copy too
 - Given a release takes `"public": true` away, when the last server of the release before has ended, then no address from before is answered any more, and
   the rights to the field count for every file. If a later release makes the field public again, then each picture gets a new address
 - Given two workspaces store the same file, when that happens, then neither can notice it, and each has its own
@@ -114,6 +116,8 @@ Acceptance criteria:
 
 ## Limits
 
+- **Sizes:** a field names at most 20, each with its own name, which follows the rules for names of fields (S-020), and with a width and a height from 1 to 10,000 points.
+  Anything else fails with `schema.invalid_value`. These are starting values.
 - **The size of a file** is at most 100 MB if a field says nothing, and at most 5 GB. A MB is 1,000,000 bytes, and a GB 1,000 MB. **One field** holds at
   most 100 files. More fails with `file.too_many`, which names the limit.
 - **Kinds** are `jpg`, `png`, `gif`, `webp`, `avif`, `svg`, `pdf`, `txt`, `csv`, `html`, `docx`, `xlsx`, `pptx`, `odt`, `ods`, `zip`, `mp3`, `mp4` and `eml`.
@@ -126,10 +130,12 @@ Acceptance criteria:
 - **A public picture** is seen by whoever has its address, also when its article is hidden from them later. Those who copied it keep it, and others on the way may
   keep it for a time.
 - **A field for files** has no default, and a migration can fill in none (S-023).
+- **`title` and an index** cannot name a field for files: that fails with `schema.invalid_value`. `require` of a transition can, and then asks for at least one.
 - **Finding:** a condition can ask whether a field has a file. Nobody can sort or group by it.
 - **The place where a photo was taken** stays in the original: for whoever may read the field, and for a public one only for whoever may change it. So
   `personal` should be true.
-- **Copying a record** copies the files whose original the person could fetch, and no others (S-058.3). Afterwards neither depends on the other.
+- **Copying a record** copies the files whose original the person could fetch, and no others (S-058.3). One that is still being checked comes along only if
+  the person could fetch its original once it is ready. It is ready or rejected in both when the check ends. Afterwards neither depends on the other.
 - **How much a workspace stores** can have a limit, which answers `limit.exceeded`.
 - **A storage on the disk of one computer** suits an app with one server. A server that finds another storage than the one of its database does
   not start, and reports `file.wrong_storage`.

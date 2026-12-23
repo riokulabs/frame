@@ -1,4 +1,4 @@
-// Lets a plugin call the providers of the capabilities that it needs (RFC 8 rules 41 to 52).
+// Gives a plugin its settings, and lets it call the providers of the capabilities that it needs (RFC 8 rules 41 to 52).
 import {
   type Capabilities,
   type CapabilityName,
@@ -7,18 +7,21 @@ import {
   type PluginContext,
   PluginError,
   type Resolution,
+  type Settings,
   safeText,
   safeValue,
 } from "@unpublished/contracts";
 import { isCapabilityName } from "./resolve/resolve.ts";
+import { noSettings } from "./settings/settings.ts";
 
 type Method = (ctx: PluginContext, input: unknown) => unknown;
 type UsableService = Readonly<Record<string, unknown>>;
 
-/** `resolution` has to come from `resolve`. Throws when a provider has no usable service (rule 50). */
+/** `resolution` has to come from `resolve`, and `settings` from `readSettings`. Throws when a provider has no usable service (rule 50). */
 export function connect(
   resolution: Resolution,
   code: ReadonlyMap<string, PluginCode>,
+  settings: ReadonlyMap<string, Settings>,
 ): (plugin: string) => PluginContext {
   const settled = new Map(
     resolution.capabilities.map(({ name, provider }) => [
@@ -35,6 +38,7 @@ export function connect(
       }
       return clientOf(found.service, () => contextOf(found.provider)) as Client<Capabilities[N]>;
     },
+    settings: settings.get(plugin) ?? noSettings(plugin),
   });
   return contextOf;
 }

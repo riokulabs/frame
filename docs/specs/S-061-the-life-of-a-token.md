@@ -10,7 +10,7 @@ The web shop of Acme writes orders into the app with a token. It must not work f
 able to replace it while the shop is open.
 
 A **token** lets a program in without a person. It belongs to a member, or to an **account for a service**, which belongs to the
-workspace. What it may do stands in S-042. Its **secret** is what the program sends. Ben manages the accounts for services of Acme.
+workspace. What it may do stands in S-042. Its **secret** is what the program sends. Ben is an administrator of Acme, and manages its accounts for services.
 
 ## Stories
 
@@ -53,7 +53,7 @@ Acceptance criteria:
 
 ### S-061.3: See what is there
 
-As a member who manages Acme, I can see every token of Acme, so that I can remove what nobody needs.
+As an administrator, I can see every token of Acme, so that I can remove what nobody needs.
 
 Acceptance criteria:
 
@@ -72,17 +72,18 @@ As a member, I can stop a token, so that a lost one opens nothing.
 Acceptance criteria:
 
 - Given Ana lost a computer, when she stops her token, then the next request with it fails with `auth.token_ended` on every server. Ben
-  can do the same for every token of Acme, except that of somebody who holds more than he does (S-042.1)
+  can do the same for every token of Acme, except that of somebody who holds more than he does: that fails with
+  `access.not_held` (S-042.1)
 - Given a stopped token, when anybody wants to start it again, then there is no way to do so
 - Given a program sends its token in the address of a request, when it arrives, then it fails with `auth.required`, also with the right
   secret, and the log does not have it
 - Given a token of this framework lies in a text, when a program looks for lost secrets, then it can recognize it by its form alone,
   without asking the app
-- Given any of this was done, when Olga reads the history, then it says who made, replaced or stopped which token, and when
+- Given any of this was done, when Olga, or whoever may see that token (S-061.3), reads the history, then it says who made, replaced or stopped which token, and when
 
 ### S-061.5: Let a program stand on its own
 
-As a member who manages Acme, I can give a program an account of its own, so that it works on when a person leaves.
+As an administrator, I can give a program an account of its own, so that it works on when a person leaves.
 
 Acceptance criteria:
 

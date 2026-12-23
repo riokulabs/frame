@@ -117,7 +117,7 @@ Building the plugin turns that file into plain data, `plugin.manifest.json`. Too
 }
 ```
 
-The name and version stand in `package.json`. `extends`, `actions`, `hooks`, `subscribes`, `runsAs` and `uses` are refused until an RFC gives their rules, so that nobody relies on a promise that nothing keeps.
+The name and version stand in `package.json`. `extends`, `hooks`, `subscribes`, `runsAs` and `uses` are refused until an RFC gives their rules, so that nobody relies on a promise that nothing keeps.
 
 ## Where a plugin can join in
 

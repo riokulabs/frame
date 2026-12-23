@@ -108,7 +108,7 @@ error plugin.start_failed
 37. Whoever calls `runApp` calls it once in a process.
 38. If something other than `runApp` ends the process with `process.exit` after loading, the exit code is 1 all the same, and the problems so far and one more are written to standard error. During a `start` that
     one is `plugin.start_failed` for its plugin, during a `stop` it is `plugin.stop_failed`, with the reason "ended the process". At any other time it is `app.uncaught_error` with that reason and without a
-    place. So the guard of RFC 9 rule 34 stays until `runApp` itself ends the process.
+    place. So the guard of RFC 9 rule 34 stays until `runApp` itself ends the process. `endedFromOutside` gives these problems without a promise, because none settles any more once Node.js calls the listeners for `exit`.
 39. When a stop is cut off, the plugin that was starting or being stopped comes first in the report, then those that were not asked, in the order in which they would have been stopped.
 
 ### Where it lives
@@ -145,6 +145,7 @@ export interface AppRun {
   stop(): void;
   fail(error: unknown): void; // rule 23
   ended: Promise<RunProblem[]>;
+  endedFromOutside(): RunProblem[]; // rule 38: every problem so far and one more, at once
 }
 ```
 
@@ -216,3 +217,5 @@ export function runApp(appFolder: string): Promise<never>;
 ## Changes
 
 - 2026-12-23, rule 1: the resolution alone decides whom a plugin needs. The old sentence could be read as if a plugin that also provides the capability did not have to wait for the provider that the app chose.
+- 2026-12-23, rule 38: `AppRun` gets `endedFromOutside`. With only the promise `ended`, nothing could be reported while the process ends.
+- 2026-12-23, by RFC 20: `runApp` waits for the database before the first `start`. A signal in that time first takes back the row of the process, for 1 second at most. While the app runs, a release that is too old asks for a stop. The database is closed after the last plugin has stopped, within the time that the stop has left.

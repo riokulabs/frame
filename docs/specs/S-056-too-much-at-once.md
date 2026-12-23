@@ -11,8 +11,8 @@ depend on it.
 
 On Monday, Acme starts an import with a faulty program that asks without a pause. Birch did nothing, and should not notice.
 
-A **limit** is a number that stops too much of one kind. It has a name, a normal value, and a **ceiling** that nobody can pass. A
-**caller** is what S-043 calls one: a person in the browser, one token, or one agent. The **operator** runs the app for all workspaces.
+A **limit** is a number that stops too much of one kind. It has a name, a normal value, and a **ceiling** that nobody can pass. A **caller** is what S-043 calls one: a person in the browser, one token, or one agent. The **operator** runs the app and has access to its server. What S-056.3 allows the
+operator, a member of the system workspace (S-028) with the right to limits can do too. No role in an ordinary workspace gives that right over other workspaces.
 
 In the examples, Sync is the program of Acme, Tom works at Birch, and Olga owns the workspace Acme. All of this holds for every way in: REST,
 assistants, and what comes later.
@@ -67,15 +67,14 @@ As an operator, I can see which workspace causes the load and give it another li
 Acceptance criteria:
 
 - Given the last 24 hours, when the operator looks, then they see for each workspace, and in a line of its own for all who are not signed in, how many requests
-  came, how many were refused, and by which limit. They see no content, no address of a record and no input
+  came, how many were refused, and by which limit. They see no content, no address of a record and no input. A member of the system workspace sees no more than this
 - Given the operator gives Acme 2,000 requests per minute for each caller until Friday, when a minute has passed, then it counts on every
   server without a new start. After Friday, the normal value counts again
 - Given a value above the ceiling, or no whole number, when it is sent, then it fails with `limit.invalid_value`, which names what is allowed
 - Given Olga, when she looks, then she sees the limits of Acme, how much is used, and nothing of other workspaces. She can make a limit
   stricter for Acme, and take that back. More than the operator gave fails with `access.denied`, also
   when it is above the ceiling
-- Given Ana has no right to that, when she reads or changes limits, then it fails with `access.denied`. An agent or
-  a token gets `access.person_only`, whatever its person may do (S-042)
+- Given Ana has no right to that, when she reads or changes limits, then it fails with `access.denied`. An agent, a token or an account for a service gets `access.person_only`, whatever its person may do (S-042)
 - Given a limit was changed, when somebody with the right to it looks, then they see who changed it, when, and from what to what
 - Given a limit is so strict that nobody gets into Acme, when the operator removes it on the command line, then they can
 - Given 80 of 100 are used of something that stays, such as records, when that happens, then Olga and the operator can see a warning
@@ -108,7 +107,7 @@ Acceptance criteria:
 - **An app without other workspaces** has only the limit for each caller, and `system.busy`.
 - **A plugin** can name limits of its own, with a normal value and a ceiling. They answer in the same way, and the operator sees them too. One that is
   used and not named fails with `limit.unknown` when the app is loaded.
-- **If several errors apply,** these come right after it is known who asks and for which workspace, and before all others of S-051.
+- **If several errors apply,** these come right after it is known who asks and for which workspace, and before all others of S-051, so after `workspace.not_found`.
   The limit of the caller comes first, then that of the workspace, then `system.busy`: whoever causes the load
   hears so. A limit for records comes last of all.
 - **What a caller can learn:** whoever is refused for the workspace knows that colleagues are busy, and nothing more.

@@ -29,7 +29,8 @@ Acceptance criteria:
   same for each of them. It never holds records, settings or secrets
 - Given a member without that right, when they ask, then it fails with `access.denied`
 - Given anyone who is no member of Acme, when they ask at the address of Acme, and then at one of a workspace that does not exist, then
-  both answers are the same (S-024). To make the description public, I publish the file elsewhere
+  both answers are the same (S-024). Only if the operator allowed by name that
+  the description can be read without signing in (S-057.6), then everybody gets it. It says nothing of which workspaces there are
 
 ### S-043.2: Get no other rights
 
@@ -112,7 +113,7 @@ Acceptance criteria:
 
 ## Limits
 
-- **A list** has 25 records by default and at most 200 (RFC 6). Asking for more gives `request.invalid`. The answer says how to get the
+- **A list** has 25 records by default and at most 200 (RFC 6). Asking for more gives `data.query_too_large`, as in S-050. The answer says how to get the
   next ones.
 - **A repeat key** counts for 24 hours, for one workspace, one caller and one action. It has at most 190 characters (RFC 2), and `K1` and `k1` are two keys. A longer one gives
   `request.invalid`, and is never cut.
@@ -125,7 +126,7 @@ No difference.
 ## Not included
 
 - Keeping an old name in use after a change, and saving a question under a name.
-- Telling a program that something happened, signing in, and limits on the number of requests.
+- Telling a program that something happened (S-060), signing in, and limits on the number of requests (S-056).
 - Other protocols, and access for AI assistants.
 
 ## Open questions

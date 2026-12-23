@@ -47,12 +47,12 @@ Acceptance criteria:
   its state, and the names of its database and server. They see no record of it, and no account, password or full connection
   address
 - Given the same person, when they ask for a ticket of Acme, then the answer equals the one for a workspace that does not exist
-- Given two members of the system workspace, neither with a right inside Acme, when one adds themselves or the other to Acme, then it
-  fails with `access.denied`: only a member of Acme with the right to do so can add someone
+- Given two members of the system workspace, neither with a right inside Acme, when one invites themselves or the other to Acme (S-059), then it
+  fails with `access.denied`: only a member of Acme with the right to do so can invite someone
 - Given someone creates a workspace without naming its first owner, when it is sent, then it fails with `workspace.owner_missing`. The
   creator does not become a member. If the named owner is a member of the system workspace, it fails with
   `workspace.invalid_owner`
-- Given a member of Acme with the right to do so adds that person, when an owner of Acme looks at its members, then they see that person
+- Given a member of Acme with the right to do so invited that person, and they accepted, when an owner of Acme looks at its members, then they see that person
 - Given a member of Acme without a membership in the system workspace, when they create or list workspaces, then it fails with
   `access.denied`
 - Given a person is a member of Acme and Birch, when they work in Acme, then they see nothing of Birch

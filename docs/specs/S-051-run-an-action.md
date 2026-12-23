@@ -87,6 +87,8 @@ Acceptance criteria:
 - Given `ticket.reply` calls `ticket.wait`, when Ana has no right to `ticket.wait`, then the reply fails with `access.denied`, which names it
 - Given Ana closes a Red ticket and a plugin moves it to Blue in the same action, when it is saved, then her change is tested by her rights, and
   the plugin's by those of its system role. Both have to be allowed, also a change that a later hook replaces
+- Given the ticket is closed already, when Ana closes it, then it fails with `state.not_allowed`, which names those from which one can close it, and the state that it is in only if she may read that field. Nothing is saved. If she
+  sent an old version, she gets `data.version_conflict` instead
 - Given a restriction does not hold for the ticket as it is at the end, when it is saved, then it fails with `access.restricted`, whoever caused it
 - Given the ticket is in Blue at the end, when Ana gets the answer, then it says that it worked, and holds no value of the ticket
 - Given actions call each other, when the ninth level is reached, then it fails with `action.too_deep`. Change hooks that set off others
@@ -114,17 +116,19 @@ Acceptance criteria:
 
 - **Numbers,** proposed by the design plan, and a test may change them:
 
-  | What                                                        | Number                                            |
-  | ----------------------------------------------------------- | ------------------------------------------------- |
-  | Repeats after a collision, then `system.busy`               | 3                                                 |
-  | Time for a before hook, and for all of an action            | 2 seconds, 5 seconds                              |
-  | Time for an inside or change hook, and for all of an action | 250 milliseconds, 1 second                        |
-  | Records and time for one action, with all that it calls     | 500 records, 5 seconds (S-049), also in a dry run |
-  | Levels of actions that call actions                         | 8                                                 |
-  | How long a repeat key counts                                | 24 hours                                          |
+  | What                                                        | Number                                        |
+  | ----------------------------------------------------------- | --------------------------------------------- |
+  | Repeats after a collision, then `system.busy`               | 3                                             |
+  | Time for one before hook                                    | 2 seconds                                     |
+  | Time for an inside or change hook, and for all of an action | 250 milliseconds, 1 second                    |
+  | Records for one action, with all that it calls              | 500 (S-049), also in a dry run                |
+  | Time for all before hooks and the action together           | 5 seconds, repeats after a collision included |
+  | Levels of actions that call actions                         | 8                                             |
+  | How long a repeat key counts                                | 24 hours                                      |
 
-- **If several errors apply,** the first of these comes: `action.unknown`, `access.denied` for the action, `input.invalid`,
+- **If several errors apply,** the first of these comes: those with `auth.` (S-042) and `workspace.not_found`, the limits of S-056, `request.invalid` and `request.too_large` (S-043), `action.unknown`, `access.denied` for the action, `input.invalid`,
   `request.key_reused`, `request.in_progress`, `data.not_found` for what the caller names, those of before hooks, and then the order of S-049. After these come `action.refused` and `action.hook_failed` of the other hooks. An error of the code itself comes when it happens.
+- **An action that takes longer** than its time fails with `action.too_slow`, nothing is saved, and the database no longer works on it.
 - **A repeat key** counts for one workspace, one caller and one action. S-043 says who is one caller, and what holds for a secret in the answer.
 - **The order of hooks:** a hook may say that it comes before or after another one. Otherwise their IDs decide.
 - **A dry run is no promise.** It does not find a collision that comes later, and running numbers may have a gap after it. It needs the same
@@ -141,9 +145,9 @@ No difference in results and errors. Which of two colliding actions is repeated 
 
 ## Not included
 
-- What somebody hears when the app does not know whether it was saved, because the database failed.
+- What somebody hears when the app does not know whether it was saved, because the database failed (S-052).
 - Waiting for a person's yes, and what a `forbidden` risk stops.
-- Many records at once, larger work in portions, and work across several systems.
+- Many records at once (S-063), larger work in portions, and work across several systems.
 - Letting a definition say that it has no dry run, or that a key counts longer. So every action has a dry run.
 - How a plugin states its hooks (RFC 5), and how a program asks for a dry run.
 

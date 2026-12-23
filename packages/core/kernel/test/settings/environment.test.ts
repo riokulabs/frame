@@ -9,14 +9,8 @@ test("S-012.2 a variable that starts with APP__ belongs to a setting, and others
     ["@kite/b", manifestWith("a--", { someName: value })],
   ]);
   const environment = { APP__A__SOME_NAME: "1", APP__A____SOME_NAME: "2" };
-  const { outcome } = await read({ environment, plugins });
-  assert.deepEqual(outcome, {
-    ok: true,
-    chosen: new Map([
-      ["@kite/a", new Map([["someName", { value: "1" }]])],
-      ["@kite/b", new Map([["someName", { value: "2" }]])],
-    ]),
-  });
+  assert.deepEqual(await valuesOf({ environment, plugins }, "@kite/a"), { someName: { value: "1" } });
+  assert.deepEqual(await valuesOf({ environment, plugins }, "@kite/b"), { someName: { value: "2" } });
   const ignored = { APP_PORT: "1", APPS__A__B: "1", app__a__some_name: "1", APP__A__OTHER: undefined, PATH: "/bin" };
   assert.deepEqual(await placesOf({ environment: ignored, plugins }), []);
 });
