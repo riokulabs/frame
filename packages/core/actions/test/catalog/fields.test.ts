@@ -84,8 +84,8 @@ const wrong: [what: string, changes: object, ...places: string[]][] = [
   [
     "types of the output in the input",
     { input: { a: state("ticket.status"), b: { type: "number", settings: {} } } },
-    "input.a.type",
-    "input.b.type",
+    "input.a",
+    "input.b",
   ],
   [
     "settings that belong elsewhere",
@@ -235,6 +235,6 @@ test("RFC 14 rules 4 and 6: the text says that a name is reserved, and not only 
     assert.deepEqual(textsOf({ name: `ticket.${verb}` }), [reserved("name has a reserved name behind its last dot.")]);
   }
   for (const name of ["toString", "ticket.Reply"]) {
-    assert.equal(textsOf({ name })[0]?.[1], "name has a wrong form.");
+    assert.equal(textsOf({ name })[0]?.[1], `name is "${name}", and no action can have that name.`);
   }
 });

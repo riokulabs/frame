@@ -15,6 +15,7 @@ import { connect } from "../connect.ts";
 import { lockProblemOf, updateLock } from "../lock/lock.ts";
 import { resolve, startOrder } from "../resolve/resolve.ts";
 import { type Environment, readSettings } from "../settings/settings.ts";
+import { checkAddresses } from "./check-addresses.ts";
 import { checkKeys } from "./check-keys.ts";
 import { forgetSecrets, secretsOf } from "./holds-secret.ts";
 import { loadPlugins } from "./load-plugins.ts";
@@ -81,7 +82,7 @@ async function readUnlocked(appFolder: string, given?: AppConfig): Promise<Unloc
         : [],
     )
     .sort((a, b) => (a.name < b.name ? -1 : 1));
-  const problems = checkKeys(plugins);
+  const problems = [...checkKeys(plugins), ...checkAddresses(plugins)];
   if (problems.length > 0) {
     return { ok: false, problems };
   }

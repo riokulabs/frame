@@ -120,20 +120,27 @@ function readField(report: Report, side: Side, place: Place, value: unknown): Ca
   if (!hasForm(report, place, value, shape)) {
     return undefined;
   }
+  const given = entriesOf(value)?.get("type");
+  if (side === "input" && (given === "state" || given === "number")) {
+    const instead =
+      given === "state" ? "to ask for one of several texts, write choice({ options: [...] })" : "write integer()";
+    report.refuse(place, `is a ${given}, and that can only stand in an output`, `take it out, or ${instead}`);
+    return undefined;
+  }
   const isType = (type: unknown) => typeof type === "string" && settingForms(side, type) !== undefined;
   const parts = readObject(report, place, value as object, {
     type: { expected: `one of these: ${typesOf(side).join(", ")}`, isNeeded: true, fits: isType },
     settings: { expected: "an object with the settings", isNeeded: true, fits: isPlain },
     filled: trueOrFalse, // Only the compiler needs it.
   });
-  const [type, given] = [parts.get("type") as CatalogField["type"] | undefined, parts.get("settings")];
+  const [type, written] = [parts.get("type") as CatalogField["type"] | undefined, parts.get("settings")];
   const forms = type === undefined ? undefined : settingForms(side, type);
-  if (type === undefined || given === undefined || forms === undefined) {
+  if (type === undefined || written === undefined || forms === undefined) {
     return undefined;
   }
   // A setting stands in its place without the word "settings", such as input.body.max.
-  const settings = readObject(report, place, given as object, forms);
-  const present = entriesOf(given) ?? new Map<string, unknown>();
+  const settings = readObject(report, place, written as object, forms);
+  const present = entriesOf(written) ?? new Map<string, unknown>();
   const isBroken =
     isLimited(type) &&
     Object.entries<Form>(limits[type]).some(

@@ -36,6 +36,7 @@ const codes: Record<OwnCode, true> = {
   "app.similar_folder": true,
   "app.uncaught_error": true,
   "input.invalid": true,
+  "plugin.address_taken": true,
   "plugin.circular_need": true,
   "plugin.duplicate_key": true,
   "plugin.incompatible_capability": true,

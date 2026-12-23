@@ -36,6 +36,11 @@ export interface EdgeContext extends PluginContext {
   readonly described: Described;
   /** `key` makes a repeat safe. */
   run(action: string, input: unknown, key?: string): Promise<ActionAnswer>;
+  /**
+   * The path from the root to an address of this edge, with `/w/<name>` in front if the request had it. `parts` stand
+   * behind the address of the edge, not encoded, and `query` behind the `?`, encoded. It throws for one that no request can have.
+   */
+  linkTo(parts: readonly string[], query?: string): string;
   /** Undefined for an error that is not one of `json` or `bytes`. */
   failureOf(error: unknown): Failure | undefined;
   /** The answer that all edges give to this failure. */
