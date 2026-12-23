@@ -28,7 +28,7 @@ test("RFC 20 rules 53 and 54: a folder that nobody reads, with a name close to o
     where: ["schemas/"],
     fix: 'if you mean "schema", move the files there. Otherwise choose a name that is less close.',
   };
-  const prepared = await prepareApp(app, {});
+  const prepared = await prepareApp(app, {}, { outside: false });
   assert.ok(prepared.ok, JSON.stringify(prepared));
   assert.deepEqual(prepared.value.warnings.slice(1), [expected]);
 });
@@ -65,9 +65,9 @@ test("RFC 20 rule 54: a folder that differs from ours only in capital letters is
   const app = await appWith({ ...example, ...files });
   const problems = wrong.map((name) => otherCapitals(name, name.toLowerCase()));
   assert.deepEqual(await readModel(app), { ok: false, problems, notRun: ["schema"] });
-  assert.deepEqual(await prepareApp(app, {}), {
+  assert.deepEqual(await prepareApp(app, {}, { outside: false }), {
     ...{ ok: false, problems },
-    notRun: ["schema", "plugins", "code", "actions", "access"],
+    notRun: ["schema", "migrations", "plugins", "code", "tables", "actions", "access"],
   });
 });
 
@@ -75,12 +75,16 @@ test("RFC 20 rules 2 and 54: beside a wrong configuration both are named, and no
   const code = 'import { writeFileSync } from "node:fs"; writeFileSync(new URL("ran", import.meta.url), "");';
   const files = { "package.json": { type: "module" }, "Hooks/a.js": code, "actions/a.js": code };
   const app = await appWith({ ...example, ...files });
-  await prepareApp(app, {});
+  await prepareApp(app, {}, { outside: false });
   assert.deepEqual(
     ["Hooks/ran", "actions/ran"].map((file) => existsSync(join(app, file))),
     [false, false],
   );
-  const wrong = await prepareApp(await appWith({ ...example, "app.config.json": {}, "Hooks/a.js": "" }), {});
+  const wrong = await prepareApp(
+    await appWith({ ...example, "app.config.json": {}, "Hooks/a.js": "" }),
+    {},
+    { outside: false },
+  );
   const codes = wrong.ok ? [] : wrong.problems.map(({ code }) => code);
   assert.deepEqual([...new Set(codes)], ["app.invalid_config", "app.similar_folder"]);
 });

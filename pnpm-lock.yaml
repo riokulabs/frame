@@ -280,6 +280,16 @@ importers:
   packages/core/contracts: {}
 
   packages/core/control-plane:
+    dependencies:
+      '@unpublished/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@unpublished/database':
+        specifier: workspace:*
+        version: link:../database
+      '@unpublished/schema':
+        specifier: workspace:*
+        version: link:../schema
     devDependencies:
       '@types/node':
         specifier: 26.6.12
@@ -296,6 +306,9 @@ importers:
       '@unpublished/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@unpublished/database':
+        specifier: workspace:*
+        version: link:../database
       '@unpublished/schema':
         specifier: workspace:*
         version: link:../schema
@@ -374,6 +387,9 @@ importers:
       '@unpublished/data':
         specifier: workspace:*
         version: link:../data
+      '@unpublished/database':
+        specifier: workspace:*
+        version: link:../database
       '@unpublished/kernel':
         specifier: workspace:*
         version: link:../kernel
@@ -418,10 +434,16 @@ importers:
       '@unpublished/kernel':
         specifier: workspace:*
         version: link:../../core/kernel
+      semver:
+        specifier: 7.8.6
+        version: 7.8.6
     devDependencies:
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
+      '@types/semver':
+        specifier: 7.8.0
+        version: 7.8.0
 
 packages:
 
