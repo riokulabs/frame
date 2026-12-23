@@ -17,11 +17,11 @@ On PostgreSQL and on MariaDB 11.8, 4 of 50 new people got no user, because all 2
 
 ### Which misses are real
 
-| Miss                                                                 | Real?                                                                                           |
-| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| 4 of 50 people without a user, on PostgreSQL and on MariaDB 11.8     | **Yes.** People with a right proof were turned away                                             |
-| 2 conflicts on MariaDB 12.3 and 2 on Galera that ended as an error   | **No.** A link was sent twice at once, worked once, and the second was refused: the right answer |
-| 1 conflict on MariaDB 11.8 that ended as an error                    | **Open.** Probably the same, but its error was not logged. So it counts as a miss               |
+| Miss                                                               | Real?                                                                                            |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| 4 of 50 people without a user, on PostgreSQL and on MariaDB 11.8   | **Yes.** People with a right proof were turned away                                              |
+| 2 conflicts on MariaDB 12.3 and 2 on Galera that ended as an error | **No.** A link was sent twice at once, worked once, and the second was refused: the right answer |
+| 1 conflict on MariaDB 11.8 that ended as an error                  | **Open.** Probably the same, but its error was not logged. So it counts as a miss                |
 
 Without the four right answers, MariaDB 12.3 and Galera have no miss. PostgreSQL and MariaDB 11.8 still do, so the result stays "failed".
 
@@ -130,21 +130,21 @@ The wording above calls a conflict missed when it ends as another error. It forg
 
 ## Results
 
-| Part of the mark                                              | PostgreSQL 16  | MariaDB 11.8   | MariaDB 12.3   | Galera, one writer |
-| ------------------------------------------------------------- | -------------- | -------------- | -------------- | ------------------ |
-| Cross-realm accepts in 10,000 mixed requests                  | 0, met         | 0, met         | 0, met         | 0, met             |
-| Right proofs accepted, with the right user                    | 5,000 of 5,000 | 5,000 of 5,000 | 5,000 of 5,000 | 5,000 of 5,000     |
-| Ended sign-ins accepted                                       | 0 of 700       | 0 of 700       | 0 of 700       | 0 of 700           |
-| Wrong proofs that their own realm refused as well             | 0              | 0              | 0              | 0                  |
-| Duplicate users, 1,000 sign-ups in one realm                  | 0, met         | 0, met         | 0, met         | 0, met             |
-| Duplicate users, the same in two realms that share a database | 0, met         | 0, met         | 0, met         | 0, met             |
-| Duplicate users, first sign-in through a company              | 0              | 0              | 0              | 0                  |
-| New people who got their one user through a company            | 46 of 50, **missed** | 46 of 50, **missed** | 50 of 50, met | 50 of 50, met |
-| Conflicts that hit our adapter (at least 100)                 | 168            | 339            | 202            | 195                |
-| … repeated with success                                       | 84             | 250            | 192            | 193                |
-| … answered "try again" after 3 repeats                        | 84             | 88             | 8              | 0                  |
-| … ended as another error                                      | 0, met         | 1, **missed**  | 2, **missed**  | 2, **missed**      |
-| … the same, by the second count                               | 0              | 1, not logged  | 0              | 0                  |
+| Part of the mark                                              | PostgreSQL 16        | MariaDB 11.8         | MariaDB 12.3   | Galera, one writer |
+| ------------------------------------------------------------- | -------------------- | -------------------- | -------------- | ------------------ |
+| Cross-realm accepts in 10,000 mixed requests                  | 0, met               | 0, met               | 0, met         | 0, met             |
+| Right proofs accepted, with the right user                    | 5,000 of 5,000       | 5,000 of 5,000       | 5,000 of 5,000 | 5,000 of 5,000     |
+| Ended sign-ins accepted                                       | 0 of 700             | 0 of 700             | 0 of 700       | 0 of 700           |
+| Wrong proofs that their own realm refused as well             | 0                    | 0                    | 0              | 0                  |
+| Duplicate users, 1,000 sign-ups in one realm                  | 0, met               | 0, met               | 0, met         | 0, met             |
+| Duplicate users, the same in two realms that share a database | 0, met               | 0, met               | 0, met         | 0, met             |
+| Duplicate users, first sign-in through a company              | 0                    | 0                    | 0              | 0                  |
+| New people who got their one user through a company           | 46 of 50, **missed** | 46 of 50, **missed** | 50 of 50, met  | 50 of 50, met      |
+| Conflicts that hit our adapter (at least 100)                 | 168                  | 339                  | 202            | 195                |
+| … repeated with success                                       | 84                   | 250                  | 192            | 193                |
+| … answered "try again" after 3 repeats                        | 84                   | 88                   | 8              | 0                  |
+| … ended as another error                                      | 0, met               | 1, **missed**        | 2, **missed**  | 2, **missed**      |
+| … the same, by the second count                               | 0                    | 1, not logged        | 0              | 0                  |
 
 No conflict ended as a success without its row, and none left a row without a success.
 
@@ -152,14 +152,14 @@ No conflict ended as a success without its row, and none left a row without a su
 
 **People without a user.** On PostgreSQL and on MariaDB 11.8, 4 of 50 new people got no user, because all 20 of their sign-ins were refused. Nobody got two. The words of the question, "zero duplicate users", are met. Our wording from before the run says "one user for each", and by that it is missed. The refusals, out of 1,000 sign-ins at once on each setup:
 
-| Why it was refused                                         | PostgreSQL 16 | MariaDB 11.8 | MariaDB 12.3 | Galera, one writer |
-| ---------------------------------------------------------- | ------------- | ------------ | ------------ | ------------------ |
-| The settings of the provider did not come within 10 s      | 152           | 156          | 89           | 78                 |
-| Its keys did not come within 5 s, or with an error         | 100           | 10           | 84           | 14                 |
-| Keycloak: the code or its session is not valid             | 62            | 0            | 0            | 123                |
-| authentik: error 500                                       | 4             | 42           | 0            | 20                 |
-| "Unauthorized", sender not shown                             | 2             | 0            | 0            | 7                  |
-| **Together**                                               | **320**       | **208**      | **173**      | **242**            |
+| Why it was refused                                    | PostgreSQL 16 | MariaDB 11.8 | MariaDB 12.3 | Galera, one writer |
+| ----------------------------------------------------- | ------------- | ------------ | ------------ | ------------------ |
+| The settings of the provider did not come within 10 s | 152           | 156          | 89           | 78                 |
+| Its keys did not come within 5 s, or with an error    | 100           | 10           | 84           | 14                 |
+| Keycloak: the code or its session is not valid        | 62            | 0            | 0            | 123                |
+| authentik: error 500                                  | 4             | 42           | 0            | 20                 |
+| "Unauthorized", sender not shown                      | 2             | 0            | 0            | 7                  |
+| **Together**                                          | **320**       | **208**      | **173**      | **242**            |
 
 - Each refusal because of keys has its line in the log of the app, and none is about an issuer, a receiver or a signature.
 - Why Keycloak refused the codes is not shown. Probably they were too old by then.
@@ -181,13 +181,13 @@ This does not change the result.
 
 All five were noticed, on PostgreSQL:
 
-| Broken on purpose                                        | What the test said                                        |
-| -------------------------------------------------------- | --------------------------------------------------------- |
-| Two realms share the secret and the store                | Cross-realm accepts                                       |
-| An address need not be unique                            | Several users for one address, in all three parts         |
-| A realm does not check for whom a SAML answer was made   | 18 cross-realm accepts of 1,000                           |
-| The adapter does not repeat                              | 174 of 174 conflicts ended as another error               |
-| A server refuses everybody                               | Right proofs not accepted, run not valid                  |
+| Broken on purpose                                      | What the test said                                |
+| ------------------------------------------------------ | ------------------------------------------------- |
+| Two realms share the secret and the store              | Cross-realm accepts                               |
+| An address need not be unique                          | Several users for one address, in all three parts |
+| A realm does not check for whom a SAML answer was made | 18 cross-realm accepts of 1,000                   |
+| The adapter does not repeat                            | 174 of 174 conflicts ended as another error       |
+| A server refuses everybody                             | Right proofs not accepted, run not valid          |
 
 The fault for SAML was not noticed at first, because the fault itself was built wrongly. It was corrected and run again.
 
