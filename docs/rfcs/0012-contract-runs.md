@@ -164,7 +164,7 @@ export function loadApp(appFolder: string, environment?: Environment, options?: 
 export function serviceOf<N extends CapabilityName>(app: LoadedApp, capability: N): Client<Capabilities[N]>;
 ```
 
-`LoadOutcome` is the result that `loadApp` has in RFC 9. With `only`, every check before loading covers the whole app, and `plugins` of the result has the plugins in `only`. `LoadedApp` then has `only` too, so everybody
+`LoadOutcome` is the result that `loadApp` has in RFC 9. With `only`, every check before loading except that of the lock file (RFC 15 rule 25) covers the whole app, and `plugins` of the result has the plugins in `only`. `LoadedApp` then has `only` too, so everybody
 sees that it is not whole. `runApp` (RFC 11) passes neither of the two.
 
 In `testing`:
