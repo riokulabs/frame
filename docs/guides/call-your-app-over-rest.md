@@ -10,7 +10,7 @@ This page is for whoever writes that other program. It uses `curl`, which sends 
 
 - **Your own app does not answer yet.** This page uses the help desk of the guides. It has two made-up people, and keeps its records in memory: when you stop it, they are gone.
 - **Sorting, counting, the next page and related records.** The records in memory cannot do this, and answer 500.
-- **Changing a record,** such as closing a ticket. The address is there and answers 409 `action.not_available`.
+- **Changing a record,** such as closing a ticket. The address is there and answers 409 `action.not_available`. Deleting one answers 404 `action.unknown`.
 - **Sending a request twice without harm.** With the header `Idempotency-Key` you get the same 409.
 
 ## Before you begin
@@ -97,6 +97,7 @@ curl "$API/tickets" \
   "title": "You may not do this.",
   "status": 403,
   "code": "access.denied",
+  "fix": "Ask whoever manages the roles for the right to do this.",
   "request": "41bbb767222456728640af5e0e10bdad",
   "retry": false
 }
@@ -204,6 +205,7 @@ curl "$API/tickets" \
   "title": "The input does not fit the action.",
   "status": 422,
   "code": "input.invalid",
+  "fix": "Correct what `faults` or the message names, and send it again.",
   "request": "811a72a6baaa6c18964cb9015a56ba36",
   "retry": false,
   "fields": ["priority", "requester"],
@@ -219,6 +221,7 @@ curl "$API/tickets" \
 | `code`    | Let your program decide by this one, and not by the `title`, whose words can change          |
 | `status`  | The status of the answer once more                                                           |
 | `title`   | A sentence for people                                                                        |
+| `fix`     | What to do now, as a sentence for people. Some errors have none                              |
 | `fields`  | The fields that it is about, if there are any                                                |
 | `faults`  | What would have been right, for each field. It never repeats what you sent                   |
 | `retry`   | Whether the same request can work later. With `false`, change something before you try again |
