@@ -30,7 +30,8 @@ Acceptance criteria:
 - Given both save at the same moment with the same version, when both are done, then exactly one is saved
 - Given since version 7 a change only added to an amount or filled an empty field in a migration, when Ana saves with
   `expectedEditVersion` 7, then it succeeds. With `version` 7 it fails
-- Given no version is sent, when a value would be replaced, then it fails with `data.version_required`. A change that only adds to an
+- Given no version is sent, when a value would be replaced, then it fails with `data.version_required`. That holds also for a field that is empty: otherwise the answer would
+  tell that it is. A change that only adds to an
   amount needs none, and neither does deleting. A version that is sent always counts. A program that names a record by an outside ID can say that it overwrites (S-068.5)
 - Given Ana saves the values that the ticket already has, when it is saved, then its version stays, and its history has no new entry
 - Given a closed ticket is locked by its state, when anybody changes it, or deletes it, also along with another record, then it fails
@@ -44,7 +45,8 @@ Acceptance criteria:
 - Given a new record comes with an ID that another one has or had, when anything of that one is still kept, also only its history, then
   it fails with `data.conflict`. The answer is the same for a hidden, a deleted and any other record, and shows nothing of it
 - Given Ana created a ticket with an ID of her own and may still read it, when she repeats that with the same content, then it counts as
-  done, and nothing new is saved. Nobody else gets that answer
+  done, and nothing new is saved. That holds for 30 days, for the same caller (S-043.4), and not if the content held a secret. Otherwise, and for anybody else, it fails with
+  `data.conflict`
 
 ### S-049.2: Save all of it or nothing
 
@@ -95,7 +97,8 @@ Acceptance criteria:
 - Given Ana's agent changed the priority, when Tom reads the history, then the entry has the action, the time, Ana, the agent, the
   version, and the old and new priority
 - Given an action changes a ticket twice, when Tom reads the history, then it is one entry, from the values before the first change to
-  those after the last
+  those after the last. If something else changed the ticket in between, the action has an entry before that and one after. If the ticket is as before in the end, there is none, and only its version
+  is higher
 - Given an action calls another one, or a plugin joins in, and each changes the same ticket, when Tom reads the history, then each has
   an entry and a version of its own. It names who made it, and Ana's action as the cause
 - Given Tom may not read a field, when he reads the history, then neither its name nor its values are there. An entry with nothing left
@@ -124,14 +127,15 @@ Acceptance criteria:
 
 ## Limits
 
-- By default, the trash keeps 30 days, old and new values 90 days, and the entries 400 days (DAT-24).
+- By default, the trash keeps 30 days, old and new values 90 days, and the entries 400 days (DAT-24). Of a value larger than 8 KB, only the latest 100 of each field are kept,
+  and the history says so of an older one.
 - One action changes at most 500 records in at most 5 seconds, together with all that goes along and with
   its before hooks (S-051). More records fail with
   `data.too_many_records`, and more time with `action.too_slow`.
 - If several things are wrong, the first of these comes: `access.denied` for the whole action, `input.invalid` for the input (S-022),
   `data.not_found`, `data.version_required`, any other `access` error, `data.append_only`, `data.locked`, `data.version_conflict`,
   `state.not_allowed`, then the rest.
-- A gap in the versions tells that something changed that the reader may not see.
+- A gap in the versions tells that something changed that the reader may not see, or that was changed back within the same action.
 - `data.conflict` tells that somebody has a unique value, also in a record that the caller may not see. So a value that is private
   should not be unique.
 - Whoever changes the database directly leaves no entry.

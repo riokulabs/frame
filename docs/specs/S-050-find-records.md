@@ -111,17 +111,20 @@ Acceptance criteria:
 
 ## Limits
 
-| What                                      | At most                        |
-| ----------------------------------------- | ------------------------------ |
-| Records on a page                         | 200, and 25 if nothing is said |
-| Comparisons in one question, and levels   | 100 and 8                      |
-| Values in one "is one of"                 | 1,000                          |
-| Relations crossed in one condition        | 2                              |
-| Levels of related records that come along | 3                              |
-| Records in one answer, with related ones  | 10,000                         |
-| Page numbers in place of marks            | up to the 10,000th record      |
-| Fields to group by, and groups            | 3 and 1,000                    |
+| What                                                       | At most                        |
+| ---------------------------------------------------------- | ------------------------------ |
+| Records on a page                                          | 200, and 25 if nothing is said |
+| Comparisons in one question, and levels                    | 100 and 8                      |
+| Values in one "is one of"                                  | 1,000                          |
+| Relations crossed in one condition, one inside the other   | 2                              |
+| Relations, parts, and values in all lists of one condition | 10, 200 and 10,000             |
+| Levels of related records that come along                  | 3                              |
+| Records in one answer, with related ones                   | 10,000                         |
+| Page numbers in place of marks                             | up to the 10,000th record      |
+| Fields to group by, and groups                             | 3 and 1,000                    |
 
+- **Together with the access rules,** a question within these limits can still be too large. Then it fails with `data.query_too_large` as well. The error has the numbers of the question, says that it is too
+  large together with the rules, and nothing else about them.
 - These are starting values of the design plan. The records in one answer are worked out from the page and the related records that the
   question allows, not from those that exist. Too many groups show only while counting. Then it fails too, and no group is left out in
   silence.
