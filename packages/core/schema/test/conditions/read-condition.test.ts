@@ -108,7 +108,7 @@ test("RFC 21 rule 1: any other key or value is refused, and no code of it runs",
 test("RFC 21 rule 10: names stand in a fault about the collection that is asked", () => {
   const fields =
     'Expected: one of these: "subject", "body", "size", "number", "views", "price", "score", "urgent", "due", "at", ' +
-    '"seen", "priority", "cost", "visit", "shift", "customer", "assignee", "status", "id", "version" and 4 more.';
+    '"seen", "priority", "cost", "cost.currency", "visit", "shift", "customer", "assignee", "status", "id" and 5 more.';
   const relations = 'Expected: one of these: "customer", "assignee", "csat.survey.about", "task.ticket".';
   const cases: [unknown, string, string][] = [
     [{ field: "secret", op: "eq", value: 1 }, "field", fields],

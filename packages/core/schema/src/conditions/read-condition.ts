@@ -1,8 +1,9 @@
-// Checks a condition from outside against the model, and gives it with owners and IDs (RFC 21 rules 1 to 11).
+// Checks a condition from outside against the model, and gives it with owners and IDs (RFC 21 rules 1 to 11,
+// 32, 33 and 36).
 import type { Checked, CheckedCondition, Condition, Item, Kind, Operator, Param } from "@unpublished/conditions";
 import type { Ref } from "@unpublished/contracts";
 import type { Model } from "../model.ts";
-import { listOf } from "../shown.ts";
+import { listOf, shownValue } from "../shown.ts";
 import {
   type ConditionFault,
   type Entries,
@@ -16,6 +17,7 @@ import {
 import {
   type AnyCollection,
   type Compared,
+  type ComparedType,
   collectionIn,
   comparedIn,
   formOf,
@@ -35,6 +37,8 @@ export type ConditionRead =
   | { readonly ok: false; readonly faults: readonly ConditionFault[]; readonly more: boolean };
 
 const mostFaults = 20;
+/** The value for one of these always stands in the condition itself (rules 7 and 36). */
+const withoutParam: readonly ComparedType[] = ["state", "enum", "currency"];
 const forms =
   'Expected: an object with only "and", "or" or "not", with "field", "op" and "value" (no "value" for "isEmpty"), ' +
   'or with "relation" and one of "some", "every" and "none".';
@@ -155,10 +159,21 @@ class Reading {
     );
   }
 
+  /** `fee.currency` is the currency of `fee`, and could be a field "currency" of the plugin "fee" (rule 36). */
+  #hasOneMeaning({ name }: Compared, place: string, { collection, nested }: Around): boolean {
+    const same = this.#isStored ? [] : comparedIn(collection).filter((one) => one.name === name);
+    if (same.length > 1) {
+      const [one, other] = same.map(({ meaning }) => meaning);
+      const both = ` ${shownValue(name)} is ${one}, and also ${other}. One of the two needs another name.`;
+      this.#refuse(place, `Expected: a name with one meaning.${nested > 0 ? "" : both}`);
+    }
+    return same.length < 2;
+  }
+
   #comparison(given: Entries, place: string, { collection, nested }: Around): Both | undefined {
     const what = { nested, what: "field" };
     const compared = this.#find(comparedIn(collection), given.get("field"), placeIn(place, "field"), what);
-    if (compared === undefined) {
+    if (compared === undefined || !this.#hasOneMeaning(compared, placeIn(place, "field"), { collection, nested })) {
       return undefined;
     }
     const operators = operatorsOf(compared);
@@ -167,7 +182,11 @@ class Reading {
       return this.#refuse(placeIn(place, "op"), `Expected: one of these: ${listOf(operators)}.`);
     }
     const { part: field, target } = compared;
-    const more = { form: formOf(compared), ...(target === undefined ? {} : { collection: target }) };
+    const more = {
+      form: formOf(compared),
+      ...(target === undefined ? {} : { collection: target }),
+      ...(compared.type === "money" ? { isAmount: true as const } : {}),
+    };
     if (op === "isEmpty") {
       return { condition: { field, op }, checked: { field, op, ...more } };
     }
@@ -185,7 +204,7 @@ class Reading {
   ): Item | readonly Item[] | Param | undefined {
     const entries = entriesOf(given);
     const isParam = entries?.size === 1 && entries.has("param");
-    if (isParam && this.#options.kind === "access" && compared.type !== "state" && compared.type !== "enum") {
+    if (isParam && this.#options.kind === "access" && !withoutParam.includes(compared.type)) {
       return this.#param(compared, op === "in", entries.get("param"), place);
     }
     const reader = { isStored: this.#isStored, givesNames: nested === 0 };
