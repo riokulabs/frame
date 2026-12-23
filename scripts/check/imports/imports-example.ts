@@ -1,6 +1,7 @@
 // Writes example packages for the tests of the import rules.
 
-export const manifest = (fields: object = {}) => JSON.stringify({ exports: { ".": "./dist/index.js" }, ...fields });
+export const manifest = (fields: object = {}) =>
+  JSON.stringify({ type: "module", exports: { ".": "./dist/index.js" }, ...fields });
 export const workspace = (names: string[]) => Object.fromEntries(names.map((name) => [`@kite/${name}`, "workspace:*"]));
 /** The tsconfig.json of a package two folders below packages/, which may import `names` from its own group. */
 export const tsconfig = (names: string[], changes: object = {}) =>
