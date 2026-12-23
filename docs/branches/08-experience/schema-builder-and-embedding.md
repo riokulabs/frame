@@ -28,7 +28,7 @@ A proposal stores the commit and file hashes it started from. If the target has 
 
 The writer updates its own branch only and never pushes to the main branch. It uses an installation token limited to one repository. The person who opened the proposal is named in the commit. The local builder is absent from production builds. A hosted builder appears only to members of the system workspace, since schema is shared by all workspaces. It is absent when no writer is installed, so production cannot change its own schema (DAT-03).
 
-The version 1 builder covers collections, fields and relations. Groups, components and labels follow once a schema file can hold them ([S-020](../../specs/S-020-read-the-schema-files.md)). Rules, states and hooks are edited in files, with a link from the builder.
+The version 1 builder covers collections, fields, relations and components ([S-064](../../specs/S-064-put-a-page-together.md)). Groups and labels follow once a schema file can hold them ([S-020](../../specs/S-020-read-the-schema-files.md)). Rules, states and hooks are edited in files, with a link from the builder.
 
 ## Accessibility
 

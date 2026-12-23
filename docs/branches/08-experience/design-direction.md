@@ -65,7 +65,7 @@ migration   pending: estimated-hours
 error migration.unfinished
   migrations/pending.ts
   An unfinished migration cannot be merged.
-  Fix: fw migrate seal
+  Fix: fw migrate finish
 ```
 
 ## Depends on

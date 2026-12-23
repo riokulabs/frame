@@ -30,7 +30,7 @@ Version 1 has the local builder. The hosted builder with a Git writer comes late
 2. The builder asks about existing records before it plans anything. Locally it says that it cannot know production counts.
 3. The preview shows deployment steps, SQL for both engines, what is affected and until when it can be undone.
 4. A rename shows only a model change, because the column keeps its name. A type change is refused for now ([S-023](../../specs/S-023-plan-a-migration.md)); the plan is a new column (DAT-27).
-5. "Write 3 files" updates the one pending migration. Sealing is a separate step before merge (DEV-06).
+5. "Write 3 files" updates the one unfinished migration. Finishing it is a separate step before merge (DEV-06).
 6. Later, "Open pull request" replaces it. The screen then follows checks, merge and "Live in production".
 
 Removing a field requires its name to be typed. If the target branch moved, the builder replays the operations and shows only real clashes.
