@@ -186,11 +186,14 @@ packages/core/database/src/
 
 ## What we did not choose, and why
 
-| Alternative                                             | Why not                                                                                                                 |
-| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Names of indexes left to the server                     | On PostgreSQL, an index and a table share their names. A collection `ticket_requester` could be created on MariaDB only |
-| An index for a relation only where a developer lists it | MariaDB makes one anyway, so the tables would differ, and on PostgreSQL deleting a member would read every ticket       |
-| A last part in the name that counts up                  | The same index would get another name in another app, and a run could not tell whether it is there                      |
+| Alternative                                             | Why not                                                                                                                                                                                             |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Names of indexes left to the server                     | On PostgreSQL, an index and a table share their names. A collection `ticket_requester` could be created on MariaDB only                                                                             |
+| An index for a relation only where a developer lists it | MariaDB makes one anyway, so the tables would differ, and on PostgreSQL deleting a member would read every ticket                                                                                   |
+| A last part in the name that counts up                  | The same index would get another name in another app, and a run could not tell whether it is there                                                                                                  |
+| One table for all links                                 | A foreign key points to one table only, so nothing in the database would keep a link inside its workspace, or from pointing nowhere. The price of our way: up to 250 more tables for one collection |
+| A name such as `service__devices` for a table of links  | A plugin `service` with a collection `devices` has that name (RFC 13 rule 58). Names with `sys_` are refused in schema files                                                                        |
+| `ON DELETE CASCADE` from the record to its links        | The database would remove links that nobody writes into the history, and restoring would miss them                                                                                                  |
 
 ## How to test it
 

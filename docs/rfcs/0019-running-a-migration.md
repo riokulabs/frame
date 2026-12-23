@@ -133,7 +133,7 @@ On PostgreSQL, this is what runs:
 43. For each, it checks in this order, and stops at the first that fails: a process whose release does not have it (`migration.still_in_use`), less than 24 hours since it was expanded (`migration.too_early`), records that break a
     stricter rule after filling (`migration.records_left`). A release that is in no file counts as one that does not have it.
 44. The clock of the database counts for all times.
-45. If a check fails and nothing but filling was done, the beginning of rule 39 is taken back, and the older release can still be used. If the run was killed there, `fits` does not count its beginning once no run has the lease.
+45. If a check fails and nothing but filling and the removal of rule 66 was done, the beginning of rule 39 is taken back, and the older release can still be used. If the run was killed there, `fits` does not count its beginning once no run has the lease.
 46. After any other step of contracting, the beginning stays. No older release can start then, and the next run goes on where this one stopped.
 47. Steps that make a rule stricter run before those that remove something.
 48. If a record breaks a rule between the check and its step, that step is undone, and the run gives `migration.records_left`.
@@ -157,6 +157,7 @@ On PostgreSQL, this is what runs:
     - `NOT NULL` for a field that a later one makes optional or removes
     - a unique index that a later one takes back or removes
     - `NOT NULL`, unique indexes and foreign keys of a plugin that a later one disables, and foreign keys of a relation that it removes
+    - the removal of links of rule 66, together with the foreign keys for which it is done
     - dropping an index that a later one has again
 60. Nothing is lost by that: if a still later migration wants the same again, it has that step itself. Enabling a plugin again has each step of contracting that was left out for it, as in "make required" and "make unique".
 61. The first run writes into the journal, before its first table, which migration's model it creates. Until it has ended, the next run goes on with that model, also when the files have a newer migration by then. That one is expanded afterwards.
