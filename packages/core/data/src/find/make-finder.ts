@@ -41,7 +41,7 @@ export function makeFinder({ model, tables, access }: Options): Finder {
       if (!read.ok) {
         throw faultsOf(read);
       }
-      const { where, select, limit, offset = 0 } = supported(read.question);
+      const { where, select, sort, limit, offset = 0 } = supported(read.question);
       const unreadable = unreadableOf({ model, access, principals: bearers }, read.question).map(({ name }) => name);
       if (unreadable.length > 0) {
         const message = `You may not read this on every record, so a question cannot use it: ${unreadable.join(", ")}.`;
@@ -54,7 +54,7 @@ export function makeFinder({ model, tables, access }: Options): Finder {
         throw new TypeError("The model, the tables and the access rules are not of the same app.");
       }
       const listed: Listed = {
-        ...{ collection, tables, table, rule, limit, offset },
+        ...{ model, collection, tables, table, rule, sort, limit, offset },
         ...(select === undefined ? {} : { select }),
         ...(where === undefined ? {} : { where }),
         readable: (related: Ref) => access.ruleOf(bearers, `${collectionIn(model, related).name}.read`).where,
@@ -76,8 +76,8 @@ function faultsOf({ code, faults }: Extract<QuestionRead, { ok: false }>): DataE
 
 /** Leaving one out without a word would answer another question. */
 function supported(question: ReadQuestion): ReadQuestion {
-  const { include, sort, after, count, strong } = question;
-  const asked = { include: include[0], sort: sort[0], after, count, strong: strong || undefined };
+  const { include, after, count, strong } = question;
+  const asked = { include: include[0], after, count, strong: strong || undefined };
   const missing = Object.entries(asked).flatMap(([name, value]) => (value === undefined ? [] : [name]));
   if (missing.length > 0) {
     throw new Error(`A question cannot have this yet: ${missing.join(", ")}.`);

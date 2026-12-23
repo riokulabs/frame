@@ -8,11 +8,11 @@ import { type Database, type Session, stored } from "@unpublished/database";
 import type { Collection, Field, Model } from "@unpublished/schema";
 import { databaseFor } from "../../support/database.ts";
 
-const app = (id: string) => ({ owner: "app", id });
-const free = { required: false, unique: false } as const;
-const collection = (name: string, fields: Field[]): Collection => ({
+export const app = (id: string) => ({ owner: "app", id });
+export const free = { required: false, unique: false } as const;
+export const collection = (name: string, fields: Field[], indexes: Collection["indexes"] = []): Collection => ({
   ...{ ...app(`col_${name}`), name, plural: `${name}s`, scope: "workspace", mode: "normal", extendable: true },
-  ...{ fields, indexes: [], pointedAtBy: [] },
+  ...{ fields, indexes, pointedAtBy: [] },
 });
 const text = (name: string): Field => ({ ...app(`fld_${name}`), name, type: "string", max: 200, ...free });
 const status: Field = {
@@ -23,7 +23,7 @@ const customer: Field = {
   ...{ ...app("fld_customer"), name: "customer", type: "relation", ...free },
   ...{ target: app("col_customer"), global: false, onDelete: "restrict" },
 };
-const model: Model = {
+const usual: Model = {
   ...{ format: 1, hash: `sha256:${"0".repeat(64)}` },
   collections: [
     collection("ticket", [
@@ -64,8 +64,9 @@ type Rows = readonly (readonly [number: number, columns: Saved])[];
 type Saved = Readonly<Record<string, unknown>>;
 const moment = stored("datetime", "2026-12-23T10:00:00Z");
 
-export async function desk(t: TestContext, roles: Grants, options?: { foreignKeys: boolean }) {
-  const { database, tables } = await databaseFor(t, model, options);
+export async function desk(t: TestContext, roles: Grants, options: { foreignKeys?: boolean; model?: Model } = {}) {
+  const { model = usual, foreignKeys = true } = options;
+  const { database, tables, renewStatistics, planOf } = await databaseFor(t, model, { foreignKeys });
   const outcome = makeAccess({
     ...{ model, catalog: [], plugins: [], shown: () => ({ and: [] }), holdsSecret: () => false },
     own: Object.entries(roles).map(([name, grants]) => ({
@@ -78,7 +79,7 @@ export async function desk(t: TestContext, roles: Grants, options?: { foreignKey
     ...{ asker: { kind: "member", member: ana }, bearers, now: "2026-12-23T10:00:00.000Z", zone: "UTC" },
   });
   /** By their numbers, in the order in which they stand. The columns are those of the table. */
-  const save = async (session: Session, rows: Rows, table: "ticket" | "customer" = "ticket") => {
+  const save = async (session: Session, rows: Rows, table = "ticket") => {
     const always = { version: 1, edit_version: 1, created_at: moment, updated_at: moment };
     const own = table === "ticket" ? { status: "st_open" } : {};
     for (const [number, columns] of rows) {
@@ -87,8 +88,8 @@ export async function desk(t: TestContext, roles: Grants, options?: { foreignKey
     }
   };
   return {
-    ...{ database, save },
-    saveIn: (workspace: string, rows: Rows, table?: "ticket" | "customer") =>
+    ...{ database, save, renewStatistics, planOf },
+    saveIn: (workspace: string, rows: Rows, table?: string) =>
       database.transaction(workspace, (session) => save(session, rows, table)),
     find: (
       bearers: readonly Principal[],

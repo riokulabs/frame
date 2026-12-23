@@ -120,6 +120,8 @@ const link = (collection: string, rest: object = {}) => ({
 const name = {
   ...{ type: "string", settings: { max: 512 }, ...always, ...plain },
   compares: [...ordered, "contains", "startsWith"],
+  // Not until its form without capitals is there (RFC 27 rule 17).
+  sorts: false,
 };
 
 test("RFC 37 rules 21 and 27, RFC 13 rule 65: a collection with each field, and what a question can do with it", () => {
