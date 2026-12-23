@@ -30,3 +30,4 @@ export {
   type TablesOutcome,
   tablesOf,
 } from "./tables/tables.ts";
+export type { Directory, DirectoryRow } from "./workspaces/directory.ts";

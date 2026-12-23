@@ -128,4 +128,5 @@ export { safeText, safeValue } from "./safe-text.ts";
 export type { Secret, Settings, SettingValue } from "./settings.ts";
 export { someText } from "./some-text.ts";
 export type { AppMode } from "./state.ts";
+export type { Place, PlaceOf } from "./workspaces/place.ts";
 export { numberText, writeJson } from "./write-json.ts";
