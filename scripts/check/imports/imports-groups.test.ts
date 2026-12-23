@@ -26,8 +26,7 @@ const settings = (folder: string, references: string[]) =>
     ...(folder === "apps/shop" ? { extends: "../../tsconfig.base.json" } : {}),
   });
 const files: Record<string, string> = {
-  ...corePackages({ contracts: [], kernel: ["contracts"] }),
-  "packages/public/testing/package.json": manifest(),
+  ...corePackages({ contracts: [], kernel: ["contracts"], testing: ["contracts", "kernel"] }),
   ...Object.fromEntries(
     Object.entries(example).flatMap(([folder, { imports, references }]) => [
       [`${folder}/package.json`, manifest({ dependencies: workspace(imports) })],
@@ -36,11 +35,8 @@ const files: Record<string, string> = {
     ]),
   ),
 };
-/** What is wrong with the example after `changes`, apart from `testing`, which the table does not name yet. */
-const problems = (changes: Record<string, string> = {}) =>
-  checkImports({ ...files, ...changes }, "@kite").problems.filter(
-    (problem) => !problem.startsWith("packages/public/testing: the import table does not name this package"),
-  );
+/** What is wrong with the example after `changes`. */
+const problems = (changes: Record<string, string> = {}) => checkImports({ ...files, ...changes }, "@kite").problems;
 
 test("accepts what each group may import", () => {
   assert.deepEqual(problems(), []);

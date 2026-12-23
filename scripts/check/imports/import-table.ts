@@ -28,6 +28,7 @@ export const table: Record<string, string[]> = {
     "http",
   ],
   sdk: ["contracts"],
+  testing: ["contracts", "kernel"],
 };
 export const tablePlace = "The table is in scripts/check/imports/import-table.ts.";
 
