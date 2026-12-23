@@ -1,5 +1,6 @@
 // Runs each test file twice: against PostgreSQL and against MariaDB.
 import { call, fetchImage, indent } from "../containers/containers.ts";
+import { image as proxyImage } from "../proxy/proxy.ts";
 import { checkTestRun } from "../test-files/test-files.ts";
 import {
   type Engine,
@@ -180,7 +181,8 @@ async function runAll(settings: Settings, started: Started[]): Promise<string[]>
 /** One file after the other, on both servers at once. The last line says how it ended. */
 export async function testOnDatabases(settings: Settings): Promise<boolean> {
   const { program, files, report } = settings;
-  for (const { image } of kinds) {
+  // The proxy is for the tests that put one in front of an app: they have no time to fetch it themselves.
+  for (const image of [...kinds.map((kind) => kind.image), proxyImage]) {
     const missing = await fetchImage(program, image, report);
     if (missing !== undefined) {
       report(`test:db FAILED: ${missing}`);

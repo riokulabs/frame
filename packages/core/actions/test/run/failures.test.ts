@@ -234,7 +234,6 @@ test("a collection of a plugin has its whole name", async () => {
 
 test("code reaches only what is built", async () => {
   const tries: [string, Code, object?][] = [
-    ["The framework cannot do this yet: ctx.run.", (ctx) => ctx.run("note.create", {}), { calls: ["note.create"] }],
     ["The framework cannot do this yet: ctx.use.", async (ctx) => ctx.use("mail" as never)],
     [
       "The framework cannot do this yet: ctx.emit.",

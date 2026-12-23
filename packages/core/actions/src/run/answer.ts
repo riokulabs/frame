@@ -1,4 +1,5 @@
 // What the caller hears of an action (RFC 23 rules 29, 34, 42 and 43).
+import type { Principal } from "@unpublished/access";
 import {
   type ActionFailure,
   type CatalogAction,
@@ -6,7 +7,7 @@ import {
   fixOf,
   type ReadAccess,
 } from "@unpublished/contracts";
-import { type Change, DataError } from "@unpublished/data";
+import { type Change, type ChangePart, DataError, type Save } from "@unpublished/data";
 import { splitName } from "../catalog/catalog.ts";
 import { inputChecker } from "../input/input.ts";
 import { isPlain } from "../plain-object.ts";
@@ -24,6 +25,8 @@ const messages = {
   "action.failed": "The action failed, and nothing was saved. Tell the operator the number.",
   "action.undeclared":
     "The action did something that its definition does not name. Nothing was saved. Tell the operator the number.",
+  "action.too_deep":
+    "The action called others more than 8 levels deep. Nothing was saved. Tell the operator the number.",
   "action.too_slow": "The action took longer than 5 seconds. Nothing was saved.",
   "workspace.unavailable": "The workspace cannot be reached. Nothing was saved. Try again later.",
   "system.busy": "Too much is going on at once. Nothing was saved. Try again.",
@@ -48,6 +51,7 @@ const ofDatabase = {
   "database.busy": "system.busy",
   "database.conflict": "system.busy",
   "database.outcome_unknown": "system.outcome_unknown",
+  "database.too_slow": "action.too_slow",
 } as const;
 
 /** For an error of the database itself. Undefined for any other. */
@@ -119,6 +123,11 @@ export interface Sight {
   readonly changes: readonly Change[];
   readonly read: ReadAccess;
 }
+
+export const sightOf = (save: Save, part: ChangePart, readers: readonly Principal[]): Sight => ({
+  changes: save.changed(readers),
+  read: (name) => save.part(part, readers).data(name),
+});
 
 interface Told {
   readonly given: Output;

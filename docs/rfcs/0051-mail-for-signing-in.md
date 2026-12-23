@@ -205,13 +205,12 @@ packages/core/control-plane/src/accounts/  new-password.ts
 - **Who can use a link:** whoever reads the mailbox. The mail server of the operator sees it too, because it passes the mail on. So can whoever reads the mailbox of `mailReturn`, when a mail comes back: somebody could ask for a new password for a person who has left, and find the link there. Rules 23 to 25 keep that to the operators.
 - **A false address of the app:** the link comes from `core.publicUrl`, never from `Host` (S-059.5).
 - **More receivers or lines in a mail:** the address has no space, comma or line break by RFC 45 rule 6, and `mailName` has no control character. The library writes both so that they stay one value.
-- **A stranger who asks again and again** can fill a mailbox and replace a link. The five mails in an hour, and one in an hour for `sign-up-taken`, are counted by the design that counts failures. Until then RFC 45 rule 1 stays, and nobody else can reach these addresses.
+- **A stranger who asks again and again** can fill a mailbox and replace a link. The five mails in an hour, and one in an hour for `sign-up-taken`, are counted by RFC 52. Until it is built, RFC 45 rule 1 stays, and nobody else can reach these addresses.
 - **Workspaces:** these mails belong to none. A suspended one stops nobody's new password.
 - **A crash** between the transaction and the mail loses the mail. After rule 17, the password is changed and only the notice is missing.
 
 ## Not yet
 
-- Counting mails and failures, and the list of common passwords. After these, RFC 45 rule 1 goes.
 - Invitations (S-059): tried for 48 hours, with the same link each time. They need a way to keep a link locked, and a design of their own.
 - Mail of an app or a plugin, from a job and in its own words (S-046), and the account of a workspace (S-048).
 - The first person of an app (S-059.1): they can have a user before their address was proven. That design has to keep rule 16 from sending a link there.
