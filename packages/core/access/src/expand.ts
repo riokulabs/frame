@@ -97,6 +97,33 @@ export function expand(
   });
 }
 
+/**
+ * Whether an `isReadable()` has an odd number of `not` and `none` around it (RFC 38 rule 20). Then the condition opens more
+ * to somebody who may read less. In an expanded condition, that of an attribute counts too.
+ */
+export function hasTurnedReadable(condition: CheckedCondition, isTurned = false): boolean {
+  const inside = (one: CheckedCondition) => hasTurnedReadable(one, isTurned);
+  if ("and" in condition) {
+    return condition.and.some(inside);
+  }
+  if ("or" in condition) {
+    return condition.or.some(inside);
+  }
+  if ("not" in condition) {
+    return hasTurnedReadable(condition.not, !isTurned);
+  }
+  if ("some" in condition) {
+    return inside(condition.some);
+  }
+  if ("every" in condition) {
+    return inside(condition.every);
+  }
+  if ("none" in condition) {
+    return hasTurnedReadable(condition.none, !isTurned);
+  }
+  return isTurned && isReadableParam(condition.value);
+}
+
 /** Each `isReadable()` as the rule that `ruleOf` gives for its collection, down to the last one. */
 export function writtenOut(
   condition: CheckedCondition,

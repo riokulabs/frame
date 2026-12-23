@@ -47,6 +47,7 @@ The parts of a spec that come in another stage stand [at the end](#parts-that-co
 | [S-054](./S-054-point-to-several-records.md)              | A field that points to several records                            |                                                                                           |
 | [S-066](./S-066-compare-speed-with-payload.md)            | Comparing the speed with Payload                                  |                                                                                           |
 | [S-069](./S-069-a-report-in-sql.md)                       | A report that the app developer writes in SQL                     |                                                                                           |
+| [S-073](./S-073-use-a-field-that-a-plugin-adds.md)        | Using a field that a plugin adds, and disabling the plugin        | How long writes wait on a Galera cluster: ADR 4                                           |
 
 ## APIs and sign-in: surfaces and services
 
@@ -69,6 +70,7 @@ The parts of a spec that come in another stage stand [at the end](#parts-that-co
 | [S-067](./S-067-an-address-of-its-own.md)                     | An address of the app for what another program sends                       | Rests on proving who one is once more: S-034                                          |
 | [S-068](./S-068-one-record-under-several-names.md)            | Pointing to any record, merging two, and IDs from elsewhere                |                                                                                       |
 | [S-070](./S-070-keep-data-with-a-form-of-its-own.md)          | Data with a form of its own, such as the answer of a payment service       |                                                                                       |
+| [S-071](./S-071-ask-another-server.md)                        | Calls from the code of an app to another server                            | Calls from a job rest on jobs: S-035                                                  |
 | [S-072](./S-072-help-from-the-server.md)                      | How the person who runs the app helps when nobody can sign in              |                                                                                       |
 | [S-074](./S-074-come-back-from-a-backup.md)                   | Proving a backup, and coming back from it without doing harm               |                                                                                       |
 | [S-076](./S-076-a-new-version-of-the-framework.md)            | Taking a new version of the framework with all data                        | A new index of its own on a table with records, on a Galera cluster: Q-OPS-5          |

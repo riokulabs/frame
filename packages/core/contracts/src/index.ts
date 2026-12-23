@@ -90,11 +90,13 @@ export type {
 } from "./data/data.ts";
 export type {
   Collection,
+  CollectionName,
   DataAccess,
   Got,
   ReadAccess,
   ReadCollection,
   RecordValues,
+  Registry,
   Seen,
 } from "./data-access.ts";
 export {

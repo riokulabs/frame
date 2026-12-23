@@ -11,6 +11,7 @@ import {
   PostgresQueryCompiler,
 } from "kysely";
 import type { Answer, Engine, Forms, Line } from "../connect/connect.ts";
+import type { Work } from "./repeat.ts";
 import { checkedStatement } from "./tied.ts";
 import { fromDriver } from "./values.ts";
 
@@ -26,25 +27,20 @@ export interface Session {
   run(query: Compilable<unknown>): Promise<number>;
 }
 
-/** `query` has to be that of a transaction. */
-export function makeSession(engine: Engine, workspaceId: string, query: Line["query"]): Session {
-  // It throws at once, and not through its promise. So a refused statement that nobody waits for undoes the transaction.
-  const send = (statement: Compilable<unknown>): Promise<Answer> => {
+/** `query` has to be that of a transaction, and `work` sees whatever fails here (rule 16). */
+export function makeSession(engine: Engine, workspaceId: string, query: Line["query"], work: Work): Session {
+  // The check stands outside `work` and throws at once. What is refused there never reached the server, so it is no failed
+  // statement: whoever catches it can go on, and when nobody does, the function throws and all is undone.
+  const send = <A>(statement: Compilable<unknown>, take: (answer: Answer) => A): Promise<A> => {
     const { sql, parameters } = checkedStatement(statement, engine, workspaceId);
-    return query(sql, parameters);
+    return work(async () => take(await query(sql, parameters)));
   };
   return {
     workspaceId,
     build: builderFor(engine),
-    rows: (statement, shape) => known(send(statement).then((answer) => rowsOf(answer, shape))),
-    run: (statement) => known(send(statement).then(({ count }) => count)),
+    rows: (statement, shape) => send(statement, (answer) => rowsOf(answer, shape)),
+    run: (statement) => send(statement, ({ count }) => count),
   };
-}
-
-/** An error that nobody waits for would end the process. Whoever waits still gets it. */
-function known<T>(work: Promise<T>): Promise<T> {
-  work.catch(() => {});
-  return work;
 }
 
 function rowsOf<S extends Shape>({ rows, columns }: Answer, shape: S): readonly Row<S>[] {

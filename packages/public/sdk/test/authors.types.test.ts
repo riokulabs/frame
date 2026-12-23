@@ -1,11 +1,9 @@
 // The code of an app and of plugins compiles in a folder that has nothing of the framework but `sdk` (RFC 20 rule 50).
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { type Author, makeAuthor } from "./support/author.ts";
 
 const files: Readonly<Record<string, string>> = {
   // The capability is declared here, and used in the two files below.
@@ -172,40 +170,23 @@ import type {} from "./notify.ts";
 declare const mail: { to: string; template: string; key: string };
 `;
 
-const compiler = join(dirname(fileURLToPath(import.meta.resolve("typescript/package.json"))), "bin/tsc");
-let folder = "";
+let author: Author;
 before(async () => {
-  folder = await mkdtemp(join(tmpdir(), "sdk-"));
-  await mkdir(join(folder, "node_modules/@unpublished"), { recursive: true });
-  await symlink(join(import.meta.dirname, ".."), join(folder, "node_modules/@unpublished/sdk"));
-  await writeFile(join(folder, "package.json"), '{ "type": "module" }');
-  const all = { ...files, "mistakes.ts": head + mistakes.join("\n") };
-  await Promise.all(Object.entries(all).map(([name, code]) => writeFile(join(folder, name), code)));
+  author = await makeAuthor({ ...files, "mistakes.ts": head + mistakes.join("\n") });
 });
-after(() => rm(folder, { recursive: true }));
-
-/** Compiles as an author who publishes a package: with its types, and without looking into ours. */
-function compile(names: readonly string[]): Promise<string[]> {
-  const options = ["--strict", "--pretty", "false", "--target", "es2024", "--module", "nodenext", "--types", ""];
-  options.push("--declaration", "--outDir", "dist", "--rewriteRelativeImportExtensions");
-  return new Promise((resolve) => {
-    execFile(process.execPath, [compiler, ...options, ...names], { cwd: folder }, (_error, stdout) =>
-      resolve(stdout.split("\n").filter((line) => /^\S/.test(line))),
-    );
-  });
-}
+after(() => author.remove());
 
 test("the code of an app, two plugins with a capability, one that signs people in and two edges compile against `sdk` alone", async () => {
-  assert.deepEqual(await compile(Object.keys(files)), []);
+  assert.deepEqual(await author.compile(Object.keys(files)), []);
   const types = await Promise.all(
-    Object.keys(files).map((name) => readFile(join(folder, "dist", name.replace(".ts", ".d.ts")), "utf8")),
+    Object.keys(files).map((name) => readFile(join(author.folder, "dist", name.replace(".ts", ".d.ts")), "utf8")),
   );
   assert.ok(!types.join("").includes("contracts"), "their own types name a package that they do not have");
 });
 
 test("a name that authors do not need is not there, and neither is any other package of the framework", async () => {
   const before = head.split("\n").length;
-  const refused = (await compile(["mistakes.ts"])).map(
+  const refused = (await author.compile(["mistakes.ts"])).map(
     (line) => mistakes[Number(/^mistakes\.ts\((\d+),/.exec(line)?.[1]) - before] ?? line,
   );
   assert.deepEqual([...new Set(refused)], mistakes);

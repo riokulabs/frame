@@ -1,21 +1,24 @@
 // What `actions` gets from this package to save records (RFC 24). Only the types stand here so far.
 import type { Asker, Principal } from "@unpublished/access";
-import type { DataAccess, Json, ReadAccess, RecordValues, Ref, Seen } from "@unpublished/contracts";
+import type { ActionFailure, DataAccess, Json, ReadAccess, RecordValues, Ref, Seen } from "@unpublished/contracts";
 
 /** The place in the database where something runs. `actions` only passes it on. */
 export interface At {
   readonly workspaceId: string;
 }
 
-/** An error for whoever asked. `message` and `fields` hold nothing that they may not know. */
+/** An error for whoever asked. It holds nothing that they may not know. */
 export class DataError extends Error {
   readonly code: string;
   readonly fields: readonly string[];
+  /** With `data.version_conflict` (rule 13). */
+  readonly current: ActionFailure["current"];
 
-  constructor(code: string, message: string, fields: readonly string[] = []) {
+  constructor(code: string, message: string, fields: readonly string[] = [], current?: ActionFailure["current"]) {
     super(message);
     this.code = code;
     this.fields = fields;
+    this.current = current;
   }
 }
 

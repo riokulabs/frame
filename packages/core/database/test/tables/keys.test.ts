@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { type StoredNames, type Table, tablesOf } from "@unpublished/database";
 import type { Collection, Field, IndexPart, Ref } from "@unpublished/schema";
 import { app, collection, model, modelOf, ticket } from "../fixtures/helpdesk-model.ts";
+import { type Counts, wideCollection } from "../support/wide-collection.ts";
 
 const tablesIn = (of = model, names?: StoredNames): readonly Table[] => {
   const built = tablesOf("postgres", of, names);
@@ -144,24 +145,10 @@ test("RFC 17 rule 15: a table has 63 indexes beside its primary key, and not 64,
   }
 });
 
-/** So many fields of each type. */
-function withFields(
-  counts: Partial<Record<"string" | "text" | "enum" | "state" | "integer" | "zonedDatetime", number>>,
-): Collection {
-  const settings = { required: false, unique: false } as const;
-  const fields = Object.entries(counts).flatMap(([type, count]) =>
-    Array.from({ length: count }, (_, index) => {
-      const name = `${type.toLowerCase()}${index}`;
-      return { ...app(`fld_${name}`), name, type, max: 40, initial: app("st_a"), ...settings } as unknown as Field;
-    }),
-  );
-  return collection(app("col_wide"), "wide", fields);
-}
-
 test("RFC 17 rule 27: the fields of a table weigh at most 7,900, on both servers", () => {
-  const fitting = [{ string: 192 }, { text: 109, integer: 141 }, { string: 92, integer: 172 }, { zonedDatetime: 141 }];
-  const tooLarge: [counts: Parameters<typeof withFields>[0], weight: number][] = [
-    [{ string: 192, text: 1 }, 7913],
+  const fitting = [{ text: 192 }, { text: 109, integer: 141 }, { text: 92, integer: 172 }, { zonedDatetime: 141 }];
+  const tooLarge: [counts: Counts, weight: number][] = [
+    [{ text: 193 }, 7913],
     [{ text: 109, integer: 143 }, 7901],
     [{ zonedDatetime: 142 }, 7952],
     [{ enum: 193 }, 7913],
@@ -169,10 +156,10 @@ test("RFC 17 rule 27: the fields of a table weigh at most 7,900, on both servers
   ];
   for (const engine of ["postgres", "mariadb"] as const) {
     for (const counts of fitting) {
-      assert.equal(tablesOf(engine, modelOf(withFields(counts))).ok, true, JSON.stringify(counts));
+      assert.equal(tablesOf(engine, modelOf(wideCollection(counts))).ok, true, JSON.stringify(counts));
     }
     for (const [counts, weight] of tooLarge) {
-      assert.deepEqual(tablesOf(engine, modelOf(withFields(counts))), {
+      assert.deepEqual(tablesOf(engine, modelOf(wideCollection(counts))), {
         ok: false,
         problems: [
           {
