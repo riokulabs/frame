@@ -95,7 +95,8 @@ Calls answered in 20 seconds, for three ways to give away a connection that beco
 
 The numbers are of one run for each way. Two runs of the same way differed by up to a factor of two and a half, because the computer was busy. With long calls all three were alike: 720 to 753 calls, and `database.busy` for about 600, spread over all workspaces.
 
-- **On MariaDB the limit does not hold, although the pools never had more than 50.** The server still counts a connection for a moment after its socket was closed. Up to 18 were seen at once in its list as `Killed`, the oldest for 31 ms. The rule closes and opens so many that these add up: 55, 61 and 74 at most in three runs. The other two ways open fewer and came to 51 and 52, so they miss the mark by one. These connections count against `max_connections`.
+- **On MariaDB the limit does not hold, although the pools never had more than 50.** The server still counts a connection for a moment after its socket was closed. Up to 18 were seen at once in its list as `Killed`, the oldest for 31 ms. The rule closes and opens so many that these add up: 55 at most in the whole run, and 61 and 74 in two short ones with only the first load. The other two ways open fewer and came to 51 and 52, so they miss the mark by one. These connections count against `max_connections`.
+- On PostgreSQL "own first, unless another call has waited 500 ms" misses the mark by one too: 51, nine times, without the connection that asks. For "own workspace first" the two were not told apart, so its 51 may be either.
 - On PostgreSQL the count is from its log. Whether it holds the place a little longer than the log says was not tested.
 - **Giving it to the call that waited longest costs a lot,** on PostgreSQL most. With more than 50 wanted, nearly each connection that becomes free belongs to another workspace. So it is closed, and a new one is opened, for a call that takes a few milliseconds. In one PostgreSQL run, 3 short calls even waited the whole 2 seconds in vain.
 - **"Own workspace first" can leave a workspace without a connection.** On MariaDB, 183 short calls of one workspace waited 2 seconds in vain, and 44 in an earlier run, while the others were served. On PostgreSQL that was not seen. So what the rule prevents does happen.
@@ -104,14 +105,14 @@ The numbers are of one run for each way. Two runs of the same way differed by up
 
 ### The deliberate faults
 
-| Fault                                                   | PostgreSQL                                      | MariaDB                                                                                       |
-| ------------------------------------------------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| The right to connect stays with everybody               | noticed                                         | noticed                                                                                       |
-| The app may change tables                               | noticed                                         | noticed                                                                                       |
-| No common limit                                         | noticed, 61 connections                         | noticed, 60 by its own count and 61 on the server                                             |
-| An idle connection of another pool is never closed      | noticed, 1,870 calls failed beside idle ones    | noticed, but weakly: 7 long calls failed beside idle ones, and 4 in an earlier run, against 0 |
-| Each pool asks the server for itself                    | noticed, 54 connections                         | noticed by 177 questions in place of 35. The count of the server, 62, does not tell it apart  |
-| A new connection is opened before the old one is closed | **not noticed**, 56 beside 55 without the fault |
+| Fault                                                   | PostgreSQL                                     | MariaDB                                                                                       |
+| ------------------------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| The right to connect stays with everybody               | noticed                                        | noticed                                                                                       |
+| The app may change tables                               | noticed                                        | noticed                                                                                       |
+| No common limit                                         | noticed, 61 connections                        | noticed, 60 by its own count and 61 on the server                                             |
+| An idle connection of another pool is never closed      | noticed, 1,870 calls failed beside idle ones   | noticed, but weakly: 7 long calls failed beside idle ones, and 4 in an earlier run, against 0 |
+| Each pool asks the server for itself                    | noticed, 54 connections                        | noticed by 177 questions in place of 35. The count of the server, 62, does not tell it apart  |
+| A new connection is opened before the old one is closed | **not noticed**, 51 with and without the fault | **not noticed**, 56 beside 55 without the fault                                               |
 
 So the experiment cannot say whether waiting for the close is needed. On PostgreSQL the server closes fast enough either way. On MariaDB waiting does not help enough, because the server counts longer than the socket is open.
 
