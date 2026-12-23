@@ -100,7 +100,7 @@ function textOf({ units, scale }: Parts): string {
 }
 
 /** Without zeros at the end of the fraction. Each part comes from values of at most 1,000 digits, so this is quick. */
-function fromParts({ units, scale }: Parts): Decimal {
+export function fromParts({ units, scale }: Parts): Decimal {
   const zeros = units === 0n ? scale : (/0*$/.exec(String(units))?.[0].length ?? 0);
   const drop = Math.min(zeros, scale);
   const parts = { units: units / 10n ** BigInt(drop), scale: scale - drop };
@@ -134,7 +134,7 @@ function partsIn(text: string): Parts {
   return { units: BigInt(sign + whole + fraction), scale: fraction.length };
 }
 
-function partsOf(value: unknown): Parts {
+export function partsOf(value: unknown): Parts {
   if (typeof value === "string") {
     return partsIn(value);
   }
