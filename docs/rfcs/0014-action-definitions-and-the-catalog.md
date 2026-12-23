@@ -156,7 +156,7 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 ### Risk
 
 48. `riskOf` checks the input first. With a fault it gives that, and no level.
-49. A function gets `{ input }`, a deep frozen copy of `values`. Reading a name from it that the action does not have in `input` throws, so the action is forbidden, and not `low` by mistake. The input of `run` is made in the same way (RFC 23 rule 54). It is called once for each question.
+49. A function gets `{ input }`, a deep frozen copy of `values`. Reading a name from `input` that the action does not have there throws, and so does any name but `input` from the object around it: `(input) => input.name` forgets the braces. The action is then forbidden, and not `low` by mistake. The input of `run` is made in the same way (RFC 23 rule 54). It is called once for each question.
 50. `forbidden` is the answer if it throws, or gives anything but the three levels. A promise is such a thing. If it fails later, nothing happens. `failed` is then true, and no text of the error is passed on. `failed` is for the log, which names the
     action. It never reaches the caller.
 51. In a `global` collection, `low` becomes `risky`, whether written or worked out.
