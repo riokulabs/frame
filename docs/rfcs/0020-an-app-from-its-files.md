@@ -87,7 +87,7 @@ Once it was applied, the app starts by itself.
 12. A file or folder whose name starts with a dot is passed over.
 13. A file ends in `.ts`, `.js` or `.mjs`, and not in `.d.ts`. Anything else, a link too, gives `app.unexpected_file`. So a file that nobody loads is not taken for an action.
 14. Rules 28, 29, 30, 32 and 33 of RFC 9 hold for each file, with the folder of the app in place of that of the plugin, and `app.load_failed` in place of `plugin.load_failed`. If the file ends the process, rule 34 holds in the same way.
-15. Each export of a file is one definition of an action, in the order of `Object.keys` of the module. An export that is something else gives `action.invalid_definition` (RFC 14). Code that several actions share stands outside `actions/`.
+15. Each export of a file is one definition of an action, in the order of `Object.keys` of the module. An export that is something else gives `action.invalid_definition` (RFC 14). So does what `defineAction` makes while a file of `actions/` is loaded and no file there exports, at that file. The same holds for `defineHook` and `hooks/`, with `action.invalid_hook`. Otherwise the action or hook would be missing without a word. Code that several actions share stands outside `actions/`.
 16. A file without an export gives `app.load_failed`.
 17. The app's code is loaded after that of the plugins.
 18. A folder `collections/` with anything in it gives `app.unsupported_folder`, until a design says what it does. Otherwise somebody would write a restriction there and believe that it holds.
@@ -341,3 +341,4 @@ The times of rules 37, 41 and 43 are arguments of an inner function, so tests do
 - 2026-12-23, by RFC 33: `prepareApp` has a third argument with more roles, only for tests, and gives `plugin.unsupported_database`. `runApp` puts the app together with `openApp`.
 - 2026-12-23, by RFC 26: an account for migrations in rule 28, in place of `databaseAppUser`.
 - 2026-12-23, by RFC 26: `environment` in rule 28.
+- 2026-12-23, rule 15: an action or a hook that is made and not exported is a mistake, as in RFC 22 rule 1.

@@ -297,7 +297,8 @@ A lost connection gives the error of RFC 16. After it, the run can be started ag
 | 62, 63    | `app` names another account a day later: it can read every table. An account called `o'brien`, and one with `"` in it. On MariaDB, a name that is not there, and a known name with a host that is not there, given by an account that may create some: `migration.not_allowed`, and no new account                                                                                                  |
 
 **Tried so far,** on small tables without load: the steps of rule 9 on MariaDB 11.8 with the method named, and rules 6 and 7 there; on PostgreSQL 16 or its build for Node.js rules 3, 4 and 22, and foreign keys and checks.
-**Not tried:** any step while others write, Galera, and rules 25 and 52 to 55.
+On PostgreSQL 16 and MariaDB 11.8, rule 18: a run that slept for 21 to 45 seconds between the question and the step changed nothing, 6 of 6 times on each.
+**Not tried:** any step while others write, Galera, rule 18 on MariaDB 12.3, and rules 25 and 52 to 55.
 
 ## Left out
 
@@ -317,3 +318,4 @@ A lost connection gives the error of RFC 16. After it, the run can be started ag
 - 2026-12-23, rules 15, 16, 18, 23 and 29: when the journal is made, how the lease is given back and opened again, and that a run which slept cannot do a step of another. Two first runs at once failed on PostgreSQL in a trial.
 - 2026-12-23, rules 9, 64 and 65: a unique field is a constraint on PostgreSQL, and `DROP INDEX` refuses to drop its index.
 - 2026-12-23, by RFC 26: `resetDatabase`. Rule 65 speaks of the end of `contract`.
+- 2026-12-23, rule 18 was tried on both servers.
