@@ -1,5 +1,8 @@
-// Which settings each type of a field has, with the values of S-020 (RFC 13 rules 14, 17 and 22). Those of a state field
+// Which settings each type of a field has, with the values of S-020 (RFC 13 rules 14, 17, 22 and 79 to 82). Those of a state field
 // are in state.ts.
+import type { JsonPlace } from "@unpublished/contracts";
+import { listOf, shownValue } from "../shown.ts";
+import type { FileCheck } from "./file-check.ts";
 import { formOf, hasForm } from "./names.ts";
 
 export interface Setting {
@@ -18,13 +21,28 @@ const mostDigits = 38;
 const longestOption = 64;
 
 const flag: Setting = { allowed: "true or false", isAllowed: (value) => typeof value === "boolean" };
-const wholeNumber = (from: number, to: number): Setting => ({
+export const wholeNumber = (from: number, to: number): Setting => ({
   allowed: `a whole number from ${from} to ${to}`,
   isAllowed: (value) => Number.isInteger(value) && Number(value) >= from && Number(value) <= to,
 });
 const safeNumber = wholeNumber(Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
 
 const onDelete = ["restrict", "unlink", "cascade"];
+
+/** Those of which sizes can be made (rule 83). */
+export const pictureKinds: readonly string[] = ["jpg", "png", "gif", "webp", "avif"];
+const fileKinds: readonly unknown[] = [
+  ...pictureKinds,
+  ...["svg", "pdf", "txt", "csv", "html", "docx", "xlsx", "pptx", "odt", "ods", "zip", "mp3", "mp4", "eml"],
+];
+const mostMegabytes = 5000;
+const mostSizes = 20;
+
+/** One entry of `kinds`. */
+export const fileKind: Setting = {
+  allowed: `one of these: ${listOf(fileKinds)}`,
+  isAllowed: (value) => fileKinds.includes(value),
+};
 
 /** One entry of `options`. */
 export const option: Setting = {
@@ -102,7 +120,54 @@ export const fieldTypes: ReadonlyMap<unknown, FieldType> = new Map<unknown, Fiel
       },
     },
   ],
+  [
+    "file",
+    {
+      needed: {
+        kinds: {
+          allowed: `a list with at least one of these: ${listOf(fileKinds)}`,
+          isAllowed: (value) => Array.isArray(value) && value.length > 0,
+        },
+      },
+      optional: {
+        ...personal,
+        required: flag,
+        many: flag,
+        maxSize: wholeNumber(1, mostMegabytes),
+        sizes: {
+          allowed: `a list of 1 to ${mostSizes} sizes, each with "name", "width" and "height"`,
+          isAllowed: (value) => Array.isArray(value) && value.length > 0 && value.length <= mostSizes,
+        },
+        public: flag,
+      },
+    },
+  ],
 ]);
 
-/** Types that are planned, but that a file cannot describe yet. */
+/** Whether this value may stand there. */
+export function checkValueAt(
+  file: FileCheck,
+  place: JsonPlace,
+  value: unknown,
+  { allowed, isAllowed }: Setting,
+): boolean {
+  if (isAllowed(value)) {
+    return true;
+  }
+  const message = `${shownValue(value)} cannot stand here. It has to be ${allowed}.`;
+  file.refuse("schema.invalid_value", [place], message, "write such a value.");
+  return false;
+}
+
+/** Whether each entry of this list may stand there, and none twice. */
+export function checkEntriesAt(file: FileCheck, place: JsonPlace, list: unknown, setting: Setting): boolean {
+  const entries = (list as unknown[]).map((value, index) => ({ place: [...place, index], value }));
+  file.refuseTwice(entries);
+  for (const entry of entries.filter((one) => !file.isClosed(one.place))) {
+    checkValueAt(file, entry.place, entry.value, setting);
+  }
+  return entries.every((entry) => !file.isClosed(entry.place));
+}
+
+/** Types that are planned, but that a file cannot describe yet. Of `file`, the settings are checked already. */
 export const laterTypes: readonly unknown[] = ["json", "richText", "component", "blocks", "file", "secret"];
