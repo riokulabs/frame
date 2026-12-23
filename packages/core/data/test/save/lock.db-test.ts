@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { Session } from "@unpublished/database";
+import { openDatabase, type Session } from "@unpublished/database";
 import { DataError } from "../../src/save/save.ts";
 import { databaseFor, engine } from "../support/database.ts";
 import { type Acting, acme, begun, birch, idOf, member, model, system } from "./support/desk.ts";
@@ -20,7 +20,9 @@ const does = (action: string, bearers = worker): Acting => ({ bearers, head: { a
 
 /** Two tickets, of which the first is for the customer Kim. In the other workspace, there is one with the ID 9. */
 async function desk(t: TestContext) {
-  const { database, tables } = await databaseFor(t, model);
+  const { database, tables, options } = await databaseFor(t, model);
+  const elsewhere = await openDatabase(options);
+  t.after(() => elsewhere.close(AbortSignal.timeout(2000)));
   const add = (workspace: string, id: string, title: string) =>
     database.transaction(workspace, (session) => begun(session, tables).create({ id, title, team: "support" }));
   await add(acme, first, "first");
@@ -38,9 +40,9 @@ async function desk(t: TestContext) {
   ) =>
     database.transaction(acme, (session) => work(begun({ ...session, lock: lock(session) }, tables, acting), session));
   const load = (named: Named, acting = does("ticket.close")) => act(acting, ({ save }) => save.load(named));
-  /** What somebody else does meanwhile, on a connection of their own. */
+  /** What somebody else does meanwhile, from another process: a call inside that of an action would be part of it. */
   const change = (id: string, values: object, workspace = acme) =>
-    database.transaction(workspace, (session) => session.run(changeOf(session, id, values)));
+    elsewhere.transaction(workspace, (session) => session.run(changeOf(session, id, values)));
   return { database, act, load, change };
 }
 const changeOf = ({ build, workspaceId }: Session, id: string, values: object) =>

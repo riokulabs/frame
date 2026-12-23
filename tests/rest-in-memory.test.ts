@@ -6,6 +6,7 @@ import { once } from "node:events";
 import { request } from "node:http";
 import { createServer } from "node:net";
 import { after, test } from "node:test";
+import { fixOf } from "@unpublished/contracts";
 import { mia, personOf, toms } from "./support/help-desk/help-desk.ts";
 import { startHelpDesk } from "./support/help-desk/start.ts";
 
@@ -83,6 +84,14 @@ async function linkCookie({ window } = helpDesk): Promise<string> {
   return headers.get("set-cookie")?.split(";")[0] ?? assert.fail();
 }
 
+/** A failure without its number, which is new each time, and without `fix`, which has to be the sentence of its code. */
+function failureIn(text: string) {
+  const { request: number, fix, ...others } = JSON.parse(text);
+  assert.match(number, /^[0-9a-f]{32}$/);
+  assert.equal(fix, fixOf(others.code) ?? assert.fail(`${others.code} has no sentence.`));
+  return others;
+}
+
 const cannotChange = {
   title: "The records in memory cannot be changed. That needs a database.",
   code: "action.not_available",
@@ -135,9 +144,7 @@ for (const [name, [sent, status, body, more]] of Object.entries(refusals)) {
   test(`refuses ${name}, and keeps nothing`, async () => {
     const before = recordsNow();
     const heard = await send(sent);
-    const { request: number, ...others } = JSON.parse(heard.text);
-    assert.match(number, /^[0-9a-f]{32}$/);
-    assert.deepEqual(others, { ...body, status, retry: false });
+    assert.deepEqual(failureIn(heard.text), { ...body, status, retry: false });
     assert.equal(heard.status, status);
     assert.deepEqual(heard.headers, { ...forAll, "content-type": "application/problem+json", ...more });
     assert.deepEqual(helpDesk.kept, before);
@@ -172,9 +179,8 @@ test("S-043: each person reads over REST what they may read, and hears nothing o
   };
   const json = { ...forAll, "content-type": "application/json" };
   const refused = async (path: string, headers: Sent["headers"]) => {
-    const { status, headers: answered, body } = await read(path, headers);
-    const { request: number, ...others } = body;
-    assert.match(number, /^[0-9a-f]{32}$/);
+    const { status, headers: answered, text } = await read(path, headers);
+    const others = failureIn(text);
     assert.equal(answered["content-type"], "application/problem+json");
     assert.equal(status, others.status);
     return others;

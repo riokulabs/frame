@@ -6,9 +6,10 @@ import {
   type ActionRequest,
   makeCatalog,
   makeRunner,
+  type Runner,
   type RunnerOptions,
 } from "@unpublished/actions";
-import { type ActionDefinition, allow, defineRole, type Grant, type Settings } from "@unpublished/contracts";
+import { type ActionDefinition, allow, defineRole, fixOf, type Grant, type Settings } from "@unpublished/contracts";
 import { collection, modelOf } from "../fixtures/helpdesk-model.ts";
 import { type MemoryOptions, memoryData, principalsIn } from "./memory-data.ts";
 
@@ -36,6 +37,20 @@ export const [ana, tom] = ["ana", "tom"].map((member) => ({ kind: "member", memb
   { kind: "member"; member: "tom" },
 ];
 export const settings: Settings = { get: () => "hunter2" as never };
+
+/** Each failure has the `fix` of its code. It is taken off here, so no test has to repeat that sentence. */
+export function withoutFix<Answer extends object>(answer: Answer): Answer {
+  if (!("code" in answer)) {
+    return answer;
+  }
+  const { fix, ...others } = answer as Answer & { readonly fix?: string };
+  assert.equal(fix, fixOf(String(answer.code)));
+  return others as unknown as Answer;
+}
+export const checkingFix = (runner: Runner): Runner => ({
+  runAction: async (request) => withoutFix(await runner.runAction(request)),
+  dryRun: async (request) => withoutFix(await runner.dryRun(request)),
+});
 
 export interface AppOptions extends Partial<Omit<MemoryOptions, "names">> {
   readonly definitions?: readonly ActionDefinition[];
@@ -74,10 +89,10 @@ export function appOf({ definitions = [], rights = [], later = [], roles, more, 
     ...more,
   });
   assert.ok(outcome.ok);
-  const { runner } = outcome;
+  const runner = checkingFix(outcome.runner);
   const run = (action: string, input: unknown, request: Partial<ActionRequest> = {}) =>
     runner.runAction({ workspaceId: "A", asker: ana, cause: "request", action, input, ...request });
-  return { run, runner, data, reports, actions: made.actions };
+  return { run, runner, unchecked: outcome.runner, data, reports, actions: made.actions };
 }
 
 /** An error for the caller, without its message. */

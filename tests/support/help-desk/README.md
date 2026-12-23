@@ -107,13 +107,14 @@ Send the first request again, and change one thing each time:
 | `"subject"` twice                                | 400 `request.invalid`, with the place | Nobody can tell which one is meant |
 | No `Authorization`, or `Bearer` and a wrong name | 200, and only the word `ready`        | See below                          |
 
-Each refusal has the same form. `faults` says what would have been right, and stands only where it helps:
+Each refusal has the same form. `fix` says what to do now. `faults` says what would have been right, and stands only where it helps:
 
 ```json
 {
   "title": "The input does not fit the action.",
   "status": 422,
   "code": "input.invalid",
+  "fix": "Correct what `faults` or the message names, and send it again.",
   "request": "ce5a507c93d982b1606aa436cb26d51e",
   "retry": false,
   "fields": ["priority", "requester"],
