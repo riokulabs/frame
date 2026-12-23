@@ -62,7 +62,7 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 9. At most one input field is the target. It is required, and its collection is the one in the action's name.
 10. `writes`, `calls` and `emits` are lists of texts. The catalog holds each entry once, sorted with `<`.
 11. An app's own role has a name without a dot. A plugin's role is its key, a dot and a word.
-12. The catalog holds a frozen copy. A later change to a definition has no effect.
+12. The catalog holds a frozen copy. A later change to a definition has no effect. It is frozen at every depth, except `run` and `risk`.
 
 ### Actions that follow from the model
 
@@ -124,7 +124,8 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 41. In `create` and `update`, `null` passes for a field that the model does not require: `nullable` in the catalog. Everywhere else it is refused.
 42. An empty `text` or `string` is refused if the field is required, in the model or in the definition, and in transitions. Otherwise it passes.
 43. If `takesVersion`, `version` or `expectedEditVersion` may come, a safe integer from 1. Both at once give one fault, for `expectedEditVersion`. They stand in `seen`, not in `values`. In any other action they are unknown fields.
-44. Values are passed on unchanged, copied with their parts. Each entry is read once.
+44. Values are passed on unchanged, copied with their parts. Each entry is read once. That holds for a default too: each answer
+    gets a copy of its own, so that code which changes its input changes nothing for the next request.
 
 ### Forms of values
 
@@ -181,7 +182,7 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 ### What a problem names
 
 65. `actions` holds the name of the action whose definition has the mistake, as it is written there. For `action.unknown_call` and `action.forbidden_call`, it is the caller alone; the other stands in the message.
-    For several sources of one name, it is that name once. Without a usable name, and for a problem of `mayWrite`, it is empty.
+    For several sources of one name, it is that name once. Without a usable name, and for a problem of `mayWrite`, it is empty. A name without a usable form is one that rule 4 refuses.
 
 ## Tables and types
 
@@ -416,7 +417,7 @@ A list of names in a text ends after 20 with "and N more".
 | S-022.1  | 13 to 16, 34                 | The whole catalog of `ticket`, `message` and the global `plan`, by hand                                                                                                                                                                                                                                                                                                           |
 | S-022.2  | 1 to 12, 17 to 21, 28, 29    | One case for each code, compared whole. Four mistakes in three definitions, in two orders. A getter that would write a file                                                                                                                                                                                                                                                       |
 | S-022.3  | 22 to 27, 30 to 35, 48 to 53 | `csat` writes `ticket`, with and without the app's yes, and in another plugin. The same plugin under another package name, and a yes for one that is not enabled. `ticket.status` with and without the yes: one `action.forbidden_write`. A `cascade` over three steps and in a circle, `unlink` behind it. A risk that throws, that is `async` and fails, that changes its input |
-| S-022.4  | 36 to 47                     | A table of good and bad values for each type. `update` with only `id`. A `text` and a `string` with 250,000 marks in a row: refused in less than a second. 200,000 unknown fields. No refused value in any answer                                                                                                                                                                 |
+| S-022.4  | 36 to 47                     | A table of good and bad values for each type. `update` with only `id`. A `money` with a default: the caller of the first answer changes the amount, and the second still has the default. A `text` and a `string` with 250,000 marks in a row: refused in less than a second. 200,000 unknown fields. No refused value in any answer                                              |
 | Types    |                              | The example. Wrong output, unknown field and `async` risk do not compile. A list of two different actions does                                                                                                                                                                                                                                                                    |
 
 ## Changes
