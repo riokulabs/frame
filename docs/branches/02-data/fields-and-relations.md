@@ -1,6 +1,6 @@
 # Fields and relations
 
-Every field type has one meaning, one wire format and one column mapping per engine, and a value that both engines cannot store exactly is rejected before it reaches SQL (DAT-16). This page refines Schema and Records and versions. [S-020](../../specs/S-020-read-the-schema-files.md) says what a schema file can hold today. It has no `json`, `richText`, `component`, `blocks` or `secret` yet, no relation to any record or with data of its own, and no tree.
+Every field type has one meaning, one wire format and one column mapping per engine, and a value that both engines cannot store exactly is rejected before it reaches SQL (DAT-16). This page refines Schema and Records and versions. [S-020](../../specs/S-020-read-the-schema-files.md) says what a schema file can hold today. It has no `secret` yet, no relation with data of its own, and no tree.
 
 The minimums are PostgreSQL 16 and MariaDB 11.8 (EVO-09). Our early tests used an older MariaDB, so they must be repeated on 11.8.
 
