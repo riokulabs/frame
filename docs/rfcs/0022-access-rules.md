@@ -81,7 +81,7 @@ With `allow("message.read")` instead, checking the app warns: `agent` can read a
 12. A field has `eq`, `ne`, `in`, `notIn`, `lt`, `lte`, `gt`, `gte`, `contains`, `startsWith`, `isEmpty` and `isSet`. A condition has `and`, `or` and `not`. A field with one of these names is reached with `field`.
 13. `principal.member` is the ID of the member. `principal.teams` is an attribute, and stands only in `in` and `notIn`, for `id` or a relation to the collection of the attribute.
 14. `record.ticket.isReadable()` says that whoever asks may read this ticket. It stands for the whole rule of the ticket, with every restriction. For an agent, that is always the rule for all whom rule 31 names, in a grant and in a restriction alike. Rules that follow each other in a circle give `access.invalid_rule`.
-15. Each condition that is made in the function is part of what it returns, exactly once. Otherwise it gives `access.invalid_rule`, and so does a function whose text has `&&`, `||` or `??`: JavaScript would keep one side and drop the other without a word.
+15. Each condition that is made in the function is part of what it returns, exactly once. Otherwise it gives `access.invalid_rule`. So does a function that is not an arrow function with a single expression as its body, or whose text has `&&`, `||`, `??` or `?` anywhere: JavaScript would keep one side and drop the other without a word, or never make it. What a function returns, and what `and`, `or` and `not` are given, is a condition, so the `false` of a `===` is refused. Nobody can see what a function called from there decides.
 16. The limits of RFC 21 rule 8 count what is written. An attribute and `isReadable` count as one comparison each.
 
 ### The role of a plugin
@@ -95,8 +95,6 @@ With `allow("message.read")` instead, checking the app warns: `agent` can read a
 21. `runsAs` of an action of the app names a role of `access/`.
 22. A plugin brings no other roles, restrictions or attributes yet.
 
-    The conditions for one right in one collection, those of all roles and restrictions together and with each `isReadable` written out, have at most 500 values. Each value of a list counts. More gives `access.invalid_rule`. One statement can hold such a rule many times: for each agent of a chain, and for each related collection. If a question would still pass the 60,000 of RFC 16 rule 69, it gives `data.query_too_large` before it reaches the server, and never a `TypeError`. The error names how many comparisons and list values the question itself has, and that it is too large together with the access rules. It gives no number for the rules, and names none of them.
-
 ### Checking
 
 23. `makeAccess` gives all mistakes in one run as `access.invalid_rule`, each with the file, the role or restriction, the grant and the place in it.
@@ -109,14 +107,14 @@ With `allow("message.read")` instead, checking the app warns: `agent` can read a
 ### One decision
 
 27. A principal says what it is: a member, an agent, a service or a system role. It has roles. An agent also has the person for whom it acts, and `principal.member` is then this person. If another agent called it, it also has that one, and so on back to the first: a chain of at most 3. An agent without a person, an empty chain and a longer one get a rule that fits nothing. So an agent that could not be found never has the rights of its person. A service and a system role have no member.
-28. `ruleOf` always gives a rule. When no role of the principal has a grant for the right, it has no parts and fits nothing, and `never` is true. The answer is then `access.denied`, before any record is read. A role that does not exist adds nothing.
+28. `ruleOf` always gives a rule. It takes a list of principals, and the rule has the sides of all of them: a record fits, and a field is covered, only if every side says so. When no role of one of them has a grant for the right, or the list is empty, it fits nothing, and `never` is true. The answer is then `access.denied`, before any record is read. A role that does not exist adds nothing.
 29. The rule has `parts`, one for each grant, with its condition before, its condition after and its fields, and `must`, one for each restriction. A record fits when at least one part and every `must` fit. Parts are joined only if both conditions are the same.
 30. A field may be read or changed on a record when a part that fits this record covers it. For a change, this has to be one and the same part before and after, for each field that changes. So a condition of one grant never goes with the fields of another, nor the state before by one grant with the state after by another.
 31. For an agent, everything is decided once for the person and once for each agent of the chain, each with its own roles. A record fits, and a field is covered, only if all of them say so. Their grants are never joined. So no agent has more than any before it.
 32. Restrictions hold for everybody, also for a system role. Without a member, what `principal.member` compares is unknown, so the restriction refuses.
 33. An attribute becomes a condition on the related record: `record.team.in(principal.teams)` asks whether there is a team in which I have a seat. So it is read in the same statement as the ticket, and is never older. Nothing is loaded before, and there is no limit to the number of teams.
 34. If the server cannot read the teams, the statement fails, and with it the request.
-35. `everywhere` says whether a field can be read on every record that the principal can read. It is yes when each part covers the field, or when a part without a condition does. A search, an order, a group or a total may use only such a field.
+35. `everywhere` says whether a field can be read on every record that the principals can read together. It is yes when, on every side, each part covers the field, or a part without a condition does. For an empty list it is no. A search, an order, a group or a total may use only such a field.
 36. `decide` tests one record in memory and gives the first that applies. For a change it gets the record before, and also the one after as soon as it is known. Until then the caller says "not known yet", and a yes is not the final one. Then each line but the first holds for both:
 
     | Answer                | When                                                                 |
@@ -132,6 +130,10 @@ With `allow("message.read")` instead, checking the app warns: `agent` can read a
 
 37. `prepareApp` (RFC 20) loads `access/` in the step `code`, and has a further step `access`, which needs `schema`, `plugins`, `code` and `actions`. RFC 20 rule 18 now speaks only of `collections/`.
 38. An app without `access/` starts. Nobody may do anything in it.
+
+### How large a rule may be
+
+39. The conditions for one right in one collection, those of all roles and restrictions together and with each `isReadable` written out, have at most 500 values. Each value of a list counts. More gives `access.invalid_rule`. One statement can hold such a rule many times: for each agent of a chain, and for each related collection. If a question would still pass the 60,000 of RFC 16 rule 69, it gives `data.query_too_large` before it reaches the server, and never a `TypeError`. The error names how many comparisons and list values the question itself has, and that it is too large together with the access rules. It gives no number for the rules, and names none of them.
 
 ## Tables and types
 
@@ -164,14 +166,14 @@ export interface Side {
 }
 export interface Rule {
   readonly never: boolean; // rule 28
-  readonly sides: readonly Side[]; // for an agent, the person and each agent of the chain
+  readonly sides: readonly Side[]; // for each principal one; for an agent, the person and each agent of the chain
   readonly must: readonly Must[];
   readonly where: Plain; // all of it before a change as one condition, for a query
   readonly params: Params; // RFC 21
 }
 export interface Access {
-  ruleOf(principal: Principal, right: string): Rule;
-  everywhere(principal: Principal, collection: Ref, field: Ref): boolean;
+  ruleOf(principals: readonly Principal[], right: string): Rule; // rule 28
+  everywhere(principals: readonly Principal[], collection: Ref, field: Ref): boolean;
 }
 export type Decision =
   | { readonly ok: true }
@@ -219,13 +221,13 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 
 ## Errors
 
-| Code                   | When                              | What to do                                                      |
-| ---------------------- | --------------------------------- | --------------------------------------------------------------- |
-| `access.invalid_rule`  | Rules 1 to 8, 11 to 16, 18 and 21 | Correct the rule. The message says what is expected             |
-| `access.needs_yes`     | Rule 19                           | If you want this, add the right to `mayUse["<package>"]`        |
-| `access.wide_child`    | Rule 24, a warning                | Add `record.<relation>.isReadable()`                            |
-| `access.cannot_create` | Rule 25, a warning                | Name the field, or give it a default                            |
-| The four of rule 36    | For a request                     | Ask for the right. `data.not_found` says nothing about a record |
+| Code                   | When                                  | What to do                                                      |
+| ---------------------- | ------------------------------------- | --------------------------------------------------------------- |
+| `access.invalid_rule`  | Rules 1 to 8, 11 to 16, 18, 21 and 39 | Correct the rule. The message says what is expected             |
+| `access.needs_yes`     | Rule 19                               | If you want this, add the right to `mayUse["<package>"]`        |
+| `access.wide_child`    | Rule 24, a warning                    | Add `record.<relation>.isReadable()`                            |
+| `access.cannot_create` | Rule 25, a warning                    | Name the field, or give it a default                            |
+| The four of rule 36    | For a request                         | Ask for the right. `data.not_found` says nothing about a record |
 
 ## Security and tenancy
 
@@ -259,11 +261,12 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 | 27 to 34 | Generated: random roles, restrictions, principals and records with many gaps, also agents, and pairs of a record before and after. The answer equals one worked out grant by grant from what was written, each grant across both moments, in memory and on both databases. An agent without a person                  |
 | 27, 31   | A chain of three agents, each lacking another right that its neighbors have: the last one has none of the three. A chain of four, and an empty one, get nothing                                                                                                                                                       |
 | 14, 31   | A restriction with `isReadable()`: the agent may read every ticket and its person may not, and the other way round. Both get nothing                                                                                                                                                                                  |
+| 28, 35   | Two principals, such as a member and the system role of a plugin, each lacking a right that the other has: neither right. An empty list: nothing                                                                                                                                                                      |
 | 29, 30   | One grant for drafts and one for approved documents, both held by one person: setting `approved` is refused. A third grant without a condition allows it                                                                                                                                                              |
 | 30       | The five cases of S-025.3 with `billing`                                                                                                                                                                                                                                                                              |
 | 35       | A field covered by all parts, by one without a condition, by one of two                                                                                                                                                                                                                                               |
 | 36       | Whoever may close and read nothing gets `data.not_found`, also where a restriction stands in the way. Each line, and each pair of lines at once: the upper one is the answer                                                                                                                                          |
-| 22       | 500 values for one right in one collection, and 501, also when `isReadable` brings some of them. A filter with 100 comparisons of a relation itself, asked by the third agent of a chain, with 500 values in the rule: `data.query_too_large`, with the numbers of the question alone, and nothing reached the server |
+| 39       | 500 values for one right in one collection, and 501, also when `isReadable` brings some of them. A filter with 100 comparisons of a relation itself, asked by the third agent of a chain, with 500 values in the rule: `data.query_too_large`, with the numbers of the question alone, and nothing reached the server |
 
 **Tried so far:** rules 10 to 15 with a small version of the functions and 15 cases, without a model. The conditions themselves were tried with RFC 21. **Not tried:** rules 27 to 36, and how fast a rule behind two relations is on many records.
 
