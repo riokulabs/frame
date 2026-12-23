@@ -48,7 +48,7 @@ export interface Hooks {
   /** Those on something of a plugin that is not enabled, by ID. They never run. */
   readonly resting: readonly RestingHook[];
   /** All others, each with the place where it was written. */
-  readonly running: readonly { /** For a message. */ readonly id: string; readonly place: string }[];
+  readonly running: readonly { /** For a message. */ readonly id: string; readonly place: string; readonly at?: At }[];
 }
 export interface HookWorld {
   readonly model: Model;
@@ -104,7 +104,7 @@ export function orderHooks(
   return {
     ok: true,
     hooks: Object.freeze<Hooks>({
-      running: freeze(running.map(({ shown, place }) => ({ id: shown.id, place: place.head }))),
+      running: freeze(running.map(({ shown, place, at }) => ({ id: shown.id, place: place.head, ...(at && { at }) }))),
       of: (at, on) => lists.get(keyFor({ at, on })) ?? [],
       resting: freeze(resting.map(({ shown }) => shown).sort((a, b) => (a.id < b.id ? -1 : 1))),
     }),
@@ -112,25 +112,26 @@ export function orderHooks(
 }
 
 /**
- * For the start: every mistake of all hooks, or the hooks that rest. One that would have to run is refused for now, because
- * it can be there to refuse something.
+ * For the start: every mistake of all hooks, or all hooks in their order. Only a before hook can run yet. Another one is
+ * refused, because it can be there to refuse something.
  */
 export function checkHooks(
   world: HookWorld,
 ):
-  | { readonly ok: true; readonly resting: readonly RestingHook[] }
+  | { readonly ok: true; readonly resting: readonly RestingHook[]; readonly hooks: Hooks }
   | { readonly ok: false; readonly problems: readonly HookProblem[] } {
   const ordered = orderHooks(world);
   if (!ordered.ok) {
     return ordered;
   }
-  const { running, resting } = ordered.hooks;
-  return running.length === 0 ? { ok: true, resting } : { ok: false, problems: running.map(notYet) };
+  const { hooks } = ordered;
+  const problems = hooks.running.filter(({ at }) => at !== "before").map(notYet);
+  return problems.length === 0 ? { ok: true, resting: hooks.resting, hooks } : { ok: false, problems };
 }
 
-const notYet = ({ id, place }: Hooks["running"][number]): HookProblem => ({
+const notYet = ({ id, place, at }: Hooks["running"][number]): HookProblem => ({
   code: "action.invalid_hook",
-  message: `${id} would have to run, and the framework cannot run a hook yet.`,
+  message: `${id} would have to run, and the framework cannot run a hook with "at": "${at}" yet.`,
   where: [place],
   fix: "take the hook out until it can.",
 });
