@@ -92,7 +92,7 @@ Acceptance criteria:
 
 - **A list** has 25 records by default and at most 200 (RFC 6). Asking for more gives `request.invalid`. The answer says how to get the
   next ones.
-- **A repeat key** counts for 24 hours, for one workspace, one caller and one action. It has at most 255 characters. A longer one gives
+- **A repeat key** counts for 24 hours, for one workspace, one caller and one action. It has at most 190 characters (RFC 2), and `K1` and `k1` are two keys. A longer one gives
   `request.invalid`, and is never cut.
 - **A body** has at most 1 MB, and an app can allow up to 16 MB. A larger one gives `request.too_large`, and the rest is not read.
 
