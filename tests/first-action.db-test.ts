@@ -93,11 +93,7 @@ async function deskOf(t: TestContext) {
   const outcome = makeRunner({
     ...{ actions, model, access, principalsOf, plugins: [], hooks: [] },
     run: new Map([[phone.name, phone.run]]),
-    // The store has no `missing` yet. Here every record is there, so that a request that names one reaches the store.
-    data: {
-      missing: async () => [],
-      ...makeRecordStore(database, { model, tables, access, catalog: actions.catalog }),
-    },
+    data: makeRecordStore(database, { model, tables, access, catalog: actions.catalog }),
     contextOf: () => ({ settings: { get: () => assert.fail() }, use: () => assert.fail() }),
     report: (entry) => reports.push(entry),
     ...{ now: () => new Date(now), newIds: () => () => uuid(next++) },
