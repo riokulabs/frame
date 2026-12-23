@@ -84,7 +84,7 @@ The words `some`, `every` and `none` ask about related records:
 
 20. `plainOf` gives a form that has only `and`, `or`, comparisons, and `some` or `none` of related records. There is no "not", and each comparison has an opposite of its own: `ne`, `notIn`, `notContains`, `notStartsWith`, `isPresent`, and `gte` for `lt` and so on. `isMissing` stands beside them, for a `param`.
 
-    The values for the `param`s go through `paramsOf` once, and `holds` and `whereOf` take nothing else. A value without the form of rule 5 for its type counts as no value, and so does a list with one such entry, or with more entries than rule 8 allows. An empty list is a value. `paramsOf` names those that it refused, for the log. A `param` has no limits of its own: for a `decimal` and a `string`, the largest that RFC 13 allows for a field count. The function is in `schema`, because the form of a value is checked there.
+    The values for the `param`s go through `paramsOf` once, and `holds` and `whereOf` take nothing else. A value without the form of rule 5 for its type counts as no value, and so does a list with one such entry, or with more entries than rule 8 allows. An empty list is a value. `paramsOf` names those that it refused, for the log. A `decimal` for a `param` has at most 38 digits in all, wherever the point stands, as rule 29 can send it. A `string` has at most 512 characters. The function is in `schema`, because the form of a value is checked there.
 21. In it, an empty field passes no comparison but `isEmpty`, also none of the opposites. A `param` without a value passes none but `isMissing`. In SQL, both become `true` or `false`. So "unknown" in SQL and "false" in memory lead to the same, everywhere, and both databases get the same operators.
 22. `not` goes inward until it stands before a comparison, and turns `and` into `or`. Then the opposite of the comparison takes its place. For `filter`, "or is empty" is added.
 23. "Each related record fits" becomes "none of which it is not certain that it fits". For `access`, "and there is one" is added.
@@ -238,3 +238,4 @@ The test that decides is generated: random conditions of both kinds over random 
 ## Changes
 
 - 2026-12-23, before it is merged: rules 7, 8, 10, 19, 20, 26 and 28, after two reviews. A wrong value for a `param` could open records under `not`, and equal values in two forms could differ between memory and SQL.
+- 2026-12-23: rule 20 gives a `param` limits of its own. No `precision` and `scale` fit every `decimal`: with 38 and 38, `12.5` was refused, and a rule with it would never have fit.
