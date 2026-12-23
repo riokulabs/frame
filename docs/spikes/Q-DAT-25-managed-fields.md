@@ -1,6 +1,6 @@
 # Spike: managed fields without false conflicts or lost writes
 
-Decision: DAT-46     Result: failed     Date: 2026-12-22
+Decision: DAT-46 Result: failed Date: 2026-12-22
 
 One part of the mark is missed, on both databases: an edit that names `version` is refused because of a managed write. Edits that name `edit_version` were never refused for that reason.
 
@@ -17,23 +17,23 @@ One part of the mark is missed, on both databases: an edit that names `version` 
 - In every run, 10 clients read the ticket, wait up to 12 ms, and save an edit (80%) or add to a counter (20%). A plugin writes `csat_score` 1,000 times. The ticket is closed and reopened after every 20 of them. One more client keeps trying to write the field without being its owner.
 - A separate check reads the stored rows, the history and what each caller was told. It rebuilds the record from its history, version by version.
 
-| Way of writing | What the plugin does | What an edit names |
-| --- | --- | --- |
-| Plain | Writes the field; one writer | `edit_version` |
-| Survey | Updates its own survey row first, then the field; 4 writers | `edit_version` |
-| Child first | Inserts a row that points to the ticket, then writes the field; 4 writers | `edit_version` |
-| Ticket first | Locks the ticket, then as "child first"; 4 writers | `edit_version` |
-| Full version | As plain | `version`, as `If-Match` does |
+| Way of writing | What the plugin does                                                      | What an edit names            |
+| -------------- | ------------------------------------------------------------------------- | ----------------------------- |
+| Plain          | Writes the field; one writer                                              | `edit_version`                |
+| Survey         | Updates its own survey row first, then the field; 4 writers               | `edit_version`                |
+| Child first    | Inserts a row that points to the ticket, then writes the field; 4 writers | `edit_version`                |
+| Ticket first   | Locks the ticket, then as "child first"; 4 writers                        | `edit_version`                |
+| Full version   | As plain                                                                  | `version`, as `If-Match` does |
 
 ## Results
 
-| Part of the mark | PostgreSQL 16 | MariaDB 11.8 | Met |
-| --- | --- | --- | --- |
-| Managed writes on a closed ticket, refused because it is closed | 0 of 9,000 | 0 of 12,000 | yes |
-| Edits refused because of a managed write, edit names `edit_version` | 0 (15 runs) | 0 (20 runs) | yes |
+| Part of the mark                                                                | PostgreSQL 16       | MariaDB 11.8      | Met    |
+| ------------------------------------------------------------------------------- | ------------------- | ----------------- | ------ |
+| Managed writes on a closed ticket, refused because it is closed                 | 0 of 9,000          | 0 of 12,000       | yes    |
+| Edits refused because of a managed write, edit names `edit_version`             | 0 (15 runs)         | 0 (20 runs)       | yes    |
 | Edits refused because of a managed write and nothing else, edit names `version` | **1,580** in 3 runs | **987** in 3 runs | **no** |
-| Values lost: managed, edited or counted | 0 | 0 | yes |
-| Writes of the field by other code, through the write path | 0 of 18,426 tries | 0 of 61,498 tries | yes |
+| Values lost: managed, edited or counted                                         | 0                   | 0                 | yes    |
+| Writes of the field by other code, through the write path                       | 0 of 18,426 tries   | 0 of 61,498 tries | yes    |
 
 The runs with child first on PostgreSQL are not in this table, because they did not reach 1,000 writes. See finding 2.
 
@@ -52,21 +52,21 @@ On MariaDB, 3 more managed writes on a closed ticket were not made, because of a
 
 1. **`version` gives false conflicts.** The causes of all conflicts in the 3 runs on each database:
 
-   | Between reading and saving came | PostgreSQL 16 | MariaDB 11.8 |
-   | --- | --- | --- |
-   | A real edit or transition | 1,215 | 7,996 |
-   | Only managed writes | 1,580 | 987 |
-   | Only counter changes | 1,534 | 5,461 |
-   | Managed writes and counter changes | 6,065 | 4,997 |
+   | Between reading and saving came    | PostgreSQL 16 | MariaDB 11.8 |
+   | ---------------------------------- | ------------- | ------------ |
+   | A real edit or transition          | 1,215         | 7,996        |
+   | Only managed writes                | 1,580         | 987          |
+   | Only counter changes               | 1,534         | 5,461        |
+   | Managed writes and counter changes | 6,065         | 4,997        |
 
    The write path does what the design says: a managed write raises `version`, and `If-Match` compares `version` exactly. So a REST client that uses `If-Match` is disturbed by a managed field, as it is by a counter, and one that sends `edit_version` is not.
 2. **Child first is refused with deadlocks, on PostgreSQL most of the time.** Inserting a row that points to the ticket takes a shared lock on it. The later write needs the full lock, and two such writers wait for each other.
 
-   | 4 writers | PostgreSQL 16 | MariaDB 11.8 |
-   | --- | --- | --- |
-   | Child first | 23 of 40 refused after 3 repeats, up to 21 s for one write | 16 of 5,000 refused, 2,095 repeats |
-   | Ticket locked first | 0 of 5,000, no repeats | 0 of 5,000, no repeats |
-   | Child first, with `FOR NO KEY UPDATE` instead of `FOR UPDATE` | 0 of 1,000, no repeats | does not exist there |
+   | 4 writers                                                     | PostgreSQL 16                                              | MariaDB 11.8                       |
+   | ------------------------------------------------------------- | ---------------------------------------------------------- | ---------------------------------- |
+   | Child first                                                   | 23 of 40 refused after 3 repeats, up to 21 s for one write | 16 of 5,000 refused, 2,095 repeats |
+   | Ticket locked first                                           | 0 of 5,000, no repeats                                     | 0 of 5,000, no repeats             |
+   | Child first, with `FOR NO KEY UPDATE` instead of `FOR UPDATE` | 0 of 1,000, no repeats                                     | does not exist there               |
 
    PostgreSQL looks for a deadlock only after one second, so nearly everything waits. Only one run, of 40 writes, came to its end; six others were stopped by their time limit without a result: two runs of 40 writes after 100 s, three runs of 200 writes after 170 s, one run of 1,000 writes after 300 s. Nothing was lost in the runs that ended: the caller was told, and the whole action was undone. These writes were not refused because the ticket was closed, so this does not count as a miss of the first part of the mark. It would block a plugin all the same.
 3. **Direct SQL writes the field.** The owner rule lives in the write path. An `UPDATE` that goes around it changed the field on both databases, without a new version or history. "No other code" is true only while plugins cannot send their own SQL to another owner's table.
@@ -77,14 +77,14 @@ On MariaDB, 3 more managed writes on a closed ticket were not made, because of a
 
 One rule was broken on purpose at a time, with 200 managed writes, on both databases:
 
-| Broken rule | Noticed as | PostgreSQL 16 | MariaDB 11.8 |
-| --- | --- | --- | --- |
-| A managed write raises `edit_version` | False conflicts | yes | yes |
-| A closed ticket refuses managed fields too | Refused managed writes, 100 of 200 | yes | yes |
-| The owner is not checked | Writes by other code | yes | yes |
-| The owner is taken from the calling action | Writes by other code | yes | yes |
-| An edit writes the whole old record back | Lost values | yes | yes |
-| `version` is set before `edit_version` in the `UPDATE` | Wrong `edit_version` | no difference | yes |
+| Broken rule                                            | Noticed as                         | PostgreSQL 16 | MariaDB 11.8 |
+| ------------------------------------------------------ | ---------------------------------- | ------------- | ------------ |
+| A managed write raises `edit_version`                  | False conflicts                    | yes           | yes          |
+| A closed ticket refuses managed fields too             | Refused managed writes, 100 of 200 | yes           | yes          |
+| The owner is not checked                               | Writes by other code               | yes           | yes          |
+| The owner is taken from the calling action             | Writes by other code               | yes           | yes          |
+| An edit writes the whole old record back               | Lost values                        | yes           | yes          |
+| `version` is set before `edit_version` in the `UPDATE` | Wrong `edit_version`               | no difference | yes          |
 
 The last one is as expected: PostgreSQL uses the old values in the whole statement, MariaDB the new ones. It confirms the rule to set `edit_version` first.
 
