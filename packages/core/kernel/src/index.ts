@@ -17,6 +17,7 @@ export {
   isOwnCode,
   placeFinder,
   type RunLimits,
+  type StopServer,
   startApp,
   uncaughtError,
 } from "./run/run.ts";

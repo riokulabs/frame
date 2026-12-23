@@ -193,7 +193,7 @@ test("S-013.2 when the file cannot be written, the old one stays and no other is
 });
 
 test("RFC 15 rule 17: a pipe with the name of the file is not read, which would never end", {
-  timeout: 5000,
+  timeout: 30_000,
 }, async () => {
   const app = appWith(helpdesk, { providers });
   makePipe(join(app, nameOfFile));

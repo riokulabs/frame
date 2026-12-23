@@ -1,0 +1,20 @@
+{
+  "name": "@unpublished/sdk",
+  "version": "0.0.0",
+  "private": true,
+  "description": "What the code of an app or a plugin is written with.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@unpublished/contracts": "workspace:*"
+  }
+}

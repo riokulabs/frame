@@ -8,7 +8,7 @@ import { checkTogether, type Written } from "./limits.ts";
 import { type AskingPlugin, checkActionRoles, readPluginRole, roleOf } from "./plugin-roles.ts";
 import type { ReadCondition } from "./read-function.ts";
 import { type ReadRestriction, readAttribute, readRestriction } from "./read-restriction.ts";
-import { type Around, entriesOf, type ReadGrant, readGrants, readRuleOf, rightOf } from "./read-rules.ts";
+import { type Around, coreRights, entriesOf, type ReadGrant, readGrants, readRuleOf, rightOf } from "./read-rules.ts";
 import { type Report, reporting, secretText, toAuthor, withoutSecret } from "./report.ts";
 import { type RuleOf, rulesOf } from "./rule-of.ts";
 import { type AboutRecord, type Uses, usesIn, type Wholly, whollyIn } from "./uses.ts";
@@ -24,6 +24,8 @@ export interface AccessProblem {
 export interface AccessOptions {
   readonly model: Model;
   readonly catalog: readonly CatalogAction[];
+  /** The file of each action of the app, by its name. */
+  readonly actionFiles?: ReadonlyMap<string, string>;
   /** The exports of the files in `access/`. */
   readonly own: readonly { readonly file: string; readonly name: string; readonly value: unknown }[];
   readonly plugins: readonly AskingPlugin[];
@@ -69,7 +71,7 @@ const names = {
 const testRoleName = "test.all";
 
 export function makeAccess(options: AccessOptions): AccessRead {
-  const { model, catalog, own, plugins, holdsSecret, shown, testRole } = options;
+  const { model, catalog, actionFiles, own, plugins, holdsSecret, shown, testRole } = options;
   const problems: AccessProblem[] = [];
   const written: Written[] = [];
   const named: NamedRole[] = [];
@@ -98,10 +100,12 @@ export function makeAccess(options: AccessOptions): AccessRead {
   const packages = new Map(plugins.map((plugin) => [plugin.key, plugin.package]));
   checkActionRoles(catalog, names, ({ name, owner, runsAs }) => {
     const from = packages.get(owner);
-    const at = from === undefined ? safeText(name) : `${safeText(owner)} (${safeText(from)}): ${safeText(name)}`;
+    const inFile = owner === "app" ? actionFiles?.get(name) : undefined;
+    const author = from === undefined ? inFile : `${owner} (${from})`;
+    const at = author === undefined ? safeText(name) : `${safeText(author)}: ${safeText(name)}`;
     const file = `actions of ${safeText(owner)}`;
     const report = reporting(problems, at, { file, holdsSecret, isOfPlugin: owner !== "app" });
-    report.saw([name, runsAs]);
+    report.saw([name, runsAs, inFile]);
     return report;
   });
   const collections = new Map([...model.collections, ...model.core].map((one) => [`${one.owner}.${one.id}`, one.name]));
@@ -147,7 +151,7 @@ const writtenIn = (at: string, right: string, conditions: readonly (ReadConditio
 function everyGrant(around: Around): readonly ReadGrant[] {
   const { model, catalog } = around;
   const reading = [...model.collections, ...model.core].map(({ name }) => `${name}.read`);
-  return [...reading, ...catalog.map(({ name }) => name)].flatMap((name) => {
+  return [...reading, ...coreRights.keys(), ...catalog.map(({ name }) => name)].flatMap((name) => {
     const right = rightOf(name, name, around);
     const collection = right?.keys.includes("fields") === true ? right.collection : undefined;
     const fields = collection !== undefined && "fields" in collection ? collection.fields : [];

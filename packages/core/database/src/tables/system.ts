@@ -1,5 +1,5 @@
 // The tables of the framework that saving a record needs (RFC 24), the one for repeat keys (RFC 23), and those of the
-// trash (RFC 25).
+// trash (RFC 25). And those that say who has which role (RFC 38).
 import type { Engine } from "../connect/connect.ts";
 import { type Column, id, moment, type Typed, text } from "./columns.ts";
 import { key, type Table } from "./keys.ts";
@@ -63,6 +63,20 @@ export function savingTables(engine: Engine): Table[] {
     table("sys_trash_link", ["deletion", "target", "record", "field"], [["field", "record"]], {
       ...{ deletion: id, target: id, record: id, field: name, version: whole },
     }),
+  ];
+}
+
+/** `members` is the table of the members. The key to it has the workspace in it, so nobody has a role in another one. */
+export function accessTables(engine: Engine, members: string): Table[] {
+  const name = "sys_member_role";
+  const roles = table(name, ["member_id", "role"], [["role"]], {
+    ...{ member_id: id, role: text(engine, "varchar(40)") },
+    given_by: optional(id), // left out when a role comes from the command line
+    given_at: moment(engine),
+  });
+  return [
+    { ...roles, keys: [...roles.keys, key("fk", name, ["workspace_id", "member_id"], members)] },
+    table("sys_access", [], [], { version: { form: "integer", type: "bigint" } }),
   ];
 }
 
