@@ -1,0 +1,8 @@
+{
+  "product": "Rioku Frame",
+  "scope": "@unpublished",
+  "command": "fw-dev",
+  "links": {
+    "repository": "https://github.com/riokulabs/frame"
+  }
+}

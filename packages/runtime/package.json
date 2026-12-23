@@ -1,0 +1,17 @@
+{
+  "name": "@unpublished/runtime",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Wires the core packages together for each role.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ]
+}
