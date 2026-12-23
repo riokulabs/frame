@@ -50,6 +50,8 @@ export interface MemoryOptions {
   readonly names: readonly string[];
   /** Gives the error for a new record that these may not create. */
   readonly refuse?: (bearers: readonly Principal[], values: RecordValues) => Error | undefined;
+  /** Gives the error for the target of an action from code, whose right does not hold for this record. */
+  readonly refuseOn?: (id: string, action: NonNullable<NamedRecord["action"]>) => DataError | undefined;
   /** Whether these may read the record, as it is now. */
   readonly shows?: (readers: readonly Principal[], values: RecordValues) => boolean;
   /** Whether these may read this field of it. */
@@ -115,7 +117,7 @@ function saveIn(
   asked: Asked[],
   { workspaceId, head, written }: Pick<Saved, "workspaceId" | "head"> & { written: Saved[] },
 ): Save {
-  const { names, refuse = () => undefined, moves = {} } = options;
+  const { names, refuse = () => undefined, refuseOn = () => undefined, moves = {} } = options;
   const records: Kept[] = [];
   const { get, changed, holds, changedSince } = readingFrom(options, records);
   let hasPart = false;
@@ -164,6 +166,10 @@ function saveIn(
     load: async (named) => {
       if (!named.every(holds)) {
         throw new DataError("data.not_found", "secret-text");
+      }
+      const refusal = named.flatMap(({ id, action }) => (action && refuseOn(id, action)) ?? [])[0];
+      if (refusal !== undefined) {
+        throw refusal;
       }
     },
     changed,

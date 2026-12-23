@@ -5,7 +5,7 @@ import { type Checked, type CheckedCondition, type Part, type Plain, plainOf } f
 import type { Forms, Ref } from "@unpublished/contracts";
 import { maximumValues, type Session, systemNames, type Table, whereOf } from "@unpublished/database";
 import type { AnyCollection, Field } from "@unpublished/schema";
-import { DataError } from "../save/save.ts";
+import { DataError } from "../error.ts";
 import { namesIn } from "./names.ts";
 
 export interface Listed {
@@ -21,6 +21,8 @@ export interface Listed {
   readonly readable: (related: Ref) => Plain;
   /** Absent: every field. */
   readonly select?: readonly Part[];
+  /** Absent: every record that the rule shows. */
+  readonly ids?: readonly string[];
   readonly limit: number;
   readonly offset: number;
 }
@@ -43,7 +45,7 @@ const isAlways = (plain: Plain) => "and" in plain && plain.and.length === 0;
 
 /** One more record than the limit, so that the answer can say whether there are more. */
 export async function readRows(session: Session, listed: Listed) {
-  const { tables, table, rule, where, readable, limit, offset } = listed;
+  const { tables, table, rule, where, readable, ids, limit, offset } = listed;
   const at = { tables, collection: table.collection, name: "t" };
   const shape: Record<string, keyof Forms> = { id: "id", version: "integer" };
   const flags = new Map<Granted, string>();
@@ -75,6 +77,7 @@ export async function readRows(session: Session, listed: Listed) {
     .where(whereOf(at, rule.where, rule.params))
     // The rules of related records stand inside. They are those of the same people, so their params are the same.
     .where(whereOf(at, where === undefined ? { and: [] } : plainOf(where, readable), rule.params))
+    .$if(ids !== undefined, (all) => all.where("t.id", "in", ids ?? []))
     .orderBy("t.id")
     .limit(limit + 1)
     .offset(offset);
@@ -126,7 +129,8 @@ function sizesIn(condition: CheckedCondition): number[] {
   return Object.values(parts).flat().flatMap(sizesIn);
 }
 
-function columnsOf({ columns }: Table, part: Part) {
+/** In the order of the model: the amount before its currency. */
+export function columnsOf({ columns }: Table, part: Part) {
   if ("system" in part) {
     return columns.filter(({ name }) => name === systemNames[part.system]);
   }

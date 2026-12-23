@@ -1,8 +1,9 @@
 // The path of a request (RFC 23 rule 7). The first step that fails is the answer.
 import { randomUUIDv7 } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import type { Principal } from "@unpublished/access";
 import type { CatalogAction, Checked, Json, ReadAccess, Refusal } from "@unpublished/contracts";
-import type { Attempt, NamedRecord } from "@unpublished/data";
+import { type Attempt, DataError, type NamedRecord } from "@unpublished/data";
 import { hashOf, plainForm } from "@unpublished/schema";
 import { isOfCore } from "../core-actions.ts";
 import { howItFailed } from "../risk.ts";
@@ -15,7 +16,7 @@ import {
   notAvailable,
   refused,
 } from "./answer.ts";
-import { Hidden, loadNamed, missingFrom, namesIn, readBy } from "./names.ts";
+import { Hidden, loadNamed, missingFrom, namesIn, readBy, withTarget } from "./names.ts";
 import { type ActionRequest, type Call, Ended, failed, outputOf, perform, type World, within } from "./perform.ts";
 
 /** For steps 5 to 11, all tries together (rule 10). */
@@ -39,7 +40,10 @@ export async function runAction(world: World, given: ActionRequest): Promise<Act
     const { asking, values, seen } = await checkedFor(world, request, action);
     const signal = AbortSignal.timeout(mostMs);
     time = signal;
-    const later = request.key === undefined ? notBuilt(action, values) : notAvailable("a request with a key");
+    const later =
+      request.key === undefined
+        ? (testsEnd(world, asking, action) ?? notBuilt(action, values))
+        : notAvailable("a request with a key");
     const names = namesIn(action, values);
     const missing = (records: readonly NamedRecord[]) =>
       within(signal, () => missingFrom(world.data, request.workspaceId, names, records));
@@ -113,11 +117,25 @@ function find({ byName }: World, name: string): CatalogAction | undefined {
 const mayAsk = ({ access }: World, asking: readonly Principal[], { name }: CatalogAction): boolean =>
   !access.ruleOf(asking, name).never;
 
+/** Nothing tests yet how the record is at the end. A right without a `check` has the same condition for both. */
+const testsEnd = ({ access }: World, asking: readonly Principal[], { name, source }: CatalogAction) =>
+  source === "code" &&
+  access
+    .ruleOf(asking, name)
+    .sides.some(({ parts }) => parts.some(({ before, after = before }) => !isDeepStrictEqual(after, before)))
+    ? notAvailable("an action whose right has a condition on the record after it")
+    : undefined;
+
+/** What whoever asks may not do. The role of `runsAs` has no part in it, so they hear why. */
+function refusedIn(error: unknown): never {
+  if (error instanceof DataError && (error.code === "access.denied" || error.code === "access.restricted")) {
+    throw new Ended(refused(error.code, error.message));
+  }
+  throw error;
+}
+
 /** Without these, code would run for a record that the caller may not see, or tell what they may not know. */
 function notBuilt(action: CatalogAction, values: Checked["values"]): ActionFailure | undefined {
-  if (action.source === "code" && action.target !== undefined) {
-    return notAvailable("an action on a record"); // Nothing tests the conditions of its right on that record yet.
-  }
   const file = Object.entries(action.input).find(
     ([name, { type }]) => type === "file" && (values[name] ?? null) !== null,
   );
@@ -177,8 +195,12 @@ function tries({ makeId, names, ...call }: Call, signal: AbortSignal): (attempt:
     if (!mayAsk(world, asking, action)) {
       throw new Ended(failure("access.denied"));
     }
+    const later = testsEnd(world, asking, action); // They can have other roles by now.
+    if (later !== undefined) {
+      throw new Ended(later);
+    }
     const save = attempt.begin({ id, now, newId, action: action.name, cause, caller, ...member });
-    await loadNamed(save, readBy(names, action, asking));
+    await loadNamed(save, withTarget(readBy(names, action, asking), names, action, asking)).catch(refusedIn);
     const bearers: readonly Principal[] =
       action.runsAs === undefined ? asking : [{ kind: "system", roles: [action.runsAs] }];
     const asked = action.source === "code" ? {} : ({ asked: true } as const);

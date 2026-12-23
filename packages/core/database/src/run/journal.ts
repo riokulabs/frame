@@ -103,31 +103,91 @@ export async function setUp(connection: Connection, engine: Engine, idleMs = usu
   }
 }
 
-const here = { postgres: "current_schema()", mariadb: "DATABASE()" };
+const questions = {
+  postgres: {
+    // Also what this account may not read, and views and sequences: each of them has taken its name.
+    names: `SELECT c.relname AS name FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = current_schema()`,
+    ix: "SELECT 1 FROM pg_catalog.pg_indexes WHERE schemaname = current_schema() AND tablename = $1 AND indexname = $2",
+    fk: `SELECT 1 FROM pg_catalog.pg_constraint k JOIN pg_catalog.pg_class c ON c.oid = k.conrelid
+      JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = current_schema() AND c.relname = $1 AND k.conname = $2`,
+  },
+  mariadb: {
+    names: "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = DATABASE()",
+    ix: `SELECT 1 FROM information_schema.statistics
+      WHERE table_schema = DATABASE() AND table_name = ? AND index_name = ?`,
+    fk: `SELECT 1 FROM information_schema.table_constraints
+      WHERE table_schema = DATABASE() AND table_name = ? AND constraint_name = ?`,
+  },
+};
+
+/** The names that are taken in this database. */
+export async function namesOnServer(query: Query, engine: Engine): Promise<ReadonlySet<string>> {
+  return new Set((await query(questions[engine].names, [])).rows.map(({ name }) => String(name)));
+}
+
+export const hasKey = async (query: Query, engine: Engine, kind: "ix" | "fk", table: string, name: string) =>
+  (await query(questions[engine][kind], [table, name])).count > 0;
 
 /** Makes those that are missing (rule 15). One that another run makes at the same moment counts as made. */
 export async function makeJournal(query: Query, engine: Engine): Promise<void> {
-  const mark = engine === "postgres" ? "$1" : "?";
-  const isThere = async (name: string) =>
-    (
-      await query(
-        `SELECT table_name FROM information_schema.tables WHERE table_schema = ${here[engine]} AND table_name = ${mark}`,
-        [name],
-      )
-    ).count > 0;
-  for (const missing of journalTables(engine)) {
-    if (await isThere(missing.name)) {
+  const isThere = async ({ name }: Table) => (await namesOnServer(query, engine)).has(name);
+  for (const table of journalTables(engine)) {
+    if (await isThere(table)) {
       continue;
     }
-    for (const statement of createStatements(engine, [missing])) {
+    for (const statement of createStatements(engine, [table])) {
       try {
         await query(statement, []);
       } catch (error) {
         // The servers have several errors for this, so the table itself is the answer.
-        if (!(await isThere(missing.name))) {
+        if (!(await isThere(table))) {
           throw error;
         }
       }
     }
   }
+}
+
+export interface Line {
+  readonly migration: string;
+  readonly part: "expand" | "contract";
+  readonly step: string;
+  /** Of the file. */
+  readonly name: string;
+}
+
+export async function readJournal(query: Query): Promise<readonly (Line & { readonly isFinished: boolean })[]> {
+  const { rows } = await query("SELECT migration, part, step, name, finished_at FROM sys_migration", []);
+  return rows.map(({ migration, part, step, name, finished_at: end }) => ({
+    ...{ migration: String(migration), part: part === "contract" ? part : "expand", step: String(step) },
+    ...{ name: String(name), isFinished: end !== null },
+  }));
+}
+
+const now = { postgres: "clock_timestamp()", mariadb: "UTC_TIMESTAMP(3)" };
+const unlessThere = { postgres: "ON CONFLICT DO NOTHING", mariadb: "ON DUPLICATE KEY UPDATE step = step" };
+
+/** In one statement, so all of them stand there or none. One that is there already stays as it is. */
+export async function writeLines(query: Query, engine: Engine, lines: readonly Line[], isFinished: boolean) {
+  const place = (index: number) => (engine === "postgres" ? `$${index + 1}` : "?");
+  const end = isFinished ? now[engine] : "NULL";
+  const rows = lines.map(
+    (_, at) => `(${[0, 1, 2, 3].map((part) => place(at * 4 + part)).join(", ")}, ${now[engine]}, ${end})`,
+  );
+  await query(
+    `INSERT INTO sys_migration (migration, part, step, name, started_at, finished_at)
+     VALUES ${rows.join(", ")} ${unlessThere[engine]}`,
+    lines.flatMap(({ migration, part, step, name }) => [migration, part, step, name]),
+  );
+}
+
+export async function finishLine(query: Query, engine: Engine, { migration, part, step }: Line): Promise<void> {
+  const [first, second, third] = engine === "postgres" ? ["$1", "$2", "$3"] : ["?", "?", "?"];
+  await query(
+    `UPDATE sys_migration SET finished_at = ${now[engine]}
+     WHERE migration = ${first} AND part = ${second} AND step = ${third}`,
+    [migration, part, step],
+  );
 }

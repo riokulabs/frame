@@ -71,8 +71,12 @@ export function quoted(engine: Engine, name: string): string {
  * a doubled "\" would stay two.
  */
 export function literal(engine: Engine, value: string | number | boolean): string {
-  if (typeof value !== "string") {
+  if (typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value))) {
     return String(value);
+  }
+  if (typeof value !== "string") {
+    // The types do not hold for what comes from a file, and it would stand in the statement without quotes.
+    throw new TypeError("Only a text, a finite number, true and false can be written into a statement.");
   }
   return `${engine === "postgres" ? "E" : ""}'${value.replace(/['\\]/g, "$&$&")}'`;
 }
