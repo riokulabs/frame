@@ -1,6 +1,7 @@
 // Where files belong inside a package, so that a path says what is in the file and what others may use of it. The rules
 // are those of ADR 0002, in docs/decisions/adr/.
 import { posix } from "node:path";
+import { buildList, checkBuildList } from "../imports/package-settings.ts";
 import { groups, type Package, packageOf, packagesOf } from "../packages.ts";
 import type { Result } from "../result.ts";
 import { readImports, readOwnCode, relativeTarget } from "../source.ts";
@@ -190,7 +191,7 @@ const checkIndexes = (files: Record<string, string>) =>
 /** The files that stand in no package, or the folders that are none. */
 const outside = (paths: string[]) =>
   paths
-    .filter((path) => path !== "packages/tsconfig.json" && packageOf(path) === undefined)
+    .filter((path) => path !== buildList && packageOf(path) === undefined)
     .map((path) => {
       const parts = path.split("/");
       const isBesidePackages = parts.length === 3 && groups.some((group) => group === parts[1]);
@@ -220,6 +221,12 @@ export function checkLayout(files: Record<string, string>, paths: string[]): Res
       ),
       ...checkPackageFiles(paths),
       ...packages.flatMap((item) => checkPackage(item, files)),
+      ...(files[buildList] === undefined // Then nothing is built, and that step says so.
+        ? []
+        : checkBuildList(
+            files[buildList],
+            packages.map(({ folder }) => folder).filter((folder) => folder.startsWith("packages/")),
+          )),
       ...checkIndexes(pick((path) => path === "src/index.ts")),
       ...checkDoorImports(pick((path) => path.startsWith("src/"))),
     ],
