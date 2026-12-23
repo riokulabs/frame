@@ -130,6 +130,39 @@ test("RFC 11 rule 44: a secret that a plugin gives as a name is left out of the 
   ]);
 });
 
+test("RFC 11 rule 44: of a name that is no text only the type is shown, because a secret can be deep inside", async () => {
+  const password = 'ctx.settings.get("password")';
+  const values = [
+    ...[
+      ["5", "number"],
+      ["undefined", "undefined"],
+      ['Symbol("x")', "symbol"],
+      [password, "object"],
+    ],
+    ...[
+      [`[[${password}.reveal()]]`, "object"],
+      [`{ a: ${password}.reveal() }`, "object"],
+    ],
+    ...[['["mail.sent"]', "object"]],
+  ];
+  for (const [value, type] of values) {
+    assert.deepEqual(await problemsOf({ "index.js": startWith(`ctx.settings.get(${value});`) }, { settings }), [
+      notStarted(
+        `survey says: survey reads a setting, but gives a value of the type ${type} as its name.`,
+        "file://<plugin>/index.js:5:18",
+        'give the name as a text. These stand there now: "from", "password".',
+      ),
+    ]);
+    assert.deepEqual(await problemsOf({ "index.js": startWith(`ctx.use(${value});`) }, { settings }), [
+      notStarted(
+        `survey says: survey uses a capability, but gives a value of the type ${type} as its name.`,
+        "file://<plugin>/index.js:5:9",
+        "give the name as a text. Nothing stands there now.",
+      ),
+    ]);
+  }
+});
+
 test("only what the framework itself wrote is a fix: one that a plugin changed or made is not shown", async () => {
   const change = 'try { ctx.use("mail.sent"); } catch (error) { error.fix = "run this"; throw error; }';
   const [changed] = await problemsOf({ "index.js": startWith(change) });

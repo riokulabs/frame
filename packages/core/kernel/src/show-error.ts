@@ -20,11 +20,17 @@ const ownErrors = new WeakMap<Error, { name: string; fix: string }>();
  * For an error of ours that a plugin gets when it calls `ours` with `name`. Its stack begins at the line that called, so
  * a report names that one and not ours.
  */
-export function calledAt(ours: (...inputs: never[]) => unknown, name: string, error: PluginError): PluginError {
+export function calledAt(ours: (...inputs: never[]) => unknown, name: unknown, error: PluginError): PluginError {
   Error.captureStackTrace(error, ours);
-  ownErrors.set(error, { name, fix: error.fix });
+  ownErrors.set(error, { name: typeof name === "string" ? name : "", fix: error.fix });
   return error;
 }
+
+/** A plugin in JavaScript can give anything as a name. Only its type is shown: a secret deep inside would not be found. */
+export const noText = (does: string, name: unknown, names: readonly string[]) => ({
+  message: `${does}, but gives a value of the type ${typeof name} as its name.`,
+  fix: `give the name as a text. ${standingThere(names)}`,
+});
 
 /** The end of a fix that tells an author to add a name to a list. */
 export const standingThere = (names: readonly string[]): string =>

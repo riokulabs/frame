@@ -14,7 +14,7 @@ import {
 } from "@unpublished/contracts";
 import { isCapabilityName } from "./resolve/resolve.ts";
 import { noSettings } from "./settings/settings.ts";
-import { calledAt, standingThere } from "./show-error.ts";
+import { calledAt, noText, standingThere } from "./show-error.ts";
 
 type Method = (ctx: PluginContext, input: unknown) => unknown;
 type ContextOf = (plugin: string) => PluginContext;
@@ -146,12 +146,18 @@ const clientOfNone = (error: PluginError): object =>
     get: (_, name) => (typeof name === "string" && name !== "then" ? () => Promise.reject(error) : undefined),
   });
 
-const undeclared = (plugin: string, name: string, needed: readonly string[]) =>
-  new PluginError(
-    "plugin.undeclared_capability",
+function undeclared(plugin: string, name: unknown, needed: readonly string[]): PluginError {
+  const code = "plugin.undeclared_capability";
+  if (typeof name !== "string") {
+    const { message, fix } = noText(`${safeText(plugin)} uses a capability`, name, needed);
+    return new PluginError(code, message, fix);
+  }
+  return new PluginError(
+    code,
     `${safeText(plugin)} uses ${isCapabilityName(name) ? name : safeValue(name)}, but does not say that it needs it.`,
     `add ${safeValue(name)}: "<range>" to "requires" of ${safeText(plugin)}, in plugin.manifest.json and in its code, or correct the name. ${standingThere(needed)}`,
   );
+}
 
 const notProvided = (name: string) =>
   new PluginError(
