@@ -53,7 +53,8 @@ export const invite = defineAction("survey.answer.invite", {
 export default definePlugin({ key: "survey", requires: { "comm.notify": "^1.0" }, actions: [invite] });
 `,
   "edge.ts": `
-import { type Described, type DescribedField, definePlugin, type Description, type Question } from "@unpublished/sdk";
+import { type Described, type DescribedField, definePlugin, type Description } from "@unpublished/sdk";
+import type { FoundRecord, Page, Question } from "@unpublished/sdk";
 
 const open = ([, field]: [string, DescribedField]) => !field.personal;
 export const first = (from: string): Question => ({ from, limit: 1 });
@@ -61,7 +62,15 @@ export function describe({ collections }: Described): Description {
   const fields = collections.flatMap((one) => Object.entries(one.fields).filter(open));
   return { ok: true, offers: [], documents: { "fields.json": JSON.stringify(fields) }, routes: [] };
 }
-export default definePlugin({ key: "list", describe });
+const idOf = ({ id }: FoundRecord) => id;
+export default definePlugin({
+  key: "list",
+  describe,
+  async answer(ctx, { path }) {
+    const page: Page = await ctx.find(first(path[0] ?? ""));
+    return { status: 200, body: JSON.stringify(page.records.map(idOf)) };
+  },
+});
 `,
   // The example of RFC 36, cut into functions that others can use. So each type of a request and its answer has a name.
   "ping.ts": `

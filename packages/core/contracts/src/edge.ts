@@ -2,6 +2,7 @@
 import type { Actions } from "./action.ts";
 import type { ActionAnswer, ActionFailure } from "./answer.ts";
 import type { PluginContext } from "./capabilities.ts";
+import type { Page } from "./data/question.ts";
 import type { Described } from "./described.ts";
 
 export interface EdgeRequest {
@@ -36,12 +37,14 @@ export interface EdgeContext extends PluginContext {
   readonly described: Described;
   /** `key` makes a repeat safe. */
   run(action: string, input: unknown, key?: string): Promise<ActionAnswer>;
+  /** Finds what whoever asks may read (RFC 27). A `Question` in any other form is refused. */
+  find(question: unknown): Promise<Page>;
   /**
    * The path from the root to an address of this edge, with `/w/<name>` in front if the request had it. `parts` stand
    * behind the address of the edge, not encoded, and `query` behind the `?`, encoded. It throws for one that no request can have.
    */
   linkTo(parts: readonly string[], query?: string): string;
-  /** Undefined for an error that is not one of `json` or `bytes`. */
+  /** For an error of `find`, `json` or `bytes`. Undefined for any other, and for a fault: whoever asks hears nothing of it. */
   failureOf(error: unknown): Failure | undefined;
   /** The answer that all edges give to this failure. */
   failed(failure: Failure): EdgeAnswer;

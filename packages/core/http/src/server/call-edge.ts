@@ -9,8 +9,11 @@ export interface Edge extends EdgeAddresses {
   /** The patterns that its `describe` gave at the start. */
   readonly routes?: readonly string[];
 }
-/** What `http` does not know itself. Whoever makes it fixes the asker and the workspace in it. */
-export type GivenContext = Omit<EdgeContext, "linkTo" | "failureOf" | "failed">;
+/**
+ * What `http` does not know itself. Whoever makes it fixes the asker and the workspace in it.
+ * Its `failureOf` is only for the errors of its `find`.
+ */
+export type GivenContext = Omit<EdgeContext, "linkTo" | "failed">;
 
 export interface Answered {
   readonly event: "request.answered";
@@ -55,6 +58,7 @@ export function makeCallEdge<Asker>({ signInCookies, body, contextOf, report }: 
         status: checked.status,
       });
     };
+    let given: GivenContext | undefined;
     try {
       const { method, query, headers } = passed.request;
       const goOn = () => {
@@ -70,11 +74,11 @@ export function makeCallEdge<Asker>({ signInCookies, body, contextOf, report }: 
         signal,
         ...bodyOf(incoming, body, goOn),
       };
-      const given = contextOf(edge.key, { workspaceId, asker, request: number });
+      given = contextOf(edge.key, { workspaceId, asker, request: number });
       const context = contextFor(given, { state, failed, linkTo: makeLinkTo(passed.base) });
       await send(await edge.answer(context, request));
     } catch (error) {
-      const known = failureOf(error);
+      const known = failureIn(given, error);
       if (known === undefined && !isGone(error, signal)) {
         report({ event: "system.unexpected", request: number, edge: edge.key, error });
       }
@@ -101,20 +105,28 @@ function contextFor(given: GivenContext, { state, failed, linkTo }: Own): EdgeCo
     described: given.described,
     use: (name) => given.use(name),
     async run(action, input, key) {
-      if (state.isOver) {
-        throw new Error("This request has its answer already. Nothing runs for it any more.");
-      }
+      refuseLate(state);
       state.everyActionHadKey &&= key !== undefined;
       return given.run(action, input, key);
     },
+    async find(question) {
+      refuseLate(state);
+      return given.find(question);
+    },
     linkTo,
-    failureOf,
+    failureOf: (error) => failureIn(given, error),
     failed,
   });
 }
 
-const failureOf = (error: unknown): Failure | undefined =>
-  error instanceof BodyError ? { code: error.code, message: error.message } : undefined;
+function refuseLate({ isOver }: Own["state"]): void {
+  if (isOver) {
+    throw new Error("This request has its answer already. Nothing runs for it any more.");
+  }
+}
+
+const failureIn = (given: GivenContext | undefined, error: unknown): Failure | undefined =>
+  error instanceof BodyError ? { code: error.code, message: error.message } : given?.failureOf(error);
 
 /** Nobody waits for the answer any more. That is no fault of the edge. */
 const isGone = (error: unknown, { aborted, reason }: AbortSignal) =>
