@@ -8,6 +8,12 @@ On this page you are both people: the author of the plugin and the app developer
 
 A test follows this page from top to bottom, so it stays true.
 
+## Whom you have to trust
+
+**Enable only a plugin whose author you trust, whatever it asks for.** Its code runs inside your app, with nothing around it. It can do all that your app can: read the password of the database, and with it every record, without any yes. A plugin that asks for nothing can do that too.
+
+The manifest and your yes are still worth having. They hold a plugin that keeps to the rules, they catch mistakes, and they show what its author means to do. They stop no attack.
+
 ## What does not work yet
 
 - **A running app offers no action, and nothing is saved.** What the plugin may do is read and checked, and a mistake stops the app from starting. So this page leaves out the code that does the work; [Write and run an action](./write-an-action.md) shows how to write it.
@@ -189,7 +195,7 @@ reminder.note: create, delete, leave, restore, update
 ticket: close, create, delete, escalate, reopen, restore, update, wait
 ```
 
-**This yes is wide.** The plugin says today that it writes one field. But the yes is for the whole collection, and for later versions too, as the message says. Give it only to a plugin whose author you trust with all your tickets.
+**This yes is wide.** The plugin says today that it writes one field. But the yes is for the whole collection, and for later versions too, as the message says. Give it only if this plugin may have all your tickets.
 
 ## 3. Give the plugin rights of its own
 
@@ -281,14 +287,14 @@ You cannot agree to a part. If the plugin asks for a right that you do not give,
 
 ## 4. Know which yes is for what
 
-| In `app.config.json` | You name               | Needed when                                                         | It covers                                                                    |
-| -------------------- | ---------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `mayWrite`           | a collection, `ticket` | an action of the plugin has a collection of yours in `writes`       | creating, changing and deleting all its records, with every field            |
-| `mayUse`             | a right, `ticket.read` | the plugin's role asks for a right to something that is not its own | this right, for as many records and fields as the manifest says at that time |
+| In `app.config.json` | You name               | Needed when                                                                                                        | It covers                                                                    |
+| -------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| `mayWrite`           | a collection, `ticket` | an action of the plugin has a collection of yours in `writes`                                                      | creating, changing and deleting all its records, with every field            |
+| `mayUse`             | a right, `ticket.read` | the plugin's role asks for a right to something that is not its own, or has a condition that looks at such records | this right, for as many records and fields as the manifest says at that time |
 
 Three things to know:
 
-- **A role in the manifest does not limit `writes`.** The action above changes tickets, although its role may only read them: its yes is `mayWrite`. To see what a plugin can change, read `mayWrite` and `mayUse`, never one of them alone.
+- **A role in the manifest does not limit `writes`.** The action above changes tickets, although its role may only read them: its yes is `mayWrite`. To see what you agreed to, read `mayWrite` and `mayUse`, never one of them alone. What its code could do is more, as [said above](#whom-you-have-to-trust).
 - **Both go by the name of the package,** which can differ from the key, such as `@example/reminder` and `reminder`.
 - **A yes that no plugin asks for has no effect, and nothing tells you.** So when you take a plugin out, take its yes out too.
 
@@ -335,9 +341,11 @@ error app.lock_mismatch
   Fix: if you want this, lock the app and commit the file. Otherwise install what it records.
 ```
 
-The app does not start with a plugin that is not what you locked. **This is the only time that you are told.** You said yes to `ticket.read` before, and the new version asks for no other right. So once you lock the app, it starts, and nobody asks for a yes again.
+The app does not start when the version or the manifest of a plugin is not what you locked. **This is the only time that you are told.** You said yes to `ticket.read` before, and the new version asks for no other right. So once you lock the app, it starts, and nobody asks for a yes again.
 
 Read each line about `runsAs` before you lock. **A line that says that something is gone can mean more rights, not fewer:** a grant without its `fields` is for every field, and one without its `where` is for every record. Look at the manifest itself when you are not sure.
+
+**Changed code with the same version and the same manifest is not noticed here.** For a package from a registry, the lock file of your package manager does that. For a folder, as in this guide, nothing does, so look at the change in the code yourself.
 
 If you agree, lock the app, and commit the lock file:
 

@@ -227,6 +227,8 @@ The configuration names the plugins, says which one gives the greeting, and hold
 
 `plugins` and `providers` hold the names of packages, and `settings` holds the `key` of each plugin's manifest. Here both are the same word.
 
+The three plugins are your own. Enable one of somebody else [only if you trust its author](./plugin-rights.md#whom-you-have-to-trust): its code can do all that your app can.
+
 Without the line `providers`, the app would not load: two plugins offer the greeting, and the framework does not choose one for you.
 
 Two files stand in for the command line. `inWords` gives a problem as a text: its code, what is wrong, its place and a way to fix it.
