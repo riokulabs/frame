@@ -97,7 +97,8 @@ function checkField(field: CatalogField, given: unknown): Outcome {
   if (given === "" && field.notEmpty) {
     return { faults: ["It cannot be empty."] };
   }
-  const outcome = checkValue({ ...field.settings, type: field.type } as ValueShape, given);
+  const type = field.type === "file" ? "id" : field.type;
+  const outcome = checkValue({ ...field.settings, type } as ValueShape, given);
   if (outcome.ok) {
     return { value: outcome.value };
   }

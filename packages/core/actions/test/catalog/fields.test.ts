@@ -61,12 +61,21 @@ const wrong: [what: string, changes: object, ...places: string[]][] = [
   ],
   [
     "what is no field",
-    { input: { a: 5, b: {}, c: { type: "relation", settings: {} }, d: { ...text(), colour: 1 } } },
+    {
+      input: {
+        a: 5,
+        b: {},
+        c: { type: "relation", settings: {} },
+        d: { ...text(), colour: 1 },
+        e: { type: "file", settings: {} },
+      },
+    },
     "input.a",
     "input.b.type",
     "input.b.settings",
     "input.c.type",
     "input.d.colour",
+    "input.e.type",
   ],
   [
     "types of the output in the input",

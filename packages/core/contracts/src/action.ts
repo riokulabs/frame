@@ -24,7 +24,8 @@ export interface Kinds {
 }
 
 export interface CatalogField {
-  readonly type: keyof Kinds;
+  /** A file is given by its ID. */
+  readonly type: keyof Kinds | "file";
   /** Only those of rule 61. */
   readonly settings: Readonly<Record<string, unknown>>;
   /** The caller has to give the value, or an output always has it (rule 59). */
