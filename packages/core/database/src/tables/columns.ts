@@ -14,15 +14,15 @@ export interface Column {
 /** The first name of a collection or field that was renamed. */
 export type StoredNames = (collection: Ref, field?: Ref) => string | undefined;
 
-type Typed = Pick<Column, "form" | "type">;
+export type Typed = Pick<Column, "form" | "type">;
 
 /** Text compares by its characters, and not by the rules of a language (rule 7). */
 const collations = { postgres: 'COLLATE "C"', mariadb: "COLLATE utf8mb4_nopad_bin" };
 const moments = { postgres: "timestamptz(3)", mariadb: "datetime(3)" };
 
-const text = (engine: Engine, type: string): Typed => ({ form: "text", type: `${type} ${collations[engine]}` });
-const moment = (engine: Engine): Typed => ({ form: "datetime", type: moments[engine] });
-const id: Typed = { form: "id", type: "uuid" };
+export const text = (engine: Engine, type: string): Typed => ({ form: "text", type: `${type} ${collations[engine]}` });
+export const moment = (engine: Engine): Typed => ({ form: "datetime", type: moments[engine] });
+export const id: Typed = { form: "id", type: "uuid" };
 
 /** The columns that each collection has (rules 4 and 5). */
 function systemColumns(engine: Engine): Column[] {

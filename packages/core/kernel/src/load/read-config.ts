@@ -1,4 +1,4 @@
-// Reads the configuration of an app without running anything (RFC 9 rules 1 to 18, RFC 14 rule 55).
+// Reads the configuration of an app without running anything (RFC 9 rules 1 to 18, RFC 13 rule 90, RFC 14 rule 55).
 import { readFile } from "node:fs/promises";
 import { isBuiltin } from "node:module";
 import { join, resolve } from "node:path";
@@ -72,6 +72,14 @@ const outerNames = new Map<string, Expected>([
     },
   ],
   [
+    "mayHold",
+    {
+      what: "An object with the collections whose records each plugin may hold back",
+      fix: 'write an object, such as { "mail-a": ["ticket"] }.',
+      fits: isObject,
+    },
+  ],
+  [
     "$schema",
     {
       what: "A text",
@@ -93,11 +101,16 @@ const collections: Expected = {
   fix: 'write a list, such as ["ticket"].',
   fits: Array.isArray,
 };
-const aCollection: Expected = {
+const aCollection = (which: string): Expected => ({
   what: "The name of a collection",
-  fix: 'write the name of a collection that this plugin may write, such as "ticket".',
+  fix: `write the name of a collection ${which}, such as "ticket".`,
   fits: (value) => typeof value === "string",
-};
+});
+/** What the app allows each plugin, by its name in the configuration. */
+const allowed = new Map([
+  ["mayWrite", aCollection("that this plugin may write")],
+  ["mayHold", aCollection("whose records this plugin may hold back")],
+]);
 
 const required = [
   ["app", "add it: a text of 1 to 100 characters."],
@@ -134,7 +147,7 @@ function checkOuterName(name: string, config: Record<string, unknown>): LoadProb
   }
   const absent = [...outerNames.keys()].filter((known) => !Object.hasOwn(config, known));
   const suggestion = closestName(name, absent);
-  const names = '"app", "plugins", "providers", "settings", "mayWrite" and "$schema"';
+  const names = '"app", "plugins", "providers", "settings", "mayWrite", "mayHold" and "$schema"';
   return problemAt(
     [name],
     `${quoted(name)} is no name in an app's configuration.`,
@@ -152,8 +165,9 @@ function checkPlace(place: JsonPlace, config: Record<string, unknown>): LoadProb
   if (place.length === 1) {
     return checkOuterName(String(outer), config);
   }
-  if (outer === "mayWrite") {
-    return checkMayWrite(place, config.mayWrite as Record<string, unknown>);
+  const entry = allowed.get(String(outer));
+  if (entry !== undefined) {
+    return checkAllowed(place, config[String(outer)] as Record<string, unknown>, entry);
   }
   if (inner === undefined || (outer !== "plugins" && outer !== "providers")) {
     return undefined;
@@ -164,21 +178,21 @@ function checkPlace(place: JsonPlace, config: Record<string, unknown>): LoadProb
   return checkValue(place, (config[outer] as Record<string | number, unknown>)[inner], aPackage);
 }
 
-/** A place inside `mayWrite`: the name of a package, or an entry of its list. */
-function checkMayWrite(place: JsonPlace, mayWrite: Record<string, unknown>): LoadProblem | undefined {
+/** A place inside `mayWrite` or `mayHold`: the name of a package, or an entry of its list. */
+function checkAllowed(place: JsonPlace, lists: Record<string, unknown>, entry: Expected): LoadProblem | undefined {
   const name = String(place[1]);
   const index = place[2];
   if (forbiddenNames.includes(name) || !isPackageName(name)) {
     return problemAt(place, `${quoted(name)} cannot be the name of a package.`, aPackage.fix);
   }
   if (index === undefined) {
-    return checkValue(place, mayWrite[name], collections);
+    return checkValue(place, lists[name], collections);
   }
-  const names = mayWrite[name] as readonly unknown[];
+  const names = lists[name] as readonly unknown[];
   const value = names[Number(index)];
   return names.indexOf(value) < Number(index)
     ? problemAt(place, "The same name stands in this list already.", "take it out.")
-    : checkValue(place, value, aCollection);
+    : checkValue(place, value, entry);
 }
 
 function checkPlaces(

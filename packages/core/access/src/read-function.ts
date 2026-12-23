@@ -96,6 +96,8 @@ function checkParts({ condition, unused, repeated, foreign }: RuleRead, place: s
  */
 export const knownParams = { member: { type: "id", list: false } } as const;
 
+const tooMany = "This condition has more mistakes than these.";
+
 function checkCondition(
   written: unknown,
   place: string,
@@ -120,12 +122,30 @@ function checkCondition(
       }
     }
     if (outcome.more) {
-      report(place, "This condition has more mistakes than these.", "correct them first.");
+      report(place, tooMany, "correct them first.");
     }
     return undefined;
   }
   const condition = expand(outcome.checked.condition, collection, "", { attributes: attributes ?? new Map(), refuse });
   return { kind: "access", condition };
+}
+
+/** The same for a condition that is plain data. It cannot name an attribute, because a plugin is no member (rule 18). */
+export function readWritten(given: unknown, place: string, { model, collection, report }: About): Checked | undefined {
+  if (collection === undefined) {
+    return undefined;
+  }
+  const outcome = readCondition(model, collection, given, { kind: "access", params: knownParams });
+  if (outcome.ok) {
+    return outcome.checked;
+  }
+  for (const { field, message } of outcome.faults) {
+    report(field === undefined ? place : `${place}.${field}`, message, "correct this part of the condition.");
+  }
+  if (outcome.more) {
+    report(place, tooMany, "correct them first.");
+  }
+  return undefined;
 }
 
 function misplaced(name: string, attributes: Attributes | undefined): [message: string, fix: string] {

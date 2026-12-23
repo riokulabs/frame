@@ -1,5 +1,6 @@
 // The model of an app from the files in its folder (RFC 20 rules 4 and 6 to 10).
 import { resolve } from "node:path";
+import { allowedFor } from "@unpublished/actions";
 import type { LoadProblem, PluginManifest } from "@unpublished/contracts";
 import { type ReadApp, readApp } from "@unpublished/kernel";
 import { type Model, mergeSchema, type PluginSchema, readSchema, type SchemaProblem } from "@unpublished/schema";
@@ -17,14 +18,15 @@ export interface AppModel {
 /** The step `schema`. `folder` is the full path of the folder of the app. */
 export async function modelOf(
   folder: string,
-  { plugins }: ReadApp,
+  { plugins, config }: ReadApp,
 ): Promise<{ ok: true; value: AppModel } | { ok: false; problems: readonly SchemaProblem[] }> {
   const own = await readSchema(folder);
   const read: PluginSchema[] = [];
   for (const { name, key, folder: ofPlugin, manifest } of plugins) {
     // The name `schema` belongs to RFC 13, so the type of a manifest does not know it. Merging checks its form.
     const { schema } = manifest as PluginManifest & { schema?: unknown };
-    read.push({ name, key, schema, read: await readSchema(ofPlugin) });
+    const mayHold = allowedFor(config.mayHold, name);
+    read.push({ name, key, schema, mayHold, read: await readSchema(ofPlugin) });
   }
   if (!own.ok) {
     return { ok: false, problems: [...own.problems, ...problemsOf(read)] };

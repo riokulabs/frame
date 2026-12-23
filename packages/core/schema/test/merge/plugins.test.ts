@@ -17,7 +17,11 @@ const csat = pluginWith("csat", {
     { id: "fld_score", name: "score", type: "integer", min: 1, max: 5, personal: false },
   ]),
 });
-const drafts = pluginWith("drafts", { "schema/note.json": named("drafts.note", [to("fld_skip", "csat.survey")]) });
+const drafts = pluginWith(
+  "drafts",
+  { "schema/note.json": named("drafts.note", [to("fld_skip", "csat.survey")]) },
+  { mayHold: ["csat.survey"] },
+);
 const silent = pluginWith("silent", {}, { schema: undefined });
 
 const ref = (owner: string, id: string): Ref => ({ owner, id });

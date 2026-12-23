@@ -7,6 +7,8 @@ Most pages are written in the present tense, as if the framework were finished. 
 - **Using it:** it is meant to be free and open. There is no license yet, so you may read the code but not use it.
 - **Reporting a security problem:** the way to do this comes later.
 
+Many pages name codes. `FND-21` is a decision, in the [register of decisions](./decisions/register.md). `Q-FND-2` is a question that a test has to answer, in [Tests to run](./risks/tests-to-run.md). `S-020` is a [spec](./specs/README.md).
+
 ## Where to start
 
 | Page                                                 | Answers                                                                                             |

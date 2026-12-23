@@ -27,7 +27,7 @@ const systemNames: Record<SystemField, string> = {
   updatedBy: "updated_by",
 };
 
-const key = (kind: KeyKind, table: string, columns: readonly string[], target?: string): Key => ({
+export const key = (kind: KeyKind, table: string, columns: readonly string[], target?: string): Key => ({
   name: keyName(kind, table, columns),
   kind,
   columns,

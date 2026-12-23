@@ -195,19 +195,6 @@ test("RFC 22 rule 8: which fields a grant covers, before and after the owner and
   assert.deepEqual(covered("core.member.read", undefined), []);
 });
 
-test("RFC 22: what is not built yet is refused, and never left out", () => {
-  const plugins = [
-    { key: "mail", package: "@kite/mail", mayUse: [], runsAs: { role: "mail.system", grants: [] } },
-    { key: "chat", package: "@kite/chat", mayUse: [], runsAs: null },
-    { key: "csat", package: "@kite/csat", mayUse: [] },
-  ];
-  const noRole = "A plugin cannot have a role of its own yet, so its hooks and jobs may do nothing.";
-  assert.deepEqual(problemsOf(check({}, { plugins })), [
-    problem("@kite/mail: plugin.manifest.json: runsAs", noRole, "take the plugin out until it can."),
-    problem("@kite/chat: plugin.manifest.json: runsAs", noRole, "take the plugin out until it can."),
-  ]);
-});
-
 test("RFC 22 rule 8: a collection that has the name of a right is found by its whole name", () => {
   const model = { ...modelWith(), collections: [collection("a.read", ticketFields.slice(0, 1))] };
   assert.deepEqual(covered("a.read.read", undefined, model), ["app.fld_title"]);

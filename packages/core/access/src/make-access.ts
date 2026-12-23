@@ -4,6 +4,7 @@ import { type CatalogAction, type Ref, safeText, safeValue } from "@unpublished/
 import type { Model } from "@unpublished/schema";
 import { type Everywhere, everywhereIn } from "./everywhere.ts";
 import type { ReadAttribute } from "./expand.ts";
+import { type AskingPlugin, checkActionRoles, readPluginRole, roleOf } from "./plugin-roles.ts";
 import type { Report } from "./read-function.ts";
 import { type ReadRestriction, readAttribute, readRestriction } from "./read-restriction.ts";
 import { entriesOf, type ReadGrant, readGrants } from "./read-rules.ts";
@@ -21,12 +22,7 @@ export interface AccessOptions {
   readonly catalog: readonly CatalogAction[];
   /** The exports of the files in `access/`. */
   readonly own: readonly { readonly file: string; readonly name: string; readonly value: unknown }[];
-  readonly plugins: readonly {
-    readonly key: string;
-    readonly package: string;
-    readonly runsAs?: unknown;
-    readonly mayUse: readonly string[];
-  }[];
+  readonly plugins: readonly AskingPlugin[];
   /** Which records are not deleted (RFC 21 rule 16). */
   readonly shown: (collection: Ref) => Plain;
 }
@@ -61,6 +57,25 @@ const names = {
 
 export function makeAccess({ model, catalog, own, plugins, shown }: AccessOptions): AccessRead {
   const problems: AccessProblem[] = [];
+  const { roles, restrictions } = readOwn({ model, catalog, own }, problems);
+  const pluginRoles = new Map<string, readonly ReadGrant[]>();
+  for (const plugin of plugins.filter(({ runsAs }) => runsAs !== undefined)) {
+    const at = `${safeText(plugin.package)}: plugin.manifest.json`;
+    const report = reporting(problems, at);
+    const needsYes = reporting(problems, at, "access.needs_yes");
+    pluginRoles.set(roleOf(plugin.key), readPluginRole(plugin, { model, catalog, report, needsYes }));
+  }
+  const names = { roles: new Set(roles.keys()), pluginRoles: new Set(pluginRoles.keys()) };
+  checkActionRoles(catalog, names, (action) => reporting(problems, safeText(action)));
+  if (problems.length > 0) {
+    return { ok: false, problems };
+  }
+  const ruleOf = rulesOf({ roles, pluginRoles, restrictions, shown });
+  return { ok: true, access: { ruleOf, everywhere: everywhereIn(model, ruleOf) }, warnings: [] };
+}
+
+/** What the files in `access/` say. */
+function readOwn({ model, catalog, own }: Pick<AccessOptions, "model" | "catalog" | "own">, problems: AccessProblem[]) {
   const all = own.map(({ file, name, value }) => {
     const at = `${safeText(file)}: ${safeText(name)}`;
     const given = entriesOf(value) ?? new Map<string, unknown>();
@@ -108,22 +123,13 @@ export function makeAccess({ model, catalog, own, plugins, shown }: AccessOption
       problems.push({ code: "access.invalid_rule", message, where, fix: `give each ${kind} a name of its own.` });
     }
   }
-  for (const plugin of plugins.filter(({ runsAs }) => runsAs !== undefined)) {
-    const message = "A plugin cannot have a role of its own yet, so its hooks and jobs may do nothing.";
-    const report = reporting(problems, `${safeText(plugin.package)}: plugin.manifest.json`);
-    report("runsAs", message, "take the plugin out until it can.");
-  }
-  if (problems.length > 0) {
-    return { ok: false, problems };
-  }
-  const ruleOf = rulesOf({ roles, restrictions, shown });
-  return { ok: true, access: { ruleOf, everywhere: everywhereIn(model, ruleOf) }, warnings: [] };
+  return { roles, restrictions };
 }
 
 const reporting =
-  (problems: AccessProblem[], at: string): Report =>
+  (problems: AccessProblem[], at: string, code: AccessProblem["code"] = "access.invalid_rule"): Report =>
   (place, message, fix) => {
-    problems.push({ code: "access.invalid_rule", message, where: [place === "" ? at : `${at}: ${place}`], fix });
+    problems.push({ code, message, where: [place === "" ? at : `${at}: ${place}`], fix });
   };
 
 function kindOf(given: ReadonlyMap<string, unknown>): string | undefined {
