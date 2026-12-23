@@ -108,7 +108,7 @@ const mistakes = [
   'import type { Level } from "@unpublished/contracts";',
   'import { prepareApp } from "@unpublished/runtime";',
   // Names of contracts that only the framework needs.
-  ...["readRule", "watchRules", "watchDefinitions", "readJson", "divideExactly", "safeText", "closestName"].map(
+  ...["readRule", "watchRules", "watchDefinitions", "readJson", "divideExactly", "safeText"].map(
     (name) => `import { ${name} } from "@unpublished/sdk";`,
   ),
   ...["LoadedApp", "AppConfig", "PluginManifest", "Promises", "LockFile"].map(

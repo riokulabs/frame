@@ -40,6 +40,7 @@ export {
   type ChangeCall,
   type Client,
   choice,
+  closestName,
   Decimal,
   type DecimalInput,
   date,
