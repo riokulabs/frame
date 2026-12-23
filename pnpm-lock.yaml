@@ -293,6 +293,9 @@ importers:
 
   packages/core/database:
     dependencies:
+      '@unpublished/conditions':
+        specifier: workspace:*
+        version: link:../conditions
       '@unpublished/contracts':
         specifier: workspace:*
         version: link:../contracts

@@ -18,7 +18,8 @@ export interface Table {
   readonly keys: readonly Key[];
 }
 
-const systemNames: Record<SystemField, string> = {
+/** The column of each. */
+export const systemNames: Record<SystemField, string> = {
   id: "id",
   version: "version",
   createdAt: "created_at",
