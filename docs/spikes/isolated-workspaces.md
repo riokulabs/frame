@@ -81,6 +81,10 @@ The result is "failed", because parts of the mark were missed. The misses of rul
 
 Calls answered in 20 seconds, for three ways to give away a connection that becomes free. The first one is the rule.
 
+- **Longest waiter first,** whichever workspace the call is for. This is the rule as it stood when it was tried.
+- **Own workspace first:** the connection stays with its workspace. A call for another one gets it only when it is idle.
+- **Own first, unless another call has waited 500 ms:** the candidates are the calls for the same workspace, and those for others that have waited 500 ms or more. Of all these together, the one that has waited longest gets it. So a call for the same workspace that has waited longer still goes before one for another. If there is no candidate, the longest waiter of the others gets it.
+
 | Load                                                           | Longest waiter first (the rule) | Own workspace first | Own first, unless another call has waited 500 ms |
 | -------------------------------------------------------------- | ------------------------------- | ------------------- | ------------------------------------------------ |
 | PostgreSQL: short calls, any workspace                         | 5,034                           | 44,992              | 37,938                                           |
