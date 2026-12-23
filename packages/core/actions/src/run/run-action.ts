@@ -39,7 +39,7 @@ interface Call {
   readonly makeId: () => string;
 }
 
-/** Undoes the transaction. `answer` is what the caller hears. */
+/** Ends the request, and undoes the transaction if there is one. `answer` is what the caller hears. */
 class Ended extends Error {
   readonly answer: ActionFailure;
 
@@ -54,32 +54,51 @@ const mostMs = 5_000;
 export async function runAction(world: World, given: ActionRequest): Promise<ActionAnswer> {
   const request = { ...given }; // Nobody can change it while the action runs.
   const makeId = world.newIds?.(request.workspaceId) ?? (() => randomUUIDv7());
-  if (request.key !== undefined) {
-    return notAvailable("a request with a key");
-  }
   const action = find(world, request.action);
   if (action === undefined) {
     return failure("action.unknown");
   }
   try {
-    const asking = await world.data.at(request.workspaceId, (at) => world.principalsOf(at, request.asker));
-    if (!mayAsk(world, asking, action)) {
-      return failure("access.denied");
-    }
-    const checked = world.actions.checkInput(action.name, request.input);
-    if (!checked.ok) {
-      const fields = checked.code === "input.invalid" ? checked.faults.flatMap(({ field }) => field ?? []) : [];
-      return failure("input.invalid", { fields: [...new Set(fields)] });
-    }
-    const refused = notBuilt(action, checked.values) ?? tooRisky(world, request, action, checked.values);
+    const values = await valuesFor(world, request, action);
+    const later = request.key === undefined ? notBuilt(action, values) : notAvailable("a request with a key");
+    const refused = later ?? tooRisky(world, request, action, values);
     if (refused !== undefined) {
       return refused;
     }
-    const tryOnce = tries({ world, request, action, values: checked.values, makeId });
+    const tryOnce = tries({ world, request, action, values, makeId });
     return await world.data.attempt(request.workspaceId, tryOnce, AbortSignal.timeout(mostMs));
   } catch (error) {
     return error instanceof Ended ? error.answer : outside(world, action, error);
   }
+}
+
+/** Refuses, but first says what is wrong with the request, like `runAction`. */
+export async function dryRun(world: World, given: Omit<ActionRequest, "key">): Promise<ActionFailure> {
+  const request = { ...given };
+  const action = find(world, request.action);
+  if (action === undefined) {
+    return failure("action.unknown");
+  }
+  try {
+    await valuesFor(world, request, action);
+    return notAvailable("a dry run");
+  } catch (error) {
+    return error instanceof Ended ? error.answer : outside(world, action, error);
+  }
+}
+
+/** Steps 2 and 3: the right, and then the input. */
+async function valuesFor(world: World, request: ActionRequest, action: CatalogAction): Promise<Checked["values"]> {
+  const asking = await world.data.at(request.workspaceId, (at) => world.principalsOf(at, request.asker));
+  if (!mayAsk(world, asking, action)) {
+    throw new Ended(failure("access.denied"));
+  }
+  const checked = world.actions.checkInput(action.name, request.input);
+  if (!checked.ok) {
+    const fields = checked.code === "input.invalid" ? checked.faults.flatMap(({ field }) => field ?? []) : [];
+    throw new Ended(failure("input.invalid", { fields: [...new Set(fields)] }));
+  }
+  return checked.values;
 }
 
 /** Deleting and restoring do not exist yet (rule 49), nor does the workspace that global collections stand in. */

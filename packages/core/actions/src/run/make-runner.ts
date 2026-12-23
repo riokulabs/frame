@@ -8,8 +8,8 @@ import {
   safeText,
 } from "@unpublished/contracts";
 import type { At, RecordStore } from "@unpublished/data";
-import { type ActionAnswer, type ActionFailure, notAvailable, outputChecker } from "./answer.ts";
-import { type ActionRequest, runAction } from "./run-action.ts";
+import { type ActionAnswer, type ActionFailure, outputChecker } from "./answer.ts";
+import { type ActionRequest, dryRun, runAction } from "./run-action.ts";
 
 /** For whom and where the code of a plugin runs. */
 export interface PluginRun {
@@ -78,7 +78,7 @@ export function makeRunner(
     ok: true,
     runner: Object.freeze<Runner>({
       runAction: (request) => runAction(world, request),
-      dryRun: async () => notAvailable("a dry run"),
+      dryRun: (request) => dryRun(world, request),
     }),
   };
 }

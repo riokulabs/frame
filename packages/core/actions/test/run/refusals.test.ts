@@ -193,3 +193,21 @@ test("what is not built yet is refused before any code runs, and never left out"
   // Without a record, nothing has to be looked up.
   assert.equal((await app.run("note.field", {})).ok, true);
 });
+
+test("what is not built yet is refused after the action, the right and the input, as in rule 7", async () => {
+  const record = "0197f0c2-0000-7000-8000-0000000000a1";
+  const about = defineAction("note.about", { ...least, input: { about: id("note") }, risk: "low" });
+  const app = appOf({ definitions: [low, about] });
+  const dryRun = (action: string, input: unknown, asker: typeof ana | typeof tom = ana) =>
+    app.runner.dryRun({ workspaceId: "A", asker, cause: "request", action, input });
+  await assertNothingRan(app, async () => {
+    const key = "k1";
+    assert.deepEqual(await app.run("note.nothing", good, { key }), unknown);
+    assert.deepEqual(await dryRun("note.nothing", good), unknown);
+    assert.deepEqual(await app.run("note.low", good, { key, asker: tom }), denied);
+    assert.deepEqual(await dryRun("note.low", good, tom), denied);
+    assert.deepEqual(await app.run("note.about", { about: record }, { asker: tom }), denied);
+    assert.equal(codeOf(await app.run("note.low", {}, { key })), "input.invalid");
+    assert.equal(codeOf(await dryRun("note.low", {})), "input.invalid");
+  });
+});
