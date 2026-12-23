@@ -75,7 +75,7 @@ await finishMigration("/srv/helpdesk", { slug: "due-dates" }); // migrations/202
 
 ### A file from somebody else
 
-31. Reading checks more than the hash, because whoever writes a file can calculate that too. `model` and `hidden` pass `checkModel` (RFC 13 rules 74 to 76), and `changes` and `adopted` are worked out again from the migration before and this one. They have to be the same, also `loss`, `cost`, `runs` and `from`, apart from the yeses and fill values. Otherwise it gives `migration.invalid_file`.
+31. Reading checks more than the hash, because whoever writes a file can calculate that too. `model` and `hidden` pass `checkModel` (RFC 13 rules 74 to 76), and `changes` and `adopted` are worked out again from the migration before and this one. They have to be the same, also `loss` and `from`, apart from the yeses and fill values. `cost` and `runs` are not compared, and nothing is decided by those in a finished file: a later version may know a cheaper way. Otherwise it gives `migration.invalid_file`.
 32. A finished file in which a loss or another package has no yes gives the error of rule 23 or 30.
 
 ## Tables and types
@@ -207,4 +207,5 @@ packages/core/database/src/
 
 ## Changes
 
-None.
+- 2026-12-23: rule 31 no longer compares `cost` and `runs`. Otherwise a later version of the framework could refuse every old file.
+- 2026-12-23, by RFC 20: without a finished migration, `checkHistory` compares with a model without collections (rule 27).

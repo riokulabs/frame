@@ -12,7 +12,7 @@ We propose 12 parts for the core. This is still a proposal.
 | Change log and outbox                | One commit record that feeds audit, events and replay                                                                                | Data          | Both              |
 | Fields and relations                 | Runtime fields, typed indexes, link rules, declared trees, append-only collections, exact decimals and money, and write-only secrets | Data          | Both              |
 | Record identity                      | Redirects after a merge and IDs from other systems                                                                                   | Data          | Ticketing         |
-| Layers and change sets               | Storage, planning and publishing for drafts, releases and previews                                                                   | Data          | CMS               |
+| Layers and change sets               | Storage, planning and publishing for drafts, releases and previews. Designed in the stage Data, built in the stage Drafts            | Data          | CMS               |
 | Read dependencies and change signals | What each read depended on, for caches and live updates                                                                              | Data          | Mostly CMS        |
 | Plugin lifecycle                     | Ownership, upgrades and removal                                                                                                      | Foundation    | Mostly CMS        |
 | Allocation                           | Books a period, quantity or unique value once, through a guard row (UCS-02, needs a prototype)                                       | Behavior      | Rental and others |

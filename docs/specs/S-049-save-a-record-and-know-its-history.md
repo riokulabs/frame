@@ -31,7 +31,7 @@ Acceptance criteria:
 - Given since version 7 a change only added to an amount or filled an empty field in a migration, when Ana saves with
   `expectedEditVersion` 7, then it succeeds. With `version` 7 it fails
 - Given no version is sent, when a value would be replaced, then it fails with `data.version_required`. A change that only adds to an
-  amount needs none, and neither does deleting. A version that is sent always counts
+  amount needs none, and neither does deleting. A version that is sent always counts. A program that names a record by an outside ID can say that it overwrites (S-068.5)
 - Given Ana saves the values that the ticket already has, when it is saved, then its version stays, and its history has no new entry
 - Given a closed ticket is locked by its state, when anybody changes it, or deletes it, also along with another record, then it fails
   with `data.locked`, which names only the collection. A transition out of that state succeeds
@@ -68,7 +68,8 @@ Acceptance criteria:
 - Given a ticket with messages and tasks, when Ana deletes it, then all of them are in no list, count or relation any more, and each
   answers with `data.not_found`. Its reference is free for another ticket
 - Given a customer has tickets, when somebody deletes the customer, then it fails with `data.in_use`. The error names the collection
-  `ticket`, and neither a ticket nor how many. A plugin's collection holds a record back in the same way
+  `ticket`, and neither a ticket nor how many. A plugin's collection holds a record back only if the
+  app allowed it (S-021.5), and then the error names the plugin too
 - Given a deleted ticket, when somebody with the right `ticket.restore` restores it within 30 days, then it is back with its ID, number,
   state, values and all that went along. A task that was deleted before it stays deleted
 - Given tickets lost their team when it was deleted, when the team is restored, then each gets it back if nobody changed its team since,
@@ -79,6 +80,9 @@ Acceptance criteria:
   nobody can change a ticket while it is deleted
 - Given its reference is taken by now, or a record that it must point to is gone, when it is restored, then it fails with
   `data.conflict`, which names the field. A relation that may be empty is emptied if its target is gone
+- Given a ticket would come back with another value than it had, such as without its team because that is gone, and a rule for access uses that field, when
+  somebody restores it who may not read and change this field on every ticket, then it fails with `access.denied`. The error names the field if they may
+  read it. So restoring opens no ticket to more people than a change could. The same holds for each record that comes back with it
 - Given somebody may not restore it, when they try, then it fails with `access.denied`, or with `data.not_found` if they could not read
   it as it was. After 30 days, everybody gets `data.not_found`
 
@@ -109,6 +113,11 @@ Acceptance criteria:
 
 - Given a customer's `name` is removed for good, when anybody reads the history or restores the customer, then no old name is there. The
   entries still say that the name changed, by whom and when, and the values of other fields stay
+- Given that customer is in the trash and `name` is required, when they are restored, then their name is `-`. A required field that is no `string` or
+  `text`, or that is unique, gets its default. Without one, restoring fails with `data.conflict`, which names the field
+- Given the customer is not deleted, when it is done, then the name that they have now stays: whoever wants it gone changes it first. An append-only
+  record cannot be changed, so there the present value goes too. It is empty then, or `-` if it is a required text. If another required field is
+  named, it fails with `input.invalid`, and nothing is removed
 - Given somebody changes the same customer at that moment, when both are done, then no name from before is left
 - Given the removal itself, when it is done, then the history says that it happened, and not what was removed. Neither a lock nor
   append-only stops it
@@ -136,7 +145,7 @@ No difference. On a Galera cluster, all changes go to one server (DAT-15).
 - Deleting more than 500 records at once, which needs jobs (BEH-03).
 - Saving both when two people changed different fields.
 - Who asks for a removal for good and agrees to it, and copies in files, search, jobs and backups.
-- What an event holds and who receives it, drafts, joining two records, and emptying the trash early.
+- What an event holds and who receives it, drafts, merging two records (S-068), and emptying the trash early.
 - Deleting a `global` record: it is retired (S-021).
 
 ## Open questions

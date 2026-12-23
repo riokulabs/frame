@@ -174,7 +174,9 @@ test("S-012.1 a required setting without a value is missing, but not while the f
   assert.deepEqual(await placesOf({ plugins, file: "[]" }), ["settings.file_not_loaded FILE"]);
   // A value that is there and wrong is not missing.
   const config = { b: { hostName: 5, user: "x" }, "a-b": { host: "env:A" } };
-  assert.deepEqual(await placesOf({ plugins, config }), [`settings.invalid_value ${inConfig('["b"]["hostName"]')}`]);
+  assert.deepEqual(await placesOf({ plugins, config, environment: { A: "x" } }), [
+    `settings.invalid_value ${inConfig('["b"]["hostName"]')}`,
+  ]);
 });
 
 test("RFC 10 rule 10: a wrong manifest is reported, and no value of that plugin is checked", async () => {

@@ -87,7 +87,7 @@ Acceptance criteria:
 - Given `ticket.reply` calls `ticket.wait`, when Ana has no right to `ticket.wait`, then the reply fails with `access.denied`, which names it
 - Given Ana closes a Red ticket and a plugin moves it to Blue in the same action, when it is saved, then her change is tested by her rights, and
   the plugin's by those of its system role. Both have to be allowed, also a change that a later hook replaces
-- Given the ticket is closed already, when Ana closes it, then it fails with `state.not_allowed`, which names the state that it is in and those from which one can close it. Nothing is saved. If she
+- Given the ticket is closed already, when Ana closes it, then it fails with `state.not_allowed`, which names those from which one can close it, and the state that it is in only if she may read that field. Nothing is saved. If she
   sent an old version, she gets `data.version_conflict` instead
 - Given a restriction does not hold for the ticket as it is at the end, when it is saved, then it fails with `access.restricted`, whoever caused it
 - Given the ticket is in Blue at the end, when Ana gets the answer, then it says that it worked, and holds no value of the ticket

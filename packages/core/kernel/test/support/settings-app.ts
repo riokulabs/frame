@@ -1,4 +1,5 @@
 // An app with two plugins that take settings, and what reading its settings gives in short.
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,6 +15,15 @@ let made = 0;
 export function fileWith(content: string | Uint8Array): string {
   const path = join(folder, `settings-${made++}.json`);
   writeFileSync(path, content);
+  return path;
+}
+
+export const noPipes = process.platform === "win32" ? "Windows has no such pipes" : false;
+
+/** A pipe with a name. Nobody writes to it yet. */
+export function pipe(): string {
+  const path = join(folder, `pipe-${made++}`);
+  execFileSync("mkfifo", [path]);
   return path;
 }
 
