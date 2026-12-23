@@ -75,9 +75,9 @@ Acceptance criteria:
 
 - Given the released code and an empty database, when I start it with one command, then it creates the data, checks, measures and shows
   the result. The same release always creates the same data
-- Given the framework is measured against itself, when a run starts, then no operation has its whole interval above 1.1 or below 0.9. With
-  a delay of 15% added to one side, and then to the other, each shows it. Otherwise the run ends with `compare.unreliable`, and gives no
-  ratio
+- Given the framework is measured against itself, when a run starts, then no operation has its whole interval above 1.1 or below 0.91, which
+  is 1 divided by 1.1. With a delay of 15% added to one side, each has it above 1.1, and with the delay on the other side, below 0.91.
+  Otherwise the run ends with `compare.unreliable`, and gives no ratio
 - Given the result, when I read it, then it names the versions of the framework, Node.js and the database, the database settings, the size
   of the data, processor, memory, the time of the run, and what the framework against itself gave
 - Given any result or error, also one that comes from the database, when it is shown, then it holds no name of a person or computer, no
@@ -102,8 +102,8 @@ Acceptance criteria:
 - **A pair** is 25 requests to one app and the same 25 to the other, each on its own copy of the same records, taken from all workspaces
   by their size. Who goes first changes from pair to pair. This holds for every ratio in this spec.
 - **The ratio** is the median over all pairs, where each pair compares the medians of its two sides. The interval is that of 95%.
-- **How long:** after warming up, at least 40 pairs, so that the 95th percentile rests on 1,000 requests. More follow until that of the ratio
-  is at most 0.1 wide, up to 200 pairs.
+- **How long:** after warming up, always 200 pairs, so 5,000 requests for each side. No ratio ends earlier, also when it looks clear: the
+  check of the method and the results are measured with the same number.
 - **Equal for all:** machine, database, settings, indexes and number of connections. One request at a time.
 - **If several errors apply,** the first of these is given: `compare.busy`, `compare.database_not_empty`, `compare.wrong_settings`,
   `compare.not_equal`, `compare.not_fair`, `compare.unreliable`.
@@ -111,7 +111,7 @@ Acceptance criteria:
   shows a result.
 - **Before it starts,** it says how much disk it needs and about how long it takes. There is no sign-in: whoever has the database can run
   it.
-- **1.5, 1.1 and 15%** come from the page on performance budgets. None has been measured. The data, 25, 40, 200, 0.1 and 30 seconds are
+- **1.5, 1.1 and 15%** come from the page on performance budgets. None has been measured. The data, 25, 200 and 30 seconds are
   first values, to be corrected after the first run.
 - **What the result does not say:** how fast other apps, sizes or machines are, or what happens with many requests at once.
 
