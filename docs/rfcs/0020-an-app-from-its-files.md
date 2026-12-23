@@ -111,19 +111,20 @@ Once it was applied, the app starts by itself.
 27. The framework has settings of its own, under the key `core`, which no plugin can have (RFC 9 rule 20). Everything in RFC 10 holds for them: the three places, the checks, the references, the variables such as `APP__CORE__DATABASE_HOST`.
 28. These are its settings:
 
-    | Setting               | Type                                      | Meaning                                                                              |
-    | --------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------ |
-    | `databaseEngine`      | `string`, one of `postgres` and `mariadb` |                                                                                      |
-    | `databaseHost`        | `string`                                  |                                                                                      |
-    | `databasePort`        | `integer`, 1 to 65535                     | Absent: the usual one of the engine                                                  |
-    | `databaseName`        | `string`                                  |                                                                                      |
-    | `databaseUser`        | `string`                                  |                                                                                      |
-    | `databasePassword`    | `string`, a secret                        |                                                                                      |
-    | `databaseTls`         | `boolean`, by default `true`              | Whether the connection is encrypted                                                  |
-    | `databaseCa`          | `string`, a secret                        | A reference to the certificate of the authority. Read like a secret, so a file works |
-    | `databaseConnections` | `integer`, 1 to 1000, by default 10       | `max` of RFC 16                                                                      |
-    | `databaseAppUser`     | `string`                                  | For a migration under another account: the account of the app (RFC 19 rule 52)       |
-    | `databaseAppHost`     | `string`                                  | The same, only on MariaDB                                                            |
+    | Setting                     | Type                                      | Meaning                                                                              |
+    | --------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------ |
+    | `databaseEngine`            | `string`, one of `postgres` and `mariadb` |                                                                                      |
+    | `databaseHost`              | `string`                                  |                                                                                      |
+    | `databasePort`              | `integer`, 1 to 65535                     | Absent: the usual one of the engine                                                  |
+    | `databaseName`              | `string`                                  |                                                                                      |
+    | `databaseUser`              | `string`                                  |                                                                                      |
+    | `databasePassword`          | `string`, a secret                        |                                                                                      |
+    | `databaseTls`               | `boolean`, by default `true`              | Whether the connection is encrypted                                                  |
+    | `databaseCa`                | `string`, a secret                        | A reference to the certificate of the authority. Read like a secret, so a file works |
+    | `databaseConnections`       | `integer`, 1 to 1000, by default 10       | `max` of RFC 16                                                                      |
+    | `databaseMigrationUser`     | `string`                                  | For migrations under another account (RFC 26 rule 48). Absent: that of the app       |
+    | `databaseMigrationPassword` | `string`, a secret                        | The same                                                                             |
+    | `databaseAppHost`           | `string`                                  | The host of the app's account for RFC 19 rule 52, only on MariaDB                    |
 
     Each `string` here has `minLength: 1`. The drivers take an empty text for none, and would then use a value from the environment, such as `PGDATABASE`, or their own default.
 
@@ -336,3 +337,4 @@ The times of rules 37, 41 and 43 are arguments of an inner function, so tests do
 
 - 2026-12-23, by RFC 23: `hooks/` is a folder of the app, loaded like `actions/`, and the manifest of a plugin may have `hooks` (rules 16 to 19 and 52 there).
 - 2026-12-23, rules 53 and 54: a folder with a similar name, such as `schemas/`, gives a warning. Nothing in it is read, and nobody was told.
+- 2026-12-23, by RFC 26: an account for migrations in rule 28, in place of `databaseAppUser`.

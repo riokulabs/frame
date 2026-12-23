@@ -81,11 +81,11 @@ Ticket 1041 belongs to team Blue. It has two messages and three tasks, and one o
 
 29. `history` gives the entries of one record, the newest first, at most 100 at a time, and says whether there are more. It needs the right to read the record, and is decided by today's rules. It is no action, and `ctx` does not have it: whoever takes the question, such as the RFC on REST, calls it with the principals that `principalsOf` gives for the asker (RFC 23).
 30. For a deleted record, the rule for reading is tested on its last values in the trash. If these are gone, only somebody may read it who may read every record of the collection: with a grant without a condition, and with no restriction on reading there (`wholly`).
-31. An entry has the time, the version, the kind, the action, who made it, the action that caused it, and the changed fields with old and new value.
+31. An entry has the time, the version, the kind, the action, who made it, the way it came (`cause` of `sys_commit`), the action that caused it, and the changed fields with old and new value.
 32. A field that each bearer may not read today is left out, with its name. An entry of the kind `update` without any field left is left out.
 33. An old or new target of a relation that the reader may not read, or that is gone, shows as unavailable. It does not say which of the two.
 34. If the values are not kept any more, the entry has the names of the fields and `kept: false`. Rule 32 comes first, so the name of a hidden field is not there either.
-35. For fields that the model does not have, the entry has `other: true`, once, without a name or a value. Then rule 32 does not leave it out. Either the field was removed, or a newer release has it, and nobody here knows who may see it (S-027.2). An entry in a higher form than this release knows (RFC 24 rule 58) shows its time, version, kind, action and author, and `other: true` for the rest.
+35. For fields that the model does not have, the entry has `other: true`, once, without a name or a value. Then rule 32 does not leave it out. Either the field was removed, or a newer release has it, and nobody here knows who may see it (S-027.2). An entry in a higher form than this release knows (RFC 24 rule 58) shows its time, version, kind, action, author and cause, and `other: true` for the rest.
 
 ### Removing old values for good
 
@@ -156,6 +156,7 @@ export interface HistoryEntry {
   readonly kind: "create" | "update" | "delete" | "restore" | "remove";
   readonly action: string; // or the hook
   readonly by: Asker; // RFC 23
+  readonly cause: "request" | "job" | "import" | "command" | "migration"; // with "command": "command line, for Olga"
   readonly causedBy?: { readonly action: string; readonly by: Asker };
   readonly other?: true; // rule 35
   readonly kept: boolean;
@@ -276,3 +277,4 @@ What was asked of rules 3 and 4: PostgreSQL lets somebody add a record that poin
 ## Changes
 
 - 2026-12-23, after the review: rules 4, 19, 20 and 41, and an index. A circle had no way back, and a value that was removed could have come back as the default of its field.
+- 2026-12-23, by RFC 26: rules 31 and 35, an entry has its `cause`. Without it, nobody could see that an action came from the command line (S-032.4).

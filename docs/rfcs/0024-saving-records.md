@@ -403,7 +403,7 @@ The `access` errors are those of RFC 22, `system.busy` that of RFC 23.
 ## Left out
 
 - When a row of `sys_outbox` goes: the RFC on events. Removing for good need not reach it, because it holds no values. The answers saved by RFC 23 end after 24 hours, and that of a job when the job goes.
-- Deleting, what goes along or loses its link, restoring, reading the history, and removing for good: the next RFC.
+- Deleting, what goes along or loses its link, restoring, reading the history, and removing for good: RFC 25.
 - Relations with `many`, files and links to any record. Rules 11 and 39 and `sys_record` leave room for them.
 - Merging, outside IDs and a program that says that it overwrites (S-068). `leads_to` and `'merged'` are there for them.
 - `onStale: "merge"`, blocks, allocation, computed fields and records that belong to a source.
