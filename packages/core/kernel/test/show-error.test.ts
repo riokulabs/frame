@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { showError } from "../src/show-error.ts";
 
-const more = "This error holds more, which is left out here.";
 const hidden = "secret@example.com";
 const noSecret = () => false;
 const at = (place: string) => `\n    at ${place}`;
@@ -48,18 +47,18 @@ const cases: [what: string, error: unknown, lines: string[], places: string[]][]
   ],
   ["a place behind async", errorAt("x", at(`async ${place(1)}`)), says("x"), [place(1)]],
   ["a message that was changed", changed, says("after"), [place(1)]],
-  ["a property", Object.assign(errorAt("x", ""), { detail: hidden }), [...says("x"), more], []],
+  ["a property", Object.assign(errorAt("x", ""), { detail: hidden }), says("x"), []],
   [
     "a property of the cause",
     errorAt("x", "", { cause: Object.assign(errorAt("y", at(place(2))), { detail: hidden }) }),
-    [...says("x", "y"), more],
+    says("x", "y"),
     [place(2)],
   ],
-  ["errors in an AggregateError", new AggregateError([new Error(hidden)], "x"), [...says("x"), more], ["here"]],
-  ["a cause that is no error", errorAt("x", "", { cause: { detail: hidden } }), [...says("x"), more], []],
+  ["errors in an AggregateError", new AggregateError([new Error(hidden)], "x"), says("x"), ["here"]],
+  ["a cause that is no error", errorAt("x", "", { cause: { detail: hidden } }), says("x"), []],
   ["three causes", chain(4), says("0", "1", "2", "3"), [1, 2, 3, 4].map(place)],
-  ["a fourth cause", chain(5), [...says("0", "1", "2", "3"), more], [1, 2, 3, 4].map(place)],
-  ["an error that is its own cause", inItself, [...says("x", "x", "x", "x"), more], Array(4).fill(place(1))],
+  ["a fourth cause", chain(5), says("0", "1", "2", "3"), [1, 2, 3, 4].map(place)],
+  ["an error that is its own cause", inItself, says("x", "x", "x", "x"), Array(4).fill(place(1))],
   ["a text", "x", says("x"), []],
   ["undefined", undefined, says("undefined"), []],
   ["an object", { message: hidden }, says("[object Object]"), []],

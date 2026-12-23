@@ -36,7 +36,6 @@ const longestLine = 5000;
 const secretText = "The text of the error is left out, because it contains a secret.";
 export const secretPlace = "The place is left out, because it contains a secret.";
 export const unknownPlace = "The place is not known.";
-const shown = ["message", "stack", "cause"];
 
 /** Reading an error can run code of the plugin. */
 export function attempt<T>(read: () => T, otherwise: T): T {
@@ -82,16 +81,8 @@ export const placeOf = (error: Error): string | undefined =>
     undefined,
   );
 
-const holdsMore = (error: Error): boolean =>
-  attempt(
-    () =>
-      Reflect.ownKeys(error).some((key) => !shown.includes(String(key))) ||
-      (error.cause !== undefined && !isNativeError(error.cause)),
-    true,
-  );
-
-/** What was thrown, if it is an error, and its causes. `next` is what comes below those that are shown. */
-export function errorsOf(thrown: unknown): { errors: Error[]; next: unknown } {
+/** What was thrown, if it is an error, and its causes. */
+export function errorsOf(thrown: unknown): Error[] {
   const errors: Error[] = [];
   let next = thrown;
   while (isNativeError(next) && errors.length <= mostCauses) {
@@ -99,7 +90,7 @@ export function errorsOf(thrown: unknown): { errors: Error[]; next: unknown } {
     errors.push(current);
     next = attempt(() => current.cause, undefined);
   }
-  return { errors, next };
+  return errors;
 }
 
 /** An address can hold a secret in its encoded form too. A path has none, and may have a % in it. */
@@ -115,7 +106,7 @@ function showPlace(place: string, holdsSecret: HoldsSecret): string {
 /** For an app that has not run. `plugin` is the name of its package, if it is known who threw it. */
 export function showError(plugin: string | undefined, thrown: unknown, holdsSecret: HoldsSecret): ShownError {
   const says = `${plugin === undefined ? "the error" : safeText(plugin)} says: `;
-  const { errors, next } = errorsOf(thrown);
+  const errors = errorsOf(thrown);
   // A name in a text of ours is cut and in its safe form already, so the secret is looked for in the name itself.
   const isSecret = (error: Error) => holdsSecret(textOf(error)) || holdsSecret(ownErrors.get(error)?.name ?? "");
   const show = (error: unknown) => {
@@ -124,9 +115,6 @@ export function showError(plugin: string | undefined, thrown: unknown, holdsSecr
   };
   const [first = thrown, ...causes] = errors;
   const lines = [show(first), ...causes.map((cause) => `The cause: ${show(cause)}`)];
-  if (isNativeError(next) || errors.some(holdsMore)) {
-    lines.push("This error holds more, which is left out here.");
-  }
   const places = errors.flatMap((error) => {
     const place = placeOf(error);
     if (place !== undefined) {

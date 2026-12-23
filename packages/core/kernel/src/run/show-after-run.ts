@@ -17,7 +17,7 @@ export function showAfterRun(app: LoadedApp, thrown: unknown): ShownError {
     }
     return app.holdsSecret(found) ? secretPlace : found;
   };
-  const { errors } = errorsOf(thrown);
+  const errors = errorsOf(thrown);
   const codes = errors.flatMap((error, index) => {
     const code = codeOf(error);
     return isOwnCode(code) ? [`${index === 0 ? "Its code" : "The code of a cause"} is ${code}.`] : [];
