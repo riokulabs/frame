@@ -8,8 +8,11 @@ An action declares its input, output and side effects. Its permission has the ac
 
 ```ts
 export const reply = defineAction("ticket.reply", {
+  summary: "Add a reply to a ticket",
   input: { ticket: target("ticket"), body: text({ required: true }), internal: flag() },
-  writes: ["message", "ticket.status"],
+  output: { message: id("message") },
+  writes: ["message"],
+  calls: ["ticket.wait"],
   emits: ["ticket.replied"],
   risk: ({ input }) => (input.internal ? "low" : "risky"),
   async run(ctx, input) {
