@@ -1,8 +1,8 @@
 // Refuses a commit or a pull request title that is not a Conventional Commit. Merging uses the title and the text of the
 // pull request as the commit on main, and a changelog is made from those.
-import { readCommits, readPullRequest } from "./attribution.ts";
-import { packagesOnDisk } from "./packages.ts";
-import type { Result } from "./result.ts";
+import { readCommits, readPullRequest } from "../attribution/attribution.ts";
+import { packagesOnDisk } from "../packages.ts";
+import type { Result } from "../result.ts";
 
 const types = ["feat", "fix", "docs", "test", "build", "ci", "refactor", "revert"];
 const otherScopes = ["specs", "rfcs", "decisions", "spikes", "checks", "deps"];

@@ -1,9 +1,9 @@
 // Refuses an outside package that the importing package does not list in its own package.json. Here such an import works
 // by accident, because every folder finds what the root installs. For someone who installs only that package, it is missing.
 import { isBuiltin } from "node:module";
-import { type Package, packageOf, packagesOf } from "./packages.ts";
-import type { Result } from "./result.ts";
-import { type Import, readImports } from "./source.ts";
+import { type Package, packageOf, packagesOf } from "../packages.ts";
+import type { Result } from "../result.ts";
+import { type Import, readImports } from "../source.ts";
 
 type Manifest = Partial<Record<string, Record<string, string>>>;
 
@@ -12,7 +12,7 @@ type Manifest = Partial<Record<string, Record<string, string>>>;
 const outsideTable: Record<string, string[]> = {
   kernel: ["semver"],
 };
-const tablePlace = "The table is in scripts/check/outside-packages.ts.";
+const tablePlace = "The table is in scripts/check/outside-packages/outside-packages.ts.";
 
 // They open a database without the rules of access and workspaces, so only the package `database` may use them.
 const drivers =

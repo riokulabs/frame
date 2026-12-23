@@ -3,14 +3,14 @@ import { spawnSync } from "node:child_process";
 import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
-import { checkDuplicates } from "./duplicates.ts";
+import { checkDuplicates } from "./duplicates/duplicates.ts";
 import { readFiles, repositoryFiles } from "./files.ts";
-import { checkImports } from "./imports.ts";
-import { checkLayout } from "./layout.ts";
-import { checkOutsidePackages } from "./outside-packages.ts";
+import { checkImports } from "./imports/imports.ts";
+import { checkLayout } from "./layout/layout.ts";
+import { checkOutsidePackages } from "./outside-packages/outside-packages.ts";
 import type { Result } from "./result.ts";
 import { isCode } from "./source.ts";
-import { checkHiddenTests, checkTestFiles, checkTestRun } from "./test-files.ts";
+import { checkHiddenTests, checkTestFiles, checkTestRun } from "./test-files/test-files.ts";
 
 const root = join(import.meta.dirname, "../..");
 

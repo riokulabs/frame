@@ -2,7 +2,7 @@
 // only when it installs. This looks at every version in the lock file, each time.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { explain, type Result } from "./result.ts";
+import { explain, type Result } from "../result.ts";
 
 const minimumDays = 7;
 const day = 24 * 60 * 60 * 1000;
@@ -228,7 +228,7 @@ export async function checkPackageAge(folder: string): Promise<Result> {
 
 // CI runs this file by itself before it installs anything, so it may import only what Node.js and this folder have.
 if (import.meta.main) {
-  const { problems, note } = await checkPackageAge(join(import.meta.dirname, "../.."));
+  const { problems, note } = await checkPackageAge(join(import.meta.dirname, "../../.."));
   console.log(problems.length === 0 ? `ok     package age (${note})` : `FAILED package age\n${problems.join("\n")}`);
   process.exitCode = problems.length === 0 ? 0 : 1;
 }

@@ -2,8 +2,8 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { repositoryFiles } from "./files.ts";
-import { explain, type Result } from "./result.ts";
+import { repositoryFiles } from "../files.ts";
+import { explain, type Result } from "../result.ts";
 
 const keys = ["product", "scope", "command"] as const;
 type Names = Record<(typeof keys)[number], string>;

@@ -1,7 +1,7 @@
 // Refuses AI attribution in commits and in the text of a pull request.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import type { Result } from "./result.ts";
+import type { Result } from "../result.ts";
 
 const tool = String.raw`(?:claude(?!\.md)|anthropic|chatgpt|openai|copilot|codex|gemini|devin|aider)\b`;
 

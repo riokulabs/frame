@@ -66,7 +66,7 @@ test("a forbidden import says what is allowed and what to do", () => {
   assert.equal(
     onlyProblem({ "packages/core/http/src/a.ts": 'export {};\nimport { read } from "@kite/data";\n' }),
     "packages/core/http/src/a.ts:2: http may not import data (import rule). It may import: contracts, kernel. " +
-      "Move the code to a package that may. The table is in scripts/check/imports.ts.",
+      "Move the code to a package that may. The table is in scripts/check/imports/import-table.ts.",
   );
 });
 

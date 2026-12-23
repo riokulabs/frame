@@ -13,7 +13,7 @@ const mappings = ["paths", "rootDirs", "typeRoots", "baseUrl"];
 const settingsRule = "(package settings rule)";
 const settingsFix =
   "It could lead to another package. Import that package by its name, if the table allows it. " +
-  "The list of what may stand here is in scripts/check/package-settings.ts.";
+  "The list of what may stand here is in scripts/check/imports/package-settings.ts.";
 
 export function checkPackageSettings(folder: string, tsconfig: Record<string, unknown>): string[] {
   const place = `${folder}/tsconfig.json`;

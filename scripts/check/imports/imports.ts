@@ -1,66 +1,10 @@
-// Which of our packages may import which. For core and public, a table says it. The same table decides the dependencies
-// in package.json and the references in tsconfig.json, so that the build order always fits. Elsewhere, the group says it.
+// Reads every import and what each package lists, and refuses what the table in import-table.ts does not allow.
 import { posix } from "node:path";
+import { type Package, packageOf, packagesOf } from "../packages.ts";
+import type { Result } from "../result.ts";
+import { type Import, readImports, relativeTarget } from "../source.ts";
+import { forbidden, hasTable, mayImport, table, tablePlace } from "./import-table.ts";
 import { checkPackageSettings, checkSharedSettings, sharedSettings } from "./package-settings.ts";
-import { type Package, packageOf, packagesOf } from "./packages.ts";
-import type { Result } from "./result.ts";
-import { type Import, readImports, relativeTarget } from "./source.ts";
-
-const table: Record<string, string[]> = {
-  contracts: [],
-  conditions: ["contracts"],
-  schema: ["contracts", "conditions"],
-  kernel: ["contracts"],
-  database: ["contracts", "conditions", "schema"],
-  access: ["contracts", "conditions", "schema"],
-  data: ["contracts", "conditions", "schema", "database", "access"],
-  actions: ["contracts", "conditions", "schema", "access", "data"],
-  jobs: ["contracts", "database", "data", "actions"],
-  "control-plane": ["contracts", "schema", "data", "actions"],
-  http: ["contracts", "kernel"],
-  runtime: [
-    "contracts",
-    "conditions",
-    "schema",
-    "kernel",
-    "database",
-    "access",
-    "data",
-    "actions",
-    "jobs",
-    "control-plane",
-    "http",
-  ],
-  sdk: ["contracts"],
-};
-const tablePlace = "The table is in scripts/check/imports.ts.";
-
-const hasTable = ({ group }: Package) => group === "core" || group === "public";
-
-/** What the other groups may import, and the same in words. */
-const groupRules: Record<string, { allows: (other: Package) => boolean; text: string }> = {
-  capabilities: { allows: ({ name }) => name === "sdk", text: "sdk" },
-  plugins: {
-    allows: ({ group, name }) => name === "sdk" || group === "capabilities",
-    text: "sdk, all in capabilities",
-  },
-  apps: {
-    allows: ({ group, name }) => ["sdk", "client"].includes(name) || group === "capabilities" || group === "plugins",
-    text: "sdk, client, all in capabilities and plugins",
-  },
-};
-
-function mayImport(importer: Package, other: Package | undefined, inTest: boolean): boolean {
-  if (other === undefined) {
-    return false;
-  }
-  if (inTest && other.name === "testing") {
-    return true;
-  }
-  return hasTable(importer)
-    ? table[importer.name]?.includes(other.name) === true
-    : groupRules[importer.group]?.allows(other) === true;
-}
 
 // The files that may load a package whose name is known only while the code runs, such as one that loads plugins.
 const computedImports: string[] = [];
@@ -75,11 +19,6 @@ interface Manifest extends Partial<Record<(typeof dependencyFields)[number], Rec
   exports?: unknown;
   imports?: unknown;
 }
-
-const forbidden = (importer: Package, imported: string) =>
-  `${importer.name} may not import ${imported} (import rule). It may import: ` +
-  `${(hasTable(importer) ? table[importer.name]?.join(", ") : groupRules[importer.group]?.text) || "none of our packages"}. ` +
-  `Move the code to a package that may. ${hasTable(importer) ? tablePlace : "The rules are in scripts/check/imports.ts."}`;
 
 interface Known extends Package {
   manifest: Manifest;
@@ -212,8 +151,8 @@ function checkImport(item: Import, packages: Packages, scope: string): string | 
   if (from === undefined) {
     return computedImports.includes(file)
       ? undefined
-      : 'this check cannot follow this import() (plain import rule). Give it nothing but a text: import("..."). If the ' +
-          "name is known only while the code runs, add the file to computedImports in scripts/check/imports.ts, in a pull " +
+      : 'this check cannot follow this import() or require() (plain import rule). Write import("...") with nothing but a text. If the ' +
+          "name is known only while the code runs, add the file to computedImports in scripts/check/imports/imports.ts, in a pull " +
           "request of its own.";
   }
   const target = relativeTarget(file, from);

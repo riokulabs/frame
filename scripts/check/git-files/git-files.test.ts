@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { checkIgnoredFiles, checkLinks } from "./files.ts";
+import { checkIgnoredFiles, checkLinks } from "./git-files.ts";
 
 test("refuses files in git that a .gitignore of the repository names, and no others", (context) => {
   const folder = mkdtempSync(join(tmpdir(), "ignored-"));

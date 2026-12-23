@@ -5,14 +5,14 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { readFiles, repositoryFiles } from "./files.ts";
-import { packagesOnDisk } from "./packages.ts";
-import type { Result } from "./result.ts";
-import { isCode } from "./source.ts";
+import { readFiles, repositoryFiles } from "../files.ts";
+import { packagesOnDisk } from "../packages.ts";
+import type { Result } from "../result.ts";
+import { isCode } from "../source.ts";
 
 const maximumPercentage = 2;
-const acceptedPlace = "scripts/check/accepted-copies.json";
-const tool = join(import.meta.dirname, "../../node_modules/.bin/jscpd");
+const acceptedPlace = "scripts/check/duplicates/accepted-copies.json";
+const tool = join(import.meta.dirname, "../../../node_modules/.bin/jscpd");
 
 interface Place {
   name: string;

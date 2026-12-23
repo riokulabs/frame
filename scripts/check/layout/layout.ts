@@ -1,9 +1,9 @@
 // Where files belong inside a package, so that a path says what is in the file and what others may use of it. The rules
 // are those of ADR 0002, in docs/decisions/adr/.
 import { posix } from "node:path";
-import { groups, type Package, packageOf, packagesOf } from "./packages.ts";
-import type { Result } from "./result.ts";
-import { readImports, readOwnCode, relativeTarget } from "./source.ts";
+import { groups, type Package, packageOf, packagesOf } from "../packages.ts";
+import type { Result } from "../result.ts";
+import { readImports, readOwnCode, relativeTarget } from "../source.ts";
 
 // These names say what kind of code is inside, and not what it is about.
 const kinds = new Set([
@@ -129,7 +129,7 @@ function checkEntries(folder: string, manifest: string): string[] {
     ...more.map(
       (entry) =>
         `${place}: remove "${entry}" from "exports" (entry rule). A package has one entry, src/index.ts. If a decision ` +
-        "allows a second one, add the package to moreEntries in scripts/check/layout.ts, in a pull request of its own.",
+        "allows a second one, add the package to moreEntries in scripts/check/layout/layout.ts, in a pull request of its own.",
     ),
   ];
 }

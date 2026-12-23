@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { checkDuplicates, judge } from "./duplicates.ts";
 
-const root = join(import.meta.dirname, "../..");
+const root = join(import.meta.dirname, "../../..");
 
 /** `count` lines of nine tokens each. No line is like another one, or like one with another `name`. */
 const lines = (name: string, count: number) =>
@@ -20,7 +20,7 @@ function check(context: TestContext, files: Record<string, string>, accepted: ob
   context.after(() => rmSync(folder, { recursive: true }));
   execFileSync("git", ["-C", folder, "init", "--quiet"]);
   copyFileSync(join(root, ".jscpd.json"), join(folder, ".jscpd.json"));
-  const all = { ...files, "scripts/check/accepted-copies.json": JSON.stringify(accepted) };
+  const all = { ...files, "scripts/check/duplicates/accepted-copies.json": JSON.stringify(accepted) };
   for (const [file, text] of Object.entries(all)) {
     mkdirSync(dirname(join(folder, file)), { recursive: true });
     writeFileSync(join(folder, file), text);
@@ -155,7 +155,10 @@ test("refuses an accepted copy that is no longer there", (context) => {
   const accepted = accept(check(context, twice(smallest))[0]);
   const problems = check(context, other, [accepted]);
   assert.equal(problems.length, 1);
-  assert.match(problems[0] ?? "", /^scripts\/check\/accepted-copies\.json: .* matches no copy .*Remove the entry/);
+  assert.match(
+    problems[0] ?? "",
+    /^scripts\/check\/duplicates\/accepted-copies\.json: .* matches no copy .*Remove the entry/,
+  );
 });
 
 test("fails when jscpd reads no code", (context) => {
@@ -168,7 +171,7 @@ test("refuses an accepted copy without a reason", (context) => {
   const files = twice(smallest);
   const problems = check(context, files, [accept(check(context, files)[0], " ")]);
   assert.equal(problems.length, 1);
-  assert.match(problems[0] ?? "", /^scripts\/check\/accepted-copies\.json: .* needs a "reason"/);
+  assert.match(problems[0] ?? "", /^scripts\/check\/duplicates\/accepted-copies\.json: .* needs a "reason"/);
 });
 
 test("refuses more than 2 percent of copies, also when each is accepted, and does not count tests", (context) => {

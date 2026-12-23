@@ -281,7 +281,7 @@ snapshots:
 });
 
 test("accepts the files of this repository", () => {
-  const read = (file: string) => readFileSync(join(import.meta.dirname, "../..", file), "utf8");
+  const read = (file: string) => readFileSync(join(import.meta.dirname, "../../..", file), "utf8");
   assert.deepEqual(checkSettings(read("pnpm-workspace.yaml"), read(".npmrc")), []);
   assert.ok(lockedPackages(read("pnpm-lock.yaml")).some(({ name }) => name === "typescript"));
 });

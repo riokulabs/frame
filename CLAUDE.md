@@ -13,14 +13,14 @@ ADR 0002 in `docs/decisions/adr/` has the full standard with its reasons. `node 
 rules, and says how to fix it.
 
 - A package stands in `packages/<group>/<name>/`. The group says which of our packages it may import:
-  - `core`: core packages, by the table in `scripts/check/imports.ts`.
+  - `core`: core packages, by the table in `scripts/check/imports/import-table.ts`.
   - `public`, what others install: by the same table. `sdk` only `contracts`.
   - `capabilities`, one package for each capability that plugins can swap: `sdk`.
   - `plugins`: `sdk` and `capabilities`, never the core or another plugin.
   - `apps/<name>/`: `sdk`, `client`, `capabilities` and `plugins`.
   - The tests of each may use `testing` too, listed under `devDependencies`. Other code never uses it.
 - Only `database` may use a database driver or `node:sqlite`. What else `core` and `public` may use from outside stands in
-  the table in `scripts/check/outside-packages.ts`. A new entry is a pull request of its own.
+  the table in `scripts/check/outside-packages/outside-packages.ts`. A new entry is a pull request of its own.
 - `tests/` may use every package, by its name and only through its `exports`.
 - A folder of a package is a subject, such as `resolve/`, and never a kind, such as `types/` or `utils/`. A subject
   starts as one file and becomes a folder at the third. Two folders below `src/` at most.
@@ -43,11 +43,11 @@ rules, and says how to fix it.
 - Tests end in `.test.ts`, and tests of types in `.types.test.ts`. They use `node:test` and `node:assert`.
 - Enough tests, not more: one for each rule, each refusal and each fixed bug, at the lowest level that can show it.
 - Tests are fast: `check` takes less than 60 seconds and all unit tests less than 10, without waiting or the network.
-- A core package imports only what the table in `scripts/check/imports.ts` allows, by name, and lists it in its
+- A core package imports only what the table in `scripts/check/imports/import-table.ts` allows, by name, and lists it in its
   `package.json`. A change to the table is a pull request of its own.
 - An outside package that a core package imports stands in that package's own `package.json`: under `dependencies` for
   `src`, under `devDependencies` for its tests, and for an `import type` that no published type names.
-- No copied code: 8 lines and 70 tokens or more fail. A copy that must stay goes in `scripts/check/accepted-copies.json`
+- No copied code: 8 lines and 70 tokens or more fail. A copy that must stay goes in `scripts/check/duplicates/accepted-copies.json`
   with a reason. Tests and files that end in `.generated.ts` do not count.
 - Do not weaken a check to make a change pass. Change a check in a pull request of its own.
 - An error says where the problem is and how to fix it.

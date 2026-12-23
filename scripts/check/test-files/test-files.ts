@@ -1,7 +1,7 @@
 // Makes sure that every code file is read by the type check, that every test file runs, and that tests did run.
 import { matchesGlob } from "node:path";
-import type { Result } from "./result.ts";
-import { isCode, readImports } from "./source.ts";
+import type { Result } from "../result.ts";
+import { isCode, readImports } from "../source.ts";
 
 // The same folders as in tsconfig.json and packages/*/*/tsconfig.json.
 const typeChecked = /^(?:packages\/[^/]+\/[^/]+\/(?:src|test)|scripts|tests)\//u;

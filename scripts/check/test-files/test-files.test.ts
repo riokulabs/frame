@@ -8,7 +8,7 @@ import { checkHiddenTests, checkTestFiles, checkTestRun } from "./test-files.ts"
 
 const script = 'node --test "tests/**/*.test.ts" "packages/*/*/test/**/*.test.ts" "scripts/**/*.test.ts"';
 
-const root = join(import.meta.dirname, "../..");
+const root = join(import.meta.dirname, "../../..");
 
 test("accepts code and tests in the folders that are checked", () => {
   const files = [

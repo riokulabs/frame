@@ -119,16 +119,16 @@ test("says that it cannot see the title outside CI", (context) => {
 
 test("the package age step runs alone, without installed packages, and fails for another address", (context) => {
   const { folder } = project(context);
-  mkdirSync(join(folder, "scripts/check"), { recursive: true });
-  for (const file of ["package-age.ts", "result.ts"]) {
-    copyFileSync(join(import.meta.dirname, file), join(folder, "scripts/check", file));
+  mkdirSync(join(folder, "scripts/check/package-age"), { recursive: true });
+  for (const file of ["package-age/package-age.ts", "result.ts"]) {
+    copyFileSync(join(import.meta.dirname, "..", file), join(folder, "scripts/check", file));
   }
   writeFileSync(join(folder, "package.json"), '{ "type": "module" }');
   writeFileSync(
     join(folder, "pnpm-lock.yaml"),
     "lockfileVersion: '9.0'\n\npackages:\n\n  a@1.0.0:\n    resolution: {tarball: https://example.invalid/a.tgz}\n",
   );
-  const { status, stdout } = spawnSync(process.execPath, ["scripts/check/package-age.ts"], {
+  const { status, stdout } = spawnSync(process.execPath, ["scripts/check/package-age/package-age.ts"], {
     cwd: folder,
     encoding: "utf8",
   });

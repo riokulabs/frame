@@ -2,11 +2,11 @@
 // All steps run, also after one has failed, so that one run shows every problem. The one exception is the age of the
 // packages: when it fails, nothing that is installed may run.
 import { delimiter, join } from "node:path";
-import { checkCommits, checkPullRequestText } from "./attribution.ts";
-import { checkCommitFormat, checkPullRequestTitle } from "./commit-format.ts";
-import { checkIgnoredFiles, checkLinks } from "./files.ts";
-import { checkIdentity } from "./identity.ts";
-import { checkPackageAge } from "./package-age.ts";
+import { checkCommits, checkPullRequestText } from "./attribution/attribution.ts";
+import { checkCommitFormat, checkPullRequestTitle } from "./commit-format/commit-format.ts";
+import { checkIgnoredFiles, checkLinks } from "./git-files/git-files.ts";
+import { checkIdentity } from "./identity/identity.ts";
+import { checkPackageAge } from "./package-age/package-age.ts";
 import { explain, type Result } from "./result.ts";
 
 const root = join(import.meta.dirname, "../..");
