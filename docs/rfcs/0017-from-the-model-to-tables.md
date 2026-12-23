@@ -87,6 +87,7 @@ CREATE INDEX "sys_ix_ticket_17926293fb" ON "ticket" ("workspace_id", "team_id" N
 26. On MariaDB each table is created with `ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin`. With another engine as the server's default, the foreign keys of rule 17 would be ignored without an error.
 27. The columns of a table weigh at most 7,900: a `string`, `text`, `enum` or `state` 41, a `zonedDatetime` 56, any other field 24. More gives `database.row_too_large`, on both databases. Otherwise MariaDB creates the table and later refuses some of its records. That
     leaves room for 192 fields with text.
+    The declared length of the columns together is at most 65,535 bytes, which is the limit of MariaDB: a `string` counts 2,050, an `enum` or `state` 258, a `zonedDatetime` 274, a `text` 11, any other field 24. More gives the same error, on both databases. So a collection has at most 31 fields of the type `string`, and `text` has room for the others.
 
 ## Tables and types
 
@@ -150,11 +151,11 @@ packages/core/database/src/
 
 ## Errors
 
-| Code                              | When                                | What the caller can do                                            |
-| --------------------------------- | ----------------------------------- | ----------------------------------------------------------------- |
-| `database.unsupported_collection` | Rule 2                              | Give the collection the scope `workspace`, or wait with the field |
-| `database.too_many_indexes`       | Rule 15, with the number of indexes | Remove relations or indexes, or split the collection              |
-| `database.row_too_large`          | Rule 27, with the weight            | Move fields to a collection of their own                          |
+| Code                              | When                                | What the caller can do                                                     |
+| --------------------------------- | ----------------------------------- | -------------------------------------------------------------------------- |
+| `database.unsupported_collection` | Rule 2                              | Give the collection the scope `workspace`, or wait with the field          |
+| `database.too_many_indexes`       | Rule 15, with the number of indexes | Remove relations or indexes, or split the collection                       |
+| `database.row_too_large`          | Rule 27, with the weight or length  | Make a long `string` a `text`, or move fields to a collection of their own |
 
 ## Security and tenancy
 
@@ -199,3 +200,4 @@ Expected tables are written by hand and compared whole. Rules 12, 15 to 17 and 2
 - 2026-12-23, before it is built: rule 2 also names a relation with `many` and a file. Otherwise a table would lack the field without a word.
 - 2026-12-23, rule 16: `NULLS FIRST` also for a required field. After a field became required or optional, a list would have sorted the whole workspace.
 - 2026-12-23, rule 16 says which list names the place of empty values. With the same words everywhere, a list by a unique field or by `updated_at` would have sorted everything. By RFC 27, a unique field leaves it out only in first place.
+- 2026-12-23, rule 27: a second limit. MariaDB creates no table with 32 fields of the type `string`, and nothing said so before the migration ran.
