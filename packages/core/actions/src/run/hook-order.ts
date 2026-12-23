@@ -31,6 +31,8 @@ export interface Hooks {
   of(at: At, on: string): readonly Hook[];
   /** Those on something of a plugin that is not enabled, by ID. They never run. */
   readonly resting: readonly RestingHook[];
+  /** All others, each with the place where it was written. */
+  readonly running: readonly { readonly id: string; readonly place: string }[];
 }
 export interface HookWorld {
   readonly model: Model;
@@ -72,14 +74,40 @@ export function orderHooks(
     return { ok: false, problems: problems.map(toHookProblem) };
   }
   const lists = new Map([...ordered].map(([key, group]) => [key, freeze(group.map(hookFrom))]));
+  const running = drafts.filter((draft) => !resting.includes(draft));
   return {
     ok: true,
     hooks: Object.freeze<Hooks>({
+      running: freeze(running.map(({ id = "", place }) => ({ id, place: place.head }))),
       of: (at, on) => lists.get(keyFor({ at, on })) ?? [],
       resting: freeze(resting.map(({ id = "", on = "" }) => ({ id, on })).sort((a, b) => (a.id < b.id ? -1 : 1))),
     }),
   };
 }
+
+/**
+ * For the start: every mistake of all hooks, or the hooks that rest. One that would have to run is refused for now, because
+ * it can be there to refuse something.
+ */
+export function checkHooks(
+  world: HookWorld,
+):
+  | { readonly ok: true; readonly resting: readonly RestingHook[] }
+  | { readonly ok: false; readonly problems: readonly HookProblem[] } {
+  const ordered = orderHooks(world);
+  if (!ordered.ok) {
+    return ordered;
+  }
+  const { running, resting } = ordered.hooks;
+  return running.length === 0 ? { ok: true, resting } : { ok: false, problems: running.map(notYet) };
+}
+
+const notYet = ({ id, place }: Hooks["running"][number]): HookProblem => ({
+  code: "action.invalid_hook",
+  message: `${id} would have to run, and the framework cannot run a hook yet.`,
+  where: [place],
+  fix: "take the hook out until it can.",
+});
 
 const keyFor = ({ at, on }: Pick<Placed, "at" | "on">) => `${at} ${on}`;
 const toHookProblem = ({ message, where, fix }: ActionProblem): HookProblem => ({
