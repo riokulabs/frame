@@ -88,31 +88,29 @@ not repeated.
 19. It is repeated 3 times at most, after a random pause of up to 50, 100 and 200 milliseconds. Then the call gives `database.conflict`.
 20. A connection that breaks before saving began gives `database.unavailable`. So does `transaction` on a server that allows only reading. Nothing was saved.
 21. While saving, a broken connection, or an error that is not in rule 18, gives `database.outcome_unknown`. It is not repeated.
-22. No answer to the commit within 5 seconds counts as a broken connection in rule 21.
-23. A `read` or `transaction` inside the function of another on the same database throws a `TypeError`. It would wait for a second connection while holding the first.
-24. The statements of a session run one after another, in the order of the calls.
-25. The end of a transaction waits for the statements that were started, also when nobody waited for them.
-26. A session used after its function ended throws a `TypeError`.
-27. When the `signal` of a call is aborted before saving began, no further statement starts, all is undone, and the call throws the reason of the signal.
-28. A statement has 5 seconds, or `statementMs`. If the server ends it after that, the call gives `database.too_slow`.
-29. A server that hangs keeps no limit. If the app has no answer 1 second after the limit of rule 28, it breaks the connection, and the call gives `database.unavailable`. That also holds for starting a transaction.
-30. Waiting for a locked row ends after 3 seconds, with an error of rule 18. When `statementMs` is less, rule 28 comes first.
-31. `read` with `strong` sees everything that was saved before it began, also when another server of a Galera cluster saved it.
+22. A `read` or `transaction` inside the function of another on the same database throws a `TypeError`. It would wait for a second connection while holding the first.
+23. The statements of a session run one after another, in the order of the calls.
+24. The end of a transaction waits for the statements that were started, also when nobody waited for them.
+25. A session used after its function ended throws a `TypeError`.
+26. When the `signal` of a call is aborted before saving began, no further statement starts, all is undone, and the call throws the reason of the signal.
+27. A statement has 5 seconds, or `statementMs`. A server that ends it because of that gives `database.too_slow`.
+28. Waiting for a locked row ends after 3 seconds, with an error of rule 18. When `statementMs` is less, rule 27 comes first.
+29. `read` with `strong` sees everything that was saved before it began, also when another server of a Galera cluster saved it.
 
 ### Statements
 
-32. `session.build` is the query builder of Kysely (DAT-02) for the engine in use. A statement runs only through `rows` or `run`: the builder's own `execute` throws a `TypeError`.
-33. Each value is sent apart from the text of the statement.
-34. `run` gives the number of rows that its condition found, also those that already had the new values.
-35. `lock` locks the rows with these IDs in one table of the workspace, in the order of their IDs. It gives the IDs that exist.
-36. `lock` uses `FOR NO KEY UPDATE` on PostgreSQL, so that a new record that points to a locked one does not wait. On MariaDB it is `FOR UPDATE`.
-37. Whoever changes a record and adds one that points to it calls `lock` for the first before adding the second. The other order gave deadlocks on both databases.
-38. No other package imports a driver or Kysely. `database` exports what a caller needs of it, such as `sql`.
+30. `session.build` is the query builder of Kysely (DAT-02) for the engine in use. A statement runs only through `rows` or `run`: the builder's own `execute` throws a `TypeError`.
+31. Each value is sent apart from the text of the statement.
+32. `run` gives the number of rows that its condition found, also those that already had the new values.
+33. `lock` locks the rows with these IDs in one table of the workspace, in the order of their IDs. It gives the IDs that exist.
+34. `lock` uses `FOR NO KEY UPDATE` on PostgreSQL, so that a new record that points to a locked one does not wait. On MariaDB it is `FOR UPDATE`.
+35. Whoever changes a record and adds one that points to it calls `lock` for the first before adding the second. The other order gave deadlocks on both databases.
+36. No other package imports a driver or Kysely. `database` exports what a caller needs of it, such as `sql`.
 
 ### Values
 
-39. `rows` gets the form of each column that it returns. A column without a form, or a form without a column, throws a `TypeError`.
-40. A value has the same form on both databases:
+37. `rows` gets the form of each column that it returns. A column without a form, or a form without a column, throws a `TypeError`.
+38. A value has the same form on both databases:
 
     | Form            | In JavaScript                                                | PostgreSQL         | MariaDB                 |
     | --------------- | ------------------------------------------------------------ | ------------------ | ----------------------- |
@@ -129,17 +127,23 @@ not repeated.
     | `localDatetime` | `2026-12-22T10:00:00`                                        | `timestamp(3)`     | `datetime(3)`           |
     | `json`          | A JSON value. The order of the names in an object may change | `jsonb`            | `json`                  |
 
-41. An empty column is `null` in every form.
-42. A value of the form `datetime`, `localDatetime` or `json` is written through `stored(form, value)`. An object as a value that did not come from it throws a `TypeError`.
-43. `-0` is stored as 0.
-44. The result does not depend on the settings of the server, the account or the computer. Every statement runs with the time zone UTC, and on MariaDB also with `utf8mb4` and a strict `sql_mode`, also when a program between app and server, such as PgBouncer, shares the connections.
+39. An empty column is `null` in every form.
+40. A value of the form `datetime`, `localDatetime` or `json` is written through `stored(form, value)`. An object as a value that did not come from it throws a `TypeError`.
+41. `-0` is stored as 0.
+42. The result does not depend on the settings of the server, the account or the computer. Every statement runs with the time zone UTC, and on MariaDB also with `utf8mb4` and a strict `sql_mode`, also when a program between app and server, such as PgBouncer, shares the connections.
 
 ### Errors
 
-45. An error of `database` is a `DatabaseError`. Its `message` never holds text of the server, an address, an account or a value.
-46. Its `cause` holds the code of the server, the name of the constraint and the statement with placeholders. The text of the server is left out, because it repeats values of records. That is the exception in ADR 2 rule 24.
-47. `database.unique` and `database.reference` name the collection and its fields by owner and ID. `keyOf` finds them through the name of the constraint. Without `keyOf`, or when it does not know the name, both are absent.
-48. An `id` that the workspace has already in this table gives `database.unique` with the collection and no field. On MariaDB the server calls every primary key `PRIMARY`, so there the table comes from the statement.
+43. An error of `database` is a `DatabaseError`. Its `message` never holds text of the server, an address, an account or a value.
+44. Its `cause` holds the code of the server, the name of the constraint and the statement with placeholders. The text of the server is left out, because it repeats values of records. That is the exception in ADR 2 rule 24.
+45. `database.unique` and `database.reference` name the collection and its fields by owner and ID. `keyOf` finds them through the name of the constraint. Without `keyOf`, or when it does not know the name, both are absent.
+46. An `id` that the workspace has already in this table gives `database.unique` with the collection and no field. On MariaDB the server calls every primary key `PRIMARY`, so there the table comes from the statement.
+
+### A server that fails
+
+47. A server that hangs keeps no time limit. So `database` itself stops waiting 1 second after the time of a statement, and breaks the connection. Then rule 20 holds.
+48. Saving has 5 seconds. Without an answer by then, `database` breaks the connection, and rule 21 holds.
+49. A server that answers, but says that it cannot work now, counts as a broken connection: `57P01`, `57P02`, `57P03`, `53100` and `53300` on PostgreSQL; 1021, 1040, 1047 and 1053 on MariaDB. With 1047, a Galera server says that it lost the others.
 
 ## Tables and types
 
@@ -205,7 +209,7 @@ export function openDatabase(options: DatabaseOptions): Promise<Database>;
 export function stored<F extends keyof Forms>(form: F, value: Forms[F] | null): Expression<unknown>;
 ```
 
-`Ref` is that of RFC 13, `Json` that of RFC 8, `Compilable` and `Expression` those of Kysely. `DatabaseError` has `code` and `cause`, and for rules 47 and 48 `collection` and `fields`.
+`Ref` is that of RFC 13, `Json` that of RFC 8, `Compilable` and `Expression` those of Kysely. `DatabaseError` has `code` and `cause`, and for rules 45 and 46 `collection` and `fields`.
 
 ```
 packages/core/database/src/
@@ -218,11 +222,11 @@ packages/core/database/src/
 
 | Code                          | When                                                                                      | What the caller can do                                        |
 | ----------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `database.unavailable`        | Rules 1, 5, 7, 20 and 29                                                                  | Answer "try later". Nothing was saved                         |
+| `database.unavailable`        | Rules 1, 5, 7, 20, 47 and 49                                                              | Answer "try later". Nothing was saved                         |
 | `database.busy`               | Rule 5                                                                                    | The same                                                      |
 | `database.conflict`           | Rule 19                                                                                   | The same                                                      |
-| `database.too_slow`           | Rule 28                                                                                   | Ask for less. Nothing was saved                               |
-| `database.outcome_unknown`    | Rules 21 and 22                                                                           | Look up the saved result of the request before doing it again |
+| `database.too_slow`           | Rule 27                                                                                   | Ask for less. Nothing was saved                               |
+| `database.outcome_unknown`    | Rules 21 and 48                                                                           | Look up the saved result of the request before doing it again |
 | `database.unique`             | Another record of the workspace has this value or this ID                                 | Name the field to the person                                  |
 | `database.reference`          | The target does not exist in this workspace, or something still points to what is deleted | The caller knows which of the two it did                      |
 | `database.failed`             | Any other error of the server: a fault in our code                                        | Report it                                                     |
@@ -236,7 +240,7 @@ packages/core/database/src/
 - **Row-level security** (TEN-12) can be added later without changing a caller, because every statement already runs in a transaction that knows its workspace.
 - **The account of an app** needs no right to create or change tables. Migrations can use another one (RFC 19).
 - **A repeat:** a function that runs again must have no effect outside the database (DAT-07). Nothing here can check that.
-- **Two at once:** rules 18, 35 and 37.
+- **Two at once:** rules 18, 33 and 35.
 - **Secrets:** the password is a `Secret`. It is in no error, and neither are the host and the account.
 
 ## What we did not choose, and why
@@ -260,14 +264,14 @@ All of it needs both databases.
 | 16, 17   | A unique value twice; the function catches the error and returns. Nothing is saved, on both                                                                           |
 | 18, 19   | Two transactions that block each other: both are saved in the end. One that is blocked each time: `database.conflict` after 4 tries                                   |
 | 21       | A proxy cuts the connection after it passed the commit on. The function ran once                                                                                      |
-| 22, 29   | A proxy that takes everything and answers nothing: from the first statement on, and from the commit on. Neither is repeated                                           |
-| 23 to 27 | One case each                                                                                                                                                         |
-| 34       | An update that changes nothing: the same number on both                                                                                                               |
-| 39 to 44 | One table of values with the edges of each form, written and read on both, with the server and the computer in another time zone, and with an empty `sql_mode` before |
-| 45 to 48 | A taken ID on both. For each error: neither a password, a host nor a value of a record appears when the whole error is printed                                        |
+| 22 to 26 | One case each                                                                                                                                                         |
+| 32       | An update that changes nothing: the same number on both                                                                                                               |
+| 37 to 42 | One table of values with the edges of each form, written and read on both, with the server and the computer in another time zone, and with an empty `sql_mode` before |
+| 43 to 46 | A taken ID on both. For each error: neither a password, a host nor a value of a record appears when the whole error is printed                                        |
+| 47 to 49 | A proxy that takes a statement, and one that takes the commit, and never answers: an answer within 6 seconds. A server that is shutting down, on both                 |
 
-**Tried so far,** on small tables: the settings of a session and the order of IDs on PostgreSQL 16 and MariaDB 11.8; rule 16 on PostgreSQL; the name `PRIMARY` on MariaDB 11.8; the builder of rule 32 and the types of rule 39 without a database. **Not tried:** a broken
-connection, `strong` on a cluster, and rules 16 and 34 on MariaDB.
+**Tried so far,** on small tables: the settings of a session and the order of IDs on PostgreSQL 16 and MariaDB 11.8; rule 16 on PostgreSQL; the name `PRIMARY` on MariaDB 11.8; the builder of rule 30 and the types of rule 37 without a database. **Not tried:** a broken
+connection, a server that hangs, `strong` and rule 49 on a cluster, and rules 16 and 32 on MariaDB.
 
 ## Left out
 
