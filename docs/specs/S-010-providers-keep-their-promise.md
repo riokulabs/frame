@@ -117,6 +117,7 @@ Acceptance criteria:
 - A whole promise gets 10 seconds, with all calls that it makes, the limit that a plugin has to start (FND-11).
 - An app uses a capability when at least one of its plugins needs it. It is passed only when each of these is passed, and failed as
   soon as one is failed. Its providers get what they need from the app itself.
+- Checking the providers of an app needs no lock file, and one that differs is no problem here: starting the app tells that (S-013).
 - "Untested" means that a promise is missing, never that a run could not start.
 - A check runs the code of the provider, of the providers named for its needs, and of the package that wrote the promises, all with the
   rights of the person who starts it. Nobody signs in.

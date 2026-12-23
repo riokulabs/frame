@@ -99,8 +99,9 @@ Acceptance criteria:
 - Given `message` and `csat.survey` point to `ticket` with `cascade`, when I look up `ticket.delete`, then I see that it deletes
   records of `ticket`, `message` and `csat.survey`. That goes on through every further `cascade`
 - Given `ticket` points to `team` with `unlink`, when I look up `team.delete`, then I see that it also changes `ticket.team`
-- Given an action of my own writes `ticket` as a whole, when I look it up, then I see the same consequences as for `ticket.delete`
-- Given `ticket.reply`, when I look it up, then I see that whoever may run it needs no other right for what it writes, so it creates
+- Given an action of my own writes `ticket` as a whole, when I look it up, then I see the same consequences as for
+  `ticket.delete`, and which of them need a right of their own (S-025)
+- Given `ticket.reply`, when I look it up, then I see that whoever may run it needs no other right for what it says that it writes, so it creates
   a message for someone who has no right to `message.create`. I also see that each action it calls needs a right of its own
 - Given an action that runs with the rights of a system role, when I look it up, then I also see the name of that role
 - Given `ticket.reply` says that it writes `ticket.mood`, which does not exist, when the catalog is made, then it fails with
@@ -109,7 +110,7 @@ Acceptance criteria:
   state changes only through its transition, which is an action of its own
 - Given an action says that it writes `core.member`, `ticket.number`, or a field that every record has, such as `ticket.id` or
   `ticket.createdBy`, when the catalog is made, then it fails with `action.forbidden_write`: the framework alone writes these
-- Given `csat.survey.submit` says that it writes `ticket`, or a field of it such as `ticket.priority`, and the app does not name `ticket` as a
+- Given `csat.survey.submit` says that it writes `ticket`, or a field of it such as `ticket.priority`, and the app does not name `ticket` in its configuration as a
   collection that `csat` may write, when the catalog is made, then it fails with `action.write_not_allowed`. The error names `csat`,
   the action and `ticket`. Otherwise whoever may answer a survey could change and delete tickets, and nobody had agreed to that
 - Given the app names `ticket` for `csat`, when the catalog is made, then it succeeds. That holds for `csat` and `ticket`
@@ -198,7 +199,7 @@ No difference: nothing here reads or writes a database.
 
 ## Not included
 
-- Refusing a global action outside the system workspace, whatever the role. The mark in the catalog is there for it.
+- Refusing a global action outside the system workspace, whatever the role (S-024). The mark in the catalog is there for it.
 - An action that emits the event of a transition, such as `ticket.closed`, while the ticket stays open.
 - Running an action: permission, versions, locks, hooks, saving, history, events and repeats. So this spec does not yet refuse
   a write or a call that an action did not declare, or a call without a version.
