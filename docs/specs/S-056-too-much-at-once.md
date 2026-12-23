@@ -38,7 +38,8 @@ Acceptance criteria:
 - Given thousands of requests come from nobody who is signed in, when Tom works, then they count together like one workspace, and take
   no more places than one. Somebody who is signed in and no member of Acme counts among them, and never towards Acme
 - Given they carry invented tokens, when they come, then Tom, with a genuine one, works on as in the first criterion. Whether the app ever gave out a token is
-  known before its request waits for a place, and without asking the database. One that it gave out counts for its workspace, also when it has ended
+  known before its request waits for a place, and without asking the database. One that it gave out counts for its workspace and as a caller with
+  the limit of one, also when it has ended
 - Given more comes from all workspaces together than the app can do, when a request of a workspace that is not held back as above has waited for 2 seconds, then
   it fails with `system.busy`, and the app goes on answering others. A question whether the server is alive is always answered
 
