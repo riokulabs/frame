@@ -22,6 +22,7 @@ const fixes: ReadonlyMap<string, string> = new Map([
   ["auth.failed", "Check the address and the password, or ask for a new link."],
   ["auth.missing_scope", "Use a token that may do more than read."],
   ["auth.required", "Sign in, or send a token."],
+  ["data.conflict", "Choose another value for each field in `fields`."],
   ["data.not_found", "Check the ID, and whether you may see the record."],
   ["data.page_mark_invalid", "Begin again with the first page."],
   ["data.query_too_large", "Ask for less at once."],
