@@ -163,10 +163,7 @@ test("a person opens a ticket and reads it over REST, and it says who opened it"
 
   const one = await send("GET", `/api/v1/tickets/${id}`, { as: ana });
   const { name, customer, status, createdBy } = one.json;
-  assert.deepEqual(
-    [one.status, name, customer, status, createdBy],
-    [200, "Door", { unavailable: true }, "open", member],
-  ); // No question shows a customer yet.
+  assert.deepEqual([one.status, name, customer, status, createdBy], [200, "Door", mia.id, "open", member]);
   const list = await send("GET", "/api/v1/tickets?filter[status]=open", { as: ana });
   assert.deepEqual([list.status, list.json.records], [200, [one.json]]);
 });
