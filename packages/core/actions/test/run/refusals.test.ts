@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type CatalogAction, defineAction, id, string } from "@unpublished/contracts";
-import { inputChecker } from "../../src/input/input.ts";
+import { defineAction, id, string, target } from "@unpublished/contracts";
 import { ana, appOf, codeOf, tom } from "../support/runner.ts";
 
 let runs = 0;
@@ -159,18 +158,9 @@ test("an input that could change after the check never reaches the code", async 
 
 test("what is not built yet is refused before any code runs, and never left out", async () => {
   const record = "0197f0c2-0000-7000-8000-0000000000a1";
-  const named = (name: string, input: object) => defineAction(name, { ...least, input: input as never, risk: "low" });
-  const field = named("note.field", { about: id("note") });
+  const onOne = defineAction("note.one", { ...least, input: { note: target("note") }, risk: "low" });
   const told = defineAction("note.told", { ...least, risk: "low", runsAs: "robot", output: { title: string() } });
-  const app = appOf({ definitions: [low, field, told], rights: ["note.update"] });
-  // No app can write a list of IDs yet, so this entry of the catalog is changed by hand.
-  const catalog = app.actions.catalog.map((action) =>
-    action.name === "note.field"
-      ? { ...action, input: { about: { ...action.input.about, settings: { many: true } } } }
-      : action,
-  ) as CatalogAction[];
-  const actions = { ...app.actions, catalog, checkInput: inputChecker(catalog) };
-  const several = appOf({ definitions: [low, field, told], more: { actions } });
+  const app = appOf({ definitions: [low, onOne, told], rights: ["note.update"], holds: () => true });
   await assertNothingRan(app, async () => {
     const answers = {
       key: await app.run("note.low", good, { key: "k1" }),
@@ -181,17 +171,26 @@ test("what is not built yet is refused before any code runs, and never left out"
         action: "note.low",
         input: good,
       }),
-      target: await app.run("note.update", { id: record, version: 1, title: "b" }),
-      field: await app.run("note.field", { about: record }),
-      list: await several.run("note.field", { about: [record] }),
+      target: await app.run("note.one", { note: record }),
+      targetOfModel: await app.run("note.update", { id: record, version: 1, title: "b" }),
       runsAs: await app.run("note.told", good),
     };
     for (const [name, answer] of Object.entries(answers)) {
       assert.equal(codeOf(answer), "action.not_available", name);
     }
   });
-  // Without a record, nothing has to be looked up.
-  assert.equal((await app.run("note.field", {})).ok, true);
+});
+
+test("an action of a global collection is unknown in an ordinary workspace (rule 7)", async () => {
+  const made = appOf({ definitions: [low] });
+  const catalog = made.actions.catalog.map((action) => ({
+    ...action,
+    systemWorkspaceOnly: action.name === "note.low",
+  }));
+  const app = appOf({ definitions: [low], more: { actions: { ...made.actions, catalog } } });
+  await assertNothingRan(app, async () => {
+    assert.deepEqual(await app.run("note.low", good), unknown);
+  });
 });
 
 test("what is not built yet is refused after the action, the right and the input, as in rule 7", async () => {

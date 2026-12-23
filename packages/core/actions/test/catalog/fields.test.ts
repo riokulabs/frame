@@ -144,10 +144,15 @@ const wrong: [what: string, changes: object, ...places: string[]][] = [
   ],
   [
     "wrong links",
-    { input: { a: { type: "id", settings: { target: false } } }, output: { b: state("status") } },
+    {
+      input: { a: { type: "id", settings: { target: false, asRole: false } } },
+      output: { b: state("status"), c: id("ticket", { asRole: true }) },
+    },
     "input.a.collection",
     "input.a.target",
+    "input.a.asRole",
     "output.b.field",
+    "output.c.asRole",
   ],
   [
     "wrong defaults",
