@@ -52,6 +52,7 @@ export {
   type HookEffects,
   type InsideCall,
 } from "./actions/actions.ts";
+export { AmountError, Decimal, type DecimalInput, Money, type MoneyInput } from "./amounts/amounts.ts";
 export type { AppCode, AppConfig, AppPlugins, LoadCode, LoadedApp, LoadProblem, SettingsCode } from "./app.ts";
 export type { Capabilities, CapabilityName, Client, Json, PluginContext, Service } from "./capabilities.ts";
 export type {
