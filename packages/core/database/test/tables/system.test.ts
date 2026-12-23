@@ -285,7 +285,11 @@ test("RFC 24 rule 42 and RFC 45 rule 38: they are no collections, so no name in 
 test("RFC 45 rule 38: no collection has the name of a table of accounts, and no relation points to one", () => {
   for (const name of accounts) {
     const note = realCollection(app("col_note"), "note", []);
-    assert.deepEqual(refusalsOf({ ...note, name, plural: name }), ["schema.reserved_name", "schema.reserved_name"], name);
+    assert.deepEqual(
+      refusalsOf({ ...note, name, plural: name }),
+      ["schema.reserved_name", "schema.reserved_name"],
+      name,
+    );
     const toAccount: Field = {
       ...{ ...app("fld_a"), name: "a", type: "relation", target: { owner: "core", id: name }, global: false },
       ...{ onDelete: "restrict", required: false, unique: false },
