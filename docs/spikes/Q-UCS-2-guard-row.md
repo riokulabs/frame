@@ -11,10 +11,12 @@ Decision: UCS-02     Result: not run yet     Date: 2026-12-22
 How the mark is read, fixed before the first run:
 
 - **Four setups:** one PostgreSQL 16 server, one MariaDB 11.8 server, three Galera nodes with all writes on one node, and the same with writes on two nodes.
-- **One item:** 1,000 clients ask for the same item at the same moment, 5 times, each for a random period within ten days. The kill comes during the third time.
-- **Mixed:** 1,000 clients and 1,000 items for 60 seconds, after 10 seconds of warm-up. Each client waits 1 to 3 seconds between requests. 65% book, 15% take a short hold, 10% cancel, 10% book two items at once. The kill comes after 20 of the 60 seconds.
-- **Killed:** the database process gets a hard stop (`SIGKILL`) and starts again after 5 seconds. On Galera it is always a node that takes writes. The clients go on with another node; with a single server they wait for it.
+- **Connections:** 40 to each server, shared by all clients. That is four processes with the 10 of the design. Waiting for a free one counts as time.
+- **One item:** 1,000 clients ask for the same item at the same moment, 5 times, each for a random period within ten days. The kill comes during the third time. No time limit is judged here.
+- **Mixed:** 500 requests a second over 1,000 items for 60 seconds, after 10 seconds of warm-up. That is what 1,000 clients send who ask every two seconds. Each request starts at a fixed time, whatever became of the ones before: people keep arriving while a server is down. 65% book, 15% take a short hold, 10% cancel, 10% book two items at once. The kill comes after 20 of the 60 seconds. Each setup runs three times, and every run counts.
+- **Killed:** the database process gets a hard stop (`SIGKILL`) and starts again after 5 seconds. On Galera it is always a node that takes writes. Requests go on with another node; with a single server they wait for it.
+- **No answer:** the client asks again with the same repeat key, for up to 60 seconds. A booking that is there although nobody was told is allowed and reported. The same key booked twice is a miss.
 - **Overlap:** two allocations of one item whose periods overlap, while the first was neither cancelled nor an expired hold when the second was given. Counted from the stored rows.
 - **Confirmed but missing:** the client was told "booked", and the row is not there at the end. On Galera it must be on all three nodes.
-- **p95:** all mixed requests of the 60 seconds, with their repeats and the waiting caused by the kill, from the moment the client asks. The value without the 15 seconds after the kill is reported beside it, but does not count.
-- **The test itself:** once without the guard row. That run must show overlaps.
+- **p95:** from the planned start of a request to its answer, with repeats and waiting. **Open, to be decided before the first run:** whether the time while a server is down counts. Nothing can answer then, and 5 seconds of 60 are more than the 5% that p95 leaves out, whatever the guard row does. Both numbers are measured: over all 60 seconds, and without the 30 seconds after the kill. The longest time without any answer is reported.
+- **The test itself:** on each setup once without the guard row, which must show overlaps. For missing rows: in each result one confirmed row is taken out, and the count must rise by one. On the two single servers also one run with a server that confirms before it saves, which must show missing rows.
