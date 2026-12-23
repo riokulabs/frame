@@ -1,0 +1,255 @@
+# RFC 37: REST and its description
+
+Status: accepted
+
+Stories: S-043.1 to S-043.6, except S-043.2.4, S-043.4.5 and S-043.6.6. S-022, "over REST"; S-070.3.3
+
+Decisions used: BEH-01, CON-01 to CON-07, CON-16, CON-17, DAT-11, DAT-19, DAT-20
+
+Decisions added or changed: none
+
+## Summary
+
+`rest` is a plugin and an edge (RFC 36). It gives each action one address by fixed rules, and each collection the addresses to read it. Nobody writes a route. From the same data it makes the **description**, a document of OpenAPI, and what it takes and gives is never anything else. A file in the app holds what other programs rely on, and `check` fails when a change would break one of them.
+
+## Example
+
+An app with the collection `ticket` and the action `ticket.close` enables `rest`. It has written nothing for it. Web closes a ticket:
+
+```
+POST /w/acme/api/v1/tickets/0197f0c2-0000-7000-8000-000000000005/close HTTP/1.1
+Authorization: Bearer ...
+If-Match: "7"
+Idempotency-Key: "k1"
+Content-Type: application/json
+
+{ "resolution": "Replaced the cable" }
+
+HTTP/1.1 200 OK
+ETag: "8"
+
+{ "id": "0197f0c2-0000-7000-8000-000000000005", "version": 8, "status": "closed" }
+```
+
+It asks for tickets, first with a simple question and then with one that has several parts:
+
+```
+GET /w/acme/api/v1/tickets?filter[status]=open&sort=-createdAt&limit=50
+
+QUERY /w/acme/api/v1/tickets
+Content-Type: application/json
+
+{ "where": { "or": [{ "field": "status", "op": "eq", "value": "open" },
+                    { "field": "priority", "op": "eq", "value": "urgent" }] } }
+```
+
+Both give a page of RFC 27:
+
+```json
+{ "records": [{ "id": "0197f0c2-0000-7000-8000-000000000005", "version": 8 }], "more": true, "next": "9f2c81d4.k3Jx" }
+```
+
+A developer renames `subject` to `title`. `check` fails:
+
+```
+api.breaking_change  ticket.create: the input "subject" is gone
+                     ticket.read: the field "subject" is gone
+Fix: Take the change back, or accept it with "api accept --allow-breaking".
+```
+
+## Rules
+
+### Addresses
+
+1. The address of the edge is `/api/v1`. The number is that of these rules, not of the app (CON-06).
+2. A collection of the app has the address `/<plural>`, and one of a plugin `/<key>/<plural>` (CON-17). RFC 13 rule 43 keeps the two apart.
+3. These are the addresses, for `ticket`:
+
+   | Method and address                                               | What                                             |
+   | ---------------------------------------------------------------- | ------------------------------------------------ |
+   | `GET /tickets`                                                   | A simple question (rules 17 to 22)               |
+   | `QUERY /tickets`, `POST /tickets/.query`                         | Any question (rules 23 to 25)                    |
+   | `QUERY /tickets/.totals`, `POST /tickets/.totals`                | Totals (RFC 27)                                  |
+   | `GET /tickets/{id}`                                              | One record (rule 26)                             |
+   | `POST /tickets`                                                  | `ticket.create`                                  |
+   | `PATCH /tickets/{id}`, `DELETE /tickets/{id}`                    | `ticket.update`, `ticket.delete`                 |
+   | `POST /tickets/{id}/<verb>`                                      | Any other action with a target                   |
+   | `POST /tickets/<verb>`                                           | An action without one                            |
+   | `POST /core/<name>/<verb>`                                       | An action of the core, such as `core.state.read` |
+   | The address of an action with `/.try` behind it, with its method | A dry run (rule 15)                              |
+   | `GET /openapi.json`, `GET /openapi-3.1.json`                     | The description (rules 27 to 34)                 |
+
+   No name of a collection or action has a dot in it here, so `.query`, `.totals`, `.try` and `openapi.json` never meet one. `{id}` is an ID or not: a verb never has the form of one.
+4. `HEAD` goes wherever `GET` does. An address that exists, with another method, gives `request.wrong_method` with 405, and `Allow` names those that it has.
+5. Core collections have no address yet. The design of accounts brings that of members.
+6. The setting `off` of `rest` lists actions, and `<collection>.read` for the reading of a collection. What stands there has no address, is not in the description, and is not named in `Allow`. An entry that is neither an action nor a collection stops the start with `api.unknown_name`. Otherwise a typing mistake would leave open what somebody wanted closed.
+7. If `<collection>.read` is off, `include` cannot name a relation to it either: `input.invalid`, as for a relation that is not there. A condition over it is still allowed, because it shows no record.
+
+### Running an action
+
+8. The body is the input of the action, as an object of JSON. The type is `application/json` alone. Anything else, also `application/merge-patch+json`, gives `request.invalid`. A merge patch joins the parts of a value with those that are there, and here a value is replaced as a whole (S-070.3). A request without a body has the input `{}`.
+9. The target comes from the address. If its field stands in the body too, that is `input.invalid`, which names it.
+10. The input is passed on as it came. Nothing is dropped, converted or added, so `input.invalid` comes from the action itself (RFC 14), and is the same as for code.
+11. `If-Match` holds the version: one number in quotes, such as `"7"`. `*`, a list, one with `W/`, or a number that is not whole and from 1 gives `request.invalid`. So does the header for an action that takes no version. `version` in the body gives `input.invalid`, and the text names the header. `expectedEditVersion` stands in the body. Both of them together are refused by RFC 14 rule 43.
+12. `Idempotency-Key` holds the repeat key, as a text in quotes, as its draft says, or without them. `"k1"` and `k1` are one key. An empty one, or one of more than 190 characters, gives `request.invalid`. For a question it has no effect.
+13. A name behind the `?` gives `request.invalid` for every action.
+14. The answer is the output, with 200, and 201 for `create`. For `output: {}` it is 204 without a body. If the output has `version` and the action has a target or is `create`, `ETag` has it in quotes. `create` also has `Location`, with the address of the new record as a path from the root, and with `/w/<name>` in front if the request had it.
+
+    If `hidden` is true (RFC 23 rule 43), the output has `"hidden": true` as well. So a program can tell "it worked, and you may not see it" from an answer that lacks something. No output may have a field with this name: `action.reserved_name` (RFC 14 rule 6).
+15. With `/.try` it is a dry run, and the answer is that of RFC 23 rules 45 to 48, with 200. It is a part of the address and no header: a program on the way can lose a header, and then the action would run.
+16. A failure goes through `ctx.failed`, so it has the form and status of RFC 36 rules 33 to 35.
+
+### A simple question
+
+17. `GET /tickets` takes `filter`, `select`, `sort`, `limit`, `after`, `offset`, `count` and `strong`, with the meaning of RFC 27. `select` and `sort` are lists with a comma between the names. Another name gives `request.invalid`, which names it. So does one that stands twice, except with `in`.
+18. A filter is `filter[<field>]=<value>` for `eq`, or `filter[<field>][<op>]=<value>` with a comparison of RFC 21 rule 4. For `in`, it stands once for each value. For `isEmpty`, the value is `true` or `false`. There are at most 10 filters, and `in` counts as one. All have to fit.
+19. A field here is one of the collection itself, also one that a plugin added. A condition over a relation, and one on a `money`, needs a document (rule 23).
+20. The value is brought into its type: `true` and `false` for a `boolean`, `strong` too; a whole number without a `+`, a zero in front or a point for `integer`, `number`, `version`, `limit` and `offset`; a number of JSON for a `float`. Every other type is a text. If that does not work, it is `request.invalid`.
+21. A field that is `personal` cannot stand in a filter: `request.invalid`, which says that a document has to be used. Addresses are kept in logs, also by programs on the way (S-043.6). A field without `personal` counts as personal (RFC 13 rule 65). What every record has, such as `id` and `createdAt`, does not, and neither does a `state` that does not say `personal`.
+22. What RFC 27 refuses with `input.invalid` is `request.invalid` here, and `fields` has the names from the address, such as `filter[status]`. Other codes stay, such as `data.query_too_large` for a `limit` above 200. If `more` is true, the answer also has `Link` with `rel="next"`: the same address with `after`, and without `offset`.
+
+### Any question
+
+23. The body is a question of RFC 27 without `from`. `from` in it is `input.invalid`. What is no object of JSON gives `request.invalid`.
+24. `QUERY` (RFC 10008) and `POST` with `.query` give the same answer. The description names the second as the way for programs that do not know the first.
+25. Nothing about a question is written to the log but the collection, the time and the number of comparisons (RFC 27 rule 45). For `route`, the edge gives the pattern of the address, such as `/api/v1/tickets/{id}`, and never the address.
+26. `GET /tickets/{id}` takes `select` and `strong`. It asks for the one record with this ID. If there is none, or the text is no ID, the answer is `data.not_found`. `ETag` has its version.
+
+### The description
+
+27. `describe`, a function of the edge, gets the actions and collections once at the start, and gives documents and the names of what it offers. Nothing in them comes from a record, a setting other than `off`, a role or a workspace. So everybody gets the same bytes, and no code of the edge runs when somebody asks.
+28. `http` answers for these documents, at the address of the edge and their name. After the checks of RFC 36 rule 12, the asker needs the right `core.description.read`. Without it, the answer is `access.denied`. It is a right like `core.state.read` (RFC 30 rule 42), but it counts in each workspace. `runtime` passes `http` the function that tests it.
+29. With `core.allowOpenDescription` (RFC 31 rule 20), a `GET` for a document is answered right after step 4 of RFC 36 rule 12. Neither a sign-in nor the workspace is looked at, so an address with a workspace that does not exist gives the same.
+30. `openapi.json` is OpenAPI 3.2. `openapi-3.1.json` is the same without `QUERY`, which 3.1 cannot describe, for tools that do not know 3.2.
+31. It has every action that has an address, except those with `systemWorkspaceOnly`, and the reading of each collection. Each has its address, `summary`, input, output, headers, and for each status the codes that can come. `operationId` is the name of the action, and for reading `<collection>.read` with `.list`, `.query`, `.queryByPost`, `.totals`, `.totalsByPost` or `.one` behind it. `servers` has `./`, so the address of the document says where the app is.
+32. An input has `additionalProperties: false`, and every limit of the field. An answer has neither: its text says that new fields can come. A limit there would make each larger `max` a change that breaks somebody.
+33. The fields of an answer are never `required`, except `id` and `version` of a record, because an answer can leave out what somebody may not see. A relation is an ID, `{ "unavailable": true }`, or a record that `include` asked for.
+34. The text of a value with several parts, such as a `money`, says that it is replaced as a whole.
+
+### What other programs rely on
+
+35. `api.json` in the folder of the app holds what was last accepted: the actions and collections of rule 27, and what each edge offers. It is plain data, sorted, and made by the command `api accept`. It belongs into Git. Without it, nothing is compared, and `check` gives the warning `api.not_accepted` if an edge describes something.
+36. `check` compares what is there with the file, and gives one `api.breaking_change` that names each of these:
+    - an action or the reading of a collection that an edge no longer offers. A new name, plural or target field counts as gone and new, because the address or the body changes;
+    - an input that is gone, has another type or a narrower limit, lacks an option, or no longer takes `null` or an empty text; one that is now required, also a new one; an action that now takes a version, or no longer does;
+    - a field of an output or a record that is gone, has another type or a new option, or was always there and can now be empty;
+    - a comparison or an order that a field no longer has, and a field that became `personal` and could stand in a filter.
+37. Everything else passes, and `check` says nothing about it. A changed role is not seen, and neither is a changed text.
+38. `api accept` writes the file. If something of rule 36 is in it, it names that and writes nothing without `--allow-breaking`. `api describe` writes the description to standard output, and `--openapi 3.1` the other one. Both need no database.
+39. `check` compares after the step that makes the catalog (RFC 20 rule 1). The app starts with a change that breaks somebody: `check` is there for a release, and a running app helps nobody by not starting.
+
+## Tables and types
+
+No tables.
+
+```ts
+// contracts. PluginCode gets:  describe?(about: Described): Description;
+export interface DescribedField extends CatalogField {
+  readonly personal: boolean; // absent in the model: true
+  readonly compares: readonly string[]; // RFC 21 rule 4
+  readonly sorts: boolean; // RFC 27 rule 8
+}
+export interface DescribedCollection {
+  readonly name: string;
+  readonly owner: string;
+  readonly plural: string;
+  readonly fields: Readonly<Record<string, DescribedField>>;
+  readonly relations: Readonly<Record<string, { readonly collection: string; readonly single: boolean }>>;
+}
+export interface Described {
+  readonly actions: readonly CatalogAction[];
+  readonly collections: readonly DescribedCollection[];
+  readonly settings: Readonly<Record<string, unknown>>; // of this plugin, without secrets
+}
+export type Description =
+  | {
+      readonly ok: true;
+      readonly offers: readonly string[]; // actions, and `<collection>.read`
+      readonly documents: Readonly<Record<string, string>>; // name and JSON
+      readonly routes: readonly string[]; // in place of `routes` of RFC 36
+    }
+  | {
+      readonly ok: false;
+      readonly problems: readonly { readonly code: string; readonly message: string; readonly fix: string }[];
+    };
+// EdgeContext gets:
+//   readonly described: Described;
+//   failureOf(error: unknown): Failure | undefined; // of an error from `find`, `totals`, `json` or `bytes`
+```
+
+`runtime` makes `Described` from the catalog and the model. An `api.json` has `form: 1`, `actions`, `collections` and `offers` by the key of the edge.
+
+```
+packages/plugins/rest/src/
+  index.ts  answer.ts  address.ts  simple-question.ts  headers.ts
+  describe/  describe.ts  schemas.ts  operations.ts
+packages/core/runtime/src/api/
+  api.ts  described.ts  compare.ts
+```
+
+## Errors
+
+| Code                   | When                        | What to do                                                           |
+| ---------------------- | --------------------------- | -------------------------------------------------------------------- |
+| `request.invalid`      | Rules 8, 11 to 13, 17 to 23 | The place is named, never the value                                  |
+| `request.wrong_method` | Rule 4                      | Use one that `Allow` names. 405, a line of its own in RFC 36 rule 35 |
+| `input.invalid`        | Rules 7, 9 to 11, 23        | The fields are named                                                 |
+| `access.denied`        | Rule 28                     | Ask for a role with `core.description.read`                          |
+| `api.unknown_name`     | Rule 6                      | Correct `off`. The closest name is suggested                         |
+| `api.breaking_change`  | Rules 36 and 38             | Take the change back, or accept it                                   |
+| `api.not_accepted`     | Rule 35                     | A warning: run `api accept`                                          |
+
+## Security and tenancy
+
+- **No back door:** `rest` can only call `run`, `dryRun`, `find` and `totals` of its context, for the asker and the workspace that `http` found. It decides nothing about rights.
+- **The description** names fields that somebody may not read. That is why it needs a right of its own, and why it says nothing about who may do what.
+- **Refused values** are in no answer: rules 20 to 22 name the place. Unknown names are repeated, cut to 100 characters.
+- **Twice, and at the same time:** the version and the repeat key do the work, as for code. `PATCH` without a version gives `data.version_required`.
+- **Logs on the way** see the address: the ID of a record, names of fields, and values that are not personal.
+
+## Changes to other RFCs
+
+They come with a small change of their own, after this one is accepted.
+
+- The page on edges and standards promises JSON Merge Patch for `PATCH`. It gets the reason of rule 8. That is a page outside the RFCs, so it comes by itself.
+- RFC 6: `fields` in an address is called `select`, as in a question. `filter[status]` works only if the field is not personal.
+- RFC 14 rule 6: `hidden` is reserved in `output`.
+- RFC 20: `check` has the step of rule 39. RFC 26: the commands `api describe` and `api accept`.
+- RFC 22 and 30: the right `core.description.read`.
+- RFC 36: `describe` in place of `routes`, `failureOf`, the documents of rules 28 and 29 with the function that tests the right, and the line for 405.
+
+## What we did not choose, and why
+
+| Alternative                                           | Why not                                                                                                                                                                 |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| JSON Merge Patch for `PATCH`                          | It is the standard for this. But it joins `{ "amount": "5" }` with the currency that is there, which S-070.3 excludes. With `application/json`, no program expects that |
+| A header for the dry run, such as `Prefer`            | Shorter addresses. But if it is lost on the way, the action runs                                                                                                        |
+| `X-HTTP-Method-Override: QUERY` on `POST /tickets`    | No address of its own. But if the header is lost, the question becomes a new ticket                                                                                     |
+| A list that keeps an action off, in the action itself | It would stand beside the code. But actions of the model and of plugins have no file of the app                                                                         |
+| Comparing two documents of OpenAPI                    | There are tools for it. But they know neither versions nor filters, and a new way to write the document would look like a change of the app                             |
+| The description by a request to the plugin            | No `describe`. But code of the plugin would run for strangers with rule 29, and could give each a different one                                                         |
+| 200 with the record after each change                 | One request less. But it reads more than was asked, and `output` says already what comes back                                                                           |
+
+## Left out
+
+- History, the trash, files, and long work with 202: each comes with its own design. `Deprecation`, `Sunset`, a hash of the description in each answer, and a client in TypeScript.
+- `If-None-Match`. Every answer has `Cache-Control: no-store`.
+
+## How to test it
+
+Without a database, `rest` runs against a context of the test. One table for each of these:
+
+| Rules    | Cases                                                                                                                                                                                                                                               |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2 to 7   | Each line of the table, for the app and for a plugin. Each with another method: 405 and `Allow`. An action and a reading that are off: 404, not in `Allow`, not in the description, no `include`. A wrong name in `off`                             |
+| 8 to 16  | No body, a list, a wrong type, a merge patch; the target twice; `"5"` for a number; each wrong `If-Match`; a key with and without quotes, of 190 and 191 characters; `hidden`; `/.try` never calls `run`                                            |
+| 17 to 22 | Each type with a right and a wrong value; `fliter`; `limit=abc`, 200 and 201; a name twice; 10 and 11 filters; `in` with a comma in a value; a personal field, one where nobody said, and a `state`; `Link` leads to the next page                  |
+| 23 to 26 | Both ways give the same. A question with a mail address: it is neither in the log nor in `route`. An ID that is none, of nobody, and of a hidden record: the same answer                                                                            |
+| 27 to 34 | The whole description of a small app is written out in a file. It holds no name of a role or setting. With `allowOpenDescription`, the same bytes for a workspace that exists and one that does not. The document is valid by the schema of OpenAPI |
+| 35 to 39 | Each line of rule 36 alone fails, and each of rule 37 alone passes. `api accept` without `--allow-breaking` writes nothing                                                                                                                          |
+
+With a database, once on each: the same action over REST and from code gives the same result or code, for each code that both can have. A client that a common tool makes for Python from `openapi-3.1.json` creates, lists and reads a ticket. This runs apart from `check`, because it needs the network.
+
+**Tried so far:** `QUERY` with a body reaches the server from `node:http`, `fetch` of Node.js, `curl` and Python's `http.client`, on Node.js 26.15.
+
+**Not tried yet:** the client in another language (rule 30), a browser that sends `QUERY`, and programs on the way that do not know it.
