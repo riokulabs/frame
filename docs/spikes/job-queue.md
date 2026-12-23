@@ -1,6 +1,6 @@
 # Spike: can one SQL database carry the jobs, the outbox and the feed?
 
-Decision: BEH-11, BEH-12, SHR-06, CON-09 Result: Q-BEH-4 passed, the others not run yet Date: 2026-12-23
+Decision: BEH-11, BEH-12, SHR-06, CON-09 Result: Q-BEH-4 passed, Q-CON-7 failed on MariaDB, the others partly tested or not run yet Date: 2026-12-23
 
 One trial answers four questions, because all four run the same path: an outbox row is saved with a change, a relay gives it a place in the feed and makes a job, a worker claims the job and finishes it. Each question keeps its own mark and gets its own result.
 
@@ -121,7 +121,40 @@ MariaDB 11.8.10, three Galera nodes, 1.33 CPUs and 5 GB each, 8 claimers on each
 - **Collisions:** a transaction of a worker was repeated about 135,000 times for 200,000 confirmed claims of the second run, up to 20 jobs each. Nothing got wrong by it, but it is work that a cluster with claimers on every node costs.
 - **Both faults were noticed at the first try:** a claim that does not look whether the job is free gave 598,700 overlapping tokens, and one job taken out of the result was missing on each node.
 
-### The other questions
+### Q-CON-7: failed on MariaDB as it was built, with a cause and a change that helps
+
+11 minutes for each run, on a computer that did other work, so only what is counted is a result. "Confirmed" are commits that the client was told about.
+
+| Run                                   | Confirmed | Load reached | No event at the end | Twice | Met |
+| ------------------------------------- | --------- | ------------ | ------------------- | ----- | --- |
+| PostgreSQL 16                         | 660,012   | Yes          | 0                   | 0     | Yes |
+| MariaDB 11.8, as built                | 657,611   | Yes          | 602,015             | 0     | No  |
+| MariaDB 11.8, with the change below   | 660,032   | Yes          | 0                   | 0     | Yes |
+| Galera as built, only for 70 seconds  | 56,507    | No, 721/s    | 0                   | 0     | Says nothing |
+
+- **What happened:** the relay stood still. Repeated and watched, it had numbered 782 commits after 90 seconds, and more than 80,000 waited. The commits were late and not lost: their rows were still in the outbox.
+- **The cause:** the relay marks its rows with `UPDATE outbox ... WHERE id IN (500 IDs)`. While the table is small, MariaDB reads all of it instead of looking the IDs up. It then waits for each row that a transaction has not saved yet, although it is none of the 500. With 1,000 new rows a second at the end of the table, it never arrives there. The plan of a statement does not change while it runs, so it also stays like this when the table has grown.
+- **Measured on a table that nobody else uses:** with 500 IDs, it reads all of a table of 600 to 2,000 rows, and looks the IDs up from 5,000 rows on. `SELECT ... FOR UPDATE` does the same.
+- **The change:** `UPDATE outbox FORCE INDEX (PRIMARY) ...`. With it, the IDs were looked up at every size.
+- **The cluster shows the same sign:** in its short run, the positions came up to 73 seconds late. That fits the same cause, but nobody has looked yet, and the change was not tried there.
+- **The load of the computer is not the cause:** the small table gives the same plan without any load.
+- **The fault** that was built in was noticed on both at the first try: 64,422 missing events on MariaDB.
+
+**Reported beside it: the order of the versions of one record.** 56 times on PostgreSQL and 108 times on MariaDB, two versions of one record had their positions in the wrong order. The relay sorts each batch by the ID, and the ID was made before the transaction waited for the record. So whoever waited has the older ID and the newer version. S-060 promises the order of the versions.
+
+### Q-BEH-3: lanes correct on PostgreSQL, the rest not run yet
+
+100 workspaces, a backlog of 1,000,000 jobs, 10 minutes, a kill every 20 seconds. Times of this run are left out.
+
+| Database      | Wrong lanes | Lost | Done twice | Kills | Jobs given back |
+| ------------- | ----------- | ---- | ---------- | ----- | --------------- |
+| PostgreSQL 16 | 0           | 0    | 0          | 29    | 532             |
+
+- **To look at in the timed runs:** 7 of 301,580 jobs of small workspaces were not claimed when the load stopped, and were counted as waiting. None was lost.
+- **The fault was noticed at the first try:** 12 wrong lanes on PostgreSQL, 13 on MariaDB 11.8.
+- **Not run yet:** this count on MariaDB 11.8 and 12.3, and the nine runs of 30 minutes.
+
+### Q-SHR-4
 
 Not run yet.
 
