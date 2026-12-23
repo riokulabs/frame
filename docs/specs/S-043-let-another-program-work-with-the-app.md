@@ -55,8 +55,8 @@ Acceptance criteria:
 - Given `number` in the input, or the text `"5"` for a whole number, when Web sends it, then it fails in the same way: nothing is
   dropped or converted
 - Given two mistakes, when Web sends them, then one answer names both, and repeats no refused value
-- Given an unknown word in the address of a list, such as `fliter`, or a body that cannot be read, when Web sends it, then it fails with
-  `request.invalid`, which says where, and repeats no part of what was sent except that word
+- Given an unknown word in the address of a list, such as `fliter`, a wrong value there, such as `limit=abc`, or a body that cannot be read, when Web sends it, then it fails with
+  `request.invalid`, which says where, and repeats no part of what was sent except the unknown word
 - Given a change that replaces a value without the version that was read, when it is sent, then it fails with `data.version_required`. With an
   old version, it fails with `data.version_conflict`, and nothing is saved
 - Given the app itself has a fault, when Web gets the answer, then it holds a code and a number for the log, and nothing of the code,
@@ -84,9 +84,14 @@ As an app developer, I hear before a release what would break a program, so that
 
 Acceptance criteria:
 
-- Given the description that was last accepted, when I remove or rename a field or action, make an input required, or allow fewer values,
-  and check the project, then it fails with `api.breaking_change`, which names each change
-- Given a new action or optional field, or one breaking change that I accepted, when I check, then it passes
+- Given the description that was last accepted, when I check the project after a change, then it fails with `api.breaking_change`, which
+  names each change, if a request that was right before would now fail or go to another address, or if an answer could hold
+  something that the old description excluded
+- Given each of these alone, when I check, then it fails: a field, action or collection is removed, renamed or kept off REST; the plural of
+  a collection changes; an input becomes required, changes its type or allows fewer values; a field of an answer changes its type, can
+  now be empty, or has a new option
+- Given a new action, collection, optional input or field of an answer, or one breaking change that I accepted, when I check, then it
+  passes. A changed role or restriction is not in the description, so the check does not find it
 
 ## Limits
 
