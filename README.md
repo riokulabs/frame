@@ -5,7 +5,9 @@ and some packages are still empty. An app made of plugins can start and stop. It
 sign in, and there is no API.
 
 What works today, step by step: [A first app with plugins](./docs/guides/first-app.md),
-[Describe your data](./docs/guides/describe-your-data.md) and [Say who may do what](./docs/guides/who-may-do-what.md).
+[Describe your data](./docs/guides/describe-your-data.md), [Say who may do what](./docs/guides/who-may-do-what.md),
+[Write and run an action](./docs/guides/write-an-action.md) and
+[Write a plugin and say what it may do](./docs/guides/plugin-rights.md).
 
 There is no license yet, so you may read this code but not use it. Issues are welcome. Code from outside cannot be
 accepted until there is a license.

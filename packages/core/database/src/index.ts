@@ -38,4 +38,4 @@ export {
   tablesOf,
 } from "./tables/tables.ts";
 export { makeTestDatabase, type TestDatabase } from "./test-database.ts";
-export { DatabaseError } from "./transaction/transaction.ts";
+export { DatabaseError, type Row, type Session, type Shape } from "./transaction/transaction.ts";

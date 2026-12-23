@@ -19,6 +19,8 @@ export interface ListenOptions {
   readonly port: number;
   readonly inDevelopment: boolean;
   readonly answer: RequestListener;
+  /** What happens later, such as a connection that the system cannot accept. Without this, it would end the app. */
+  readonly onError: (error: Error) => void;
   /** For tests. */
   readonly limits?: Partial<typeof defaults>;
 }
@@ -64,7 +66,8 @@ async function begin(server: Server, host: string, port: number): Promise<string
   }
 }
 
-async function end(server: Server): Promise<void> {
+/** Takes nothing new, closes every connection, and waits for that. */
+export async function end(server: Server): Promise<void> {
   const closed = once(server, "close");
   server.close();
   server.closeAllConnections();
@@ -72,13 +75,20 @@ async function end(server: Server): Promise<void> {
 }
 
 /** Listens at each address, or at none. */
-export async function listen({ host, port, inDevelopment, answer, limits }: ListenOptions): Promise<Listening> {
+export async function listen({
+  host,
+  port,
+  inDevelopment,
+  answer,
+  onError,
+  limits,
+}: ListenOptions): Promise<Listening> {
   const servers: Server[] = [];
   for (const address of inDevelopment ? inDevelopmentBoth : [host]) {
     const server = createServer({ ...defaults, ...limits }, answer);
     const code = await begin(server, address, port);
     if (code === undefined) {
-      servers.push(server);
+      servers.push(server.on("error", onError));
     } else if (!(inDevelopment && address === "::1" && notThere.includes(code))) {
       await Promise.all(servers.map(end));
       return { ok: false, problem: problemOf(address, port, code) };
