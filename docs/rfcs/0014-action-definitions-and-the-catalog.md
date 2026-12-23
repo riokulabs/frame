@@ -198,9 +198,9 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 71. With `many`, `create` takes a list of IDs. `update` and a transition take one of two forms:
     - a list, which replaces the whole value
     - an object with `add`, `remove` or both, each a list of IDs, which changes only these
-72. With `many`, a value gives one fault at most, at the field and not at an entry. If an entry is wrong, the message says where the first one stands, such as `add[1]`. A fault is: an entry that is no ID; an ID twice, in one list or in both; an object without `add` and `remove`; and an empty list as the whole value if the field is required, or in a transition. `notEmpty` is then true. An empty `add` or `remove` is no fault.
+72. With `many`, a value gives one fault at most, at the field and not at an entry. If an entry is wrong, the message says where the first one stands, such as `add[1]`. A fault is: an entry that is no ID; an ID twice, in one list or in both; an object without `add` and `remove`; and an empty list as the whole value in a transition. `notEmpty` is then true. An empty `add` or `remove` is no fault.
 73. `null` never passes with `many`. An empty list takes everything away.
-74. `checkInput` does not count links or files, and does not ask for a `version` with a whole list. `data.too_many_links`, `file.too_many` and `data.version_required` come from saving. So does `input.invalid` for a `remove` that takes the last link or file, if the field is required or the transition requires it.
+74. `checkInput` does not count links or files, and does not ask for a `version` with a whole list. `data.too_many_links`, `file.too_many` and `data.version_required` come from saving. So does `input.invalid` for a `remove` that takes the last link or file, if the transition requires one.
 75. Other fields that hold several things, such as blocks, take the same two forms. How one of them is moved is decided with them.
 
 ## Tables and types
@@ -446,3 +446,4 @@ A list of names in a text ends after 20 with "and N more".
 - 2026-12-22, rule 45: an ID has to be of version 7. The rule did not check the version, and S-022.4 and S-024 refuse any other.
 - 2026-12-23: rules 66 to 75. `restore` (S-049.3) had no action, so no program could restore a record. A field with several links or files (S-054, S-058) needs a way to change only one of them.
 - 2026-12-23, by RFC 20: where the lists of definitions come from. An author may have `places`, which stand in a problem in place of the owner.
+- 2026-12-23, rules 72 and 74: no field for several links or files is required (S-054.1, S-058.1). Only a transition can ask for one.

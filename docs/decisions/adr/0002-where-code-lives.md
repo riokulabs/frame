@@ -103,13 +103,13 @@ packages/core/kernel/
 16. A test may import every file of its own package, past the doors too. From another package it takes only what `exports` offers. (check)
 17. The ending says what a test needs (check):
 
-    | Ending           | Is for                                         | Run by                                                                                    |
-    | ---------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------- |
-    | `.test.ts`       | Everything that needs no server and no waiting | `node --run test`, and so `check`                                                         |
-    | `.types.test.ts` | What must compile, and what must not           | The same                                                                                  |
-    | `.db-test.ts`    | What needs a real database                     | `node --run test:db`, on PostgreSQL and MariaDB, in CI as a job of its own that must pass |
+    | Ending           | Is for                                         | Run by                                                                                               |
+    | ---------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+    | `.test.ts`       | Everything that needs no server and no waiting | `node --run test`, and so `check`                                                                    |
+    | `.types.test.ts` | What must compile, and what must not           | The same                                                                                             |
+    | `.db-test.ts`    | What needs a real database                     | `node --run test:db`, on PostgreSQL and MariaDB, in CI as a step of the job `check`, which must pass |
 
-18. `test:db` and its job come with the first `.db-test.ts`. Until then `check` refuses that ending, so that no such test lies there and never runs. (check)
+18. `test:db` and its step in CI come with the first `.db-test.ts`. Until then `check` refuses that ending, so that no such test lies there and never runs. (check)
 19. A test over several packages is in `tests/`. The promises of a capability are in the package of that capability (S-010). Helpers that several packages need, and the leak test, are in `testing`. (review)
 
 ### Code
