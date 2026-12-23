@@ -29,7 +29,7 @@ The defaults are 500 changed records and 5 seconds per transaction, and 3 repeat
 A counter or tag change skips the version check but still raises `version` (DAT-06). Someone editing the record would then get a false conflict, so each record has two numbers (DAT-19):
 
 - `version` rises on every change. HTTP `If-Match` compares it exactly, and caches use it.
-- `edit_version` is the `version` at the last change to a replaceable value. Managed fields do not count as one. It is used only when a caller sends `expectedEditVersion`.
+- `edit_version` is the `version` at the last change to a replaceable value. It is used only when a caller sends `expectedEditVersion`.
 
 A replacing write must send one of the two, or HTTP returns 428. With `expectedEditVersion`, it succeeds if no replaceable value has changed since.
 
@@ -44,7 +44,8 @@ The update must set `edit_version` first. The result then does not depend on whe
 - **Allocation.** For a period, quantity or value, the action first updates one guard row for the resource, then checks current rows, then writes (UCS-02). Expired holds are ignored even if their timer is late. A conflict never says who holds the slot.
 - **Append-only.** The data package refuses updates, deletes, restores and merges for every caller, including imports and plugins (UCS-03). Such collections cannot use layers or counters. A correction is a new record that names the old one. Erasure is a separate audited operation. One exception: deleting a parent takes such records to the trash with it, and restoring it brings them back, if their relation says cascade (DAT-47).
 - **Source-owned.** A record or field can name the connection that owns it. Local edits are refused with `data.owned_by_source`. Fields that declare `origin` store who set them last.
-- **Archived and locked.** A state can set these flags (BEH-04). Lists skip archived records unless asked. Locked records accept only the actions their state allows, and managed fields written by their owner (DAT-46).
+- **Archived and locked.** A state can set these flags (BEH-04). Lists skip archived records unless asked. A lock refuses every write to the record itself, except transitions that leave the lock. It does not refuse writes to other records that point to it, so what a plugin has to write later stays in its own collection (DAT-46).
+- **Lock first, then insert.** An action that changes a record and also adds one that points to it locks the first before it adds the second. Otherwise two such actions block each other.
 
 ## Computed fields
 

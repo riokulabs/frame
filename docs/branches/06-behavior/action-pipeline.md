@@ -4,7 +4,7 @@ An action either saves everything and queues its effects, or changes nothing. Ou
 
 ## What an action declares
 
-- Name and major version, input, output and permission
+- Name and major version, input and output. Its permission has the action's name
 - Collections and fields it may write, and named events it may emit. Permission for the action covers these writes, and any other write is refused (BEH-19)
 - Risk, which may depend on the input, and any sign-in strength it needs
 - Scarce resources it allocates

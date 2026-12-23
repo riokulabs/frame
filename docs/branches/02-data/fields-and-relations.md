@@ -34,9 +34,9 @@ Native enums are not used. Removing or reordering options would become a table c
 
 String columns are always 512 wide. The smaller limit an author declares is checked by the validator, so changing it needs no table change. The width is chosen to fit the index limits of both engines.
 
-### Managed fields
+### Values that a plugin keeps about a record
 
-A field marked `"managed": true` can be written only by code of its owner (DAT-46). It can be written while the record is locked. A write raises `version` but not `edit_version`, and it appears in history. This needs a test with a real plugin. If it fails, the value stays in the plugin’s own collection.
+They stay in the plugin’s own collection, which points to the record (DAT-46). Access rules decide who else may change them there. A field on the record itself was tested. Its writes made edits fail that name the full `version`. A list that shows or sorts by such a value needs a join.
 
 ### Names in the database
 
@@ -44,7 +44,7 @@ A field marked `"managed": true` can be written only by code of its owner (DAT-4
 | ----------------------------- | -------------------------- | -------------- |
 | Collection of the application | Its first name             | `ticket`       |
 | Collection of a plugin        | Key, two underscores, name | `csat__survey` |
-| Field a plugin adds           | Key, one underscore, name  | `csat_score`   |
+| Field a plugin adds           | Key, one underscore, name  | `csat_skip`    |
 | Relation                      | Field name plus `_id`      | `team_id`      |
 | Table of the framework        | `sys_`                     | `sys_commit`   |
 
