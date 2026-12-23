@@ -57,3 +57,88 @@ test("RFC 20 rule 10: packages gives the package of each plugin by the key of th
   );
   assert.deepEqual(read.ok ? read.value.packages : read.problems, { mail: "@acme/mail-plugin" });
 });
+
+/** The files of a plugin that brings one collection, which it lists in its manifest. */
+const pluginFiles = (name: string, key: string, more: object = {}, schema: unknown = noteOf(key)) => ({
+  [`node_modules/${name}/package.json`]: { type: "module" },
+  [`node_modules/${name}/plugin.manifest.json`]: {
+    ...{ format: 1, key, module: "./index.js", schema: [`${key}.note`] },
+    ...more,
+  },
+  [`node_modules/${name}/schema/note.json`]: schema,
+});
+const noteOf = (key: string) => ({
+  ...{ format: 1, id: "col_note", name: `${key}.note`, plural: "notes", scope: "workspace" },
+  fields: [{ id: "fld_text", name: "text", type: "text" }],
+});
+const withPlugins = (...plugins: string[]) => ({ "app.config.json": { app: "helpdesk", plugins } });
+const placesOf = (problems: readonly { where: readonly unknown[] }[]) => problems.map(({ where }) => where);
+
+test("RFC 20 rules 6 and 10: each enabled plugin brings its collections and stands in `packages`", async () => {
+  // Both provide the same capability, and the app chooses one. The third has no collection.
+  const provides = { provides: { "comm.mail": "1.0.0" } };
+  const app = await appWith({
+    ...example,
+    "app.config.json": { app: "helpdesk", plugins: ["@kite/ses", "smtp", "plain"], providers: { "comm.mail": "smtp" } },
+    ...pluginFiles("@kite/ses", "ses", provides),
+    ...pluginFiles("smtp", "smtp", provides),
+    "node_modules/plain/package.json": { type: "module" },
+    "node_modules/plain/plugin.manifest.json": { format: 1, key: "plain", module: "./index.js" },
+  });
+  const read = await readModel(app);
+  assert.ok(read.ok, JSON.stringify(read));
+  assert.deepEqual(
+    read.value.model.collections.map(({ owner, name }) => [owner, name]),
+    [
+      ["app", "customer"],
+      ["app", "message"],
+      ["ses", "ses.note"],
+      ["smtp", "smtp.note"],
+      ["app", "team"],
+      ["app", "ticket"],
+    ],
+  );
+  assert.deepEqual(read.value.packages, { ses: "@kite/ses", smtp: "smtp", plain: "plain" });
+  // Nothing is wrong, and the warnings are there: those of the app first (rule 9).
+  assert.deepEqual(placesOf(read.value.warnings), [
+    [{ file: "schema/message.json", place: "fields[0]" }],
+    [{ plugin: "@kite/ses", file: "schema/note.json", place: "fields[0]" }],
+    [{ plugin: "smtp", file: "schema/note.json", place: "fields[0]" }],
+  ]);
+});
+
+test("RFC 20 rule 7: mistakes in the files of the app and of its plugins are all given, those of the app first", async () => {
+  // The keys and the list of the app have another order than the names of the packages.
+  const files = {
+    ...withPlugins("b-mail", "a-chat", "c-fine"),
+    ...pluginFiles("b-mail", "mail", {}, "{"),
+    ...pluginFiles("a-chat", "talk", {}, { ...noteOf("talk"), scope: "all" }),
+    // Right by itself. Its manifest names another collection, which only merging would see.
+    ...pluginFiles("c-fine", "fine", { schema: ["fine.other"] }),
+  };
+  const ofPlugins = [
+    [{ plugin: "a-chat", file: "schema/note.json", place: "scope" }],
+    [{ plugin: "b-mail", file: "schema/note.json" }],
+  ];
+  const problemsWith = async (more: object) => {
+    const read = await readModel(await appWith({ ...example, ...files, ...more }));
+    return read.ok ? [] : [placesOf(read.problems), read.notRun];
+  };
+  assert.deepEqual(await problemsWith({ "schema/ticket.json": "{" }), [
+    [[{ file: "schema/ticket.json" }], ...ofPlugins],
+    [],
+  ]);
+  assert.deepEqual(await problemsWith({}), [ofPlugins, []]);
+  assert.deepEqual(await problemsWith({ ...withPlugins("c-fine"), "schema/ticket.json": "{" }), [
+    [[{ file: "schema/ticket.json" }]],
+    [],
+  ]);
+});
+
+test("RFC 20 rule 8: the collections of a plugin are compared with its manifest", async () => {
+  const files = { ...withPlugins("mail"), ...pluginFiles("mail", "mail", { schema: undefined }) };
+  const read = await readModel(await appWith({ ...example, ...files }));
+  assert.deepEqual(read.ok ? [] : read.problems.map(({ code, where }) => [code, where]), [
+    ["schema.manifest_mismatch", [{ plugin: "mail", file: "schema/note.json", place: "name" }]],
+  ]);
+});

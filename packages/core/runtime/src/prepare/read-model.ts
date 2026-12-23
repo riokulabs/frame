@@ -1,7 +1,8 @@
 // The model of an app from the files in its folder (RFC 20 rules 4 and 6 to 10).
 import { resolve } from "node:path";
+import type { PluginManifest } from "@unpublished/contracts";
 import { type ReadApp, readApp } from "@unpublished/kernel";
-import { type Model, mergeSchema, readSchema, type SchemaProblem } from "@unpublished/schema";
+import { type Model, mergeSchema, type PluginSchema, readSchema, type SchemaProblem } from "@unpublished/schema";
 import type { Prepared } from "./prepared.ts";
 
 export interface AppModel {
@@ -17,16 +18,29 @@ export async function modelOf(
   folder: string,
   { plugins }: ReadApp,
 ): Promise<{ ok: true; value: AppModel } | { ok: false; problems: readonly SchemaProblem[] }> {
-  const read = await readSchema(folder);
-  if (!read.ok) {
-    return read;
+  const own = await readSchema(folder);
+  const read: PluginSchema[] = [];
+  for (const { name, key, folder: ofPlugin, manifest } of plugins) {
+    // The name `schema` belongs to RFC 13, so the type of a manifest does not know it. Merging checks its form.
+    const { schema } = manifest as PluginManifest & { schema?: unknown };
+    read.push({ name, key, schema, read: await readSchema(ofPlugin) });
   }
-  const merged = mergeSchema(read.version, []); // Without the collections of plugins, which nothing reads yet.
+  if (!own.ok) {
+    return { ok: false, problems: [...own.problems, ...problemsOf(read)] };
+  }
+  const merged = mergeSchema(own.version, read);
   if (!merged.ok) {
     return merged;
   }
   const packages = Object.fromEntries(plugins.map(({ key, name }) => [key, name]));
   return { ok: true, value: { model: merged.model, packages, warnings: merged.warnings } };
+}
+
+/** What is wrong in the files of the plugins, each with its plugin. Nothing is merged: only those with a problem count. */
+function problemsOf(plugins: readonly PluginSchema[]): readonly SchemaProblem[] {
+  const wrong = plugins.filter(({ read }) => !read.ok);
+  const outcome = mergeSchema({ hash: "", files: [] }, wrong);
+  return outcome.ok ? [] : outcome.problems;
 }
 
 /** Gives the model of an app alone. It runs no code, reads no setting and no secret, and writes nothing. */
