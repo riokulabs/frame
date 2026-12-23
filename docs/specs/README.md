@@ -62,6 +62,7 @@ The specs are listed by the [stage](../roadmap.md) in which most of each is buil
 | [S-061](./S-061-the-life-of-a-token.md)                       | How long a token lives, and how it is replaced                       |                                                                                       |
 | [S-068](./S-068-one-record-under-several-names.md)            | Pointing to any record, merging two, and IDs from elsewhere          |                                                                                       |
 | [S-070](./S-070-keep-data-with-a-form-of-its-own.md)          | Data with a form of its own, such as the answer of a payment service |                                                                                       |
+| [S-072](./S-072-help-from-the-server.md)                      | How the person who runs the app helps when nobody can sign in        | Letting the first person in: Q-IDN-2                                                  |
 
 ## Drafts: drafts and languages in the core
 
