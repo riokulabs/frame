@@ -110,6 +110,39 @@ test("rule 33: after a collision a hook runs again only if its input is another 
   }
 });
 
+test("(S) rule 33: what a hook made with the rights of a role is not given to a call with those of a person", async () => {
+  const asRole = defineAction("note.robot", {
+    ...{ summary: "Test", input: {}, output: {}, risk: "low", calls: ["note.inner"], runsAs: "later" },
+    run: async (ctx) => {
+      await calling(ctx);
+      return {};
+    },
+  });
+  let tried = 0;
+  const by: Calls = async (ctx) => {
+    tried += 1;
+    const calls = [() => ctx.run("note.robot", {}), () => calling(ctx)];
+    for (const call of tried === 1 ? calls : calls.reverse()) {
+      await call();
+    }
+  };
+  let runs = 0;
+  const copying: Code = async (ctx) => {
+    runs += 1;
+    const found = await ctx
+      .data("note")
+      .get(hidden)
+      .catch(() => ({ title: "not for Ana" }));
+    return { input: { title: found["title"] } };
+  };
+  const { titles } = await outcomeOf(copying, {
+    ...{ by, collisions: 1, later: [allow("note.inner"), allow("note.create")] },
+    definitions: [outer(by, { calls: ["note.inner", "note.robot"] }), asRole, inner],
+  });
+  // Ana's own call comes first in the second try.
+  assert.deepEqual([tried, runs, titles], [2, 2, ["not for Ana", "title of 2"]]);
+});
+
 test("rules 21 and 33: in the next try, an ID that a hook brought in has to be readable again, optional or not", async () => {
   let looks = 0;
   const holds: NonNullable<AppOptions["holds"]> = ({ id: note }) => {

@@ -98,7 +98,9 @@ interface Given extends Prepared {
 async function after(around: Before, hook: Hook, given: Given): Promise<Prepared> {
   const { action, asking, once = async (_, run) => ({ values: await run(), isOfBefore: false }) } = around;
   const run = () => passingOver(around, hook, () => changedBy(around, hook, given));
-  const { values, isOfBefore } = await once(`${hook.id} ${JSON.stringify(given.values)}`, run);
+  // With the rights, because a hook that may read more can give another answer to the same input.
+  const key = JSON.stringify([hook.id, bearersFor(hook, action, asking), given.values]);
+  const { values, isOfBefore } = await once(key, run);
   if (values === undefined) {
     return given;
   }
