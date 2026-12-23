@@ -126,6 +126,19 @@ test("S-014.1 gives the plugins in their start order", async () => {
   );
 });
 
+test("RFC 36 rule 24: a plugin that answers requests stands there with its addresses", async () => {
+  const app = newFolder("app");
+  configure(app, { plugins: ["ping", "quiet"] });
+  const ping = install(app, "ping", { answers: ["/api/ping", "/ping"] });
+  writeFiles(ping, { "index.js": 'export default { key: "ping", answer() {} };' });
+  install(app, "quiet", {}, noServices);
+  const found = (await loaded(app)).plugins.map((plugin) => [plugin.key, "answers" in plugin && plugin.answers]);
+  assert.deepEqual(found, [
+    ["ping", ["/api/ping", "/ping"]],
+    ["quiet", false],
+  ]);
+});
+
 test("S-011.3 stays in the folder of the app when the current folder changes during the load", async () => {
   const { app, mailA } = helpdesk(["mail-a", "mail-b"]);
   await lockApp(app);
