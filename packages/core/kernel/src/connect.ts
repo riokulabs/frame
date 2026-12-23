@@ -15,14 +15,27 @@ import { isCapabilityName } from "./resolve/resolve.ts";
 import { noSettings } from "./settings/settings.ts";
 
 type Method = (ctx: PluginContext, input: unknown) => unknown;
+type ContextOf = (plugin: string) => PluginContext;
 type UsableService = Readonly<Record<string, unknown>>;
+
+/** The plugins that were asked to stop, for each app. An app is known by its `contextOf`. */
+const stopping = new WeakMap<ContextOf, Set<string>>();
+
+/**
+ * From now on, no other plugin can call this one, also not through a context that it has already (RFC 11 rule 22).
+ * It does nothing for a `contextOf` that `connect` did not make.
+ */
+export function refuseCalls(contextOf: ContextOf, plugin: string): void {
+  stopping.get(contextOf)?.add(plugin);
+}
 
 /** `resolution` has to come from `resolve`, and `settings` from `readSettings`. Throws when a provider has no usable service (rule 50). */
 export function connect(
   resolution: Resolution,
   code: ReadonlyMap<string, PluginCode>,
   settings: ReadonlyMap<string, Settings>,
-): (plugin: string) => PluginContext {
+): ContextOf {
+  const stopped = new Set<string>();
   const settled = new Map(
     resolution.capabilities.map(({ name, provider }) => [
       name,
@@ -36,10 +49,14 @@ export function connect(
       if (found === undefined || !resolution.needs.some((need) => need.plugin === plugin && need.capability === name)) {
         throw undeclared(plugin, name);
       }
-      return clientOf(found.service, () => contextOf(found.provider)) as Client<Capabilities[N]>;
+      const { provider, service } = found;
+      const refusal = () =>
+        provider !== plugin && stopped.has(provider) ? notRunning(plugin, name, provider) : undefined;
+      return clientOf(service, () => contextOf(provider), refusal) as Client<Capabilities[N]>;
     },
     settings: settings.get(plugin) ?? noSettings(plugin),
   });
+  stopping.set(contextOf, stopped);
   return contextOf;
 }
 
@@ -64,12 +81,21 @@ function isUsable(service: unknown): service is UsableService {
 }
 
 /** Has the service's own functions and nothing else, also nothing inherited (rule 42). */
-function clientOf(service: UsableService, contextOfProvider: () => PluginContext): object {
+function clientOf(
+  service: UsableService,
+  contextOfProvider: () => PluginContext,
+  refusal: () => PluginError | undefined,
+): object {
   const client: Record<string, (input: unknown) => unknown> = Object.create(null);
   for (const [name, method] of Object.entries(service)) {
     if (typeof method === "function") {
       // The provider works with its own context and is not told who calls (rule 43).
-      client[name] = (input) => (method as Method).call(service, contextOfProvider(), input);
+      client[name] = (input) => {
+        const error = refusal();
+        return error === undefined
+          ? (method as Method).call(service, contextOfProvider(), input)
+          : Promise.reject(error);
+      };
     }
   }
   return client;
@@ -80,6 +106,13 @@ const undeclared = (plugin: string, name: string) =>
     "plugin.undeclared_capability",
     `${safeText(plugin)} uses ${isCapabilityName(name) ? name : safeValue(name)}, but does not say that it needs it.`,
     `add this line under "requires" in the manifest of ${safeText(plugin)}: ${safeValue(name)}: "<range>"`,
+  );
+
+const notRunning = (plugin: string, name: string, provider: string) =>
+  new PluginError(
+    "plugin.not_running",
+    `${safeText(plugin)} calls ${safeText(name)}, but ${safeText(provider)}, which provides it, was asked to stop.`,
+    `finish such calls before the stop of ${safeText(plugin)} ends.`,
   );
 
 const unusable = (provider: string, name: string) =>

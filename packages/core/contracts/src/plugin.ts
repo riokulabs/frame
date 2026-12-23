@@ -1,5 +1,10 @@
-// A plugin as its author writes it: the code and the manifest (RFC 8 and 9).
-import type { Capabilities, CapabilityName, Service } from "./capabilities.ts";
+// A plugin as its author writes it: the code and the manifest (RFC 8, 9 and 11).
+import type { Capabilities, CapabilityName, PluginContext, Service } from "./capabilities.ts";
+
+declare global {
+  /** Node.js and browsers say what it has. The types of this package know only the language itself. */
+  interface AbortSignal {}
+}
 
 export interface PluginCode {
   key: string;
@@ -8,6 +13,9 @@ export interface PluginCode {
   /** The range of versions of each capability. */
   requires?: Record<string, string>;
   services?: { [N in CapabilityName]?: Service<Capabilities[N]> };
+  /** The plugin is ready when this has finished. The signal is aborted when nobody waits any more. */
+  start?(ctx: PluginContext, signal: AbortSignal): unknown;
+  stop?(ctx: PluginContext): unknown;
 }
 
 /** What a usable manifest holds. The values under `provides` and `requires` are not checked yet. */

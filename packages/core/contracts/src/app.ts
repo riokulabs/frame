@@ -1,5 +1,6 @@
 // An app: its configuration, and what loading it gives (RFC 9).
 import type { PluginContext } from "./capabilities.ts";
+import type { PluginCode } from "./plugin.ts";
 import type { Resolution } from "./resolution.ts";
 
 export interface AppPlugins {
@@ -43,7 +44,8 @@ export interface LoadProblem {
 export interface LoadedApp {
   config: AppConfig;
   resolution: Resolution;
-  plugins: { name: string; key: string; folder: string }[];
+  /** In the order in which they start. */
+  plugins: { name: string; key: string; folder: string; code: PluginCode }[];
   contextOf(plugin: string): PluginContext;
   /** The same on two servers when their settings are the same. A secret counts only as set or not set. */
   settingsMark: string;

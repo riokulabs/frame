@@ -89,7 +89,10 @@ export async function loadApp(
       config,
       resolution,
       plugins: plugins
-        .map(({ name, folder, manifest }) => ({ name, key: manifest.key, folder }))
+        .flatMap(({ name, folder, manifest }) => {
+          const code = loaded.code.get(name);
+          return code === undefined ? [] : [{ name, key: manifest.key, folder, code }];
+        })
         .sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name)),
       contextOf: connect(resolution, loaded.code, settled.settings),
       settingsMark: settled.mark,

@@ -2,3 +2,4 @@
 export { connect } from "./connect.ts";
 export { loadApp } from "./load/load.ts";
 export { resolve } from "./resolve/resolve.ts";
+export { type RunLimits, startApp } from "./run/run.ts";

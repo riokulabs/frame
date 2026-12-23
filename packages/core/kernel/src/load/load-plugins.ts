@@ -4,8 +4,8 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import { findPackageJSON } from "node:module";
 import { join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { isNativeError } from "node:util/types";
 import { type LoadProblem, type PluginCode, type PluginManifest, safeText } from "@unpublished/contracts";
+import { showError } from "../show-error.ts";
 import { comparePlugin, isPlainObject } from "./compare-plugin.ts";
 
 interface Plugin {
@@ -18,25 +18,31 @@ interface Plugin {
 interface Reason {
   message: string;
   fix: string;
+  /** Where the plugin's own error comes from. */
+  places?: string[];
 }
 
 type Loaded = { code: PluginCode } | { reason: Reason };
 
-const problemOf = ({ name, manifest }: Plugin, { message, fix }: Reason): LoadProblem => ({
+const problemOf = ({ name, manifest }: Plugin, { message, fix, places = [] }: Reason): LoadProblem => ({
   code: "plugin.load_failed",
   plugins: [name],
   message,
-  where: [`${name}: ${manifest.module}`],
+  where: [manifest.module, ...places].map((place) => `${name}: ${place}`),
   fix,
 });
 
 const inWords = ({ code, message, where, fix }: LoadProblem): string =>
-  `error ${code}\n  ${message}\n  Where: ${where.join(", ")}\n  Fix: ${fix}\n`;
+  `error ${code}\n  ${message.replaceAll("\n", "\n  ")}\n  Where: ${where.join(", ")}\n  Fix: ${fix}\n`;
 
 const noPlugin: Reason = {
   message: "The code has no plugin as its default export, or one that is no plain object.",
   fix: "the plugin's author has to export it: export default { key: ... }. Its services, if any, are a plain object too.",
 };
+const noFunction = (name: string): Reason => ({
+  message: `"${name}" in the code is no function.`,
+  fix: "the plugin's author has to write it as a function, or leave it out.",
+});
 const ended: Reason = {
   message: "The plugin ended the process while it was loaded.",
   fix: "the plugin's author has to take process.exit() out of the code that runs on loading.",
@@ -46,18 +52,17 @@ const tooLong = (milliseconds: number): Reason => ({
   fix: "the plugin's author has to move work and waiting out of the code that runs on loading.",
 });
 
-function textOf(error: unknown): string {
-  try {
-    return String(isNativeError(error) ? error.message : error);
-  } catch {
-    return "an error that cannot be shown";
-  }
+function ownError({ name }: Plugin, error: unknown): Reason {
+  const { text, places } = showError(name, error);
+  return {
+    message: text,
+    places,
+    fix: "if a package is missing, install it. Otherwise tell the plugin's author.",
+  };
 }
 
-const ownError = ({ name }: Plugin, error: unknown): Reason => ({
-  message: `${name} says: ${safeText(textOf(error))}`,
-  fix: "if a package is missing, install it. Otherwise tell the plugin's author.",
-});
+/** Node.js reads a package.json with a byte order mark too. */
+const withoutMark = (text: string) => text.replace(/^\ufeff/u, "");
 
 async function isEsModule(file: string): Promise<boolean> {
   if (file.endsWith(".mjs")) {
@@ -68,7 +73,7 @@ async function isEsModule(file: string): Promise<boolean> {
   }
   const manifest = findPackageJSON(pathToFileURL(file));
   try {
-    return manifest !== undefined && JSON.parse(await readFile(manifest, "utf8")).type === "module";
+    return manifest !== undefined && JSON.parse(withoutMark(await readFile(manifest, "utf8"))).type === "module";
   } catch {
     return false;
   }
@@ -132,10 +137,18 @@ async function run(plugin: Plugin, milliseconds: number): Promise<Loaded> {
     process.exit(1); // Now, because a listener of the plugin could still change the exit code.
   };
   const onLoaded = (module: { default?: unknown }) => {
-    if (isPlugin(module.default) && !isLate()) {
-      code = module.default;
-    } else {
+    const given = module.default;
+    if (!isPlugin(given)) {
       fail(noPlugin);
+      return;
+    }
+    const wrong = (["start", "stop"] as const).find(
+      (name) => given[name] !== undefined && typeof given[name] !== "function",
+    );
+    if (wrong !== undefined || isLate()) {
+      fail(wrong === undefined ? noPlugin : noFunction(wrong));
+    } else {
+      code = given;
     }
   };
   const limit = Promise.withResolvers<void>();

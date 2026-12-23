@@ -39,12 +39,12 @@ const mailCode = (name: string) =>
 const installMail = (app: string, name: string) => install(app, name, { provides }, mailCode(name));
 const ran = (folder: string) => existsSync(join(folder, "ran"));
 
-/** The app of the RFC: two plugins that send mail, and one that needs one of them. */
+/** The app of the RFC: two plugins that send mail, and one that needs one of them. Its key is not the name of its package. */
 function helpdesk(plugins = ["survey", "mail-b", "mail-a"]) {
   const app = newFolder("app");
   configure(app, { plugins, providers });
   const [mailA, mailB] = [installMail(app, "mail-a"), installMail(app, "mail-b")];
-  return { app, mailA, mailB, survey: install(app, "survey", { requires }, noServices) };
+  return { app, mailA, mailB, survey: install(app, "survey", { key: "csat", requires }, noServices) };
 }
 
 async function loaded(app: string): Promise<LoadedApp> {
@@ -52,6 +52,8 @@ async function loaded(app: string): Promise<LoadedApp> {
   assert.ok(result.ok, JSON.stringify(result));
   return result.app;
 }
+
+const withoutCode = ({ code: _, ...plugin }: LoadedApp["plugins"][number]) => plugin;
 
 test("S-011.2 a step begins only when the one before it has no problem", async () => {
   const badKey = { key: "Survey" };
@@ -81,7 +83,12 @@ test("S-011.2 a step begins only when the one before it has no problem", async (
 test("S-011.3 gives the whole app, and a call reaches the chosen provider", async () => {
   const { app, mailA, mailB, survey } = helpdesk();
   const other = install(app, "other", {}, noServices);
-  const { contextOf, ...rest } = await loaded(app);
+  const { contextOf, ...all } = await loaded(app);
+  const rest = { ...all, plugins: all.plugins.map(withoutCode) };
+  assert.deepEqual(
+    all.plugins.map(({ code }) => code.key),
+    ["mail-a", "mail-b", "csat"],
+  );
   assert.deepEqual(rest, {
     config: { app: "helpdesk", plugins: ["survey", "mail-b", "mail-a"], providers },
     resolution: {
@@ -91,7 +98,7 @@ test("S-011.3 gives the whole app, and a call reaches the chosen provider", asyn
     plugins: [
       { name: "mail-a", key: "mail-a", folder: mailA },
       { name: "mail-b", key: "mail-b", folder: mailB },
-      { name: "survey", key: "survey", folder: survey },
+      { name: "survey", key: "csat", folder: survey },
     ],
     settingsMark: "4f53cda18c2b", // of an empty list
   });
@@ -127,7 +134,7 @@ test("S-011.2 runs the copy whose manifest was read", async () => {
   configure(app, { plugins: ["mail-a"] });
   const near = installMail(app, "mail-a");
   const above = installMail(join(app, ".."), "mail-a");
-  assert.deepEqual((await loaded(app)).plugins, [{ name: "mail-a", key: "mail-a", folder: near }]);
+  assert.deepEqual((await loaded(app)).plugins.map(withoutCode), [{ name: "mail-a", key: "mail-a", folder: near }]);
   assert.deepEqual([near, above].map(ran), [true, false]);
 });
 
@@ -165,7 +172,7 @@ test("S-011.3 reports all problems of loading in one run, for every order of the
   for (const plugins of ["abc", "acb", "bac", "bca", "cab", "cba"].map((order) => [...order])) {
     configure(app, { plugins });
     const result = await loadApp(app);
-    assert.deepEqual(result.ok ? [] : result.problems.map(({ code, where }) => [code, ...where]), expected);
+    assert.deepEqual(result.ok ? [] : result.problems.map(({ code, where }) => [code, where[0]]), expected);
   }
 });
 
