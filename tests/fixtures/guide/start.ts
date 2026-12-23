@@ -1,12 +1,13 @@
-import { inWords, loadApp, startApp } from "@unpublished/kernel";
+import { inWords, startApp } from "@unpublished/kernel";
+import { prepareApp } from "@unpublished/runtime";
 
-const loaded = await loadApp(import.meta.dirname);
-if (!loaded.ok) {
-  process.stderr.write(loaded.problems.map(inWords).join(""));
+const prepared = await prepareApp(import.meta.dirname);
+if (!prepared.ok) {
+  process.stderr.write(prepared.problems.map(inWords).join(""));
   process.exit(1);
 }
 
-const run = startApp(loaded.app);
+const run = startApp(prepared.value.app);
 if (await run.running) {
   console.log("The app is running.");
 }
