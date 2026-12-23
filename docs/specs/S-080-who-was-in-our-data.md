@@ -23,8 +23,9 @@ Acceptance criteria:
 - Given Ana's sign-in was used for Acme, when Olga looks at the days since Monday, then she sees when it was first and last used on each of them, how Ana had proven who she is, the browser as plain text, and from which network address
 - Given somebody exported customers, or got the content of a file, when Olga looks, then she sees who, when, which collection and how many records, or which file
 - Given Ana, a token or an agent only read lists or single records, when Olga looks, then she sees for each day how many records of which collection each of them got. For an agent, each question is an entry of its own (S-031.5)
+- Given a plugin or a job reads with rights of its own, a receiver is called, a program reads the feed, or somebody without an account reads through a link or what is open to everybody, when Olga looks, then each of these is counted by the same rule: day, collection, how many, and the name of the plugin, receiver, program or link. No way to a record is left out: a way that comes later is counted from its first day
 - Given a collection of which the app says that reading it is to be noted, when Ana opens a record of it, then there is an entry with its ID
-- Given somebody was refused something in Acme, when Olga looks, then she sees who, when, which action or collection, and the code
+- Given somebody was refused something in Acme, when Olga looks, then she sees who, when, which action or collection, and the code. A name that does not exist is not repeated: all such tries are one entry with a number
 - Given a right, a member, a token, an agent, a setting or a secret was changed, or a plugin used a secret, when Olga looks, then it is in the same list. A use of a secret is counted for each hour and plugin
 - Given an agent did any of this, when Olga looks, then the entry names the agent and for whom it acted. Whoever has left is still named
 - Given Olga asks for one person, one kind, one record or a time, when the list comes, then it holds only these, in order, in pages as in S-050
@@ -39,7 +40,7 @@ Acceptance criteria:
 - Given an export, the content of a file or a change of a right cannot be noted, when it is asked for, then it does not happen, and fails with `system.busy`. A refusal stays a refusal, and the record says how many entries are missing, and for which time
 - Given the same refusal comes 10,000 times within an hour, when Olga looks, then it is one entry with the number, the first and the last time. No other entry is left out because of it
 - Given a server is killed, when Olga looks, then an export that was sent is there. How many records somebody read may be too low by the last minute, and never by more
-- Given Olga looks at a time from which entries were already removed, or before anything was noted, when the list comes, then it says from when on it is complete
+- Given Olga looks at a time from which entries were already removed, or before anything was noted, when the list comes, then it says from when on it is complete. After a return from a backup (S-074), it names the time for which entries are lost
 
 ### S-080.3: Show it only to those whom it concerns
 
@@ -68,6 +69,8 @@ Acceptance criteria:
 
 - **How long entries stay:** 400 days, and the operator can set 30 to 3,650. Then they are removed for good. Olga sees which number holds.
 - **The network address** is noted without its last part, unless the operator sets that it stays whole. Who sees the record sees which of the two holds.
+- **The name of a browser** is cut after 200 characters.
+- **A plugin that goes around the framework** with code or SQL of its own is not counted there (FND-05). The list names the plugins that say that they do.
 - **The history stays what it is.** A change of a record is not noted twice: the list of S-080.1 only leads there.
 - **It is no proof against somebody who controls the server or the database.** Sealing entries waits for a test (TRU-05).
 - **Speed:** a read waits for nothing that is noted about it. Reads are counted, not written down one by one.
