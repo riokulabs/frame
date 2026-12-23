@@ -14,6 +14,7 @@ import {
 } from "@unpublished/contracts";
 import { isCapabilityName } from "./resolve/resolve.ts";
 import { noSettings } from "./settings/settings.ts";
+import { quoted } from "./shown.ts";
 
 type Method = (ctx: PluginContext, input: unknown) => unknown;
 type ContextOf = (plugin: string) => PluginContext;
@@ -82,17 +83,17 @@ export function connect(
     return clientOf(service, () => contextOf(provider), refusal);
   };
 
-  const contextOf = (plugin: string): PluginContext => ({
-    use<N extends CapabilityName>(name: N) {
-      const isNeeded = resolution.needs.some((need) => need.plugin === plugin && need.capability === name);
-      const client = isNeeded ? clientFor(name, plugin) : undefined;
+  const contextOf = (plugin: string): PluginContext => {
+    function use<N extends CapabilityName>(name: N) {
+      const needed = resolution.needs.filter((need) => need.plugin === plugin).map(({ capability }) => capability);
+      const client = needed.includes(name) ? clientFor(name, plugin) : undefined;
       if (client === undefined) {
-        throw undeclared(plugin, name);
+        throw calledAt(use, undeclared(plugin, name, needed));
       }
       return client as Client<Capabilities[N]>;
-    },
-    settings: settings.get(plugin) ?? noSettings(plugin),
-  });
+    }
+    return { use, settings: settings.get(plugin) ?? noSettings(plugin) };
+  };
   connections.set(contextOf, { stopped, clientFor });
   return contextOf;
 }
@@ -127,11 +128,11 @@ function clientOf(
   for (const [name, method] of Object.entries(service)) {
     if (typeof method === "function") {
       // The provider works with its own context and is not told who calls (rule 43).
-      client[name] = (input) => {
+      client[name] = function call(input) {
         const error = refusal();
         return error === undefined
           ? (method as Method).call(service, contextOfProvider(), input)
-          : Promise.reject(error);
+          : Promise.reject(calledAt(call, error));
       };
     }
   }
@@ -145,11 +146,19 @@ const clientOfNone = (error: PluginError): object =>
     get: (_, name) => (typeof name === "string" && name !== "then" ? () => Promise.reject(error) : undefined),
   });
 
-const undeclared = (plugin: string, name: string) =>
+/** The stack then begins at the line that called our function, so a report names that one and not ours. */
+function calledAt(ours: (...inputs: never[]) => unknown, error: PluginError): PluginError {
+  Error.captureStackTrace(error, ours);
+  return error;
+}
+
+const undeclared = (plugin: string, name: string, needed: readonly string[]) =>
   new PluginError(
     "plugin.undeclared_capability",
     `${safeText(plugin)} uses ${isCapabilityName(name) ? name : safeValue(name)}, but does not say that it needs it.`,
-    `add this line under "requires" in the manifest of ${safeText(plugin)}: ${safeValue(name)}: "<range>"`,
+    `add ${safeValue(name)}: "<range>" to "requires" of ${safeText(plugin)}, in plugin.manifest.json and in its code, or correct the name. ${
+      needed.length === 0 ? "Nothing stands there now" : `These stand there now: ${needed.map(quoted).join(", ")}`
+    }.`,
   );
 
 const notProvided = (name: string) =>

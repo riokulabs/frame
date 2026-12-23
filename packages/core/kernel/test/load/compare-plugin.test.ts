@@ -11,32 +11,63 @@ const compare = (code: Fields, manifest: Fields, name = "mail") =>
     manifest: { format: 1, key: "mail", module: "./index.js", ...manifest },
   });
 
-const mismatch = (place: string, message: string): LoadProblem => ({
+const ifYours = (what: string) => `if the plugin is yours, ${what}. Otherwise tell its author.`;
+const mismatch = (place: string, message: string, what: string): LoadProblem => ({
   code: "plugin.manifest_mismatch",
   plugins: ["mail"],
   message,
   where: [`mail: ${place}`],
-  fix: "tell the author of mail: the manifest has to be built again from the code.",
+  fix: ifYours(what),
 });
-const differs = (place: string, code: string, manifest: string) =>
-  mismatch(place, `The code of mail has ${code} at ${place}, and its manifest has ${manifest}.`);
+const differs = (
+  place: string,
+  code: string,
+  manifest: string,
+  what = `write the same at ${place} in its code and in plugin.manifest.json`,
+) => mismatch(place, `The code of mail has ${code} at ${place}, and its manifest has ${manifest}.`, what);
+/** An entry that only one side has. `entry` is what has to be written on the other. */
+const onlyInCode = (field: string, name: string, shown: string, entry: string) =>
+  differs(
+    `${field}[${name}]`,
+    shown,
+    "nothing",
+    `add ${entry} to "${field}" in plugin.manifest.json, or take it out of its code`,
+  );
+const onlyInManifest = (field: string, name: string, shown: string, entry: string) =>
+  differs(
+    `${field}[${name}]`,
+    "nothing",
+    shown,
+    `add ${entry} to "${field}" in its code, or take it out of plugin.manifest.json`,
+  );
 const notProvided = (name: string) =>
   mismatch(
     `services["${name}"]`,
     `The code of mail has a service for ${name}, and its manifest does not provide this capability.`,
+    `add "${name}": "<version>" to "provides" in plugin.manifest.json and in its code, or take the service out`,
   );
 const unknownInCode = (field: string) =>
-  mismatch(field, `The code of mail has the field ${field}, which no plugin has. It would have no effect.`);
+  mismatch(
+    field,
+    `The code of mail has the field ${field}, which no plugin has. It would have no effect.`,
+    `take ${field} out of its code`,
+  );
 const unknownInManifest = (field: string): LoadProblem => ({
-  ...mismatch(field, `The manifest of mail has the field ${field}, which this version of the framework does not know.`),
-  fix: "use a version of the framework that knows the field, or tell the author of mail: the manifest has to be built again without it.",
+  ...mismatch(
+    field,
+    `The manifest of mail has the field ${field}, which this version of the framework does not know.`,
+    "",
+  ),
+  fix: `use a version of the framework that knows the field, or, if the plugin is yours, take ${field} out of plugin.manifest.json. Otherwise tell its author.`,
 });
 const noService = (name: string, found: string): LoadProblem => ({
   code: "plugin.manifest_mismatch",
   plugins: ["mail"],
   message: `The manifest of mail provides ${name}, but ${found}.`,
   where: [`mail: provides["${name}"]`],
-  fix: "tell the author of mail: the service has to be a plain object with its methods, no instance of a class.",
+  fix: ifYours(
+    `write the service in its code as a plain object with its methods, no instance of a class, or take "${name}" out of "provides"`,
+  ),
 });
 const missing = "its code has no service for it";
 const unusable = "the service in its code is no plain object with methods";
@@ -63,16 +94,16 @@ test("S-011.4, RFC 9 rule 35: each difference is one problem that shows both sid
     [{ key: undefined }, {}, [differs("key", "nothing", "mail")]],
     [{ key: null }, {}, [differs("key", "null", '"mail"')]],
     [{ provides: { "comm.notify": "1.1.0" }, services }, both, [differs('provides["comm.notify"]', "1.1.0", "1.0.0")]],
-    [{ services }, both, [differs('provides["comm.notify"]', "nothing", "1.0.0")]],
-    [both, {}, [differs('provides["comm.notify"]', "1.0.0", "nothing")]],
+    [{ services }, both, [onlyInManifest("provides", '"comm.notify"', "1.0.0", '"comm.notify": "1.0.0"')]],
+    [both, {}, [onlyInCode("provides", '"comm.notify"', "1.0.0", '"comm.notify": "1.0.0"')]],
     [
       { requires: { "ai.model": "^1.0" } },
       { requires: { "ai.model": "^1.0.0" } },
       [differs('requires["ai.model"]', "^1.0", "^1.0.0")],
     ],
     [{ requires: { "ai.model": 1 } }, { requires: { "ai.model": "1" } }, [differs('requires["ai.model"]', "1", '"1"')]],
-    [{ requires: { "ai.model": "1" } }, {}, [differs('requires["ai.model"]', "1", "nothing")]],
-    [{}, { requires: { "ai.model": "1" } }, [differs('requires["ai.model"]', "nothing", "1")]],
+    [{ requires: { "ai.model": "1" } }, {}, [onlyInCode("requires", '"ai.model"', "1", '"ai.model": "1"')]],
+    [{}, { requires: { "ai.model": "1" } }, [onlyInManifest("requires", '"ai.model"', "1", '"ai.model": "1"')]],
     [{ requires: null }, {}, [differs("requires", "null", "nothing")]],
     [{ requires: ["ai.model"] }, { requires: {} }, [differs("requires", '["ai.model"]', "{}")]],
   ];
@@ -84,11 +115,11 @@ test("S-011.4, RFC 9 rule 35: each difference is one problem that shows both sid
 test("S-011.4, RFC 9 rules 36 and 37: services against what the manifest provides, each rule for itself", () => {
   assert.deepEqual(compare({ services: { "comm.fax": service } }, {}), [notProvided("comm.fax")]);
   assert.deepEqual(compare({ provides: { "comm.fax": "1.0.0" }, services: { "comm.fax": service } }, {}), [
-    differs('provides["comm.fax"]', "1.0.0", "nothing"),
+    onlyInCode("provides", '"comm.fax"', "1.0.0", '"comm.fax": "1.0.0"'),
     notProvided("comm.fax"),
   ]);
   assert.deepEqual(compare({}, { provides: { "comm.notify": "1.0.0" } }), [
-    differs('provides["comm.notify"]', "nothing", "1.0.0"),
+    onlyInManifest("provides", '"comm.notify"', "1.0.0", '"comm.notify": "1.0.0"'),
     noService("comm.notify", missing),
   ]);
   class Mailer {
@@ -131,7 +162,7 @@ test("RFC 9 rules 35 to 39: a field with the value undefined is absent", () => {
 test("RFC 8 rule 49: only own entries count", () => {
   const provides = { constructor: "1.0.0" };
   assert.deepEqual(compare({ provides, services: { toString: service } }, {}), [
-    differs('provides["constructor"]', "1.0.0", "nothing"),
+    onlyInCode("provides", '"constructor"', "1.0.0", '"constructor": "1.0.0"'),
     notProvided("toString"),
   ]);
   assert.deepEqual(compare({ provides }, { provides }), [noService("constructor", missing)]);
@@ -143,15 +174,14 @@ test("RFC 9 rules 40, 42 and 45: everything in one run, by rule and then by name
     ...{ requires: { m: "1", a: "1" }, provides: { z: "1.0.0", "line\nbreak": "1\n0" } },
   };
   const manifest = { bee: 1, provides: { y: "1.0.0", x: "1.0.0" } };
-  const place = 'provides["line\\nbreak"]';
   assert.deepEqual(compare(code, manifest), [
     differs("key", "other", "mail"),
-    differs('requires["a"]', "1", "nothing"),
-    differs(place, '"1\\n0"', "nothing"),
-    differs('requires["m"]', "1", "nothing"),
-    differs('provides["x"]', "nothing", "1.0.0"),
-    differs('provides["y"]', "nothing", "1.0.0"),
-    differs('provides["z"]', "1.0.0", "nothing"),
+    onlyInCode("requires", '"a"', "1", '"a": "1"'),
+    onlyInCode("provides", '"line\\nbreak"', '"1\\n0"', '"line\\nbreak": "1\\n0"'),
+    onlyInCode("requires", '"m"', "1", '"m": "1"'),
+    onlyInManifest("provides", '"x"', "1.0.0", '"x": "1.0.0"'),
+    onlyInManifest("provides", '"y"', "1.0.0", '"y": "1.0.0"'),
+    onlyInCode("provides", '"z"', "1.0.0", '"z": "1.0.0"'),
     notProvided("a"),
     notProvided("b"),
     noService("x", missing),
