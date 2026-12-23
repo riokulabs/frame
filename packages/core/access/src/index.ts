@@ -4,3 +4,4 @@ export { type Decision, decide, type Question } from "./decide.ts";
 export type { Everywhere } from "./everywhere.ts";
 export { type Access, type AccessOptions, type AccessProblem, type AccessRead, makeAccess } from "./make-access.ts";
 export type { Must, Part, Principal, Rule, RuleOf, Side } from "./rule-of.ts";
+export type { Uses, Wholly } from "./uses.ts";

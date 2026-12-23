@@ -51,7 +51,7 @@ error app.invalid_config
 
 1. The configuration is the file `app.config.json` in the app's folder.
 2. It is read as text and never run (FND-21).
-3. A file that is absent, cannot be opened, is not UTF-8 or is not JSON gives `app.config_not_loaded`. The error names the full path and the reason. One byte order mark at the start is
+3. A file that is absent, is no ordinary file, has more than 1 MiB, cannot be opened, is not UTF-8 or is not JSON gives `app.config_not_loaded`. The error names the full path and the reason. A link to an ordinary file is taken, because some systems put the configuration there as a link. One byte order mark at the start is
    passed over.
 4. For text that is not JSON, the error also names the line and the column of the first character with which it cannot be JSON any more. Both count from 1, in Unicode
    characters. It shows nothing of the text, so the message of `JSON.parse` is not passed on.
@@ -263,5 +263,6 @@ A test with 50 plugins has to show how long an app takes to load (Q-FND-6). It i
 - 2026-12-23, rule 37: a missing or unusable service gives `plugin.manifest_mismatch`, as every other difference between the code and its manifest does.
 - 2026-12-23, the fixes of `plugin.load_failed` and `plugin.manifest_mismatch` speak to the author too: most plugins are first written by whoever writes the app.
 - 2026-12-23, by RFC 13 and 22: rule 5 gets `mayUse` and `mayHold`.
+- 2026-12-23, rule 3: the configuration has the same limit as the manifests (RFC 8 rule 11), but may be a link.
 - 2026-12-23, by RFC 33: the manifest may have `samples`, a path as in rule 22, and `databases`, a list of `postgres` and `mariadb` with at least one.
 - 2026-12-23, rule 19: a key has at most 64 characters. Names made from it stand in columns with a limit, and the first record would have failed there.

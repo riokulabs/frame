@@ -275,7 +275,7 @@ export interface OpenApp {
 export function openApp(app: PreparedApp, options: OpenOptions): Promise<OpenApp>;
 ```
 
-`prepareApp` gets a third argument, `{ roles }`: more roles in the form of a file of `access/`. Only `testing` gives it, for `test.all`.
+`prepareApp` gets a third argument, `{ testRole: true }`. Only `testing` gives it. `prepareApp` then makes the role `test.all` itself: one grant without a condition for reading each collection and for each action of the catalog. Each names all fields, also those that a plugin added, because a grant without `fields` leaves these out (RFC 22 rule 8). No file of `access/` can have the name, because of its dot. Without the argument, the role is unknown and adds nothing. A `forbidden` action stays forbidden.
 
 ## Errors
 
@@ -340,4 +340,4 @@ Tried on Node.js 26.15.1: a guard on `Socket.prototype.connect` and on the datag
 
 ## Changes
 
-None.
+- 2026-12-23, `prepareApp` makes `test.all` itself. The kit cannot list the rights before it has the catalog, and a role from a file cannot have a dot in its name.

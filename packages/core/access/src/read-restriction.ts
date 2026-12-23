@@ -1,5 +1,5 @@
 // Reads a restriction and an attribute (RFC 22 rules 4, 5, 7 and 23).
-import { safeText, safeValue } from "@unpublished/contracts";
+import { type Ref, safeText, safeValue } from "@unpublished/contracts";
 import type { ReadAttribute } from "./expand.ts";
 import { noSize } from "./limits.ts";
 import { type ReadCondition, readFunction } from "./read-function.ts";
@@ -7,6 +7,8 @@ import { type Around, checkKeys, collectionNamed, entriesOf, rightOf } from "./r
 
 export interface ReadRestriction {
   readonly right: string;
+  /** Of the record that it is about. */
+  readonly collection: Ref;
   readonly must: ReadCondition;
   readonly message: string;
 }
@@ -32,9 +34,9 @@ export function readRestriction(given: ReadonlyMap<string, unknown>, around: Aro
     report("message", `This is no text of 1 to ${longestMessage} characters.`, "say why somebody is refused.");
   }
   const must = conditionOf(rule, "must", { model, collection: right?.collection, attributes, report });
-  return right === undefined || must === undefined || typeof message !== "string"
+  return right?.collection === undefined || must === undefined || typeof message !== "string"
     ? undefined
-    : { right: right.name, must, message };
+    : { right: right.name, collection: right.collection, must, message };
 }
 
 /** `given` is what `defineAttribute` gave. */

@@ -129,7 +129,7 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
 42. `create` makes the folder if it is not there. If it holds anything, the answer is `cli.folder_not_empty`, and nothing in it changes.
 43. First it writes `.creating`, which is removed at the end. A folder with `.creating` counts as empty if everything else in it is a plain file or folder that `create` itself would write. That list is in the program. A link counts as something else. What is there from before is removed and made new, also `.env`, and no file is ever written through: each is opened so that it fails if the name exists.
 44. It writes `package.json`, `app.config.json`, `tsconfig.json`, `.gitignore`, `.env`, `compose.yaml`, and the folders `schema/`, `access/`, `actions/` and `migrations/` with one small example. It runs no other program, and prints the commands that come next.
-45. `.env` has a random password of 32 bytes for each account of the database, and `APP__CORE__ENVIRONMENT=development`. It is made with rights for its owner alone, and `.gitignore` names it. The host, port and name of the database stand there too (rule 27).
+45. `.env` has a random password of 32 bytes for each account of the database, a random `core.appKey` (RFC 27 rule 25), and `APP__CORE__ENVIRONMENT=development`. It is made with rights for its owner alone, and `.gitignore` names it. The host, port and name of the database stand there too (rule 27).
 46. `compose.yaml` starts the lowest supported version of the engine, takes the passwords from `.env`, and is reachable from this computer only. It has two accounts from the start: one for migrations, and one for the app without any right of its own. `migrate expand` gives that one what it needs (RFC 19 rule 52).
 47. Every command reads `.env` in the folder of the app, as far as rules 18 and 28 let it read anything from outside. Taken from it are only names that start with `APP__`, and those that a reference of a setting names. A variable that is already set wins. They go to the reader of settings as data, and never into the environment of the program or a child. Otherwise `NODE_OPTIONS` in a prepared `.env` would run code. `start` does not read the file if a variable or the file of `APP_SETTINGS_FILE` gives `core.environment` as `production`. `NODE_ENV` has no say.
 
@@ -156,6 +156,7 @@ export type CliCode =
   | "cli.production_target"
   | "cli.sign_in_required"
   | "cli.busy"
+  | "cli.table_in_use"
   | "cli.folder_not_empty"
   | "cli.foreign_folder"
   | "cli.internal_error";

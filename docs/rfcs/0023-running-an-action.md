@@ -23,7 +23,7 @@ export const noReply = defineHook("legal.no-reply", {
   on: "ticket.reply",
   at: "before",
   async run(ctx, { input, refuse }) {
-    const held = await ctx.data["legal.hold"].findOne({ ticket: input.ticket });
+    const held = await ctx.data["legal.hold"].exists({ ticket: input.ticket });
     if (held) refuse("This ticket is under legal hold.");
   },
 });
@@ -42,7 +42,7 @@ export const noReply = defineHook("legal.no-reply", {
 3. A hook of a plugin has the plugin's system role alone (RFC 22 rules 17 and 20). A before or inside hook of the app belongs to the action that it is on: it has the bearers of this action, and what it writes, calls and emits has to stand in the definition of the action. A change hook of the app has the bearers of the outermost action, or with `runsAs` that system role alone. What it may write, it says itself (rule 52).
 4. The service of a provider, called with `ctx.use`, has the bearers of the caller and the system role of its own plugin. Rule 53 says what it may do. So a plugin gets nothing through another one that it may not have itself.
 5. `ctx.run` needs the right to the called action for each bearer of the caller. Without it, the whole action fails with `access.denied`, which names the called action.
-6. In code with declared `writes`, also in a change hook of the app, the right to the action takes the place of the grant to create, change or delete those records (BEH-19). Nothing else is left out: each bearer still has to be allowed to read a record that is changed or deleted, and every restriction holds, before and after. The conditions of the grant for the action hold for its target.
+6. In code with declared `writes`, also in a change hook of the app, the right to the action takes the place of the grant to create, change or delete those records (BEH-19). Nothing else is left out: each bearer still has to be allowed to read a record that is changed or deleted, and every restriction holds, before and after. The conditions of the grant for the action hold for its target, with the rights of whoever asked, also with `runsAs`. Step 9 tests `where` on the locked target, after the right to read it: `access.denied`. Step 11 tests `check` on its final state, or `where` again if there is none. If that fails, it is `access.denied` as well, and nothing is saved. The restrictions on the action are tested at both places: `access.restricted`. If the action deleted the target, only step 9 counts.
 
 ### The order
 
@@ -60,7 +60,7 @@ export const noReply = defineHook("legal.no-reply", {
    | 8. Open    | Begin the transaction, save the key, read the roles of the caller again, repeat step 2                                                   | `request.in_progress`, `request.key_reused`, `access.denied` |
    | 9. Load    | Lock named records (RFC 24 rule 1), test rights and versions                                                                             | The order of S-049                                           |
    | 10. Run    | The code, then inside hooks, then change hooks                                                                                           | Their codes                                                  |
-   | 11. End    | Test the final state, save history, events, jobs and the answer                                                                          | `access.restricted`                                          |
+   | 11. End    | Test the final state, save history, events, jobs and the answer                                                                          | `access.denied`, `access.restricted`                         |
    | 12. Answer | Cut to what the caller may read                                                                                                          |                                                              |
 
 8. No code of a hook or an action runs before step 6. A time measured from outside then tells no more than the answer.
@@ -70,7 +70,7 @@ export const noReply = defineHook("legal.no-reply", {
 ### Records that the caller names
 
 11. A record is named by each ID in the input: the target, an ID of another field, and each entry of a list, of `add` and of `remove` (RFC 14 rules 69 to 71). For `restore`, the target is looked up among deleted records.
-12. All of them are read with the rule for reading of each bearer, one query for each collection. If one is missing, hidden or deleted, the answer is `data.not_found`. It names the input field, and is the same for each of these reasons.
+12. All of them are read with the rule for reading of each bearer, one query for each collection, and one more for the fields with `asRole` (rule 13). If one is missing, hidden or deleted, the answer is `data.not_found`. It names the input field, and is the same for each of these reasons.
 13. An ID field of an action with `runsAs` may say `asRole: true`. Then this record is looked up with the system role instead. The catalog shows it. On any other action it gives `action.invalid_definition`.
 14. For a called action, the same is done with the bearers of the caller, before any hook of that action.
 15. Step 9 tests all of it again on the locked records. A record that was hidden in between gives `data.not_found`.
@@ -275,6 +275,8 @@ export interface Runner {
 }
 export function makeRunner(options: {
   readonly actions: Actions;
+  readonly model: Model; // RFC 13, that of the catalog: for the field of a change hook (rule 17)
+  readonly plugins: readonly string[]; // the keys of those that are enabled: only the hooks on others rest (rule 17)
   readonly run: ReadonlyMap<string, ActionDefinition["run"]>; // RFC 20 rule 26
   readonly hooks: readonly { readonly owner: string; readonly hook: unknown }[];
   readonly access: Access;
@@ -384,5 +386,6 @@ A small `data` in memory is enough for most of it. Rules 26 to 41 and 45 run on 
 
 - 2026-12-23, rules 35 and 39: the key of a job counts as long as the job is kept.
 - 2026-12-23, by RFC 34: `ctx.round`, `ctx.divide`, `rounds` of a hook, and two codes that reach the caller.
+- 2026-12-23, rule 6 says when the conditions of the grant for an action are tested, rule 12 that one input can have records for different readers, and `makeRunner` gets the model and the keys of the enabled plugins.
 - 2026-12-23, by RFC 26: rule 40 also looks for the answer after `database.outcome_unknown`, and a service has no token on the command line.
 - 2026-12-23, the index of `sys_request_key` has its name by RFC 17 rule 18.

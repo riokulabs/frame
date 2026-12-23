@@ -7,6 +7,8 @@ import { type ReadCondition, type Report, readFunction, readWritten } from "./re
 
 /** One grant of a role. */
 export interface ReadGrant {
+  /** Where it stands in its role. */
+  readonly place: string;
   readonly right: string;
   /** Of the record that it is about. Absent for an action without a target. */
   readonly collection?: Ref;
@@ -144,7 +146,7 @@ export function readRuleOf(
     return undefined;
   }
   return {
-    right: name,
+    ...{ place, right: name },
     ...(collection === undefined ? {} : { collection: { owner: collection.owner, id: collection.id } }),
     before,
     ...(keys.includes("check") ? { after: rule.has("check") ? check : before } : {}),

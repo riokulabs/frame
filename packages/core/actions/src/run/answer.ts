@@ -32,6 +32,8 @@ const messages = {
   "input.invalid": "The input does not fit the action.",
   "action.forbidden": "Nobody may do this.",
   "action.failed": "The action failed, and nothing was saved. Tell the operator the number.",
+  "action.undeclared":
+    "The action did something that its definition does not name. Nothing was saved. Tell the operator the number.",
   "workspace.unavailable": "The workspace cannot be reached. Nothing was saved. Try again later.",
   "system.busy": "Too much is going on at once. Nothing was saved. Try again.",
   "system.outcome_unknown": "Nobody knows whether this was saved. Look before you try again.",
