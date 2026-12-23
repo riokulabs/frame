@@ -14,6 +14,10 @@
   "files": [
     "dist"
   ],
+  "dependencies": {
+    "@unpublished/contracts": "workspace:*",
+    "@unpublished/schema": "workspace:*"
+  },
   "devDependencies": {
     "@types/node": "26.6.12"
   }
