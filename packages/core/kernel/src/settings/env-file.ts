@@ -64,8 +64,18 @@ export async function readEnvFile(path: string, milliseconds: number): Promise<E
   }
 }
 
-// With `s`, because a dot is not every sign: a line with "\r" in it would be lost without a word.
-const lineForm = /^[ \t]*(?:export[ \t]+)?(.*?)[ \t]*$/s;
+const isBlank = (sign: string | undefined) => sign === " " || sign === "\t";
+/** Without the spaces around it. A pattern would take seconds for a line with very many of them. */
+function trimmed(text: string): string {
+  let [start, end] = [0, text.length];
+  while (isBlank(text[start])) {
+    start += 1;
+  }
+  while (end > start && isBlank(text[end - 1])) {
+    end -= 1;
+  }
+  return text.slice(start, end);
+}
 /** Also with something in front, such as a quotation mark: it was meant for this app. */
 const isOurs = (text: string) => /^[^A-Za-z0-9_]*APP__/.test(text);
 const nameForm = /^[A-Z0-9_]+$/;
@@ -89,9 +99,9 @@ export function readLines(given: string, where: string): EnvFile {
   for (let start = 0; start < text.length; ) {
     line += 1;
     const end = endOfLine(text, start);
-    const [, entry = ""] = lineForm.exec(text.slice(start, end)) ?? [];
+    const entry = trimmed(text.slice(start, end)).replace(/^export[ \t]+/, "");
     const equals = entry.indexOf("=");
-    const name = entry.slice(0, Math.max(equals, 0)).replace(/[ \t]+$/, "");
+    const name = trimmed(entry.slice(0, Math.max(equals, 0)));
     const isComment = entry.startsWith("#");
     const isWrong = !isComment && isOurs(entry) && !nameForm.test(name);
     if (entry.includes("\r")) {
@@ -142,7 +152,7 @@ interface Value {
 /** The value that begins here, behind the equals sign. */
 function valueAt(text: string, from: number): Value {
   const end = endOfLine(text, from);
-  const plain = text.slice(from, end).replace(/^[ \t]+|[ \t]+$/g, "");
+  const plain = trimmed(text.slice(from, end));
   const [mark = ""] = plain;
   if (!["'", '"', "`"].includes(mark)) {
     return { read: plain.includes("#") ? withHash : plain, end };

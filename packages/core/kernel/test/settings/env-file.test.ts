@@ -35,6 +35,13 @@ test("RFC 26 rule 47: a name in .env that every object has is a name like others
   ]);
 });
 
+test("RFC 26 rule 47: a line with very many spaces does not hold up the start", () => {
+  const spaces = " ".repeat(200_000);
+  const before = performance.now();
+  assert.deepEqual(readOf(`A${spaces}=${spaces}x${spaces}y${spaces}`), [{ A: `x${spaces}y` }, []]);
+  assert.ok(performance.now() - before < 2000); // A slow way takes minutes.
+});
+
 for (const [name, text] of [
   ["a # and no quotation marks", "A=abc#def"],
   ["a comment behind it and no quotation marks", "A=abc # def"],

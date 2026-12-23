@@ -75,6 +75,48 @@ test("RFC 26 rule 27: the word in .env does not speak of a database that a varia
   assert.deepEqual(await valuesOf(t, { file: word, variables }, "host"), [undefined]);
 });
 
+const inPlace = {
+  variables: (tls: boolean, host: boolean): Case => ({
+    variables: {
+      ...(tls ? { APP__CORE__DATABASE_TLS: "false" } : {}),
+      ...(host ? { APP__CORE__DATABASE_HOST: "db.example.com" } : {}),
+    },
+  }),
+  ".env": (tls: boolean, host: boolean): Case => ({
+    file: `${tls ? "APP__CORE__DATABASE_TLS=false\n" : ""}${host ? "APP__CORE__DATABASE_HOST=db.example.com" : ""}`,
+  }),
+  "settings file": (tls: boolean, host: boolean): Case => ({
+    computer: JSON.stringify({ core: settingsOf(tls, host) }),
+  }),
+  "app.config.json": (tls: boolean, host: boolean): Case => ({ config: settingsOf(tls, host) }),
+};
+const settingsOf = (tls: boolean, host: boolean) => ({
+  ...(tls ? { databaseTls: false } : {}),
+  ...(host ? { databaseHost: "db.example.com" } : {}),
+});
+const names = ["variables", ".env", "settings file", "app.config.json"] as const;
+for (const [at, tls] of names.entries()) {
+  test(`RFC 20: databaseTls: false from ${tls} does not count for a host from a place that wins`, async (t) => {
+    const isEncrypted = async (one: Case) => (await valuesOf(t, one, "databaseTls"))[0];
+    assert.equal(await isEncrypted(inPlace[tls](true, false)), false, "no host");
+    assert.equal(await isEncrypted(inPlace[tls](true, true)), false, "the same place");
+    for (const [index, host] of names.entries()) {
+      if (index !== at) {
+        assert.equal(
+          await isEncrypted({ ...inPlace[tls](true, false), ...inPlace[host](false, true) }),
+          index < at,
+          host,
+        );
+      }
+    }
+  });
+}
+
+test("RFC 20: a host that several places name is the one that counts for databaseTls: false", async (t) => {
+  const one = { ...inPlace[".env"](true, true), ...inPlace.variables(false, true) };
+  assert.deepEqual(await valuesOf(t, one, "databaseTls"), [true]);
+});
+
 test("RFC 26 rule 28: first come the variables, then .env, the settings file and app.config.json", async (t) => {
   const one: Case = {
     variables: { APP__CORE__DATABASE_USER: "variable" },

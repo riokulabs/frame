@@ -12,6 +12,7 @@ import {
   withHost,
   withoutCore,
   withoutEnvironment,
+  withTls,
 } from "./core-settings.ts";
 import { type EnvFile, noEnvFile, readEnvFile } from "./env-file.ts";
 import { type Environment, readEnvironment, variableOf } from "./environment.ts";
@@ -185,7 +186,7 @@ export async function readSettings(
     .map((plugin) => choose(plugin, [...places, ["app.config.json", fromConfig]]))
     .map(({ from, ...one }) => ({
       ...{ ...one, missing: outside ? one.missing : [] },
-      ...(one.plugin === framework ? withHost(one.chosen, from) : { problems: [] }),
+      ...(one.plugin === framework ? withHost(withTls(one.chosen, from), from) : { problems: [] }),
     }));
   // What a broken file holds is not known: it might have named another reference (rule 28).
   const references = isFileBroken
