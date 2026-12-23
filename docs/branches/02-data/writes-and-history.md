@@ -33,9 +33,9 @@ A counter or tag change skips the version check but still raises `version` (DAT-
 
 A replacing write must send one of the two, or it fails with `data.version_required`. With `expectedEditVersion`, it succeeds if no replaceable value has changed since.
 
-Planned, and not in S-049: with `onStale: "merge"`, the core accepts the write if commit records show that nobody else changed the same fields. If those records have expired, it refuses.
+Planned for simple fields, and not in S-049: with `onStale: "merge"`, the core accepts the write if commit records show that nobody else changed the same fields. If those records have expired, it refuses.
 
-Blocks and rich text change through ordered operations: `set`, `unset`, `insert`, `move` and `remove` (DAT-28). Each names a block ID, never a position number or a merge patch. Removing a block removes its children. A missing ID returns `data.block_gone`. Up to 200 operations apply together or not at all. With `merge`, edits to different blocks are both kept.
+Blocks and rich text change through ordered operations: `set`, `unset`, `insert`, `move` and `remove` (DAT-28). Each names a block ID, never a position number or a merge patch. Removing a block removes its children. A missing ID returns `data.block_gone`. Up to 200 operations apply together or not at all. If somebody else saved the page in the meantime, the change is refused, and the error names the block that changed. Nothing is joined without the person ([S-064.2](../../specs/S-064-put-a-page-together.md)).
 
 The update must set `edit_version` first. The result then does not depend on whether an engine uses old or new values in later assignments of the same statement.
 
