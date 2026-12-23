@@ -2,11 +2,12 @@
 import type { JsonPlace } from "@unpublished/contracts";
 import { columnNames } from "../names/names.ts";
 import { listOf, shownValue } from "../shown.ts";
-import type { CollectionFile } from "./collection-file.ts";
+import { type CollectionFile, fixIn } from "./collection-file.ts";
 import type { At, Found } from "./found.ts";
 
 /** A collection, a field or a state, and the place where it stands. */
 interface Part extends At {
+  readonly file: CollectionFile;
   readonly id: string;
   readonly name: string;
 }
@@ -61,8 +62,9 @@ function sameIds(files: readonly CollectionFile[]): Found[] {
     ...groupsBy(files.map(partOf), ({ id }) => id),
     ...groupsBy(inFiles, ({ id }) => id).filter((parts) => !isInCopies(parts)),
   ].flatMap((parts) => {
+    const [first] = parts;
     const where = placesOf(parts, "id");
-    if (where === undefined) {
+    if (first === undefined || where === undefined) {
       return [];
     }
     const names = parts.map(({ name }) => name);
@@ -70,8 +72,8 @@ function sameIds(files: readonly CollectionFile[]): Found[] {
     const used = isTwice
       ? `twice: ${names.map((name) => `for ${shownValue(name)}`).join(" and ")}`
       : `${parts.length} times: for ${listOf(names)}`;
-    const fix = isTwice ? "give the newer one a new ID." : "give the newer ones new IDs.";
-    return [{ code: "schema.duplicate_id", where, message: `${parts[0]?.id} is used ${used}.`, fix }];
+    const fix = fixIn(first.file, isTwice ? "give the newer one a new ID." : "give the newer ones new IDs.");
+    return [{ code: "schema.duplicate_id", where, message: `${first.id} is used ${used}.`, fix }];
   });
 }
 
