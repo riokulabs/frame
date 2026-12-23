@@ -106,7 +106,8 @@ test("S-011.3 gives the whole app, and a call reaches the chosen provider", asyn
       { name: "mail-b", key: "mail-b", folder: mailB },
       { name: "survey", key: "csat", folder: survey },
     ],
-    settingsMark: "8f6615ed0e88", // of [["core","databaseConnections",10],["core","databaseTls",true]]
+    // Of [["core","bodyLimit",1048576],["core","databaseConnections",10],["core","databaseTls",true],["core","workspaceHeader",false]]
+    settingsMark: "c3c50c84bd16",
     folder: app,
   });
   assert.deepEqual(await contextOf("survey").use("load.notify").send({ to: "kim" }), { text: "mail-b to kim" });

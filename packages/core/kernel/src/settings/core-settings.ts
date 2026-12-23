@@ -1,4 +1,5 @@
 // The settings of the framework itself, which stand under the key `core` beside those of the plugins (RFC 20 rules 27 to 33).
+// Those for requests: RFC 36 rules 10 and 14.
 import { shownSteps } from "../shown.ts";
 import type { KnownPlugin } from "./check-given.ts";
 import type { Given } from "./check-places.ts";
@@ -17,6 +18,14 @@ export interface CoreRequest {
 const text = { type: "string", minLength: 1 } as const;
 const secret = { type: "string", secret: true } as const;
 
+const megabyte = 1_048_576;
+
+/** Each part begins and ends with a letter or a digit, and has at most 63 characters. */
+const workspaceHost = {
+  pattern: /^\*(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/,
+  described: '"*." and the name of a host, such as "*.example.com": small letters, digits and hyphens, and no port',
+};
+
 const properties: Statement["properties"] = {
   // No default: whoever reads it takes an absent one for `production` (RFC 26 rule 27).
   environment: { ...text, enum: ["development", "test", "production"] },
@@ -32,6 +41,9 @@ const properties: Statement["properties"] = {
   databaseAppUser: text,
   databaseAppHost: text,
   appKey: secret,
+  bodyLimit: { type: "integer", minimum: 1, maximum: 16 * megabyte, default: megabyte },
+  workspaceHost: { type: "string", maxLength: 253, form: workspaceHost },
+  workspaceHeader: { type: "boolean", default: false },
 };
 
 /** No package has this name, so nothing takes the framework for a plugin. */
