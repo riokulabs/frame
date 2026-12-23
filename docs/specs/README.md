@@ -88,13 +88,13 @@ The parts of a spec that come in another stage stand [at the end](#parts-that-co
 
 Other specs name these. Each rests as a whole on a test without a good result, so it is not published yet.
 
-| Spec                | About                                                  | Waits for                                                        |
-| ------------------- | ------------------------------------------------------ | ---------------------------------------------------------------- |
-| S-026               | Publishing many changes at once                        | Q-DAT-4. Q-DAT-3 failed, and another way is still to be measured |
-| S-045               | Signing in with the accounts of a company              | Q-IDN-2                                                          |
-| S-035               | Work that is done later, and not lost                  | Q-BEH-3, Q-BEH-4 and Q-SHR-4                                     |
-| S-036               | A person's yes to what an agent wants to do            | Q-AIN-8                                                          |
-| S-044               | Several languages, and which one stands in for another | Q-DAT-3 failed, and another way is still to be measured          |
+| Spec  | About                                                  | Waits for                                                        |
+| ----- | ------------------------------------------------------ | ---------------------------------------------------------------- |
+| S-026 | Publishing many changes at once                        | Q-DAT-4. Q-DAT-3 failed, and another way is still to be measured |
+| S-045 | Signing in with the accounts of a company              | Q-IDN-2                                                          |
+| S-035 | Work that is done later, and not lost                  | Q-BEH-3, Q-BEH-4 and Q-SHR-4                                     |
+| S-036 | A person's yes to what an agent wants to do            | Q-AIN-8                                                          |
+| S-044 | Several languages, and which one stands in for another | Q-DAT-3 failed, and another way is still to be measured          |
 
 ## Parts that come in a later stage
 
