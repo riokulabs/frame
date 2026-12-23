@@ -111,7 +111,7 @@ error contract.broken_promise
     the promises is loaded. The resolution stays that of the whole app. RFC 9 rule 37 and RFC 8 rule 50 hold only for the plugins whose code is loaded. A call to another is rejected with
     `plugin.not_running`.
 22. A promise gets an object with one method for each operation in `operations`. A method tells the run of the call, and then calls the provider's service. So the call counts even when it ends the process. If the service lacks it, the promise that the method gives is rejected.
-23. An answer that is not plain data (RFC 8 rule 4) breaks the promise, whatever the promise does with it. So do `NaN` and an infinite number, which JSON does not have. The promise gets a copy of the answer.
+23. An answer that is not plain data (RFC 8 rule 4) breaks the promise, whatever the promise does with it. So do `NaN` and an infinite number, which JSON does not have. So does an answer in which an object or a list stands that an earlier call of the same promise got as well, unless it is frozen with all its parts (RFC 8 rule 46). The promise gets a copy of the answer.
 24. A promise is **broken** when it throws or is rejected, when rule 23 says so, when an error that nobody caught happens while it runs, when it has not ended after 10 seconds, or when
     the process ends while it runs.
 25. Otherwise it is **untested** when it made no call, or ended while a call had no answer yet. Otherwise it is **kept**.
@@ -272,3 +272,4 @@ Small packages in a temporary folder, with a limit of 300 ms. Most rules need no
 ## Changes
 
 - 2026-12-23, by RFC 15: what a check does about the lock file.
+- 2026-12-23, rule 23: an object that a provider gives twice breaks the promise (RFC 8 rule 46).

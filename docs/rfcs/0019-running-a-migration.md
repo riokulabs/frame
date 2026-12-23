@@ -157,7 +157,7 @@ On PostgreSQL, this is what runs:
 60. Nothing is lost by that: if a still later migration wants the same again, it has that step itself. Enabling a plugin again has each step of contracting that was left out for it, as in "make required" and "make unique".
 61. The first run writes into the journal, before its first table, which migration's model it creates. Until it has ended, the next run goes on with that model, also when the files have a newer migration by then. That one is expanded afterwards.
 62. At its end, also when no step was left, a run looks whether `app` has the rights of rules 52 and 53 for each table of RFC 17 in the last expanded model, and gives those that are missing. So an account can be named later. One that was named before keeps its rights, because a release may still use it. The operator takes them away by hand.
-63. The name and host in `app` are quoted like every other text or name in SQL (RFC 17 rules 20 and 24).
+63. The name and host in `app` are quoted like every other text or name in SQL (RFC 17 rules 20 and 24). An empty name and `public`, in capital letters too, give `migration.not_allowed` before the first step: also with quotes, `public` means every account of the server. On MariaDB the host is always written, also when it is `%`.
 
 ## Tables and types
 
@@ -230,7 +230,7 @@ packages/core/database/src/
 | `migration.too_large`       | Rule 28, RFC 18 rule 22 | Contract first. Or remove now, and add in a later migration                           |
 | `migration.wrong_start`     | Rule 27, RFC 18 rule 8  | Take one of the two files away and plan again                                         |
 | `migration.changed`         | Rule 27, RFC 18 rule 9  | Bring the file back from Git, or plan and finish again                                |
-| `migration.not_allowed`     | Rules 15 and 55         | Use an account that may change tables                                                 |
+| `migration.not_allowed`     | Rules 15, 55 and 63     | Use an account that may change tables                                                 |
 | `migration.running`         | Rule 17                 | Wait for the other run                                                                |
 | `migration.lost_lease`      | Rule 18                 | Start again. It goes on where it stopped                                              |
 | `migration.unknown_table`   | Rule 23                 | Rename that table, or the collection                                                  |
@@ -296,3 +296,4 @@ A lost connection gives the error of RFC 16. After it, the run can be started ag
 ## Changes
 
 - 2026-12-23, before it is built: rule 24 waits 1 second instead of 3, because everybody else who uses the table waits as long. That was measured on both databases. Rule 15 gives its table a name that nobody has.
+- 2026-12-23, rule 63: `public` is refused. In a trial on PostgreSQL 17, `GRANT ... TO "public"` gave an account without any right all tickets.

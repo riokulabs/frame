@@ -173,6 +173,11 @@ Once it was applied, the app starts by itself.
 51. `prepareApp`, `readModel` and `runApp` are in `runtime`. `readApp`, and `loadFiles` for rule 14, are in `kernel`. `loadFiles` stands in the file that loads plugins, the only one that may load a file by its name. `accountProblem` is in `database`.
 52. `prepareApp` and `readModel` write nothing: no file, no database, no output.
 
+### Folders with a similar name
+
+53. A folder directly in the app whose name is close to `schema`, `actions`, `access`, `hooks` or `migrations` gives the warning `app.similar_folder`. Close means: the same apart from capital letters, or one letter more, less or different, such as `schemas/` or `action/`. It names the folder and the one that is meant. It comes also when that one is there, because nobody reads the other.
+54. `prepareApp` and `readModel` give it after the warnings of merging. It stops nothing.
+
 ## Tables and types
 
 No tables. In `runtime`:
@@ -184,7 +189,7 @@ export type AppProblem =
 export interface AppModel {
   readonly model: Model;
   readonly packages: Readonly<Record<string, string>>;
-  readonly warnings: readonly SchemaProblem[];
+  readonly warnings: readonly (SchemaProblem | LoadProblem)[];
 }
 export interface PreparedApp extends AppModel {
   readonly app: LoadedApp;
@@ -265,6 +270,7 @@ packages/core/runtime/src/
 | `app.load_failed`             | Rules 14 and 16    | The file, from the app's folder    | By reason, as `plugin.load_failed`. For rule 16: export an action, or move the file    |
 | `app.unexpected_file`         | Rule 13            | The file                           | Move it out of `actions/`                                                              |
 | `app.unsupported_folder`      | Rule 18            | The folder                         | This version of the framework does not read it. Take it out                            |
+| `app.similar_folder`          | Rule 53, a warning | `<folder>/`                        | Rename it, or choose a name that is not so close                                       |
 | `database.not_encrypted`      | Rule 47, a warning | `settings["core"]["databaseTls"]`  | Take `databaseTls` away, or connect on the same computer                               |
 | `database.certificate_unused` | Rule 47, a warning | `settings["core"]["databaseCa"]`   | Take `databaseTls` away, so that the certificate is checked, or take `databaseCa` away |
 | `database.account_too_strong` | Rule 47, a warning | `settings["core"]["databaseUser"]` | Use an account with the rights of RFC 19 rules 52 and 53                               |
@@ -329,3 +335,4 @@ The times of rules 37, 41 and 43 are arguments of an inner function, so tests do
 ## Changes
 
 - 2026-12-23, by RFC 23: `hooks/` is a folder of the app, loaded like `actions/`, and the manifest of a plugin may have `hooks` (rules 16 to 19 and 52 there).
+- 2026-12-23, rules 53 and 54: a folder with a similar name, such as `schemas/`, gives a warning. Nothing in it is read, and nobody was told.

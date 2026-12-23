@@ -153,7 +153,7 @@ With `"providers": { "comm.notify": "mail-b" }` it resolves, and `survey` reache
 43. A call passes on two things: the provider's own context, then the input. The caller's context is never passed on.
 44. A context holds `use` and `settings` (RFC 10), and nothing else. It gives no access to data.
 45. In a call, `this` is the provider's service.
-46. What the provider's method returns or throws reaches the caller unchanged.
+46. What the provider's method returns or throws reaches the caller unchanged. Nothing is copied on the way, and the same holds for the input. So a provider gives a new object with each call and keeps none that it gave, unless it is frozen with all its parts. And a caller leaves its input alone until the call is over. Otherwise one plugin could sort a list, and another one would get it sorted. A contract run notices an object that is given twice (RFC 12 rule 23).
 47. `ctx.use(name)` throws `plugin.undeclared_capability` when the resolution holds no need of that name for the calling plugin. No provider's code has run then.
 48. So a plugin that the resolution does not know gets a context too, and every `use` of it is refused.
 49. Wherever a capability's name is looked up, only an own entry counts, never something that every JavaScript object has. So `ctx.use("constructor")` is
@@ -362,3 +362,4 @@ temporary folder. One of them lists only `"."` under `exports`.
   second the package `one`, and for `node:fs` it throws.
 - 2026-12-22, rule 37: how the parts of a message are joined.
 - 2026-12-23, rule 50 and `PluginError`: code that lacks what its manifest states gives `plugin.manifest_mismatch`. `plugin.invalid_manifest` stands only for a manifest that is wrong by itself.
+- 2026-12-23, rule 46: a value that goes through a service is shared, so who may change it is said. In a trial, one plugin changed what another one got.
