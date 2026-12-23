@@ -29,8 +29,8 @@ jobs:
         run: node --version && git rev-parse HEAD
       - name: Install
         run: npx --yes pnpm@12.29.0 install --frozen-lockfile
-      # Outside "check": a check that always passes would hide it. Before it: a failure there would skip this step.
-      - name: Check that a failure fails the check
-        run: node --run test:check
       - name: Check
         run: node --run check
+      # Outside "check", because a check that always passes would hide it. No condition: it runs whenever "Check" passes.
+      - name: Check that a failure fails the check
+        run: node --run test:check
