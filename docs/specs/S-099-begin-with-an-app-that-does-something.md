@@ -21,7 +21,8 @@ As an app developer, I can choose what my new app begins with, so that I neither
 
 Acceptance criteria:
 
-- Given I name no starter, when I create an app, then it is "empty", nobody asks me a question, and a line says that there is "help desk"
+- Given I name no starter, when I create an app, then it is "empty", nobody asks me a question. A line says that "empty" has one
+  small example that I can delete, and that there is "help desk"
 - Given I name one that does not exist, when I create an app, then the command ends with 2 and names those that do. No folder is made
 - Given either starter, when I run only the commands that were printed, then the app runs, within the times of S-032.5
 - Given creating a help desk was stopped halfway, when I create an "empty" one there, then it has nothing of the help desk
@@ -90,8 +91,8 @@ The same starters and answers.
 
 ## Not included
 
-- How sample records and people get into an app in development, and stay out of production. That is a spec of its own. This one says which
-  the help desk needs: Ana, Tom, one customer, and a ticket of each.
+- How sample records and people get into an app in development, and stay out of production. That is a spec of its own. "Empty" has a
+  few records of its example. The help desk needs people with different rights: Ana, Tom, one customer, and a ticket of each.
 - More starters, such as a rental desk or a product for companies.
 - Starters made by others.
 - Screens.
