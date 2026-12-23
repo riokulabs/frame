@@ -2,7 +2,7 @@
 
 Status: accepted
 
-Decisions used: DAT-08, DAT-09, DAT-11, DAT-16, DAT-20, DAT-21, DAT-39, DAT-41, AUT-02, AUT-06
+Decisions used: DAT-08, DAT-09, DAT-11, AUT-02 (Agreed); DAT-16, DAT-20, DAT-21, DAT-39, DAT-41, AUT-06 (Recommended)
 
 **One part waits for a test:** how fast a first page is (Q-DAT-10). Until then nobody promises a time.
 
@@ -26,16 +26,19 @@ As a member, I can say what I look for, so that no ticket is missing without my 
 Acceptance criteria:
 
 - Given a ticket without a team, when Tom asks for "team is not Blue", then it is there. Of those that he may read, "not" always gives exactly
-  the ones that the condition without it leaves out. A rule for access differs on purpose (S-025.4)
+  the ones that the condition without it leaves out, but for a hidden customer, below. A rule for access differs on purpose (S-025.4)
 - Given a field is empty, when it is compared by "smaller", "larger", "contains" or "starts with", then it does not fit. "Is empty" finds it,
   and an empty text is not found that way
 - Given an empty list of values, when Tom asks for "is one of", then nothing fits. An empty value never means "all"
 - Given a customer `Müller`, when Tom asks for the name `muller` without regard to case and accents, then it is found. When he asks for exactly
   `muller`, or `Müller` with a space behind it, then it is not
 - Given a condition on related records, such as "some of its tasks are open", when a ticket has none that Tom may read, then "some" does not
-  fit, and "none" and "all" do
+  fit, and "none" and "all" do. Their number counts only those that he may read
+- Given a ticket has a customer whom Tom may not see, when he asks for that customer by its ID, or for
+  anything about it, also with "not" or "is empty", then the ticket is not found that way. "Has no customer" does not find it either, since the ticket itself shows one as unavailable (S-025)
 - Given "due today", when the question names no time zone, then the day is that of the workspace's zone. "Now" is one moment for the whole
   question
+- Given Tom looks for `100%` or `a_b` anywhere in a text, when he gets the list, then only texts with exactly these characters are in it
 - Given a misspelled field, a comparison that its type does not allow, or a value of the wrong kind, when Tom asks, then it fails with
   `input.invalid`, which names the place and not the value, and nothing is read
 - Given Tom may read no ticket at all, when he asks, then it fails with `access.denied`. If he may read some and none fits, the list is empty
@@ -51,8 +54,9 @@ Acceptance criteria:
 - Given others add, change and delete tickets meanwhile, when he goes on, then each ticket that kept its place in the order is there
   exactly once. One that moved may come twice or not at all
 - Given the ticket at the end of a page was deleted, when he asks for the next page, then it goes on behind its place
-- Given he lost a right between two pages, when he asks for the next one, then it holds only what he may read now
-- Given a mark that was changed, or that comes from another question or another workspace, or from before the rules for its order changed, when it is
+- Given he lost a role or left a team between two pages, when he asks for the next one, then it holds only what he may read now. If he may no
+  longer read a field sorted by on every ticket, then it fails with `access.field_not_readable`
+- Given a mark that was changed, or that comes from another person, question or workspace, or from before the rules for its order changed, when it is
   sent, then it fails with `data.page_mark_invalid`, and he starts again
 - Given he sorts by the name of the team, when some tickets have none, then these come first, and last in the opposite order
 - Given he sorts by `priority` or `status`, when he gets the list, then the order is that of the options or states in the schema
@@ -84,8 +88,12 @@ Acceptance criteria:
 - Given no order fits, when totals are asked for, then the count is 0, and sum, average, smallest and largest are empty
 - Given amounts in euro and dollar, when a sum is asked for without a group for each currency, then it fails with `input.invalid`
 - Given a field of the type `float`, when its sum or average is asked for, then it fails with `input.invalid`: the databases could differ
+- Given Tom may read `margin` on some orders only, when he asks for its average, then it fails with `access.field_not_readable`, as for its sum
+  (S-025)
 - Given groups by month, when an order was paid at 23:30 UTC on 31 January, then it is in February for the zone `Europe/Berlin`
 - Given groups by team, when some tickets have none, then these are a group of their own
+- Given groups by customer, when Tom may not see three of the customers, then their tickets are one group, marked as unavailable. It does not
+  say how many customers it stands for
 
 ### S-050.5: Slow nobody down
 
@@ -119,11 +127,14 @@ Acceptance criteria:
   silence.
 - **Order:** after the fields asked for, the ID decides, in the direction of the last of them. Without any field, the oldest ID comes first.
 - **Groups** of text go by the exact characters. They come in the order of the fields grouped by.
-- **No order** has `text`, `money` and `period`. A `float` cannot be asked for an exact value. A secret can be in no question.
+- **No order** has `text`, `money`, `period` and a relation itself. A list is sorted by a field of the related record instead, and a hidden
+  one counts as empty (S-025). A `float` cannot be asked for an exact value. A secret can be in no question.
 - **Case and accents:** `ß` and `ø` stay letters of their own, so `strasse` does not find `Straße`.
 - **If several errors apply,** the first of these comes: `access.denied`, `input.invalid`, `data.page_mark_invalid`, `data.query_too_large`,
   `access.field_not_readable` (S-025).
-- **A mark** can hold values of the fields sorted by, so it is as confidential as the list, and stands in no log.
+- **A mark** shows nobody what it holds, such as a value of a field sorted by.
+- **Gaps tell something:** whoever sees the numbers 1001 and 1005 knows that others were made between them (`number`), and an ID tells when its
+  record was made.
 - **A count or total** can differ from the page beside it if somebody changes records just then.
 
 ## Both databases
