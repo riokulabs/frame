@@ -5,6 +5,7 @@ import { columnsOf, memberColumns, type StoredNames } from "./columns.ts";
 import { indexCount, keysOf, memberKeys, type Table } from "./keys.ts";
 
 export type { Column, StoredNames } from "./columns.ts";
+export { createStatements } from "./create.ts";
 export type { Key, Table } from "./keys.ts";
 
 export interface DatabaseProblem {

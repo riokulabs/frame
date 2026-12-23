@@ -2,7 +2,9 @@
 export type { Engine, Forms, KeyUse } from "./connect/connect.ts";
 export {
   type Column,
+  createStatements,
   type DatabaseProblem,
+  type Key,
   type StoredNames,
   type Table,
   type TablesOutcome,
