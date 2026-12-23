@@ -228,7 +228,7 @@ test("RFC 27 rule 6: what comes along has a question of its own, with fewer keys
   assert.deepEqual(messages?.question.limit, 5);
   assert.deepEqual(messages?.relation, { from: pointing("message", "ticket") });
   for (const key of ["from", "after", "offset", "count", "strong"]) {
-    const place = `include.message.ticket.${key}`;
+    const place = `include["message.ticket"].${key}`;
     assert.deepEqual(refused(about({ include: { "message.ticket": { [key]: 1 } } })), ["input.invalid", place]);
   }
   for (const [key, value] of Object.entries(message).filter(([name]) => name !== "select")) {

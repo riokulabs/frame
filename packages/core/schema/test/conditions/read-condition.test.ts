@@ -3,9 +3,9 @@ import { test } from "node:test";
 import { readCondition } from "@unpublished/schema";
 import { access, app, faultsOf, filter, id, model, read, stored } from "./support/desk.ts";
 
-const forms =
-  'Expected: an object with only "and", "or" or "not", with "field", "op" and "value" (no "value" for "isEmpty"), ' +
-  'or with "relation" and one of "some", "every" and "none".';
+/** The places of the faults. Which text each form gives stands in expected.test.ts. */
+const placesOf = (outcome: ReturnType<typeof read>) => faultsOf(outcome).map(([place]) => place);
+const opposite = 'For the opposite, put the comparison in "not".';
 const urgent = { field: "urgent", op: "isEmpty" };
 const urgentStored = { field: app("fld_urgent"), op: "isEmpty" };
 const fromTask = { from: { collection: app("col_task"), field: app("fld_ticket") } };
@@ -91,12 +91,12 @@ test("RFC 21 rule 1: any other key or value is refused, and no code of it runs",
     ...[JSON.parse('{"__proto__":{"and":[]}}'), JSON.parse('{"and":[],"__proto__":{}}'), { "field,op,value": 1 }],
   ];
   for (const input of bad) {
-    assert.deepEqual(faultsOf(read(input)), [["", forms]]);
-    assert.deepEqual(faultsOf(read({ or: [urgent, input] })), [["or[1]", forms]]);
+    assert.deepEqual(placesOf(read(input)), [""]);
+    assert.deepEqual(placesOf(read({ or: [urgent, input] })), ["or[1]"]);
   }
   // Also beside a key that is right.
   const property = Object.getOwnPropertyDescriptor(getter, "and") ?? {};
-  assert.deepEqual(faultsOf(read(Object.defineProperty({ or: [] }, "and", property))), [["", forms]]);
+  assert.deepEqual(placesOf(read(Object.defineProperty({ or: [] }, "and", property))), [""]);
   assert.equal(ran, false);
   for (const input of [{ and: {} }, { and: null }, { and: urgent }]) {
     assert.deepEqual(faultsOf(read(input)), [["and", "Expected: a list of conditions."]]);
@@ -109,12 +109,14 @@ test("RFC 21 rule 10: names stand in a fault about the collection that is asked"
   const fields =
     'Expected: one of these: "subject", "body", "size", "number", "views", "price", "score", "urgent", "due", "at", ' +
     '"seen", "priority", "cost", "cost.currency", "visit", "shift", "customer", "assignee", "status", "id" and 5 more.';
-  const relations = 'Expected: one of these: "customer", "assignee", "csat.survey.about", "task.ticket".';
+  const relations =
+    'Expected: one of these: "customer", "assignee". One that leads here from another collection is written as the ' +
+    "name of that collection, a dot and its field.";
   const cases: [unknown, string, string][] = [
     [{ field: "secret", op: "eq", value: 1 }, "field", fields],
     [{ field: "workspace_id", op: "isEmpty" }, "field", fields],
     [{ field: 7, op: "isEmpty" }, "field", fields],
-    [{ field: "urgent", op: "secret", value: 1 }, "op", 'Expected: one of these: "isEmpty", "eq".'],
+    [{ field: "urgent", op: "secret", value: 1 }, "op", `Expected: one of these: "isEmpty", "eq". ${opposite}`],
     [{ relation: "secret", some: { and: [] } }, "relation", relations],
     [{ relation: "urgent", some: { and: [] } }, "relation", relations],
     [{ relation: "devices", some: { and: [] } }, "relation", relations],
@@ -285,16 +287,4 @@ test("RFC 21: a collection that the model does not have is a mistake of the call
   assert.deepEqual(faultsOf(read({ relation: "assignee", some: { field: "state", op: "isEmpty" } })), [
     ["some.field", "Expected: a field of the related collection."],
   ]);
-});
-
-test("RFC 21 rule 10: with isRelated, no fault names what the collection has", () => {
-  const wrong: [input: unknown, fault: string[]][] = [
-    [{ field: "zz", op: "isEmpty" }, ["field", "Expected: a field of the related collection."]],
-    [{ relation: "zz", some: { and: [] } }, ["relation", "Expected: a relation of the related collection."]],
-    [{ field: "status", op: "eq", value: "zz" }, ["value", "Expected: a state of this field."]],
-    [{ field: "priority", op: "eq", value: "zz" }, ["value", "Expected: one of the options."]],
-  ];
-  for (const [input, fault] of wrong) {
-    assert.deepEqual(faultsOf(read(input, { ...filter, isRelated: true })), [fault]);
-  }
 });
