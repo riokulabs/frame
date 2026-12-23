@@ -132,7 +132,7 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 
     | Type           | Form                                                                                                                                                                                                                                          |
     | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-    | string, text   | Text without `\u0000` and without half a surrogate pair. `string`: at most `max` Unicode characters. `text`: at most 1,000,000 bytes in UTF-8. Both are counted in the form NFC                                                               |
+    | string, text   | Text without `\u0000`, without half a surrogate pair, and with at most 30 marks (`\p{M}`) in a row. `string`: at most `max` Unicode characters. `text`: at most 1,000,000 bytes in UTF-8. Both are counted in the form NFC                    |
     | integer, float | A number. `integer`: `Number.isSafeInteger`, from `min` to `max`. `float`: finite. `-0` passes in both                                                                                                                                        |
     | bigint         | Text: `0`, or an optional `-` and digits that do not start with 0. From -2^63 to 2^63 - 1                                                                                                                                                     |
     | decimal        | Text: optional `-`, `0` or digits that do not start with 0, then optionally a point and 1 to `scale` digits (with scale 0 no point). At most `precision` - `scale` digits before the point, where a lone `0` counts as none. No negative zero |
@@ -148,12 +148,16 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 
 46. The parts of a value are its own entries. An unknown part is one fault for the field, which does not name the part: it belongs to a refused value.
 47. Whether an ID exists, and whether a local time exists on that day, is not checked here.
+48. The three conditions on a text are checked before it is brought into the form NFC. Putting a long run of marks in order takes minutes for 500 KB. With at most 30 in a row, checking and
+    changing 1 MB took 0.16 seconds or less (Node.js 26).
+49. `checkInput` and `riskOf` do not know who asks. Whoever calls them for somebody checks the right to the action first, and without it answers as for an action that this person may not run.
 
 ### Risk
 
 48. `riskOf` checks the input first. With a fault it gives that, and no level.
 49. A function gets `{ input }`, a deep frozen copy of `values`. It is called once for each question.
-50. `forbidden` is the answer if it throws, or gives anything but the three levels. A promise is such a thing. If it fails later, nothing happens. `failed` is then true, and no text of the error is passed on.
+50. `forbidden` is the answer if it throws, or gives anything but the three levels. A promise is such a thing. If it fails later, nothing happens. `failed` is then true, and no text of the error is passed on. `failed` is for the log, which names the
+    action. It never reaches the caller.
 51. In a `global` collection, `low` becomes `risky`, whether written or worked out.
 52. `create`, `update` and transitions are `low`, `delete` is `risky`. Rule 51 comes after this.
 53. The catalog shows a function as `"by input"`.
@@ -164,10 +168,12 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
 
 ### What the app allows
 
-55. In `app.config.json`, `mayWrite` is an object. Its names are package names (RFC 9 rule 11), and each value is a list of texts, none twice: the collections that this plugin may write. Another form gives `app.invalid_config`.
+55. In `app.config.json`, `mayWrite` is an object. Its names are package names (RFC 9 rule 11), and each value is a list of texts, none twice: the collections that this plugin may write. Another form gives `app.invalid_config`. As in `providers`, no name is `__proto__`,
+    `constructor` or `prototype`, and it is looked up as an own entry.
 56. A package that is not enabled has no effect there. The yes belongs to the package and not to its key: another package with the same key does not get it.
 57. For an enabled plugin, a text that is no collection of the model gives `action.unknown_collection`, at `app.config.json: mayWrite["<package>"][<n>]`. These problems stand before those of the definitions of `app`.
 58. Naming a collection that needs no yes, or that nobody may write, changes nothing.
+59. A yes covers creating, changing and deleting the records of that collection, and what is deleted or changed along with them (rule 32). It also holds for later versions of the plugin.
 
 ## Tables and types
 
@@ -354,7 +360,7 @@ form of rule 6, and any other name stands as `["<name>"]`: `input.body`, `input.
 | `action.reserved_name`      | The verb names a right, or the input field belongs to the framework                                                                                                                    | Choose another name                                                                                                 |
 | `action.unknown_write`      | The collection or field does not exist                                                                                                                                                 | Write the name of a collection or of one of its fields                                                              |
 | `action.forbidden_write`    | What of rule 23 or 24 applies                                                                                                                                                          | For a state: call its transition. Otherwise take it out                                                             |
-| `action.write_not_allowed`  | The plugin, `A` and the collection, and that whoever may run `A` could then change its records                                                                                         | If you want this, add the collection to `mayWrite["<package>"]` in `app.config.json`. Otherwise take the plugin out |
+| `action.write_not_allowed`  | The plugin, `A` and the collection, and what a yes allows by rule 64: this plugin, also in later versions, could create, change and delete all its records                             | If you want this, add the collection to `mayWrite["<package>"]` in `app.config.json`. Otherwise take the plugin out |
 | `action.unknown_call`       | `A` and the action that does not exist                                                                                                                                                 | Correct the name, or define it                                                                                      |
 | `action.forbidden_call`     | One is global and the other is not                                                                                                                                                     | Take it out                                                                                                         |
 | `action.invalid_event`      | It belongs to another author, to the framework, or to the other side of rule 24, or has no such form                                                                                   | Use a collection of your own and a word of your own                                                                 |
@@ -367,7 +373,8 @@ A list of names in a text ends after 20 with "and N more".
 
 - **Text from outside in an error:** every text that is not written in this package, also `package` and `owner`, follows RFC 8 rules 38 to 40. An unknown input field is first cut to 100 characters. A summary stands in no error, but whoever shows it has to follow the same rules.
 - **Never in an answer:** a refused value or a part of it, and the text of an error from a risk function.
-- **Input comes from strangers.** The check follows no reference, goes one level into a value and stops at 21 faults. The size of a request is limited before (`http`).
+- **Input comes from strangers.** The check follows no reference, goes one level into a value and stops at 21 faults. The size of a request is limited before (`http`). Rule 62 keeps a prepared text from stopping the server.
+- **Who asks:** the level and the faults tell something about the action, so rule 63 comes first.
 - **Definitions are trusted code** (FND-05). A risk function that never ends stops the process, and nothing here can prevent that. `run` is never called.
 - **Twice, or two at once:** nothing is written. The same call gives the same answer, except where a risk function does not.
 - **Rights:** by BEH-19 whoever may run an action may change what it writes. So a plugin that adds `ticket` to its `writes` in an update stops the app from loading until the app developer says yes (rule 26, TRU-09). The plugin's
@@ -388,6 +395,7 @@ A list of names in a text ends after 20 with "and N more".
 
 ## Left out
 
+- Whether an action has to be held. Whoever decides that (RFC 3) looks at `deletes` and at the risk of its `calls` too, because an action with the level `low` may delete, and asks for the risk after the before hooks, which may change the input.
 - Loading `actions/` of the app, and `actions` in a plugin (RFC 9 rules 38 and 39 refuse it today).
 - Fields that plugins add: they wait for the test of FND-13.
 - The app's yes to a system role that a plugin uses (`runsAs`). The RFC on access brings it, before any action runs with such a role.
@@ -400,7 +408,7 @@ A list of names in a text ends after 20 with "and N more".
 | S-022.1  | 13 to 16, 34                 | The whole catalog of `ticket`, `message` and the global `plan`, by hand                                                                                                                                                                                                                                                                                                           |
 | S-022.2  | 1 to 12, 17 to 21, 28, 29    | One case for each code, compared whole. Four mistakes in three definitions, in two orders. A getter that would write a file                                                                                                                                                                                                                                                       |
 | S-022.3  | 22 to 27, 30 to 35, 48 to 53 | `csat` writes `ticket`, with and without the app's yes, and in another plugin. The same plugin under another package name, and a yes for one that is not enabled. `ticket.status` with and without the yes: one `action.forbidden_write`. A `cascade` over three steps and in a circle, `unlink` behind it. A risk that throws, that is `async` and fails, that changes its input |
-| S-022.4  | 36 to 47                     | A table of good and bad values for each type. `update` with only `id`. 200,000 unknown fields. No refused value in any answer                                                                                                                                                                                                                                                     |
+| S-022.4  | 36 to 47                     | A table of good and bad values for each type. `update` with only `id`. A `text` and a `string` with 250,000 marks in a row: refused in less than a second. 200,000 unknown fields. No refused value in any answer                                                                                                                                                                 |
 | Types    |                              | The example. Wrong output, unknown field and `async` risk do not compile. A list of two different actions does                                                                                                                                                                                                                                                                    |
 
 ## Changes
