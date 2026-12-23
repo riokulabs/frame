@@ -1,5 +1,5 @@
 // Settings, secrets, plugin resolution, lifecycle and registries.
-export { connect, serviceOf } from "./connect.ts";
+export { authProviderOf, connect, serviceOf } from "./connect.ts";
 export { inWords, warningInWords } from "./in-words.ts";
 export {
   isLoadingCode,
