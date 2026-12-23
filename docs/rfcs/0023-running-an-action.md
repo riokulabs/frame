@@ -244,6 +244,7 @@ export interface PluginRun {
   readonly data: DataAccess; // rule 53
 }
 export interface ActionRequest {
+  readonly request: string; // the number of RFC 30 rule 1, from whoever begins the request
   readonly workspaceId: string;
   readonly asker: Asker; // rule 36
   readonly action: string;
@@ -387,3 +388,4 @@ A small `data` in memory is enough for most of it. Rules 26 to 41 and 45 run on 
 - 2026-12-23, by RFC 34: `ctx.round`, `ctx.divide`, `rounds` of a hook, and two codes that reach the caller.
 - 2026-12-23, by RFC 26: rule 40 also looks for the answer after `database.outcome_unknown`, and a service has no token on the command line.
 - 2026-12-23, the index of `sys_request_key` has its name by RFC 17 rule 18.
+- 2026-12-23, by RFC 30: `ActionRequest` has `request`, so the answer and every entry of the log have one number.

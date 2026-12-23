@@ -62,6 +62,7 @@ Problem: 1 of 4 parts
   database   ok       PostgreSQL 16.4, survives: crash (synchronous_standby_names is empty)
   jobs       PROBLEM  since 08:51. The oldest waits for 21 minutes. 14 failed
              Fix: look for "job.failed" in the log
+  log        ok       nothing dropped
   numbers    ok       sent 40 seconds ago
 ```
 
@@ -69,7 +70,7 @@ Problem: 1 of 4 parts
 
 ### The number
 
-1. Each request, each job and each command that runs an action gets a number: 32 characters of `0-9a-f`, from `randomBytes` of Node.js. It is never taken from outside, or somebody could give two requests the same one.
+1. Each request, each job and each command that runs an action gets a number: 32 characters of `0-9a-f`, from `randomBytes` of Node.js. It is never taken from outside, or somebody could give two requests the same one. Whoever begins it makes the number, and hands it on as `request` in `ActionRequest` of RFC 23. `actions` makes none of its own, so all entries of one request have the same.
 2. A job also has the number of the request that promised it, in its row. Its entries have both: `request` is that of the request, `run` its own.
 3. Each answer that is a failure has the number as `request`, in `ActionFailure` of RFC 23. It takes the place of `number` there, so nobody has to read out one of two: the number of RFC 23 rule 34 is this one.
 4. The number, the workspace, the caller and the action of the moment stand in one `AsyncLocalStorage`, so the entry of a plugin's service has them too. Only the log reads them. Nothing that decides anything does.
@@ -80,7 +81,13 @@ Problem: 1 of 4 parts
 6. The characters that RFC 8 rule 38 shows as a code are written as `\u` with 4 digits. So a terminal cannot be made to show something else.
 7. An entry has `time` in UTC, `level` (`error`, `warn` or `info`), `event` and `release`, and, if there is one, `request`, `run`, `workspace`, `caller`, `action`, `job`, `plugin`, `error`, `values` and `leftOut`. `caller` is the kind and the ID. For a person or an agent of theirs it is an ID of a member or agent, never a name or an address. `action`, `job` and `plugin` are names from the catalog, and `workspace` is an ID that the app has looked up. If somebody asks for one that does not exist, the field is absent: what they typed may be an address.
 8. Each request that fails gives one entry, with its code as `event`. Its level is `error` if the fault is ours, and otherwise `info`. Ours are `action.failed`, `action.hook_failed`, `action.undeclared`, `action.too_deep`, `action.too_slow`, `system.busy`, `system.unexpected`, `workspace.unavailable`, `system.outcome_unknown`, each code of `database.`, and every code that is not in the list of codes. Such a code is not written: `event` is then `code.unknown`.
-9. A request that succeeds gives no entry. The numbers count it.
+9. A request that succeeds gives no entry of its own. The numbers count it. What went wrong inside it still gives an entry, with the level `warn`, the number of the request and the name of the action or hook:
+
+   | Event                  | When                                                                       |
+   | ---------------------- | -------------------------------------------------------------------------- |
+   | `action.hook_skipped`  | An optional before hook failed and was passed over (RFC 23 rule 24)        |
+   | `action.output_cut`    | The output had a field that is not stated (RFC 23 rule 42). It has no name |
+   | `action.context_ended` | Code used its `ctx` after it had ended (RFC 23 rule 31)                    |
 
    When a database cannot be reached any more, there is the entry `database.lost` with the code, and `database.back` with how long it took when it works again. Each comes once for each process, beside the entries of the requests (S-052.3).
 
@@ -95,7 +102,7 @@ Problem: 1 of 4 parts
 
 13. `logs` in the manifest names each event: a word of lowercase letters, digits and `-`, with `level` and `values`. At most 50 events with 20 values each. A wrong one gives `plugin.invalid_manifest`.
 14. A value has one of these types: `integer`, `number`, `boolean`, `id` (a UUID), or a list of 1 to 50 words of at most 64 characters each. There is none for text. The guide for plugins says that numbers are for counts and times: a phone number fits the type too.
-15. `ctx.log(event, values)` is in every context of a plugin, and in `ctx` of the app's own code, whose events stand in `app.config.json` under `logs`. The event in the entry is `<key>.<event>`, for the app `app.<event>`.
+15. `ctx.log(event, values)` is in every context of a plugin, and in `ctx` of the app's own code, whose events stand in `app.config.json` under `logs`. The event in the entry is `<key>.<event>`, for the app `app.<event>`. The entry of a plugin always has `plugin`, and one of the framework about no plugin never has it. So `job.failed` of a plugin with the key `job` can be told from ours.
 16. A value whose name was not stated, or that does not fit its type, is left out. The entry has the number of these values as `leftOut`, and not their names: a name can be made of what somebody typed. An event that was not stated gives the entry `log.unknown_event`, with the plugin.
 17. In development, both throw `log.not_stated`, with the name and not the value.
 18. `ctx.log` never throws in production, and gives nothing back.
@@ -106,7 +113,7 @@ Problem: 1 of 4 parts
 20. Entries are written with `process.stdout.write`, and nobody waits for it. Up to 8 megabytes may wait there, by `writableLength`. Beyond that, an entry is dropped and counted.
 21. When less than 4 megabytes wait again, the entry `log.missing` says how many were dropped, and since when.
 22. When the process ends, what still waits has 1 second, within the time of RFC 11. Then it is lost.
-23. If standard output is closed, the app goes on without a log. The state says so.
+23. If standard output is closed, the app goes on without a log. The state says so. Any other error of a write, such as `ENOSPC` of a full disk, never ends the app: the entry counts as dropped, and the next one is tried again.
 24. The problems at start and stop stay on standard error as text (RFC 11 rule 35). In production, they are also entries, with an error as in rule 11. "Is running" (RFC 11 rule 31) is the entry `app.running` then.
 
 ### The numbers
@@ -165,8 +172,8 @@ Problem: 1 of 4 parts
 43. A stranger gets `ready` or `not ready` and nothing else. A server is ready from the moment that the plugins have started until a stop is asked for. A database that is down does not change that (OPS-04), or every server would be taken away at once.
 44. A request over the network gets no more for coming from the same computer.
 45. `runApp` opens a socket in the file system, `.run/<8 random hexadecimal digits>.sock` in the folder of the app. The number of the process would not do: two containers that share the folder often have the same one. The folder has the mode 0700. If it is there with another mode, that is set. If it belongs to somebody else, rule 48 holds. Whoever connects gets the state as one line of JSON, and nothing that they send is read.
-46. The command `state` asks each socket there, for 6 seconds at most, and shows one state for each process. With `--json`, `result` is the list of them (RFC 26 rule 9). A socket at which nobody answers is passed over. `runApp` removes a socket when it starts, if a connection to it is refused.
-47. If there is none, the command says that no app runs here, and looks at `database` itself: whether it can be reached, and what survives. It gives that without `since`. It reads only the settings of the database (RFC 26 rule 28) and loads no code of the app or of a plugin. So it also answers when the app does not start because a plugin fails or another setting is wrong (S-072.1). If a setting of the database is missing, it fails with `settings.missing`, which names it. Whether the tables fit this release, and every other part, is `unknown`.
+46. The command `state` asks each socket there, for 6 seconds at most, and shows one state for each process. With `--json`, `result` is the list of them (RFC 26 rule 9). A socket that refuses the connection belongs to a process that has ended, and is passed over. If the connection is taken and no answer comes, the process hangs: it is shown with its socket and the state `unknown`, and the text says that it does not answer. With `--json`, its entry has only `status` and `socket`. `runApp` removes a socket when it starts, if a connection to it is refused.
+47. If there is none, or each one refuses, the command says that no app runs here, and looks at `database` itself: whether it can be reached, and what survives. It gives that without `since`. It reads only the settings of the database (RFC 26 rule 28) and loads no code of the app or of a plugin. So it also answers when the app does not start because a plugin fails or another setting is wrong (S-072.1). If a setting of the database is missing, it fails with `settings.missing`, which names it. Whether the tables fit this release, and every other part, is `unknown`.
 48. If the socket cannot be made, because the folder cannot be written to or its path is longer than 100 bytes, the app starts, with the entry `state.no_socket`. The command then does as in rule 47, and says that it could not ask a running app.
 49. The exit code of `state` is 0 for `ok` and 1 otherwise.
 
@@ -272,13 +279,13 @@ No other package writes to standard output or knows OpenTelemetry. `actions`, `d
 
 ## How to test it
 
-| Story   | Rules              | Test                                                                                                                                                                                                                                                                                                                                                                        |
-| ------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| S-057.1 | 1 to 9, 20 to 23   | A request with a number of its own: it is not used. A job that fails. A reader that stands still for 4 seconds, while 10,000 entries come: the app answers, then `log.missing` with the right number. A closed output                                                                                                                                                       |
-| S-057.4 | 5, 6, 10 to 19     | One word that occurs nowhere else, in every field of a record, a question, a sign-in, a key of an object, the message, name, code and cause of a thrown error, and a made-up line of a stack. It is in none of the three                                                                                                                                                    |
-| S-057.3 | 25 to 31           | A collector in the test. 1,000 workspaces and 1,000 unknown actions: the number of combinations stays. A collector that is away and comes back. The rules are read by `promtool`                                                                                                                                                                                            |
-| S-057.2 | 32 to 38, 42 to 49 | A database that is down, one that does not answer, one not ready. An owner of an ordinary workspace. Two processes. A folder that cannot be written to. The command without an app, also with a plugin that throws while it is loaded and writes a file: the state comes, and there is no file. Without `databaseHost`: `settings.missing`. 100 questions at once: one look |
-| S-052.4 | 39 to 41           | Each row of the table, in containers: one server, two with a copy, and an account without the right to see it                                                                                                                                                                                                                                                               |
+| Story   | Rules              | Test                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S-057.1 | 1 to 9, 20 to 23   | A request with a number of its own: it is not used. A job that fails. A reader that stands still for 4 seconds, while 10,000 entries come: the app answers, then `log.missing` with the right number. A closed output, and one that gives `ENOSPC` once. A request that succeeds with an optional hook that throws: one entry, with the same number as the entry of a plugin in it                                                                                                          |
+| S-057.4 | 5, 6, 10 to 19     | One word that occurs nowhere else, in every field of a record, a question, a sign-in, a key of an object, the message, name, code and cause of a thrown error, and a made-up line of a stack. It is in none of the three                                                                                                                                                                                                                                                                    |
+| S-057.3 | 25 to 31           | A collector in the test. 1,000 workspaces and 1,000 unknown actions: the number of combinations stays. A collector that is away and comes back. The rules are read by `promtool`                                                                                                                                                                                                                                                                                                            |
+| S-057.2 | 32 to 38, 42 to 49 | A database that is down, one that does not answer, one not ready. An owner of an ordinary workspace. Two processes. A folder that cannot be written to. Of two processes one hangs, then the only one: `unknown` and the exit code 1. One that was killed: passed over. The command without an app, also with a plugin that throws while it is loaded and writes a file: the state comes, and there is no file. Without `databaseHost`: `settings.missing`. 100 questions at once: one look |
+| S-052.4 | 39 to 41           | Each row of the table, in containers: one server, two with a copy, and an account without the right to see it                                                                                                                                                                                                                                                                                                                                                                               |
 
 **Tried so far:** Node.js 26.15.1 on Linux, 1,000 lines of 1,000 bytes to a pipe whose reader stood still. The app went on, and the process ended when told to.
 
