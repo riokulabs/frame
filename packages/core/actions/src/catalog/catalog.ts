@@ -12,6 +12,7 @@ import { type Author, actionFromCode, readDefinition } from "./from-code.ts";
 import { actionsFromSchema } from "./from-schema.ts";
 import { toProblems } from "./place.ts";
 
+export { allowedFor } from "./check-allowed.ts";
 export type { Author } from "./from-code.ts";
 
 /** The actions that follow from the model, and those of the authors. Or every mistake in the definitions. */
