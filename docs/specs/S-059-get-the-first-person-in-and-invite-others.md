@@ -22,8 +22,8 @@ As an operator, I can let one named person in, so that a new app is never open t
 
 Acceptance criteria:
 
-- Given a new app without an owner, when I name Olga's address on the server, then I get a link, shown once and only there. It works
-  once, for one hour, also when no mail can be sent
+- Given a new app without an owner, when I name Olga's address with a command on the server, then I get a link, shown once and only in
+  answer to that command. It works once, for one hour, also when no mail can be sent
 - Given Olga opens it, when she has chosen her way to sign in, then she is an owner of the one workspace. Where more workspaces are
   allowed, she becomes a member of the system workspace instead (S-028.3)
 - Given the link was lost, when I ask for another, then the older one no longer works
@@ -99,9 +99,9 @@ Acceptance criteria:
   one line and no link. The person who invites cannot add a text of their own
 - Given such a mail, when anyone looks at the log, the jobs, the state or an error, then the link is not there
 - Given no mail account is set, when Ben invites, then it fails with `mail.not_set_up`, and nothing is saved. An app that somebody only
-  tries out on their own computer can show the mail there instead of sending it
-- Given I want to know whether mail works, when I send a test mail to an address on the server, then I hear that it was handed over, or
-  why not, without the password of the account
+  tries out on their own computer can show the mail in the window where it was started, instead of sending it
+- Given I want to know whether mail works, when I send a test mail to an address with a command on the server, then I hear that it was
+  handed over, or why not, without the password of the account
 
 ## Limits
 
@@ -109,6 +109,8 @@ Acceptance criteria:
 - **At most 100 open invitations** for a workspace. More fail with `limit.exceeded`, and an app can change the number.
 - **At most 5 mails with an invitation** go to one address within an hour, from all workspaces together. A further one waits, and Ben
   sees only that it is still being tried: an error would tell him of the others. Both numbers are starting values.
+- **A command on the server** needs access to the files and settings of the app. A request over the network gets no more for coming from
+  the same computer: behind a proxy, that is true of every stranger.
 - **Handed over is not read.** The app knows only what the mail server says.
 - **Whoever reads a mailbox can use its links.** The app cannot tell them from the owner.
 - An invitation names the group of users that the workspace accepts (IDN-01).
