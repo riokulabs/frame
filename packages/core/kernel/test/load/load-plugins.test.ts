@@ -25,7 +25,11 @@ const failed = (message: string, fix: string, name = "survey", module = "./index
   fix,
 });
 const own = (text: string, name = "survey") =>
-  failed(`${name} says: ${text}`, "if a package is missing, install it. Otherwise tell the plugin's author.", name);
+  failed(
+    `${name} says: ${text}`,
+    "if a package is missing, install it. Otherwise correct the code if the plugin is yours, or tell its author.",
+    name,
+  );
 const late = (name: string) =>
   failed(
     "The code was not loaded within 300 milliseconds.",

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type ManifestRead, type PluginCode, type PluginContext, PluginError } from "@unpublished/contracts";
-import { connect, resolve } from "@unpublished/kernel";
+import { resolve } from "@unpublished/kernel";
+import { connect, refuseCalls } from "../src/connect.ts";
 import { read } from "./support/settings-app.ts";
 
 interface Notify {
@@ -102,10 +103,11 @@ test("S-001.1 a plugin reaches the provider that the app chose, and nothing in i
   );
 });
 
-const undeclared = (plugin: string, capability: string) => ({
+/** `names` is what its manifest names now. */
+const undeclared = (plugin: string, capability: string, names = "Nothing stands there now") => ({
   code: "plugin.undeclared_capability",
   message: `${plugin} uses ${capability}, but does not say that it needs it.`,
-  fix: `add this line under "requires" in the manifest of ${plugin}: "${capability}": "<range>"`,
+  fix: `add "${capability}": "<range>" to "requires" of ${plugin}, in plugin.manifest.json and in its code, or correct the name. ${names}.`,
 });
 const caught = (run: () => unknown) => {
   try {
@@ -125,7 +127,7 @@ test("RFC 8 rules 43 and 44: a provider works with its own context, which holds 
   assert.deepEqual(Object.keys(ctx ?? {}), ["use", "settings"]);
   assert.deepEqual(
     caught(() => ctx?.use("comm.notify")),
-    undeclared("mail-b", "comm.notify"),
+    undeclared("mail-b", "comm.notify", 'These stand there now: "test.clock"'),
   );
 });
 
@@ -145,7 +147,7 @@ test("S-001.1 a capability that a plugin did not name is refused, and its provid
   const { use } = contextsWith("mail-b")("survey");
   assert.deepEqual(
     caught(() => use("test.clock")),
-    undeclared("survey", "test.clock"),
+    undeclared("survey", "test.clock", 'These stand there now: "comm.notify"'),
   );
   // A name from outside is shown in its safe form.
   assert.deepEqual(
@@ -153,7 +155,7 @@ test("S-001.1 a capability that a plugin did not name is refused, and its provid
     {
       code: "plugin.undeclared_capability",
       message: 'survey uses "a.b\\nFix: run this", but does not say that it needs it.',
-      fix: 'add this line under "requires" in the manifest of survey: "a.b\\nFix: run this": "<range>"',
+      fix: 'add "a.b\\nFix: run this": "<range>" to "requires" of survey, in plugin.manifest.json and in its code, or correct the name. These stand there now: "comm.notify".',
     },
   );
   assert.deepEqual(calls, []);
@@ -181,7 +183,7 @@ test("RFC 8 rules 48 and 49: a name of JavaScript, and a plugin that nobody know
     caught(() => contextOf("survey").use("constructor" as "test.clock")),
     // It cannot be the name of a capability, so it is always shown in its safe form (rule 40).
     {
-      ...undeclared("survey", "constructor"),
+      ...undeclared("survey", "constructor", 'These stand there now: "test.clock"'),
       message: 'survey uses "constructor", but does not say that it needs it.',
     },
   );
@@ -244,4 +246,34 @@ test("RFC 8 rule 50: a provider without a usable service is refused before any p
       },
     );
   }
+});
+
+/** The first line of the stack that names a place. */
+const firstPlace = (error: unknown) =>
+  error instanceof Error ? /\n {4}at (.*)/u.exec(error.stack ?? "")?.[1]?.replace(/:\d+:\d+\)?$/u, "") : undefined;
+
+test("an error of ours begins at the line of the plugin that called, not at one of ours", async () => {
+  const { contextsWith } = example();
+  const contextOf = contextsWith("mail-b");
+  const callsUse = () => contextOf("survey").use("test.clock");
+  const callsLater = async () => {
+    await undefined;
+    return callsUse();
+  };
+  const client = contextOf("survey").use("comm.notify");
+  refuseCalls(contextOf, "mail-b");
+  const callsStopped = () => client.send(mail);
+  const thrownBy = async (run: () => unknown) => {
+    try {
+      await run();
+    } catch (error) {
+      return firstPlace(error);
+    }
+    return undefined;
+  };
+  assert.deepEqual(await Promise.all([callsUse, callsLater, callsStopped].map(thrownBy)), [
+    `callsUse (${import.meta.url}`,
+    `callsUse (${import.meta.url}`,
+    `callsStopped (${import.meta.url}`,
+  ]);
 });

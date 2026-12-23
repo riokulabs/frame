@@ -7,12 +7,12 @@ import type { Show } from "./plugin-steps.ts";
 /** For an error that comes before the app is started. */
 export const uncaughtError = (error: unknown): RunProblem => problemOf(showError(undefined, error, holdsKnownSecret));
 
-function problemOf({ text, places }: ShownError): RunProblem {
+function problemOf({ text, places, fix = "handle this error where it happens." }: ShownError): RunProblem {
   return {
     code: "app.uncaught_error",
     message: `Nobody caught an error.\n${text}`,
     where: places,
-    fix: "handle this error where it happens.",
+    fix,
   };
 }
 
