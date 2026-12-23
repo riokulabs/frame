@@ -12,6 +12,8 @@ export interface Author {
   readonly owner: string;
   readonly package?: string;
   readonly definitions: readonly unknown[];
+  /** Where each definition stands, such as "actions/reply.ts". A problem names that instead of the owner. */
+  readonly places?: readonly string[];
   /** The collections that the app lets this plugin write. */
   readonly mayWrite?: readonly string[];
 }

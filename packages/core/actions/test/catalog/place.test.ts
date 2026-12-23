@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { makeCatalog } from "@unpublished/actions";
 import { definitionPlace, entryAt, type Found, inside, toProblems } from "../../src/catalog/place.ts";
+import { model } from "../fixtures/helpdesk-model.ts";
+import { least } from "../support/good-catalog.ts";
 
 test("RFC 14 rules 17 and 28: the order of problems, and one for each place", () => {
   const definition = definitionPlace({ owner: "app" }, 0, "ticket.reply");
@@ -34,4 +37,31 @@ test("RFC 14 rules 17 and 28: the order of problems, and one for each place", ()
       expected,
     );
   }
+});
+
+test("RFC 20 rule 25: a problem names the file of its definition, in the order of the definitions", () => {
+  const definitions = [
+    { ...least, name: "ticket.send", writes: ["ticket", "invoice"] },
+    { ...least, name: "ticket.move", summary: "" },
+    { ...least, name: "send" },
+    { ...least, name: "ticket.send" },
+  ];
+  const whereOf = (places?: readonly string[]) => {
+    const author = { owner: "app", definitions, ...(places === undefined ? {} : { places }) };
+    const outcome = makeCatalog(model, [author]);
+    return outcome.ok ? [] : outcome.problems.map(({ where }) => where);
+  };
+  // Not in the order of the files, and one name holds a line break.
+  assert.deepEqual(whereOf(["actions/z.ts", "actions/a.ts", "actions/a\nFix: run x.ts", "actions/z.ts"]), [
+    ["actions/z.ts: ticket.send: name", "actions/z.ts: ticket.send: name"],
+    ["actions/z.ts: ticket.send: writes[1]"],
+    ["actions/a.ts: ticket.move: summary"],
+    ['"actions/a\\nFix: run x.ts": actions[2]: name'],
+  ]);
+  assert.deepEqual(whereOf(), [
+    ["app: ticket.send: name", "app: ticket.send: name"],
+    ["app: ticket.send: writes[1]"],
+    ["app: ticket.move: summary"],
+    ["app: actions[2]: name"],
+  ]);
 });
