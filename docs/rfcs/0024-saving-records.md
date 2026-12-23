@@ -107,14 +107,14 @@ async run(ctx, input) {
 34. `parts` holds who made the changes: the action itself, each action that it called, and each hook that changed something. Each has the name, its place in the list of the one that caused it, and who it ran as. The first one is the action itself. It ran as the asker, for a service or a member with the ID of the token that was used (S-061.5).
 35. Each run of changes to one record by one part, with no other part in between, gives one row in `sys_change`, with the version that came out. It goes from the values before the first change to those after the last.
 36. If nothing differs in the end, and no field counts as changed by rule 16, there is no row, although the version rose. Readers have to accept gaps in the versions anyway.
-37. `fields` names each changed field by owner and ID, with a hash of its values. `sys_change_values` holds for each the old and the new value, and a random salt of 128 bits, written as 32 hexadecimal digits in small letters. The hash is the SHA-256 of the plain form of the list `[salt, old, new]`, with the salt as that text and the values as they stand in `sys_change_values`: a large one by its own SHA-256 (rule 49). So the hash can still be worked out when the large value is gone.
+37. `fields` names each changed field by owner and ID, with a hash of its values. `sys_change_values` holds for each the old and the new value, and a random salt of 128 bits, written as 32 hexadecimal digits in small letters. Each of the two stands there as `{ "value": … }`, and a large one as `{ "large": "sha256:…" }` (rule 49). So a value that looks like the name of a large one is still told apart from it. The hash is the SHA-256 of the plain form of the list `[salt, old, new]`, with the salt as that text and the two in the form in which they stand there. So the hash can still be worked out when the large value is gone.
 
-    With the salt `00112233445566778899aabbccddeeff`, `low` as old and `high` as new value, the text is `["00112233445566778899aabbccddeeff","low","high"]`, and its SHA-256 `82084333b8b1f20bd4c8d0d43451abc9964611648cf9c165d3b36ee4bbfbdba0`.
+    With the salt `00112233445566778899aabbccddeeff`, `low` as old and `high` as new value, the text is `["00112233445566778899aabbccddeeff",{"value":"low"},{"value":"high"}]`, and its SHA-256 `c7c5a000a26128c090f24f175b4505f29b899ac7ae6b798eb1a4c8e0f45b6a8b`.
 38. So the values of one field can be removed later, and the entry still proves the others. The salt goes together with them. Without it, nobody can guess what the removed hash was made from.
 39. A field marked as added and removed links holds these two lists of IDs in place of old and new.
 40. A new record of an append-only collection has only the names of its fields in the history, without values, salt and hash: it is its own proof. Every other new record has them, with `null` as old.
 41. A type of field that holds a secret gives `{ "secret": true }` in place of values and hash. No type does so yet.
-42. No action, hook or plugin reaches the `sys_` tables: they are no collections, and `ctx.data` throws for them. In `Table` (RFC 17) the collection of each is `core` and its own name, so that `keyOf` can name it.
+42. No action, hook or plugin reaches the `sys_` tables: they are no collections, and `ctx.data` throws for them. In `Table` (RFC 17) the collection of each is `core` and its own name, so that `keyOf` can name it. `core.member` is a collection that code can read like any other. Creating, changing or deleting one through `ctx.data` throws a `TypeError`, because only the actions of the core do that.
 
 ### Events and limits
 
@@ -211,7 +211,7 @@ CREATE TABLE "sys_change_values" (
   "record"       uuid                      NOT NULL,
   "version"      bigint                    NOT NULL,
   "at"           timestamptz(3)            NOT NULL,
-  "values"       jsonb                     NOT NULL, -- { "<owner and ID>": [old, new, salt] }, a large one as { "large": "sha256:..." }
+  "values"       jsonb                     NOT NULL, -- { "<owner and ID>": [old, new, salt] }, old and new as { "value": ... } or { "large": "sha256:..." }
   PRIMARY KEY ("workspace_id", "record", "version")
 );
 CREATE INDEX ON "sys_change_values" ("workspace_id", "at", "record");
@@ -441,7 +441,7 @@ All of it on both databases, except where a rule speaks only of memory.
 | 58 to 60 | A row with `form` 2 in each of the four tables                                                                                                                                                                                                                                                                                                                                       |
 | 43, 55   | An event about the target, about one that the action moves out of reach, about a new, a deleted and a hidden record, one of another collection, and one from an action that changes nothing                                                                                                                                                                                          |
 | 51 to 54 | A function that fails twice with a collision. A key that is new, there and busy, and one after 24 hours, for a request and for a job. A hidden, a deleted and an unknown record beside one that is there: the places of the three                                                                                                                                                    |
-| 49, 50   | A text of 8,192 bytes and one more. The same long text again after another one: one row for it. The 101st                                                                                                                                                                                                                                                                            |
+| 49, 50   | A value `{ "large": "sha256:…" }` and the large value that it names: two hashes. A text of 8,192 bytes and one more. The same long text again after another one: one row for it. The 101st                                                                                                                                                                                           |
 
 **Tried so far,** on PostgreSQL 16 and MariaDB 11.8, the first two of the trials below. Both passed.
 
@@ -467,3 +467,4 @@ All of it on both databases, except where a rule speaks only of memory.
 - 2026-12-23, rule 37: the order in the list and the form of the salt. A saved hash cannot be changed later.
 - 2026-12-23, rule 37: an example.
 - 2026-12-23, `ctx.data("ticket")` in place of `ctx.data.ticket`, before the first app is written. See "What we did not choose".
+- 2026-12-23, rules 37 and 49: each value says what kind it is. A value that looked like the name of a large one had the same hash as that one. Rule 42: what code may do with `core.member`.
