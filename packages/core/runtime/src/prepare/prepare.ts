@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import type { Access, AccessProblem } from "@unpublished/access";
 import type { LoadedApp } from "@unpublished/contracts";
 import type { History } from "@unpublished/database";
-import { type Environment, loadApp } from "@unpublished/kernel";
+import { type Environment, type LoadOptions, loadApp } from "@unpublished/kernel";
 import { accessOf } from "./access.ts";
 import { type Catalog, catalogOf } from "./catalog.ts";
 import { type AppDatabase, databaseOf, historyOf, requiredFor } from "./database-options.ts";
@@ -22,6 +22,11 @@ export interface PreparedApp extends Omit<AppModel, "warnings">, Catalog, Access
   readonly database?: AppDatabase;
   /** The steps that compared nothing, because the app is only checked and has nothing for them yet. */
   readonly notChecked: readonly Step[];
+  /**
+   * Each secret that nobody looked for, by its place, such as `settings["core"]["databaseMigrationPassword"]`. Whether it
+   * is there is not known.
+   */
+  readonly notFollowed: readonly string[];
   /** Those of the model, then those of the access rules. */
   readonly warnings: readonly (AppModel["warnings"][number] | AccessProblem)[];
 }
@@ -31,6 +36,12 @@ export interface PrepareOptions {
   readonly testRole?: true;
   /** With `false`, nothing from outside the app is read, and nothing is missing. For a check, never for a start. */
   readonly outside?: boolean;
+  /** The database is opened with the account for migrations, if there is one. Never for an app that starts. */
+  readonly forMigrations?: boolean;
+  /** Called before each step that runs, and once more after it, with its problems (RFC 26 rule 24). */
+  readonly onStep?: (step: Step, problems?: readonly AppProblem[]) => void;
+  /** Called before each plugin and each file of the app is loaded (RFC 26 rule 23). */
+  readonly onLoad?: NonNullable<LoadOptions["onLoad"]>;
 }
 
 /**
@@ -41,21 +52,25 @@ export interface PrepareOptions {
 export async function prepareApp(
   appFolder: string,
   environment?: Environment,
-  { testRole, outside = true }: PrepareOptions = {},
+  { testRole, outside = true, forMigrations = false, onStep, onLoad }: PrepareOptions = {},
 ): Promise<Prepared<PreparedApp>> {
   const folder = resolve(appFolder); // Once: the current folder may change between the steps.
-  const read = await configOf(folder);
+  const ran = stepsFor(onStep);
+  const read = await ran("app", () => configOf(folder));
   if (!read.ok) {
     const notRun: Step[] = ["schema", "migrations", "plugins", "code", "tables", "actions", "access"];
     return { ok: false, problems: read.problems, notRun };
   }
-  const model = await modelOf(folder, read.app, read.warnings);
-  const past = model.ok ? await historyOf(folder, model.value, outside) : undefined;
+  const model = await ran("schema", () => modelOf(folder, read.app, read.warnings));
+  const past = model.ok ? await ran("migrations", () => historyOf(folder, model.value, outside)) : undefined;
   const required = model.ok ? requiredFor(model.value.model) : [];
-  const loaded = await loadApp(folder, environment, { read: read.app, required, outside });
-  const own = await readOwnCode(folder);
+  const options = { read: read.app, required, outside, forMigrations, ...(onLoad && { onLoad }) };
+  const loaded = await ran("plugins", () => loadApp(folder, environment, options));
+  const own = await ran("code", () => readOwnCode(folder, onLoad));
   const stored =
-    model.ok && past?.ok && loaded.ok ? databaseOf(loaded.app.core, model.value.model, past.history) : undefined;
+    model.ok && past?.ok && loaded.ok
+      ? await ran("tables", () => databaseOf(loaded.app.core, model.value.model, past.history, forMigrations))
+      : undefined;
   const failed = (steps: readonly Ended[], ...notRun: Step[]) => {
     const missed: Step[] = [
       ...(past === undefined ? ["migrations" as const] : []),
@@ -71,15 +86,17 @@ export async function prepareApp(
   if (!model.ok || !loaded.ok || !own.ok) {
     return failed([model, past, loaded, own, stored], "actions", "access");
   }
-  const catalog = catalogOf(model.value.model, own.code, read.app, loaded.app);
+  const catalog = await ran("actions", () => catalogOf(model.value.model, own.code, read.app, loaded.app));
   const actions = catalog.ok ? catalog.value.actions.catalog : catalog.withEveryYes;
   const access =
     actions &&
-    accessOf({
-      ...{ model: model.value.model, catalog: actions, own: own.code.access },
-      ...{ made: own.code.made, actions: own.code, testRole },
-      ...{ plugins: read.app.plugins, mayUse: read.app.config.mayUse, holdsSecret: loaded.app.holdsSecret },
-    });
+    (await ran("access", () =>
+      accessOf({
+        ...{ model: model.value.model, catalog: actions, own: own.code.access },
+        ...{ made: own.code.made, actions: own.code, testRole },
+        ...{ plugins: read.app.plugins, mayUse: read.app.config.mayUse, holdsSecret: loaded.app.holdsSecret },
+      }),
+    ));
   if (!past?.ok || !stored?.ok || !catalog.ok || access?.ok !== true) {
     return failed([past, stored, catalog, access], ...(access === undefined ? ["access" as const] : []));
   }
@@ -88,6 +105,7 @@ export async function prepareApp(
   const value = {
     ...{ ...model.value, ...catalog.value, ...access.access, app: loaded.app, history },
     ...(database === undefined ? {} : { database }),
+    notFollowed: loaded.notFollowed,
     notChecked: isCompared ? [] : ["migrations" as const],
     warnings: [...model.value.warnings, ...access.warnings],
   };
@@ -95,5 +113,14 @@ export async function prepareApp(
 }
 
 type Ended = { readonly ok: true } | { readonly ok: false; readonly problems: readonly AppProblem[] } | undefined;
+
+const stepsFor =
+  (onStep: PrepareOptions["onStep"]) =>
+  async <T extends NonNullable<Ended>>(step: Step, work: () => T | Promise<T>): Promise<T> => {
+    onStep?.(step);
+    const ended = await work();
+    onStep?.(step, problemsIn(ended));
+    return ended;
+  };
 
 const problemsIn = (step: Ended): readonly AppProblem[] => (step === undefined || step.ok ? [] : step.problems);

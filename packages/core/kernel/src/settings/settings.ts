@@ -10,6 +10,7 @@ import {
   coreWith,
   risksOf,
   saysProduction,
+  unusedPassword,
   withHost,
   withoutCore,
   withoutEnvironment,
@@ -30,7 +31,14 @@ export type { Environment };
 
 /** `settings` has every plugin, by the name of its package, and never those of the framework. */
 export type SettingsRead =
-  | { ok: true; settings: ReadonlyMap<string, Settings>; core: Settings; mark: string }
+  | {
+      ok: true;
+      settings: ReadonlyMap<string, Settings>;
+      core: Settings;
+      mark: string;
+      /** Each secret whose reference nobody followed, such as `settings["core"]["databaseMigrationPassword"]`. */
+      notFollowed: string[];
+    }
   | { ok: false; problems: SettingsProblem[] };
 
 const inConfig = "app.config.json: settings";
@@ -95,26 +103,32 @@ interface Settled extends Pick<ReturnType<typeof choose>, "plugin" | "missing" |
   readonly chosen: ReadonlyMap<string, Chosen>;
   /** Only the framework has one. */
   readonly mode?: Mode;
+  /** The setting whose reference is not followed. */
+  readonly unused?: string | undefined;
 }
 
 /** With nothing from outside, nothing is missing. Only an app that starts needs a host (RFC 47 rule 3). */
 function settle(
   one: ReturnType<typeof choose>,
-  { isCore, outside, isStart }: { isCore: boolean; outside: boolean; isStart: boolean },
+  { core, outside, isStart }: { core: CoreRequest | undefined; outside: boolean; isStart: boolean },
 ): Settled {
-  if (!isCore) {
+  if (core === undefined) {
     return outside ? one : { ...one, missing: [] };
   }
   const { missing, ...found } = withHost(withTls(one.chosen, one.from), one.from);
-  return { ...one, ...found, missing: outside ? [...one.missing, ...(isStart ? missing : [])] : [] };
+  const unused = unusedPassword(one.chosen, core.forMigrations === true);
+  return { ...one, ...found, unused, missing: outside ? [...one.missing, ...(isStart ? missing : [])] : [] };
 }
+
+const referencesIn = ({ chosen, unused }: Settled): string[] =>
+  [...chosen].flatMap(([setting, given]) => ("value" in given || setting === unused ? [] : given.reference));
 
 /** A check knows no secret of the framework and no server, so of it only the host in development is asked. */
 const risksIn = ({ mode, ...one }: Settled, values: ReadonlyMap<string, { value: unknown }>, isStart: boolean) =>
   mode !== undefined && (isStart || mode.mode === "development") ? risksOf({ ...one, mode }, values) : [];
 
 /** The values of one plugin, and by the names of its settings what is missing. */
-function finish({ plugin, chosen, missing }: Settled, followed: ReadonlyMap<string, Followed>) {
+function finish({ plugin, chosen, missing, unused }: Settled, followed: ReadonlyMap<string, Followed>) {
   const values = new Map<string, { value: unknown }>();
   const problems = new Map(missing.map((setting) => [setting, missingProblem(plugin, setting)]));
   for (const [setting, given] of chosen) {
@@ -122,7 +136,7 @@ function finish({ plugin, chosen, missing }: Settled, followed: ReadonlyMap<stri
       values.set(setting, given);
       continue;
     }
-    const outcome = followed.get(given.reference);
+    const outcome = setting === unused ? undefined : followed.get(given.reference);
     if (outcome?.ok) {
       values.set(setting, { value: outcome.secret });
     } else if (outcome !== undefined) {
@@ -138,7 +152,10 @@ function finish({ plugin, chosen, missing }: Settled, followed: ReadonlyMap<stri
   const sorted = [...problems].sort(([a], [b]) => (a < b ? -1 : 1));
   // Without a problem, only a secret that nobody followed has no value here. It is set, and the mark says only that.
   const counted = new Map([...chosen.keys()].map((setting) => [setting, values.get(setting) ?? { value: true }]));
-  return { plugin, values, counted, problems: sorted.map(([, problem]) => problem) };
+  const notFollowed = [...chosen.keys()]
+    .filter((setting) => !values.has(setting) && !problems.has(setting))
+    .map((setting) => `settings${shownSteps([plugin.key, setting])}`);
+  return { plugin, values, counted, notFollowed, problems: sorted.map(([, problem]) => problem) };
 }
 
 /** Each given one, and behind it what `.env` says of the others (RFC 26 rule 47). */
@@ -206,13 +223,9 @@ export async function readSettings(
   const isStart = outside && core?.isForCheck === false;
   const chosen = plugins
     .map((plugin) => choose(plugin, [...places, ["app.config.json", fromConfig]]))
-    .map((one) => settle(one, { isCore: one.plugin === framework, outside, isStart }));
+    .map((one) => settle(one, { core: one.plugin === framework ? core : undefined, outside, isStart }));
   // What a broken file holds is not known: it might have named another reference (rule 28).
-  const references = isFileBroken
-    ? []
-    : chosen
-        .filter(({ plugin }) => isFollowed(plugin))
-        .flatMap((plugin) => [...plugin.chosen.values()].flatMap((given) => ("value" in given ? [] : given.reference)));
+  const references = isFileBroken ? [] : chosen.filter(({ plugin }) => isFollowed(plugin)).flatMap(referencesIn);
   const followed = await followReferences(references, variables, milliseconds);
   const finished = chosen.map((one) => finish(one, isFollowed(one.plugin) ? followed : new Map()));
   const last = finished.toSorted((a, b) => (a.plugin.key < b.plugin.key ? -1 : 1)).flatMap((plugin) => plugin.problems);
@@ -238,6 +251,7 @@ export async function readSettings(
         .map(({ plugin, values }) => [plugin.name, createSettings(plugin, values)]),
     ),
     core: createSettings({ ...framework, name: framework.key }, ofFramework),
+    notFollowed: finished.flatMap((one) => one.notFollowed),
     mark: markOf(finished.map(({ plugin: { key }, counted }) => ({ key, values: counted }))),
   };
 }
