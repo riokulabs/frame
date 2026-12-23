@@ -48,7 +48,7 @@ test("RFC 14 rule 24: a hook on something of a workspace touches nothing global,
         : `which is global, but ${own} belongs to a workspace.`;
     const says = (entry: string, verb: string, name: string) => [
       `csat: csat.ask: ${entry}`,
-      `The definition says that it ${verb} ${name}, ${why}`,
+      `The hook says that it ${verb} ${name}, ${why}`,
     ];
     assert.deepEqual(
       wrongIn(hook(on, at, wrong)),
@@ -67,7 +67,7 @@ test("RFC 14 rule 24: the app has the same rule in its change hooks, and a proxy
   assert.deepEqual(wrongIn(given, "app"), [
     [
       "app: app.ask: writes[0]",
-      "The definition says that it writes plan, which is global, but ticket belongs to a workspace.",
+      "The hook says that it writes plan, which is global, but ticket belongs to a workspace.",
     ],
   ]);
 });
@@ -93,18 +93,16 @@ test("RFC 14 rule 3: a definition that throws when it is read is a mistake at it
   }
   const good = hook("ticket.reply", "inside", {});
   for (const bad of [closed({}), gone, { ...good, writes: closed([]) }]) {
-    assert.deepEqual(wrongIn(bad), [["csat: hooks[0]", "The definition has a wrong form."]]);
+    assert.deepEqual(wrongIn(bad), [["csat: hooks[0]", "The hook has a wrong form."]]);
   }
-  assert.deepEqual(wrongIn(closed({}), "app", "hooks/a.ts"), [
-    ["hooks/a.ts: hooks[0]", "The definition has a wrong form."],
-  ]);
+  assert.deepEqual(wrongIn(closed({}), "app", "hooks/a.ts"), [["hooks/a.ts: hooks[0]", "The hook has a wrong form."]]);
 });
 
 test("RFC 14 rule 26: a hook of a plugin writes and calls only what the app lets the plugin, and one of the app all", () => {
   const more = { writes: ["ticket.priority", "csat.survey"], calls: ["ticket.delete", "ticket.reply"] };
   const given = hook("ticket.status", "change", more);
   const why = (what: string) =>
-    `The definition says that it ${what}, but the app does not let csat write ticket. ` +
+    `The hook says that it ${what}, but the app does not let csat write ticket. ` +
     "If the app allows it, this plugin, also in later versions, could create, change and delete all records of ticket.";
   assert.deepEqual(wrongIn(given, "csat", undefined, ["customer"]), [
     ["csat: csat.ask: writes[0]", why("writes ticket.priority")],

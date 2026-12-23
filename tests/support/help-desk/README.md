@@ -55,6 +55,45 @@ curl -i "$API/customers/register" -H "Authorization: Bearer ana" -H "Content-Typ
 HTTP/1.1 204 No Content
 ```
 
+## Read tickets
+
+`GET` at the address from `location` gives the one ticket. Without the ID, you get the list. A filter stands behind the `?`:
+
+```sh
+curl -i -g "$API/tickets?filter[priority]=low" -H "Authorization: Bearer ana"
+```
+
+No ticket has a low priority yet, so `records` is empty. Now ask as Tom, for all tickets:
+
+```sh
+curl -i "$API/tickets" -H "Authorization: Bearer tom"
+```
+
+He gets only the ticket that he opened himself. It was there from the start. `restricted` names what he may not see in it, and he may not read customers:
+
+```json
+{
+  "records": [
+    {
+      "id": "0198c5a0-7c1e-7a35-9d55-3f0c2b6a1e20",
+      "version": 1,
+      "subject": "The light is broken",
+      "requester": { "unavailable": true },
+      "resolution": null,
+      "status": "open",
+      "restricted": ["priority"]
+    }
+  ],
+  "more": false
+}
+```
+
+| Tom asks for                   | Answer                          | Why                                                        |
+| ------------------------------ | ------------------------------- | ---------------------------------------------------------- |
+| A ticket of Ana, by its ID     | 404 `data.not_found`            | It is the same as for an ID that nobody has                |
+| `tickets?filter[priority]=low` | 403 `access.field_not_readable` | The answer would tell him the priority that he may not see |
+| `customers`                    | 403 `access.denied`             | No role of Tom allows it                                   |
+
 ## Be refused
 
 Send the first request again, and change one thing each time:
@@ -68,13 +107,14 @@ Send the first request again, and change one thing each time:
 | `"subject"` twice                                | 400 `request.invalid`, with the place | Nobody can tell which one is meant |
 | No `Authorization`, or `Bearer` and a wrong name | 200, and only the word `ready`        | See below                          |
 
-Each refusal has the same form. `faults` says what would have been right, and stands only where it helps:
+Each refusal has the same form. `fix` says what to do now. `faults` says what would have been right, and stands only where it helps:
 
 ```json
 {
   "title": "The input does not fit the action.",
   "status": 422,
   "code": "input.invalid",
+  "fix": "Correct what `faults` or the message names, and send it again.",
   "request": "ce5a507c93d982b1606aa436cb26d51e",
   "retry": false,
   "fields": ["priority", "requester"],
@@ -89,7 +129,7 @@ The help desk runs in development. There, whoever is not known and has not opene
 
 ## What it cannot do yet
 
-- **Read or find a ticket.** `GET` gives 404, also at the address in `location`.
+- **Sort, count or turn the page.** These records in memory only filter: anything else gives 500, and the window of the help desk says why.
 - **Change or close one.** You get 409 `action.not_available`: "The records in memory cannot be changed. That needs a database."
 - **Repeat safely.** With `Idempotency-Key`, you get the same code: "The framework cannot do this yet: a request with a key."
 - **Keep anything** after it stops.

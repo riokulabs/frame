@@ -106,7 +106,7 @@ function refuse(
   what: string,
   collections: readonly string[],
 ): void {
-  const subject = name === undefined ? "The definition" : safeText(name);
+  const subject = name === undefined ? report.subject : safeText(name);
   const names = inWords(collections.map(safeText));
   report.found.push({
     code: "action.write_not_allowed",

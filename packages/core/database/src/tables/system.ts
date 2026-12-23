@@ -1,5 +1,6 @@
 // The tables of the framework that saving a record needs (RFC 24), the one for repeat keys (RFC 23), and those of the
-// trash (RFC 25). And those that say who has which role (RFC 38), and who can sign in (RFC 45).
+// trash (RFC 25). And those that say who has which role (RFC 38) and which tokens (RFC 39), and who can sign in (RFC
+// 45).
 import type { Engine } from "../connect/connect.ts";
 import { type Column, id, moment, type Typed, text } from "./columns.ts";
 import { type Key, key, type Table } from "./keys.ts";
@@ -66,19 +67,39 @@ export function savingTables(engine: Engine): Table[] {
   ];
 }
 
-/** `members` is the table of the members. The key to it has the workspace in it, so nobody has a role in another one. */
+/** `members` is the table of the members. */
 export function accessTables(engine: Engine, members: string): Table[] {
-  const name = "sys_member_role";
-  const roles = table(name, ["member_id", "role"], [["role"]], {
+  const at = moment(engine);
+  const version: Typed = { form: "integer", type: "bigint" };
+  const days: Typed = { form: "integer", type: "integer" };
+  const roles = table("sys_member_role", ["member_id", "role"], [["role"]], {
     ...{ member_id: id, role: text(engine, "varchar(40)") },
     given_by: optional(id), // left out when a role comes from the command line
-    given_at: moment(engine),
+    given_at: at,
+  });
+  const tokens = table("sys_token", ["id"], [["member_id"]], {
+    ...{ id, version, member_id: id, name: text(engine, "varchar(80)"), scope: text(engine, "varchar(20)") },
+    ...{ days, made_at: at, ends_at: at },
+    ...{ stopped_at: optional(at), stopped_by: optional(id) },
+  });
+  const secrets = table("sys_token_secret", ["id"], [["token_id"]], {
+    ...{ id, token_id: id, hash: text(engine, "varchar(71)"), first: text(engine, "varchar(12)"), made_at: at },
+    ends_at: optional(at), // left out when it ends with its token
+    used_at: optional(at),
   });
   return [
-    { ...roles, keys: [...roles.keys, key("fk", name, ["workspace_id", "member_id"], members)] },
-    table("sys_access", [], [], { version: { form: "integer", type: "bigint" } }),
+    pointing(roles, "member_id", members),
+    table("sys_access", [], [], { version }),
+    pointing(tokens, "member_id", members),
+    pointing(secrets, "token_id", tokens.name),
   ];
 }
+
+/** The key has the workspace in it, so nothing here belongs to a member or a token of another one. */
+const pointing = (from: Table, column: string, target: string): Table => ({
+  ...from,
+  keys: [...from.keys, key("fk", from.name, ["workspace_id", column], target)],
+});
 
 const user = "sys_user";
 

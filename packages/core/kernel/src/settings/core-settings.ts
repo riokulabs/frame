@@ -110,6 +110,33 @@ export function withHost(
   };
 }
 
+/** The first one wins (RFC 26 rule 28). */
+const inOrder: readonly Place[] = ["variables", ".env", "settings file", "app.config.json"];
+
+/**
+ * `databaseTls: false` was meant for the host that its place knows. If another place that wins names the host, the
+ * connection is encrypted, or the password of that database would go out for everybody on the way to read.
+ */
+export function withTls(
+  chosen: ReadonlyMap<string, Chosen>,
+  from: ReadonlyMap<string, Place>,
+): ReadonlyMap<string, Chosen> {
+  const [host, tls] = [from.get("databaseHost"), from.get("databaseTls")];
+  const isForOther = host !== undefined && tls !== undefined && inOrder.indexOf(host) < inOrder.indexOf(tls);
+  return isForOther ? new Map([...chosen, ["databaseTls", { value: true }]]) : chosen;
+}
+
+/** Whether one of these places says that the app runs in production. */
+export const saysProduction = (all: readonly Given[]): boolean =>
+  all.some(
+    ({ target, checked }) =>
+      target?.plugin.name === noPackage &&
+      target.setting === "environment" &&
+      checked.ok &&
+      "value" in checked.chosen &&
+      checked.chosen.value === "production",
+  );
+
 /** The problem without the framework among the plugins that it is about. */
 export const withoutCore = (problem: SettingsProblem): SettingsProblem => ({
   ...problem,
