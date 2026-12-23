@@ -44,6 +44,13 @@ test("accepts what each group may import", () => {
 
 for (const [folder, other] of [
   ["packages/core/kernel", "sdk"],
+  ["packages/core/runtime", "cli"],
+  ["packages/core/cli", "sdk"],
+  ["packages/core/cli", "mail"],
+  ["packages/public/sdk", "cli"],
+  ["packages/capabilities/notify", "cli"],
+  ["packages/plugins/mail", "cli"],
+  ["apps/shop", "cli"],
   ["packages/core/kernel", "mail"],
   ["packages/public/sdk", "kernel"],
   ["packages/public/sdk", "notify"],
@@ -80,14 +87,10 @@ for (const folder of ["packages/core/kernel", "packages/public/sdk", "packages/c
 
 test("an app lists cli, whose command starts it, but no file of the app imports it", () => {
   const listed = {
-    "packages/public/cli/package.json": manifest(),
     "apps/shop/package.json": manifest({ dependencies: workspace([...example["apps/shop"].imports, "cli"]) }),
-    "apps/shop/tsconfig.json": settings("apps/shop", [...example["apps/shop"].references, "../../packages/public/cli"]),
+    "apps/shop/tsconfig.json": settings("apps/shop", [...example["apps/shop"].references, "../../packages/core/cli"]),
   };
-  const found = (changes: Record<string, string>) =>
-    problems({ ...listed, ...changes }).filter(
-      (problem) => !problem.startsWith("packages/public/cli: the import table"),
-    );
+  const found = (changes: Record<string, string>) => problems({ ...listed, ...changes });
   assert.deepEqual(found({}), []);
   assert.match(
     found({ "apps/shop/src/b.ts": 'import "@kite/cli";' }).join("\n"),
@@ -99,6 +102,47 @@ test("an app lists cli, whose command starts it, but no file of the app imports 
     })[0] ?? "",
     /^packages\/plugins\/mail\/package\.json, dependencies: mail may not import cli/,
   );
+});
+
+for (const folder of [
+  "packages/core/kernel",
+  "packages/public/sdk",
+  "packages/capabilities/notify",
+  "packages/plugins/mail",
+]) {
+  test(`${folder} may not even list cli: only an app may`, () => {
+    const name = `${folder}/package.json`;
+    const own = JSON.parse(files[name] ?? "");
+    for (const field of ["dependencies", "devDependencies"]) {
+      const listed = JSON.stringify({ ...own, [field]: { ...own[field], ...workspace(["cli"]) } });
+      const found = problems({ [name]: listed });
+      const start = `${name}, ${field}: ${folder.split("/").at(-1)} may not import cli`;
+      assert.ok(
+        found.some((problem) => problem.startsWith(start)),
+        found.join("\n"),
+      );
+    }
+  });
+}
+
+test("a test of a plugin or of an app may not import cli either", () => {
+  for (const folder of ["packages/plugins/mail", "apps/shop"]) {
+    const found = problems({ [`${folder}/test/a.test.ts`]: 'import "@kite/cli";' });
+    assert.equal(found.length, 1, found.join("\n"));
+    assert.match(found[0] ?? "", /test\/a\.test\.ts:1: \w+ may not import cli \(import rule\)/);
+  }
+});
+
+test("cli may import testing in its tests, and nowhere else", () => {
+  const own = JSON.parse(files["packages/core/cli/package.json"] ?? "");
+  const listed = {
+    "packages/core/cli/package.json": JSON.stringify({ ...own, devDependencies: workspace(["testing"]) }),
+  };
+  const line = 'import "@kite/testing";';
+  assert.deepEqual(problems({ ...listed, "packages/core/cli/test/a.test.ts": line }), []);
+  const found = problems({ ...listed, "packages/core/cli/src/a.ts": line });
+  assert.equal(found.length, 1, found.join("\n"));
+  assert.match(found[0] ?? "", /src\/a\.ts:1: cli may not import testing \(import rule\)/);
 });
 
 test("a plugin inside an app follows the rules for plugins", () => {
