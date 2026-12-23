@@ -29,7 +29,7 @@ Drivers pass one contract suite (FND-04). Only the file driver is required, so O
 
 ## Secret fields
 
-Secrets are write-only (TRU-01). A read returns whether a value is set, when it changed, who changed it, and an optional last-four hint. The commit record stores only the fact of a change, never the value or its hash.
+Secrets are write-only (TRU-01). A read returns whether a value is set, when it changed and who changed it. No part of the value is shown, not even its last characters ([S-048](../../specs/S-048-secrets-and-addresses-of-a-workspace.md)). The commit record stores only the fact of a change, never the value or its hash.
 
 Only server code can open a secret, by calling `ctx.secrets.use(ref, fn)`. The call states a purpose and writes a security event. Conditions cannot filter on a secret. Otherwise a user could guess it one query at a time.
 
@@ -47,7 +47,7 @@ After an exposed root key, rotation alone is not enough. The attacker may alread
 
 ## Field encryption and search
 
-A field can opt in with `encrypted: true` (TRU-04). The compiler then removes operations that cannot work, and the error names the reason.
+This is planned: a schema file has no key for it yet. A field can opt in to encryption (TRU-04). The compiler then removes operations that cannot work, and the error names the reason.
 
 | Need                           | Encrypted field | With lookup hash         |
 | ------------------------------ | --------------- | ------------------------ |

@@ -22,13 +22,13 @@ Every write through the data package is audited. Raw SQL run by a database admin
 1. **Edge to action.** All input is validated here. Edges can only run actions (CON-01).
 2. **Action to data.** The access plan is applied here. Nothing above this line may build SQL.
 3. **Workspace to workspace.** The boundary is the key, and also the database in isolated mode.
-4. **System workspace to tenant data.** This needs a support grant that expires.
+4. **System workspace to tenant data.** Only membership in that workspace gives access ([S-028.2](../../specs/S-028-place-workspaces.md)). A support grant that expires is planned.
 5. **Application to outside services.** Calls to addresses that users set leave through one outbound client (CON-11).
 6. **Stored content to AI.** Stored content is data and is never treated as an instruction.
 
 ## Secure defaults
 
-A production start fails when an item marked "stop" is not met. The others produce a warning in the health report. Turning a default off requires a named setting, which appears in the audit log and in the health report (TRU-12).
+A production start fails when an item marked "stop" is not met. The others produce a warning in the log and in the state of the app. Turning a default off requires a named setting, which appears there too (TRU-12). [S-057.5](../../specs/S-057-see-how-a-running-app-is-doing.md) and [S-057.6](../../specs/S-057-see-how-a-running-app-is-doing.md) have the exact rules.
 
 | Default                                                                                              | If not met                            |
 | ---------------------------------------------------------------------------------------------------- | ------------------------------------- |
@@ -41,8 +41,8 @@ A production start fails when an item marked "stop" is not met. The others produ
 | Public access to a collection is off (AUT-01)                                                        | Setting required                      |
 | Outbound client uses HTTPS, blocks private and metadata addresses, and follows no redirects (CON-11) | Setting required                      |
 | Error responses contain a code and trace ID, never a stack or SQL                                    | Cannot be changed in production       |
-| Uploads are served from a separate origin or as downloads; type is detected from content             | Warn                                  |
-| Files from people outside the workspace pass a scanner before others can open them                   | Setting required                      |
+| No upload is shown under the address of the app; type is detected from content | Cannot be changed ([S-058.3](../../specs/S-058-keep-files-with-a-record.md)) |
+| Files pass a search for viruses, if the app requires it | Each file says that nobody searched ([S-058.2](../../specs/S-058-keep-files-with-a-record.md)) |
 | Secrets and personal fields are removed from logs                                                    | Cannot be changed for secrets         |
 | API documentation and introspection need sign-in                                                     | Setting required                      |
 | Telemetry to the project is off                                                                      | Setting required                      |
