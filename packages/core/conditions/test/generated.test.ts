@@ -98,12 +98,18 @@ function amountComparisonFrom(random: Random, kind: Kind, params: ParamValues): 
 }
 
 /** The value itself, or for access perhaps a param that stands for it or has none. */
-function valueFrom(random: Random, kind: Kind, params: ParamValues, value: Item | readonly Item[]) {
+function valueFrom(
+  random: Random,
+  kind: Kind,
+  params: ParamValues,
+  value: Item | readonly Item[],
+  others: readonly Item[] = [],
+) {
   if (kind === "filter" || random([true, false])) {
     return value;
   }
   const param = `param${Object.keys(params).length}`;
-  params[param] = random([value, value, undefined]);
+  params[param] = random([value, value, undefined, ...others]);
   return { param };
 }
 
@@ -119,7 +125,12 @@ function comparisonFrom(random: Random, kind: Kind, params: ParamValues): Compar
   }
   const item = () => random(random(orders[form] ?? []));
   const value = op === "in" ? random([[], [item()], [item(), item()]]) : item();
-  return { field, op, form, value: valueFrom(random, kind, params, value) };
+  return {
+    field,
+    op,
+    form,
+    value: valueFrom(random, kind, params, value, form === "text" && op !== "in" ? [""] : []),
+  };
 }
 
 function conditionFrom(random: Random, kind: Kind, params: ParamValues, levels: number): CheckedCondition {
@@ -173,7 +184,13 @@ function compared(one: Case, { field, form, op, value, isAmount }: Comparison, s
   if (op === "isEmpty") {
     return own === null;
   }
-  const other = typeof value === "object" && "param" in value ? params[value.param] : value;
+  const isParam = typeof value === "object" && "param" in value;
+  const given = isParam ? params[value.param] : value;
+  const isEmptyParam = isParam && given === "" && (op === "contains" || op === "startsWith");
+  if (isEmptyParam) {
+    seen.add(`an empty param for ${op}`);
+  }
+  const other = isEmptyParam ? undefined : given;
   if (other === undefined) {
     seen.add("a param without a value");
   }
@@ -238,6 +255,7 @@ test("RFC 21 rules 12 to 15, 34 and 35: 3,000 random conditions give the answer 
     ...comparisons,
     ...[...comparisons, ...opposites].map((op) => `plain ${op}`),
     ...["not unknown", "not true", "not false", "a param without a value"],
+    ...["an empty param for contains", "an empty param for startsWith"],
     ...["the currency eq", "the currency in", "another currency for filter", "another currency for access"],
     ...["filter true", "filter false", "access true", "access false"],
   ];

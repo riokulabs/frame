@@ -132,6 +132,9 @@ function compared(statement: Statement, source: Source, plain: Comparison): Expr
   if (value === undefined) {
     return always(false);
   }
+  if (value === "" && plain.whenEmpty !== undefined && typeof plain.value === "object") {
+    return plain.whenEmpty ? build(column, "is not", null) : always(false);
+  }
   if (Array.isArray(value) !== isList) {
     throw new TypeError(`The comparison ${op} ${isList ? "needs a list" : "takes no list"}.`);
   }
