@@ -58,8 +58,9 @@ Acceptance criteria:
   then it fails with `action.invalid_definition`, and the error names the action and the key
 - Given the app defines `ticket.close`, or defines `ticket.reply` twice, when the catalog is made, then it fails with
   `action.duplicate_name`, and the error names both sources
-- Given the app defines `ticket.read` or `ticket.restore`, when the catalog is made, then it fails with `action.reserved_name`:
-  these already name rights to tickets
+- Given the app defines `ticket.read` or `ticket.restore`, or `message.update` or `message.delete`, when the catalog is made, then it fails
+  with `action.reserved_name`. `create`, `read`, `update`, `delete` and `restore` name rights in every collection, also where the catalog
+  has no such action. Where it has one, as for `ticket.update`, the code is `action.duplicate_name`
 - Given `ticket.reply` has a target in the collection `customer`, or two targets, when the catalog is made, then it fails with
   `action.invalid_definition`
 - Given `csat` defines an action that runs with the rights of `billing.system`, or the app defines one that names `csat.system`,
@@ -108,6 +109,20 @@ Acceptance criteria:
   state changes only through its transition, which is an action of its own
 - Given an action says that it writes `core.member`, `ticket.number`, or a field that every record has, such as `ticket.id` or
   `ticket.createdBy`, when the catalog is made, then it fails with `action.forbidden_write`: the framework alone writes these
+- Given `csat.survey.submit` says that it writes `ticket`, or a field of it such as `ticket.priority`, and the app does not name `ticket` as a
+  collection that `csat` may write, when the catalog is made, then it fails with `action.write_not_allowed`. The error names `csat`,
+  the action and `ticket`. Otherwise whoever may answer a survey could change and delete tickets, and nobody had agreed to that
+- Given the app names `ticket` for `csat`, when the catalog is made, then it succeeds. That holds for `csat` and `ticket`
+  alone. It does not allow what this spec refuses with `action.unknown_write` or `action.forbidden_write`, such as `ticket.status`:
+  then only that code is given, whether `ticket` is named or not
+- Given the app names a collection that does not exist, when the catalog is made, then it fails with `action.unknown_collection`. If it
+  names a plugin that is not enabled, nothing happens, and it counts again once the plugin is back
+- Given an action of `csat` writes a collection of the plugin `billing`, when the catalog is made, then the same holds: the app has to name
+  it, and `billing` cannot do so
+- Given an action of `csat` writes a collection of `csat`, or one of the app writes a collection of the app or of a plugin, when the catalog
+  is made, then nobody has to name it. The same holds for records that are deleted or changed along with it, because the schema says so
+- Given an action of `csat` calls `ticket.close`, when the catalog is made, then nobody has to name anything: whoever runs it needs the right
+  to `ticket.close` too
 - Given an action says that it writes `message.body`, when the catalog is made, then it fails with `action.forbidden_write`: a
   message is never edited. If it says `message`, the catalog shows that it creates messages, and not that it changes or deletes
   them
