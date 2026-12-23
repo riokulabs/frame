@@ -5,7 +5,7 @@ Status: accepted
 **Two parts wait for a test.** Nobody builds them before, and all the rest does not depend on them:
 
 - A new index on a table that has records, on a Galera cluster (OPS-11). Until then it is refused there ("Both databases").
-- Fields that a plugin adds to a collection of another owner (FND-13), such as `score` that `csat` adds to `ticket`. If the test fails, they
+- Fields that a plugin adds to a collection of another owner (FND-13), such as `skip` that `csat` adds to `ticket`. If the test fails, they
   are stored elsewhere, and the same rules hold for them there.
 
 ## Purpose
