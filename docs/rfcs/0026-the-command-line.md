@@ -66,6 +66,7 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
    | `token create`, `token replace`, `token stop` | With the asker of `--as`                         | RFC 39 rule 33    |
    | `api accept [--allow-breaking]`               | Writes `api.json`. Needs no database             | RFC 37            |
    | `api describe [--openapi 3.1]`                | Writes the description. Needs no database        | RFC 37            |
+   | `mail test <address>`                         | RFC 51 rule 22                                   | RFC 51            |
    | `start`                                       | `runApp`. Rules 9 to 16 do not hold for it       | RFC 11, RFC 20    |
 
 2. Every command takes `--help`, and every one but `start` takes `--json`: `start` goes on, and writes its log. Those that delete for good, and `action run`, take `--try`.
@@ -274,3 +275,4 @@ All problems of the RFCs that a command rests on: 1, except rule 8.
 - 2026-12-23, rule 20: `migrations` can be among what was not checked (RFC 20 rule 30).
 - 2026-12-23, rule 1: the commands for members and tokens (RFC 38 and 39).
 - 2026-12-23, rule 27: from where `databaseTls: false` counts. Rule 47: who reads `.env`, now that `start` comes before the other commands.
+- 2026-12-23, by RFC 51: the command `mail test`.

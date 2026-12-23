@@ -138,7 +138,7 @@ Problem: 1 of 4 parts
 
 ### The state
 
-32. The state has parts: `database`, `jobs`, `log`, `numbers`. Each is `ok`, `problem` or `unknown`, with `since` and, for a problem, `fix`. The whole is `problem` if one part is, otherwise `unknown` if one is, otherwise `ok`. The release stands beside them.
+32. The state has parts: `database`, `jobs`, `log`, `numbers`, and `mail` (RFC 51 rule 21). Each is `ok`, `problem` or `unknown`, with `since` and, for a problem, `fix`. The whole is `problem` if one part is, otherwise `unknown` if one is, otherwise `ok`. The release stands beside them.
 33. The running app looks at each part every 15 seconds and keeps since when it is as it is. `since` is absent if that was before the process started, and the state then says "before the start".
 34. Each question looks again, at all parts at the same time. What has no answer after 5 seconds is `unknown`, with the old `since` left out. Questions that come meanwhile get the same answer, so many of them do not load a database.
 35. `database` is a problem if it cannot be reached, with the code of RFC 16, or if `fits` (RFC 19) says that it is not ready for this release.
@@ -207,6 +207,7 @@ export interface AppState {
     readonly because?: string;
   };
   readonly jobs?: StatePart & { readonly oldestSeconds?: number; readonly failed?: number };
+  readonly mail?: StatePart & { readonly reason?: string };
   readonly log: StatePart & { readonly dropped: number };
   readonly numbers: StatePart & { readonly sending: boolean };
 }
@@ -295,3 +296,4 @@ No other package writes to standard output or knows OpenTelemetry. `actions`, `d
 - 2026-12-23, rules 7, 20 and 21 say what the first code had to choose.
 - 2026-12-23, by RFC 37: `core.description.read` is a right of the same kind as that of rule 42, but it counts in each workspace.
 - 2026-12-23, by RFC 23 rule 42: `action.output_cut` is gone, because a further field makes the action fail.
+- 2026-12-23, by RFC 51: the part `mail`, in rule 32.
