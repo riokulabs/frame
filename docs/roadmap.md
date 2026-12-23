@@ -12,16 +12,16 @@ Before Foundation, plugin fields get an early test (Q-FND-2 and Q-DAT-25).
    - Build the schema source interface with its file source, the IR compiler, action definitions and the capability resolver.
    - _Exit:_ two plugins offering the same capability can be swapped by configuration alone.
 2. **Data:** databases, access and tenancy
-   - Build both engines, migrations, the control plane, workspace scoping, access policies, layer storage, allocation, append-only collections and exact decimals.
+   - Build both engines, migrations, the control plane, workspace scoping, access policies, the design of how layers are stored, allocation, append-only collections and exact decimals.
    - _Exit:_ the conformance and leak tests pass on PostgreSQL, MariaDB and three-node Galera, in shared and isolated modes. Field renames keep their data. Race tests show no double allocation and no lost confirmation. Ledger totals can be rebuilt, and decimals give equal results on both engines.
 3. **APIs and sign-in:** surfaces and services
    - Build the edge contract, REST with OpenAPI, MCP, CLI, authentication, cache, sessions and jobs. Build Better Auth and an outside OpenID Connect provider as two sign-in implementations. Prototype a small gRPC edge to test the contract. Build the approvals plugin with command-line approval.
    - _Exit:_ three replicas survive a rolling deploy under load with no lost jobs and no duplicate effects from idempotent handlers.
-4. **Drafts:** the drafts plugin and a deliberate fork
-   - The core already stores, plans and publishes layers. Build the drafts plugin with its screens, policy and workflow, then fork that plugin.
+4. **Drafts:** drafts and languages in the core, the drafts plugin and a deliberate fork
+   - First let the core store, plan and publish layers. Then build the drafts plugin with its policy and workflow, and fork that plugin. Its screens come in First apps, with the slot contract.
    - _Exit:_ neither version needs a core change, and the fork passes the contract tests.
 5. **First apps:** three sample applications and the first admin
-   - Build small equipment inventory, rental desk and ticketing applications, in that order, with basic admin screens. They test the framework. Build the slot contract, the UI SDK and a small local schema builder with them.
+   - Build small equipment inventory, rental desk and ticketing applications, in that order, with basic admin screens. They test the framework. Build the slot contract, the UI SDK, the screens of the drafts plugin and a small local schema builder with them.
    - _Exit:_ all three run on public interfaces only, and an agent can complete the fixed task set in each. A plugin adds a screen through the slot contract, and the local builder makes a schema change with its migration.
 6. **After version 1**
    - Full admin, and the Git writer for the schema builder.
