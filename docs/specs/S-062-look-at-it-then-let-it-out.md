@@ -124,7 +124,7 @@ Acceptance criteria:
 - **For an agent,** everything after which something becomes public or stops being public is `risky` (S-022), so a person has to say yes: publishing, taking offline,
   taking back a set, and setting or moving a time. Adding a draft to a set with a time takes the time away, as any change does. Writing a draft and removing a time are `low`.
 - **A role for one language** also decides which public texts its holder may read, only if it says so (S-044).
-- **An hour** of waiting, **a minute** after the time and **10 seconds** for the rule are starting values.
+- **An hour** of waiting and **a minute** after the time are starting values.
 
 ## Both databases
 
