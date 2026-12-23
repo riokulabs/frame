@@ -1,6 +1,6 @@
 # RFC 18: Planning a migration
 
-Status: draft
+Status: accepted
 
 Stories: S-023.1 to S-023.3, without the fields that a plugin adds to a collection of another owner
 
@@ -53,7 +53,7 @@ await finishMigration("/srv/helpdesk", { slug: "due-dates" }); // migrations/202
 19. `storedNames(history)` gives the name that a collection or field had in the migration that added it. RFC 17 rule 3 uses it.
 20. A new `state` field counts as required, with its `initial` as fill value.
 21. A new `number` field in a collection that exists gives `migration.unsupported_change`: nobody has said in which order the old records get their numbers.
-22. Until contracting, the old columns stand beside the new ones. If the two together pass the sizes of RFC 13 rules 51 and 52, planning gives `migration.too_large`.
+22. Until contracting, the old columns and indexes stand beside the new ones. If the two together pass the sizes of RFC 13 rules 51 and 52, or the 63 indexes of RFC 17 rule 15, planning gives `migration.too_large`.
 
 ### Finishing and checking
 
@@ -130,15 +130,15 @@ packages/core/database/src/
 | Code                           | When                    | What the person can do                                      |
 | ------------------------------ | ----------------------- | ----------------------------------------------------------- |
 | `migration.unsupported_change` | Rules 12 and 21         | Take the change back, or add a new field                    |
-| `migration.too_large`          | Rule 22, RFC 19 rule 27 | Contract first. Or remove now, and add in a later migration |
+| `migration.too_large`          | Rule 22, RFC 19 rule 28 | Contract first. Or remove now, and add in a later migration |
 | `migration.name_in_use`        | Rule 14                 | Choose another name. It says who had it                     |
 | `migration.confirm_loss`       | Rule 23                 | Say yes to this change, or take it back                     |
 | `migration.unknown_change`     | Rule 25                 | Say yes to one of the changes that it lists                 |
 | `migration.invalid_fill`       | Rule 26                 | Give a value that the field allows, or none                 |
 | `migration.unfinished`         | Rule 27                 | Finish it                                                   |
 | `migration.missing`            | Rule 27                 | Plan and finish                                             |
-| `migration.wrong_start`        | Rule 8, RFC 19 rule 26  | Take one of the two files away and plan again               |
-| `migration.changed`            | Rule 9, RFC 19 rule 26  | Bring the file back from Git, or plan and finish again      |
+| `migration.wrong_start`        | Rule 8, RFC 19 rule 27  | Take one of the two files away and plan again               |
+| `migration.changed`            | Rule 9, RFC 19 rule 27  | Bring the file back from Git, or plan and finish again      |
 
 ## Security and tenancy
 
@@ -162,10 +162,6 @@ packages/core/database/src/
 | ------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1 to 27 | Files in a temporary folder. The example, each line of "What is stored" and one of each refused change. Model A, then B, then A again, then C |
 | 11      | Generated: two models that differ at random. The changes, applied to the first, give the second                                               |
-
-## Open questions
-
-- **Rules 20 and 21** go beyond S-023, which is silent on a new `state` or `number` in a collection that exists. Proposal: as written.
 
 ## Left out
 
