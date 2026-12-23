@@ -504,7 +504,7 @@ import { prepareApp } from "@unpublished/runtime";
 
 const prepared = await prepareApp(import.meta.dirname);
 if (!prepared.ok) {
-  console.error(prepared.problems.map(inWords).join("\n"));
+  process.stderr.write(prepared.problems.map(inWords).join(""));
   process.exit(1);
 }
 

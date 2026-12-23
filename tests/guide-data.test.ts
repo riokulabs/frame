@@ -44,10 +44,10 @@ test("each command of the page gives what the page shows, and the check writes n
     "The app is locked. 0",
     "customer: create, delete, restore, update 0",
     "customer: create, delete, restore, update 0",
-      "error schema.unknown_collection 1",
-      "warning schema.personal_not_set 0",
-      "customer: create, delete, restore, update 0",
-      "error action.forbidden_write 1",
-      "The input fits. 0",
+    "error schema.unknown_collection 1",
+    "warning schema.personal_not_set 0",
+    "customer: create, delete, restore, update 0",
+    "error action.forbidden_write 1",
+    "The input fits. 0",
   ]);
 });
