@@ -3,7 +3,7 @@ import type { JsonPlace } from "@unpublished/contracts";
 import type { Field } from "../model.ts";
 import { columnNames, tableName } from "../names/names.ts";
 import { listOf, shownValue } from "../shown.ts";
-import type { CollectionFile } from "./collection-file.ts";
+import { type CollectionFile, fixIn } from "./collection-file.ts";
 import type { At, Found } from "./found.ts";
 
 const mostFields = 250;
@@ -99,6 +99,6 @@ function withoutPersonal(file: CollectionFile): Found[] {
   const message = isOne
     ? `${names} does not say whether it holds data about a person. Until it does, it is treated as if it did.`
     : `${names} do not say whether they hold data about a person. Until they do, they are treated as if they did.`;
-  const fix = `write "personal": true or "personal": false${isOne ? "" : " for each"}.`;
+  const fix = fixIn(file, `write "personal": true or "personal": false${isOne ? "" : " for each"}.`);
   return [{ code: "schema.personal_not_set", where: [first, ...others], message, fix }];
 }

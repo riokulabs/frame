@@ -43,15 +43,29 @@ export interface CollectionContent {
   readonly indexes?: readonly (readonly string[])[];
 }
 
-export interface CollectionFile {
+/** A file in which a mistake can stand. */
+export interface Source {
   readonly owner: string;
+  /** The name of the plugin's package. The app has none. */
+  readonly plugin?: string;
   readonly path: string;
+  readonly content: object;
+}
+export interface CollectionFile extends Source {
   readonly content: CollectionContent;
 }
+export const manifestPath = "plugin.manifest.json";
 
 /** The files of one owner. A version holds only files that were checked, so their content has this form. */
-export const filesOf = (owner: string, { files }: SchemaVersion): CollectionFile[] =>
-  files.map(({ file, content }) => ({ owner, path: file, content: content as unknown as CollectionContent }));
+export const filesOf = (owner: string, { files }: SchemaVersion, plugin?: string): CollectionFile[] =>
+  files.map(({ file, content }) => ({
+    ...{ owner, path: file, content: content as unknown as CollectionContent },
+    ...(plugin === undefined ? {} : { plugin }),
+  }));
+
+/** `fix` for whoever reads it: an app developer cannot change the files of a plugin. */
+export const fixIn = ({ plugin }: Source, fix: string) =>
+  plugin === undefined ? fix : `tell the author of the plugin to ${fix}`;
 
 /** A collection that a relation may point to. */
 export interface Target {

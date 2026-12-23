@@ -1,18 +1,22 @@
 // A mistake that merging finds, and the order in which mistakes are reported (RFC 13 rule 55).
 import type { JsonPlace } from "@unpublished/contracts";
-import type { SchemaCode, SchemaProblem } from "../problem.ts";
+import type { Place, SchemaCode, SchemaProblem } from "../problem.ts";
 import { placeText, shownPath } from "../shown.ts";
-import type { CollectionFile } from "./collection-file.ts";
+import { manifestPath, type Source } from "./collection-file.ts";
 
 /** Without a place, the whole file is meant. */
 export interface At {
-  readonly file: CollectionFile;
+  readonly file: Source;
   readonly place: JsonPlace;
+}
+/** A plugin itself, and none of its files. */
+interface WholePlugin {
+  readonly plugin: string;
 }
 export interface Found {
   readonly code: SchemaCode;
   /** In the order of the files and of the text. */
-  readonly where: readonly [At, ...At[]];
+  readonly where: readonly [At, ...(At | WholePlugin)[]];
   readonly message: string;
   readonly fix: string;
 }
@@ -35,12 +39,16 @@ function comparePositions(a: readonly number[], b: readonly number[]): number {
   return index === -1 ? a.length - b.length : (a[index] ?? 0) - (b[index] ?? -1);
 }
 
+/** The files of the app first, then those of the plugins by the names of their packages. */
+export const compareFiles = (a: Source, b: Source) =>
+  compareTexts(a.plugin ?? "", b.plugin ?? "") || compareTexts(a.path, b.path);
+
 export function problemsFrom(found: readonly Found[]): SchemaProblem[] {
   return found
-    .map((one) => ({ ...one, path: one.where[0].file.path, position: positionOf(one.where[0]) }))
+    .map((one) => ({ ...one, file: one.where[0].file, position: positionOf(one.where[0]) }))
     .sort(
       (a, b) =>
-        compareTexts(a.path, b.path) ||
+        compareFiles(a.file, b.file) ||
         comparePositions(a.position, b.position) ||
         compareTexts(a.code, b.code) ||
         compareTexts(a.message, b.message),
@@ -48,7 +56,18 @@ export function problemsFrom(found: readonly Found[]): SchemaProblem[] {
     .map(({ code, message, where, fix }) => ({ code, message, where: where.map(shownPlace), fix }));
 }
 
-const shownPlace = ({ file, place }: At) => ({
-  file: shownPath(file.path),
-  ...(place.length === 0 ? {} : { place: placeText(place) }),
-});
+function shownPlace(at: At | WholePlugin): Place {
+  if ("plugin" in at) {
+    return { plugin: shownPath(at.plugin) };
+  }
+  const { file, place } = at;
+  return {
+    ...(file.plugin === undefined ? {} : { plugin: shownPath(file.plugin) }),
+    file: shownPath(file.path),
+    ...(place.length === 0 ? {} : { place: file.path === manifestPath ? placeInManifest(place) : placeText(place) }),
+  };
+}
+
+/** Only `schema` and its entries can be meant. In a schema file, a key with this name is an unknown one. */
+const placeInManifest = (place: JsonPlace) =>
+  place.map((part) => (typeof part === "number" ? `[${part}]` : part)).join("");
