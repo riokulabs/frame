@@ -35,3 +35,63 @@ export class StopClock {
     this.#over.resolve();
   }
 }
+
+const hows = ["asked", "failed", "now"] as const;
+/** Is called at once for a stop, for an error that nobody caught, and for a second stop (RFC 36 rules 37, 39 and 40). */
+export type StopServer = (how: (typeof hows)[number]) => Promise<void>;
+
+/** The server finishes before the plugins are stopped, within a time of its own. So something is left for them. */
+export class ServerStop {
+  readonly #clock = new StopClock();
+  readonly #stopServer: StopServer | undefined;
+  readonly #failed: (error: unknown) => void;
+  #told = -1;
+  #open = 0;
+  #hasFailed = false;
+
+  /** `failed` gets the first error only. */
+  constructor(stopServer: StopServer | undefined, failed: (error: unknown) => void) {
+    this.#stopServer = stopServer;
+    this.#failed = failed;
+  }
+
+  /** Fulfilled when the server has finished, or its time is over. */
+  get over(): Promise<void> {
+    return this.#stopServer === undefined ? Promise.resolve() : this.#clock.over;
+  }
+
+  /** It should have finished and has not. Who breaks it off does not wait for it. */
+  get isLate(): boolean {
+    return this.#open > 0 && this.#told < hows.indexOf("now");
+  }
+
+  /** Tells the server what it does not know yet: never the same twice, and nothing milder than before. */
+  tell(how: (typeof hows)[number], limitMs: number): void {
+    if (this.#stopServer !== undefined && hows.indexOf(how) > this.#told) {
+      this.#told = hows.indexOf(how);
+      this.#clock.ask(limitMs);
+      this.#call(this.#stopServer, how);
+    }
+  }
+
+  /** Nobody waits for the server any more. */
+  end(): void {
+    this.#clock.cutOff();
+  }
+
+  async #call(stopServer: StopServer, how: (typeof hows)[number]): Promise<void> {
+    this.#open += 1;
+    try {
+      await stopServer(how);
+    } catch (error) {
+      if (!this.#hasFailed) {
+        this.#hasFailed = true;
+        this.#failed(error);
+      }
+    }
+    this.#open -= 1;
+    if (this.#open === 0) {
+      this.end();
+    }
+  }
+}

@@ -4,10 +4,11 @@ import { refuseCalls } from "../connect.ts";
 import { showError } from "../show-error.ts";
 import { endedProcess, notAsked, type Plugin, type Show, type Step, startPlugin, stopPlugin } from "./plugin-steps.ts";
 import { showAfterRun } from "./show-after-run.ts";
-import { StopClock } from "./stop-clock.ts";
+import { ServerStop, StopClock, type StopServer } from "./stop-clock.ts";
 import { UncaughtErrors } from "./uncaught-errors.ts";
 
 export { endedProcess } from "./plugin-steps.ts";
+export type { StopServer } from "./stop-clock.ts";
 export { uncaughtError } from "./uncaught-errors.ts";
 
 /** In milliseconds. */
@@ -22,12 +23,20 @@ export interface RunLimits {
   afterError: number;
 }
 const defaults: RunLimits = { start: 10_000, stop: 5_000, wholeStop: 40_000, afterError: 5_000 };
+/** The same for the server alone. What is left of the whole stop is for the plugins (RFC 36 rules 37 and 39). */
+const serverLimits = { wholeStop: 30_000, afterError: 3_000 };
+
+function serverFailed(reason: string, where: string[] = []): RunProblem {
+  const fix = "find out what the server waits for or says.";
+  return { code: "server.stop_failed", message: `The server could not stop.\n${reason}`, where, fix };
+}
 
 /** What is known of an app while it starts, runs and stops. */
 interface Progress {
   app: LoadedApp;
   limits: RunLimits;
   clock: StopClock;
+  server: ServerStop;
   problems: RunProblem[];
   /** The plugins that a stop has waited for. */
   slow: string[];
@@ -60,6 +69,7 @@ async function startAll(progress: Progress): Promise<Plugin[]> {
     if (problem !== undefined) {
       problems.push(problem);
       clock.ask(limits.wholeStop);
+      progress.server.tell("asked", serverLimits.wholeStop);
     }
     if (clock.isAsked) {
       break;
@@ -87,15 +97,19 @@ async function stopAll(progress: Progress, ready: readonly Plugin[]): Promise<vo
   }
 }
 
-/** Ends no process. `changes` is there for tests. */
-export function startApp(app: LoadedApp, changes: Partial<RunLimits> = {}): AppRun {
+/** Ends no process. `changes` is there for tests. The plugins are stopped only when `stopServer` has finished. */
+export function startApp(app: LoadedApp, changes: Partial<RunLimits> = {}, stopServer?: StopServer): AppRun {
   const limits = { ...defaults, ...changes };
   const running = Promise.withResolvers<boolean>();
   const clock = new StopClock();
   const problems: RunProblem[] = [];
   const show: Show = (plugin, thrown) =>
     progress.hasRun ? showAfterRun(app, thrown) : showError(plugin, thrown, app.holdsSecret);
-  const progress: Progress = { app, limits, clock, problems, slow: [], hasRun: false, show };
+  const server = new ServerStop(stopServer, (error) => {
+    const { text, places } = show(undefined, error);
+    problems.push(serverFailed(text, places));
+  });
+  const progress: Progress = { app, limits, clock, server, problems, slow: [], hasRun: false, show };
   const uncaught = new UncaughtErrors();
 
   async function runAll(): Promise<RunProblem[]> {
@@ -104,22 +118,30 @@ export function startApp(app: LoadedApp, changes: Partial<RunLimits> = {}): AppR
     progress.hasRun = !clock.isAsked;
     running.resolve(progress.hasRun);
     await clock.asked;
+    await server.over;
     await stopAll(progress, ready);
+    problems.push(...(server.isLate ? [serverFailed("It had not finished when the stop ended.")] : []));
     clock.cutOff();
+    server.end();
     uncaught.finish();
     return [...problems]; // What comes later is not in it.
   }
 
   function fail(error: unknown): void {
     problems.push(...uncaught.add(error, show));
-    clock.ask(limits.afterError);
+    if (!clock.isOver) {
+      clock.ask(limits.afterError);
+      server.tell("failed", serverLimits.afterError);
+    }
   }
 
   function stop(): void {
-    if (clock.isAsked) {
-      clock.cutOff();
-    } else {
+    if (!clock.isAsked) {
       clock.ask(limits.wholeStop);
+      server.tell("asked", serverLimits.wholeStop);
+    } else if (!clock.isOver) {
+      server.tell("now", 0);
+      clock.cutOff();
     }
   }
 
