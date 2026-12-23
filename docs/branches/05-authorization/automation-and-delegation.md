@@ -80,15 +80,15 @@ The plugin adds campaigns, reminders and evidence files. By default, unanswered 
 
 ## Limits for plugins
 
-| Extension           | Limit                                                            |
-| ------------------- | ---------------------------------------------------------------- |
-| Principal attribute | Loaded once per request, 50 ms, and declares what makes it stale |
-| Restriction         | Must compile to SQL, or be marked as custom code                 |
-| Custom code         | 100 ms per page. A timeout means refused                         |
-| Grant source        | Must provide SQL, in-memory and explain versions                 |
-| Decisions           | Cannot be listened to one by one, replaced or cached by a plugin |
+| Extension           | Limit                                                                                                             |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Principal attribute | A condition on the related record, read in the same statement ([RFC 22](../../rfcs/0022-access-rules.md) rule 33) |
+| Restriction         | Must compile to SQL, or be marked as custom code                                                                  |
+| Custom code         | 100 ms per page. A timeout means refused                                                                          |
+| Grant source        | Must provide SQL, in-memory and explain versions                                                                  |
+| Decisions           | Cannot be listened to one by one, replaced or cached by a plugin                                                  |
 
-An attribute that cannot be loaded counts as missing. Grants that use it do not apply, and restrictions that use it refuse. When a plugin is removed, its grants stay visible but inactive.
+If the server cannot read an attribute, the whole request fails (RFC 22 rule 34). When a plugin is removed, its grants stay visible but inactive.
 
 ## Depends on
 
