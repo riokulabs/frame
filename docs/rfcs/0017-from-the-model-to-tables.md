@@ -143,11 +143,11 @@ packages/core/database/src/
 
 ## Errors
 
-| Code                              | When                                | What the caller can do                               |
-| --------------------------------- | ----------------------------------- | ---------------------------------------------------- |
+| Code                              | When                                | What the caller can do                                            |
+| --------------------------------- | ----------------------------------- | ----------------------------------------------------------------- |
 | `database.unsupported_collection` | Rule 2                              | Give the collection the scope `workspace`, or wait with the field |
-| `database.too_many_indexes`       | Rule 15, with the number of indexes | Remove relations or indexes, or split the collection |
-| `database.row_too_large`          | Rule 27, with the weight            | Move fields to a collection of their own             |
+| `database.too_many_indexes`       | Rule 15, with the number of indexes | Remove relations or indexes, or split the collection              |
+| `database.row_too_large`          | Rule 27, with the weight            | Move fields to a collection of their own                          |
 
 ## Security and tenancy
 
