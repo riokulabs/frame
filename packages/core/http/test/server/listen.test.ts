@@ -3,6 +3,7 @@ import { once } from "node:events";
 import { type AddressInfo, connect, createServer, Server } from "node:net";
 import { type TestContext, test } from "node:test";
 import { type ListenOptions, listen } from "../../src/server/server.ts";
+import { freePort, send } from "../support/connection.ts";
 
 const inTime = { timeout: 5_000 };
 
@@ -13,14 +14,6 @@ async function otherAt(t: TestContext, host: string): Promise<number> {
   t.after(() => other.close());
   return (other.address() as AddressInfo).port;
 }
-async function freePort(): Promise<number> {
-  const other = createServer().listen(0, "::");
-  await once(other, "listening");
-  const { port } = other.address() as AddressInfo;
-  await new Promise((closed) => other.close(closed));
-  return port;
-}
-
 async function listening(t: TestContext, options: Partial<ListenOptions> = {}) {
   const port = options.port ?? (await freePort());
   const paths: string[] = [];
@@ -28,7 +21,14 @@ async function listening(t: TestContext, options: Partial<ListenOptions> = {}) {
     paths.push(request.url ?? "");
     response.end("ok");
   };
-  const outcome = await listen({ host: "127.0.0.1", port, inDevelopment: false, answer, ...options });
+  const outcome = await listen({
+    host: "127.0.0.1",
+    port,
+    inDevelopment: false,
+    answer,
+    onError: assert.fail,
+    ...options,
+  });
   const servers = outcome.ok ? outcome.servers : [];
   t.after(() => {
     for (const server of servers) {
@@ -40,18 +40,6 @@ async function listening(t: TestContext, options: Partial<ListenOptions> = {}) {
   return { outcome, port, at, paths, servers };
 }
 
-/** What comes back for this text until the connection ends, or the code of the system. */
-function send(port: number, text: string, host = "127.0.0.1"): Promise<string> {
-  return new Promise((resolve) => {
-    let received = "";
-    const socket = connect(port, host, () => socket.write(text));
-    socket.on("data", (part) => {
-      received += part;
-    });
-    socket.on("error", (error) => resolve("code" in error ? String(error.code) : error.message));
-    socket.on("close", () => resolve(received));
-  });
-}
 const get = "GET /a HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n";
 
 /** The system says `code` for this address. */

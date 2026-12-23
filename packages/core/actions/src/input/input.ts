@@ -32,7 +32,7 @@ export function inputChecker(catalog: readonly CatalogAction[]): Actions["checkI
 function checkFields(action: CatalogAction, input: unknown): Checked | Refusal {
   const given = entriesOf(input);
   if (given === undefined) {
-    return refusal([{ message: "Expected: a plain object with the fields of this action." }]);
+    return refusal([{ message: "Expected: an object with the fields of this action." }]);
   }
   const faults: Fault[] = [];
   const values: [name: string, value: unknown][] = [];
@@ -52,7 +52,7 @@ function checkFields(action: CatalogAction, input: unknown): Checked | Refusal {
     if (faults.length > mostFaults) {
       break;
     }
-    faults.push({ field: safeText(name.slice(0, longestName)), message: "There is no such field." });
+    faults.push({ field: safeText(name.slice(0, longestName)), message: "Expected: no field with this name." });
   }
   if (faults.length > 0) {
     return refusal(faults);
@@ -101,16 +101,16 @@ function checkField(field: CatalogField, given: unknown, hasRecord: boolean): Ou
     if (Object.hasOwn(field.settings, "default")) {
       return { value: copyOf(field.settings.default) };
     }
-    return field.required ? { faults: ["It is missing."] } : {};
+    return field.required ? { faults: ["Expected: a value."] } : {};
   }
   if (given === null) {
-    return field.nullable ? { value: null } : { faults: ["It cannot be null."] };
+    return field.nullable ? { value: null } : { faults: ["Expected: a value that is not null."] };
   }
   if (holdsSeveral(field)) {
     return checkSeveral(field, Array.isArray(given) ? given : entriesOf(given), hasRecord);
   }
   if (given === "" && field.notEmpty) {
-    return { faults: ["It cannot be empty."] };
+    return { faults: ["Expected: a text that is not empty."] };
   }
   const type = field.type === "file" ? "id" : field.type;
   const outcome = checkValue({ ...field.settings, type } as ValueShape, given);
@@ -138,7 +138,7 @@ function takeVersion(given: Map<string, unknown>, faults: Fault[]): Checked["see
     return value;
   });
   if (version !== undefined && expectedEditVersion !== undefined) {
-    faults.push({ field: "expectedEditVersion", message: "It cannot stand beside version." });
+    faults.push({ field: "expectedEditVersion", message: "Expected: only one of version and expectedEditVersion." });
     return undefined;
   }
   // null is a wrong value, and not an absent one.

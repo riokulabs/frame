@@ -52,7 +52,8 @@ declare module "@unpublished/contracts" {
 export {};
 ```
 
-This file is only for TypeScript, for example in your editor. No command on this page uses it, and Node.js never runs it.
+This file is only for TypeScript, for example in your editor. No command on this page uses it, and Node.js never runs it. It names
+`@unpublished/contracts`, the package behind `@unpublished/sdk`, from which the plugins below import.
 
 ## 2. Write two plugins that offer it
 
@@ -82,7 +83,7 @@ A plugin is a package with a manifest and code. The manifest is plain data, so t
 `plugins/hello-short/index.ts`:
 
 ```ts
-import { definePlugin } from "@unpublished/contracts";
+import { definePlugin } from "@unpublished/sdk";
 
 export default definePlugin({
   key: "hello-short",
@@ -126,7 +127,7 @@ The second plugin differs only in its name and its text.
 `plugins/hello-long/index.ts`:
 
 ```ts
-import { definePlugin } from "@unpublished/contracts";
+import { definePlugin } from "@unpublished/sdk";
 
 export default definePlugin({
   key: "hello-long",
@@ -177,7 +178,7 @@ export default definePlugin({
 `plugins/welcome/index.ts`:
 
 ```ts
-import { definePlugin } from "@unpublished/contracts";
+import { definePlugin } from "@unpublished/sdk";
 
 export default definePlugin({
   key: "welcome",

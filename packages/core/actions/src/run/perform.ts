@@ -184,7 +184,7 @@ export function failed(
   error: unknown,
   code: "action.failed" | "action.undeclared" = "action.failed",
 ): ActionFailure {
-  const number = String(randomInt(10 ** 11, 10 ** 12));
-  report({ action: name, number, error });
-  return failure(code, code === "action.failed" ? { number } : { action: name, number });
+  const request = String(randomInt(10 ** 11, 10 ** 12));
+  report({ action: name, request, error });
+  return failure(code, code === "action.failed" ? { request } : { action: name, request });
 }

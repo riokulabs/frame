@@ -1,4 +1,4 @@
-import { defineAction, target, text } from "@unpublished/contracts";
+import { defineAction, target, text } from "@unpublished/sdk";
 
 export const escalate = defineAction("ticket.escalate", {
   summary: "Give a ticket a high priority, and say why",

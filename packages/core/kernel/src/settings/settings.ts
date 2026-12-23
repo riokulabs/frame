@@ -62,12 +62,14 @@ function choose(plugin: KnownPlugin, places: readonly (readonly Given[])[]) {
   return { plugin, chosen, missing };
 }
 
-const missingProblem = ({ name, key }: KnownPlugin, setting: string): SettingsProblem => ({
+const missingProblem = ({ name, key, properties }: KnownPlugin, setting: string): SettingsProblem => ({
   code: "settings.missing",
   plugins: [name],
   message: `${key} needs the setting "${setting}", and it has no value.`,
   where: [inConfig + shownSteps([key, setting])],
-  fix: `write it there, or in the variable ${variableOf(key, setting)}.`,
+  fix: properties[setting]?.onlyInConfig
+    ? "write it there."
+    : `write it there, or in the variable ${variableOf(key, setting)}.`,
 });
 
 /** The values of one plugin, and by the names of its settings what is missing. */

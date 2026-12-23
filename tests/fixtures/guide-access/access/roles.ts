@@ -1,4 +1,4 @@
-import { allow, defineRole, except } from "@unpublished/contracts";
+import { allow, defineRole, except } from "@unpublished/sdk";
 
 export const agent = defineRole("agent", {
   grants: [
