@@ -47,7 +47,7 @@ const target: Setting = {
 };
 
 const personal = { personal: flag };
-// Whether a default is a value of the field is not checked yet.
+// Whether a default is a value of the field is checked in default.ts, when all other settings are right.
 const common = { ...personal, required: flag, default: { allowed: "a value of this field", isAllowed: () => true } };
 const plain: FieldType = { needed: {}, optional: common };
 const unique = { unique: flag };

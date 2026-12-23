@@ -1,8 +1,9 @@
-// Loads an app: its configuration, the resolution, the keys of its plugins and their code (RFC 9).
+// Loads an app: its configuration, the resolution, and the keys, settings and code of its plugins (RFC 9 and 10).
 import { resolve as absolutePath } from "node:path";
 import type { LoadedApp, LoadProblem, PluginManifest, ResolveProblem } from "@unpublished/contracts";
 import { connect } from "../connect.ts";
 import { resolve, startOrder } from "../resolve/resolve.ts";
+import { type Environment, readSettings } from "../settings/settings.ts";
 import { checkKeys } from "./check-keys.ts";
 import { loadPlugins } from "./load-plugins.ts";
 import { readConfig } from "./read-config.ts";
@@ -12,10 +13,11 @@ import { readManifests } from "./read-manifests.ts";
  * Gives the whole app, or every problem of the first step that has one. No code of a plugin runs before the last step.
  *
  * With a problem, end the process: code that was loaded may still be running. No text of a problem may go into a reply
- * to a request.
+ * to a request. Never hand the app to a plugin: it gives the settings and secrets of every plugin.
  */
 export async function loadApp(
   appFolder: string,
+  environment: Environment = process.env,
 ): Promise<{ ok: true; app: LoadedApp } | { ok: false; problems: (LoadProblem | ResolveProblem)[] }> {
   const folder = absolutePath(appFolder); // Once: the current folder may change between the steps.
   const read = await readConfig(folder);
@@ -40,6 +42,14 @@ export async function loadApp(
   if (problems.length > 0) {
     return { ok: false, problems };
   }
+  const settled = await readSettings(
+    config,
+    new Map(plugins.map(({ name, manifest }) => [name, manifest])),
+    environment,
+  );
+  if (!settled.ok) {
+    return settled;
+  }
   const loaded = await loadPlugins(plugins);
   if (!loaded.ok) {
     return loaded;
@@ -56,7 +66,8 @@ export async function loadApp(
       plugins: plugins
         .map(({ name, folder, manifest }) => ({ name, key: manifest.key, folder }))
         .sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name)),
-      contextOf: connect(resolution, loaded.code),
+      contextOf: connect(resolution, loaded.code, settled.settings),
+      settingsMark: settled.mark,
     },
   };
 }
