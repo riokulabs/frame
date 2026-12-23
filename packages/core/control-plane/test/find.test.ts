@@ -121,6 +121,37 @@ test("RFC 35 rule 12: what was found counts for 15 seconds, then it is asked for
   assert.equal(await placeOf(acme.id, false), undefined);
 });
 
+test("RFC 35 rule 12: an answer in the background that it is gone, or no longer active, counts from the next question", async () => {
+  for (const next of [undefined, { ...acme, state: "provisioning" } as const]) {
+    const { find, placeOf, rows, seconds } = setUp();
+    await find({ name: "acme" });
+    rows.delete(acme);
+    if (next !== undefined) {
+      rows.add(next);
+    }
+    seconds(20);
+    assert.deepEqual(await find({ name: "acme" }), found);
+    await settle();
+    assert.equal(await find({ name: "acme" }), undefined);
+    assert.equal(await placeOf(acme.id, false), undefined);
+  }
+});
+
+test("RFC 35 rule 12: at exactly 15, 60 and 5 seconds, the directory is asked", async () => {
+  const { find, asked, rows, seconds } = setUp();
+  await find({ name: "acme" });
+  seconds(15);
+  assert.deepEqual(await find({ name: "acme" }), found);
+  assert.equal(asked.length, 2);
+  await settle();
+  rows.delete(acme);
+  seconds(60);
+  assert.equal(await find({ name: "acme" }), undefined);
+  rows.add(acme);
+  seconds(5);
+  assert.deepEqual(await find({ name: "acme" }), found);
+});
+
 test("RFC 35 rule 13: with the directory away, what is younger than 60 seconds counts, and nothing else", async () => {
   const { find, placeOf, state, seconds } = setUp();
   await find({ name: "acme" });
@@ -136,6 +167,8 @@ test("RFC 35 rule 13: with the directory away, what is younger than 60 seconds c
   await assert.rejects(placeOf(acme.id, false), isUnavailable);
   state.isAway = false;
   assert.deepEqual(await find({ name: "acme" }), found);
+  // That it was away is not kept as "not found".
+  assert.equal((await find({ name: "hospital" }))?.id, hospital.id);
 });
 
 test("RFC 35 rule 13: asked afresh, nothing that was kept counts", async () => {
