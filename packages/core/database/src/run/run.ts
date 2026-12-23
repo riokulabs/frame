@@ -178,7 +178,7 @@ async function createAll({ lease, engine, lines, names }: Run, past: Finished): 
   const lineOf = (step: string): Line => ({
     ...{ migration: hashOf(last.migration), part: "expand", step, name: last.name },
   });
-  const steps = firstSteps(engine, tablesFor(engine, last.migration, past));
+  const steps = firstSteps(engine, inOrder(tablesFor(engine, last.migration, past)));
   const started = new Set(lines.map(({ step }) => step));
   const unknown = steps.filter(({ makes, name }) => makes !== undefined && names.has(makes) && !started.has(name));
   if (unknown.length > 0) {
@@ -220,6 +220,13 @@ async function createAll({ lease, engine, lines, names }: Run, past: Finished): 
     true,
   );
 }
+
+/** Before all others, so a run that was killed leaves no records' table without them (RFC 35, "Tables and types"). */
+const ofWorkspaces: readonly string[] = ["sys_directory", "sys_workspace"];
+const inOrder = (tables: readonly Table[]): readonly Table[] => [
+  ...tables.filter(({ name }) => ofWorkspaces.includes(name)),
+  ...tables.filter(({ name }) => !ofWorkspaces.includes(name)),
+];
 
 /** Those of the last model, and those of its plugins that are disabled, without foreign keys. */
 function tablesFor(engine: Engine, { model, hidden }: Migration, past: Finished): readonly Table[] {
