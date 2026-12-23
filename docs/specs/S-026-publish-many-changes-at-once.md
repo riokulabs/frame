@@ -2,8 +2,12 @@
 
 Status: accepted
 
-**Waits for tests, nobody builds it before.** S-026.3 and S-026.4 wait for DAT-23: one switch for many records while others edit, also
-after a crash (Q-DAT-4). All of it waits for DAT-22: reading large lists was too slow in Q-DAT-3, and another way is still to be measured.
+**Drafts of one record can be built now, change sets cannot.** [RFC 44](../rfcs/0044-drafts-and-languages.md) has the design of S-026.1 without sets, and of the
+first criterion of S-026.4 for a draft that is published by itself.
+
+**Whatever speaks of a set waits for tests, and nobody builds it before:** S-026.2, S-026.3 and the rest of S-026.4. Viewing a shop with a
+set reads lists in another way, which is still to be measured, because the first one was too slow (DAT-22, Q-DAT-3). One switch for many
+records while others edit, also after a crash, is still to be tried (DAT-23, Q-DAT-4).
 
 ## Purpose
 

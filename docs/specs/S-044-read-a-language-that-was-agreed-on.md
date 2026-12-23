@@ -2,9 +2,12 @@
 
 Status: accepted
 
-**Waits for a test, nobody builds it before.** Reading large lists in several languages was too slow in the test of DAT-22, Q-DAT-3. Another way,
-which keeps all that is written here, is still to be measured. If it is too slow as well, filters and sorting may use only the language that
-was asked for, and S-044.2 changes.
+**One record in several languages can be built now, lists cannot.** [RFC 44](../rfcs/0044-drafts-and-languages.md) has the design of S-044.1 for one record, and of
+S-044.3.
+
+**S-044.2 waits for a test, and nobody builds it before.** Reading large lists in several languages was too slow (DAT-22, Q-DAT-3). Another
+way, which keeps all that is written here, is still to be measured. If it is too slow as well, filters and sorting may use only the language
+that was asked for, and S-044.2 changes. What S-044.3 says of a change set waits as in S-026. One language of a draft can be published alone.
 
 ## Purpose
 
@@ -64,8 +67,8 @@ As a member, I can work on one language, so that translators do not wait for eac
 
 Acceptance criteria:
 
-- Given two members, when one saves the German and the other the French text at the same moment, then both are saved: each language has a version of its own, and so do the
-  fields that are the same in all languages
+- Given two members, when one saves the German and the other the French text at the same moment, then both are saved. What somebody
+  else saved meanwhile in another language is no conflict. The same holds between a language and the fields that are the same in all of them
 - Given a page without a French text, when someone saves a French title, then only French changes: a change never goes to the language that
   stands in
 - Given Tom may not read the French text of a page, when he saves or deletes one, then it fails with `access.denied`, whether there is one
