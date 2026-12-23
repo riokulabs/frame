@@ -104,7 +104,8 @@ Acceptance criteria:
 - **The same answer everywhere** holds for a check without the option for all steps. With it, the values and the database of the computer
   count too.
 - **Production** is what the settings outside the app call so. It is the setting by which the app itself knows how to run
-  (S-057.5), and there is no second one. A target that does not say what it is counts as production. It also does if its
+  (S-057.5), and there is no second one. The word `test` means a database that may be emptied, while its app
+  runs as in production. A target that does not say what it is, or says something unknown, counts as production. It also does if its
   address comes from another place than this word, such as a variable beside a file: the word may then speak of another database. Whoever can change these settings can
   change that.
 - The 60 seconds of a check are a first value.

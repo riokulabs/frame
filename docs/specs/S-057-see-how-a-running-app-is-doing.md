@@ -114,7 +114,8 @@ Acceptance criteria:
   another form than its own is not found (S-014).
 - **The log is no proof.** It can lose entries. Who changed what stands in the history (S-049).
 - This does not protect against a plugin that means harm, or against somebody who controls the server.
-- **One setting outside the app** says whether it is development or production. It is the same one by which the command line knows its target
+- **One setting outside the app** says whether it is development or production. A third word, `test`, is for a test server that others reach: the app runs as in
+  production, and only the commands treat its database otherwise (S-032). It is the same one by which the command line knows its target
   (S-032): whoever starts the app and whoever runs a command on its database read the same word. If the address of the
   database comes from another place than this word, both take it as production.
 - The app sees only what it is told: if something in front of it takes away the encryption, it believes the address that it was given.
