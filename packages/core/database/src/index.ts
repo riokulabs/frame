@@ -5,6 +5,7 @@ export {
   createStatements,
   type DatabaseProblem,
   type Key,
+  keyOf,
   type StoredNames,
   type Table,
   type TablesOutcome,

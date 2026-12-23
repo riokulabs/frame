@@ -1,5 +1,6 @@
-// The keys and indexes of a table (RFC 17 rules 10 and 12 to 19).
+// The keys and indexes of a table (RFC 17 rules 10, 12 to 19, 22 and 23).
 import type { Collection, Field, IndexPart, Ref, SystemField } from "@unpublished/schema";
+import type { KeyUse } from "../connect/connect.ts";
 import type { Column } from "./columns.ts";
 import { type KeyKind, keyName } from "./names.ts";
 
@@ -61,6 +62,26 @@ export function keysOf(
     .map(({ column }) => key("ix", table, ["workspace_id", column, "id"]));
   const foreign = relations.map(({ column, target }) => key("fk", table, ["workspace_id", column], target));
   return [primaryKey(table), ...unique, ...ofFile, ...ofRelations, ...foreign];
+}
+
+/**
+ * Finds what a constraint is about, from its name and the table in an error of the server. MariaDB calls each primary
+ * key PRIMARY. A name of another table gives nothing.
+ */
+export function keyOf(tables: readonly Table[]): (constraint: string, table: string) => KeyUse | undefined {
+  const uses = new Map(tables.map((table) => [table.name, usesOf(table)]));
+  return (constraint, table) => uses.get(table)?.get(constraint);
+}
+
+function usesOf({ collection, columns, keys }: Table): Map<string, KeyUse> {
+  const fieldOf = new Map(columns.map(({ name, field }) => [name, field]));
+  const uses = new Map<string, KeyUse>([["PRIMARY", { collection, fields: [] }]]);
+  for (const { name, kind, columns: names } of keys) {
+    if (kind !== "ix") {
+      uses.set(name, { collection, fields: names.flatMap((column) => fieldOf.get(column) ?? []) });
+    }
+  }
+  return uses;
 }
 
 /** Those that MariaDB counts beside the primary key (rule 15). */
