@@ -109,7 +109,7 @@ error app.invalid_config
 37. A capability that the manifest provides and for which `services` has no usable service (RFC 8 rule 50) gives `plugin.invalid_manifest`, whether or not the plugin was chosen for it.
 38. A field of the code other than `key`, `provides`, `requires` and `services` gives `plugin.manifest_mismatch`. It would otherwise have no effect, and nobody would
     hear of it.
-39. So does a field of the manifest other than `format`, `key`, `module`, `provides`, `requires` and `settings` (RFC 10). A field that both have and neither may have gives one problem.
+39. So does a field of the manifest other than `format`, `key`, `module`, `provides`, `requires`, `schema` (RFC 13) and `settings` (RFC 10). A field that both have and neither may have gives one problem.
 40. One run reports all problems of rules 28 to 39.
 
 ### The result
@@ -253,3 +253,4 @@ A test with 50 plugins has to show how long an app takes to load (Q-FND-6). It i
 ## Changes
 
 - 2026-12-22, by RFC 10: rule 5 gets `settings` in the configuration, and rule 39 gets it in the manifest. `loadApp` also takes the environment.
+- 2026-12-22, by RFC 13: rule 39 gets `schema`, the names of the collections that a plugin brings.
