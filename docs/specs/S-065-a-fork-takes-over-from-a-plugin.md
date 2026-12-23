@@ -68,6 +68,8 @@ Acceptance criteria:
   (`migration.confirm_package`, S-023.3)
 - Given `csat-one` was allowed to write `ticket`, when the fork wants that too, then it needs its own yes, or the app does not load
   (S-022)
+- Given a collection of `csat-one` was allowed to hold back tickets, when the fork has one that does so too, then it needs its own yes, or merging
+  the files fails with `schema.needs_yes` (S-021.5)
 - Given the rights with which the fork acts by itself, when nobody said yes to them for this package, then the app does not start with
   it. It fails with `access.role_not_allowed`, which names the plugin, the package and each of these rights. That holds also when they are the same as before
 - Given Acme's password, when the operator gave no yes to pass on secrets to this package, then the fork gets none: for Acme it fails
