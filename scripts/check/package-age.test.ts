@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { checkAges, checkSettings, lockedPackages } from "./package-age.ts";
 
@@ -113,4 +115,161 @@ test("refuses weaker settings", () => {
 
 test("accepts comments and empty lines in .npmrc", () => {
   assert.deepEqual(checkSettings(workspace, `# why\n\n${npmrc}`), []);
+});
+
+// The same key, in the four ways that mean the same in YAML.
+const spellings = (key: string) => [`${key}:`, `"${key}":`, `'${key}':`, `${key} :`];
+
+for (const key of spellings("registries")) {
+  test(`refuses another registry in pnpm-workspace.yaml: ${key}`, () => {
+    const problems = checkSettings(`${workspace}${key}\n  default: https://example.invalid/\n`, npmrc);
+    assert.equal(problems.length, 1);
+    assert.match(problems[0] ?? "", /^pnpm-workspace\.yaml:4: remove /);
+  });
+}
+
+for (const setting of ["trustLockfile", "minimumReleaseAgeExclude", "minimumReleaseAge", "configDependencies"]) {
+  for (const key of spellings(setting).slice(1)) {
+    test(`refuses a setting that is written differently: ${key}`, () => {
+      assert.match(checkSettings(`${workspace}${key} 0\n`, npmrc).join("\n"), /^pnpm-workspace\.yaml:4: remove /);
+    });
+  }
+}
+
+test("refuses a second, lower age, and a line hidden behind another kind of line break", () => {
+  assert.equal(checkSettings(`${workspace}minimumReleaseAge: 0\n`, npmrc).length, 1);
+  assert.equal(checkSettings(`${workspace}# why\rtrustLockfile: true\n`, npmrc).length, 1);
+  assert.equal(checkSettings(workspace, `${npmrc}# why\rignore-scripts=false\n`).length, 1);
+});
+
+for (const key of spellings("tarball")) {
+  test(`refuses another address in the lock file: ${key}`, () => {
+    const inline = lock.replace("sha512-bbb==}", `sha512-bbb==, ${key} https://example.invalid/p.tgz}`);
+    assert.throws(() => lockedPackages(inline), /line 21/);
+    const block = lock.replace(
+      "    resolution: {integrity: sha512-bbb==}",
+      `    resolution:\n      integrity: sha512-bbb==\n      ${key} https://example.invalid/p.tgz`,
+    );
+    assert.throws(() => lockedPackages(block), /line 21/);
+  });
+}
+
+for (const key of spellings("packages").slice(1)) {
+  test(`refuses a part of the lock file that is written differently: ${key}`, () => {
+    assert.throws(() => lockedPackages(lock.replace("\npackages:", `\n${key}`)), /line 14/);
+  });
+}
+
+for (const key of spellings("resolution").slice(1)) {
+  test(`refuses a package line that is written differently: ${key}`, () => {
+    assert.throws(() => lockedPackages(lock.replace("    resolution:", `    ${key}`)), /line 17/);
+  });
+}
+
+test("refuses a package that only the snapshots part names, or that brings its own address there", () => {
+  assert.throws(
+    () => lockedPackages(`${lock}\n  hidden@1.0.0: {}\n`),
+    /line 31: hidden@1\.0\.0 is not in the packages part/,
+  );
+  assert.throws(() => lockedPackages(`${lock}    resolution: {integrity: sha512-ccc==}\n`), /line 30/);
+});
+
+test("refuses a dependency that is not a version from the registry", () => {
+  for (const version of ["https://example.invalid/p.tgz", "file:p.tgz", "link:../../outside"]) {
+    assert.throws(
+      () => lockedPackages(lock.replace("        version: 1.0.0", `        version: ${version}`)),
+      /line 12/,
+    );
+  }
+  assert.throws(
+    () => lockedPackages(lock.replace("child': 2.1.0-beta.1", "child': https://example.invalid/p.tgz")),
+    /line 29/,
+  );
+});
+
+test("refuses parts and line breaks that pnpm does not write here", () => {
+  assert.throws(() => lockedPackages(`${lock}\npnpmfileChecksum: sha256-ddd=\n`), /line 31/);
+  assert.throws(() => lockedPackages(`${lock}\npackages: &again\n`), /line 31/);
+  assert.throws(() => lockedPackages(lock.replace("cpu: [x64]", "cpu: [x64]\r    hasBin: true")), /line break/);
+  assert.throws(() => lockedPackages(lock.replace("cpu: [x64]", "deprecated: 'open")), /line 18/);
+});
+
+test("reads all that pnpm writes for ordinary packages", () => {
+  const ordinary = `lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      '@scope/own':
+        specifier: workspace:*
+        version: link:packages/own
+      view:
+        specifier: ^19.0.0 || ^20.0.0
+        version: 19.1.0(core@19.1.0)
+
+  packages/own: {}
+
+packages:
+
+  '@types/core@19.0.1':
+    resolution: {integrity: sha512-a/b+c==}
+    engines: {node: ^18.0.0 || >=20.0.0, npm: '>=6'}
+    cpu: [x64, arm64]
+    os: ['!win32']
+    libc: [glibc]
+    hasBin: true
+
+  core@19.1.0:
+    resolution: {integrity: sha1-abc=}
+    engines: {'0': node >= 0.6.0}
+    deprecated: 'It''s old: use something else'
+    bundledDependencies:
+      - inner
+
+  view@19.1.0:
+    resolution: {integrity: sha512-ddd==}
+    deprecated: |-
+      Two lines, and the second one looks like a part:
+
+      packages:
+        hidden@1.0.0:
+    peerDependencies:
+      '@types/core': '*'
+      core: ^19.1.0
+    peerDependenciesMeta:
+      '@types/core':
+        optional: true
+
+snapshots:
+
+  '@types/core@19.0.1': {}
+
+  core@19.1.0: {}
+
+  view@19.1.0(@types/core@19.0.1(core@19.1.0))(core@19.1.0):
+    dependencies:
+      core: 19.1.0
+      core-cjs: core@19.1.0
+    optionalDependencies:
+      '@types/core': 19.0.1(core@19.1.0)
+    transitivePeerDependencies:
+      - supports-color
+    optional: true
+`;
+  assert.deepEqual(lockedPackages(ordinary), [
+    { name: "@types/core", version: "19.0.1" },
+    { name: "core", version: "19.1.0" },
+    { name: "view", version: "19.1.0" },
+  ]);
+});
+
+test("accepts the files of this repository", () => {
+  const read = (file: string) => readFileSync(join(import.meta.dirname, "../..", file), "utf8");
+  assert.deepEqual(checkSettings(read("pnpm-workspace.yaml"), read(".npmrc")), []);
+  assert.ok(lockedPackages(read("pnpm-lock.yaml")).some(({ name }) => name === "typescript"));
 });

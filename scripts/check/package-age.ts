@@ -8,42 +8,120 @@ const minimumDays = 7;
 const day = 24 * 60 * 60 * 1000;
 const registry = "https://registry.npmjs.org";
 
+// Line breaks for YAML or npm that are none here, and tabs.
+const otherLineBreak = /[\t\r\u0085\u2028\u2029\uFEFF]/u;
+
 export interface Package {
   name: string;
   version: string;
 }
 
-/** Reads the `packages` part of every document in pnpm-lock.yaml. Stops at anything it does not know. */
+// The pieces of a line in pnpm-lock.yaml, in the one spelling that pnpm writes.
+const name = String.raw`(?:@[\w.~-]+\/)?[\w.~-]+`;
+const version = String.raw`\d+\.\d+\.\d+(?:[-+][\w.+-]+)?`;
+const peers = String.raw`(?:\([\w@./+~()-]+\))?`;
+const key = (text: string) => `(?:${text}|'${text}')`;
+const text = String.raw`(?:'(?:[^']|'')*'|"(?:[^"\\]|\\.)*"|[^\s'"[\]{}<>|*&!%#@\x60,?:-].*)`;
+const items = String.raw`(?:'[^']*'|"[^"\\]*"|[^'"[\]{}#])*`;
+const lines = (...patterns: string[]) => new RegExp(`^(?:${patterns.join("|")})$`, "u");
+
+/** Every line that may stand in each part of the lock file, apart from the line that starts a package. */
+const known: Record<string, RegExp> = {
+  "settings:": lines(String.raw`  \w+: (?:true|false|\d+)`),
+  "importers:": lines(
+    String.raw`  ${key(String.raw`[\w./-]+`)}:(?: \{\})?`,
+    "    configDependencies: \\{\\}",
+    "    (?:d|devD|optionalD|packageManagerD)ependencies:",
+    `      ${key(name)}:`,
+    `        specifier: ${text}`,
+    `        version: ${key(`(?:${name}@)?${version}${peers}`)}`,
+    String.raw`        version: link:(?:\.\.\/|packages\/)[\w-]+`,
+  ),
+  "packages:": lines(
+    String.raw`    resolution: \{integrity: sha\d+-[\w+/]+=*\}`,
+    String.raw`    (?:cpu|os|libc): \[${items}\]`,
+    String.raw`    engines: \{${items}\}`,
+    "    hasBin: true",
+    `    deprecated: (?:${text}|[|>]-?)`,
+    "    (?:bundledDependencies|peerDependencies|peerDependenciesMeta):",
+    `      - ${key(name)}`,
+    `      ${key(name)}:(?: ${text})?`,
+    "        optional: true",
+  ),
+  "snapshots:": lines(
+    "    (?:dependencies|optionalDependencies|transitivePeerDependencies):",
+    "    optional: true",
+    `      - ${key(name)}`,
+    `      ${key(name)}: ${key(`(?:${name}@)?${version}${peers}`)}`,
+  ),
+};
+
+/**
+ * Reads the `packages` part of every document in pnpm-lock.yaml. pnpm reads the file as YAML, where one thing can be
+ * written in many ways. So each line must have the form that pnpm itself writes, and anything else is refused.
+ */
 export function lockedPackages(lock: string): Package[] {
   const versions = [...lock.matchAll(/^lockfileVersion: (.*)$/gmu)].map((match) => match[1]);
-  if (versions.some((version) => version !== "'9.0'")) {
+  if (versions.some((found) => found !== "'9.0'")) {
     throw new Error(`pnpm-lock.yaml has lockfileVersion ${versions.join(", ")}. Teach package-age.ts to read it.`);
   }
+  if (otherLineBreak.test(lock)) {
+    throw new Error("pnpm-lock.yaml has a line break or tab that pnpm does not write. Restore the file.");
+  }
   const found = new Map<string, Package>();
-  let inside = false;
+  const snapshots = new Map<string, string>();
+  let part = "";
+  let insideText = false;
   for (const [index, line] of lock.split("\n").entries()) {
     const place = `pnpm-lock.yaml, line ${index + 1}`;
-    if (/^\S/u.test(line)) {
-      inside = line === "packages:";
-    } else if (inside && /^ {2}\S/u.test(line)) {
-      const key = /^ {2}(?:'([^']+)'|([^\s'?][^\s']*)):$/u.exec(line);
-      const parts = /^((?:@[^@/]+\/)?[^@/]+)@(.+)$/u.exec(key?.[1] ?? key?.[2] ?? "");
-      if (parts === null) {
-        throw new Error(`${place}: cannot read "${line.trim()}". Teach package-age.ts to read it.`);
-      }
-      const [, name = "", version = ""] = parts;
-      if (!/^\d+\.\d+\.\d+(?:[-+][\w.+-]+)?$/u.test(version)) {
-        throw new Error(
-          `${place}: ${name}@${version} does not come from the registry, so its age is unknown. Remove it.`,
-        );
-      }
-      found.set(`${name}@${version}`, { name, version });
-    } else if (inside && /\btarball:/u.test(line)) {
-      throw new Error(`${place}: the package comes from an address outside the registry. Remove "tarball".`);
+    insideText &&= line === "" || line.startsWith("      ");
+    if (line === "" || insideText) {
+      continue;
     }
+    if (line === "---" || line === "lockfileVersion: '9.0'") {
+      part = "";
+      continue;
+    }
+    if (Object.hasOwn(known, line)) {
+      part = line;
+      continue;
+    }
+    if (part === "packages:" || part === "snapshots:") {
+      const start = /^ {2}(?:'([^'\s]+)'|([^'"\s?&*!#][^'"\s]*)):( \{\})?$/u.exec(line);
+      const [, packageName = "", packageVersion = ""] =
+        new RegExp(`^(${name})@(.+)$`, "u").exec(start?.[1] ?? start?.[2] ?? "") ?? [];
+      if (packageName !== "") {
+        const exact = new RegExp(`^(${version})${part === "snapshots:" ? peers : ""}$`, "u").exec(packageVersion)?.[1];
+        if (exact === undefined) {
+          throw new Error(
+            `${place}: ${packageName}@${packageVersion} does not come from the registry, so its age is unknown. Remove it.`,
+          );
+        }
+        if (part === "packages:") {
+          found.set(`${packageName}@${exact}`, { name: packageName, version: exact });
+        } else {
+          snapshots.set(`${packageName}@${exact}`, place);
+        }
+        continue;
+      }
+    }
+    if (known[part]?.test(line) !== true) {
+      throw new Error(
+        /\btarball\b/u.test(line)
+          ? `${place}: the package comes from an address outside the registry. Remove "tarball".`
+          : `${place}: cannot read "${line.trim()}". Restore the file and run the install command from the README. ` +
+              "If pnpm writes the same line again, teach package-age.ts to read it.",
+      );
+    }
+    insideText = /^ {4}deprecated: [|>]-?$/u.test(line);
   }
   if (found.size === 0) {
     throw new Error("pnpm-lock.yaml lists no packages. Run the install command from the README.");
+  }
+  for (const [id, place] of snapshots) {
+    if (!found.has(id)) {
+      throw new Error(`${place}: ${id} is not in the packages part, so it was not checked. Restore the file.`);
+    }
   }
   return [...found.values()];
 }
@@ -91,28 +169,33 @@ export async function checkAges(packages: Package[], now: number, dates: typeof 
 /** The settings that make the package managers refuse young versions and install scripts. */
 export function checkSettings(workspace: string, npmrc: string): string[] {
   const problems: string[] = [];
-  const age = Number(/^minimumReleaseAge: (\d+)$/mu.exec(workspace)?.[1] ?? 0);
-  if (age < minimumDays * 24 * 60) {
-    problems.push(`pnpm-workspace.yaml: set "minimumReleaseAge: ${minimumDays * 24 * 60}" or more.`);
+  const ages = [...workspace.matchAll(/^minimumReleaseAge: (\d+)$/gmu)].map((match) => Number(match[1]));
+  if (ages.length !== 1 || ages.some((age) => age < minimumDays * 24 * 60)) {
+    problems.push(`pnpm-workspace.yaml: set "minimumReleaseAge: ${minimumDays * 24 * 60}" or more, once.`);
   }
   for (const setting of ["minimumReleaseAgeStrict: true", "ignoreScripts: true"]) {
     if (!workspace.split("\n").includes(setting)) {
       problems.push(`pnpm-workspace.yaml: set "${setting}".`);
     }
   }
-  for (const setting of ["minimumReleaseAgeExclude", "trustLockfile", "referenceTime", "allowBuilds"]) {
-    if (new RegExp(`^${setting}:`, "mu").test(workspace)) {
-      problems.push(`pnpm-workspace.yaml: remove "${setting}". It weakens the rule.`);
-    }
+  // Any other setting could switch the rule off or name another registry, so only these lines may be in the file.
+  const allowed =
+    /^(?:|#.*|packages:| {2}- packages\/\*|minimumReleaseAge: \d+|minimumReleaseAgeStrict: true|ignoreScripts: true|engineStrict: true)$/u;
+  const other = workspace.split("\n").findIndex((line) => !allowed.test(line) || otherLineBreak.test(line));
+  if (other !== -1) {
+    problems.push(
+      `pnpm-workspace.yaml:${other + 1}: remove "${workspace.split("\n")[other]?.trim()}". It could weaken the rule. ` +
+        "A setting that is really needed must be added to package-age.ts first.",
+    );
   }
   // A later line would win over an earlier one, so nothing else may be in this file.
   const needed = [`min-release-age=${minimumDays}`, "ignore-scripts=true"];
-  const lines = npmrc.split("\n").map((line) => line.trim());
-  for (const setting of needed.filter((line) => !lines.includes(line))) {
+  const settings = npmrc.split("\n").map((line) => line.trim());
+  for (const setting of needed.filter((line) => !settings.includes(line))) {
     problems.push(`.npmrc: set "${setting}". It covers the download of pnpm itself.`);
   }
-  for (const [index, line] of lines.entries()) {
-    if (line !== "" && !/^[#;]/u.test(line) && !needed.includes(line)) {
+  for (const [index, line] of settings.entries()) {
+    if ((line !== "" && !/^[#;]/u.test(line) && !needed.includes(line)) || otherLineBreak.test(line)) {
       problems.push(
         `.npmrc:${index + 1}: remove "${line.split("=")[0]?.trim()}". It could weaken the two settings that belong here.`,
       );
