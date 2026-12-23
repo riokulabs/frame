@@ -93,13 +93,17 @@ Acceptance criteria:
 - Given my agents, when I look, then I see what each may do and when it last asked
 - Given my agent, when I stop it, then its next request fails with `auth.invalid_token`. It comes back only with a new yes of mine. An
   administrator can stop all agents of the workspace, and refuse new ones
-- Given an agent reaches one of the limits below, when it asks again, then it fails with `limit.quota_reached`
+- Given an agent reaches one of the limits below, when it asks again, then it fails with `limit.exceeded`, which says from when
+  it can ask again
 
 ## Limits
 
-- **If several answers apply,** the first of these is given: an error about who asks (`auth.`), `limit.quota_reached`, `access.person_only`,
+- **If several answers apply,** the first of these is given: the answer for a workspace that does not exist (S-024), also when the grant is
+  stopped or has reached a limit, an error about who asks (`auth.`), `limit.exceeded`, `access.person_only`,
   `access.denied`, a wrong input, and only then "held". What the member may not do is never held.
-- A request that fails in the same way 5 times is refused until the hour ends (AIN-08).
+- **The same failing request:** after 5 times, the whole grant is paused until the hour ends, with `limit.exceeded` (AIN-08). The same means
+  the same action with the same input. Requests with other IDs count only for the limits above. They tell nothing, because a hidden
+  record looks like one that does not exist.
 - For each grant: 600 requests and 100 changed records in an hour, however few requests change them, 10,000 records read in a day, 4
   requests at once (AIN-08).
 - A member with two assistants has two grants, and so twice these numbers.
