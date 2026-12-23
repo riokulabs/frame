@@ -1,7 +1,14 @@
 // A helpdesk in which records are made: its model, the roles of a test, and a way to begin an action.
 import assert from "node:assert/strict";
 import { type Access, makeAccess, type Principal } from "@unpublished/access";
-import { allow, type CatalogAction, defineRestriction, defineRole, type RuleFunction } from "@unpublished/contracts";
+import {
+  allow,
+  type CatalogAction,
+  defineRestriction,
+  defineRole,
+  type RuleFunction,
+  related,
+} from "@unpublished/contracts";
 import { type Session, type Table, tablesOf } from "@unpublished/database";
 import type { Collection, Field, Model } from "@unpublished/schema";
 import { type ChangePart, type CommitHead, savesOf } from "../../../src/save/save.ts";
@@ -14,6 +21,11 @@ const collection = (name: string, fields: Field[], more: Partial<Collection> = {
 });
 const base = (name: string) => ({ ...app(`fld_${name}`), name });
 const text = (name: string): Field => ({ ...base(name), type: "string", max: 20, ...free });
+const link = (name: string, target: string, required = false): Field => ({
+  ...{ ...base(name), type: "relation", required, unique: false, target: app(target) },
+  ...{ global: false, onDelete: "restrict" },
+});
+const fromTask = (field: string) => ({ collection: app("col_task"), field: app(`fld_${field}`) });
 const state = (name: string): Field => ({
   ...{ ...base(name), type: "state", initial: app("st_new"), transitions: [] },
   states: [
@@ -36,16 +48,21 @@ export const model: Model = {
       },
       { ...base("reference"), type: "string", max: 20, required: false, unique: true },
       ...[text("team"), text("secret"), state("status")],
-      {
-        ...base("customer"),
-        type: "relation",
-        ...free,
-        target: app("col_customer"),
-        global: false,
-        onDelete: "restrict",
-      },
+      link("customer", "col_customer"),
     ]),
-    collection("customer", [text("name")]),
+    collection("customer", [text("name"), text("region")], {
+      pointedAtBy: [fromTask("customer"), fromTask("helper")],
+    }),
+    collection(
+      "task",
+      [
+        text("title"),
+        link("customer", "col_customer", true),
+        link("helper", "col_customer"),
+        link("parent", "col_task"),
+      ],
+      { pointedAtBy: [fromTask("parent")] },
+    ),
     collection("invoice", [{ ...base("number"), type: "number", unique: true }]),
     collection("sample", [
       { ...base("body"), type: "text", required: false },
@@ -80,6 +97,11 @@ const kinds = ["body", "count", "large", "rate", "share", "urgent", "day", "cloc
 const ofSupport: RuleFunction = ({ record }) => record.team.eq("support");
 const notClosed: RuleFunction = ({ record }) => record.title.ne("closed");
 const forKim: RuleFunction = ({ record }) => record.customer.name.eq("Kim");
+const ofTask = ["title", "customer", "helper", "parent"];
+const task = (where?: RuleFunction, fields = ofTask) =>
+  allow("task.create", { fields, ...(where === undefined ? {} : { where }) });
+const customers = allow("customer.read", { fields: ["name", "region"] });
+const north: RuleFunction = ({ record }) => record.region.eq("north");
 const reads = [allow("ticket.read", { fields: every }), allow("customer.read", { fields: ["name"] })];
 const roles = {
   writer: [
@@ -92,6 +114,27 @@ const roles = {
     allow("ticket.read", { fields: ["title"] }),
   ],
   "of-support": [allow("ticket.create", { fields: every, where: ofSupport })],
+  tasker: [task(), allow("task.read", { fields: ofTask }), customers],
+  "tasker-in-north": [task(), allow("customer.read", { fields: ["name"], where: north })],
+  "tasker-for-north": [task(({ record }) => record.customer.region.eq("north")), customers],
+  "tasker-without-helper": [task(undefined, ["title", "customer"]), customers],
+  "tasker-of-parents": [
+    task(({ record }) => related(record, "task.parent").some((one) => one.title.isSet())),
+    ...[customers, allow("task.read", { fields: ofTask })],
+  ],
+  "tasker-below-top": [
+    task(({ record }) => record.parent.title.eq("top")),
+    ...[customers, allow("task.read", { fields: ofTask })],
+  ],
+  // The customer has no urgent task when this one is there.
+  "tasker-of-calm": [
+    task(({ record }) => related(record.customer, "task.customer").none((one) => one.title.eq("urgent"))),
+    customers,
+  ],
+  "reader-in-north": [
+    allow("task.read", { fields: ofTask, where: ({ record }) => record.customer.region.eq("north") }),
+    customers,
+  ],
   reader: [allow("ticket.read", { fields: every })],
   "reader-of-support": [allow("ticket.read", { fields: ["title", "team"], where: ofSupport })],
   worker: [...["ticket.close", "ticket.watch", "ticket.escalate", "ticket.pass"].map((name) => allow(name)), ...reads],
@@ -103,6 +146,9 @@ const restriction = defineRestriction("ticket.create", {
 });
 const onlyOpen = defineRestriction("ticket.close", {
   ...{ must: ({ record }) => record.title.ne("locked"), message: "A ticket that is called locked stays open." },
+});
+const notBlocked = defineRestriction("task.create", {
+  ...{ must: ({ record }) => record.customer.name.ne("blocked"), message: "This customer gets no new tasks." },
 });
 const creates = (collection: string): CatalogAction => ({
   ...{ name: `${collection}.create`, owner: "app", source: "collection", version: 1, summary: "Makes one", input: {} },
@@ -139,6 +185,7 @@ function accessOf(): Access {
       })),
       { file: "access/closed.ts", name: "closed", value: restriction },
       { file: "access/open.ts", name: "open", value: onlyOpen },
+      { file: "access/blocked.ts", name: "blocked", value: notBlocked },
     ],
   });
   assert.ok(outcome.ok, JSON.stringify(outcome));

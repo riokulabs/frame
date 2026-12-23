@@ -4,8 +4,7 @@ import { connect, createServer, type Socket } from "node:net";
 import { type TestContext, test } from "node:test";
 import { inspect } from "node:util";
 import type { Principal } from "@unpublished/access";
-import type { Forms } from "@unpublished/contracts";
-import { type Database, openDatabase, type Session, type Table, tryAgain } from "@unpublished/database";
+import { openDatabase, type Session, tryAgain } from "@unpublished/database";
 import { DataError } from "../../src/save/save.ts";
 import { databaseFor, engine } from "../support/database.ts";
 import {
@@ -22,6 +21,7 @@ import {
   now,
   system,
 } from "./support/desk.ts";
+import { everythingIn } from "./support/everything.ts";
 
 async function desk(t: TestContext) {
   const { database, tables, options } = await databaseFor(t, model);
@@ -36,22 +36,6 @@ async function desk(t: TestContext) {
   const make = (values: object, acting?: Acting, workspace?: string) =>
     act(({ create }) => create(values), acting, workspace);
   return { database, tables, options, act, make, everything: () => everythingIn(database, tables) };
-}
-
-/** Each row of each table that belongs to a workspace, for both. An empty table is left out. */
-async function everythingIn(database: Database, tables: readonly Table[]) {
-  const all: Record<string, unknown[]> = {};
-  const ofWorkspaces = tables.filter(({ columns }) => columns.some(({ name }) => name === "workspace_id"));
-  for (const workspace of [acme, birch]) {
-    for (const { name, columns } of ofWorkspaces) {
-      const shape = Object.fromEntries(columns.map((column): [string, keyof Forms] => [column.name, column.form]));
-      const rows = await database.read(workspace, ({ build, rows: ask }: Session) =>
-        ask(build.selectFrom(name).select(Object.keys(shape)).where("workspace_id", "=", workspace), shape),
-      );
-      all[name] = [...(all[name] ?? []), ...rows];
-    }
-  }
-  return Object.fromEntries(Object.entries(all).filter(([, rows]) => rows.length > 0));
 }
 
 const person = { member: anaId, roles: ["writer"] };

@@ -15,7 +15,7 @@ export function collectionIn({ collections, core }: Model, name: string): Collec
   throw new TypeError(`There is no such collection. These are the collections: ${names}.`);
 }
 
-export function tableIn(tables: readonly Table[], { owner, id }: Collection): Table {
+export function tableIn(tables: readonly Table[], { owner, id }: Pick<Collection, "owner" | "id">): Table {
   const table = tables.find(({ collection }) => collection.owner === owner && collection.id === id);
   if (table === undefined) {
     throw new TypeError("The model and the tables are not of the same app.");
