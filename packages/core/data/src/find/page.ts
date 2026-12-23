@@ -20,12 +20,11 @@ function recordOf(wanted: readonly Wanted[], row: Values): FoundRecord {
 }
 
 /** In the form that a question and an action take (RFC 14 rule 45). */
-function valueIn({ field, columns }: Wanted, row: Values) {
+function valueIn({ field, columns, target }: Wanted, row: Values) {
   const [first = null, second = null] = columns.map((column) => row[column] ?? null);
   switch (field?.type) {
     case "relation":
-      // Nobody asks yet whether the target may be read.
-      return { unavailable: true };
+      return isLinkShown(field, first, target === undefined ? null : row[target]) ? first : { unavailable: true };
     case "state":
       return stateOf(field, first);
     case "money":
@@ -38,6 +37,10 @@ function valueIn({ field, columns }: Wanted, row: Values) {
       return first;
   }
 }
+
+/** The same for a hidden target and for one that is gone. None at all is no secret. */
+const isLinkShown = (field: Extract<Field, { type: "relation" }>, id: Values[string], isReadable: unknown) =>
+  !("many" in field) && (id === null || isReadable === true);
 
 /** One that the model does not have is given as it stands: a newer release may have it (rule 18). */
 const stateOf = ({ states }: Extract<Field, { type: "state" }>, saved: Values[string]) =>

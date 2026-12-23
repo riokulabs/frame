@@ -1,6 +1,6 @@
 // The settings of plugins and of the framework (RFC 10 and RFC 20): what the rest of the package may use from this folder.
 import type { PluginManifest, Settings } from "@unpublished/contracts";
-import type { Mode, Place } from "../safety/safety.ts";
+import { type Mode, modeOf, type Place } from "../safety/safety.ts";
 import { shownPath, shownSteps } from "../shown.ts";
 import type { Chosen, KnownPlugin } from "./check-given.ts";
 import { checkPlaces, type Given } from "./check-places.ts";
@@ -35,6 +35,7 @@ export type SettingsRead =
       ok: true;
       settings: ReadonlyMap<string, Settings>;
       core: Settings;
+      mode: Mode;
       mark: string;
       /** Each secret whose reference nobody followed, such as `settings["core"]["databaseMigrationPassword"]`. */
       notFollowed: string[];
@@ -252,6 +253,8 @@ export async function readSettings(
     ),
     core: createSettings({ ...framework, name: framework.key }, ofFramework),
     notFollowed: finished.flatMap((one) => one.notFollowed),
+    // Without the settings of the framework, nobody said "development".
+    mode: chosen.find(({ plugin }) => plugin === framework)?.mode ?? modeOf({}, {}),
     mark: markOf(finished.map(({ plugin: { key }, counted }) => ({ key, values: counted }))),
   };
 }

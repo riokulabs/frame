@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import type { TestContext } from "node:test";
 import { makeAccess, type Principal } from "@unpublished/access";
-import { allow, defineRole, type FoundRecord } from "@unpublished/contracts";
+import { allow, defineRole, type FoundRecord, type Ref } from "@unpublished/contracts";
 import { type Asking, makeFinder } from "@unpublished/data";
 import { type Database, type Session, stored } from "@unpublished/database";
 import type { Collection, Field, Model } from "@unpublished/schema";
@@ -19,10 +19,11 @@ const status: Field = {
   ...{ ...app("fld_status"), name: "status", type: "state", initial: app("st_open"), transitions: [] },
   states: [{ id: "st_open", name: "opened", category: "active", effects: [] }],
 };
-const customer: Field = {
-  ...{ ...app("fld_customer"), name: "customer", type: "relation", ...free },
-  ...{ target: app("col_customer"), global: false, onDelete: "restrict" },
-};
+const relation = (name: string, target: Ref = app("col_customer")): Field => ({
+  ...{ ...app(`fld_${name}`), name, type: "relation", ...free },
+  ...{ target, global: false, onDelete: "restrict" },
+});
+const coreMember = { owner: "core", id: "col_member" } as const;
 export const model: Model = {
   ...{ format: 1, hash: `sha256:${"0".repeat(64)}` },
   collections: [
@@ -32,11 +33,14 @@ export const model: Model = {
       { ...app("fld_fee"), name: "fee", type: "money", required: false },
       { ...app("fld_shift"), name: "shift", type: "period", required: false },
       { ...app("fld_visit"), name: "visit", type: "zonedDatetime", required: false },
-      ...[status, customer],
+      ...[status, relation("customer")],
     ]),
-    collection("customer", [text("name")]),
+    {
+      ...collection("customer", [text("name"), text("note"), relation("parent"), relation("keeper", coreMember)]),
+      pointedAtBy: [{ collection: app("col_ticket"), field: app("fld_customer") }],
+    },
   ],
-  core: [{ ...{ owner: "core", id: "col_member" }, name: "core.member", scope: "workspace", pointedAtBy: [] }],
+  core: [{ ...coreMember, name: "core.member", scope: "workspace", pointedAtBy: [] }],
 };
 
 const uuid = (last: string) => `019b0000-0000-7000-8000-${last.padStart(12, "0")}`;
@@ -75,9 +79,9 @@ export function accessFor(roles: Grants, of: Model = model) {
   return outcome.access;
 }
 
-export async function desk(t: TestContext, roles: Grants, options: { foreignKeys?: boolean; model?: Model } = {}) {
-  const { model: own = model, foreignKeys = true } = options;
-  const { database, tables, renewStatistics, planOf } = await databaseFor(t, own, { foreignKeys });
+export async function desk(t: TestContext, roles: Grants, given: { foreignKeys?: boolean; model?: Model } = {}) {
+  const { model: own = model, foreignKeys = true } = given;
+  const { database, tables, options, renewStatistics, planOf } = await databaseFor(t, own, { foreignKeys });
   const finder = makeFinder({ model: own, tables, access: accessFor(roles, own) });
   const asking = (bearers: readonly Principal[]): Asking => ({
     ...{ asker: { kind: "member", member: ana }, bearers, now: "2026-12-23T10:00:00.000Z", zone: "UTC" },
@@ -92,7 +96,7 @@ export async function desk(t: TestContext, roles: Grants, options: { foreignKeys
     }
   };
   return {
-    ...{ database, save, renewStatistics, planOf },
+    ...{ database, save, options, renewStatistics, planOf },
     saveIn: (workspace: string, rows: Rows, table?: string) =>
       database.transaction(workspace, (session) => save(session, rows, table)),
     find: (

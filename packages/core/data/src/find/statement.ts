@@ -40,6 +40,8 @@ export interface Wanted {
   readonly columns: readonly string[];
   /** For each bearer, the grants of which one has to fit the record: the columns that say so. Empty: it always comes. */
   readonly needs: readonly (readonly string[])[];
+  /** For a relation: the column that says whether each bearer may read the target. Absent: nobody can read it. */
+  readonly target?: string;
 }
 export type Values = Readonly<Record<string, Forms[keyof Forms] | null>>;
 
@@ -80,6 +82,17 @@ function givenIn(listed: Listed) {
     shape[flag] = "boolean";
     return flag;
   };
+  const targets: { readonly plain: Plain; readonly flag: string }[] = [];
+  const targetOf = (field: Field | undefined) => {
+    const plain = field && targetIn(listed, field);
+    if (plain === undefined) {
+      return {};
+    }
+    const flag = `target${targets.length}`;
+    targets.push({ plain, flag });
+    shape[flag] = "boolean";
+    return { target: flag };
+  };
   const columns: string[] = [];
   const wanted = fieldsOf(listed).map(({ name, part, field }): Wanted => {
     const needs = field === undefined ? [] : needsOf(rule, field, flagOf);
@@ -91,19 +104,24 @@ function givenIn(listed: Listed) {
       shape[as] = form;
       return as;
     });
-    return { ...{ name, columns: names, needs }, ...(field === undefined ? {} : { field }) };
+    const target = isHidden ? {} : targetOf(field);
+    return { ...{ name, columns: names, needs }, ...(field === undefined ? {} : { field }), ...target };
   });
-  return { shape, flags, columns, wanted };
+  return { shape, flags, targets, columns, wanted };
 }
-type Given = Pick<ReturnType<typeof givenIn>, "columns" | "flags"> & { joined: readonly Joined[]; half: Half };
+type Given = Pick<ReturnType<typeof givenIn>, "columns" | "flags" | "targets"> & {
+  joined: readonly Joined[];
+  half: Half;
+};
 
-function statementOf(session: Session, listed: Listed, { columns, flags, joined, half }: Given) {
+function statementOf(session: Session, listed: Listed, { columns, flags, targets, joined, half }: Given) {
   const { tables, table, rule, where, readable, ids } = listed;
   const at = { tables, collection: table.collection, name: "t" };
   let query = session.build
     .selectFrom(`${table.name} as t`)
     .select(["t.id", "t.version", ...columns])
     .select(({ and }) => [...flags].map(([grant, flag]) => and([whereOf(at, grant.before, rule.params)]).as(flag)))
+    .select(({ and }) => targets.map(({ plain, flag }) => and([whereOf(at, plain, rule.params)]).as(flag)))
     .where("t.workspace_id", "=", session.workspaceId)
     .where(whereOf(at, rule.where, rule.params))
     // The rules of related records stand inside. They are those of the same people, so their params are the same.
@@ -147,6 +165,17 @@ function statementOf(session: Session, listed: Listed, { columns, flags, joined,
 
 /** PostgreSQL takes a number that is sent apart for a text here, so all have the same length. */
 const rankText = (rank: number) => String(rank).padStart(6, "0");
+
+/** Whether the target is there and each bearer may read it. */
+function targetIn({ tables, readable }: Listed, field: Field): Plain | undefined {
+  if (field.type !== "relation" || "many" in field) {
+    return undefined;
+  }
+  const { owner, id, target } = field;
+  return tables.some(({ collection }) => keyOf(collection) === keyOf(target))
+    ? { relation: { to: { owner, id } }, collection: target, some: readable(target) }
+    : undefined;
+}
 
 function fieldsOf({ collection, select }: Listed) {
   const own = new Map(("fields" in collection ? collection.fields : []).map((field) => [keyOf(field), field] as const));
