@@ -1,5 +1,5 @@
-// What the function of a call gets: a builder of statements, and the two ways to run one (RFC 16, rules 13, 30 to 32
-// and 37).
+// What the function of a call gets: a builder of statements, and the two ways to run one (RFC 16, rules 13, 30 to 32,
+// 37, 38 and 40).
 import {
   type Compilable,
   Kysely,
@@ -12,6 +12,7 @@ import {
 } from "kysely";
 import type { Answer, Engine, Forms, Line } from "../connect/connect.ts";
 import { checkedStatement } from "./tied.ts";
+import { fromDriver } from "./values.ts";
 
 /** The form of each column that a statement gives. */
 export type Shape = Readonly<Record<string, keyof Forms>>;
@@ -62,8 +63,10 @@ function rowsOf<S extends Shape>({ rows, columns }: Answer, shape: S): readonly 
   if (missing !== undefined) {
     refuse(`The form ${JSON.stringify(missing)} has no column`);
   }
-  // Each value is still what the driver gave: nothing turns it into the form of rule 38 yet.
-  return rows as readonly Row<S>[];
+  const forms = Object.entries(shape);
+  const rowOf = (row: Answer["rows"][number]) =>
+    Object.fromEntries(forms.map(([column, form]) => [column, fromDriver(form, row[column])]));
+  return rows.map((row) => rowOf(row) as Row<S>);
 }
 
 const dialects = {

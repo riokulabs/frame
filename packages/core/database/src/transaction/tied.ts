@@ -1,22 +1,20 @@
 // Every table of a statement is tied to one workspace, or the statement never reaches the server (RFC 16 rules 52 to
 // 55, 60, 61, 65 and 67).
-import {
-  type Compilable,
-  createQueryId,
-  type DeleteQueryNode,
-  type InsertQueryNode,
-  type JoinNode,
-  MysqlQueryCompiler,
-  type OperationNode,
-  type OperationNodeSource,
-  PostgresQueryCompiler,
-  type RootOperationNode,
-  type SelectQueryNode,
-  type UpdateQueryNode,
+import type {
+  Compilable,
+  DeleteQueryNode,
+  InsertQueryNode,
+  JoinNode,
+  OperationNode,
+  OperationNodeSource,
+  RootOperationNode,
+  SelectQueryNode,
+  UpdateQueryNode,
 } from "kysely";
 import type { Engine } from "../connect/connect.ts";
 import { forbiddenPart } from "./allowed.ts";
 import { plain } from "./plain.ts";
+import { toSql } from "./to-sql.ts";
 
 /** What a query reads from, under one name. */
 interface Source {
@@ -35,7 +33,6 @@ interface Scope {
 }
 type Place = Pick<Scope, "workspaceId" | "around" | "isInner">;
 
-const compilers = { postgres: PostgresQueryCompiler, mariadb: MysqlQueryCompiler };
 const column = "workspace_id";
 
 /** The text and the values of a statement, made from the same copy that was checked, or a `TypeError`. */
@@ -54,8 +51,7 @@ export function checkedStatement(
     return refuse(`This statement has a part that is not allowed: ${forbidden}`);
   }
   checkTies(statement, workspaceId);
-  const { sql, parameters } = new compilers[engine]().compileQuery(statement, createQueryId());
-  return { sql, parameters };
+  return toSql(statement, engine);
 }
 
 function refuse(problem: string): never {
