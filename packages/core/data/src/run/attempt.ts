@@ -34,12 +34,7 @@ export function makeRecordStore(
   });
   return {
     attempt: (workspaceId, work, signal) =>
-      database.transaction(workspaceId, async (session) => {
-        signal.throwIfAborted();
-        const result = await work(attemptOf(session));
-        signal.throwIfAborted(); // Before the commit, so nothing is saved for somebody who no longer waits.
-        return result;
-      }),
+      database.transaction(workspaceId, (session) => work(attemptOf(session)), { signal }),
     at: (workspaceId, work) => database.read(workspaceId, (session) => work(atOf(session))),
   };
 }
