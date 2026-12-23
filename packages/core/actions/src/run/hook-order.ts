@@ -8,12 +8,12 @@ import {
   type Found,
   type HoldsSecret,
   inside,
-  oneOf,
   toProblems,
   withoutSecret,
 } from "../catalog/catalog.ts";
 import { freeze } from "../freeze.ts";
-import { type At, type Effects, type GivenHook, type HookDraft, keyOf, readHook } from "./read-hook.ts";
+import { checkOn, collectionOf, namesOf } from "./check-on.ts";
+import { type At, type Effects, type GivenHook, type HookDraft, readHook } from "./read-hook.ts";
 
 export interface HookProblem {
   readonly code: "action.invalid_hook";
@@ -138,45 +138,6 @@ const keyFor = ({ at, on }: Pick<Placed, "at" | "on">) => `${at} ${on}`;
 const toHookProblem = ({ message, where, fix }: ActionProblem): HookProblem => ({
   ...{ code: "action.invalid_hook", message, where, fix },
 });
-
-/** Its key, its collection, and an action or a field. What belongs to the app has only one dot. */
-const isOfPlugin = /^[a-z][a-z0-9-]*\.[^.]+\.[^.]/;
-
-/** Rule 17: what `on` names has to be there. Gives the hooks on something of a plugin that is not enabled. */
-function checkOn({ model, actions, plugins }: HookWorld, drafts: readonly HookDraft[]): HookDraft[] {
-  const names = new Set(actions.catalog.map(({ name }) => name));
-  const fields = new Set(
-    model.collections.flatMap(({ owner, name, fields }) =>
-      // A field that a plugin adds to a collection of others has the key of the plugin in front.
-      fields.map((field) => [name, ...(field.owner === owner ? [] : [field.owner]), field.name].join(".")),
-    ),
-  );
-  const collections = namesOf(model);
-  return drafts.filter(({ report, place, at, on }) => {
-    if (at === undefined || on === undefined) {
-      return false;
-    }
-    const known = at === "change" ? fields : names;
-    if (known.has(on)) {
-      return false;
-    }
-    if (isOfPlugin.test(on) && !["app", "core", "sys", ...plugins, ...collections].includes(keyOf(on))) {
-      return true;
-    }
-    const own = collectionOf(on, collections);
-    const near = own === undefined ? [] : [...known].filter((name) => name.startsWith(`${own}.`));
-    const what = `is ${safeText(on)}, and the app has no such ${at === "change" ? "field" : "action"}`;
-    const fix = near.length > 0 ? oneOf(near) : "correct the name, or take the hook out";
-    report.refuse(inside(place, "on", ["id", "on"]), what, fix);
-    return false;
-  });
-}
-
-const namesOf = ({ collections, core }: Model) => [...collections, ...core].map(({ name }) => name);
-
-/** The collection that `on` is about. At most one fits, because none of the app has the name of a plugin. */
-const collectionOf = (on: string, collections: readonly string[]) =>
-  collections.find((name) => on.startsWith(`${name}.`));
 
 /**
  * Rule 52: in the form of an action, so what is wrong there is wrong here. The collection in `on` decides
