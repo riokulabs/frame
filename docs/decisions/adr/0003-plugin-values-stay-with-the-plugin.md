@@ -26,7 +26,7 @@ times on PostgreSQL and 987 times on MariaDB, in 3 runs each. Edits that name `e
 
 1. There are no managed fields. `managed` is an unknown key in a schema file.
 2. A value that a plugin keeps about a record of another owner stands in a collection of that plugin, with a relation to the record. **This does not reserve it for the plugin's code.** The collection has the actions `create`, `update` and `delete` like any other, and actions of the app may write it too. Access rules decide who may do that: a person whose role includes `csat.survey.update` can turn a score of 1 into 5. The history shows who did it.
-3. A field that a plugin adds to a collection of another owner (FND-13) is an ordinary field: whoever may change the record may change it, and a lock holds for it too. This still waits for its own test.
+3. A field that a plugin adds to a collection of another owner (FND-13) is not a managed field, and a lock holds for it too. Who may read and change it is in S-025.3: a grant for the collection does not cover it until somebody names it. ADR 0004 says where it stands.
 4. An action that changes a record and also adds one that points to it locks the first before it adds the second. In the test, the other way round was refused by deadlocks: 23 of 40 on PostgreSQL after 3 repeats.
 
 ## What this affects
@@ -35,7 +35,7 @@ No decision depends on DAT-46. Those it rested on:
 
 | Decision | Still holds?                  | Why                                                                                                                                                   |
 | -------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| FND-13   | Yes, and still needs its test | DAT-46 no longer rests on it. Added fields lose one use, not their purpose                                                                            |
+| FND-13   | Yes. Its test is done (ADR 4) | DAT-46 no longer rests on it. Added fields lose one use, not their purpose                                                                            |
 | DAT-19   | Yes                           | `edit_version` stays for counters and tags. The order of the two assignments was confirmed by the test                                                |
 | DAT-29   | Yes                           | The data package still enforces ownership of records and of fields that a connection owns                                                             |
 | BEH-04   | Yes                           | For actions, a lock now has no exception but the transitions that leave it. Erasing personal data must not stop at a lock; its own design settles how |

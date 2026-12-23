@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { collection, type Files, merge, problemsOf } from "./support/merge-files.ts";
+import type { PluginSchema } from "@unpublished/schema";
+import { collection, type Files, merge, pluginWith, problemsOf } from "./support/merge-files.ts";
 
 const file = "schema/note.json";
 let made = 0;
@@ -74,6 +75,12 @@ test("S-021.6 an index weighs at most 2,600", () => {
   ]);
 });
 
+/** A plugin whose key has this length. Its table adds 42 characters to that. */
+const withLongTable = (length: number) => {
+  const key = "k".repeat(length);
+  return pluginWith(key, { [file]: collection("x", [], { name: `${key}.${"n".repeat(40)}` }) });
+};
+
 test("a stored name has at most 63 characters", () => {
   const tooLong = "schema.name_too_long";
   // Each capital letter becomes two characters.
@@ -93,14 +100,13 @@ test("a stored name has at most 63 characters", () => {
     assert.deepEqual(problemsOf(note([field(type, { name: long })])), problems, `${long} ${type}`);
   }
   // Only the key of a plugin makes the name of a table that long.
-  const table = (key: number) => ({ [file]: collection("x", [], { name: `${"k".repeat(key)}.${"n".repeat(40)}` }) });
-  assert.deepEqual(problemsOf(table(21)), []);
-  assert.deepEqual(problemsOf(table(22)), [[tooLong, file, "name"]]);
+  assert.deepEqual(problemsOf({}, [withLongTable(21)]), []);
+  assert.deepEqual(problemsOf({}, [withLongTable(22)]), [[tooLong, `@kite/${"k".repeat(22)}`, file, "name"]]);
 });
 
 test("each size that is too large says by how much", () => {
   const [a, b] = [field("string", { name: "a" }), field("string", { name: "b" })];
-  const cases: [files: Files, message: string, fix: string][] = [
+  const cases: [files: Files, message: string, fix: string, plugin?: PluginSchema][] = [
     [
       note(fields(32, "string")),
       '"note" has 32 fields, which weigh 65600. It can have at most 250, and they can weigh at most 65000.',
@@ -117,13 +123,14 @@ test("each size that is too large says by how much", () => {
       "choose a shorter name.",
     ],
     [
-      { [file]: collection("x", [], { name: `${"k".repeat(22)}.${"n".repeat(40)}` }) },
+      {},
       `This collection would be stored as "${"k".repeat(22)}__${"n".repeat(40)}", which has 64 characters. At most 63 are possible.`,
       "choose a shorter name.",
+      withLongTable(22),
     ],
   ];
-  for (const [files, message, fix] of cases) {
-    const outcome = merge(files);
+  for (const [files, message, fix, plugin] of cases) {
+    const outcome = merge(files, plugin === undefined ? [] : [plugin]);
     assert.deepEqual(outcome.ok ? [] : outcome.problems.map((problem) => [problem.message, problem.fix]), [
       [message, fix],
     ]);

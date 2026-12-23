@@ -35,15 +35,15 @@ Both are registries (FND-19). An entry must work the same in both databases and 
 
 ## Fields on another plugin's collection
 
-A plugin may add to a collection, never alter or remove. FND-13 still needs a test. [S-021.5](../../specs/S-021-one-model-from-all-schema-files.md) has the rules, among them:
+A plugin may add to a collection, never alter or remove (FND-13). [S-021.5](../../specs/S-021-one-model-from-all-schema-files.md) has the rules, among them:
 
 - The field gets its own stable ID and records its owner.
-- It is never required, so writes still work when the plugin is gone. Whoever may change the record may change it. What the plugin keeps about the record stays in the plugin’s own collection (DAT-46).
+- It is never required, so writes still work when the plugin is gone. A right to the collection does not cover it, neither for reading nor for changing, until a role names it ([S-025.3](../../specs/S-025-one-rule-for-every-way-to-a-record.md)). What the plugin keeps about the record stays in the plugin’s own collection (DAT-46).
 - The column lives in the same table. Filters, access and versions then work without joins, and the record keeps one version (DAT-06). The column is named after the plugin’s key and the field, such as csat\_skip (DAT-45).
 - Its API name starts with the plugin's `key`, such as `seo_title`.
 - The plugin may add indexes on its own fields. An index on a field of another owner is refused. So are a state field, and a relation that deletes the record or keeps another one from being deleted.
 - The owner may close a collection with `"extendable": false`. The default is open. Append-only and security collections are closed.
-- The starting limit is 100 added fields per collection. Beyond that, use a separate collection with a one-to-one relation.
+- At most 20 added fields per collection, from all plugins together. The application can raise that for one collection, to 100 at most ([ADR 4](../../decisions/adr/0004-added-fields-are-columns-with-a-limit.md)). Beyond that, use a separate collection with a one-to-one relation.
 
 Hiding an added field, or giving it another name, is not possible yet. Fields that a workspace adds at run time are a separate feature (DAT-14).
 

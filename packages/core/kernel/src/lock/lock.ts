@@ -1,34 +1,20 @@
-// Locks an app: what it resolves to goes into a file that is committed (RFC 15).
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { type LockOutcome, readJson } from "@unpublished/contracts";
-import { checkApp } from "../load/load.ts";
-import { lockText } from "./lock-text.ts";
+// The door of this folder: compares an app with its lock file, and writes that file (RFC 15).
+import type { LockOutcome } from "@unpublished/contracts";
+import { type AppToLock, compareWithLock } from "./app-lock.ts";
 import { writeLock } from "./write-lock.ts";
 
-/** The version in the `package.json` of a plugin, if it has one that can be read (rule 5). */
-async function versionIn(folder: string): Promise<string | null> {
-  const bytes = await readFile(join(folder, "package.json")).catch(() => undefined);
-  const json = bytes === undefined ? undefined : readJson(bytes, Number.POSITIVE_INFINITY);
-  const content = json?.ok ? json.value : undefined;
-  if (typeof content !== "object" || content === null) {
-    return null;
-  }
-  const { version } = content as { version?: unknown };
-  return typeof version === "string" ? version : null;
-}
+export { lockProblemOf } from "./app-lock.ts";
 
-/** Writes `plugins.lock.json`, or gives every problem of the first step that has one. It runs no code of a plugin. */
-export async function lockApp(
-  appFolder: string,
-): Promise<{ ok: true; written: boolean } | Extract<LockOutcome, { ok: false }>> {
-  const checked = await checkApp(appFolder);
-  if (!checked.ok) {
-    return checked;
+/** Writes `plugins.lock.json` for an app that was checked, and says what changed since the file before. */
+export async function updateLock(app: AppToLock): Promise<LockOutcome> {
+  const state = await compareWithLock(app);
+  if (state.before === "invalid" && state.isNewer) {
+    return { ok: false, problems: [state.problem] }; // This framework would throw away what it cannot read.
   }
-  const plugins = await Promise.all(
-    checked.plugins.map(async ({ name, folder, manifest }) => ({ name, manifest, version: await versionIn(folder) })),
-  );
-  const written = await writeLock(appFolder, lockText(checked.config, checked.resolution, plugins));
-  return typeof written === "boolean" ? { ok: true, written } : { ok: false, problems: [written] };
+  const written = await writeLock(app.folder, state.text);
+  if (typeof written !== "boolean") {
+    return { ok: false, problems: [written] };
+  }
+  const differences = state.before === "compared" ? state.differences : [];
+  return { ok: true, written, before: state.before, differences };
 }

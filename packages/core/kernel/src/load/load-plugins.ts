@@ -43,6 +43,10 @@ const noFunction = (name: string): Reason => ({
   message: `"${name}" in the code is no function.`,
   fix: "the plugin's author has to write it as a function, or leave it out.",
 });
+const noList: Reason = {
+  message: '"actions" in the code is no list.',
+  fix: "the plugin's author has to write it as a list of definitions, or leave it out.",
+};
 const ended: Reason = {
   message: "The plugin ended the process while it was loaded.",
   fix: "the plugin's author has to take process.exit() out of the code that runs on loading.",
@@ -147,6 +151,8 @@ async function run(plugin: Plugin, milliseconds: number): Promise<Loaded> {
     );
     if (wrong !== undefined || isLate()) {
       fail(wrong === undefined ? noPlugin : noFunction(wrong));
+    } else if (given.actions !== undefined && !Array.isArray(given.actions)) {
+      fail(noList);
     } else {
       code = given;
     }

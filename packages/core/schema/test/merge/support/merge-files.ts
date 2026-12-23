@@ -1,14 +1,14 @@
 // Merges files that a test gives as objects, without a folder.
 import assert from "node:assert/strict";
 import { type Json, readJson } from "@unpublished/contracts";
-import { type MergeOutcome, type Model, mergeSchema } from "@unpublished/schema";
+import { type MergeOutcome, type Model, mergeSchema, type PluginSchema, type SchemaVersion } from "@unpublished/schema";
 import { checkCollection, FileCheck } from "../../../src/check/check.ts";
 import { versionOf } from "../../../src/version.ts";
 
 export type Files = Readonly<Record<string, object>>;
 
 /** The files stand in the version as they are given here. Each has to be right by itself. */
-export function merge(files: Files): MergeOutcome {
+function versionWith(files: Files): SchemaVersion {
   const contents = Object.entries(files).map(([file, value]) => {
     const json = readJson(Buffer.from(JSON.stringify(value)), 20);
     assert(json.ok, file);
@@ -18,25 +18,50 @@ export function merge(files: Files): MergeOutcome {
     assert.deepEqual(check.finish(), [], file);
     return { file, content };
   });
-  return mergeSchema(versionOf(contents));
+  return versionOf(contents);
 }
 
-export function modelOf(files: Files): Model {
-  const outcome = merge(files);
+export const merge = (files: Files, plugins: readonly PluginSchema[] = []): MergeOutcome =>
+  mergeSchema(versionWith(files), plugins);
+
+/** A plugin with these files. Its manifest lists what they describe. */
+export const pluginWith = (key: string, files: Files, rest: Partial<PluginSchema> = {}): PluginSchema => ({
+  name: `@kite/${key}`,
+  key,
+  read: { ok: true, version: versionWith(files) },
+  schema: Object.values(files).map((content) => (content as { name: string }).name),
+  ...rest,
+});
+
+export function modelOf(files: Files, plugins?: readonly PluginSchema[]): Model {
+  const outcome = merge(files, plugins);
   assert(outcome.ok, JSON.stringify(outcome));
   return outcome.model;
 }
 
-/** Each problem as its code, its file and its place. */
-export function problemsOf(files: Files): (string | undefined)[][] {
-  const outcome = merge(files);
+/** Each problem as its code and its places: the plugin if there is one, the file and the place in it. */
+export function problemsOf(files: Files, plugins?: readonly PluginSchema[]): (string | undefined)[][] {
+  const outcome = merge(files, plugins);
   return outcome.ok
     ? []
-    : outcome.problems.map(({ code, where }) => [code, ...where.flatMap((at) => [at.file, at.place])]);
+    : outcome.problems.map(({ code, where }) => [
+        code,
+        ...where.flatMap(({ plugin, file, place }) => [...(plugin === undefined ? [] : [plugin]), file, place]),
+      ]);
 }
+
+/** These entries in every order. */
+export const orders = <T>(entries: readonly T[]): T[][] =>
+  entries.length < 2
+    ? [[...entries]]
+    : entries.flatMap((entry, index) => orders(entries.toSpliced(index, 1)).map((others) => [entry, ...others]));
 
 /** A collection of the workspace with these fields. Its ID and plural follow from its name. */
 export const collection = (name: string, fields: object[], rest: object = {}) => ({
   ...{ format: 1, id: `col_${name}`, name, plural: `${name}s`, scope: "workspace", fields },
   ...rest,
 });
+
+/** A collection whose name may have a dot, so its ID and plural do not follow from it. */
+export const named = (name: string, fields: object[] = [], rest: object = {}) =>
+  collection(name, fields, { id: "col_survey", plural: "surveys", ...rest });

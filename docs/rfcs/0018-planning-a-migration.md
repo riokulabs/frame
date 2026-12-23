@@ -35,7 +35,7 @@ await finishMigration("/srv/helpdesk", { slug: "due-dates" }); // migrations/202
 2. The unfinished one is `migrations/next.json`. So there is one at most.
 3. A file holds `format`, which is 1, `after`, `changes`, `adopted`, `packages`, `model`, `hidden`, and once it is finished `hash`, in this order. It is written as in RFC 15 rules 8 to 11.
 4. `after` is the `hash` of the migration before it, and `null` for the first. The order of the migrations follows from it, never from the names of the files.
-5. `model` is the whole model after the migration. `hidden` holds the collections of disabled plugins, as they were last stored.
+5. `model` is the whole model after the migration. `hidden` holds the collections of disabled plugins, as they were last stored, except for `pointedAtBy`: that is worked out anew for all of them whenever a collection comes or goes (RFC 13 rule 75).
 6. `hash` is made as in RFC 13 rule 31 from the content without `hash`.
 7. A file is written beside its place and then renamed. After a crash there is the old one or the new one.
 8. Two files with the same `after` give `migration.wrong_start`, which names both. So does an `after` that no file has.
@@ -207,5 +207,6 @@ packages/core/database/src/
 
 ## Changes
 
+- 2026-12-23, rule 5: `pointedAtBy` in `hidden`, as RFC 13 rule 75 now says.
 - 2026-12-23: rule 31 no longer compares `cost` and `runs`. Otherwise a later version of the framework could refuse every old file.
 - 2026-12-23, by RFC 20: without a finished migration, `checkHistory` compares with a model without collections (rule 27).

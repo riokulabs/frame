@@ -3,23 +3,19 @@ import { test } from "node:test";
 import { type Model, mergeSchema, readSchema } from "@unpublished/schema";
 import { appWith } from "../support/schema-folders.ts";
 import { customer, exampleFiles, exampleModel } from "./fixtures/example-app.ts";
-import { collection, type Files, merge, modelOf } from "./support/merge-files.ts";
+import { collection, type Files, merge, modelOf, orders } from "./support/merge-files.ts";
 
 test("S-021.1 gives the model of the example app, the same from every folder", async () => {
   const texts = Object.entries(exampleFiles).map(([file, value]) => [file, JSON.stringify(value)]);
   for (const _ of ["one folder", "another folder"]) {
     const read = await readSchema(appWith(Object.fromEntries(texts)));
     assert(read.ok);
-    const outcome = mergeSchema(read.version);
+    const outcome = mergeSchema(read.version, []);
     assert.deepEqual(outcome.ok && outcome.model, exampleModel);
   }
 });
 
 test("S-021.1 gives the same model for every order of the files", () => {
-  const orders = <T>(entries: T[]): T[][] =>
-    entries.length < 2
-      ? [entries]
-      : entries.flatMap((entry, index) => orders(entries.toSpliced(index, 1)).map((others) => [entry, ...others]));
   for (const files of orders(Object.entries(exampleFiles))) {
     assert.deepEqual(modelOf(Object.fromEntries(files)), exampleModel);
   }

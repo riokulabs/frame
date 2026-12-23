@@ -1,6 +1,6 @@
 # RFC 1: Schema files and the merged model
 
-**Status:** Accepted on December 22, 2026, except fields that a plugin adds to another collection, which need a test (FND-13). **Builds on:** DAT-03, DAT-04, DAT-05, DAT-16, DAT-42, FND-13.
+**Status:** Accepted on December 22, 2026. Fields that a plugin adds to another collection stand in its table, 20 at most unless the app says more ([ADR 4](../decisions/adr/0004-added-fields-are-columns-with-a-limit.md)). **Builds on:** DAT-03, DAT-04, DAT-05, DAT-16, DAT-42, FND-13.
 
 This RFC shows the idea. RFC 13 has the exact rules for checking and merging, and S-020 has every key and limit. Where they differ from this page, they count.
 

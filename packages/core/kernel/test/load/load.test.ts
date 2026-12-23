@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { LoadedApp } from "@unpublished/contracts";
-import { loadApp } from "@unpublished/kernel";
+import { loadApp, lockApp } from "@unpublished/kernel";
 import { newFolder, writeFiles } from "../support/plugin-folders.ts";
 
 declare module "@unpublished/contracts" {
@@ -47,8 +47,14 @@ function helpdesk(plugins = ["survey", "mail-b", "mail-a"]) {
   return { app, mailA, mailB, survey: install(app, "survey", { key: "csat", requires }, noServices) };
 }
 
+/** Only an app that is what its lock file records is loaded. */
+async function lockAndLoad(app: string) {
+  await lockApp(app);
+  return loadApp(app);
+}
+
 async function loaded(app: string): Promise<LoadedApp> {
-  const result = await loadApp(app);
+  const result = await lockAndLoad(app);
   assert.ok(result.ok, JSON.stringify(result));
   return result.app;
 }
@@ -73,7 +79,7 @@ test("S-011.2 a step begins only when the one before it has no problem", async (
       install(app, "survey", manifest, throws),
       install(app, "z", {}, noServices),
     ];
-    const result = await loadApp(app);
+    const result = await lockAndLoad(app);
     assert.deepEqual(Object.keys(result), ["ok", "problems"]);
     assert.deepEqual(result.ok ? [] : result.problems.map(({ code }) => code), codes);
     assert.deepEqual(folders.map(ran), [false, false, false]);
@@ -118,12 +124,15 @@ test("S-014.1 gives the plugins in their start order", async () => {
 
 test("S-011.3 stays in the folder of the app when the current folder changes during the load", async () => {
   const { app, mailA } = helpdesk(["mail-a", "mail-b"]);
+  await lockApp(app);
   const before = process.cwd();
   try {
     process.chdir(app);
-    const loading = loaded(".");
+    const loading = loadApp(".");
     process.chdir(newFolder());
-    assert.equal((await loading).plugins[0]?.folder, mailA);
+    const result = await loading;
+    assert.ok(result.ok, JSON.stringify(result));
+    assert.equal(result.app.plugins[0]?.folder, mailA);
   } finally {
     process.chdir(before);
   }
@@ -153,7 +162,7 @@ test("S-011.3 gives the same for every order of the plugins, except in config an
     assert.deepEqual(result, { ...expected, config: { ...config, plugins } });
   }
   configure(app, { plugins: ["mail-a", "mail-b", "../x"], providers });
-  const result = await loadApp(app);
+  const result = await lockAndLoad(app);
   assert.deepEqual(result.ok ? [] : result.problems.map(({ where }) => where), [["app.config.json: plugins[2]"]]);
 });
 
@@ -171,7 +180,7 @@ test("S-011.3 reports all problems of loading in one run, for every order of the
   ];
   for (const plugins of ["abc", "acb", "bac", "bca", "cab", "cba"].map((order) => [...order])) {
     configure(app, { plugins });
-    const result = await loadApp(app);
+    const result = await lockAndLoad(app);
     assert.deepEqual(result.ok ? [] : result.problems.map(({ code, where }) => [code, where[0]]), expected);
   }
 });
@@ -181,7 +190,7 @@ test("S-011.3 connects no plugin when the code of one differs from its manifest"
   configure(app, { plugins: ["mail-a", "survey"] });
   install(app, "mail-a", { provides }, 'const services = { services: { "load.notify": null } };');
   install(app, "survey", { requires }, noServices);
-  const result = await loadApp(app);
+  const result = await lockAndLoad(app);
   assert.deepEqual(Object.keys(result), ["ok", "problems"]);
   assert.deepEqual(result.ok ? [] : result.problems.map(({ code, where }) => [code, ...where]), [
     ["plugin.manifest_mismatch", 'mail-a: provides["load.notify"]'],
@@ -196,7 +205,7 @@ test("S-011.3 leaves no listener behind, with an app and without", async () => {
   const app = newFolder("app");
   configure(app, { plugins: ["survey"] });
   install(app, "survey", {}, `${noServices} throw new Error("x");`);
-  const result = await loadApp(app);
+  const result = await lockAndLoad(app);
   assert.deepEqual(Object.keys(result), ["ok", "problems"]);
   assert.deepEqual(result.ok ? [] : result.problems.map(({ message }) => message), ["survey says: x"]);
   assert.deepEqual(listeners(), before);

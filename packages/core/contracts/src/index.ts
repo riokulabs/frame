@@ -42,7 +42,7 @@ export {
   zonedDatetime,
 } from "./define-action.ts";
 export type { LockCode, LockDifference, LockFile, LockOutcome, LockProblem } from "./lock.ts";
-export type { ManifestRead, PluginCode, PluginManifest } from "./plugin.ts";
+export { definePlugin, type ManifestRead, type PluginCode, type PluginManifest } from "./plugin.ts";
 export { PluginError } from "./plugin-error.ts";
 export { type JsonPlace, type JsonRead, readJson } from "./read-json.ts";
 export type { Resolution, ResolveCode, ResolveOutcome, ResolveProblem } from "./resolution.ts";

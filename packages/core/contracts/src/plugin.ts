@@ -1,5 +1,7 @@
-// A plugin as its author writes it: the code and the manifest (RFC 8, 9 and 11).
+// A plugin as its author writes it: the code and the manifest (RFC 8, 9, 11 and 20).
+
 import type { Capabilities, CapabilityName, PluginContext, Service } from "./capabilities.ts";
+import type { ActionDefinition } from "./define-action.ts";
 
 declare global {
   /** Node.js and browsers say what it has. The types of this package know only the language itself. */
@@ -12,6 +14,7 @@ export interface PluginCode {
   provides?: Record<string, string>;
   /** The range of versions of each capability. */
   requires?: Record<string, string>;
+  actions?: readonly ActionDefinition[];
   services?: { [N in CapabilityName]?: Service<Capabilities[N]> };
   /** The plugin is ready when this has finished. The signal is aborted when nobody waits any more. */
   start?(ctx: PluginContext, signal: AbortSignal): unknown;
@@ -26,8 +29,15 @@ export interface PluginManifest {
   module: string;
   provides?: Record<string, unknown>;
   requires?: Record<string, unknown>;
+  /** The name of each action in the code. */
+  actions?: readonly string[];
   /** What the plugin takes. It is checked before the values are (RFC 10). */
   settings?: unknown;
+}
+
+/** Helps an author to write the code of a plugin. It checks nothing. */
+export function definePlugin(code: PluginCode): PluginCode {
+  return code;
 }
 
 export type ManifestRead =
