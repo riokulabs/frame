@@ -3,6 +3,7 @@ import {
   type Capabilities,
   type CapabilityName,
   type Client,
+  type LoadedApp,
   type PluginCode,
   type PluginContext,
   PluginError,
@@ -18,18 +19,40 @@ type Method = (ctx: PluginContext, input: unknown) => unknown;
 type ContextOf = (plugin: string) => PluginContext;
 type UsableService = Readonly<Record<string, unknown>>;
 
-/** The plugins that were asked to stop, for each app. An app is known by its `contextOf`. */
-const stopping = new WeakMap<ContextOf, Set<string>>();
+interface Connections {
+  /** The plugins that were asked to stop. */
+  stopped: Set<string>;
+  /** Undefined when no plugin provides the capability. `caller` is a plugin, or undefined for code outside of them. */
+  clientFor(capability: string, caller?: string): object | undefined;
+}
+
+/** By the `contextOf` of the app. */
+const connections = new WeakMap<ContextOf, Connections>();
 
 /**
  * From now on, no other plugin can call this one, also not through a context that it has already (RFC 11 rule 22).
  * It does nothing for a `contextOf` that `connect` did not make.
  */
 export function refuseCalls(contextOf: ContextOf, plugin: string): void {
-  stopping.get(contextOf)?.add(plugin);
+  connections.get(contextOf)?.stopped.add(plugin);
 }
 
-/** `resolution` has to come from `resolve`, and `settings` from `readSettings`. Throws when a provider has no usable service (rule 50). */
+/**
+ * The service of a provider, for whoever is no plugin, such as a check. It is called like from a plugin. Throws when no
+ * plugin of the app provides the capability.
+ */
+export function serviceOf<N extends CapabilityName>(app: LoadedApp, capability: N): Client<Capabilities[N]> {
+  const client = connections.get(app.contextOf)?.clientFor(capability);
+  if (client === undefined) {
+    throw notProvided(capability);
+  }
+  return client as Client<Capabilities[N]>;
+}
+
+/**
+ * `resolution` has to come from `resolve`, and `settings` from `readSettings`. Throws when a provider has no usable
+ * service (rule 50). A provider without any code was not loaded, and refuses each call (RFC 12 rule 21).
+ */
 export function connect(
   resolution: Resolution,
   code: ReadonlyMap<string, PluginCode>,
@@ -37,30 +60,44 @@ export function connect(
 ): ContextOf {
   const stopped = new Set<string>();
   const settled = new Map(
-    resolution.capabilities.map(({ name, provider }) => [
-      name,
-      { provider, service: serviceOf(provider, name, code.get(provider)?.services) },
-    ]),
+    resolution.capabilities.map(({ name, provider }) => {
+      const loaded = code.get(provider);
+      return [
+        name,
+        { provider, service: loaded === undefined ? undefined : usableService(provider, name, loaded.services) },
+      ];
+    }),
   );
+  const clientFor: Connections["clientFor"] = (name, caller) => {
+    const found = settled.get(name);
+    if (found === undefined) {
+      return undefined;
+    }
+    const { provider, service } = found;
+    if (service === undefined) {
+      return clientOfNone(notLoaded(caller, name, provider));
+    }
+    const refusal = () =>
+      provider !== caller && stopped.has(provider) ? notRunning(caller, name, provider) : undefined;
+    return clientOf(service, () => contextOf(provider), refusal);
+  };
 
   const contextOf = (plugin: string): PluginContext => ({
     use<N extends CapabilityName>(name: N) {
-      const found = settled.get(name);
-      if (found === undefined || !resolution.needs.some((need) => need.plugin === plugin && need.capability === name)) {
+      const isNeeded = resolution.needs.some((need) => need.plugin === plugin && need.capability === name);
+      const client = isNeeded ? clientFor(name, plugin) : undefined;
+      if (client === undefined) {
         throw undeclared(plugin, name);
       }
-      const { provider, service } = found;
-      const refusal = () =>
-        provider !== plugin && stopped.has(provider) ? notRunning(plugin, name, provider) : undefined;
-      return clientOf(service, () => contextOf(provider), refusal) as Client<Capabilities[N]>;
+      return client as Client<Capabilities[N]>;
     },
     settings: settings.get(plugin) ?? noSettings(plugin),
   });
-  stopping.set(contextOf, stopped);
+  connections.set(contextOf, { stopped, clientFor });
   return contextOf;
 }
 
-function serviceOf(provider: string, name: string, services: object = {}): UsableService {
+function usableService(provider: string, name: string, services: object = {}): UsableService {
   const service: unknown = Object.hasOwn(services, name) ? (services as UsableService)[name] : undefined;
   if (!isUsable(service)) {
     throw unusable(provider, name);
@@ -101,6 +138,13 @@ function clientOf(
   return client;
 }
 
+/** Nobody knows the methods of a service whose code was not loaded, so each name is one that refuses. */
+const clientOfNone = (error: PluginError): object =>
+  new Proxy(Object.create(null), {
+    // With a `then`, an `await` of the client itself would already be a call.
+    get: (_, name) => (typeof name === "string" && name !== "then" ? () => Promise.reject(error) : undefined),
+  });
+
 const undeclared = (plugin: string, name: string) =>
   new PluginError(
     "plugin.undeclared_capability",
@@ -108,11 +152,28 @@ const undeclared = (plugin: string, name: string) =>
     `add this line under "requires" in the manifest of ${safeText(plugin)}: ${safeValue(name)}: "<range>"`,
   );
 
-const notRunning = (plugin: string, name: string, provider: string) =>
+const notProvided = (name: string) =>
+  new PluginError(
+    "plugin.undeclared_capability",
+    `No plugin of the app provides ${isCapabilityName(name) ? name : safeValue(name)}.`,
+    "enable a plugin that provides it.",
+  );
+
+const shownCaller = (caller: string | undefined) =>
+  caller === undefined ? "Code outside the plugins" : safeText(caller);
+
+const notLoaded = (caller: string | undefined, name: string, provider: string) =>
   new PluginError(
     "plugin.not_running",
-    `${safeText(plugin)} calls ${safeText(name)}, but ${safeText(provider)}, which provides it, was asked to stop.`,
-    `finish such calls before the stop of ${safeText(plugin)} ends.`,
+    `${shownCaller(caller)} calls ${safeText(name)}, but the code of ${safeText(provider)}, which provides it, was not loaded.`,
+    `name ${safeText(provider)} in "only" too.`,
+  );
+
+const notRunning = (caller: string | undefined, name: string, provider: string) =>
+  new PluginError(
+    "plugin.not_running",
+    `${shownCaller(caller)} calls ${safeText(name)}, but ${safeText(provider)}, which provides it, was asked to stop.`,
+    `finish such calls before the ${caller === undefined ? "app is stopped" : `stop of ${safeText(caller)} ends`}.`,
   );
 
 const unusable = (provider: string, name: string) =>
