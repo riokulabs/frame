@@ -58,12 +58,14 @@ As a plugin author, I can pack only what belongs to the plugin, so that no passw
 
 Acceptance criteria:
 
-- Given I pack the plugin, when I look into the package, then nothing of the trial app is in it: no record, setting, password, key or
+- Given I pack the plugin with the framework's command, or pack or publish it with the package manager's own, when I look into the package, then nothing of the trial app is in it: no record, setting, password, key or
   migration
-- Given a file of the plugin's own folder that holds settings or keys, such as one whose name begins with `.env`, when I pack it, then it is
-  left out, also if I listed it, and a line names it
-- Given I pack it, when it is done, then I see the list of files, and what the plugin asks of an app. Nothing is sent anywhere
-- Given the package, when somebody installs it, then no code of it runs by being installed
+- Given a file of the plugin's own folder that holds settings or keys, such as one whose name begins with `.env`, when I pack it in
+  either way, then it is left out, also if I listed it, or packing is refused. A line names the file
+- Given I pack it with the framework's command, when it is done, then I see the list of files, and what the plugin asks of an app. Nothing is
+  sent anywhere
+- Given a new plugin, when somebody installs its package, then no code of it runs by being installed. If I add such code, then packing is
+  refused in either way, and a line names it
 - Given another app, when it enables this package, then the plugin does there what it did in the trial app
 
 ### S-101.5: Start one inside my app
@@ -76,7 +78,7 @@ Acceptance criteria:
   was there is changed
 - Given the plugin is there and he did not enable it, when his app starts, then it runs as before. The command printed what to do to enable it
 - Given a plugin of this name is in the app already, or its folder exists, when he starts one, then it fails and names it, and nothing has
-  changed
+  changed. If a start that was stopped halfway left the folder, then the same command goes on, as in S-101.1
 - Given a folder that is no app, when he asks for a plugin inside an app, then the command ends with 2 and says so
 
 ## Limits
