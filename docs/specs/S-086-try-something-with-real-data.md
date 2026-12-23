@@ -1,0 +1,84 @@
+# S-086: Try something with real data
+
+Status: accepted
+
+Decisions used: TEN-02, TEN-03, OPS-02 (Agreed); FND-07, OPS-08, TRU-03 (Recommended)
+
+## Purpose
+
+Before a new release, Mara, the **operator**, brings the production database to a second server and tries it there. If that server believes that it is the real app, customers get their reminders twice, and a program of another company books an order twice.
+
+A **copy** is a database that came from one in production and is not the one with which people work. The **real app** is the one with which they do.
+
+A copy and a real app that has moved look the same from inside. So the app does not guess: it asks once, and until then it does nothing.
+
+## Stories
+
+### S-086.1: Notice it before anything goes out
+
+As an operator, I am asked when a database turns up in a new place, so that a step that I forgot harms nobody.
+
+Acceptance criteria:
+
+- Given a database that was in production, when a server that runs in production finds it at an address where it never was, then the server does not start, with `app.moved_or_copied`. The error names the last known address, the new one, and the two commands to go on: "this is a copy" (S-086.2) and "this is the real app" (S-086.3). Nothing has gone out, no code of a plugin has run, and nobody was served
+- Given the same database, when a server in development or `test` (S-057) finds it at such an address, then it is a copy from then on, without a question
+- Given a server in development or `test`, when it finds a database that is not marked as a copy at an address that belongs to production, then it does not start, with `app.real_database`, and has changed nothing
+- Given servers of the real app work with the database at this moment, when another one reaches it at a second address, then it is no copy, and that address belongs to production too. What such a server left in the database before it was copied does not count as working with it
+- Given a database is a copy, when a server in development or `test` starts with it, then it stays one, and so does every copy of it. A server in production asks as in the first criterion, unless somebody said for this address that it is a copy. Only the command of S-086.3 ends it
+- Given servers of the real app work with a database, when I say "this is a copy" of it, then it fails with `app.real_database`. Given none does, but its address belongs to production, then the command says so, says when one last did, and asks for my yes
+- Given nobody is at the terminal, when one of the two commands is used, then S-032.2 holds
+
+### S-086.2: Try it, and nobody outside hears of it
+
+As an operator, I can use a copy like the app, so that I see how a release behaves with real data.
+
+Acceptance criteria:
+
+- Given a copy, when anything in it sends a mail or calls another program through the framework, then that does not go out, also not later, and I see how many of each kind did not. This holds for the app, plugins and the framework
+- Given I name a mail address, or the address of a program, with a command, when something goes there, then it goes out. A name for "all" fails with `input.invalid`
+- Given jobs that waited when the copy was made, and schedules (S-084), when their time comes, then they rest until I let them run, by kind. That includes removing what has reached its end. What rests raises no alarm. A job that comes from something done in the copy runs
+- Given a value that was locked in the real app (S-078), when anything in the copy needs it, then it fails with `settings.not_set_up`, also if the server has the right key. A value that is typed in anew works
+- Given a password, a sign-in, a token, a link or any other way in from the real app, when somebody uses it on the copy, then it fails as one that never existed
+- Given I name an address and a workspace with a command on the server, when it ends, then I get a link, shown once, with which that person is an owner of that workspace in the copy. No mail is sent
+- Given a workspace whose own database belongs to the real app, when a copy finds its address, then it does not read or change that database, and the workspace answers `workspace.unavailable`
+- Given the files of the real app, when the copy is set up with the same storage, then it can read them, and never adds, changes or removes one there: saving a file fails with `files.not_ours`. The same holds for the notes of S-074.4: it writes none there
+- Given I ask for the state, or sign in to the copy, when I look, then it says that this is a copy, since when, and the state says what rests
+
+### S-086.3: Move the real app
+
+As an operator, I can bring the app to a new server, so that people go on with it there.
+
+Acceptance criteria:
+
+- Given `app.moved_or_copied`, when I say "this is the real app", then the command shows both addresses, how many mails, jobs and calls wait, and that every server at the old address has to be stopped. It asks for my yes. Before that, nothing has changed
+- Given I said yes, when a server starts, then the new address counts, sign-ins and tokens work, and what waited runs. No other server and no later start asks again
+- Given a copy was marked by mistake, or shall become the real app, when I say so, then the same holds, but what waited is decided as in S-074.2, because it may have been done already. What was typed in or let in on the copy stays, and the command names it
+- Given the database also came from a backup, when both apply, then this question comes first. For the real app, S-074 follows. For a copy, it does not
+- Given anybody asks for one of these commands over the network, whatever their rights, then there is none
+
+## Limits
+
+- **An address** is where the operator's settings say that the database is, with its name. Several can count, such as when a second server stands ready (S-052). Another server that takes over behind the same address is no move.
+- **What the app cannot notice:** a whole server that was copied with its settings, and whose database has the same address, such as one on the same computer. Nothing in it is different. The guide says to cut it off from the network and to set `test` before its first start. That word then gives `app.real_database`, and the command "this is a copy" goes on from there.
+- **Code that goes around the framework** and calls another program by itself is not stopped. Such code can ask whether it runs in a copy. The guide says to give a copy no secrets of the real app.
+- **A workspace with a database of its own** is asked about by itself when only that database is in a new place. Until the answer, only this workspace is not served.
+- **The app cannot see** whether the old server is really stopped.
+- **Commands to migrate** work on a copy, and before the question is answered: they send nothing out.
+- **A copy holds real data of people.** It has to be guarded like the real app, and removed after use.
+- **Who may do this:** whoever has the settings and secrets of the app on its server, as in S-072. The history says what was answered, when, and "command line". An address in an error or the state has no name of an account and no password.
+- **If several errors apply:** `security.unsafe_start`, then `app.real_database`, `app.moved_or_copied`, `backup.brought_back`, `security.wrong_key`.
+
+## Both databases
+
+The results are the same.
+
+## Not included
+
+- Making the copy. The tools of the database do that.
+- Making names and addresses in a copy unreadable.
+- A copy of one workspace within the app (S-060).
+- Proving that a backup is good (S-074.1). That starts no server.
+
+## Open questions
+
+None.

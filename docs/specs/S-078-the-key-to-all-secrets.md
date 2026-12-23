@@ -23,7 +23,7 @@ Acceptance criteria:
 - Given a new app, when its key is made, then the command says that a copy has to be kept, and not beside the database or its backups
 - Given I ask for the state, when I look, then I see the mark of each key that is still needed, since when it is in use, and for how many locked values. Until I have tried a copy, the state says so
 - Given I hold a copy, when I try it with a command, then I hear whether it opens what is locked, and nothing else changes than the day of the last try. Another key gives `security.wrong_key`
-- Given the first server of an app started with a key, when another one starts with a different key, then it does not start, with `security.wrong_key`, also when nothing is locked yet. The error has the marks of the keys that are needed. The same holds whenever a key is missing that something still needs. Otherwise two servers would lock with two keys, and nobody would notice
+- Given the first server of an app started with a key, when another one starts with a different key, then it does not start, with `security.wrong_key`, also when nothing is locked yet. The error has the marks of the keys that are needed. The same holds whenever a key is missing that something still needs. Otherwise two servers would lock with two keys, and nobody would notice. In a copy, only what was locked there counts for this (S-086)
 - Given a database cannot be reached at the start, so that nobody can tell, when the server runs, then it opens and locks nothing there before it has compared the key
 - Given only what is locked in the database of an isolated workspace needs another key, when a server starts, or that database comes back while it runs, then only that workspace is not served (S-014.2). Its people get `workspace.unavailable`, and the state says `security.wrong_key` with the mark
 
@@ -64,7 +64,7 @@ Acceptance criteria:
 - Given I said yes, when the app starts, then all records, their history, and the passwords and tokens of people work. Whoever used an authenticator app does not get in with the password alone: a proof that is gone never counts as one that was never asked for. Anything that needs a deleted secret fails with `settings.not_set_up`, and no account of the operator steps in (S-048.1)
 - Given this happened, when Olga or Ben looks at the settings that they may see, then each secret that is missing is named, so that they know what to type in
 - Given one of two keys is gone during a change, when I use the command, then only what is still locked with that one is deleted
-- Given a copy of the production database on a test server with a key of its own, when it starts, then the same holds: it cannot use the secrets of customers, and the command deletes them there
+- Given a copy of the production database on a test server, when it starts with any key, then it cannot use the secrets of customers (S-086.2), and the command deletes them there
 
 ## Limits
 
