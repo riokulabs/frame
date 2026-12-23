@@ -10,6 +10,7 @@ export {
   entriesOf,
   itemsOf,
   nameIn,
+  operatorsOf,
   paramsOf,
   placeIn,
   readCondition,
@@ -35,10 +36,12 @@ export type {
   Ref,
   State,
   SystemField,
+  Take,
   Transition,
 } from "./model.ts";
 export { columnNames, tableName } from "./names/names.ts";
 export type { Place, SchemaCode, SchemaProblem } from "./problem.ts";
 export { readSchema } from "./read/read.ts";
+export { listOf } from "./shown.ts";
 export { checkValue, type ValueShape } from "./values/values.ts";
-export { hashOf, plainForm, type ReadOutcome, type SchemaSource, type SchemaVersion } from "./version.ts";
+export { frozen, hashOf, plainForm, type ReadOutcome, type SchemaSource, type SchemaVersion } from "./version.ts";

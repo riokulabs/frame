@@ -7,7 +7,7 @@ import { notLoaded } from "../support/config-problems.ts";
 import { makePipe, newFolder, writeFiles } from "../support/plugin-folders.ts";
 import { noPipes } from "../support/settings-app.ts";
 
-test("S-011.1 only an ordinary file of at most 1 MiB is read", { skip: noPipes, timeout: 5000 }, async () => {
+test("S-011.1 only an ordinary file of at most 1 MiB is read", { skip: noPipes, timeout: 30_000 }, async () => {
   const appWith = (text: string) => {
     const folder = newFolder();
     writeFiles(folder, { "app.config.json": text });

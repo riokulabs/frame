@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "id": "col_rem_note",
+  "name": "reminder.note",
+  "plural": "notes",
+  "scope": "workspace",
+  "title": "text",
+  "fields": [
+    { "id": "fld_rem_text", "name": "text", "type": "string", "max": 200, "required": true, "personal": true },
+    {
+      "id": "fld_rem_ticket",
+      "name": "ticket",
+      "type": "relation",
+      "target": "ticket",
+      "required": true,
+      "onDelete": "cascade",
+      "personal": false
+    }
+  ]
+}

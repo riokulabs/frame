@@ -5,6 +5,7 @@ import { test } from "node:test";
 import type { Secret } from "@unpublished/contracts";
 import { type Environment, readSettings } from "../../src/settings/settings.ts";
 import { fileWith, folder, manifestWith, noPipes, pipe, placesOf } from "../support/settings-app.ts";
+import { testClock } from "../support/test-clock.ts";
 
 const secret = { type: "string", secret: true };
 const plugins = new Map([["@kite/a", manifestWith("a", { first: secret, second: secret })]]);
@@ -73,11 +74,13 @@ test("RFC 10 rule 43: a reference is shown in the safe form", async () => {
   assert.equal(typeof problem === "object" && problem.fix, `create file:${join(folder, '"a:b\\n"')}.`);
 });
 
-test("RFC 10 rules 28 and 31: two pipes that nobody writes to take the time of one", { skip: noPipes }, async () => {
-  const start = performance.now();
-  // One after the other would take 4 seconds. The distance lets a slow machine pass.
-  const problems = await follow(`file:${pipe()}`, {}, `file:${pipe()}`, 2000);
-  assert.ok(performance.now() - start < 3500);
+test("RFC 10 rules 28 and 31: two pipes that nobody writes to take the time of one", { skip: noPipes }, async (t) => {
+  const [first, second] = [pipe(), pipe()];
+  const clock = testClock(t);
+  const following = follow(`file:${first}`, {}, `file:${second}`, 2000);
+  await clock.timerIsSet;
+  await clock.endsAfter(following, 2000);
+  const problems = await following;
   assert.deepEqual(
     problems.map((problem) => typeof problem === "object" && problem.message),
     [
