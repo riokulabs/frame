@@ -21,8 +21,8 @@ As an operator, I can ask on the server whether all is well, so that I know what
 Acceptance criteria:
 
 - Given nobody can sign in, when Mara asks for the state, then she gets the one of S-057.2, also when a database is down or no server of the app runs. What only a running server knows is `unknown` then
-- Given a plugin fails, so that the app does not start, when she asks for the state, or uses a command of S-072.3, then it works all the same: no code of a plugin runs
-- Given Acme, when she asks what was set there, then she sees each setting that has a value of Acme and each limit that is not the normal one, by whom and when. Of a setting she sees no value.
+- Given the app does not start, because a plugin fails or a value from outside is missing or wrong, when she asks for the state, or uses a command of S-072.3, then it works all the same: no code of a plugin runs, and she needs only the values with which one reaches the database. If one of those is missing, it fails with `settings.missing`, which names it
+- Given Acme, when she asks what was set there, then she sees each setting that has a value of Acme and each limit that she or Acme set, by whom and when. Of a setting she sees no value.
   Of a limit she sees it
 - Given a workspace that does not exist, when she names it, then it fails with `workspace.not_found`, and nothing changes
 
@@ -45,10 +45,9 @@ As an operator, I can take one wrong value away from Acme, so that its people ca
 Acceptance criteria:
 
 - Given a setting of Acme shuts everyone out, when Mara takes it away, then they can get in without a new start, as if Acme had never set it (S-046.2)
-- Given a limit that was set for Acme, by her or by Acme, when she takes it away, then the normal one counts on every server after a minute at most (S-056.3)
-- Given she takes away an address or a secret of an account of Acme, when anything uses that account next, then it fails with `settings.not_set_up`. The operator's account does not step in, and the password that is left goes to
-  no other address (S-048)
-- Given a setting, when she takes its value away, then it is gone for good, and nobody sees it. So the command asks as S-032.4 says, also in production: it names the target, Acme and the setting, and she types the name of the target. With the
+- Given Mara gave Acme 2,000 requests per minute and Olga made it 5, when Mara takes a limit away, then she has to say whose, the operator's or Acme's, and only that one goes. Without Olga's, 2,000 count again, on every server after a minute at most. Without Mara's, the normal one counts, or Olga's if it is stricter (S-056.3)
+- Given she takes away a part of an account of Acme, then the same happens as when Acme does it itself (S-048.2). Without its `host` or `port`, the password is deleted too, so it goes to no other address, also to no default of the plugin. While Acme still has an address or a secret of its own there, sending fails with `settings.not_set_up`. If none is left, Acme has given up its account, and the operator's counts only if it is shared (S-046.2)
+- Given a setting, when she takes its value away, then it is gone for good, and nobody sees it. So the command asks as S-032.4 says, also in production: it names the target, Acme, the setting and all that goes with it, such as the password, and she types the name of the target. With the
   option to try it, nothing changes. A limit can be given again, so there she is not asked
 - Given somebody changed the value after the command showed what it will take away, when she says yes, then it fails with `data.version_conflict`, and the new value stays
 - Given there is no value to take away, when she tries, then it succeeds, says so, and changes nothing. A name that no setting or limit has fails with `settings.unknown` or `limit.unknown`
@@ -68,7 +67,7 @@ Acceptance criteria:
 
 - **Who may do this:** whoever can read the settings and secrets of the app on its server. They could change the database without these commands too. An agent at such a terminal can do the same.
 - **The name of the account** on the server is a hint and no proof: in a container it is often the same for everybody.
-- **If several errors apply,** those of S-032 come first, then `workspace.not_found`, `settings.unknown` or `limit.unknown`, `access.owner_exists`, `security.unsafe_start`, and `data.version_conflict` last.
+- **If several errors apply,** those of S-032 come first, then `settings.missing`, `workspace.not_found`, `settings.unknown` or `limit.unknown`, `access.owner_exists`, `security.unsafe_start`, and `data.version_conflict` last.
 - **A value that protected something** can be taken away too. The history is what shows it.
 
 ## Both databases
