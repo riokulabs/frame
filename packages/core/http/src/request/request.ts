@@ -69,9 +69,25 @@ export function readRequest({ method, url, rawHeaders }: RawRequest): RequestRea
 const cookiesIn = (text: string): ReadRequest["cookies"] =>
   text
     .split(";")
-    .map((one) => one.trim())
+    .map(withoutSpaces)
     .filter((one) => one !== "")
     .map((one) => {
       const end = one.indexOf("=");
-      return [one.slice(0, Math.max(end, 0)).trim(), one.slice(end + 1).trim()];
+      return [withoutSpaces(one.slice(0, Math.max(end, 0))), withoutSpaces(one.slice(end + 1))];
     });
+
+/**
+ * Takes away spaces and tabs at both ends, and nothing else. `trim` would make `__Host-s` out of a name with another
+ * space ahead, and a browser lets any neighbouring host set that one.
+ */
+function withoutSpaces(text: string): string {
+  const isSpace = (index: number) => text[index] === " " || text[index] === "\t";
+  let [start, end] = [0, text.length];
+  while (start < end && isSpace(start)) {
+    start += 1;
+  }
+  while (end > start && isSpace(end - 1)) {
+    end -= 1;
+  }
+  return text.slice(start, end);
+}

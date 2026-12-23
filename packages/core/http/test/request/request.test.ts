@@ -132,6 +132,22 @@ test("RFC 36 rules 18 and 22: the cookies are read once for everybody, each as i
   }
 });
 
+test("RFC 6265 section 5.2: only a space and a tab around a name are no part of it, so nobody can hide `__Host-` behind others", () => {
+  // A browser protects names that begin with `__Host-`. In front of these it does not see that beginning.
+  for (const other of ["\u00a0", "\u0085", "\u000b", "\u000c", "\ufeff", "\u2003"]) {
+    const cookies = read([
+      "Cookie",
+      `a=1; ${other}__Host-s=x; __Host-s${other}=y; __Host-s= \t${other}z${other} `,
+    ]).cookies;
+    assert.deepEqual(cookies, [
+      ["a", "1"],
+      [`${other}__Host-s`, "x"],
+      [`__Host-s${other}`, "y"],
+      ["__Host-s", `${other}z${other}`],
+    ]);
+  }
+});
+
 test("RFC 36 rule 27: a header with a name that every object has is a header, and no other is there", () => {
   const { headers } = read(["__proto__", "x", "constructor", "y"]);
   assert.deepEqual(Object.entries(headers), [
