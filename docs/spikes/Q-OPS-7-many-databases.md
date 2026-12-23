@@ -1,6 +1,6 @@
 # Spike: how many databases can one release migrate?
 
-Decision: OPS-10     Result: not run yet     Date: 2026-12-22
+Decision: OPS-10 Result: not run yet Date: 2026-12-22
 
 ## Question and pass mark
 
