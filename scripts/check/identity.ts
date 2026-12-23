@@ -1,8 +1,9 @@
 // The names live in identity.json. This finds every file that still shows another one.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Result } from "./result.ts";
+import { repositoryFiles } from "./files.ts";
+import { explain, type Result } from "./result.ts";
 
 const keys = ["product", "scope", "command"] as const;
 type Names = Record<(typeof keys)[number], string>;
@@ -37,9 +38,7 @@ export function checkIdentity(folder: string): Result {
       };
     }
     const current = keys.map((key) => names[key]);
-    const files = git("ls-files", "-z", "--cached", "--others", "--exclude-standard")
-      .split("\0")
-      .filter((file) => file !== "" && file !== "identity.json" && existsSync(join(folder, file)));
+    const files = repositoryFiles(folder).filter((file) => file !== "identity.json");
     const problems: string[] = [];
 
     // What must be there.
@@ -87,7 +86,7 @@ export function checkIdentity(folder: string): Result {
     return { problems, note: `${files.length} files read` };
   } catch (error) {
     return {
-      problems: [`cannot check the names: ${(error as Error).message.trim()}`],
+      problems: [explain(error)],
       note: "",
     };
   }

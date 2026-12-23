@@ -107,4 +107,10 @@ test("refuses weaker settings", () => {
   assert.equal(checkSettings(`${workspace}minimumReleaseAgeExclude:\n  - parent\n`, npmrc).length, 1);
   assert.equal(checkSettings(`${workspace}trustLockfile: true\n`, npmrc).length, 1);
   assert.equal(checkSettings(workspace, "").length, 2);
+  assert.equal(checkSettings(workspace, `${npmrc}ignore-scripts=false\n`).length, 1);
+  assert.equal(checkSettings(workspace, `${npmrc}min-release-age = 0\n`).length, 1);
+});
+
+test("accepts comments and empty lines in .npmrc", () => {
+  assert.deepEqual(checkSettings(workspace, `# why\n\n${npmrc}`), []);
 });

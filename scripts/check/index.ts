@@ -2,17 +2,20 @@
 // All steps run, also after one has failed, so that one run shows every problem.
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
+import { stripVTControlCharacters } from "node:util";
 import { checkCommits, checkPullRequestText } from "./attribution.ts";
+import { repositoryFiles } from "./files.ts";
 import { checkIdentity } from "./identity.ts";
 import { checkPackageAge } from "./package-age.ts";
-import type { Result } from "./result.ts";
+import { explain, type Result } from "./result.ts";
+import { checkTestFiles, checkTestRun } from "./test-files.ts";
 
 const root = join(import.meta.dirname, "../..");
 
 // The test runner ends with a list of the failed tests. That part is enough.
 const shorten = (output: string) => output.slice(Math.max(0, output.lastIndexOf("✖ failing tests:")));
 
-function run(command: string, args: string[], howToFix: string): Result {
+function run(command: string, args: string[], howToFix: string, passed?: (output: string) => Result): Result {
   const { status, error, stdout, stderr } = spawnSync(command, args, {
     cwd: root,
     encoding: "utf8",
@@ -25,7 +28,7 @@ function run(command: string, args: string[], howToFix: string): Result {
     };
   }
   return status === 0
-    ? { problems: [], note: "" }
+    ? (passed?.(stripVTControlCharacters(stdout)) ?? { problems: [], note: "" })
     : { problems: [shorten(`${stdout}${stderr}`).trim(), howToFix], note: "" };
 }
 
@@ -35,6 +38,7 @@ const steps: [name: string, step: () => Result | Promise<Result>][] = [
   ["commit messages", () => checkCommits(root)],
   ["pull request text", () => checkPullRequestText(process.env)],
   ["names", () => checkIdentity(root)],
+  ["test files", () => checkTestFiles(repositoryFiles(root))],
   [
     "lint",
     () => run(bin("biome"), ["ci", "--error-on-warnings", "--colors=off"], "Most of this is fixed by: node --run fix"),
@@ -43,17 +47,32 @@ const steps: [name: string, step: () => Result | Promise<Result>][] = [
     "build",
     () => run(process.execPath, ["scripts/build.ts"], "Fix the errors above in packages/, then: node --run build"),
   ],
-  ["types", () => run(bin("tsc"), ["--project", "tsconfig.json"], "Fix the type errors above in scripts/ or tests/.")],
+  [
+    "types",
+    () => run(bin("tsc"), ["--project", "tsconfig.json"], "Fix the type errors above in the scripts and tests."),
+  ],
   ["package age", () => checkPackageAge(root)],
   [
     "tests",
-    () => run(process.execPath, ["--run", "test"], "Fix the failing tests above. Run them with: node --run test"),
+    () =>
+      run(
+        process.execPath,
+        ["--run", "test"],
+        "Fix the failing tests above. Run them with: node --run test",
+        checkTestRun,
+      ),
   ],
 ];
 
 const failed: string[] = [];
 for (const [name, step] of steps) {
-  const { problems, note } = await step();
+  let result: Result;
+  try {
+    result = await step();
+  } catch (error) {
+    result = { problems: [explain(error)], note: "" };
+  }
+  const { problems, note } = result;
   console.log(`${problems.length === 0 ? "ok    " : "FAILED"} ${name}${note === "" ? "" : ` (${note})`}`);
   for (const problem of problems) {
     console.log(problem.replace(/^/gmu, "       "));

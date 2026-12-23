@@ -2,7 +2,7 @@
 // only when it installs. This looks at every version in the lock file, each time.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Result } from "./result.ts";
+import { explain, type Result } from "./result.ts";
 
 const minimumDays = 7;
 const day = 24 * 60 * 60 * 1000;
@@ -105,9 +105,17 @@ export function checkSettings(workspace: string, npmrc: string): string[] {
       problems.push(`pnpm-workspace.yaml: remove "${setting}". It weakens the rule.`);
     }
   }
-  for (const setting of [`min-release-age=${minimumDays}`, "ignore-scripts=true"]) {
-    if (!npmrc.split("\n").includes(setting)) {
-      problems.push(`.npmrc: set "${setting}". It covers the download of pnpm itself.`);
+  // A later line would win over an earlier one, so nothing else may be in this file.
+  const needed = [`min-release-age=${minimumDays}`, "ignore-scripts=true"];
+  const lines = npmrc.split("\n").map((line) => line.trim());
+  for (const setting of needed.filter((line) => !lines.includes(line))) {
+    problems.push(`.npmrc: set "${setting}". It covers the download of pnpm itself.`);
+  }
+  for (const [index, line] of lines.entries()) {
+    if (line !== "" && !/^[#;]/u.test(line) && !needed.includes(line)) {
+      problems.push(
+        `.npmrc:${index + 1}: remove "${line.split("=")[0]?.trim()}". It could weaken the two settings that belong here.`,
+      );
     }
   }
   return problems;
@@ -131,6 +139,6 @@ export async function checkPackageAge(folder: string): Promise<Result> {
     ];
     return { problems, note: `${packages.length} versions looked up` };
   } catch (error) {
-    return { problems: [(error as Error).message], note: "" };
+    return { problems: [explain(error)], note: "" };
   }
 }

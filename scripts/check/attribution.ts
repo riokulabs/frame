@@ -9,7 +9,7 @@ const patterns: RegExp[] = [
   // "Co-authored-by:" and the like. A person may be called Claude, so that name needs more than itself.
   /^\W*(?:co-authored|assisted|generated)-by:.*(?:@anthropic\.com|@openai\.com|@cursor\.com)/iu,
   /^\W*(?:co-authored|assisted|generated)-by:\W*(?:chatgpt|openai|(?:github )?copilot|codex|gemini|devin|aider)\b/iu,
-  /^\W*(?:co-authored|assisted|generated)-by:\W*claude(?:\s+(?:code|opus|sonnet|haiku|fable|\d).*|\s*(?:<.*)?)$/iu,
+  /^\W*(?:co-authored|assisted|generated)-by:\W*claude(?:[\s([-]+(?:ai|anthropic|code|opus|sonnet|haiku|fable|\d).*|\s*(?:<.*)?)$/iu,
   // "Generated with ..."
   new RegExp(String.raw`\b(?:generated|written|authored|created|made)\s+(?:with|by|using)\b.{0,40}?\b${tool}`, "iu"),
   /^\W*(?:generated|written|authored|created|made)\s+(?:with|by|using)\s+(?:an?\s+)?(?:ai|llm)\b/iu,

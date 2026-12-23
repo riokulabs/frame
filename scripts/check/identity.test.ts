@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
@@ -92,4 +92,12 @@ test("refuses an incomplete identity.json", (context) => {
   const { folder, write } = repository(context);
   write("identity.json", '{ "product": "Blue Kite" }');
   assert.match(checkIdentity(folder).problems.join("\n"), /identity\.json: "scope" is missing/);
+});
+
+test("says what to do when identity.json is gone", (context) => {
+  const { folder } = repository(context);
+  unlinkSync(join(folder, "identity.json"));
+  assert.deepEqual(checkIdentity(folder).problems, [
+    "identity.json is missing. Bring it back: git restore --source=HEAD identity.json",
+  ]);
 });

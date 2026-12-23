@@ -13,7 +13,8 @@ failed. Each problem names the place and how to fix it. Only CI can see the text
 - Local imports in `scripts/` and `tests/` end in `.ts`. In `packages/` they end in `.js`, because that code is compiled.
 - Use only TypeScript that Node.js can run by removing the types: no enums, namespaces or parameter properties.
 - A test states its expected result in full. It never calculates it with the code under test.
-- Tests of one package live in `packages/<name>/test/` and end in `.test.ts`. They use `node:test` and `node:assert`.
+- Tests of one package live in `packages/<name>/test/` and end in `.test.ts`. They use `node:test` and
+  `node:assert`. Code that tests share goes in a `helpers/` folder there.
 - Do not weaken a check to make a change pass. Change a check in a pull request of its own.
 - An error says where the problem is and how to fix it.
 

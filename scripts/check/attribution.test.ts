@@ -9,6 +9,8 @@ import { attributionLines, checkCommits, checkPullRequestText } from "./attribut
 const refused = [
   "Co-Authored-By: Claude <noreply@anthropic.com>",
   "Co-authored-by: Claude Opus 5 <someone@example.invalid>",
+  "Co-authored-by: Claude (Opus 5.6) <someone@example.invalid>",
+  "Co-authored-by: Claude AI <someone@example.invalid>",
   "co-authored-by: Copilot <copilot@example.invalid>",
   "> Co-authored-by: Cursor <cursoragent@cursor.com>",
   "Co-authored-by: ChatGPT <bot@example.invalid>",
