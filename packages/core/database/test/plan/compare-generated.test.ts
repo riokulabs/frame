@@ -9,12 +9,17 @@ type Loose = Record<string, unknown>;
 type Added<T> = { readonly at: number; readonly value: T };
 type Random = <T>(items: readonly T[]) => T;
 
-/** The same numbers for the same seed, so that a failure can be repeated. */
+/**
+ * The same numbers for the same seed, so that a failure can be repeated (mulberry32). With a simpler generator, whose low
+ * bits soon repeat, some models never came up.
+ */
 function randomFrom(seed: number): Random {
   let state = seed;
   return (items) => {
-    state = (Math.imul(state, 1103515245) + 12345) & 0x7fffffff;
-    return items[(state >> 8) % items.length] as (typeof items)[number];
+    state = (state + 0x6d2b79f5) | 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return items[((mixed ^ (mixed >>> 14)) >>> 0) % items.length] as (typeof items)[number];
   };
 }
 /** Some of them, in any order. */
