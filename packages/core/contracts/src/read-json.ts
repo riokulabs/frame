@@ -13,14 +13,13 @@ export type JsonRead =
       /** The place of each name that stands more than once in its object, in the order of the second time. */
       repeated: JsonPlace[];
     }
-  | { ok: false; reason: "encoding" }
   /** Line and column count from 1, in Unicode characters. They are of the first character that cannot be, or that opens too much. */
-  | { ok: false; reason: "syntax" | "depth"; line: number; column: number };
+  | { ok: false; reason: "encoding" | "syntax" | "depth"; line: number; column: number };
 
 // Node.js has it, but the types of this package know only the language itself.
 declare class TextDecoder {
   constructor(encoding: "utf-8", options: { fatal: true; ignoreBOM: true });
-  decode(bytes: Uint8Array): string;
+  decode(bytes: Uint8Array, options?: { stream: true }): string;
 }
 
 interface OpenObject {
@@ -243,13 +242,37 @@ function placeOf(text: string, at: number): { line: number; column: number } {
   return { line: lines.length, column: [...(lines.at(-1) ?? "")].length + 1 };
 }
 
-/** A list or an object inside more than `maximumDepth - 1` others is refused, whatever follows it. */
+const decode = (bytes: Uint8Array, options?: { stream: true }) =>
+  new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes, options).replace(/^\ufeff/, "");
+
+/** The text before the first character that is not UTF-8. */
+function goodStart(bytes: Uint8Array): string {
+  let text = "";
+  let [good, bad] = [0, bytes.length];
+  // As a stream, a start that ends within a character passes. So all starts pass up to the first wrong byte.
+  while (bad - good > 1) {
+    const middle = Math.floor((good + bad) / 2);
+    try {
+      text = decode(bytes.subarray(0, middle), { stream: true });
+      good = middle;
+    } catch {
+      bad = middle;
+    }
+  }
+  return text;
+}
+
+/**
+ * Whoever reads bytes from a stranger has to limit their number before.
+ * A list or an object inside more than `maximumDepth - 1` others is refused, whatever follows it.
+ */
 export function readJson(bytes: Uint8Array, maximumDepth: number): JsonRead {
   let text: string;
   try {
-    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes).replace(/^\ufeff/, "");
+    text = decode(bytes);
   } catch {
-    return { ok: false, reason: "encoding" };
+    const start = goodStart(bytes);
+    return { ok: false, reason: "encoding", ...placeOf(start, start.length) };
   }
   const reader = new Reader(text, maximumDepth);
   try {

@@ -48,14 +48,20 @@ test("RFC 9 rule 3: one byte order mark is passed over, a second is not", () => 
   assert.deepEqual(read("\ufeff[!"), syntax(1, 2));
 });
 
-test("RFC 9 rule 3: bytes that are not UTF-8", () => {
-  for (const bytes of [
-    [0x22, 0xff, 0x22],
-    [0x22, 0xc3],
-    [0xff, 0xfe, 0x37, 0x00],
-    [0x22, 0xed, 0xa0, 0x80, 0x22],
-  ]) {
-    assert.deepEqual(readJson(new Uint8Array(bytes), 20), { ok: false, reason: "encoding" });
+test("RFC 9 rule 3 and RFC 13 rule 8: line and column of the first character that is not UTF-8", () => {
+  const bytesOf = (text: string) => [...new TextEncoder().encode(text)];
+  const cases: [bytes: number[], line: number, column: number][] = [
+    [[0x22, 0xff, 0x22], 1, 2],
+    [[0x22, 0xc3], 1, 2],
+    [[0x22, 0xc3, 0x22], 1, 2],
+    [[0xff, 0xfe, 0x37, 0x00], 1, 1],
+    [[0x22, 0xed, 0xa0, 0x80, 0x22], 1, 2],
+    [[...bytesOf('{\n"a": "'), 0xff, ...bytesOf('"}')], 2, 7],
+    // The sign that stands for a wrong character can also be in a good text, and a mark at the start does not count.
+    [[...bytesOf('\ufeff"\u00e9\ufffd'), 0xff, ...bytesOf('"\n'), 0xff], 1, 4],
+  ];
+  for (const [bytes, line, column] of cases) {
+    assert.deepEqual(readJson(new Uint8Array(bytes), 20), { ok: false, reason: "encoding", line, column });
   }
 });
 
