@@ -4,15 +4,16 @@ Status: accepted
 
 Decisions used: DAT-07, DAT-15 (Agreed); BEH-06, DAT-06, DAT-21, DAT-39, CON-07 (Recommended); UCS-02 (Needs a test)
 
-**Three criteria and one number wait for a test** (Q-UCS-2), marked "(waits)": 1,000 people at once on both databases, while a server is killed.
+**Four criteria and one number wait for a test** (Q-UCS-2), marked "(waits)": 1,000 people at once on both databases, while a server is killed.
 Nobody promises them before. If it fails, UCS-02 decides anew how a thing is given out. What is written here stays, but for these numbers.
 
 ## Purpose
 
 Two people see that the last tent is free, and both say yes to a customer.
 
-To **allocate** is to give out a thing for a period, a number of equal things, or a value such as a seat. It is saved together with the
-booking, or neither is. A **hold** is an allocation that ends by itself. Examples: a tent, ten equal chairs, seat `A12`.
+To **allocate** is to give out a thing for a period, a number of equal things, with or without a period, or a value such as a seat. It is saved together with the
+booking, or neither is. A **hold** is an allocation that ends by itself. Examples: a tent, ten equal chairs, seat `A12`. The chairs are
+given out without a period, unless one is named.
 
 A booking is a record like any other: S-049 says how it is saved, S-051 how an action runs, and S-025 who may do what.
 
@@ -31,6 +32,10 @@ Acceptance criteria:
 - Given that booking also blocks two hours for cleaning, when I book from 11:00, then it fails with the same code, and the booking still
   ends at 10:00
 - (waits) Given nine of the ten chairs are given out, when two requests ask for one each at once, then exactly one gets it
+- Given ten chairs, six of them given out from Saturday to Sunday 10:00 and four from Sunday 10:00 to Monday, when I ask for five from Saturday to
+  Monday, then it fails with the same code. Four are booked: at every moment of a period, all that is given out together counts
+- (waits) Given ten chairs, when 1,000 requests ask at once for one to three each, for periods that overlap, then at no moment more than ten are
+  given out, and nobody is refused for whom enough were left
 - Given seat `A12` is given out, or two chairs are left and I want three, when I ask, then it fails with the same code
 - Given seat `A12` is given out, when I ask for `a12`, then it is the same seat, and taken. With a space before or after, it fails with
   `input.invalid`
@@ -86,7 +91,8 @@ As an app developer, I can say in the schema what a booking takes, so that no co
 Acceptance criteria:
 
 - Given `booking` says that it takes the `tent` that it names, for its `period`, when the files are merged, then each booking takes a tent,
-  whoever saves it. The same goes for a number out of a pool, and for a value such as a seat
+  whoever saves it. The same goes for a number out of a pool, alone or for a
+  period, and for a value such as a seat
 - Given a description that names a field that is not there or has the wrong type, or a thing in a `global` collection, when the files are
   merged, then it fails with `schema.invalid_value`, which names the place. A thing that all workspaces share would tell one of another
 - Given bookings exist already and two of them overlap, when the description is added, then the migration fails before it changes anything,
@@ -100,7 +106,7 @@ Acceptance criteria:
 - Giving out a tent changes the booking and not the tent: its version stays. So nobody who edits the tent is disturbed, and nobody learns of a
   booking that way.
 - **If several errors apply,** the order of S-049 holds. `allocation.hold_expired` and `allocation.taken` come last, in this order.
-- A pool made smaller than what is given out gives out nothing until enough is back.
+- A pool made smaller than what is given out gives out nothing until enough is back, for a period only at the moments where too much is given out.
 - Someone who may book can keep things from others by holding them again and again, until somebody with the right to it ends the holds. A
   hold of a member who was suspended ends at its time, like any other.
 - **A share link cannot hold:** its users cannot be told apart, and one of them could keep everything. This is decided for the time when there are
@@ -114,7 +120,6 @@ The same answers. If two requests collide in the database, the framework repeats
 ## Not included
 
 - Repeated bookings, finding a free time, and prices.
-- A number of equal things for a period, such as ten chairs for one weekend. UCS-02 names a period, a number or a value.
 - Telling somebody that a hold has ended.
 - Numbers without gaps, and stopping somebody who changes the database directly.
 - How the description is written in a schema file. It comes with the design, as an addition to S-020.
