@@ -64,13 +64,14 @@ Acceptance criteria:
   both, each with its owner. The same holds for the app and a plugin: an ID counts together with its owner
 - Given `fld_tk_sub` stands in `ticket` and in `customer`, when they are merged, then it fails with `schema.duplicate_id`. The
   error names both files, places and names, and says to give the newer one a new ID, or, in a plugin, to tell its author. The
-  same holds for IDs of collections and states
+  same holds for IDs of collections and states. If the names are the same too, as in a copied file, only this mistake is reported
 - Given two files of the app describe the collection `ticket` with different IDs, when they are merged, then it fails with
   `schema.duplicate_name`, and the error names both files. The same holds for two fields of one collection
 - Given two collections of one owner have the same plural, when they are merged, then it fails with `schema.duplicate_name`. The app
   and `csat` may both have `surveys`
 - Given the app has the plural `csat` and the plugin `csat` is enabled, when they are merged, then it fails with
-  `schema.duplicate_name`: both would get the same address
+  `schema.duplicate_name`: both would get the same address. The same holds for a collection of the app with the name `csat`:
+  `csat.survey` could then be its field `survey` or the collection of the plugin. If only the plugin is taken out, it succeeds
 - Given `ticket` has a relation `team` and an integer `teamId`, when it is merged, then it fails with `schema.duplicate_name`:
   both would be stored as `team_id`. The same holds for a field `csatScore` of the app beside `score` that `csat` adds
 - Given three clashes in different files, when they are merged, then one run reports all three, in the same order on every run
@@ -88,8 +89,8 @@ Acceptance criteria:
 - Given `title`, `indexes` or `require` names a field that its file does not have, when it is merged, then it fails with
   `schema.unknown_field`, and the error names the place and the field. An index may also name `id`, `version`, `createdAt`,
   `createdBy`, `updatedAt` and `updatedBy`
-- Given a `global` collection has a relation to a `workspace` collection, when it is merged, then it fails with
-  `schema.invalid_target`
+- Given a `global` collection has a relation to a `workspace` collection, or to `core.member`, when it is merged, then it fails with
+  `schema.invalid_target`: a member belongs to one workspace
 - Given `ticket` has a relation to a `global` collection `plan` without `onDelete`, when it is merged, then it succeeds. The
   model marks the relation as one to a global record, and holds no rule for deleting: a global record that is deleted is retired
   and stays readable
