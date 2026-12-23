@@ -85,7 +85,7 @@ Acceptance criteria:
 
 - Given the app has no `ticket`, when it is merged with `csat`, then it fails with `schema.unknown_collection`. The error names
   `csat`, the file, the place, `ticket` and the collections there are. That holds for a target and for `extends`
-- Given a relation to `core.member`, which the core supplies, when it is merged, then it succeeds
+- Given a relation of the app to `core.member`, which the core supplies, when it is merged, then it succeeds. For one of a plugin, see S-021.5
 - Given `title`, `indexes` or `require` names a field that its file does not have, when it is merged, then it fails with
   `schema.unknown_field`, and the error names the place and the field. An index may also name `id`, `version`, `createdAt`,
   `createdBy`, `updatedAt` and `updatedBy`
@@ -118,6 +118,10 @@ Acceptance criteria:
 - Given `csat` adds a relation to `ticket` with `restrict` or `cascade`, or without `onDelete`, when it is merged, then it fails
   with `schema.invalid_addition`: only `unlink` neither deletes a ticket nor keeps another record from being deleted. A relation
   to a global collection has no `onDelete`, and succeeds
+- Given `csat.survey`, a collection of its own, has a relation to `ticket`, to `core.member` or to a collection of another plugin, with `restrict` or without
+  `onDelete`, which means the same, when it is merged, then it fails with `schema.needs_yes`: nobody could delete a ticket that has a survey. The error
+  names `csat`, the relation and what it would hold back. If the app's configuration allows `csat` to hold back tickets, it succeeds. With `unlink` or
+  `cascade`, it needs no such yes
 - Given `csat` adds a field with both `unique` and a `default`, when it is merged, then it fails with `schema.invalid_addition`: the
   second ticket could not be saved
 - Given a file of `csat` adds something that its manifest does not list, or the manifest lists something that no file adds, when it
@@ -198,8 +202,6 @@ although MariaDB allows 64. So do the limits on size, although each database wou
 - The first name of a renamed collection or field, which its table or column keeps (DAT-45).
 - Data that a disabled or removed plugin leaves behind (EVO-08).
 - Which plugins are enabled, where a plugin keeps its files, and checking its key (S-011).
-- What a relation of a plugin does when the app deletes a record. With `restrict`, the default, `csat` could keep the app from
-  deleting a ticket. The design of deleting has to answer this.
 - Fields that only the code of their owner may write. There are none: what a plugin keeps about a record of another owner stands in a
   collection of the plugin (DAT-46, ADR 3).
 - The content of the collections that the core supplies. Only `core.member` is known so far, and nobody can add to it yet.
