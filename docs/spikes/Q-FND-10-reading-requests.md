@@ -254,6 +254,7 @@ Everything above was fixed before the first run. The words "by our rules" mean a
 - **A fourth server was added after the marks were fixed:** the one that stands on `main` (8f736f53), through its own `openServer`. "Node.js alone" below is the trial server that has all rules. `main` does not have all of them yet.
 - All candidates share the readers of `main` for address, headers, website and JSON, and the same edge.
 - An earlier run on the same day used an older reader for JSON, the same for all. Its answers were the same as here, and its results are not used.
+- **The JSON of the speed test had 7,947 bytes, not the 10 KB of the plan,** also in the requests with a question to PostgreSQL. It was the same for all four, so the comparison holds.
 
 **The test was tested first.** All four servers with a fault were found.
 
@@ -309,10 +310,17 @@ No process ended, and there was no error that nobody caught. Memory was back wit
 
 Only reported, in requests for each second and the slowest 1 in 100:
 
-|                          | `main`         | Node.js alone  | Fastify         | Hono            |
-| ------------------------ | -------------- | -------------- | --------------- | --------------- |
-| 1 KB                     | 12,354, 6.8 ms | 15,058, 7.0 ms | 12,681, 10.3 ms | 11,442, 11.1 ms |
-| JSON of 10 KB in and out | 2,016, 42.4 ms | 2,120, 42.6 ms | 1,973, 50.6 ms  | 1,988, 47.5 ms  |
+|                 | `main`         | Node.js alone  | Fastify         | Hono            |
+| --------------- | -------------- | -------------- | --------------- | --------------- |
+| 1 KB            | 12,354, 6.8 ms | 15,058, 7.0 ms | 12,681, 10.3 ms | 11,442, 11.1 ms |
+| JSON in and out | 2,016, 42.4 ms | 2,120, 42.6 ms | 1,973, 50.6 ms  | 1,988, 47.5 ms  |
+
+Memory in the same runs:
+
+|                 | `main` | Node.js alone | Fastify | Hono   |
+| --------------- | ------ | ------------- | ------- | ------ |
+| 1 KB            | 129 MB | 183 MB        | 207 MB  | 198 MB |
+| JSON in and out | 137 MB | 132 MB        | 151 MB  | 149 MB |
 
 - All 48 rounds had only right answers and no error. The asking program used at most 37% of a CPU, so it held nobody back.
 - This was the only full run. Four starts before it ended before the first round, because other work ran on the computer or a server did not start. The limit for "other work" was raised from 12% to 20% of the computer after them, before there was any result. A trial of one second for each server, to see whether the test works, is not counted.
