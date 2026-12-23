@@ -11,6 +11,7 @@ export {
   loadFiles,
   lockApp,
   type OrdinaryRead,
+  packageFolder,
   type ReadApp,
   readApp,
   readOrdinary,

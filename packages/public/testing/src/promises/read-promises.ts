@@ -44,12 +44,12 @@ interface Fault {
 }
 type Content = Readonly<Record<string, unknown>>;
 
-const fileName = "capability.manifest.json";
+export const fileName = "capability.manifest.json";
 const maximumDepth = 20;
 const promiseName = /^[a-z][a-z0-9-]{0,39}$/;
 const release = /^\d+\.\d+\.\d+$/;
 
-const isObject = (value: unknown): value is Content =>
+export const isObject = (value: unknown): value is Content =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 interface Entry {
