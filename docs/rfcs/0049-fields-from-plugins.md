@@ -34,8 +34,8 @@ allow("ticket.update", { fields: ["status", "csat_skip"] }),
 And Ana works with it:
 
 ```
-PATCH /api/tickets/0192…            If-Match: "7"            { "csat_skip": true }
-GET   /api/tickets?filter[csat_skip]=true&sort=-createdAt
+PATCH /w/acme/api/v1/tickets/0192…            If-Match: "7"            { "csat_skip": true }
+GET   /w/acme/api/v1/tickets?filter[csat_skip]=true&sort=-createdAt
 ```
 
 The app disables `csat`. The next migration hides the field: the column stays, and `csat_skip` is a name that nobody knows. Two months later, `csat` is back. Each ticket has the value that it had, and those from the time between have none.
