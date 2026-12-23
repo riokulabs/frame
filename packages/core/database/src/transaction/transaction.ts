@@ -3,8 +3,8 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { checkValue } from "@unpublished/schema";
 import type { Connection, Engine, Line, Pool } from "../connect/connect.ts";
-import { DatabaseError } from "./errors.ts";
-import { repeat, runOnce, type Transaction, type Work } from "./repeat.ts";
+import { DatabaseError, readOnly, unavailable } from "./errors.ts";
+import { isConflict, repeat, runOnce, type Transaction, type Work } from "./repeat.ts";
 import { makeSession, type Session } from "./session.ts";
 
 export { forbiddenPart } from "./allowed.ts";
@@ -106,7 +106,7 @@ export async function inTransaction<T>(
     const own = { holds: true };
     try {
       return await pool.use(async (connection) => {
-        const transaction = await begin(connection, beginning);
+        const transaction = await begin(connection, kind, beginning, statementMs);
         return runOnce(transaction, (work) => inside.run(own, run, transaction.query, work), signal);
       });
     } finally {
@@ -115,15 +115,45 @@ export async function inTransaction<T>(
   }, signal);
 }
 
-async function begin(connection: Connection, statements: readonly string[]): Promise<Transaction> {
+const saveMs = 5000;
+/** The longest that a timer can wait. */
+const longestMs = 2 ** 31 - 1;
+
+async function begin(
+  connection: Connection,
+  kind: keyof Calls,
+  statements: readonly string[],
+  statementMs: number,
+): Promise<Transaction> {
   let hasEnded = false;
-  const end = async (text: string) => {
+  // A server that hangs keeps no limit, so the connection is broken off here (rules 47 and 48). Whoever waits for it
+  // then hears `database.unavailable`.
+  const ask = async (text: string, values: readonly unknown[], ms = Math.min(statementMs + 1000, longestMs)) => {
+    const limit = setTimeout(connection.breakOff, ms);
+    try {
+      return await connection.query(text, values);
+    } catch (error) {
+      const cause = error instanceof DatabaseError ? error.cause : undefined;
+      throw kind === "transaction" && cause !== undefined && readOnly.has(cause.code) ? unavailable(cause) : error;
+    } finally {
+      clearTimeout(limit);
+    }
+  };
+  const commit = async () => {
     hasEnded = true;
-    await connection.query(text, []);
+    if (!connection.works()) {
+      throw unavailable(); // It broke before, so nothing was saved (rule 20).
+    }
+    try {
+      await ask("COMMIT", [], saveMs);
+    } catch (error) {
+      // A `read` had nothing to save.
+      throw kind === "read" || isConflict(error) ? error : outcomeUnknown(error);
+    }
   };
   try {
     for (const statement of statements) {
-      await connection.query(statement, []);
+      await ask(statement, []);
     }
   } catch (error) {
     connection.breakOff();
@@ -135,15 +165,25 @@ async function begin(connection: Connection, statements: readonly string[]): Pro
       if (hasEnded) {
         throw new TypeError("This session was used after its function ended. Wait for each statement in the function.");
       }
-      return connection.query(text, values);
+      return ask(text, values);
     },
-    commit: () => end("COMMIT"),
+    commit,
     undo: async () => {
+      hasEnded = true;
       try {
-        await end("ROLLBACK");
+        await ask("ROLLBACK", []);
       } catch {
         connection.breakOff();
       }
     },
   };
+}
+
+/** Whether it was saved shows only in the database (rule 21). */
+function outcomeUnknown(error: unknown): DatabaseError {
+  return new DatabaseError(
+    "database.outcome_unknown",
+    "Saving did not end as it should, so nobody knows whether this was saved. Look for it before you do it again.",
+    error instanceof DatabaseError ? error.cause : undefined,
+  );
 }

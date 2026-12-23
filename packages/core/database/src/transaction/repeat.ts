@@ -28,7 +28,7 @@ export const tryAgain = (): Error => new TryAgain("This transaction has to begin
 // PostgreSQL has texts, MariaDB has numbers.
 const conflicts: ReadonlySet<string | number> = new Set(["40001", "40P01", "55P03", 1213, 1205, 1020]);
 
-const isConflict = (error: unknown): error is DatabaseError =>
+export const isConflict = (error: unknown): error is DatabaseError =>
   error instanceof DatabaseError && error.cause !== undefined && conflicts.has(error.cause.code);
 
 /**
