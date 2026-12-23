@@ -14,7 +14,10 @@ export const tied = (build: Builder): Record<string, Statement> => {
   return {
     "one table": build.selectFrom("ticket").select("id").where("workspace_id", "=", acme).orderBy("n").limit(5),
     "another name": build.selectFrom("ticket as t").select("t.id").where("t.workspace_id", "=", acme),
-    "the value first": build.selectFrom("ticket").select("id").where((e) => e(e.val<unknown>(acme), "=", e.ref("workspace_id"))),
+    "the value first": build
+      .selectFrom("ticket")
+      .select("id")
+      .where((e) => e(e.val<unknown>(acme), "=", e.ref("workspace_id"))),
     "beside an or": tickets.where((e) => e.or([e("a", "=", 1), e("b", "=", 2)])),
     "in brackets with and": build
       .selectFrom("ticket")
@@ -64,10 +67,7 @@ export const tied = (build: Builder): Record<string, Statement> => {
       .select("team.id"),
     "a table tied through two inner queries": build
       .selectFrom(
-        build
-          .selectFrom(own(build, "ticket").select("ticket.workspace_id").as("y"))
-          .select("y.workspace_id")
-          .as("x"),
+        build.selectFrom(own(build, "ticket").select("ticket.workspace_id").as("y")).select("y.workspace_id").as("x"),
       )
       .innerJoin("team", (join) => join.onRef("team.workspace_id", "=", "x.workspace_id"))
       .select("team.id"),
@@ -117,7 +117,10 @@ export const untied = (build: Builder): Record<string, Statement> => {
   const withoutOn = (first: "left" | "inner") => {
     const all = messages.where("ticket.workspace_id" as never, "=", acme as never);
     const start = first === "left" ? all.leftJoin("ticket", (join) => join) : all.innerJoin("ticket", (join) => join);
-    const next = first === "left" ? start.innerJoin("team", "team.id", "ticket.team_id") : start.leftJoin("team", "team.id", "ticket.team_id");
+    const next =
+      first === "left"
+        ? start.innerJoin("team", "team.id", "ticket.team_id")
+        : start.leftJoin("team", "team.id", "ticket.team_id");
     return next.select("ticket.id").where("team.workspace_id", "=", acme);
   };
   return {
@@ -131,10 +134,11 @@ export const untied = (build: Builder): Record<string, Statement> => {
     "a list of one": ticket.where("workspace_id", "in", [acme]),
     "in an or": ticket.where((e) => e.or([e("workspace_id", "=", acme), e("a", "=", 1)])),
     "in a not": ticket.where((e) => e.not(e("workspace_id", "=", acme))),
-    "in a case": ticket.where((e) =>
-      e(e.case().when("workspace_id", "=", acme).then("x").else("x").end(), "=", "x"),
-    ),
-    "tied to itself": build.selectFrom("ticket").select("id").whereRef("ticket.workspace_id", "=", "ticket.workspace_id"),
+    "in a case": ticket.where((e) => e(e.case().when("workspace_id", "=", acme).then("x").else("x").end(), "=", "x")),
+    "tied to itself": build
+      .selectFrom("ticket")
+      .select("id")
+      .whereRef("ticket.workspace_id", "=", "ticket.workspace_id"),
     "a join by ID": messages.innerJoin("ticket", "ticket.id", "message.ticket_id").select("ticket.id"),
     "a left join by ID": messages.leftJoin("ticket", "ticket.id", "message.ticket_id").select("ticket.id"),
     // The server could take the next condition for that of this join.
@@ -228,16 +232,12 @@ export const untied = (build: Builder): Record<string, Statement> => {
       .where("t.workspace_id", "=", acme),
     // Rule 65
     "another column as workspace_id": teamsOf(inner(own(build, "ticket").select("ticket.author as workspace_id"))),
-    "a value as workspace_id": teamsOf(
-      inner(own(build, "ticket").select((e) => e.val(birch).as("workspace_id"))),
-    ),
+    "a value as workspace_id": teamsOf(inner(own(build, "ticket").select((e) => e.val(birch).as("workspace_id")))),
     "a value without a table as workspace_id": teamsOf(
       inner(build.selectNoFrom((e) => e.val(birch).as("workspace_id"))),
     ),
     "a column from outside as workspace_id": tickets.where((e) =>
-      e.exists(
-        teamsOf(inner(build.selectNoFrom((f) => f.ref("ticket.author" as never).as("workspace_id")))),
-      ),
+      e.exists(teamsOf(inner(build.selectNoFrom((f) => f.ref("ticket.author" as never).as("workspace_id"))))),
     ),
     "the highest author as workspace_id": teamsOf(
       inner(own(build, "ticket").select((e) => e.fn.max("ticket.author").as("workspace_id"))),
@@ -247,9 +247,7 @@ export const untied = (build: Builder): Record<string, Statement> => {
     ),
     "another column, through two inner queries": teamsOf(
       inner(
-        build
-          .selectFrom(own(build, "ticket").select("ticket.author as workspace_id").as("y"))
-          .select("y.workspace_id"),
+        build.selectFrom(own(build, "ticket").select("ticket.author as workspace_id").as("y")).select("y.workspace_id"),
       ),
     ),
     "workspace_id under another name": build

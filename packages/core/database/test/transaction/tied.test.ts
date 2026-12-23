@@ -72,10 +72,7 @@ test("RFC 16 rule 67: a tree that changes after the first look, or hides a part,
   const { returning } = treeOf(removal.returning("id")) as OperationNode & { returning: unknown };
   assert.notEqual(returning, undefined);
   const hiding = Object.defineProperty({ ...treeOf(removal) }, "returning", { enumerable: false, value: returning });
-  assert.equal(
-    checkedStatement(from(hiding), "postgres", acme).sql,
-    'delete from "ticket" where "workspace_id" = $1',
-  );
+  assert.equal(checkedStatement(from(hiding), "postgres", acme).sql, 'delete from "ticket" where "workspace_id" = $1');
 });
 
 test("RFC 16 rule 67: what is checked is the statement after the plugins of the builder", () => {
