@@ -5,6 +5,7 @@ import { type TestContext, test } from "node:test";
 import { type Asker, makeAccess, type Principal } from "@unpublished/access";
 import { type ActionReport, type ActionRequest, makeCatalog, makeRunner } from "@unpublished/actions";
 import { makeRecordStore } from "@unpublished/data";
+import { type CallOptions, type Database, stored } from "@unpublished/database";
 import type { Model } from "@unpublished/schema";
 import { allow, defineAction, defineRole, text } from "@unpublished/sdk";
 import { openFor } from "./support/database.ts";
@@ -66,8 +67,12 @@ const agent = defineRole("agent", {
 });
 
 /** Ana and Eva have the role `agent` in Acme, and nobody has one in Birch. */
-async function deskOf(t: TestContext) {
-  const { database, tables, rowsIn } = await openFor(t, model);
+async function deskOf(t: TestContext, limits: CallOptions = {}) {
+  const { database: own, tables, rowsIn } = await openFor(t, model);
+  const database: Database = {
+    ...own,
+    transaction: (workspace, run, more) => own.transaction(workspace, run, { ...more, ...limits }),
+  };
   const made = makeCatalog(model, [{ owner: "app", definitions: [phone] }]);
   assert.ok(made.ok, JSON.stringify(made));
   const { actions } = made;
@@ -103,7 +108,7 @@ async function deskOf(t: TestContext) {
   const ask = (action: string, input: object, more: Partial<ActionRequest> = {}) =>
     runner.runAction({ workspaceId: acme, asker: ana, cause: "request", action, input, ...more });
   const everything = async () => ({ acme: await rowsIn(acme), birch: await rowsIn(birch) });
-  return { ask, everything, reports, roles };
+  return { ask, everything, reports, roles, database: own };
 }
 
 const ticketRow = {
@@ -169,6 +174,44 @@ test("(S) whoever may not is refused, and every table of both workspaces is as b
   roles.delete(`${acme} ${anaId}`);
   assert.equal(Object(await ask("ticket.create", fits)).code, "access.denied", "Ana has lost her role");
   assert.deepEqual(await everything(), before);
+});
+
+test("RFC 23 rule 10: an action whose statement takes too long says so, and nothing is saved", async (t) => {
+  const { ask, everything, reports, database } = await deskOf(t, { statementMs: 200 });
+  const chosen = uuid(7);
+  const [held, free] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  // Whoever adds a row with the same ID waits until this one is saved or gone.
+  const holding = database.transaction(acme, async ({ build, run }) => {
+    const { workspace_id, version, edit_version, status } = ticketRow;
+    const moment = stored("datetime", now);
+    const row = {
+      workspace_id,
+      version,
+      edit_version,
+      status,
+      id: chosen,
+      title: "Held",
+      created_at: moment,
+      updated_at: moment,
+    };
+    await run(build.insertInto("ticket").values(row));
+    held.resolve();
+    await free.promise;
+    throw new Error("not saved");
+  });
+  await Promise.race([held.promise, holding]);
+  const answer = await ask("ticket.phone", { title: "Help", chosen });
+  free.resolve();
+  await assert.rejects(holding, /not saved/);
+  assert.deepEqual(answer, {
+    ...{ ok: false, code: "action.too_slow", message: "The action took longer than 5 seconds. Nothing was saved." },
+    fix: "Do less at once.",
+  });
+  assert.deepEqual(
+    reports.map(({ action, error }) => [action, Object(error).code]),
+    [["ticket.phone", "database.too_slow"]],
+  );
+  assert.deepEqual(await everything(), { acme: {}, birch: {} });
 });
 
 test("a ticket cannot be changed or closed yet: the store refuses, and every table is as before", async (t) => {

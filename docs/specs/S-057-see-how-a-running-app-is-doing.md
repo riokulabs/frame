@@ -100,7 +100,8 @@ Acceptance criteria:
 
 - Given a web page of another address wants to use the app, a collection is open to everybody, the app may call addresses inside my
   network or without `https`, its description can be read without signing in, or it sends anything about itself to the makers of the
-  framework, when nobody allowed this by name, then it is off
+  framework, when nobody allowed this by name, then it is off. One exception: a collection that the app opens to everybody needs no such
+  yes in development (S-091.4)
 - Given an address outside my network passes a call on to one inside, when the app follows it, then that is refused in the same way
 - Given I allowed one of these, when I ask for the state, then it is there, as long as it is allowed. The log says it at each start
 - Given the app runs in production, and the connection to a database on another computer is not encrypted, or the account of the running app may change tables, when it
