@@ -11,6 +11,8 @@ import semver from "semver";
 import { checkManifests, type Declared } from "./check-manifests.ts";
 import { type Capability, describeManifest, describeProblem } from "./describe-problem.ts";
 
+export { isCapabilityName } from "./check-manifests.ts";
+
 export function resolve(app: AppPlugins, manifests: ReadonlyMap<string, ManifestRead>): ResolveOutcome {
   // sort() compares as "<" does (rule 28).
   const { usable, unusable } = checkManifests([...new Set(app.plugins)].sort(), manifests);
