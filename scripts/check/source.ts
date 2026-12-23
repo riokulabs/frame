@@ -201,11 +201,9 @@ export const readOwnCode = (
         return isFree ? [] : [{ file, line }];
       }
       const { exportClause, moduleSpecifier } = node;
-      if (moduleSpecifier !== undefined) {
-        // Without a clause it is `export * from`, and what gets out is written nowhere.
-        return exportClause === undefined ? [{ file, line }] : [];
-      }
-      const isEmpty = exportClause !== undefined && isNamedExports(exportClause) && exportClause.elements.length === 0;
-      return isEmpty ? [] : [{ file, line }];
+      // `export * from` and `export * as a from` have no list, so what gets out is written nowhere.
+      const names = exportClause !== undefined && isNamedExports(exportClause) ? exportClause.elements : undefined;
+      const passesOn = moduleSpecifier !== undefined || names?.length === 0;
+      return names !== undefined && passesOn ? [] : [{ file, line }];
     }),
   );

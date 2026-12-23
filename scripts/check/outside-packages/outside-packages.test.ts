@@ -166,7 +166,11 @@ test("a package of core or public may use only what the table names for it", () 
 
 test("no package but database may use a database driver, and database only one that the table names", () => {
   for (const name of ["pg", "pg-pool", "mysql2", "mariadb", "better-sqlite3"]) {
-    for (const folder of ["packages/plugins/mail", "packages/capabilities/notify", "apps/shop", "packages/core/data"]) {
+    for (const folder of [
+      ...["packages/plugins/mail", "packages/capabilities/notify", "apps/shop", "packages/core/data"],
+      // The name alone gives no right.
+      ...["packages/plugins/database", "packages/capabilities/database", "apps/database"],
+    ]) {
       assert.match(
         inPackage(folder, name)[1] ?? "",
         /a\.ts:1: .* \((?:driver|outside table) rule\)/,

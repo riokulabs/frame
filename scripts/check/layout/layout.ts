@@ -121,12 +121,23 @@ function checkTestPaths(folder: string, paths: string[], tests: string[]): strin
   });
 }
 
+/** The files that an entry leads to, under whichever conditions. */
+const targetsOf = (entry: unknown): string[] =>
+  typeof entry === "object" && entry !== null ? Object.values(entry).flatMap(targetsOf) : [String(entry)];
+
 function checkEntries(folder: string, manifest: string): string[] {
   const place = `${folder}/package.json`;
-  const entries = Object.keys(JSON.parse(manifest).exports ?? {});
+  const exported = JSON.parse(manifest).exports ?? {};
+  const entries = Object.keys(exported);
+  const inner = targetsOf(exported["."] ?? {}).filter((target) => !/^\.\/dist\/index\.(?:js|d\.ts)$/u.test(target));
   const more = moreEntries[folder] === undefined ? entries.filter((entry) => entry !== ".") : [];
   return [
     ...(entries.includes(".") ? [] : [`${place}: "exports" needs the entry "." (entry rule).`]),
+    ...inner.map(
+      (target) =>
+        `${place}: the entry "." leads to "${target}" (entry rule). It leads to ./dist/index.js, and its types to ` +
+        "./dist/index.d.ts. Pass on what others may use in src/index.ts.",
+    ),
     ...more.map(
       (entry) =>
         `${place}: remove "${entry}" from "exports" (entry rule). A package has one entry, src/index.ts. If a decision ` +
@@ -145,7 +156,7 @@ function checkParts({ folder, group }: Package, all: string[], paths: string[], 
   const missing = Object.keys(parts).filter((part) => !all.includes(`${folder}/${part}`));
   return [
     ...missing.map((part) => `${folder}: ${part} is missing (${parts[part]}.`),
-    ...(tests.length === 0 && paths.some((path) => path !== "index.ts")
+    ...(tests.length === 0 && (group === "plugins" || paths.some((path) => path !== "index.ts"))
       ? [`${folder}: test/ is missing (package rule). A package with code has tests.`]
       : []),
   ];

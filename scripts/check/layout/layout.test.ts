@@ -40,6 +40,10 @@ const refused: Record<string, [changes: Record<string, string>, expected: RegExp
     { "packages/kernel/src/index.ts": "", "packages/kernel/package.json": "{}" },
     /^packages\/kernel: .*packages\/core\/, packages\/public\/, packages\/capabilities\/, packages\/plugins\/.*\(group rule\)/,
   ],
+  "a group called apps in packages/": [
+    { "packages/apps/shop/package.json": "{}" },
+    /^packages\/apps: .*\(group rule\)/,
+  ],
   "a folder named after a kind": [
     src("helpers/helpers.ts"),
     /^packages\/core\/kernel\/src\/helpers\/helpers\.ts: "helpers" .*\(subject rule\)/,
@@ -76,6 +80,14 @@ const refused: Record<string, [changes: Record<string, string>, expected: RegExp
     { [`${kernel}/package.json`]: manifest(".", "./inner") },
     /^packages\/core\/kernel\/package\.json: .*"\.\/inner".*\(entry rule\)/,
   ],
+  "an entry that leads to an inner file": [
+    {
+      [`${kernel}/package.json`]: JSON.stringify({
+        exports: { ".": { types: "./dist/index.d.ts", default: "./dist/load/load.js" } },
+      }),
+    },
+    /^packages\/core\/kernel\/package\.json: .*"\.\/dist\/load\/load\.js".*\(entry rule\)/,
+  ],
   "a test folder that src does not have": [
     { [`${kernel}/test/lines/lines.test.ts`]: "" },
     /^packages\/core\/kernel\/test\/lines\/lines\.test\.ts: .*src\/lines\/.*\(test path rule\)/,
@@ -84,8 +96,16 @@ const refused: Record<string, [changes: Record<string, string>, expected: RegExp
     { [`${kernel}/test/helpers.ts`]: "" },
     /^packages\/core\/kernel\/test\/helpers\.ts: "helpers" .*\(subject rule\)/,
   ],
-  "everything of a package, passed on without names": [
+  "everything of a file, passed on without names": [
     src("index.ts", 'export * from "./app.ts";\n'),
+    /src\/index\.ts:1: .*\(index rule\)/,
+  ],
+  "everything of a file, passed on under one name": [
+    src("index.ts", 'export * as app from "./app.ts";\n'),
+    /src\/index\.ts:1: .*\(index rule\)/,
+  ],
+  "all types of a file, passed on under one name": [
+    src("index.ts", 'export type * as app from "./app.ts";\n'),
     /src\/index\.ts:1: .*\(index rule\)/,
   ],
 };
@@ -127,6 +147,7 @@ test("sdk names what it passes on from contracts too", () => {
   const passedOn = (text: string) => missing({ ...files(sdk, text), [`${sdk}/README.md`]: "" });
   assert.deepEqual(passedOn('export { a } from "@kite/contracts";\n'), []);
   assert.equal(passedOn('export * from "@kite/contracts";\n').length, 1);
+  assert.equal(passedOn('export * as contracts from "@kite/contracts";\n').length, 1);
 });
 
 const plugin = "packages/plugins/mail";
@@ -150,6 +171,11 @@ test("the index.ts of a plugin is the plugin itself, also of a plugin inside an 
     assert.ok(problems[0]?.startsWith(`${folder}/src/index.ts:1: `), problems[0]);
     assert.match(problems[0] ?? "", /export default definePlugin.*\(index rule\)/);
   }
+});
+
+test("a plugin needs tests even when index.ts is all of it", () => {
+  const index = 'import { definePlugin } from "@kite/sdk";\nexport default definePlugin({ key: "mail" });\n';
+  assert.deepEqual(missing({ ...files(plugin, index), [`${plugin}/README.md`]: "" }), [`${plugin}: test/ is missing`]);
 });
 
 test("accepts every file that a package may hold", () => {
