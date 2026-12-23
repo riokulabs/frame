@@ -444,6 +444,7 @@ press Ctrl+C a second time, the app ends at once.
 
 | What                                  | Where                                                       |
 | ------------------------------------- | ----------------------------------------------------------- |
+| What a plugin may do in your app      | [Write a plugin and say what it may do](./plugin-rights.md) |
 | Choosing between plugins              | [S-001](../specs/S-001-one-provider-for-each-capability.md) |
 | Loading an app, and what can go wrong | [S-011](../specs/S-011-load-an-app.md)                      |
 | Settings and secrets                  | [S-012](../specs/S-012-settings-and-secrets.md)             |
