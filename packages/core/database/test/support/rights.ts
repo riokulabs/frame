@@ -1,7 +1,7 @@
 export const kinds = ["SELECT", "INSERT", "UPDATE", "DELETE"] as const;
 export type Kind = (typeof kinds)[number];
 
-/** What the account of the app may do in each table of the framework: RFC 19 rules 52 and 53, RFC 35 rule 40, RFC 45 rule 39. */
+/** What the account of the app may do in each table of the framework: RFC 19 rules 52 and 53, RFC 35 rule 40, RFC 45 rule 39 and RFC 52. */
 export const ownRights: Readonly<Record<string, readonly Kind[]>> = {
   sys_member: kinds,
   sys_record: kinds,
@@ -25,6 +25,7 @@ export const ownRights: Readonly<Record<string, readonly Kind[]>> = {
   sys_user_password: ["SELECT", "INSERT", "UPDATE"],
   sys_sign_in: ["SELECT", "INSERT", "DELETE"],
   sys_link: kinds,
+  sys_try: ["SELECT", "INSERT", "DELETE"],
   sys_directory: ["SELECT", "INSERT", "UPDATE"],
   sys_directory_home: ["SELECT"],
   sys_workspace: ["SELECT", "INSERT", "UPDATE"],

@@ -37,6 +37,8 @@ const own: ReadonlyMap<string, readonly Right[]> = new Map([
   ["sys_user_password", [read, add, change]],
   ["sys_sign_in", [read, add, remove]],
   ["sys_link", all],
+  // RFC 52
+  ["sys_try", [read, add, remove]],
   // RFC 35 rule 40
   ["sys_directory", [read, add, change]],
   ["sys_directory_home", [read]],
