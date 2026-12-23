@@ -120,7 +120,7 @@ function accessOf(): Access {
   assert.ok(outcome.ok, JSON.stringify(outcome));
   return outcome.access;
 }
-const access = accessOf();
+export const access = accessOf();
 
 export interface Acting {
   readonly bearers?: readonly Principal[];
