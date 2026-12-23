@@ -1,27 +1,46 @@
 // Makes sure that every code file is read by the type check, that every test file runs, and that tests did run.
 import { matchesGlob } from "node:path";
 import type { Result } from "./result.ts";
+import { isCode, readImports } from "./source.ts";
 
 // The same folders as in tsconfig.json and packages/*/tsconfig.json.
 const typeChecked = /^(?:packages\/[^/]+\/(?:src|test)|scripts|tests)\//u;
-const code = /\.[cm]?[jt]sx?$/u;
 const looksLikeTest = /\.(?:tests?|spec)\.[^/]*$|[/_-](?:tests?|spec)\.[cm]?[jt]sx?$/iu;
 
+// What a file can define a test with.
+const definesTests = new Set(["test", "it", "describe", "suite", "only", "skip", "todo", "default", "*"]);
+
 /** `script` is the "test" script of package.json. Its quoted patterns say which files run. */
-export function checkTestFiles(files: string[], script: string): Result {
+function testRun(script: string): (file: string) => boolean {
   const patterns = [...script.matchAll(/"([^"]+)"/gu)].map(([, pattern = ""]) => pattern);
+  return (file) => patterns.some((pattern) => matchesGlob(file, pattern));
+}
+
+/** Finds tests in files that do not run. `files` has the text of each file under its path. */
+export function checkHiddenTests(files: Record<string, string>, script: string): string[] {
+  const runs = testRun(script);
+  return readImports(Object.fromEntries(Object.entries(files).filter(([file]) => !runs(file))))
+    .filter(({ from, takes }) => from === "node:test" && takes.some((name) => definesTests.has(name)))
+    .map(
+      ({ file, line }) =>
+        `${file}:${line}: this file can define tests, but no test run reads it (hidden test rule). End its name in ` +
+        '".test.ts". If it only helps tests, take no more than it needs by name, such as "mock" or a type.',
+    );
+}
+
+export function checkTestFiles(files: string[], script: string): Result {
+  const runs = testRun(script);
   const problems: string[] = [];
   let tests = 0;
   for (const file of files) {
-    const runs = patterns.some((pattern) => matchesGlob(file, pattern));
-    if (runs) {
+    if (runs(file)) {
       tests += 1;
     } else if (looksLikeTest.test(file)) {
       problems.push(
         `${file}: no test run reads this file. End its name in ".test.ts" and put it in tests/, scripts/ or ` +
           "packages/<name>/test/. A file that is not a test needs another name.",
       );
-    } else if (code.test(file) && !typeChecked.test(file)) {
+    } else if (isCode(file) && !typeChecked.test(file)) {
       problems.push(
         `${file}: the type check does not read this folder. Move the file, or add the folder to the checks.`,
       );

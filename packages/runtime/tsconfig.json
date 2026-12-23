@@ -6,5 +6,40 @@
     "outDir": "dist",
     "tsBuildInfoFile": "dist/.tsbuildinfo"
   },
-  "include": ["src"]
+  "include": ["src"],
+  "references": [
+    {
+      "path": "../contracts"
+    },
+    {
+      "path": "../conditions"
+    },
+    {
+      "path": "../schema"
+    },
+    {
+      "path": "../kernel"
+    },
+    {
+      "path": "../database"
+    },
+    {
+      "path": "../access"
+    },
+    {
+      "path": "../data"
+    },
+    {
+      "path": "../actions"
+    },
+    {
+      "path": "../jobs"
+    },
+    {
+      "path": "../control-plane"
+    },
+    {
+      "path": "../http"
+    }
+  ]
 }

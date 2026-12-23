@@ -5,11 +5,14 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { checkCommits, checkPullRequestText } from "./attribution.ts";
-import { repositoryFiles } from "./files.ts";
+import { checkDuplicates } from "./duplicates.ts";
+import { checkIgnoredFiles, readFiles, repositoryFiles } from "./files.ts";
 import { checkIdentity } from "./identity.ts";
+import { checkImports } from "./imports.ts";
 import { checkPackageAge } from "./package-age.ts";
 import { explain, type Result } from "./result.ts";
-import { checkTestFiles, checkTestRun } from "./test-files.ts";
+import { isCode } from "./source.ts";
+import { checkHiddenTests, checkTestFiles, checkTestRun } from "./test-files.ts";
 
 const root = join(import.meta.dirname, "../..");
 
@@ -33,7 +36,21 @@ function run(command: string, args: string[], howToFix: string, passed?: (output
     : { problems: [shorten(`${stdout}${stderr}`).trim(), howToFix], note: "" };
 }
 
-const testScript = (): string => JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts.test;
+const readJson = (file: string) => JSON.parse(readFileSync(join(root, file), "utf8"));
+
+function testFiles(): Result {
+  const files = repositoryFiles(root);
+  const script: string = readJson("package.json").scripts.test;
+  const { problems, note } = checkTestFiles(files, script);
+  return { problems: [...problems, ...checkHiddenTests(readFiles(root, files.filter(isCode)), script)], note };
+}
+
+function imports(): Result {
+  const files = repositoryFiles(root).filter(
+    (file) => isCode(file) || /^packages\/[^/]+\/(?:package|tsconfig)\.json$/u.test(file),
+  );
+  return checkImports(readFiles(root, files), readJson("identity.json").scope);
+}
 
 const bin = (name: string) => join(root, "node_modules/.bin", name);
 
@@ -41,7 +58,10 @@ const steps: [name: string, step: () => Result | Promise<Result>][] = [
   ["commit messages", () => checkCommits(root)],
   ["pull request text", () => checkPullRequestText(process.env)],
   ["names", () => checkIdentity(root)],
-  ["test files", () => checkTestFiles(repositoryFiles(root), testScript())],
+  ["ignored files", () => checkIgnoredFiles(root)],
+  ["test files", testFiles],
+  ["imports", imports],
+  ["duplicate code", () => checkDuplicates(root)],
   [
     "lint",
     () => run(bin("biome"), ["ci", "--error-on-warnings", "--colors=off"], "Most of this is fixed by: node --run fix"),
@@ -69,6 +89,7 @@ const steps: [name: string, step: () => Result | Promise<Result>][] = [
 
 const failed: string[] = [];
 for (const [name, step] of steps) {
+  const start = performance.now();
   let result: Result;
   try {
     result = await step();
@@ -76,7 +97,8 @@ for (const [name, step] of steps) {
     result = { problems: [explain(error)], note: "" };
   }
   const { problems, note } = result;
-  console.log(`${problems.length === 0 ? "ok    " : "FAILED"} ${name}${note === "" ? "" : ` (${note})`}`);
+  const time = `${((performance.now() - start) / 1000).toFixed(1)} s`;
+  console.log(`${problems.length === 0 ? "ok    " : "FAILED"} ${name} (${note === "" ? "" : `${note}, `}${time})`);
   for (const problem of problems) {
     console.log(problem.replace(/^/gmu, "       "));
   }

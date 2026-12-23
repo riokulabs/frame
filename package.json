@@ -12,6 +12,7 @@
     "build": "node scripts/check/node-version.js && node scripts/build.ts",
     "test": "node scripts/check/node-version.js && node --test \"tests/**/*.test.ts\" \"packages/*/test/**/*.test.ts\" \"scripts/**/*.test.ts\"",
     "check": "node scripts/check/node-version.js && node scripts/check/index.ts",
+    "test:check": "node scripts/check/node-version.js && node scripts/check/exit-code.ts",
     "fix": "biome check --write"
   },
   "devDependencies": {
@@ -29,6 +30,7 @@
     "@unpublished/kernel": "workspace:*",
     "@unpublished/runtime": "workspace:*",
     "@unpublished/schema": "workspace:*",
+    "jscpd": "5.4.3",
     "typescript": "7.0.2"
   }
 }

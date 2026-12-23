@@ -1,0 +1,8 @@
+{
+  "minTokens": 70,
+  "minLines": 7,
+  "mode": "weak",
+  "format": ["typescript", "tsx", "javascript", "jsx"],
+  "ignore": ["**/*.test.ts", "tests/**", "packages/*/test/**", "**/*.generated.ts"],
+  "maxSize": "100mb"
+}
