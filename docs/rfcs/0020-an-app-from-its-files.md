@@ -127,9 +127,9 @@ Once it was applied, the app starts by itself.
     | `databaseMigrationPassword` | `string`, a secret                                      | The same                                                                                                         |
     | `databaseAppHost`           | `string`                                                | The host of the app's account for RFC 19 rule 52, only on MariaDB                                                |
     | `appKey`                    | `string`, a secret, at least 32 bytes                   | Keys for single purposes are made from it, such as for marks (RFC 27 rule 25). An app with a collection needs it |
-    | `bodyLimit` | `integer`, 1 to 16777216, by default 1048576 | The most bytes of the body of a request (RFC 36 rule 10) |
-    | `workspaceHost` | `string` | RFC 36 rule 14 |
-    | `workspaceHeader` | `boolean`, by default `false` | RFC 36 rule 14 |
+    | `bodyLimit`                 | `integer`, 1 to 16777216, by default 1048576            | The most bytes of the body of a request (RFC 36 rule 10)                                                         |
+    | `workspaceHost`             | `string`                                                | RFC 36 rule 14                                                                                                   |
+    | `workspaceHeader`           | `boolean`, by default `false`                           | RFC 36 rule 14                                                                                                   |
 
     Each `string` here has `minLength: 1`. The drivers take an empty text for none, and would then use a value from the environment, such as `PGDATABASE`, or their own default.
 
