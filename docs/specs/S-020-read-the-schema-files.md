@@ -124,6 +124,8 @@ is unknown.
 - **Reserved for every name:** what each JavaScript object already has, such as `constructor`, `toString` and `valueOf`, and
   `prototype`. Otherwise a required field of that name would count as filled in. The
   options of an `enum` are values, not names, so nothing is reserved there.
+- **An option** holds no zero character and no broken one, and a letter with an accent is written as one character (NFC). Otherwise two
+  options could look the same and be different.
 - **Depth:** at most 20 levels of lists and objects inside each other. More gives `schema.invalid_json`. No valid file needs more.
 - **Titles, targets, `extends` and `require`** hold names written by the rules above.
 - **An index** is a list of 1 to 8 names.
@@ -131,6 +133,9 @@ is unknown.
 
 **A field** needs `id`, `name` and `type`. It may have `personal` and, except `number` and `state`, `required` and `default`. A
 default must be a valid value of the field. A relation has none.
+
+**`personal`** is true or false, and says whether the field holds data about a person (TRU-07). It has no default: a field without it is
+valid here, is treated as personal everywhere, and gives a warning when the files are merged (S-021.7).
 
 | Type                                               | Settings besides these                                                                                         |
 | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
@@ -166,6 +171,8 @@ No difference: the same files are accepted and refused for both, and nothing her
 - The other field types of DAT-16: `json`, `richText`, `component`, `blocks`, `file` and `secret`. The same goes for relations
   to many records, to any record or with data of their own, and for trees. No decision says yet how a file describes them.
 - The schema files of plugins, which are read by the same rules when all files are combined.
+- The class `special` of TRU-07, for data such as health, and the way from a collection to the person it is about. Until a file can say so,
+  such a field is `personal`.
 - Managed fields (DAT-46). They need a test first, so `managed` is an unknown key.
 - One action that moves several state fields at once.
 - Labels, guards and permissions of states and transitions.
