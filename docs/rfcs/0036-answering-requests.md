@@ -124,7 +124,7 @@ WWW-Authenticate: Bearer
 
 ### Who asks
 
-22. `http` gets two functions. `whoAsks` takes the cookies and `Authorization`, and gives a user, a token with its asker (RFC 23 rule 36) and workspace, or a code that begins with `auth.`. `memberOf` takes a user and a workspace, and gives the asker or nothing. If a cookie of a sign-in comes twice, the answer is `auth.required` before `whoAsks` is called: a page under a neighbour's host can set a second one, and nobody can tell which is right. Until the design of signing in brings both, `whoAsks` always gives `auth.required`. A test passes its own.
+22. `http` gets two functions. `whoAsks` takes the cookies and `Authorization`, and gives a user, a token with its asker (RFC 23 rule 36) and workspace, or a code that begins with `auth.`, or `system.busy` while the directory cannot be reached (RFC 39). `memberOf` takes a user and a workspace, and gives the asker or nothing. If a cookie of a sign-in comes twice, the answer is `auth.required` before `whoAsks` is called: a page under a neighbour's host can set a second one, and nobody can tell which is right. Until the design of signing in brings both, `whoAsks` always gives `auth.required`. A test passes its own.
 23. A token is taken from `Authorization: Bearer` alone, never from the address.
 
 ### Edges
@@ -365,3 +365,4 @@ A server on a free port, with an edge and functions made up in the test. No data
 - 2026-12-23, rule 12: whether a token is right cannot be said while the directory is not reachable (RFC 39).
 - 2026-12-23, by RFC 40: codes with `allocation.` have the status 409.
 - 2026-12-23, rule 40: a second `stop()` does not make the server a problem.
+- 2026-12-23, rule 22: `whoAsks` can also give `system.busy`. Rule 12 allowed it already.
