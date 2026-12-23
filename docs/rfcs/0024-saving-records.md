@@ -81,7 +81,7 @@ async run(ctx, input) {
 21. A transition tests the state of the locked record. If it is not in `from`, the answer is `state.not_allowed`. It names the states from which the transition starts, and the present one only if each bearer may read that field.
 22. After the change, each required field that was given, and each in `require` of the transition, has a value. On a new record, that is every required field. Otherwise it is `input.invalid`, which names them. So a ticket from before `team` became required can still get another priority (S-027.2).
 23. `data` checks each value with `checkValue` (RFC 14), also one that comes from code. A wrong one from code gives `action.failed`.
-24. `add` takes `integer`, `bigint` and `decimal`, with a number that may be negative. An empty field counts as 0. Each bearer needs the right to read the field on the record before, also in code with declared `writes`. Otherwise it is `access.field_denied`, before the value is looked at. A result outside the limits of the field gives `input.invalid`. Without that right, somebody could add larger and smaller numbers until they know the value.
+24. `add` takes `integer`, `bigint` and `decimal`, with a number that may be negative. An empty field counts as 0. Each bearer needs the right to read the field on the record before, also in code with declared `writes`. Otherwise it is `access.field_denied`, before the value is looked at. A result outside the limits of the field gives `action.failed`, because whoever ran the action sent nothing wrong (S-017.2). Without that right, somebody could add larger and smaller numbers until they know the value.
 25. If several of these apply, the order of S-049 holds. `state.not_allowed` comes right after `data.version_conflict`.
 
 ### What is written
@@ -363,7 +363,7 @@ packages/core/data/src/
 | `state.not_allowed`       | Rule 21             | Read it again                                   |
 | `data.conflict`           | Rules 28 and 47     | Choose another value                            |
 | `data.too_many_records`   | Rule 44             | Do it in smaller parts                          |
-| `input.invalid`           | Rules 22, 24 and 26 | Correct the field that it names                 |
+| `input.invalid`           | Rules 22 and 26     | Correct the field that it names                 |
 
 The `access` errors are those of RFC 22, `system.busy` that of RFC 23.
 
@@ -445,4 +445,4 @@ All of it on both databases, except where a rule speaks only of memory.
 
 ## Changes
 
-None.
+- 2026-12-23, rule 24: a sum that does not fit gives `action.failed`, as S-017.2 has it.
