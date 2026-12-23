@@ -41,6 +41,8 @@ test("RFC 36 rule 33: shows what else is in a failure, and nothing that is not",
     code: "input.invalid",
     message: "No.",
     fields: ["title"],
+    faults: [{ field: "title", expected: "a text" }],
+    more: true as const,
     hook: "csat.ask",
     action: "ticket.create",
   };
@@ -62,7 +64,14 @@ test("RFC 36 rule 33: shows what else is in a failure, and nothing that is not",
 
 test("RFC 36 rule 35: of a code that a caller may not see, nothing is shown", () => {
   for (const code of ["plugin.load_failed", "schema.invalid_json", "csat.ada", "", "constructor"]) {
-    const failure = { code, message: "ada@example.com", fields: ["ada"], hook: "ada", action: "ada" };
+    const failure = {
+      code,
+      message: "ada@example.com",
+      fields: ["ada"],
+      faults: [{ field: "ada", expected: "ada" }],
+      hook: "ada",
+      action: "ada",
+    };
     assert.deepEqual(problem(failure, true), {
       status: 500,
       headers: forAll,

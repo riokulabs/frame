@@ -1,7 +1,7 @@
 // A `data` that keeps its records in memory. It has the forms of RFC 24, and only as much of its rules as an action needs.
 import type { Asker, Principal } from "@unpublished/access";
 import type { RunnerOptions } from "@unpublished/actions";
-import type { Collection, RecordValues } from "@unpublished/contracts";
+import type { Collection, RecordValues, Seen } from "@unpublished/contracts";
 import {
   type Attempt,
   type Change,
@@ -9,6 +9,7 @@ import {
   type CommitHead,
   DataError,
   type NamedRecord,
+  type PartAccess,
   type Save,
 } from "@unpublished/data";
 
@@ -17,13 +18,30 @@ export interface Saved {
   readonly head: CommitHead;
   readonly part: ChangePart;
   readonly bearers: readonly Principal[];
-  readonly records: readonly (RecordValues & { readonly collection: string; readonly id: string })[];
+  readonly records: readonly (RecordValues & {
+    readonly collection: string;
+    readonly id: string;
+    readonly version?: number;
+  })[];
 }
 
+export interface Asked {
+  readonly collection: string;
+  readonly id: string;
+  /** Absent for an update. */
+  readonly transition?: string;
+  readonly values: RecordValues;
+  readonly seen: Seen | undefined;
+  readonly part: ChangePart;
+}
+
+type Kept = Saved["records"][number];
 type Store = RunnerOptions["data"];
 export interface Memory extends Store {
   /** What was saved, one entry for each action. */
   readonly saved: Saved[];
+  /** Each change of a record that is there, as it was asked for, also in a try that was undone. */
+  readonly asked: Asked[];
   /** How often a transaction began. */
   begun: number;
 }
@@ -32,19 +50,28 @@ export interface MemoryOptions {
   readonly names: readonly string[];
   /** Gives the error for a new record that these may not create. */
   readonly refuse?: (bearers: readonly Principal[], values: RecordValues) => Error | undefined;
-  /** Whether the reader may read the new record. */
+  /** Whether these may read the record, as it is now. */
   readonly shows?: (readers: readonly Principal[], values: RecordValues) => boolean;
-  /** Whether each of these may read this record, and it is there. */
+  /** Whether these may read this field of it. */
+  readonly showsField?: (readers: readonly Principal[], field: string) => boolean;
+  /** Records that are there before the action. Without this list, only what the action made can be read. */
+  readonly there?: readonly Kept[];
+  /** What each transition sets, such as `{ "task.close": { status: "closed" } }`. */
+  readonly moves?: Readonly<Record<string, RecordValues>>;
+  /** Whether each of these may read this record, and it is there. Without it, `there` and `shows` say so. */
   readonly holds?: (record: NamedRecord) => boolean;
   /** How many tries end in a collision, once their work is done. */
   readonly collisions?: number;
 }
 
 export function memoryData(options: MemoryOptions): Memory {
-  const { names, refuse = () => undefined, shows = () => true, holds = () => false, collisions = 0 } = options;
+  const { collisions = 0 } = options;
+  const { holds } = readingFrom(options, []);
   const saved: Saved[] = [];
+  const asked: Asked[] = [];
   const memory: Memory = {
     saved,
+    asked,
     begun: 0,
     at: (workspaceId, work) => work({ workspaceId }),
     missing: async (_, named) => named.flatMap((record, index) => (holds(record) ? [] : [index])),
@@ -59,7 +86,7 @@ export function memoryData(options: MemoryOptions): Memory {
             at: { workspaceId },
             claimKey: notHere,
             saveAnswer: notHere,
-            begin: (head) => saveIn({ workspaceId, head, written }),
+            begin: (head) => saveIn(options, asked, { workspaceId, head, written }),
           } satisfies Attempt);
           signal.throwIfAborted();
           if (tried <= collisions) {
@@ -76,47 +103,118 @@ export function memoryData(options: MemoryOptions): Memory {
       }
     },
   };
-  const saveIn = ({ workspaceId, head, written }: Pick<Saved, "workspaceId" | "head"> & { written: Saved[] }): Save => {
-    const records: Saved["records"][number][] = [];
-    return {
-      part: (part, bearers) => {
-        written.push({ workspaceId, head, part, bearers, records });
-        const create: Collection["create"] = async (values) => {
-          const refusal = "workspaceId" in values ? noSuchField() : refuse(bearers, values);
-          if (refusal !== undefined) {
-            throw refusal;
-          }
-          const id = values.id ?? head.newId();
-          return { id, version: 1, values };
-        };
-        const collectionOf = (name: string): Collection => ({
-          ...{ get: notHere, update: notHere, add: notHere },
-          create: async (values) => {
-            const { id, version } = await create(values);
-            records.push({ ...values, collection: name, id });
-            return { id, version };
-          },
-        });
-        const data = (name: string) => (names.includes(name) ? collectionOf(name) : notHere());
-        return { data, repeated: false, move: notHere };
-      },
-      load: async (named) => {
-        if (!named.every(holds)) {
-          throw new DataError("data.not_found", "secret-text");
-        }
-      },
-      changed: (readers) => records.filter((values) => shows(readers, values)).map(changeOf),
-      end: async () => {},
-    };
-  };
   return memory;
 }
 
-const changeOf = ({ collection, id, ...after }: Saved["records"][number]): Change => ({
-  ...{ collection: { owner: "app", id: `col_${collection}` }, id, kind: "create", version: 1, after },
-});
+/** One try of one action. */
+function saveIn(
+  options: MemoryOptions,
+  asked: Asked[],
+  { workspaceId, head, written }: Pick<Saved, "workspaceId" | "head"> & { written: Saved[] },
+): Save {
+  const { names, refuse = () => undefined, moves = {} } = options;
+  const records: Kept[] = [];
+  const { get, changed, holds } = readingFrom(options, records);
+  let hasPart = false;
+  return {
+    part: (part, bearers) => {
+      if (!hasPart) {
+        written.push({ workspaceId, head, part, bearers, records });
+      }
+      hasPart = true; // A later one only reads.
+      const create: Collection["create"] = async (values) => {
+        const refusal = "workspaceId" in values ? noSuchField() : refuse(bearers, values);
+        if (refusal !== undefined) {
+          throw refusal;
+        }
+        const id = values.id ?? head.newId();
+        return { id, version: 1, values };
+      };
+      const change = async (one: Omit<Asked, "part">) => {
+        const { collection, id, transition, values, seen } = one;
+        asked.push({ ...one, part });
+        const { version, ...before } = await get(bearers, { collection, id });
+        const error = refuse(bearers, values) ?? wrongVersion(version, seen);
+        if (error !== undefined) {
+          throw error;
+        }
+        const moved = transition === undefined ? {} : moves[`${collection}.${transition}`];
+        records.push({ ...before, ...values, ...moved, collection, id, version: version + 1 });
+        return { version: version + 1 };
+      };
+      const collectionOf = (name: string): Collection => ({
+        add: notHere,
+        update: (id, values, seen) => change({ collection: name, id, values, seen }),
+        get: (id, { select } = {}) => get(bearers, { collection: name, id }, select),
+        create: async (values) => {
+          const { id, version } = await create(values);
+          records.push({ ...values, collection: name, id });
+          return { id, version };
+        },
+      });
+      const data = (name: string) => (names.includes(name) ? collectionOf(name) : notHere());
+      const move: PartAccess["move"] = (collection, id, transition, values, seen) =>
+        change({ collection, id, transition, values, seen });
+      return { data, repeated: false, move };
+    },
+    load: async (named) => {
+      if (!named.every(holds)) {
+        throw new DataError("data.not_found", "secret-text");
+      }
+    },
+    changed,
+    end: async () => {},
+  };
+}
+
+/** What somebody may read of `records`, which this action made, and of those that were there. */
+function readingFrom(options: MemoryOptions, records: readonly Kept[]) {
+  const { shows = () => true, showsField = () => true, there } = options;
+  const fieldsFor = (readers: readonly Principal[], { collection: _, id: __, version: ___, ...values }: Kept) =>
+    Object.fromEntries(Object.entries(values).filter(([field]) => showsField(readers, field)));
+  const get = async (
+    readers: readonly Principal[],
+    { collection, id }: Pick<Kept, "collection" | "id">,
+    select?: readonly string[],
+  ) => {
+    const record = [...(there ?? []), ...records].findLast((one) => one.collection === collection && one.id === id);
+    if (record === undefined && there === undefined) {
+      return notHere();
+    }
+    if (record === undefined || !shows(readers, record)) {
+      throw new DataError("data.not_found", "secret-text");
+    }
+    if (select?.some((field) => !showsField(readers, field))) {
+      throw new DataError("access.field_denied", "secret-text");
+    }
+    const values = Object.entries(fieldsFor(readers, record));
+    const shown = values.filter(([field]) => select?.includes(field) ?? true);
+    return { ...Object.fromEntries(shown), id, version: record.version ?? 1 };
+  };
+  const changed = (readers: readonly Principal[]): Change[] =>
+    records
+      .filter((record) => shows(readers, record))
+      .map((record) => ({
+        collection: { owner: "app", id: `col_${record.collection}` },
+        kind: there?.some(({ id }) => id === record.id) ? "update" : "create",
+        ...{ id: record.id, version: record.version ?? 1, after: fieldsFor(readers, record) },
+      }));
+  const isThere = ({ collection, id, readers }: NamedRecord) =>
+    (there ?? []).some((one) => one.collection === collection && one.id === id && shows(readers, one));
+  return { get, changed, holds: options.holds ?? isThere };
+}
+
 /** What the database says when another transaction is in the way. */
 export const collision = () => Object.assign(new Error("collision"), { code: "database.conflict" });
+/** Rules 10 and 12 of RFC 24, as if each version had replaced a value. */
+function wrongVersion(version: number, seen: Seen | undefined): Error | undefined {
+  if (seen === undefined) {
+    return new DataError("data.version_required", "Say which version you saw.");
+  }
+  return (seen.version ?? seen.expectedEditVersion) === version
+    ? undefined
+    : new DataError("data.version_conflict", `It has version ${version} now.`, ["subject"]);
+}
 const noSuchField = () => new DataError("input.invalid", "There is no such field.", ["workspaceId"]);
 const notHere = (): never => {
   throw new Error("The data in memory cannot do this.");
