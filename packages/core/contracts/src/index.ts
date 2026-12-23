@@ -41,6 +41,15 @@ export type {
 } from "./action.ts";
 export type { AppCode, AppConfig, AppPlugins, LoadCode, LoadedApp, LoadProblem, SettingsCode } from "./app.ts";
 export type { Capabilities, CapabilityName, Client, Json, PluginContext, Service } from "./capabilities.ts";
+export type {
+  Collection,
+  DataAccess,
+  Got,
+  ReadAccess,
+  ReadCollection,
+  RecordValues,
+  Seen,
+} from "./data-access.ts";
 export {
   type ActionCode,
   type ActionContext,
