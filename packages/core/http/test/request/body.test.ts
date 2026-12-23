@@ -87,6 +87,17 @@ test("RFC 36 rule 10: a body that stops halfway is too slow, and one that comes 
   assert.deepEqual(await slow.outcome, { a: 1 });
 });
 
+test("RFC 36 rule 10: the clock stops when the body is there", async (t) => {
+  const edge: Edge = async (body, request) => {
+    await body.bytes();
+    const { mock } = t.mock.method(request, "pause");
+    await new Promise((go) => setTimeout(go, 100));
+    return mock.callCount();
+  };
+  const { outcome } = await send(t, ["Content-Length: 1"], "x", edge, { milliseconds: 50 });
+  assert.equal(await outcome, 0);
+});
+
 test("RFC 36 rule 10: the other side is told to go on only when somebody asks for the body, and can send it", async (t) => {
   const ask = async (head: string[], edge: Edge) => {
     let heard = "";
