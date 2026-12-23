@@ -4,6 +4,7 @@ import {
   entriesOf,
   type Form,
   type Forms,
+  type HoldsSecret,
   inside,
   type Place,
   Report,
@@ -29,6 +30,8 @@ export interface HookDraft {
   readonly given: GivenHook;
   readonly report: Report;
   readonly place: Place;
+  /** For a message. The place stands for an ID that contains a secret, and such an `on` is absent. */
+  readonly shown: { readonly id: string; readonly on?: string };
   readonly id?: string;
   readonly at?: At;
   readonly on?: string;
@@ -99,25 +102,26 @@ function formsOf(owner: string, at: At | undefined): Forms {
 }
 const anything: Form = { expected: "anything", fits: () => true };
 
-export function readHook(given: GivenHook, index: number): HookDraft {
+export function readHook(given: GivenHook, index: number, holdsSecret: HoldsSecret): HookDraft {
   try {
-    return read(given, index);
+    return read(given, index, holdsSecret);
   } catch {
     // Only a proxy throws here. It is no hook, wherever in it that happened.
-    return read({ ...given, hook: undefined }, index);
+    return read({ ...given, hook: undefined }, index, holdsSecret);
   }
 }
 
-function read(source: GivenHook, index: number): HookDraft {
+function read(source: GivenHook, index: number, holdsSecret: HoldsSecret): HookDraft {
   const { owner, package: from, place: file, hook } = source;
   const entries = entriesOf(hook);
   const given = entries?.get("id");
   const id = isId(given) && keyOf(given) === owner ? given : undefined;
+  const isShown = id !== undefined && !holdsSecret(id);
   const at = entries?.get("at");
   const known = isKind(at) ? at : undefined;
   const forms = formsOf(owner, known);
   const ofPackage = from === undefined ? "" : ` (${safeText(from)})`;
-  const head = `${file === undefined ? `${safeText(owner)}${ofPackage}` : safeText(file)}: ${id ?? `hooks[${index}]`}`;
+  const head = `${file === undefined ? `${safeText(owner)}${ofPackage}` : safeText(file)}: ${isShown ? id : `hooks[${index}]`}`;
   const place: Place = { head, path: "", order: [owner, index] };
   const report = new Report([]);
   let good: ReadonlyMap<string, unknown> = new Map();
@@ -133,6 +137,7 @@ function read(source: GivenHook, index: number): HookDraft {
   const textsIn = (name: string) => (known === undefined ? [] : listIn(name, text));
   const on = good.get("on");
   return {
+    shown: { id: isShown ? id : head, ...(typeof on === "string" && !holdsSecret(on) ? { on } : {}) },
     ...{ owner, given: source, report, place, good, before: idsIn("before"), after: idsIn("after") },
     effects: { writes: textsIn("writes"), calls: textsIn("calls"), emits: textsIn("emits") },
     ...(id === undefined ? {} : { id }),

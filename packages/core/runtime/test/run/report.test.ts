@@ -77,3 +77,46 @@ test("RFC 23 rule 17: a hook that would have to run stops the start, and one tha
     /^The hook app\.guard on crm\.deal\.close rests, because the app has no plugin crm\.\nerror plugin\.start_failed\n/u,
   );
 });
+
+test("S-057.4 no message of the start shows a secret that stands in a hook", async () => {
+  const withSecret = (id: string, on: string) => ({
+    "app.config.json": {
+      app: "helpdesk",
+      plugins: ["survey"],
+      settings: { survey: { password: "env:SURVEY_PASSWORD" } },
+    },
+    "node_modules/survey/plugin.manifest.json": {
+      ...{ format: 1, key: "survey", module: "./index.js" },
+      settings: { type: "object", properties: { password: { type: "string", secret: true } } },
+    },
+    "hooks/guard.ts": `export default { id: "${id}", on: "${on}", at: "before", run() {} };`,
+  });
+  process.env.SURVEY_PASSWORD = "hunter2";
+  try {
+    const reports = [];
+    for (const [id, on] of [
+      ["app.hunter2", "crm.deal.close"],
+      ["app.guard", "crm.hunter2.close"],
+      ["app.guard", "ticket.hunter2"],
+    ] as const) {
+      reports.push(
+        run(await appOf(withSecret(id, on)))
+          .stderr.split("\n")
+          .slice(0, 2),
+      );
+    }
+    assert.deepEqual(reports, [
+      [
+        "The hook hooks/guard.ts: hooks[0] on crm.deal.close rests, because the app has no plugin crm.",
+        "error plugin.start_failed",
+      ],
+      [
+        "The hook app.guard rests, because the app does not have the plugin that it is about.",
+        "error plugin.start_failed",
+      ],
+      ["error action.invalid_hook", "  The text of the problem is left out, because it contains a secret."],
+    ]);
+  } finally {
+    delete process.env.SURVEY_PASSWORD;
+  }
+});
