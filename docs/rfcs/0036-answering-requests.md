@@ -73,10 +73,10 @@ WWW-Authenticate: Bearer
 
    `/` alone has no part, so it is an address that no edge has.
 8. What Node.js cannot read, such as both `Content-Length` and `Transfer-Encoding`, or more than 16 KB before the body, it refuses by itself with 400, 408 or 431. This answer has no body, and there is no entry in the log.
-9. The lines before the body have to be there within 10 seconds.
-10. The body is read only when the edge asks for it, so after all checks of rule 12. It has at most `core.bodyLimit` bytes, by default 1 MB and 16 MB at most, and has to be there within 10 seconds. Otherwise the answer is `request.too_large` or `request.too_slow`, and the connection is closed without reading the rest. If `Content-Length` says already that it is too large, nothing is read. With `Expect: 100-continue`, the other side is told to go on only when the edge asks for the body.
+9. The lines before the body have to be there within 10 seconds. `http` looks for late ones every second (`connectionsCheckingInterval`), not every 30 as Node.js does by itself.
+10. The body is read only when the edge asks for it, so after all checks of rule 12. It has at most `core.bodyLimit` bytes, by default 1 MB and 16 MB at most, and has to be there within 10 seconds. Otherwise the answer is `request.too_large` or `request.too_slow`, and the rest is not read. If `Content-Length` says already that it is too large, nothing is read. With `Expect: 100-continue`, the other side is told to go on only when the edge asks for the body.
 
-    If an answer is given before the whole body was read, whoever gives it, it has `Connection: close`, and the connection is closed right after it. Node.js would otherwise go on reading and throw it all away, without a limit.
+    If an answer is given before the whole body was read, whoever gives it, it has `Connection: close`. After it, `http` ends its own side, reads no more, and closes the connection when the other side does, or after 2 seconds. Without this, Node.js goes on reading and throws it all away, without a limit. If it closed at once, a program that is still sending would often see a broken connection in place of the answer.
 11. `json()` takes `application/json` and types that end in `+json`, in UTF-8, without `Content-Encoding`. It uses the reader of RFC 9 rule 49. A key that stands twice, more than 20 levels, or another type gives `request.invalid`, with the line and column and nothing of the text.
 
 ### The first checks, in this order
@@ -116,7 +116,7 @@ WWW-Authenticate: Bearer
 ### Requests from other websites
 
 18. A request that brings a cookie of a sign-in, and is not `GET` or `HEAD`, needs a sign that it comes from a page of the app itself. This holds for a question too, with `QUERY` or `POST` (S-043.6).
-19. It passes if `Origin` stands in `core.allowOrigins` (RFC 31 rule 20), or if `Sec-Fetch-Site` is `same-origin` or `none`. If there is no `Sec-Fetch-Site`, `Origin` has to be the origin of `core.publicUrl`, that of the host of rule 14 with `https`, or in development one that RFC 31 rule 17 takes. Everything else is `auth.cross_site`: also `same-site`, because the neighbour may be another customer, and a request without either of the two.
+19. It passes if `Origin` stands in `core.allowOrigins` (RFC 31 rule 20), or if `Sec-Fetch-Site` is `same-origin` or `none`. If there is no `Sec-Fetch-Site`, `Origin` has to be the origin of `core.publicUrl`, with `core.workspaceHost` the host of this very request with `https`, if it fits, or in development one that RFC 31 rule 17 takes. Everything else is `auth.cross_site`: also `same-site`, because the neighbour may be another customer, and a request without either of the two.
 20. A request with a token and without such a cookie needs no sign: a browser never adds a token by itself. One with both gives `auth.required`, and the text says that only one of them may be there.
 21. A browser asks first (`OPTIONS` with `Access-Control-Request-Method`) whether a page of another address may send something. For an entry of `core.allowOrigins`, `http` says yes, for the methods and headers that were asked for, with cookies, and for 10 minutes. The answers to this page then have `Access-Control-Allow-Origin` with its address, and `Vary: Origin`. For all others, the answer is 204 without any of these headers, so the browser stops it. The question says nothing about an address, a person or a workspace. No plugin takes part in this.
 
@@ -124,7 +124,7 @@ WWW-Authenticate: Bearer
 
 ### Who asks
 
-22. `http` gets two functions. `whoAsks` takes the cookies and `Authorization`, and gives a user, a token with its asker (RFC 23 rule 36) and workspace, or a code that begins with `auth.`. `memberOf` takes a user and a workspace, and gives the asker or nothing. Until the design of signing in brings both, `whoAsks` always gives `auth.required`. A test passes its own.
+22. `http` gets two functions. `whoAsks` takes the cookies and `Authorization`, and gives a user, a token with its asker (RFC 23 rule 36) and workspace, or a code that begins with `auth.`. `memberOf` takes a user and a workspace, and gives the asker or nothing. If a cookie of a sign-in comes twice, the answer is `auth.required` before `whoAsks` is called: a page under a neighbour's host can set a second one, and nobody can tell which is right. Until the design of signing in brings both, `whoAsks` always gives `auth.required`. A test passes its own.
 23. A token is taken from `Authorization: Bearer` alone, never from the address.
 
 ### Edges
@@ -134,7 +134,12 @@ WWW-Authenticate: Bearer
 26. `answer` gets a context for this request alone. `run`, `dryRun` and the questions of RFC 27 work for the asker and the workspace of steps 6 and 7, with the cause `request`. The edge learns neither from the context. There is no way to name another.
 27. `request.path` has the parts after the address of the edge, each decoded. `request.query` is the list of names and values in their order, so one that stands twice is seen. `request.headers` has neither `cookie` nor `authorization` nor `x-workspace`.
 28. `request.signal` is aborted when the other side is gone, or by rule 38. An action that runs then is not stopped: it ends within its 5 seconds.
-29. The edge gives a status from 200 to 599, headers and a body: a text, bytes, or pieces that come one after another. A wrong status or header counts as in rule 30.
+29. The edge gives a status from 200 to 599, headers and a body: a text, bytes, or pieces that come one after another. A wrong status or header counts as in rule 30. So does one of these headers, which belong to `http` alone, whatever their value:
+    - `Content-Length`, `Transfer-Encoding`, `Connection`, `Keep-Alive`, `Trailer` and `Upgrade`. `http` works out the length in bytes. With a wrong one, the rest of an answer would be read as the beginning of the next, which may be for somebody else;
+    - every one that begins with `Access-Control-`. Otherwise an edge could let a website read what rule 21 does not allow;
+    - `Set-Cookie` with the name of a cookie of a sign-in.
+
+    A `Vary` of the edge is kept, and that of rule 21 is added. For `HEAD`, 204 and 304, `http` sends no body, also if the edge gives one.
 30. If `answer` throws, or gives nothing usable, the answer is `system.unexpected`, with the number of the request. The log has the error as RFC 30 rule 11 says. All other requests go on.
 31. If there is no answer after 30 seconds, the request is broken off as in rule 38.
 32. `routes`, a function of the edge, gets the catalog at the start and gives the patterns of its addresses. An answer can name one as `route`. The numbers of RFC 30 have that one, and `other` for any that was not given at the start.
@@ -288,11 +293,11 @@ packages/core/http/src/answer/    answer.ts  status.ts  problem.ts
 
 ## Security and tenancy
 
-- **Who are the customers?** Without a sign-in, every workspace gets the same `auth.required`. With one, `workspace.not_found` is the same for "does not exist" and "not yours". How long the answer takes is not hidden: a name that was asked for before is found faster (RFC 35 rule 12).
+- **Who are the customers?** Without a sign-in, every workspace gets the same `auth.required`. With one, `workspace.not_found` is the same for "does not exist" and "not yours". How long the answer takes is not hidden: a name that was asked for before is found faster (RFC 35 rule 12). One exception: while the database of an isolated workspace is down, nobody can say who belongs to it. Then everybody with a sign-in hears `workspace.unavailable`, and so learns that this name exists. Otherwise its members would be told that their workspace is gone.
 - **An edge with a fault** cannot act for another person or workspace through its context. An edge that means harm can: it is code in the same process (FND-05).
 - **Two readings of one request:** rules 7 and 8. What stands in front and the app cannot take two different hosts or paths from it.
 - **The host is believed** only as a name of a workspace, and then the asker still has to belong to it. The guide says that a program in front passes `Host` on as it came. `X-Forwarded-Host` and `Forwarded` count for nothing.
-- **Large and slow requests** from nobody: at most 16 KB and 10 seconds, because the body is read after step 6, and the connection is closed if the answer comes earlier (rule 10).
+- **Large and slow requests** from nobody: at most 16 KB and 10 seconds, because the body is read after step 6, and the connection is closed within 2 seconds if the answer comes earlier (rule 10).
 - **A page in the browser of a member** can send nothing that changes, and no question, without `core.allowOrigins`. A link to a `GET` works from everywhere, and `GET` never changes anything. The design of REST has to keep to that.
 - **Twice:** the key of a request goes to RFC 23 as it is. **A crash:** the connection breaks, and the same key gives the first answer.
 - **What is in the address** can be in the logs of programs in front. Ours has the pattern alone.
@@ -334,19 +339,19 @@ The lines under "Changes" there follow once RFC 27, 30, 31 and 35 are merged.
 
 A server on a free port, with an edge and functions made up in the test. No database is needed.
 
-| Story            | Rules             | Test                                                                                                                                                                                                                                                                                                       |
-| ---------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| S-024.3          | 12 to 17          | Each way alone, each pair with the same and with two workspaces, none; unknown, foreign, and one's own. All failures are equal but for `request`. The log has `workspace.mismatch` in one case only. A header that is off. The common address that fits `core.workspaceHost`, with a token and with a path |
-| S-024.3          | 12, 22            | Nobody, with a name that exists and one that does not: equal. The body was not read, and the edge not called. A body that never ends, fast and slow: the answer arrives and the connection is closed                                                                                                       |
-| S-043.2, S-043.6 | 18 to 21          | Each value of `Sec-Fetch-Site` and none, with each kind of `Origin`, for `GET`, `POST` and `QUERY`, with a cookie, a token, and both. The first question of a browser, allowed and not, in development without the cookie, and with a wrong `Host`                                                         |
-| S-043.3          | 7 to 11, 33 to 36 | Two hosts, a full address, `%2f`, `..`, `//`. A body of the limit and one byte more, with and without `Content-Length`. Every code of the RFCs has the status of the table, and those of RFC 30 rule 8 are 500 or above                                                                                    |
-| S-055.1, S-055.5 | 37 to 41          | With short times: 20 connections that go on asking while it stops: none fails. One that runs too long before and after its first byte, with an action done, running and none. A second stop. An error that nobody caught                                                                                   |
-| S-055.2          | 1 to 6            | Asked before the app runs, while it runs, and during the stop. A port that is taken: no plugin was started                                                                                                                                                                                                 |
-| S-055.4          | 26 to 32          | An edge that throws before and after its first byte, gives status 99, or a header with a line break. A second request at the same moment is answered                                                                                                                                                       |
+| Story            | Rules             | Test                                                                                                                                                                                                                                                                                                        |
+| ---------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S-024.3          | 12 to 17          | Each way alone, each pair with the same and with two workspaces, none; unknown, foreign, and one's own. All failures are equal but for `request`. The log has `workspace.mismatch` in one case only. A header that is off. The common address that fits `core.workspaceHost`, with a token and with a path  |
+| S-024.3          | 12, 22            | Nobody, with a name that exists and one that does not: equal. The body was not read, and the edge not called. A body that never ends, fast and slow: the connection is closed within 2 seconds. Bodies of 2 and 20 MB from a program of its own: the answer arrives. A cookie of a sign-in that comes twice |
+| S-043.2, S-043.6 | 18 to 21          | Each value of `Sec-Fetch-Site` and none, with each kind of `Origin`, for `GET`, `POST` and `QUERY`, with a cookie, a token, and both. The first question of a browser, allowed and not, in development without the cookie, and with a wrong `Host`                                                          |
+| S-043.3          | 7 to 11, 33 to 36 | Two hosts, a full address, `%2f`, `..`, `//`. A body of the limit and one byte more, with and without `Content-Length`. Every code of the RFCs has the status of the table, and those of RFC 30 rule 8 are 500 or above                                                                                     |
+| S-055.1, S-055.5 | 37 to 41          | With short times: 20 connections that go on asking while it stops: none fails. One that runs too long before and after its first byte, with an action done, running and none. A second stop. An error that nobody caught                                                                                    |
+| S-055.2          | 1 to 6            | Asked before the app runs, while it runs, and during the stop. A port that is taken: no plugin was started                                                                                                                                                                                                  |
+| S-055.4          | 26 to 32          | An edge that throws before and after its first byte, gives status 99, a header with a line break, or each header that belongs to `http`. A text with many `é`, then a second request on the same connection: both answers are whole. A second request at the same moment is answered                        |
 
-**Tried so far,** with Node.js 26.15.1 on Linux: 20 connections went on asking while the server said `Connection: close` for 1.5 seconds and then closed: 1,247 answers, none failed. An answer that was cut off is an error for `fetch`, with and without `Content-Length`. The refusal of a body that was not read arrived 20 of 20 times. Two `Host` lines and a full address are taken without a word: hence rule 7. An answer of 401 that comes before a body without an end: without `Connection: close`, one connection sent 457 MB in 0.4 seconds and stayed open. With it, it was closed at once, and the answer arrived 20 of 20 times.
+**Tried so far,** with Node.js 26.15.1 on Linux: 20 connections went on asking while the server said `Connection: close` for 1.5 seconds and then closed: 1,247 answers, none failed. An answer that was cut off is an error for `fetch`, with and without `Content-Length`. The refusal of a body that was not read arrived 20 of 20 times. Two `Host` lines and a full address are taken without a word: hence rule 7. An answer of 401 that comes before a body without an end: without `Connection: close`, one connection sent 457 MB in 0.4 seconds and stayed open. With it and closing at once, `fetch` got the answer to a body of 20 MB only 3 of 20 times. With the 2 seconds of rule 10, `curl` and `fetch` got it 20 of 20 times each, with 2 and with 20 MB, and the server read 3.3 MB at most.
 
-**Not tried yet:** a program in front of the app, and the load of S-055.
+**Not tried yet:** the end of the 2 seconds with a program that never closes, a program in front of the app, and the load of S-055.
 
 ## Changes
 
