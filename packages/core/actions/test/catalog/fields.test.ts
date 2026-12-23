@@ -195,3 +195,28 @@ test("RFC 14 rule 6: an input field cannot have a name of the framework", () => 
     })),
   );
 });
+
+test("RFC 14 rules 4 and 6: the text says that a name is reserved, and not only that its form is wrong", () => {
+  const textsOf = (changes: object) =>
+    problemsOf({ ...least, ...changes }).map(({ code, message, fix }) => [code, message, fix]);
+  const reserved = (what: string) => ["action.invalid_definition", what, "choose another name."];
+  assert.deepEqual(
+    textsOf({ input: { toString: text(), Body: text() }, output: { createdAt: text(), valueOf: text() } }),
+    [
+      reserved("input.toString is a reserved name."),
+      [
+        "action.invalid_definition",
+        'input["Body"] has a name that cannot stand here.',
+        "write at most 40 letters and digits that begin with a small letter, and no name that the framework or JavaScript uses.",
+      ],
+      reserved("output.createdAt is a reserved name."),
+      reserved("output.valueOf is a reserved name."),
+    ],
+  );
+  for (const verb of ["toString", "createdAt"]) {
+    assert.deepEqual(textsOf({ name: `ticket.${verb}` }), [reserved("name has a reserved name behind its last dot.")]);
+  }
+  for (const name of ["toString", "ticket.Reply"]) {
+    assert.equal(textsOf({ name })[0]?.[1], "name has a wrong form.");
+  }
+});

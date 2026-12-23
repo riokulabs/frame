@@ -1,7 +1,7 @@
 // The actions that an author defines in code (RFC 14 rules 1 to 8, 31, 33 to 35, 51 and 53).
 import type { CatalogAction, Level } from "@unpublished/contracts";
 import type { Collection, Model } from "@unpublished/schema";
-import { fieldNameForm, isFieldName, type ReadField, readFields } from "./fields.ts";
+import { chooseAnother, fieldNameForm, isFieldName, isReserved, type ReadField, readFields } from "./fields.ts";
 import { definitionPlace, inside, type Place } from "./place.ts";
 import { entriesOf, type Form, isPlain, Report, readList, readObject } from "./read-object.ts";
 
@@ -43,6 +43,10 @@ const entries = {
     expected: `a collection, a dot and a verb, such as "ticket.reply". A verb is ${fieldNameForm}`,
     isNeeded: true,
     fits: isActionName,
+    explain: (value) =>
+      typeof value === "string" && value.includes(".") && isReserved(splitName(value).own)
+        ? { what: "has a reserved name behind its last dot", fix: chooseAnother }
+        : undefined,
   },
   summary: {
     expected: "a text with at least one character that is not a space",

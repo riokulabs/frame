@@ -28,9 +28,10 @@ const ofFramework = [
   ...["id", "version", "createdAt", "createdBy", "updatedAt", "updatedBy"],
   ...["workspace", "workspaceId", "editVersion", "expectedEditVersion"],
 ];
+export const isReserved = (name: string): boolean => inJavaScript.includes(name) || ofFramework.includes(name);
 /** The rules of S-020 for the names of fields. */
-export const isFieldName = (name: string): boolean =>
-  isWord(name) && !inJavaScript.includes(name) && !ofFramework.includes(name);
+export const isFieldName = (name: string): boolean => isWord(name) && !isReserved(name);
+export const chooseAnother = "choose another name";
 export const fieldNameForm =
   "at most 40 letters and digits that begin with a small letter, and no name that the framework or JavaScript uses";
 
@@ -114,7 +115,9 @@ function hasGoodName(report: Report, side: Side, place: Place, name: string): bo
     return true;
   }
   if (side === "input" && ofFramework.includes(name)) {
-    report.refuse(place, "belongs to the framework", "choose another name", "action.reserved_name");
+    report.refuse(place, "belongs to the framework", chooseAnother, "action.reserved_name");
+  } else if (isReserved(name)) {
+    report.refuse(place, "is a reserved name", chooseAnother);
   } else {
     report.refuse(place, "has a name that cannot stand here", `write ${fieldNameForm}`);
   }

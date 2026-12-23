@@ -7,6 +7,8 @@ export interface Form {
   readonly expected: string;
   readonly isNeeded?: true;
   fits(value: unknown): boolean;
+  /** What to say of a value that does not fit, if there is more to say than that its form is wrong. */
+  explain?(value: unknown): { readonly what: string; readonly fix: string } | undefined;
 }
 export type Forms = Readonly<Record<string, Form>>;
 
@@ -51,11 +53,15 @@ function ownValue(holder: object, name: string | number): unknown {
 }
 
 /** Whether the value has this form. Says so if not. */
-export function hasForm(report: Report, place: Place, value: unknown, { expected, fits }: Omit<Form, "isNeeded">) {
-  if (value !== getter && fits(value)) {
+export function hasForm(report: Report, place: Place, value: unknown, form: Omit<Form, "isNeeded">) {
+  if (value !== getter && form.fits(value)) {
     return true;
   }
-  report.refuse(place, value === getter ? "is a getter" : "has a wrong form", `write ${expected}`);
+  const { what, fix } = form.explain?.(value) ?? {
+    what: value === getter ? "is a getter" : "has a wrong form",
+    fix: `write ${form.expected}`,
+  };
+  report.refuse(place, what, fix);
   return false;
 }
 
