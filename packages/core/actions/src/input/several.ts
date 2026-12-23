@@ -21,7 +21,7 @@ export function checkSeveral(
 ): Outcome {
   const seen = new Set<unknown>();
   if (Array.isArray(given)) {
-    return given.length === 0 && notEmpty ? fault("It cannot be empty.") : checkList(given, "", seen);
+    return given.length === 0 && notEmpty ? fault("Expected: a list that is not empty.") : checkList(given, "", seen);
   }
   if (!hasRecord) {
     return fault("Expected: a list of IDs.");

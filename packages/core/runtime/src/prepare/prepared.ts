@@ -16,4 +16,6 @@ export type Prepared<T> =
       readonly problems: readonly AppProblem[];
       /** The steps that need one that has a problem. */
       readonly notRun: readonly Step[];
+      /** Folders that nobody reads, if there are any. One of them can be the cause of a problem. */
+      readonly warnings?: readonly LoadProblem[];
     };

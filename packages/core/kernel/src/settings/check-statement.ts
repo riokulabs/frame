@@ -3,8 +3,8 @@ import { isUsedByJavaScript, type LoadProblem, safeText } from "@unpublished/con
 import { checkValue, isReference, type ValueSetting } from "./check-value.ts";
 
 export type Setting = { description?: string } & (
-  | (ValueSetting & { default?: unknown; secret?: never })
-  | { type: "string"; secret: true }
+  | (ValueSetting & { default?: unknown; secret?: never; onlyInConfig?: true })
+  | { type: "string"; secret: true; onlyInConfig?: never }
 );
 
 export interface Statement {
@@ -108,7 +108,7 @@ function checkDefault(setting: Fields, isRestRight: boolean, at: Place, report: 
   }
 }
 
-/** The words of rule 6 for this setting. An item of a list has no `default` and no `secret`. */
+/** The words of rule 6 for this setting. An item of a list has no `default`, `secret` or `onlyInConfig`. */
 function wordsOf(type: unknown, isSecret: boolean, isItem: boolean): string[] {
   const always = ["type", "description"];
   if (isSecret) {
@@ -117,7 +117,7 @@ function wordsOf(type: unknown, isSecret: boolean, isItem: boolean): string[] {
   const { smallest, largest } = types.get(type) ?? {};
   return [
     ...always,
-    ...(isItem ? [] : ["default"]),
+    ...(isItem ? [] : ["default", "onlyInConfig"]),
     ...[smallest, largest].filter((word) => word !== undefined),
     ...(type === "string" ? ["enum"] : []),
     ...(type === "string" && !isItem ? ["secret"] : []),
@@ -156,6 +156,9 @@ function checkSetting(setting: unknown, isItem: boolean, at: Place, reportTo: Re
   }
   if (isSecret) {
     return;
+  }
+  if (!isItem && Object.hasOwn(setting, "onlyInConfig") && setting.onlyInConfig !== true) {
+    report([...at, "onlyInConfig"], "this has to be true. Take it out if the setting can come from every place.");
   }
   const limits = types.get(type);
   if (limits !== undefined) {

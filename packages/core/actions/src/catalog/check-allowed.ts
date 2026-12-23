@@ -114,10 +114,15 @@ function refuse(
     message:
       `${subject} says that it ${what}, but the app does not let ${shown(author)} write ${collections.length > 1 ? "them" : names}. ` +
       `If the app allows it, this plugin, also in later versions, could create, change and delete all records of ${names}.`,
-    fix: `if you want this, add ${inWords(collections.map(safeValue))} to ${entryOf(author)} in app.config.json. Otherwise take the plugin out.`,
+    fix: `if you want this, add ${inWords(collections.map(safeValue))} to ${entryOf(author)} in app.config.json. ${closeEntry(author)}Otherwise take the plugin out.`,
     places: [entryAt(entryPlace({ place }, entry), index)],
   });
 }
+
+const closeEntry = ({ closeInMayWrite: name }: Author) =>
+  name === undefined
+    ? ""
+    : `If mayWrite[${safeValue(name)}] is meant for it, correct that name: the app has no such plugin. `;
 
 /** Rule 57. A number stands before the names of the authors, so these come first. */
 function unknownIn(author: Author, collections: readonly string[]): Found[] {

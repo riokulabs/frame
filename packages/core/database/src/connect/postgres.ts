@@ -5,8 +5,9 @@ import { getCACertificates } from "node:tls";
 import pg from "pg";
 import type { DatabaseOptions, Line } from "./connect.ts";
 
-// date, time, timestamp and timestamptz. As a Date, the first and third would be read in the time zone of the computer.
-const times = new Set([1082, 1083, 1114, 1184]);
+// json, jsonb, date, time, timestamp and timestamptz. values.ts reads them. As a Date, a date and a timestamp would be read
+// in the time zone of the computer.
+const texts = new Set([114, 3802, 1082, 1083, 1114, 1184]);
 
 export async function openPostgres(options: DatabaseOptions, socket: Socket): Promise<Line> {
   const { host, port = 5432, name, user, password, tls } = options;
@@ -17,15 +18,18 @@ export async function openPostgres(options: DatabaseOptions, socket: Socket): Pr
     // Only "ca" is taken over: whatever else stands there must not switch the check off. As in mariadb.ts.
     ssl: tls === false ? false : { rejectUnauthorized: true, ca: tls?.ca || getCACertificates() },
     stream: () => socket,
-    types: { getTypeParser: (type, format) => (times.has(type) ? String : pg.types.getTypeParser(type, format)) },
+    types: { getTypeParser: (type, format) => (texts.has(type) ? String : pg.types.getTypeParser(type, format)) },
   });
   // A connection that breaks while nobody uses it would end the process. connect.ts sees it at the socket.
   client.on("error", () => {});
   await client.connect();
   return {
     async query(text, values) {
-      const { rows, rowCount } = await client.query(text, [...values]);
-      return { rows, count: rowCount ?? 0 };
+      const { rows, rowCount, fields } = await client.query(text, [...values]);
+      return { rows, columns: fields.map(({ name }) => name), count: rowCount ?? 0 };
+    },
+    async clean() {
+      await client.query("DISCARD ALL");
     },
     end: () => client.end(),
   };

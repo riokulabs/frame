@@ -58,7 +58,7 @@ await finishMigration("/srv/helpdesk", { slug: "due-dates" }); // migrations/202
 21. A new `number` field in a collection that exists gives `migration.unsupported_change`: nobody has said in which order the old records get their numbers.
     An entry of `takes` that is new or gone is a change too. One that names other fields than before gives `migration.unsupported_change` (RFC 40 rule 29).
 
-22. Until contracting, the old columns and indexes stand beside the new ones. If the two together pass the sizes of RFC 13 rules 51 and 52, or the 63 indexes or the weight of RFC 17 rules 15 and 27, planning gives `migration.too_large`.
+22. Until contracting, the old columns and indexes stand beside the new ones. If the two together pass the sizes of RFC 13 rules 51 and 52, or the 63 indexes or the weight or the declared length of RFC 17 rules 15 and 27, planning gives `migration.too_large`.
 
 ### Finishing and checking
 
@@ -213,3 +213,4 @@ packages/core/database/src/
 - 2026-12-23: rule 31 no longer compares `cost` and `runs`. Otherwise a later version of the framework could refuse every old file.
 - 2026-12-23, by RFC 20: without a finished migration, `checkHistory` compares with a model without collections (rule 27).
 - 2026-12-23, by RFC 40: entries of `takes`, in rule 21.
+- 2026-12-23, by RFC 17, rule 22: the declared length counts for old and new columns together. MariaDB would refuse the migration in the middle.

@@ -2,7 +2,7 @@
 import { Socket } from "node:net";
 import type { Secret } from "@unpublished/contracts";
 import type { Ref } from "@unpublished/schema";
-import { DatabaseError } from "../transaction/transaction.ts";
+import { type Calls, callsOf, DatabaseError } from "../transaction/transaction.ts";
 import { openMariadb } from "./mariadb.ts";
 import { openPostgres } from "./postgres.ts";
 
@@ -22,7 +22,7 @@ export interface DatabaseOptions {
   readonly signal?: AbortSignal;
 }
 
-export interface Database {
+export interface Database extends Calls {
   readonly engine: Engine;
   close(signal?: AbortSignal): Promise<void>;
 }
@@ -36,17 +36,23 @@ export interface KeyUse {
 /** What a driver offers. It uses the socket that it is given, so that a connection can be broken off at any time. */
 export interface Line {
   query(text: string, values: readonly unknown[]): Promise<Answer>;
+  /** Takes away what a caller left: settings, temporary tables, locks. Fails when a transaction is open, or undoes it. */
+  clean(): Promise<void>;
   end(): Promise<void>;
 }
 
 export interface Answer {
   readonly rows: readonly Readonly<Record<string, unknown>>[];
+  /** The names of all, also without a row. One that comes twice stands here twice. */
+  readonly columns: readonly string[];
   readonly count: number;
 }
 
 export interface Connection {
   readonly query: Line["query"];
   works(): boolean;
+  /** Does not throw: when it cannot be cleaned within a second, it is broken off. */
+  clean(): Promise<void>;
   breakOff(): void;
   end(): Promise<void>;
 }
@@ -104,7 +110,7 @@ function start(options: DatabaseOptions): { connection: Connection; ready: Promi
       work.then(resolve, reject).finally(() => waiting.delete(reject));
     });
   const line = drivers[options.engine](options, socket);
-  const query: Line["query"] = async (text, values) => {
+  const send: Line["query"] = async (text, values) => {
     if (socket.destroyed) {
       throw unavailable();
     }
@@ -118,6 +124,14 @@ function start(options: DatabaseOptions): { connection: Connection; ready: Promi
         : new DatabaseError("database.failed", "The database refused a statement.");
     }
   };
+  const running = new Set<Promise<Answer>>();
+  const query: Line["query"] = (text, values) => {
+    const answer = send(text, values);
+    running.add(answer);
+    const end = () => running.delete(answer);
+    answer.then(end, end);
+    return answer;
+  };
   const breakOff = () => {
     socket.destroy();
   };
@@ -125,6 +139,13 @@ function start(options: DatabaseOptions): { connection: Connection; ready: Promi
     query,
     breakOff,
     works: () => !socket.destroyed,
+    async clean() {
+      const limit = setTimeout(breakOff, endMs);
+      // The MariaDB driver sends a statement in two steps, and would clean between them.
+      const cleaned = Promise.allSettled(running).then(async () => (await line).clean());
+      await unlessBroken(cleaned).catch(breakOff);
+      clearTimeout(limit);
+    },
     async end() {
       const limit = setTimeout(breakOff, endMs);
       await unlessBroken(line.then((open) => open.end())).catch(() => {});
@@ -234,6 +255,9 @@ export async function openPool(options: DatabaseOptions): Promise<Pool> {
       try {
         return await run(connection);
       } finally {
+        if (connection.works()) {
+          await connection.clean();
+        }
         used.delete(connection);
         if (connection.works()) {
           idle.push(connection);
@@ -262,5 +286,5 @@ export async function openPool(options: DatabaseOptions): Promise<Pool> {
 /** Opens the database, or throws (RFC 16, rule 1). */
 export async function openDatabase(options: DatabaseOptions): Promise<Database> {
   const pool = await openPool(options);
-  return { engine: options.engine, close: pool.close };
+  return { engine: options.engine, close: pool.close, ...callsOf(options.engine, pool) };
 }

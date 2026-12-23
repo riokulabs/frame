@@ -11,6 +11,7 @@ import {
   type ActionDefinition,
   type ActionProblem,
   type Actions,
+  closestName,
   type LoadedApp,
   type LoadProblem,
   safeText,
@@ -46,6 +47,11 @@ interface NoCatalog {
   readonly withEveryYes?: Actions["catalog"];
 }
 
+const closeTo = (name: string, others: readonly string[]) => {
+  const closeInMayWrite = closestName(name, others);
+  return closeInMayWrite === undefined ? {} : { closeInMayWrite };
+};
+
 /** The step `actions`. */
 export function catalogOf(
   model: Model,
@@ -55,11 +61,13 @@ export function catalogOf(
 ): { ok: true; value: Catalog } | NoCatalog {
   const { definitions, places, exports, hooks: ownHooks } = own;
   const codeOf = new Map(loaded.plugins.map(({ name, code }) => [name, code]));
+  const others = Object.keys(config.mayWrite ?? {}).filter((name) => plugins.every((plugin) => plugin.name !== name));
   const authors: Author[] = [
     { owner: "app", definitions: definitions.map(readOnce), places, exports },
     ...plugins.map(({ name, key }) => ({
       ...{ owner: key, package: name, definitions: definitionsIn(codeOf.get(name), "actions") },
       mayWrite: allowedFor(config.mayWrite, name),
+      ...closeTo(name, others),
     })),
   ];
   const made = makeCatalog(model, authors, loaded.holdsSecret);

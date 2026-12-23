@@ -102,3 +102,22 @@ test("a folder that is read under our name too is none to warn about", async () 
   const read = await readModel(app);
   assert.deepEqual(read.ok ? read.value.warnings : read.problems, []);
 });
+
+test("a refused app has the folders that nobody reads beside its problems, whichever step found them", async () => {
+  const warned = async (files: object, read: typeof readModel | typeof prepareApp) => {
+    const outcome = await read(await appWith({ ...example, ...files }), {});
+    assert.ok(!outcome.ok);
+    return outcome.warnings?.map(({ where }) => where.join());
+  };
+  const inSchema = { "schema/late.json": "{" };
+  const inAction = { "package.json": { type: "module" }, "actions/a.js": "export default 5;" };
+  const similar = { "hook/a.js": "", "shema/a.json": "" };
+  for (const [files, read] of [
+    [inSchema, readModel],
+    [inSchema, prepareApp],
+    [inAction, prepareApp],
+  ] as const) {
+    assert.deepEqual(await warned({ ...files, ...similar }, read), ["hook/", "shema/"]);
+    assert.equal(await warned(files, read), undefined);
+  }
+});

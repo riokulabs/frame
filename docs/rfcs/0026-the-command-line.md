@@ -51,20 +51,22 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
 
 1. These are the commands:
 
-   | Command                                      | Does                                             | Rests on          |
-   | -------------------------------------------- | ------------------------------------------------ | ----------------- |
-   | `check [--all]`                              | Rules 17 to 25                                   | RFC 20            |
-   | `resolve`                                    | Chooses the plugins and writes the lock file     | `lockApp`, RFC 15 |
-   | `migrate plan [--answers <file>]`            | Writes `next.json`. The file holds the `Answers` | RFC 18            |
-   | `migrate finish --name <slug>`               | Closes it                                        | RFC 18            |
-   | `migrate expand`                             | First part of each new migration                 | RFC 19            |
-   | `migrate contract`                           | Second part. **Deletes for good**                | RFC 19            |
-   | `database reset`                             | Rules 32 to 35. **Deletes for good**             |                   |
-   | `action run <name> --workspace --as --input` | Rules 36 to 41                                   | RFC 23            |
-   | `create <folder> --engine`                   | Rules 42 to 46                                   |                   |
-   | `api accept [--allow-breaking]`              | Writes `api.json`. Needs no database             | RFC 37            |
-   | `api describe [--openapi 3.1]`               | Writes the description. Needs no database        | RFC 37            |
-   | `start`                                      | `runApp`. Rules 9 to 16 do not hold for it       | RFC 11, RFC 20    |
+   | Command                                       | Does                                             | Rests on          |
+   | --------------------------------------------- | ------------------------------------------------ | ----------------- |
+   | `check [--all]`                               | Rules 17 to 25                                   | RFC 20            |
+   | `resolve`                                     | Chooses the plugins and writes the lock file     | `lockApp`, RFC 15 |
+   | `migrate plan [--answers <file>]`             | Writes `next.json`. The file holds the `Answers` | RFC 18            |
+   | `migrate finish --name <slug>`                | Closes it                                        | RFC 18            |
+   | `migrate expand`                              | First part of each new migration                 | RFC 19            |
+   | `migrate contract`                            | Second part. **Deletes for good**                | RFC 19            |
+   | `database reset`                              | Rules 32 to 35. **Deletes for good**             |                   |
+   | `action run <name> --workspace --as --input`  | Rules 36 to 41                                   | RFC 23            |
+   | `create <folder> --engine`                    | Rules 42 to 46                                   |                   |
+   | `member add --roles --workspace`              | Makes a member with roles                        | RFC 38 rule 25    |
+   | `token create`, `token replace`, `token stop` | With the asker of `--as`                         | RFC 39 rule 33    |
+   | `api accept [--allow-breaking]`               | Writes `api.json`. Needs no database             | RFC 37            |
+   | `api describe [--openapi 3.1]`                | Writes the description. Needs no database        | RFC 37            |
+   | `start`                                       | `runApp`. Rules 9 to 16 do not hold for it       | RFC 11, RFC 20    |
 
 2. Every command takes `--help`, and every one but `start` takes `--json`: `start` goes on, and writes its log. Those that delete for good, and `action run`, take `--try`.
 3. The app is the nearest folder with an `app.config.json`, from the present one upwards. `--app <folder>` names another one. If that folder or its `app.config.json` belongs to another user of the computer, the answer is `cli.foreign_folder`, before the file is read, unless `--app` named it. Otherwise somebody could put an app into `/tmp`, and `check` in a folder below would run their code.
@@ -90,7 +92,7 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
 17. `check` runs `prepareApp` (RFC 20) with `outside: false`. Its steps are those of RFC 20 rule 1.
 18. `outside: false` means that no variable, no `.env`, no file of `APP_SETTINGS_FILE` and no reference is read. The child then gets only `PATH`, `HOME`, `TMPDIR` and `LANG` from the environment. A value that is absent is then no problem. One that stands in `app.config.json` and is wrong is a problem as always.
 19. The tables are made for the engine that `app.config.json` names. If it names none, they are made for both, and a problem that both have is given once.
-20. The answer has `notRun`, the steps that could not run because of a problem, and `notChecked`: `outside` and `database`.
+20. The answer has `notRun`, the steps that could not run because of a problem, and `notChecked`: `outside`, `database`, and `migrations` if an app with collections has no finished one yet (RFC 20 rule 30).
 21. With `--all`, values from outside are read and checked. If that worked, the database is opened and compared with `fits` (RFC 19). Whatever is in `notRun` or `notChecked` then means exit code 1.
 22. Warnings are shown and do not change the exit code. With `--json` they are in `result.warnings`.
 23. The child writes the name of each plugin, or of the file of the app, to the pipe before it loads it, with a write that waits. After 60 seconds, the parent ends the child with `SIGKILL`. The answer is `plugin.load_failed` or `app.load_failed` for the last name. The text says that this was loading then, and that any code in the process may have done it, such as a timer of another plugin or a condition of an access rule.
@@ -267,3 +269,5 @@ All problems of the RFCs that a command rests on: 1, except rule 8.
 - 2026-12-23, by RFC 30: the command `state`, and `.run/` in the `.gitignore` of a new app.
 - 2026-12-23, after the reviews: the example has the port, rules 23, 27, 28, 34 and 36 say more, and RFC 10, 19 and 20 have what this one adds to them.
 - 2026-12-23, rule 50: a new field that a role gets without anybody deciding it.
+- 2026-12-23, rule 20: `migrations` can be among what was not checked (RFC 20 rule 30).
+- 2026-12-23, rule 1: the commands for members and tokens (RFC 38 and 39).

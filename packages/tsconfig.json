@@ -38,6 +38,9 @@
       "path": "core/schema"
     },
     {
+      "path": "plugins/edge-rest"
+    },
+    {
       "path": "public/sdk"
     },
     {

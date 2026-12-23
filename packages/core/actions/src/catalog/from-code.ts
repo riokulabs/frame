@@ -19,6 +19,8 @@ export interface Author {
   readonly exports?: readonly string[];
   /** The collections that the app lets this plugin write. */
   readonly mayWrite?: readonly string[];
+  /** A name in the app's `mayWrite` that is no plugin of the app, and is close to the one of this package. */
+  readonly closeInMayWrite?: string;
 }
 
 /** What could be read of a definition. What has a mistake is absent or empty here, and the report names it. */

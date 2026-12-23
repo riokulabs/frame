@@ -1,8 +1,16 @@
 // Finds the file that a place in an error names, so that a report shows no text of a customer as one (RFC 11 rule 42).
-import { readFileSync, realpathSync, statSync } from "node:fs";
+import fs, { realpathSync, statSync } from "node:fs";
 import { isAbsolute, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { shownPath } from "../shown.ts";
+
+export interface FoundPlace {
+  /** Its real path. */
+  readonly file: string;
+  /** The real path of the first of the folders that has it. */
+  readonly folder: string;
+  readonly line: number;
+  readonly column: number;
+}
 
 const lineBreak = /\r\n|[\n\r\u2028\u2029]/;
 
@@ -10,36 +18,40 @@ const lineBreak = /\r\n|[\n\r\u2028\u2029]/;
 const pathOf = (address: string) => (address.startsWith("file:") ? fileURLToPath(new URL(address)) : address);
 
 /** A folder that is gone does not keep the others from being looked at. */
-function isBelow(file: string, folder: string): boolean {
+function realFolder(folder: string): string[] {
   try {
-    return file.startsWith(realpathSync(folder) + sep);
+    return [realpathSync(folder)];
   } catch {
-    return false;
+    return [];
   }
-}
-
-function hasPosition(file: string, line: number, column: number): boolean {
-  const text = readFileSync(file, "utf8").split(lineBreak)[line - 1];
-  return text !== undefined && column >= 1 && column <= text.length;
 }
 
 /**
- * `place` is an address or a path with a line and a column. Gives the path that was found with the two numbers, or
- * undefined if it is no such place in a file below one of `folders`.
+ * What it gives takes an address or a path with a line and a column, and gives what was found, or undefined if it is no
+ * such place in a file below one of `folders`. It reads each file once, so take a new one for each error that is shown.
  */
-export function findPlace(place: string, folders: readonly string[]): string | undefined {
-  const [, address = "", ...numbers] = /^(.+):(\d+):(\d+)$/.exec(place) ?? [];
-  const [line = 0, column = 0] = numbers.map(Number);
-  try {
-    const path = pathOf(address);
-    if (!isAbsolute(path)) {
-      return undefined;
+export function placeFinder(folders: readonly string[]): (place: string) => FoundPlace | undefined {
+  const realFolders = folders.flatMap(realFolder);
+  const read = new Map<string, readonly string[]>();
+  const linesOf = (file: string): readonly string[] => {
+    const lines = read.get(file) ?? fs.readFileSync(file, "utf8").split(lineBreak);
+    read.set(file, lines);
+    return lines;
+  };
+  return (place) => {
+    const [, address = "", ...numbers] = /^(.+):(\d+):(\d+)$/.exec(place) ?? [];
+    const [line = 0, column = 0] = numbers.map(Number);
+    try {
+      const path = pathOf(address);
+      const file = isAbsolute(path) ? realpathSync(path) : "";
+      const folder = realFolders.find((real) => file.startsWith(real + sep));
+      if (folder === undefined || !statSync(file).isFile()) {
+        return undefined;
+      }
+      const length = linesOf(file)[line - 1]?.length ?? 0;
+      return column >= 1 && column <= length ? { file, folder, line, column } : undefined;
+    } catch {
+      return undefined; // It cannot be found out.
     }
-    const file = realpathSync(path);
-    const isFound =
-      folders.some((folder) => isBelow(file, folder)) && statSync(file).isFile() && hasPosition(file, line, column);
-    return isFound ? `${shownPath(file)}:${line}:${column}` : undefined;
-  } catch {
-    return undefined; // It cannot be found out.
-  }
+  };
 }
