@@ -16,6 +16,8 @@ How the mark is read, fixed before the first run:
 - **Page of 50:** the newest tickets first, then the ID. With the filter "open" and without.
 - **Approximate count:** the design has only the capped count, exact up to 10,000. That is measured.
 - **95th percentile:** over 200 different reads of each kind after warm-up, one reader at a time. A kind whose reads take longer than 5 seconds is stopped after 20 and counts as missed.
+- **One form of SQL,** written before the run and used for all three readers, both engines and both workspaces: the tickets, joined to nothing, with the 20 conditions as `EXISTS` on the related record, joined by "or", and the list's sort and limit on the outside. If it misses, that is the result. Other forms may be tried afterwards; they are findings and do not change it.
+- **Different reads:** 200 readers of the same kind, each with other values in the 20 conditions, and each at another place in the list: half read the first page, half a page that starts at a random ticket. No read is sent twice.
 - **Correct:** for each kind, the allowed records of 20 reads are compared with a second calculation that does not use the conditions in SQL.
-- **Several languages:** the mark names no number for them. Reading with languages is measured in Q-DAT-3, not here. The report says so.
+- **Several languages:** the mark names no number for them. Reading with languages is measured in Q-DAT-3, with one record rule, and 20 conditions together with languages are measured nowhere. So with all numbers met the result is "partly tested", and the first line of the report says so.
 - **The test itself:** with one of the 20 conditions left out, the comparison must fail.
