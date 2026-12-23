@@ -100,7 +100,12 @@ function mismatches({ name, key, schema = [] }: PluginSchema, files: readonly Co
     const repair = `name ${shownValue(twice)} only once in ${inManifest}`;
     return [mismatch([{ file: manifest, place: ["schema"] }], message, repair)];
   }
-  const inFiles = Map.groupBy(files, ({ content }) => content.name);
+  // One that `wrongOwner` refuses counts by the name that it asks for, so that the author does not read two names.
+  const inFiles = Map.groupBy(files, (file) => {
+    const { name: given } = file.content;
+    const isRight = seen.has(given) || wrongOwner(file).length === 0;
+    return isRight ? given : `${key}.${given.slice(given.indexOf(".") + 1)}`;
+  });
   const onlyListed = schema.flatMap((listed, index) =>
     inFiles.has(listed)
       ? []

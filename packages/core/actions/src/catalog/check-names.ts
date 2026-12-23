@@ -38,12 +38,21 @@ function hasOwnCollection(draft: Draft, collections: Collections): boolean {
   const refuse = (what: string, fix: string, code: ActionCodeName) =>
     draft.report.refuse(entryPlace(draft, "name"), `begins with ${safeText(collection)}, ${what}`, fix, code);
   const { owner } = draft.author;
+  const own = [...collections.keys()].filter((name) => ownerOf(name) === owner).toSorted();
+  if (owner !== "app" && collection === owner) {
+    const { own: verb } = splitName(draft.name);
+    const fix =
+      own[0] === undefined
+        ? "give the plugin a collection, and begin the name with that"
+        : `begin it with a collection of the plugin, such as ${safeText(`${own[0]}.${verb}`)}`;
+    refuse("which is the key of the plugin and no collection", fix, "action.wrong_owner");
+    return false;
+  }
   if (ownerOf(collection) !== owner) {
     refuse(`which ${belongs(collection, draft)}`, "use a collection of your own", "action.wrong_owner");
     return false;
   }
   if (!collections.has(collection)) {
-    const own = [...collections.keys()].filter((name) => ownerOf(name) === owner);
     refuse("and no collection has this name", oneOf(own), "action.unknown_collection");
     return false;
   }

@@ -1,5 +1,5 @@
 // Reads the grants of a role (RFC 22 rules 3, 6, 8 to 10, 15, 16 and 23).
-import { type CatalogAction, type Ref, safeText, safeValue } from "@unpublished/contracts";
+import { type CatalogAction, closestName, type Ref, safeText, safeValue } from "@unpublished/contracts";
 import type { Collection, CoreCollection, Model, SystemField } from "@unpublished/schema";
 import type { Attributes } from "./expand.ts";
 import { noSize } from "./limits.ts";
@@ -169,13 +169,22 @@ const reading = /^(?<name>.+)\.read$/u;
 export function rightOf(name: unknown, place: string, around: Around): Right | undefined {
   const right = findRight(name, around);
   if (right === undefined) {
-    const fix = 'write "<collection>.read" or the name of one action. There is no sign for "all".';
+    const close = around.isWritten === true && typeof name === "string" ? closeRight(name, around) : undefined;
+    around.report.saw(close);
+    const start = close === undefined ? "write" : `write ${safeValue(close)} if you mean that, or another`;
+    const fix = `${start} "<collection>.read" or the name of one action. There is no sign for "all".`;
     around.report(place, `No collection and no action gives the right ${safeValue(name)}.`, fix);
   }
   return right;
 }
 
-function findRight(name: unknown, { model, catalog }: Around): Right | undefined {
+const closeRight = (name: string, { model, catalog }: Around) =>
+  closestName(name, [
+    ...[...model.collections, ...model.core].map((one) => `${one.name}.read`),
+    ...catalog.map((action) => action.name),
+  ]);
+
+export function findRight(name: unknown, { model, catalog }: Pick<Around, "model" | "catalog">): Right | undefined {
   if (typeof name !== "string") {
     return undefined;
   }

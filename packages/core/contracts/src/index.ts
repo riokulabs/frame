@@ -65,6 +65,7 @@ export {
 } from "./amounts/amounts.ts";
 export type { AppCode, AppConfig, AppPlugins, LoadCode, LoadedApp, LoadProblem, SettingsCode } from "./app.ts";
 export type { Capabilities, CapabilityName, Client, Json, PluginContext, Service } from "./capabilities.ts";
+export { closestName } from "./closest-name.ts";
 export type {
   FoundRecord,
   GroupPart,
