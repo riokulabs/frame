@@ -110,6 +110,17 @@ export function withHost(
   };
 }
 
+/** Whether one of these places says that the app runs in production. */
+export const saysProduction = (all: readonly Given[]): boolean =>
+  all.some(
+    ({ target, checked }) =>
+      target?.plugin.name === noPackage &&
+      target.setting === "environment" &&
+      checked.ok &&
+      "value" in checked.chosen &&
+      checked.chosen.value === "production",
+  );
+
 /** The problem without the framework among the plugins that it is about. */
 export const withoutCore = (problem: SettingsProblem): SettingsProblem => ({
   ...problem,
