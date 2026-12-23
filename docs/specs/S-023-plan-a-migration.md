@@ -83,8 +83,9 @@ Acceptance criteria:
   a collection, field or state; add, change or drop a default; make a
   field required or optional, unique or not; change `min` or `max`; remove a collection, field or index.
 - **An option has no ID.** Another text for it is one option removed, which is refused, and one added.
-- **Rules** can all change: transitions, effects and categories of states, `onDelete`, `personal`, `extendable` and `title`. They
-  hold from the start of the new release.
+- **Rules** can all change: transitions, `initial`, effects and categories of states, `onDelete`, `personal`, `extendable`, `title` and
+  `plural`. They hold from the start of the new release. Records keep the state they have when `initial` changes. A new `plural`
+  changes the address of the collection, and the plan says so.
 - **Refused:** everything else, such as `type`, `precision`, `scale`, `scope`, `mode`, `target`, and removing an option or state.
 - **A field that is new and required,** in a collection that exists, counts as added, then made required.
 - **A fill value** for a field made required is one fixed value that the field allows. Another gives `migration.invalid_fill`. So
