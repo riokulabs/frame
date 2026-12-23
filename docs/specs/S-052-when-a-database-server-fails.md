@@ -90,7 +90,6 @@ Acceptance criteria:
   for a connection and 5 for the work. The time that another server needs to take over does not count.
 - **One test decides both,** Q-SHR-6: a server is killed, cut off from the network and made to hang while requests come in. If it fails,
   the numbers change and not the criteria.
-- S-025.4 says what holds if somebody's teams cannot be loaded for another reason than a failing database.
 - If the server works and only too many requests wait, the answer is `system.busy`, and nothing is saved.
 - The lost disk of a single server is a matter for backups.
 - What is lost when another server takes over can be a role that was taken away, or a secret that was stopped. Then it counts again,

@@ -52,7 +52,7 @@ Acceptance criteria:
 - Given Olga does not agree, when she says why, then the draft stays as it is, and whoever may read it sees her reason
 - Given somebody tries another way, such as changing the public page directly, restoring an earlier version, a set time, an agent, a job, another
   plugin, or deleting a category that takes its public pages along, when nobody else agreed, then it fails with `publish.not_ready`, and nothing changes for readers. Only taking back a set needs no second person: it brings back what was public
-- Given the rule itself fails or gives no answer within 10 seconds, when somebody publishes, then it fails with `action.hook_failed` (S-051.3), and nothing is published
+- Given the rule itself fails or takes longer than a hook may (S-051), when somebody publishes, then it fails with `action.hook_failed` (S-051.3), and nothing is published
 - Given the app asks for a second person, when somebody in a workspace turns that off, or turns off this plugin for the workspace, then it fails with `settings.operator_only` (S-046.1), whoever they
   are. A workspace can ask for one where the app does not
 - Given a workspace asked for a second person itself, when somebody turns that off, or turns off this plugin for the workspace, then they need a right of its own, which neither publishing nor changing settings nor turning plugins on and off

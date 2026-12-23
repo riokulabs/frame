@@ -36,6 +36,8 @@ Acceptance criteria:
   warning `access.cannot_create`
 - Given a hook of a plugin reads tickets, and the system role of the plugin has no grant for it, when Ana's action starts the hook, then the
   read fails with `access.denied`, although Ana may read them
+- Given a plugin uses a service that another plugin provides, when that reads or changes a record, then both plugins need the right to it. If code that runs with Ana's rights
+  uses the service, then she and the plugin that provides it do. No right is ever added to that of another
 
 ### S-025.2: Get the same answer everywhere
 
@@ -122,8 +124,8 @@ Acceptance criteria:
 - Given a grant for tickets whose team is not Blue, when its holder lists tickets, then the one without a team is not there. A grant
   for tickets that have no team does show it. A restriction "the team is not Blue" refuses the ticket without a team
 - Given a grant for tickets whose approvers are all active, when a ticket has no approver, then it is not there
-- Given Ana's teams cannot be loaded, when she reads tickets, then grants that use them allow nothing, and restrictions that use
-  them refuse
+- Given Ana's teams cannot be loaded, when she reads tickets, then the whole request fails as S-052.2 says, also where another
+  grant would be enough
 - Given a role that an administrator made names a field that a later release removed, when its holder uses it, then that grant allows
   nothing, a restriction with that field refuses, and the app reports both
 
@@ -132,7 +134,8 @@ Acceptance criteria:
 - **A restriction on deleting** can tell that a hidden record exists: whoever deletes a ticket hears that one of its tasks may not
   go. The other way would be to delete it.
 - **A condition** has at most 100 comparisons, 8 levels, 500 values in a list, and crosses at most 2 relations. More gives
-  `access.invalid_rule`. The numbers are starting values of the design plan.
+  `access.invalid_rule`. The numbers are starting values of the design plan. All conditions for one right in one collection, those of every role and
+  restriction counted, have at most 500 values together. More gives the same error.
 - **The answer for an ID that nobody has** is `data.not_found`, here and in every spec that speaks of it.
 - **Order:** if no grant names the action, the answer is `access.denied` before any record is read. After that, a record that the
   person may not read always looks as if it did not exist.
@@ -147,7 +150,6 @@ For the same records, roles and requests, both give the same records, totals and
 ## Not included
 
 - Handing out roles, agents and tokens, asking why, how soon a change counts, and how many rules one person can have (S-042).
-- **Whose rights count when one plugin calls another.** This is not decided. It must be, before the first plugin that reads records.
 - Roles for a part of a workspace, such as one project (AUT-07), and rules for drafts and languages.
 - Sharing one record (AUT-04), and approval by a second person (AUT-13).
 - Search in an outside engine (AUT-16), and live updates.

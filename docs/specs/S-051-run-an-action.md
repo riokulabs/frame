@@ -74,7 +74,8 @@ Acceptance criteria:
   A hook that changes the target, or the version that Ana has seen, has failed
 - Given the same app starts again, or its plugins are listed in another order, when an action runs, then its hooks run in the same order
 - Given a change hook for `ticket.status`, when the status changes in any way, also in bulk, by an import or by another plugin, then it runs, after
-  all inside hooks, and sees the value before and after
+  all inside hooks. It sees the value before and after if its own role may read that field, and otherwise only that it changed. A migration that
+  fills a field runs no hook (S-027.1)
 
 ### S-051.4: Do only what was said
 

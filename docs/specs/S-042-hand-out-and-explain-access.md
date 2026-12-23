@@ -142,7 +142,6 @@ The answers are the same. How a server of a Galera cluster learns of a change ma
 
 - The rules themselves and how they decide (S-025).
 - Whether somebody who left a team may still fetch the file of an export that was made before.
-- Whose rights count when one plugin calls another, which is not decided yet.
 - Trying out a change of roles before it is saved, and regular reviews of who has what (AUT-13, AUT-14).
 - Automations with an account of their own (AUT-09), share links (AUT-04), and approval by a second person (AUT-13).
 - Roles from a directory of a company, and signing in.
