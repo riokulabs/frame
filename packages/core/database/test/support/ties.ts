@@ -48,8 +48,9 @@ const joined = (build: Builder): Record<string, Statement> => {
       .select("ticket.id")
       .where("ticket.workspace_id", "=", acme),
     "a chain, last link first": own(build, "team")
-      .innerJoin("ticket", (join) => join.onRef("ticket.workspace_id", "=", "message.workspace_id"))
+      .innerJoin("ticket", "ticket.team_id", "team.id")
       .innerJoin("message", (join) => join.onRef("message.workspace_id", "=", "team.workspace_id"))
+      .whereRef("ticket.workspace_id", "=", "message.workspace_id")
       .select("team.id"),
   };
 };

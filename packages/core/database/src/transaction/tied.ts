@@ -206,13 +206,12 @@ function sourceOf(reference: OperationNode, scope: Scope): Source | undefined {
   return undefined;
 }
 
-/** Follows the links until nothing more is tied, and refuses the statement when a table is left. */
+/** Follows the links until nothing more is tied. Whatever is around this query is tied by now. Refuses the statement when a table is left. */
 function tieAll({ sources }: Scope, links: readonly Link[]): void {
-  const own = new Set(sources.values());
   for (let isDone = false; !isDone; ) {
     isDone = true;
     for (const { from, to } of links) {
-      if (from.isTied && !to.isTied && to.isTable && own.has(to)) {
+      if (from.isTied && !to.isTied && to.isTable) {
         to.isTied = true;
         isDone = false;
       }

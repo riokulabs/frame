@@ -203,6 +203,25 @@ const wrongHalf = (build: Builder): Record<string, Statement> => {
       .selectFrom(own(build, "ticket").select("ticket.workspace_id as w").as("x"))
       .innerJoin("team", (join) => join.onRef("team.workspace_id", "=", "x.w"))
       .select("team.id"),
+    "workspace_id twice": teamsOf(
+      inner(own(build, "ticket").select(["ticket.workspace_id", "ticket.author as workspace_id"])),
+    ),
+    // The second half has the author at the place of workspace_id.
+    "all columns of a table in the second half": teamsOf(
+      inner(
+        own(build, "ticket")
+          .select(["ticket.id", "ticket.workspace_id", "ticket.workspace_id as other"])
+          .union(
+            own(build, "message")
+              .innerJoin(own(build, "team").select(["team.id", "team.author"]).as("y"), "y.id", "message.id")
+              .selectAll("y")
+              .select("message.workspace_id") as never,
+          ),
+      ),
+    ),
+    "tied from outside to an inner query without it": teamsOf(
+      inner(own(build, "ticket").select("ticket.author as workspace_id")),
+    ).where("x.workspace_id" as never, "=", acme as never),
     "the author in the second half": teamsOf(
       inner(
         own(build, "ticket")
