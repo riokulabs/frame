@@ -1,6 +1,6 @@
 # Spike: does the guard row hold at scale and when a node dies?
 
-Decision: UCS-02 Result: not run yet Date: 2026-12-22
+Decision: UCS-02 Result: partly tested, the mixed load is still to come Date: 2026-12-23
 
 ## Question and pass mark
 
@@ -35,3 +35,62 @@ How the three further cases are read, also fixed before the first run:
 - **Refused although it fits:** each refused request is tried again in memory, with the rows that are there at the end. Nothing is given back, so one that fits then would have fitted before.
 - **One round that misses is a miss** for its case and setup. The longest wait of each round is reported, without a limit.
 - **The test itself:** each case once on each setup without the guard row, which must give out too much. If it does not, that run is repeated, up to five times. If it still does not, the test cannot see it there, and that part is "not tested". The report gives the number of runs. In each result one confirmed row is taken out, and the count of missing rows must rise by one. The refused requests are also tried with no rows at all, and then all of them must count as wrongly refused.
+
+## What was run
+
+PostgreSQL 16.16 and MariaDB 11.8.10 in containers, with 4 CPUs and 6 GB for one server, and 1.33 CPUs and 5 GB for each of the three Galera nodes. Clients and servers shared one computer, which did other work beside it. That makes waits longer, but changes no count. So all that only counts was run now. The mixed load is judged by times and waits for a quiet computer.
+
+- **A void first start.** The first start on PostgreSQL showed 10 overlaps for the one item, with the guard row. Five rows too many were in the table. They were booked for another case, by a client of a short trial that had been ended and was still alive: it wrote into the new database. Since then no run begins while an old client is alive, and one that finds rows of another client is void. A row that was put there on purpose was noticed, in both kinds of run. The three results of that start are not used.
+- **One break.** After PostgreSQL the script stopped, because a container still had the name of the next one. PostgreSQL was not repeated, and the rest ran in a second go. No run was left out or repeated because of its result.
+- A short trial with 150 clients came before. It does not count.
+
+## Results so far
+
+**One item,** 1,000 clients, 5 times, with one kill:
+
+| Setup | Booked | Overlaps | Missing | Same key twice | No answer | Longest wait |
+| --- | --- | --- | --- | --- | --- | --- |
+| PostgreSQL | 104 of 5,000 | 0 | 0 | 0 | 0 | 17.0 s |
+| MariaDB | 110 of 5,000 | 0 | 0 | 0 | 0 | 11.4 s |
+| Galera, 1 writer | 116 of 5,000 | 0 | 0 | 0 | 0 | 18.2 s |
+| Galera, 2 writers | 104 of 5,000 | 0 | 0 | 0 | 0 | 22.1 s |
+
+**Pool, seat and chairs,** 1,000 clients in each round. On Galera each number is the worst of the three nodes:
+
+| Setup | Case | Rounds | With a kill | Given out at once | Missing | Refused although it fits | No answer | There, but nobody was told | Longest wait |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| PostgreSQL | pool | 5 | 3 | 100 | 0 | 0 | 0 | 0 | 13.3 s |
+| PostgreSQL | seat | 10 | 10 | 1 | 0 | 0 | 0 | 0 | 13.2 s |
+| PostgreSQL | chairs | 5 | 3 | 10 | 0 | 0 | 0 | 0 | 18.4 s |
+| MariaDB | pool | 5 | 3 | 100 | 0 | 0 | 0 | 0 | 12.4 s |
+| MariaDB | seat | 10 | 10 | 1 | 0 | 0 | 0 | 0 | 17.1 s |
+| MariaDB | chairs | 5 | 3 | 10 | 0 | 0 | 0 | 0 | 11.3 s |
+| Galera, 1 writer | pool | 5 | 3 | 100 | 0 | 0 | 0 | 0 | 19.5 s |
+| Galera, 1 writer | seat | 10 | 10 | 1 | 0 | 0 | 0 | 0 | 21.0 s |
+| Galera, 1 writer | chairs | 5 | 3 | 10 | 0 | 0 | 0 | 0 | 12.0 s |
+| Galera, 2 writers | pool | 5 | 3 | 100 | 0 | 0 | 0 | 0 | 14.4 s |
+| Galera, 2 writers | seat | 10 | 10 | 1 | 0 | 0 | 0 | 0 | 19.4 s |
+| Galera, 2 writers | chairs | 5 | 3 | 10 | 0 | 0 | 0 | 0 | 18.8 s |
+
+**The test itself:** without the guard row each case gave out too much in the first run, so none was repeated:
+
+| Setup | One item, overlaps | Pool, rounds above 100 | Seat, rounds above 1 | Chairs, rounds above 10 |
+| --- | --- | --- | --- | --- |
+| PostgreSQL | 32 | 5 of 5, up to 125 | 9 of 10, up to 40 | 5 of 5, up to 26 |
+| MariaDB | 28 | 5 of 5, up to 120 | 10 of 10, up to 37 | 5 of 5, up to 16 |
+| Galera, 1 writer | 29 | 5 of 5, up to 123 | 10 of 10, up to 32 | 5 of 5, up to 16 |
+| Galera, 2 writers | 75 | 5 of 5, up to 152 | 10 of 10, up to 70 | 5 of 5, up to 24 |
+
+With a server that confirms before it saves, 2 confirmed rows were missing on PostgreSQL and 187 on MariaDB, each in the first run. In every result one confirmed row was taken out, and the count of missing rows rose by one. With no rows at all, every refused request counted as wrongly refused.
+
+| Part of the mark | Met |
+| --- | --- |
+| One item: 0 overlaps, 0 missing | Yes, on all four |
+| Pool, seat and chairs: never too much, 0 missing, each gets an answer, exactly 100 and exactly 1, no wrong refusal | Yes, on all four |
+| Mixed load: 0 overlaps, 0 missing, p95 under 250 ms | Not run yet |
+
+## What was not tested, and why
+
+- **The mixed load,** because it needs a quiet computer. Until then the whole is at most "partly tested".
+- **A kill just after the seat was given.** The kill came at random within 50 ms after the first request, as fixed before. In all 40 rounds nobody had an answer by then. In the pool and the chairs, 30 clients had one at each kill.
+- **A power failure, and a slow network between the nodes.** A stopped process loses nothing that the operating system has, and all nodes stood on one computer.
