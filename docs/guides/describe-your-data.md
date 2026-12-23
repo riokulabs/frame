@@ -148,7 +148,7 @@ node check.ts
 customer: create, delete, restore, update
 ```
 
-You wrote no action, and there are four. Every way to change data is an action, and these four come with each collection. If nothing is printed, no file was found: the folder has to be called `schema/`.
+You wrote no action, and there are four. Every way to change data is an action, and these four come with each collection. If no line begins with `customer`, no file was found: the folder has to be called `schema/`. For a name that is close to it, such as `schemas/`, a warning says so.
 
 ## 3. Describe the tickets
 

@@ -2,7 +2,7 @@
 
 Every field type has one meaning, one wire format and one column mapping per engine, and a value that both engines cannot store exactly is rejected before it reaches SQL (DAT-16). This page refines Schema and Records and versions. [S-020](../../specs/S-020-read-the-schema-files.md) says what a schema file can hold today. It has no `secret` yet, no relation with data of its own, and no tree.
 
-The minimums are PostgreSQL 16 and MariaDB 11.8 (EVO-09). Our early tests used an older MariaDB, so they must be repeated on 11.8.
+The minimums are PostgreSQL 16 and MariaDB 11.8 (EVO-09). Our first tests used an older MariaDB. Conditions, sorted lists, layers and the rules for writing were tested again on 11.8, and gave the same results as on PostgreSQL ([report](../../spikes/minimum-versions.md)). That test had numbers, text, yes or no, times and decimals, not every type below.
 
 ## Field types
 
