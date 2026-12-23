@@ -2,6 +2,16 @@
 import type { RunProblem } from "@unpublished/contracts";
 import { showError } from "../show-error.ts";
 
+export function uncaughtError(error: unknown): RunProblem {
+  const { text, places } = showError(undefined, error);
+  return {
+    code: "app.uncaught_error",
+    message: `Nobody caught an error.\n${text}`,
+    where: places,
+    fix: "handle this error where it happens.",
+  };
+}
+
 export class UncaughtErrors {
   #first: RunProblem | undefined;
   #more = 0;
@@ -12,13 +22,7 @@ export class UncaughtErrors {
       this.#more += 1;
       return [];
     }
-    const { text, places } = showError(undefined, error);
-    this.#first = {
-      code: "app.uncaught_error",
-      message: `Nobody caught an error.\n${text}`,
-      where: places,
-      fix: "handle this error where it happens.",
-    };
+    this.#first = uncaughtError(error);
     return [this.#first];
   }
 

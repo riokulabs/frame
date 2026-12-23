@@ -19,4 +19,6 @@ export interface AppRun {
   fail(error: unknown): void;
   /** Every problem, in the order in which they happened. */
   ended: Promise<RunProblem[]>;
+  /** For when something else ends the process: every problem until now, and one more for that. */
+  endedFromOutside(): RunProblem[];
 }
