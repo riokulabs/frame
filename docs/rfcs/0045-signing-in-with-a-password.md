@@ -12,7 +12,7 @@ Decisions added or changed: IDN-03 stays ([ADR 7](../decisions/adr/0007-better-a
 
 A person gives an address, gets a link, chooses a password, and is signed in. The framework owns the users, the links, the sign-ins and the cookie. A plugin, the **provider**, does only what has to do with the password itself. The first one uses Better Auth.
 
-This is the first part: one realm, passwords, and only in development. Rule 1 keeps it there until the rest is designed.
+This is the first part: one realm and passwords. Rule 1 says from when on it is there in production.
 
 ## Example
 
@@ -55,7 +55,7 @@ Ana is signed in, and a member of nothing: `GET /api/v1/tickets` gives `workspac
 
 ### When it is there
 
-1. The addresses of rule 21 exist only in development. In production each of them gives `request.unknown_address`, and no cookie of a sign-in counts. The RFC that adds the list under "Before anybody else can reach it" removes this rule.
+1. Until RFC 51 and RFC 52 are built, the addresses of rule 21 exist only in development. In production each of them gives `request.unknown_address`, and no cookie of a sign-in counts. Once both are built, this rule is gone.
 2. They also need a provider that `providers` names for `core.auth`. If one or more plugins provide it and `providers` names none, the app does not start: `plugin.not_chosen`. For this capability it takes the place of `plugin.several_providers`, and RFC 8 rule 24 does not hold. So no plugin gets this place by only being installed. An app without any provider for it starts, and nobody can sign in with a password.
 3. A plugin with `core.auth` under `requires` gives `plugin.invalid_manifest`, and `ctx.use("core.auth")` therefore `plugin.undeclared_capability`. Only the framework calls the provider.
 4. `core.signUp` is a new setting, `true` or `false`, by default `false`. With `false`, `/.auth/sign-up` gives `access.denied` for every address. Links that were sent before still work.
@@ -83,7 +83,7 @@ Ana is signed in, and a member of nothing: `GET /api/v1/tickets` gives `workspac
 
 ### Passwords
 
-17. A new password has at least 15 characters, counted as code points, and at most 512 UTF-16 units. Otherwise it is `input.invalid`, which names the field and what is expected, and never the value. When signing in, one with more than 512 gives `auth.failed` without asking the provider.
+17. A new password has at least 15 characters, counted as code points, and at most 512 UTF-16 units. Otherwise it is `input.invalid`, which names the field and what is expected, and never the value. The same holds for one that is too easy to guess (RFC 52 rule 15). When signing in, one with more than 512 gives `auth.failed` without asking the provider.
 18. The provider makes and tests the hash. It uses `scrypt`, in the threads of Node.js, so other requests go on meanwhile.
 
 ### Signing in and out
@@ -134,7 +134,7 @@ Ana is signed in, and a member of nothing: `GET /api/v1/tickets` gives `workspac
 ### Who can reach it
 
 38. The four tables stand in the database of the directory (RFC 35 rule 2) and are reached only through functions of `database` with a name, as RFC 35 rule 39 says. No collection, question, grant or `ctx.data` can name them.
-39. The account of the app (RFC 19 rule 52) gets these rights: read and add in all four tables, change in `sys_user_password` and `sys_link`, and delete in `sys_sign_in` and `sys_link`. A user is never deleted by it.
+39. The account of the app (RFC 19 rule 52) gets these rights: read and add in all four tables, change in `sys_user_password` and `sys_link`, and delete in `sys_sign_in` and `sys_link`. RFC 52 has those in `sys_try`. A user is never deleted by it.
 40. When an app goes from one workspace to many, the first `migrate expand` copies the four tables into the control database together with the row of `default`, and deletes the old ones after that (RFC 35 rule 9). The IDs stay, so each member still belongs to their user, and sign-ins go on.
 41. `userOf(address)` of `control-plane` gives the ID of a user. Only code of the operator can call it, to make somebody a member. No action, edge or plugin gets it.
 
@@ -252,7 +252,7 @@ The codes with `auth.` give 401 or 403 by RFC 36 rule 35. `access.denied` comes 
 
 - **Whether somebody has an account** is told by no answer, and by no time (rules 12, 13 and 19). Whoever can read the mailbox sees it.
 - **Somebody reads the database:** links and secrets of sign-ins are hashes of values that cannot be guessed. Passwords are slow hashes.
-- **An address of somebody else:** signing up with it sends them a mail and does nothing more. Until the limits are there, it can also replace the link that they asked for themselves. Rule 1 keeps strangers away until then.
+- **An address of somebody else:** signing up with it sends them a mail and does nothing more. It can also replace the link that they asked for themselves, five times an hour at most (RFC 52).
 - **A link that was passed on:** `/.auth/link` shows for whose address it is before anything is chosen. The page of an app has to show it. The guide says so.
 - **A secret that was there before:** signing in never uses it again (rule 20).
 - **Workspaces:** a sign-in names none. Each request looks for the member in its workspace, so being in one says nothing about another.
@@ -261,12 +261,6 @@ The codes with `auth.` give 401 or 403 by RFC 36 rule 35. `access.denied` comes 
 - **A crash** halfway leaves nothing half done: what belongs together is written in one transaction. If the answer of `/.auth/finish` is lost, the user exists, and signs in with the password.
 
 ## Not yet
-
-**Before anybody else can reach it** (this keeps rule 1):
-
-- Counting failures and sign-ups, for an account and for a network address, and how many hashes are computed at the same time
-- Counting mails: five links an hour at most (sending is RFC 51)
-- The list of common and leaked passwords
 
 **Before the first release:** a changed address, the list of one's sign-ins, closing them for somebody else, several realms and profiles, a second proof, passkeys, the first person and invitations (S-059), 15 minutes without the database, the second provider (IDN-15), and removing links and sign-ins that have ended.
 
@@ -321,3 +315,4 @@ On both databases, with a function in place of the mail:
 - 2026-12-23, after the reviews: the address in the example, rule 20 for a cookie that comes twice, and the cookie in development.
 - 2026-12-23, both `hash` columns are text, as every other hash.
 - 2026-12-23, by RFC 51: sending mail, and a new password. Rules 14, 20, 21, 32 and 34, and "Not yet".
+- 2026-12-23, by RFC 52: rules 1, 17 and 39, and "Not yet".

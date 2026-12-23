@@ -58,7 +58,7 @@ A request comes from Ana at `198.51.100.7`, through the proxy at `127.0.0.1`. Th
 
 10. In production, the cookie of a sign-in is `__Host-sign-in`, with `Secure` and otherwise as RFC 45 rule 25 has it. The name of development does not count there, nor this one in development.
 11. Whoever opens the app without `https` cannot sign in: the browser then sends an `Origin` with `http`, and that gives `auth.cross_site` (RFC 45 rule 23, RFC 36 rule 19). The guide has the proxy lead `http` on to `https`.
-12. RFC 45 rule 1 still holds: until failures are counted, mail is sent and common passwords are refused, the addresses for signing in give `request.unknown_address` in production. Everything else answers. The RFC that brings these three opens them, and changes nothing here.
+12. From when on somebody can sign in in production stands in RFC 45 rule 1.
 
 ## Tables and types
 
@@ -106,7 +106,6 @@ packages/core/http/src/accounts/cookie.ts
 
 ## Not decided here
 
-- Counting tries, mail, and the list of common passwords: the next RFC on signing in.
 - The first person of an app (S-059), and an address for each workspace (RFC 36 rule 14 has the hosts).
 - `Strict-Transport-Security`: until then, the example of the proxy sets it.
 - The image, and a tested example of a proxy (S-055).
@@ -133,3 +132,4 @@ packages/core/http/src/accounts/cookie.ts
 ## Changes
 
 - 2026-12-23, rule 5: a network of IPv6 can hold all addresses of IPv4. `net.BlockList` finds `198.51.100.7` in `::ffff:0:0/96` and in `::/7`.
+- 2026-12-23, by RFC 51 and 52: rule 12.
