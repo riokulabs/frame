@@ -49,6 +49,7 @@ const wrongUse: [does: string, args: string[], code: string, message: string, fi
     'There is no option "--pasword" here.',
     all,
   ],
+  ["a value without a name", ["resolve", "--=geheim"], "cli.unknown_option", 'There is no option "--" here.', all],
   [
     "the same with a space",
     ["resolve", "--pasword", "geheim"],
@@ -110,8 +111,11 @@ test("RFC 26 rule 2: --help needs no app, for the program and for the command", 
   const ofOne = [
     "Usage: fw-dev resolve [options]\n",
     "Choose the plugins of the app, and write its lock file",
-    "Run it in the folder of the app. It runs no code of the app or a plugin, and connects to nothing.\n",
-    "Options:\n  --help  Show this text\n  --json  Give the answer as one JSON object",
+    "It runs no code of the app or a plugin, and connects to nothing.\n",
+    "Options:",
+    "  --app <value>  The folder of the app, in place of the nearest one from here upwards",
+    "  --help         Show this text",
+    "  --json         Give the answer as one JSON object",
   ].join("\n");
   const ofAll = run(nowhere, "--help");
   assert.deepEqual([ofAll.status, ofAll.stderr], [0, ""]);

@@ -6,10 +6,15 @@ import { dirname, join } from "node:path";
 import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const program = fileURLToPath(new URL("../../dist/main.js", import.meta.url));
+const real = fileURLToPath(new URL("../../dist/main.js", import.meta.url));
+const asking = fileURLToPath(new URL("asking.ts", import.meta.url));
 
 /** The exit code and both outputs. */
-export function run(folder: string, ...args: string[]) {
+export const run = (folder: string, ...args: string[]) => start(real, folder, args);
+/** With the command that asks. */
+export const runAsking = (folder: string, ...args: string[]) => start(asking, folder, args);
+
+function start(program: string, folder: string, args: readonly string[]) {
   const { status, stdout, stderr } = spawnSync(process.execPath, [program, ...args], {
     ...{ cwd: folder, env: {}, encoding: "utf8", timeout: 10_000 },
   });
