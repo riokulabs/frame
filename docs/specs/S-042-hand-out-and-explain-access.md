@@ -97,7 +97,9 @@ Acceptance criteria:
   The account itself belongs to the workspace and works on
 - Given they do not replace it, or Ben left by himself, when an owner looks at the accounts, then this one is marked until somebody
   replaces the secret
-- Given Ana's change was checked before she lost the role, when it is saved a moment later, then it counts as made before
+- Given a long export or bulk change of Ana runs, when she is taken out of team Red, or loses in another way what a rule asks of her, then no later portion holds or changes a Red ticket, whatever
+  was written to it since. The portions before it stay
+- Given Ana's change was checked before she lost the role or left the team, when it is saved a moment later, then it counts as made before
 
 ## Limits
 
