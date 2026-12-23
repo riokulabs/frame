@@ -17,8 +17,8 @@ Everything on this page works today. A test follows it from top to bottom, so it
 - **A plugin cannot add a field** to a collection of yours.
 - **The framework cannot be installed, and has no license.** [A first app with plugins](./first-app.md) says what that means.
 
-**Where to import from:** the packages have names for the time being, such as `@unpublished/runtime`. The [RFCs](../rfcs/README.md) write `@scope/sdk` in their examples. That package does not exist yet. What it
-will offer, such as `defineAction`, is in `@unpublished/contracts` today.
+**Where to import from:** the packages have names for the time being, such as `@unpublished/runtime`. The [RFCs](../rfcs/README.md) write `@scope/sdk` in their examples: that is `@unpublished/sdk`. The guides
+still import from `@unpublished/contracts`, which gives the same `defineAction` and all the others.
 
 ## Before you begin
 
