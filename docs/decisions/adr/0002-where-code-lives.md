@@ -50,11 +50,13 @@ docs/            specs, RFCs and decisions
    | -------------- | ------------------------------------------------------------------------------------- |
    | `core`         | `core`, as the import table says for each package                                     |
    | `public`       | `core` and `public`, as the same table says for each package. `sdk`: only `contracts` |
-   | `capabilities` | `sdk` and `testing`                                                                   |
+   | `capabilities` | `sdk`                                                                                 |
    | `plugins`      | `sdk` and `capabilities`. Never another plugin, and never `core`                      |
    | `apps`         | `sdk`, `client`, `capabilities` and `plugins`                                         |
 
-3. The tests of every package may also import `testing`. It then stands under `devDependencies`. (check)
+   This is checked in this repository only, and it is no protection. A plugin from somewhere else finds the core packages in `node_modules` and can import them (FND-05).
+
+3. `testing` is for tests: those of every package may import it, and code that runs in an app may not. It then stands under `devDependencies`. (check)
 4. A relative path never leaves its package. (check)
 
 ### Inside a package
@@ -86,7 +88,8 @@ packages/core/kernel/
 7. Below `src` there are at most two levels of folders. (check)
 8. The **door** of a folder is the file with the folder's name: `resolve/resolve.ts`. Each folder has one. Code outside the folder imports only the door. So everything else in the folder is internal. (check)
 9. Imports make no circle. (lint)
-10. `src/index.ts` is the only index file. It holds only `export { ... } from` and `export type { ... } from`, and names each thing. `sdk` may pass on all of `contracts`. (check)
+10. `src/index.ts` is the only index file. It holds only `export { ... } from` and `export type { ... } from`, and names each thing. `sdk` does so too: what is
+    new in `contracts` reaches plugins only when a line of `sdk` names it, and a reviewer sees that line. (check)
 11. A package has one entry, `"."`, in `exports`. A second one needs an ADR. (check)
 12. A type, an error code or a constant stands in the file of its subject. What several packages need stands in `contracts`, again by subject. (review)
 13. Generated code ends in `.generated.ts` and is never edited by hand. (review)
@@ -128,7 +131,10 @@ packages/core/kernel/
 33. Packages outside `core` have a `README.md`, because it goes to npm with them. All else about how things work is in `docs/`. (check)
 34. A manifest stands beside `package.json`, and the schema files of a plugin in `schema/`. (check, once their RFCs are built)
 35. SQL stands in the file of its subject, never in a file of its own that is loaded while the app runs. Where migrations go is settled by their RFC. (review)
-36. Each check has a folder in `scripts/check/`, with its test beside it: nothing there is shipped. (review)
+36. The import table also names what each package of `core` and `public` may import from outside. Anything else is refused, and a new entry is a pull request of its own. (check)
+37. Only `database` may import a database driver or `node:sqlite`. The table lists the drivers. For all else from outside, `capabilities`, `plugins` and `apps` are free. So no plugin
+    of ours gets at the data without the access rules. (check)
+38. Each check has a folder in `scripts/check/`, with its test beside it: nothing there is shipped. (review)
 
 ## What this affects
 
@@ -144,7 +150,7 @@ packages/core/kernel/
 The RFCs name packages and not folders, so none of them changes.
 
 **The move has to change with it,** in one pull request: the workspace list, the references in `tsconfig.json`, the build, the checks of imports, copies, test files, names and package age, and the scopes of commit
-subjects. A scope stays the name of a package, in whatever group it is. Otherwise every older commit with `(schema)` would fail.
+subjects. `.tsbuildinfo` moves out of `dist`, which is what gets published. A scope stays the name of a package, in whatever group it is. Otherwise every older commit with `(schema)` would fail.
 
 ## What would change our mind
 
