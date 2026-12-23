@@ -111,6 +111,7 @@ Acceptance criteria:
 - Nobody signs in. Whoever can change the app, its files or its environment decides the values.
 - This keeps honest mistakes from spreading a secret. Code of a plugin runs in the same process and can read the whole
   environment, whatever it states (FND-05). A plugin can also put a secret that it uses into its own error.
+  S-014, "Limits", says when a report leaves that out.
 
 ## Both databases
 
