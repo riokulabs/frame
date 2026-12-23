@@ -46,6 +46,7 @@ The parts of a spec that come in another stage stand [at the end](#parts-that-co
 | [S-053](./S-053-the-same-results-everywhere.md)           | Testing that an app does the same on both databases               |                                                                                           |
 | [S-054](./S-054-point-to-several-records.md)              | A field that points to several records                            |                                                                                           |
 | [S-066](./S-066-compare-speed-with-payload.md)            | Comparing the speed with Payload                                  |                                                                                           |
+| [S-069](./S-069-a-report-in-sql.md)                       | A report that the app developer writes in SQL                     |                                                                                           |
 
 ## APIs and sign-in: surfaces and services
 
