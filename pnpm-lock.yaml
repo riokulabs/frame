@@ -348,6 +348,9 @@ importers:
       '@unpublished/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@unpublished/data':
+        specifier: workspace:*
+        version: link:../data
       '@unpublished/kernel':
         specifier: workspace:*
         version: link:../kernel

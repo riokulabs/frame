@@ -1,7 +1,7 @@
 // The actions that follow from the model (RFC 14 rules 13 to 16, 31, 34, 35, 51, 52, 59 to 61, 66
 // and 67).
 import type { CatalogAction, CatalogField } from "@unpublished/contracts";
-import type { Collection, Field, Model, Ref, Transition } from "@unpublished/schema";
+import { type Collection, type Field, type Model, nameIn, type Ref, type Transition } from "@unpublished/schema";
 
 type StateField = Extract<Field, { type: "state" }>;
 /** A field whose value a caller can give. */
@@ -13,16 +13,38 @@ const nothing = { writes: [], creates: [], changes: [], deletes: [], restores: [
 
 /** In the order of the model. None for the collections of the core. */
 export function actionsFromSchema(model: Model): CatalogAction[] {
+  const nameOf = namesOf(model);
+  return model.collections.flatMap((collection) => actionsOf(collection, nameOf));
+}
+
+/** The fields of a record, by their names in a question. Those that every record has are not among them. */
+export function recordFields(model: Model, collection: Collection): Fields {
+  const nameOf = namesOf(model);
+  const inRecord = (field: Field): CatalogField => {
+    if (field.type === "number") {
+      return always("number", {});
+    }
+    return field.type === "state"
+      ? always("state", stateSettings(collection, field))
+      : {
+          type: typeOf(field),
+          settings: settingsOf(field, nameOf),
+          ...{ required: isRequired(field), nullable: isNullable(field), notEmpty: false },
+        };
+  };
+  return Object.fromEntries(collection.fields.map((field) => [nameIn(collection, field), inRecord(field)]));
+}
+
+function namesOf(model: Model): NameOf {
   const keyOf = ({ owner, id }: Ref) => `${owner}:${id}`;
   const names = new Map([...model.collections, ...model.core].map((entry) => [keyOf(entry), entry.name]));
-  const nameOf = (collection: Ref) => {
+  return (collection) => {
     const name = names.get(keyOf(collection));
     if (name === undefined) {
       throw new TypeError(`The model has no collection ${keyOf(collection)}.`);
     }
     return name;
   };
-  return model.collections.flatMap((collection) => actionsOf(collection, nameOf));
 }
 
 function actionsOf(collection: Collection, nameOf: NameOf): CatalogAction[] {
@@ -154,7 +176,7 @@ function transitionOf(
     source: "transition",
     summary: `Run ${action} on a record of ${collection.name}`,
     input: { ...target(collection), ...Object.fromEntries(fields.map((field) => [field.name, inputOf(field)])) },
-    output: { ...changed(collection), [state.name]: always("state", { field: `${collection.name}.${state.name}` }) },
+    output: { ...changed(collection), [state.name]: always("state", stateSettings(collection, state)) },
     target: "id",
     takesVersion: true,
     writes: written,
@@ -162,6 +184,12 @@ function transitionOf(
     emits: event === undefined ? [] : [`${collection.name}.${event}`],
   };
 }
+
+/** Which state field it is, and its states in the order of the model (rule 61). */
+export const stateSettings = ({ name: collection }: Collection, { name, states }: StateField) => ({
+  field: `${collection}.${name}`,
+  states: states.map((state) => state.name),
+});
 
 const namesIn = (collection: Collection, fields: readonly Field[]) =>
   fields.map((field) => `${collection.name}.${field.name}`).sort();
