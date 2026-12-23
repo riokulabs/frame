@@ -47,20 +47,20 @@ Written on 2026-12-23 at 14:08 UTC. Nothing had run yet. Rules 22 and 23 are as 
 
 ## Results
 
-The result is "failed", because parts of the mark were missed. The misses of rule 22 are small, and RFC 35 has taken over a correction for `template1` since. The one that matters is the limit of rule 26 on MariaDB.
+The result is "failed", because parts of the mark were missed. The misses of rule 22 are small, and RFC 35 has taken over corrections for `template1` and for the gap in rule 23 since. The one that matters is the limit of rule 26 on MariaDB.
 
-| Part of the mark                                                | PostgreSQL                                | MariaDB                             |
-| --------------------------------------------------------------- | ----------------------------------------- | ----------------------------------- |
-| 22: `admin` creates the database and runs all steps             | met                                       | met                                 |
-| 22: a stop at each statement, then again: no error              | met, 0 of 436                             | met, 0 of 388                       |
-| 22: a record that was there is there still                      | met, 336 of 336                           | met, 296 of 296                     |
-| 22: afterwards the same as without a stop                       | **missed**, 12 of 436                     | **missed**, 12 of 388               |
-| 22: while another account has `template1` open                  | **missed**, `55006`                       | does not exist there                |
-| 23: another account cannot connect, read or see the name        | met, after the rights were taken          | met                                 |
-| 23: the app can read and write, and cannot change tables        | met                                       | met                                 |
-| 26: at most 50, and 51 while the server is asked                | met, 50 and 51                            | **missed**, 55 to 74 |
-| 26: no call fails beside an idle connection of another pool     | **missed**, 1 call, and 2 to the database that hangs | **missed**, 18 calls to the database that hangs |
-| 26: a database that hangs holds up no call to the shared one    | met, 0 failed, 0.32 s at most | met, 0 failed, 0.26 s at most |
+| Part of the mark                                                        | PostgreSQL                                           | MariaDB                                         |
+| ----------------------------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------- |
+| 22: `admin` creates the database and runs all steps                     | met                                                  | met                                             |
+| 22: a stop at each statement, then again: no error                      | met, 0 of 436                                        | met, 0 of 388                                   |
+| 22: a record that was there is there still                              | met, 336 of 336                                      | met, 296 of 296                                 |
+| 22: afterwards the same as without a stop                               | **missed**, 12 of 436                                | **missed**, 12 of 388                           |
+| 22: while another account has `template1` open                          | **missed**, `55006`                                  | does not exist there                            |
+| 23: another account cannot connect or read, nor see the name on MariaDB | met, after the rights were taken                     | met                                             |
+| 23: the app can read and write, and cannot change tables                | met                                                  | met                                             |
+| 26: at most 50, and 51 while the server is asked                        | met, 50 and 51                                       | **missed**, 55 to 74                            |
+| 26: no call fails beside an idle connection of another pool             | **missed**, 1 call, and 2 to the database that hangs | **missed**, 18 calls to the database that hangs |
+| 26: a database that hangs holds up no call to the shared one            | met, 0 failed, 0.32 s at most                        | met, 0 failed, 0.26 s at most                   |
 
 ### Rule 22: creating the database
 
@@ -81,37 +81,37 @@ The result is "failed", because parts of the mark were missed. The misses of rul
 
 Calls answered in 20 seconds, for three ways to give away a connection that becomes free. The first one is the rule.
 
-| Load                                                       | Longest waiter first (the rule) | Own workspace first | Own first, unless another call has waited 500 ms |
-| ---------------------------------------------------------- | ------------------------------- | ------------------- | ------------------------------------------------ |
-| PostgreSQL: short calls, any workspace                     | 5,034                           | 44,992              | 37,938                                           |
-| PostgreSQL: short calls, a workspace for each client       | 4,884                           | 45,153              | 51,994                                           |
-| PostgreSQL: connections opened in all four loads           | 6,173                           | 2,906               | 3,729                                            |
-| PostgreSQL: most connections, counted on the server        | 51                              | 51                  | 51                                               |
-| MariaDB: short calls, any workspace                        | 22,619                          | 17,385              | 30,359                                           |
-| MariaDB: short calls, a workspace for each client          | 24,681                          | 65,016              | 46,551                                           |
-| MariaDB: connections opened in all four loads              | 21,394                          | 3,248               | 5,417                                            |
-| MariaDB: most connections, counted on the server           | 55                              | 52                  | 52                                               |
-| MariaDB: short calls of one workspace that got `database.busy` | 0                           | 183                 | 0                                                |
+| Load                                                           | Longest waiter first (the rule) | Own workspace first | Own first, unless another call has waited 500 ms |
+| -------------------------------------------------------------- | ------------------------------- | ------------------- | ------------------------------------------------ |
+| PostgreSQL: short calls, any workspace                         | 5,034                           | 44,992              | 37,938                                           |
+| PostgreSQL: short calls, a workspace for each client           | 4,884                           | 45,153              | 51,994                                           |
+| PostgreSQL: connections opened in all four loads               | 6,173                           | 2,906               | 3,729                                            |
+| PostgreSQL: most connections, counted on the server            | 51                              | 51                  | 51                                               |
+| MariaDB: short calls, any workspace                            | 22,619                          | 17,385              | 30,359                                           |
+| MariaDB: short calls, a workspace for each client              | 24,681                          | 65,016              | 46,551                                           |
+| MariaDB: connections opened in all four loads                  | 21,394                          | 3,248               | 5,417                                            |
+| MariaDB: most connections, counted on the server               | 55                              | 52                  | 52                                               |
+| MariaDB: short calls of one workspace that got `database.busy` | 0                               | 183                 | 0                                                |
 
 The numbers are of one run for each way. Two runs of the same way differed by up to a factor of two and a half, because the computer was busy. With long calls all three were alike: 720 to 753 calls, and `database.busy` for about 600, spread over all workspaces.
 
 - **On MariaDB the limit does not hold, although the pools never had more than 50.** The server still counts a connection for a moment after its socket was closed. Up to 18 were seen at once in its list as `Killed`, the oldest for 31 ms. The rule closes and opens so many that these add up: 55, 61 and 74 at most in three runs. The other two ways open fewer and came to 51 and 52, so they miss the mark by one. These connections count against `max_connections`.
 - On PostgreSQL the count is from its log. Whether it holds the place a little longer than the log says was not tested.
-- **Giving it to the call that waited longest costs a lot,** on PostgreSQL most. With more than 50 wanted, nearly each connection that becomes free belongs to another workspace. So it is closed, and a new one is opened, for a call that takes a few milliseconds.
+- **Giving it to the call that waited longest costs a lot,** on PostgreSQL most. With more than 50 wanted, nearly each connection that becomes free belongs to another workspace. So it is closed, and a new one is opened, for a call that takes a few milliseconds. In one PostgreSQL run, 3 short calls even waited the whole 2 seconds in vain.
 - **"Own workspace first" can leave a workspace without a connection.** On MariaDB, 183 short calls of one workspace waited 2 seconds in vain, and 44 in an earlier run, while the others were served. On PostgreSQL that was not seen. So what the rule prevents does happen.
 - **With the limit of 500 ms** it happened in one of two runs on MariaDB, for 42 calls, and not on PostgreSQL. So 500 ms makes it rarer, and does not exclude it.
-- **The calls that failed beside an idle connection:** nearly all were for the database that hangs. In the cases that were noted, it had 5 connections or more on their way already, so closing another one would not have helped. The other one was a long call on PostgreSQL, in the first of two runs. Its reason was not noted, and in the second run it did not happen.
+- **The calls that failed beside an idle connection, under the rule:** nearly all were for the database that hangs. In the cases that were noted, it had 5 connections or more on their way already, so closing another one would not have helped. The other one was a long call on PostgreSQL, in the first of two runs. Its reason was not noted, and in the second run it did not happen.
 
 ### The deliberate faults
 
-| Fault                                                        | PostgreSQL                                    | MariaDB |
-| ------------------------------------------------------------ | --------------------------------------------- | ------- |
-| The right to connect stays with everybody                    | noticed                                       | noticed |
-| The app may change tables                                    | noticed                                       | noticed |
-| No common limit                                              | noticed, 61 connections                       | noticed, 60 by its own count and 61 on the server |
-| An idle connection of another pool is never closed           | noticed, 1,870 calls failed beside idle ones  | noticed, but weakly: 7 long calls failed beside idle ones, and 4 in an earlier run, against 0 |
-| Each pool asks the server for itself                         | noticed, 54 connections                       | noticed by 177 questions in place of 35. The count of the server, 62, does not tell it apart |
-| A new connection is opened before the old one is closed      | **not noticed**, 56 beside 55 without the fault |
+| Fault                                                   | PostgreSQL                                      | MariaDB                                                                                       |
+| ------------------------------------------------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| The right to connect stays with everybody               | noticed                                         | noticed                                                                                       |
+| The app may change tables                               | noticed                                         | noticed                                                                                       |
+| No common limit                                         | noticed, 61 connections                         | noticed, 60 by its own count and 61 on the server                                             |
+| An idle connection of another pool is never closed      | noticed, 1,870 calls failed beside idle ones    | noticed, but weakly: 7 long calls failed beside idle ones, and 4 in an earlier run, against 0 |
+| Each pool asks the server for itself                    | noticed, 54 connections                         | noticed by 177 questions in place of 35. The count of the server, 62, does not tell it apart  |
+| A new connection is opened before the old one is closed | **not noticed**, 56 beside 55 without the fault |
 
 So the experiment cannot say whether waiting for the close is needed. On PostgreSQL the server closes fast enough either way. On MariaDB waiting does not help enough, because the server counts longer than the socket is open.
 
@@ -134,7 +134,7 @@ No decision. For whoever makes one:
 - **Rule 22:** `TEMPLATE template0` with a named encoding and locale repairs the miss with `template1`. The empty `sys_try_…` table does no harm, but whoever compares a database with the model has to know of it, or the runner removes old ones.
 - **Rule 23:** the order above closes the gap.
 - **Rule 26, the limit:** a pool can hold 50, but on MariaDB the server can count more. So either the text says "50 in the pools" and `max_connections` gets a margin, or a pause follows each close, or fewer connections are closed.
-- **Rule 26, who gets a free connection:** the rule leaves nobody out, and costs most. "Own workspace first" is fast and left one workspace out. "Own first, unless another call has waited 500 ms" is nearly as fast and left one out in one of three runs. With a shorter time it might not; that was not tried.
+- **Rule 26, who gets a free connection:** the rule left no workspace out for long, and costs most. "Own workspace first" is fast and left one workspace out. "Own first, unless another call has waited 500 ms" is nearly as fast and left one out in one of three runs. With a shorter time it might not; that was not tried.
 - **A fact about the driver of MariaDB:** its `destroy()` opens one more connection to end a running statement. Whoever counts connections must break the socket instead.
 
 ## How to repeat it
