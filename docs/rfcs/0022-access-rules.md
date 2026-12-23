@@ -73,13 +73,13 @@ With `allow("message.read")` instead, checking the app warns: `agent` can read a
    | An action without a target                    | Not allowed           | Not allowed                                   | Not allowed    |
 
 7. For a restriction, `must` is tested before and after where the table has both, and otherwise as `where`. An action without a target can have none yet, because each comparison begins with a field of a record: it gives `access.invalid_rule`.
-8. `fields` is a list of names, or `except` with names. `except`, and a grant without `fields`, cover the fields that the owner of the collection wrote, also those that a later release adds. They never cover a field that a plugin added to somebody else's collection: that one is named, as `csat.skip`.
+8. `fields` is a list of names, or `except` with names. `except`, and a grant without `fields`, cover the fields that the owner of the collection wrote, also those that a later release adds. They never cover a field that a plugin added to somebody else's collection: that one is named, as `csat_skip` (RFC 49 rule 8).
 9. `id`, `version`, `createdAt`, `createdBy`, `updatedAt` and `updatedBy` can be read with each grant for reading, and nobody can give or change them.
 
 ### A condition as a function
 
 10. `where`, `check` and `must` are functions. Each is called once, when the app is checked, and gives a condition of the kind `access` (RFC 21). It is not called for a request.
-11. `record.team` stands for a field, `record.customer.region` for one behind a relation, `field(record, "csat.skip")` for one of a plugin, and `related(record, "task.ticket")` for the records that point to this one, with `some`, `every` and `none`.
+11. `record.team` stands for a field, `record.customer.region` for one behind a relation, `record.csat_skip` for one that a plugin added, `field(record, "my-key_skip")` for a name that cannot stand behind a dot, and `related(record, "task.ticket")` for the records that point to this one, with `some`, `every` and `none`.
 12. A field has `eq`, `ne`, `in`, `notIn`, `lt`, `lte`, `gt`, `gte`, `contains`, `startsWith`, `isEmpty` and `isSet`, and a relation also `isReadable`. A `money` is compared with `{ amount, currency }`, and only with `lt`, `lte`, `gt`, `gte`, `isEmpty` and `isSet`. `record.fee.currency` has `eq`, `ne`, `in` and `notIn` (RFC 21 rules 32 to 36). The function of `contracts` that writes the condition knows no model, so `currency` looks to it like a field behind a relation. `access` has the model, and makes the one name `fee.currency` of it where `fee` is a `money`, also behind a relation. A condition has `and`, `or` and `not`. A field with one of these names is reached with `field`.
 13. `principal.member` is the ID of the member. `principal.teams` is an attribute, and stands only in `in` and `notIn`, for `id` or a relation to the collection of the attribute.
 14. `record.ticket.isReadable()` says that whoever asks may read this ticket. It stands for the whole rule of the ticket, with every restriction. For an agent, each side of rule 31 asks it for itself, in a grant and in a restriction alike. Rules that follow each other in a circle give `access.invalid_rule`. So does a restriction in which `isReadable()` stands turned around (RFC 38 rule 20), also through an attribute: it would show more to somebody who may read less.
@@ -310,3 +310,4 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 - 2026-12-23, rule 14: no restriction with `isReadable()` turned around. With one, somebody could give a role that shows what they cannot see themselves (RFC 38 rule 15).
 - 2026-12-23, rules 2 and 3, `missingFor`: `owner`, and the rights for roles and tokens (RFC 38 and 39).
 - 2026-12-23: a role that says nothing about drafts gives none.
+- 2026-12-23, rules 8 and 11: a field that a plugin added is called `csat_skip` here too, as everywhere (RFC 49). With a dot, it could be taken for a field behind a relation.
