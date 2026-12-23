@@ -132,9 +132,9 @@ test("RFC 26 rule 28: first come the variables, then .env, the settings file and
     variables: { APP__CORE__DATABASE_USER: "variable" },
     file: "APP__CORE__DATABASE_USER=file\nAPP__CORE__DATABASE_NAME=file",
     computer: '{ "core": { "databaseUser": "computer", "databaseName": "computer", "databaseHost": "computer" } }',
-    config: { databaseUser: "app", databaseName: "app", databaseHost: "app", databaseAppUser: "app" },
+    config: { databaseUser: "app", databaseName: "app", databaseHost: "app", databaseMigrationUser: "app" },
   };
-  assert.deepEqual(await valuesOf(t, one, "databaseUser", "databaseName", "databaseHost", "databaseAppUser"), [
+  assert.deepEqual(await valuesOf(t, one, "databaseUser", "databaseName", "databaseHost", "databaseMigrationUser"), [
     ...["variable", "file", "computer", "app"],
   ]);
 });

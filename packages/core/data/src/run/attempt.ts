@@ -1,6 +1,8 @@
 // Runs the functions of `actions` in the database, and never gives them the database itself (RFC 24 rule 51).
 import type { Database, Session } from "@unpublished/database";
 import { type At, type Attempt, notYet, type RecordStore, savesOf } from "../save/save.ts";
+import { missingFrom } from "./missing.ts";
+import { readFrom } from "./read-access.ts";
 
 /** Kept apart from `At`, so that whoever holds one cannot reach the session. */
 const sessions = new WeakMap<At, Session>();
@@ -24,7 +26,7 @@ export function sessionOf(at: At): Session {
 export function makeRecordStore(
   database: Database,
   options: Parameters<typeof savesOf>[0],
-): Pick<RecordStore, "attempt" | "at"> {
+): Pick<RecordStore, "attempt" | "at" | "missing" | "read"> {
   const begin = savesOf(options);
   const attemptOf = (session: Session): Attempt => ({
     at: atOf(session),
@@ -33,13 +35,10 @@ export function makeRecordStore(
     saveAnswer: async () => notYet("a request with a key"),
   });
   return {
+    missing: missingFrom(database, options),
+    read: readFrom(database, options),
     attempt: (workspaceId, work, signal) =>
-      database.transaction(workspaceId, async (session) => {
-        signal.throwIfAborted();
-        const result = await work(attemptOf(session));
-        signal.throwIfAborted(); // Before the commit, so nothing is saved for somebody who no longer waits.
-        return result;
-      }),
+      database.transaction(workspaceId, (session) => work(attemptOf(session)), { signal }),
     at: (workspaceId, work) => database.read(workspaceId, (session) => work(atOf(session))),
   };
 }

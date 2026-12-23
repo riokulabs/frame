@@ -25,7 +25,7 @@ test("RFC 27 rules 1 and 9: a question with only from has 25 records, and no ord
 test("RFC 27 rules 1, 2, 5, 7 and 9: every key, with owners and IDs in place of names", () => {
   const where = { and: [urgent] };
   const question = {
-    ...{ from: "ticket", where, select: ["astring", "id", "photo", "devices", "csat.score", "astring"] },
+    ...{ from: "ticket", where, select: ["astring", "id", "photo", "devices", "csat_score", "astring"] },
     ...{ sort: ["-priority", "customer.number", "createdAt"], limit: 200, after: "9f2c81d4.k3Jx" },
     ...{ count: "capped", strong: false, include: {} },
   };
@@ -113,7 +113,7 @@ test("RFC 27 rules 5 and 7: a name that is not there is refused, and its place i
 });
 
 test("RFC 27 rule 8: which types have an order", () => {
-  const names = [...sortable.map((type) => `a${type}`), "priority", "visit", "status", "csat.score"];
+  const names = [...sortable.map((type) => `a${type}`), "priority", "visit", "status", "csat_score"];
   for (const name of [...names, "id", "version", "createdAt", "updatedAt", "customer.name", "customer.id"]) {
     assert.equal(good(about({ sort: [`-${name}`] })).sort[0]?.name, name);
   }

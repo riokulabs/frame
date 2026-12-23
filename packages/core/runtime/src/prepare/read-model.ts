@@ -42,10 +42,10 @@ export async function modelOf(
   const own = await readSchema(folder);
   const read: PluginSchema[] = [];
   for (const { name, key, folder: ofPlugin, manifest } of plugins) {
-    // The name `schema` belongs to RFC 13, so the type of a manifest does not know it. Merging checks its form.
-    const { schema } = manifest as PluginManifest & { schema?: unknown };
+    // Both names belong to RFC 13 and 49, so the type of a manifest does not know them. Merging checks their form.
+    const { schema, extends: added } = manifest as PluginManifest & { schema?: unknown; extends?: unknown };
     const mayHold = allowedFor(config.mayHold, name);
-    read.push({ name, key, schema, mayHold, read: await readSchema(ofPlugin) });
+    read.push({ name, key, schema, extends: added, mayHold, read: await readSchema(ofPlugin) });
   }
   if (!own.ok) {
     return { ok: false, problems: [...own.problems, ...problemsOf(read)] };

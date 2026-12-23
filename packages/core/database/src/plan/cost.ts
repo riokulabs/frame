@@ -43,7 +43,7 @@ export function unique(field: Field, isUnique: boolean, after: Collection): Work
   return needsOwnIndex(field, after) ? expandAll : expandAtOnce;
 }
 
-const withoutStoredDefault: readonly Field["type"][] = ["text", "money", "period", "zonedDatetime"];
+const withoutStoredDefault: readonly Field["type"][] = ["string", "text", "money", "period", "zonedDatetime"];
 
 /** RFC 17 rule 9: some columns have no default, and only `data` knows it. */
 export const changedDefault = ({ type }: Field): Work => (withoutStoredDefault.includes(type) ? nothing : expandAtOnce);

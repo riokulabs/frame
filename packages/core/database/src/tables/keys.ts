@@ -1,4 +1,5 @@
 // The keys and indexes of a table (RFC 17 rules 10, 12 to 19, 22 and 23).
+import type { foldNumber } from "@unpublished/conditions";
 import type { Collection, Field, IndexPart, Ref, SystemField } from "@unpublished/schema";
 import type { KeyUse } from "../connect/connect.ts";
 import type { Column } from "./columns.ts";
@@ -9,6 +10,7 @@ export interface Key {
   readonly kind: KeyKind;
   readonly columns: readonly string[];
   readonly target?: string; // the table that a foreign key points to
+  readonly onDelete?: "cascade"; // absent: what is pointed to cannot be deleted
 }
 
 export interface Table {
@@ -16,6 +18,8 @@ export interface Table {
   readonly collection: Ref;
   readonly columns: readonly Column[];
   readonly keys: readonly Key[];
+  /** Only in a table of folded forms (RFC 28): the number of its table of characters. */
+  readonly folds?: typeof foldNumber;
 }
 
 /** The column of each. */
@@ -47,12 +51,9 @@ export function keysOf(
   columns: readonly Column[],
   tableOf: (collection: Ref) => string,
 ): Key[] {
-  const namesOf = ({ owner, id }: Ref) =>
-    columns.filter(({ field }) => field?.owner === owner && field.id === id).map(({ name }) => name);
+  const namesOf = namesIn(columns);
   const unique = fields.filter(isUnique).map((field) => key("uq", table, ["workspace_id", ...namesOf(field)]));
-  const listed = indexes.map((parts) => key("ix", table, indexColumns(parts, namesOf)));
-  // Two with the same columns have the same name (rule 12).
-  const ofFile = [...new Map(listed.map((index) => [index.name, index])).values()];
+  const ofFile = indexesOf(indexes, table, columns);
 
   const relations = fields.flatMap((field) =>
     field.type === "relation" ? namesOf(field).map((column) => ({ column, target: tableOf(field.target) })) : [],
@@ -63,6 +64,18 @@ export function keysOf(
     .map(({ column }) => key("ix", table, ["workspace_id", column, "id"]));
   const foreign = relations.map(({ column, target }) => key("fk", table, ["workspace_id", column], target));
   return [primaryKey(table), ...unique, ...ofFile, ...ofRelations, ...foreign];
+}
+
+const namesIn =
+  (columns: readonly Column[]) =>
+  ({ owner, id }: Ref): string[] =>
+    columns.filter(({ field }) => field?.owner === owner && field.id === id).map(({ name }) => name);
+
+/** Two with the same columns have the same name, and are one (rule 12). */
+export function indexesOf(indexes: Collection["indexes"], table: string, columns: readonly Column[]): Key[] {
+  const namesOf = namesIn(columns);
+  const listed = indexes.map((parts) => key("ix", table, indexColumns(parts, namesOf)));
+  return [...new Map(listed.map((index) => [index.name, index])).values()];
 }
 
 /**

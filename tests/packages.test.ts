@@ -10,6 +10,7 @@ const { scope } = read("identity.json");
 const names = [
   "access",
   "actions",
+  "cli",
   "conditions",
   "contracts",
   "control-plane",
@@ -22,7 +23,7 @@ const names = [
   "schema",
 ];
 
-test("the core is these twelve packages", () => {
+test("the core is these thirteen packages", () => {
   assert.deepEqual(
     readdirSync(join(root, "packages/core"), { withFileTypes: true })
       .filter((entry) => entry.isDirectory())

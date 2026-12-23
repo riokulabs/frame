@@ -63,8 +63,8 @@ test("RFC 22 rule 11: fields behind relations, of plugins, and records that poin
     { relation: "customer", some: { relation: "region", some: is("name", "eq", "north") } },
   );
   assert.deepEqual(
-    right(({ record }) => field(record, "csat.skip").eq(true).and(field(record.customer, "csat.skip").eq(true))),
-    { and: [is("csat.skip", "eq", true), { relation: "customer", some: is("csat.skip", "eq", true) }] },
+    right(({ record }) => field(record, "my-key_skip").eq(true).and(field(record.customer, "my-key_skip").eq(true))),
+    { and: [is("my-key_skip", "eq", true), { relation: "customer", some: is("my-key_skip", "eq", true) }] },
   );
   for (const word of ["some", "every", "none"] as const) {
     assert.deepEqual(

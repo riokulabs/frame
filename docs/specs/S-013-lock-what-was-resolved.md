@@ -75,6 +75,8 @@ Acceptance criteria:
 
 ## Limits
 
+- **While somebody develops** (S-090), a change that they save in the configuration is their decision to lock the app. An installed plugin that differs from
+  the lock file is not: S-013.3 holds.
 - One lock file for each app. It holds no date, no path of a computer, no setting and no secret.
 - Its text has one fact on each line and a fixed order, so that two changes to different plugins can be merged.
 - As in S-011, a later step does not begin while an earlier one has a problem. A plugin whose version differs and whose key is shared

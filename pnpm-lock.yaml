@@ -200,6 +200,9 @@ importers:
       '@unpublished/auth-better':
         specifier: workspace:*
         version: link:packages/plugins/auth-better
+      '@unpublished/cli':
+        specifier: workspace:*
+        version: link:packages/core/cli
       '@unpublished/conditions':
         specifier: workspace:*
         version: link:packages/core/conditions
@@ -272,6 +275,12 @@ importers:
       '@unpublished/schema':
         specifier: workspace:*
         version: link:../schema
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+
+  packages/core/cli:
     devDependencies:
       '@types/node':
         specifier: 26.6.12

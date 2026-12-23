@@ -3,7 +3,8 @@ import type { JsonPlace } from "@unpublished/contracts";
 import type { Field } from "../model.ts";
 import { columnNames, tableName } from "../names/names.ts";
 import { listOf, shownValue } from "../shown.ts";
-import { type CollectionFile, fixIn } from "./collection-file.ts";
+import { addedAsWritten, placesOfAdding, shownAdding } from "./added.ts";
+import { type CollectionFile, type FieldContent, fixIn, type Source } from "./collection-file.ts";
 import type { At, Found } from "./found.ts";
 
 /** Of one collection (rule 51). */
@@ -34,27 +35,36 @@ export const findSizes = (files: readonly CollectionFile[]): Found[] =>
   files.flatMap((file) => [...tooManyFields(file), ...tooLargeIndexes(file), ...tooLongNames(file)]);
 
 function tooManyFields(file: CollectionFile): Found[] {
-  const { name, fields } = file.content;
+  const { name } = file.content;
+  const added = file.added?.fields ?? [];
+  const fields = [...file.content.fields, ...added.map(({ content }) => content)];
   const weight = fieldsWeight(fields);
   if (fields.length <= mostFields && weight <= mostWeight) {
     return [];
   }
   const has = `${shownValue(name)} has ${fields.length} fields, which weigh ${weight}`;
   const message = `${has}. It can have at most ${mostFields}, and they can weigh at most ${mostWeight}.`;
+  const also = added.length === 0 ? "" : ` Of these, ${shownAdding(file)}.`;
   const fix = 'use "text" for long texts, or move some fields to a second collection.';
-  return [{ code: "schema.collection_too_large", where: [{ file, place: [] }], message, fix }];
+  const where: Found["where"] = [{ file, place: [] }, ...placesOfAdding(file)];
+  return [{ code: "schema.collection_too_large", where, message: message + also, fix }];
 }
 
 function tooLargeIndexes(file: CollectionFile): Found[] {
   const { fields, indexes = [] } = file.content;
-  const byName = new Map(fields.map((field) => [field.name, field]));
-  return indexes.flatMap((index, at) => {
+  const added = file.added ?? { fields: [], indexes: [] };
+  const byName = new Map([
+    ...fields.map((field) => [field.name, field] as const),
+    ...added.fields.map(({ name, content }) => [name, content] as const),
+  ]);
+  const own = indexes.map((names, at) => ({ names, written: names, file, place: ["indexes", at] }));
+  return [...own, ...added.indexes].flatMap(({ names, written, ...at }) => {
     const weight = weightOf(
-      index.map((name) => byName.get(name)),
+      names.map((name) => byName.get(name)),
       inIndex,
     );
-    const message = `The index over ${listOf(index)} weighs ${weight}. It can weigh at most ${mostInIndex}.`;
-    const where: Found["where"] = [{ file, place: ["indexes", at] }];
+    const message = `The index over ${listOf(written)} weighs ${weight}. It can weigh at most ${mostInIndex}.`;
+    const where: Found["where"] = [{ file: at.file, place: at.place }];
     return weight <= mostInIndex
       ? []
       : [{ code: "schema.index_too_large", where, message, fix: 'take a "string" or an "enum" out of it.' }];
@@ -63,23 +73,38 @@ function tooLargeIndexes(file: CollectionFile): Found[] {
 
 function tooLongNames(file: CollectionFile): Found[] {
   const { content } = file;
-  const check = (what: string, names: readonly string[], place: JsonPlace): Found[] => {
+  const check = (what: string, names: readonly string[], place: JsonPlace, from: Source = file): Found[] => {
     const longest = names.reduce((a, b) => (b.length > a.length ? b : a), "");
     const message =
       `${what} would be stored as ${shownValue(longest)}, which has ${longest.length} characters. ` +
       `At most ${longestName} are possible.`;
     return longest.length <= longestName
       ? []
-      : [{ code: "schema.name_too_long", where: [{ file, place }], message, fix: "choose a shorter name." }];
+      : [{ code: "schema.name_too_long", where: [{ file: from, place }], message, fix: "choose a shorter name." }];
   };
   return [
     ...check("This collection", [tableName(content)], ["name"]),
     ...content.fields.flatMap((field, index) => check("This field", columnNames(field), ["fields", index, "name"])),
+    ...(file.added?.fields ?? []).flatMap((one) =>
+      check("This field", columnNames({ ...one.content, name: one.name }), [...one.place, "name"], one.file),
+    ),
   ];
 }
 
 export const findWarnings = (files: readonly CollectionFile[]): Found[] =>
-  files.flatMap((file) => [...withManyStates(file), ...withoutPersonal(file)]);
+  files.flatMap((file) => [
+    ...withManyStates(file),
+    ...withoutPersonal(
+      file,
+      file.content.fields.map((field, index) => ({ field, at: { file, place: ["fields", index] } })),
+    ),
+    ...[...Map.groupBy(addedAsWritten(file), (one) => one.file)].flatMap(([from, fields]) =>
+      withoutPersonal(
+        from,
+        fields.map(({ content, place }) => ({ field: content, at: { file: from, place } })),
+      ),
+    ),
+  ]);
 
 const withManyStates = (file: CollectionFile): Found[] =>
   file.content.fields.flatMap((field, index) => {
@@ -91,12 +116,15 @@ const withManyStates = (file: CollectionFile): Found[] =>
     return [{ code: "schema.many_states", where, message, fix: "make some of them a field of their own." }];
   });
 
+interface Placed {
+  readonly field: FieldContent;
+  readonly at: At;
+}
+
 /** One warning for the whole file. None for a state or a number that counts up: they say nothing about a person. */
-function withoutPersonal(file: CollectionFile): Found[] {
-  const open = file.content.fields.flatMap(({ name, type, personal }, index) =>
-    personal === undefined && type !== "state" && type !== "number"
-      ? [{ name, at: { file, place: ["fields", index] } satisfies At }]
-      : [],
+function withoutPersonal(file: Source, fields: readonly Placed[]): Found[] {
+  const open = fields.flatMap(({ field: { name, type, personal }, at }) =>
+    personal === undefined && type !== "state" && type !== "number" ? [{ name, at }] : [],
   );
   const [first, ...others] = open.map(({ at }) => at);
   if (first === undefined) {

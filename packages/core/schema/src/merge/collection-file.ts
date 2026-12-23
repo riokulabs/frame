@@ -1,4 +1,5 @@
 // What stands in a schema file that was checked, and what a relation may point to (RFC 13 rules 37, 46 and 69).
+import type { JsonPlace } from "@unpublished/contracts";
 import type { Collection, Field, Ref, State } from "../model.ts";
 import type { SchemaVersion } from "../version.ts";
 
@@ -67,18 +68,48 @@ export interface Source {
   readonly path: string;
   readonly content: object;
 }
+/** Where something stands. Without a place, the whole file is meant. */
+export interface At {
+  readonly file: Source;
+  readonly place: JsonPlace;
+}
+
+/** A field that a plugin adds to the collection of somebody else. The plugin is its owner (RFC 49 rule 8). */
+export interface AddedField extends At {
+  readonly owner: string;
+  /** Its name in the model. In `content` stands the one from the file. */
+  readonly name: string;
+  readonly content: FieldContent;
+}
+export interface AddedIndex extends At {
+  readonly owner: string;
+  /** As in the file. */
+  readonly written: readonly string[];
+  /** The same as the model names them. */
+  readonly names: readonly string[];
+}
 export interface CollectionFile extends Source {
   readonly content: CollectionContent;
+  /** What plugins add to it, in the order of the model (RFC 49 rule 11). */
+  readonly added?: { readonly fields: readonly AddedField[]; readonly indexes: readonly AddedIndex[] };
 }
+
+/** A file that adds fields to the collection with the name in `extends` (RFC 49 rule 1). */
+export interface AdditionFile extends Source {
+  readonly content: Pick<CollectionContent, "fields" | "indexes"> & { readonly extends: string };
+}
+export type SchemaFile = CollectionFile | AdditionFile;
+export const isAddition = (file: SchemaFile): file is AdditionFile => "extends" in file.content;
+export const isCollection = (file: SchemaFile): file is CollectionFile => !isAddition(file);
 export const manifestPath = "plugin.manifest.json";
 export const configPath = "app.config.json";
 
 /** The files of one owner. A version holds only files that were checked, so their content has this form. */
-export const filesOf = (owner: string, { files }: SchemaVersion, plugin?: string): CollectionFile[] =>
-  files.map(({ file, content }) => ({
-    ...{ owner, path: file, content: content as unknown as CollectionContent },
-    ...(plugin === undefined ? {} : { plugin }),
-  }));
+export const filesOf = (owner: string, { files }: SchemaVersion, plugin?: string): SchemaFile[] =>
+  files.map(({ file, content }) => {
+    const source = { owner, path: file, content, ...(plugin === undefined ? {} : { plugin }) };
+    return source as unknown as SchemaFile;
+  });
 
 /** `fix` for whoever reads it: an app developer cannot change the files of a plugin. */
 export const fixIn = ({ plugin }: Source, fix: string) =>
