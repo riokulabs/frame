@@ -53,7 +53,6 @@ Acceptance criteria:
 - Given somebody tries another way, such as changing the public page directly, restoring an earlier version, a set time, an agent, a job, another
   plugin, or deleting a category that takes its public pages along, when nobody else agreed, then it fails with `publish.not_ready`, and nothing changes for readers. Only taking back a set needs no second person: it brings back what was public
 - Given the rule itself fails or gives no answer within 10 seconds, when somebody publishes, then it fails with `action.hook_failed` (S-051.3), and nothing is published
-
 - Given the app asks for a second person, when a workspace turns that off, then it fails with `access.denied`. A workspace can ask for one where the app does not
 - Given a workspace asked for a second person itself, when somebody turns that off, then they need a right of its own, which neither publishing nor changing settings
   includes. The history shows who turned it off or on, and when. An agent, a token or an account for a service
