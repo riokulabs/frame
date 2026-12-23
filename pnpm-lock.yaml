@@ -378,6 +378,8 @@ importers:
         specifier: 26.6.12
         version: 26.6.12
 
+  packages/plugins/edge-rest: {}
+
   packages/public/testing:
     dependencies:
       '@unpublished/contracts':
