@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-    # "edited" runs the check again when only the text of the pull request changes.
+    # "edited" runs the check again when only the title or the text of the pull request changes.
     types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
@@ -27,6 +27,9 @@ jobs:
           package-manager-cache: false
       - name: Show the Node.js version and the commit
         run: node --version && git rev-parse HEAD
+      # Before the install, so that nothing is downloaded from a lock file that is refused.
+      - name: Check the age of the packages
+        run: node scripts/check/package-age.ts
       - name: Install
         run: npx --yes pnpm@12.29.0 install --frozen-lockfile
       - name: Check

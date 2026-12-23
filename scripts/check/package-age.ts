@@ -225,3 +225,10 @@ export async function checkPackageAge(folder: string): Promise<Result> {
     return { problems: [explain(error)], note: "" };
   }
 }
+
+// CI runs this file by itself before it installs anything, so it may import only what Node.js and this folder have.
+if (import.meta.main) {
+  const { problems, note } = await checkPackageAge(join(import.meta.dirname, "../.."));
+  console.log(problems.length === 0 ? `ok     package age (${note})` : `FAILED package age\n${problems.join("\n")}`);
+  process.exitCode = problems.length === 0 ? 0 : 1;
+}

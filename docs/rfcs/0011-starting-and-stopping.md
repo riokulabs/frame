@@ -50,7 +50,7 @@ error plugin.start_failed
 2. The start order is built one by one: next comes the plugin whose providers all stand in it already. If there are several, it is the one whose package name is first, comparing with `<`.
 3. When plugins need each other in a circle, `resolve` (RFC 8) gives `plugin.circular_need`. It looks for circles only when it found no other problem.
 4. All plugins that reach each other through their needs give one problem together. It names one circle: from the one with the first name, the shortest way back to it. Of several, it is the one whose
-   list of names comes first.
+   list of names comes first. If a plugin needs several capabilities of the next one, the circle names the first of them. All of this compares with `<`.
 5. Every enabled plugin takes part, also one that provides something and was not chosen.
 
 ### Starting
@@ -71,34 +71,37 @@ error plugin.start_failed
 16. `stop` is called once at most, with the plugin's own context. It has 5 seconds, measured as in rule 9.
 17. A `stop` that throws, or has not finished in time, gives `plugin.stop_failed`. The next plugin is stopped all the same.
 18. A whole stop has 40 seconds from the moment that it was asked for. After that, the plugin being stopped and each one that was not asked get `plugin.stop_failed`, with the reason "not finished in
-    time" or "not asked".
-19. A second `stop()` ends the stop at once, with the same problems as in rule 18.
+    time" or "not asked". A plugin without `stop` is never among them. One that is still starting gets `plugin.start_failed`, with the reason "not ready when the stop ended".
+19. A `stop()` while a stop is under way ends that stop at once, with the same problems as in rule 18. It does not matter what asked for the first: also after a failed start or an uncaught
+    error, the first signal ends the stop.
 20. If a plugin is starting when a stop is asked for, its signal is aborted. The stop waits until its `start` settles or its 10 seconds are over, and only then stops the others.
 21. In rule 20, a `start` that is fulfilled makes the plugin ready, so it is stopped first. One that throws after the abort is no failure. One that is not ready in time is.
-22. From the moment that a plugin is asked to stop, a call to it by another plugin gives a promise that is rejected with `plugin.not_running`. Its own calls to itself still work.
+22. From the moment that a plugin is asked to stop, a call to it by another plugin gives a promise that is rejected with `plugin.not_running`. A plugin without `stop` counts as asked when its turn
+    comes. Its own calls to itself still work. This holds for every context, also for one that `contextOf` (RFC 9) gave before.
 
 ### An error that nobody caught
 
 23. An uncaught exception, or a rejected promise that nobody handles, asks for a stop that has 5 seconds in all. If a stop is under way that has more time left, it now has 5 seconds.
-24. This holds from the first `start` on, also before the app is running. Rule 20 then waits within these 5 seconds.
+24. This holds from the first `start` on, also before the app is running. Rule 20 then waits within these 5 seconds, and a plugin that is still starting when they end is reported as in rule 18.
 25. It gives `app.uncaught_error`. More of them during the stop are counted, and the number is reported.
 
 ### What a report shows of an error
 
 26. Of any error it shows the message and the place: the first line of its `stack` after the message that names a place outside Node.js.
-27. If its `cause` is an error, that is shown in the same way, up to 3 deep.
+27. If its `cause` is an error, that is shown in the same way, and so on, up to 3 causes below the error itself. If there is another one below, the report says that something was left out.
 28. If one of them has any other property of its own, the report says that something was left out, without its name or value.
 29. The text is that of RFC 9 rule 47. A thrown value that is not an error has no place. If reading the place throws, it is left out.
-30. RFC 9 rules 45 and 46 hold for all these texts. Loading (RFC 9) shows a plugin's error by rules 26 to 29 too.
+30. RFC 9 rules 45 and 46 hold for all these texts. Loading (RFC 9 rule 32) shows a plugin's error by rules 26 to 29 too.
 
 ### The program
 
 31. `runApp` loads the app, starts it, and prints one line on standard output when it is running: the name of the app and "is running".
 32. SIGTERM and SIGINT ask for a stop.
-33. A signal before the first `start` ends the process at once, with exit code 0: there is nothing to stop. An error that nobody caught does so with `app.uncaught_error`, unless a plugin is being loaded
+33. A signal before the first `start` ends the process at once, with exit code 0: there is nothing to stop. The guard of
+    RFC 9 rule 34 does not take that for the doing of a plugin that is being loaded. An error that nobody caught does so with `app.uncaught_error`, unless a plugin is being loaded
     (RFC 9 rule 33).
 34. While the app is starting, running or stopping, `runApp` keeps the process alive. Without that, Node.js ends an app that has nothing open, and reports a success.
-35. When the stop is over, `runApp` writes all problems to standard error, in the order in which they happened, and ends the process with `process.exit`. So nothing that a plugin left open keeps it
+35. When the stop is over, or the app could not be loaded, `runApp` writes all problems to standard error, in the order in which they happened, and ends the process with `process.exit`. So nothing that a plugin left open keeps it
     alive.
 36. The exit code is 0 when there is no problem, and otherwise 1. A plugin that left something open is no problem.
 37. Whoever calls `runApp` calls it once in a process.
@@ -196,14 +199,14 @@ export function runApp(appFolder: string): Promise<never>;
 
 `startApp` is tested in the test's own process, with limits of some milliseconds. `runApp` needs a process of its own for each test, which the test starts and signals itself.
 
-| Criteria | Rules        | Test                                                                                                                                                                                                               |
-| -------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| S-014.1  | 1 to 8       | The list in every order. A call inside `start`. Circles of two and of three, two circles in one group, a plugin that needs itself, and a circle beside a missing capability                                        |
-| S-014.2  | 9 to 13      | One that throws, one that waits, one that computes too long. The signal is aborted, and plugins that come later have neither started nor stopped. A failed `stop` after it: the start stands first                 |
-| S-014.3  | 15 to 17, 22 | A call inside `stop`. One that throws and one that waits: the next is still stopped. A late call gets `plugin.not_running`                                                                                         |
-| S-014.4  | 18 to 25     | Twenty slow ones. A second stop. A stop during a `start` that is fulfilled, that throws, and that waits. An uncaught error while starting, running and stopping                                                    |
-| Errors   | 26 to 30     | An error with `detail`, alone, as a `cause`, and in an `AggregateError`. A message with a line that looks like a place. A thrown text, and `undefined`                                                             |
-| Program  | 31 to 36     | A plugin that opens a port and is not ready in time: the port no longer answers. A plugin with nothing open stays alive until SIGTERM, then 0. One that left a timer: 0. A rejected promise that nobody handles: 1 |
+| Criteria | Rules        | Test                                                                                                                                                                                                                                                                                                                                             |
+| -------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| S-014.1  | 1 to 8       | The list in every order. A call inside `start`. Circles of two and of three, two circles in one group, a plugin that needs itself, a circle beside a missing capability, and one in which a plugin needs two capabilities of the next                                                                                                            |
+| S-014.2  | 9 to 13      | One that throws, one that waits, one that computes too long. The signal is aborted, and plugins that come later have neither started nor stopped. A failed `stop` after it: the start stands first                                                                                                                                               |
+| S-014.3  | 15 to 17, 22 | A call inside `stop`. One that throws and one that waits: the next is still stopped. A late call gets `plugin.not_running`, also through a context from before the start and to a plugin without `stop`                                                                                                                                          |
+| S-014.4  | 18 to 25     | Twenty slow ones, one of them without `stop`. A second stop, also while a plugin is starting, after a failed start and after an uncaught error. A stop during a `start` that is fulfilled, that throws, and that waits. An uncaught error while starting, running and stopping                                                                   |
+| Errors   | 26 to 30     | An error with `detail`, alone, as a `cause`, and in an `AggregateError`. A chain of five errors. A message with a line that looks like a place. A thrown text, and `undefined`                                                                                                                                                                   |
+| Program  | 31 to 36     | A plugin that opens a port and is not ready in time: the port no longer answers. A plugin with nothing open stays alive until SIGTERM, then 0. One that left a timer: 0. A rejected promise that nobody handles: 1. A signal during a slow load: 0, and nothing about a plugin. An app that does not load: its problems on standard error, and 1 |
 
 ## Changes
 
