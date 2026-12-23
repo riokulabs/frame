@@ -326,6 +326,10 @@ importers:
         version: 8.23.1
 
   packages/core/http:
+    dependencies:
+      '@unpublished/contracts':
+        specifier: workspace:*
+        version: link:../contracts
     devDependencies:
       '@types/node':
         specifier: 26.6.12
