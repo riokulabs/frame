@@ -40,6 +40,16 @@ export type {
   Refusal,
 } from "./action.ts";
 export type { ActionContext } from "./action-context.ts";
+export {
+  type BeforeCall,
+  type BeforeContext,
+  type ChangeCall,
+  defineHook,
+  type HookCode,
+  type HookDefinition,
+  type HookEffects,
+  type InsideCall,
+} from "./actions/actions.ts";
 export type { AppCode, AppConfig, AppPlugins, LoadCode, LoadedApp, LoadProblem, SettingsCode } from "./app.ts";
 export type { Capabilities, CapabilityName, Client, Json, PluginContext, Service } from "./capabilities.ts";
 export type {
@@ -80,7 +90,7 @@ export {
 } from "./define-action.ts";
 export type { LockCode, LockDifference, LockFile, LockOutcome, LockProblem } from "./lock.ts";
 export type { FieldRef, Form, Forms, Ref, SystemField } from "./model.ts";
-export { definePlugin, type ManifestRead, type PluginCode, type PluginManifest } from "./plugin.ts";
+export { definePlugin, type ManifestHook, type ManifestRead, type PluginCode, type PluginManifest } from "./plugin.ts";
 export { PluginError } from "./plugin-error.ts";
 export type { Promises } from "./promises.ts";
 export { type JsonPlace, type JsonRead, readJson } from "./read-json.ts";

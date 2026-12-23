@@ -51,11 +51,11 @@ error app.invalid_config
 
 1. The configuration is the file `app.config.json` in the app's folder.
 2. It is read as text and never run (FND-21).
-3. A file that is absent, cannot be opened, is not UTF-8 or is not JSON gives `app.config_not_loaded`. The error names the full path and the reason. One byte order mark at the start is
+3. A file that is absent, is no ordinary file, has more than 1 MiB, cannot be opened, is not UTF-8 or is not JSON gives `app.config_not_loaded`. The error names the full path and the reason. A link to an ordinary file is taken, because some systems put the configuration there as a link. One byte order mark at the start is
    passed over.
 4. For text that is not JSON, the error also names the line and the column of the first character with which it cannot be JSON any more. Both count from 1, in Unicode
    characters. It shows nothing of the text, so the message of `JSON.parse` is not passed on.
-5. The file holds an object. Its names are `app`, `plugins`, `providers`, `settings` (RFC 10), `mayWrite` (RFC 14), `mayUse` (RFC 22), `mayHold` (RFC 13) and `$schema`, and no others.
+5. The file holds an object. Its names are `app`, `plugins`, `providers`, `settings` (RFC 10), `mayWrite` (RFC 14), `mayUse` (RFC 22), `mayHold` (RFC 13), `logs` (RFC 30) and `$schema`, and no others.
 6. `app` and `plugins` are required.
 7. `app` is a text of 1 to 100 Unicode characters.
 8. `plugins` is a list of package names. It may be empty.
@@ -109,7 +109,7 @@ error app.invalid_config
 37. A capability that the manifest provides and for which `services` has no usable service (RFC 8 rule 50) gives `plugin.manifest_mismatch`, whether or not the plugin was chosen for it.
 38. A field of the code other than `key`, `provides`, `requires`, `services`, `start` and `stop` gives `plugin.manifest_mismatch`. It would otherwise have no effect, and nobody would
     hear of it.
-39. So does a field of the manifest other than `format`, `key`, `module`, `provides`, `requires`, `schema` (RFC 13) and `settings` (RFC 10). A field that both have and neither may have gives one problem.
+39. So does a field of the manifest other than `format`, `key`, `module`, `provides`, `requires`, `schema` (RFC 13), `settings` (RFC 10) and `logs` (RFC 30). A field that both have and neither may have gives one problem.
 40. One run reports all problems of rules 28 to 39.
 
 ### The result
@@ -261,7 +261,9 @@ A test with 50 plugins has to show how long an app takes to load (Q-FND-6). It i
 - 2026-12-23, by RFC 15: after the keys are checked, the app is compared with its lock file. Without one, it is not loaded. A check (RFC 12) needs none. `loadApp` gets four more codes for that, three of which it gives.
 - 2026-12-23, by RFC 20: rules 38 and 39 get `actions`, and both sides are compared by name. `loadApp` also takes `read` and `required`. The part up to the lock file is `readApp`. The rules for loading a file also hold for the app's own code.
 - 2026-12-23, rule 37: a missing or unusable service gives `plugin.manifest_mismatch`, as every other difference between the code and its manifest does.
+- 2026-12-23, by RFC 30: rule 5 and the manifest get `logs`.
 - 2026-12-23, the fixes of `plugin.load_failed` and `plugin.manifest_mismatch` speak to the author too: most plugins are first written by whoever writes the app.
 - 2026-12-23, by RFC 13 and 22: rule 5 gets `mayUse` and `mayHold`.
+- 2026-12-23, rule 3: the configuration has the same limit as the manifests (RFC 8 rule 11), but may be a link.
 - 2026-12-23, by RFC 33: the manifest may have `samples`, a path as in rule 22, and `databases`, a list of `postgres` and `mariadb` with at least one.
 - 2026-12-23, rule 19: a key has at most 64 characters. Names made from it stand in columns with a limit, and the first record would have failed there.

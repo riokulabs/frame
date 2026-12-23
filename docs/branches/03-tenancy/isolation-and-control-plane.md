@@ -27,5 +27,5 @@ A system membership grants platform actions such as creating a workspace or runn
 ## Operating many databases
 
 - **Migrations** run on a canary workspace first, then across the fleet, with the version tracked per database.
-- **Connections** multiply by replicas and databases. Pools open on demand and evict idle entries. PostgreSQL needs a pool for each database, with PgBouncer in front of large fleets. MariaDB can use one pool for each server.
+- **Connections** multiply by replicas and databases. Pools open on demand and evict idle entries. Each database has a pool of its own, on both engines (TEN-13). On PostgreSQL, PgBouncer sits in front of large fleets.
 - **Moves** between placements copy, verify and switch. Version 1 accepts a short read-only window.

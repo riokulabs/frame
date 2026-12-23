@@ -42,20 +42,23 @@ export interface AppOptions extends Partial<Omit<MemoryOptions, "names">> {
   readonly more?: Partial<RunnerOptions>;
 }
 
-/** In workspace A, Ana has the role `writer`, which may do everything here. Tom has none. */
+/** In workspace A, Ana has the role `writer`, which may do everything here. Tom has none. `robot` is for `runsAs`. */
 export function appOf({ definitions = [], rights = [], roles, more, ...memory }: AppOptions = {}) {
   const made = makeCatalog(model, [{ owner: "app", definitions }]);
   assert.ok(made.ok, JSON.stringify(made));
   const grants = ["note.create", ...rights, ...definitions.map(({ name }) => name)].map((right) => allow(right));
   const access = makeAccess({
     ...{ model, catalog: made.actions.catalog, plugins: [], shown: () => ({ and: [] }) },
-    own: [{ file: "access/roles.ts", name: "writer", value: defineRole("writer", { grants }) }],
+    own: [
+      { file: "access/roles.ts", name: "writer", value: defineRole("writer", { grants }) },
+      { file: "access/roles.ts", name: "robot", value: defineRole("robot", { grants: [allow("note.create")] }) },
+    ],
   });
   assert.ok(access.ok, JSON.stringify(access));
   const data = memoryData({ names: ["note", "task"], ...memory });
   const reports: ActionReport[] = [];
   const outcome = makeRunner({
-    ...{ actions: made.actions, hooks: [], access: access.access, data },
+    ...{ actions: made.actions, model, plugins: [], hooks: [], access: access.access, data },
     run: new Map(definitions.map(({ name, run }) => [name, run])),
     principalsOf: principalsIn(roles ?? { "A ana": ["writer"] }),
     contextOf: () => ({ settings, use: () => assert.fail() }),

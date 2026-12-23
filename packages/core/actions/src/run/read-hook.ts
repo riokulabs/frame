@@ -1,0 +1,129 @@
+// What an author wrote as a hook, and each wrong form in it (RFC 23 rules 3, 16, 17 and 52).
+import { type HookDefinition, safeText } from "@unpublished/contracts";
+import {
+  entriesOf,
+  type Form,
+  type Forms,
+  inside,
+  type Place,
+  Report,
+  readList,
+  readObject,
+} from "../catalog/catalog.ts";
+import { isPlain } from "../plain-object.ts";
+
+export interface GivenHook {
+  /** `app`, or the key of a plugin. */
+  readonly owner: string;
+  readonly package?: string;
+  /** Where it stands, such as "hooks/legal.ts". A problem names that instead of the owner. */
+  readonly place?: string;
+  readonly hook: unknown;
+}
+export type At = HookDefinition["at"];
+/** What could be read of a hook. What has a mistake is absent or empty here, and the report names it. */
+export interface HookDraft {
+  readonly owner: string;
+  readonly report: Report;
+  readonly place: Place;
+  readonly id?: string;
+  readonly at?: At;
+  readonly on?: string;
+  readonly good: ReadonlyMap<string, unknown>;
+  readonly before: readonly string[];
+  readonly after: readonly string[];
+  /** An entry with a mistake is undefined, so that each other one keeps its place. */
+  readonly effects: Effects;
+}
+export type Effects = Readonly<Record<"writes" | "calls" | "emits", readonly (string | undefined)[]>>;
+const idForm = /^[a-z][a-z0-9-]*\.[a-z0-9-]+$/;
+const isId = (value: unknown): value is string => typeof value === "string" && idForm.test(value);
+/** The key ahead of the first dot, or nothing. */
+export const keyOf = (name: string) => name.slice(0, Math.max(name.indexOf("."), 0));
+
+const text = { expected: "a text", fits: (value: unknown): value is string => typeof value === "string" };
+const hookId = { expected: "the ID of a hook", fits: isId };
+const texts: Form = { expected: "a list of texts", fits: Array.isArray };
+const ids: Form = { expected: 'a list of IDs of hooks, such as ["csat.ask"]', fits: Array.isArray };
+const never = (what: string, fix: string): Form => ({
+  expected: "nothing",
+  fits: () => false,
+  explain: () => ({ what, fix }),
+});
+const role: Form = {
+  expected: "the name of a role of the app",
+  fits: (value) => typeof value === "string" && value !== "" && !value.includes("."),
+};
+
+const kinds: readonly At[] = ["before", "inside", "change"];
+const isKind = (value: unknown): value is At => kinds.some((kind) => kind === value);
+
+/** What a hook of this owner at this place may have, in the order in which problems are named. */
+function formsOf(owner: string, at: At | undefined): Forms {
+  const effects = (form: Form) => ({ writes: form, calls: form, emits: form });
+  const onlyReads = never("cannot stand in a before hook", "take it out, because such a hook only reads");
+  const ofAction = never(
+    "cannot stand in an inside hook of the app",
+    "take it out, and write it in the definition of the action",
+  );
+  const ofPlugin = never("cannot stand in a hook of a plugin", "take it out: the hook has the role of its plugin");
+  const more: Record<At, Forms> = {
+    before: {
+      optional: { expected: "true or false", fits: (value) => typeof value === "boolean" },
+      ...effects(onlyReads),
+    },
+    inside: effects(owner === "app" ? ofAction : texts),
+    change: { ...effects(texts), runsAs: owner === "app" ? role : ofPlugin },
+  };
+  return {
+    id: {
+      expected: `${safeText(owner)}, a dot and a word of lowercase letters, digits and hyphens`,
+      isNeeded: true,
+      fits: (value) => isId(value) && keyOf(value) === owner,
+    },
+    on: {
+      expected: at === "change" ? "a collection, a dot and a field" : "the name of an action",
+      isNeeded: true,
+      fits: text.fits,
+    },
+    at: { expected: '"before", "inside" or "change"', isNeeded: true, fits: isKind },
+    before: ids,
+    after: ids,
+    // Without a usable `at`, nobody knows which of these belong there. The hook gets its problem for `at`.
+    ...(at === undefined ? { optional: anything, ...effects(anything), runsAs: anything } : more[at]),
+    run: { expected: "a function", isNeeded: true, fits: (value) => typeof value === "function" },
+  };
+}
+const anything: Form = { expected: "anything", fits: () => true };
+
+export function readHook({ owner, package: from, place: file, hook }: GivenHook, index: number): HookDraft {
+  const entries = entriesOf(hook);
+  const given = entries?.get("id");
+  const id = isId(given) && keyOf(given) === owner ? given : undefined;
+  const at = entries?.get("at");
+  const known = isKind(at) ? at : undefined;
+  const forms = formsOf(owner, known);
+  const ofPackage = from === undefined ? "" : ` (${safeText(from)})`;
+  const head = `${file === undefined ? `${safeText(owner)}${ofPackage}` : safeText(file)}: ${id ?? `hooks[${index}]`}`;
+  const place: Place = { head, path: "", order: [owner, index] };
+  const report = new Report([]);
+  let good: ReadonlyMap<string, unknown> = new Map();
+  if (isPlain(hook)) {
+    good = readObject(report, place, hook, forms);
+  } else {
+    report.refuse(place, "has a wrong form", "write what defineHook gives");
+  }
+  const listIn = (name: string, form: typeof text) =>
+    readList(report, inside(place, name, Object.keys(forms)), (good.get(name) ?? []) as readonly unknown[], form);
+  const idsIn = (name: string) => listIn(name, hookId).filter((entry) => entry !== undefined);
+  // Without a usable `at`, nobody knows whether they are lists at all.
+  const textsIn = (name: string) => (known === undefined ? [] : listIn(name, text));
+  const on = good.get("on");
+  return {
+    ...{ owner, report, place, good, before: idsIn("before"), after: idsIn("after") },
+    effects: { writes: textsIn("writes"), calls: textsIn("calls"), emits: textsIn("emits") },
+    ...(id === undefined ? {} : { id }),
+    ...(known === undefined ? {} : { at: known }),
+    ...(typeof on === "string" ? { on } : {}),
+  };
+}
