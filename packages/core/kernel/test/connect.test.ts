@@ -166,7 +166,11 @@ test("RFC 8 rules 48 and 49: a name of JavaScript, and a plugin that nobody know
   const contextOf = contextsFor({ "test.clock": { now: () => "noon" } });
   assert.deepEqual(
     caught(() => contextOf("survey").use("constructor" as "test.clock")),
-    undeclared("survey", "constructor"),
+    // It cannot be the name of a capability, so it is always shown in its safe form (rule 40).
+    {
+      ...undeclared("survey", "constructor"),
+      message: 'survey uses "constructor", but does not say that it needs it.',
+    },
   );
   for (const plugin of ["stranger", "constructor"]) {
     assert.deepEqual(

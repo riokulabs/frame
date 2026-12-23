@@ -10,6 +10,7 @@ import {
   safeText,
   safeValue,
 } from "@unpublished/contracts";
+import { isCapabilityName } from "./resolve/resolve.ts";
 
 type Method = (ctx: PluginContext, input: unknown) => unknown;
 type UsableService = Readonly<Record<string, unknown>>;
@@ -73,7 +74,7 @@ function clientOf(service: UsableService, contextOfProvider: () => PluginContext
 const undeclared = (plugin: string, name: string) =>
   new PluginError(
     "plugin.undeclared_capability",
-    `${safeText(plugin)} uses ${safeText(name)}, but does not say that it needs it.`,
+    `${safeText(plugin)} uses ${isCapabilityName(name) ? name : safeValue(name)}, but does not say that it needs it.`,
     `add this line under "requires" in the manifest of ${safeText(plugin)}: ${safeValue(name)}: "<range>"`,
   );
 
