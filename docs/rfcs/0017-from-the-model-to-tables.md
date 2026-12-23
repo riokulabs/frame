@@ -32,7 +32,7 @@ CREATE INDEX "sys_ix_ticket_17926293fb" ON "ticket" ("workspace_id", "team_id" N
 ### From the model to tables
 
 1. `tablesOf` gives one table for each collection, and `sys_member`. It runs no SQL.
-2. A collection with `scope: global` gives `database.unsupported_collection`, which says "not yet". So does a relation to one.
+2. A collection with `scope: global` gives `database.unsupported_collection`, which says "not yet". So does a relation to one, and a collection with a field that RFC 13 rule 89 refuses. The message names the field.
 3. Tables and columns have the names of RFC 13 rules 58 to 61. A collection or field that was renamed keeps its first one, which comes in as `names`.
 4. The columns are `workspace_id`, `id`, `version`, `edit_version`, `created_at`, `created_by`, `updated_at` and `updated_by`, then those of the fields as they stand in the model.
 5. `created_by` and `updated_by` may be empty and have no foreign key: a system role is no member.
@@ -145,7 +145,7 @@ packages/core/database/src/
 
 | Code                              | When                                | What the caller can do                               |
 | --------------------------------- | ----------------------------------- | ---------------------------------------------------- |
-| `database.unsupported_collection` | Rule 2                              | Give the collection the scope `workspace`            |
+| `database.unsupported_collection` | Rule 2                              | Give the collection the scope `workspace`, or wait with the field |
 | `database.too_many_indexes`       | Rule 15, with the number of indexes | Remove relations or indexes, or split the collection |
 | `database.row_too_large`          | Rule 27, with the weight            | Move fields to a collection of their own             |
 
@@ -189,4 +189,4 @@ Expected tables are written by hand and compared whole. Rules 12, 15 to 17 and 2
 
 ## Changes
 
-None.
+- 2026-12-23, before it is built: rule 2 also names a relation with `many` and a file. Otherwise a table would lack the field without a word.
