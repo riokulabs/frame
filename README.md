@@ -39,7 +39,7 @@ You need git and Node.js 26.15.1 or a later 26.x. `.node-version` names the exac
 
 ## Layout
 
-- `packages/core/`: the thirteen packages of the core. They share one version and are not published.
+- `packages/core/`: the fifteen packages of the core. They share one version and are not published.
 - `packages/public/`, `packages/capabilities/`, `packages/plugins/`: what others install, the services that a plugin can
   provide, and our own plugins. So far there are `sdk`, what apps and plugins are written with, `testing`, and two
   plugins: `edge-rest` answers over REST, and `auth-better` makes and checks passwords.
