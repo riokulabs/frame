@@ -55,13 +55,23 @@ export function checkGuards(files: Record<string, string>, containers: string): 
     );
 }
 
-/** `script` is the "test" script of package.json, and `containers` the one for the tests that `check` does not run. */
-export function checkTestFiles(files: string[], script: string, containers = ""): Result {
+/** The script, or nothing when no step of CI runs it: then its tests would lie there and never run. */
+export function runByCi(name: string, script: string, workflow: string): string {
+  return workflow.split("\n").some((line) => line.trim() === `run: node --run ${name}`) ? script : "";
+}
+
+/**
+ * `script` is the "test" script of package.json. `containers` and `databases` are those for the tests that `check` does
+ * not run.
+ */
+export function checkTestFiles(files: string[], script: string, containers = "", databases = ""): Result {
   const runs = testRun(script);
   const runsInContainer = testRun(containers);
+  const runsOnDatabases = testRun(databases);
   const problems: string[] = [];
   let tests = 0;
   let inContainers = 0;
+  let onDatabases = 0;
   for (const file of files) {
     if (runs(file)) {
       tests += 1;
@@ -72,10 +82,12 @@ export function checkTestFiles(files: string[], script: string, containers = "")
       );
     } else if (runsInContainer(file)) {
       inContainers += 1;
+    } else if (runsOnDatabases(file)) {
+      onDatabases += 1;
     } else if (file.endsWith(".db-test.ts")) {
       problems.push(
-        `${file}: no command runs the tests that need a database yet. Add "test:db" and its job in CI first, in a pull ` +
-          "request of its own.",
+        `${file}: nothing runs this test, which needs a database. Put it in tests/ or packages/<group>/<name>/test/. ` +
+          'If it is there, "test:db" is missing in package.json or as a step in .github/workflows/ci.yml.',
       );
     } else if (looksLikeTest.test(file)) {
       problems.push(
@@ -91,8 +103,11 @@ export function checkTestFiles(files: string[], script: string, containers = "")
   if (tests === 0) {
     problems.push('There are no test files. Their names end in ".test.ts".');
   }
-  const others = inContainers === 0 ? "" : `, and ${inContainers} that only test:container runs`;
-  return { problems, note: `${tests} test files${others}` };
+  const others = [
+    ...(inContainers === 0 ? [] : [`, and ${inContainers} that only test:container runs`]),
+    ...(onDatabases === 0 ? [] : [`, and ${onDatabases} that only test:db runs`]),
+  ];
+  return { problems, note: `${tests} test files${others.join("")}` };
 }
 
 /** Reads the report of a test run that gave exit code 0. */

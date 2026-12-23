@@ -42,7 +42,8 @@ rules, and says how to fix it.
 - Local imports end in `.ts` everywhere. The build writes `.js` into the compiled code.
 - Use only TypeScript that Node.js can run by removing the types: no enums, namespaces or parameter properties.
 - A test states its expected result in full. It never calculates it with the code under test.
-- Tests end in `.test.ts`, and tests of types in `.types.test.ts`. They use `node:test` and `node:assert`.
+- Tests end in `.test.ts`, and tests of types in `.types.test.ts`. They use `node:test` and `node:assert`. One that needs
+  a database ends in `.db-test.ts`: `node --run test:db` runs it on PostgreSQL and on MariaDB, and `check` does not.
 - Enough tests, not more: one for each rule, each refusal and each fixed bug, at the lowest level that can show it.
 - Tests are fast: `check` takes less than 60 seconds and all unit tests less than 10, without waiting or the network.
 - A core package imports only what the table in `scripts/check/imports/import-table.ts` allows, by name, and lists it in its

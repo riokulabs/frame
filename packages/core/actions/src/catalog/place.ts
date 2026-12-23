@@ -1,8 +1,8 @@
-// Where a problem stands, and what comes first (RFC 14 rule 28 and "Errors").
+// Where a problem stands, and what comes first (RFC 14 rule 28 and "Errors", RFC 20 rule 25).
 import { type ActionCodeName, type ActionProblem, safeText, safeValue } from "@unpublished/contracts";
 
 export interface Place {
-  /** Such as "app: ticket.reply". */
+  /** Such as "app: ticket.reply" or "actions/reply.ts: ticket.reply". */
   readonly head: string;
   /** Such as "input.body.max", or empty for the definition itself. */
   readonly path: string;
@@ -17,13 +17,15 @@ export const isWord = (text: string): boolean => text.length <= 40 && word.test(
 
 /** `name` is the one of the definition, or nothing if it has none that can be used. */
 export function definitionPlace(
-  author: { readonly owner: string; readonly package?: string },
+  author: { readonly owner: string; readonly package?: string; readonly places?: readonly string[] },
   index: number,
   name?: string,
 ): Place {
-  const shown = author.package === undefined ? "" : ` (${safeText(author.package)})`;
+  const ofPackage = author.package === undefined ? "" : ` (${safeText(author.package)})`;
+  const file = author.places?.[index];
+  const from = file === undefined ? `${safeText(author.owner)}${ofPackage}` : safeText(file);
   const action = name === undefined ? `actions[${index}]` : safeText(name);
-  return { head: `${safeText(author.owner)}${shown}: ${action}`, path: "", order: [author.owner, index] };
+  return { head: `${from}: ${action}`, path: "", order: [author.owner, index] };
 }
 
 /** `known` are the names that can stand there, in their order. */

@@ -1,9 +1,10 @@
-// Checks one field of a collection (RFC 13 rules 14 to 17, 21, 22, 24 and 28). Its default: see default.ts.
+// Checks one field of a collection (RFC 13 rules 14 to 17, 21, 22, 24, 28, 78 and 89). Its default: see default.ts.
 import type { JsonPlace } from "@unpublished/contracts";
 import { listOf, shownValue } from "../shown.ts";
 import { checkDefault } from "./default.ts";
-import { fieldTypes, laterSettings, laterTypes, option, type Setting } from "./field-types.ts";
+import { checkEntriesAt, checkValueAt, fieldTypes, laterTypes, option, type Setting } from "./field-types.ts";
 import type { FileCheck } from "./file-check.ts";
+import { checkFileField } from "./file-field.ts";
 import { checkId, checkName, formOf, idFormOf } from "./names.ts";
 
 export type Mode = "normal" | "append-only";
@@ -13,7 +14,7 @@ export interface FieldEntry {
   readonly value: Readonly<Record<string, unknown>>;
 }
 
-const types = [...fieldTypes.keys(), "state"];
+const types = [...fieldTypes.keys(), "state"].filter((type) => !laterTypes.includes(type));
 
 const needed = {
   id: idFormOf("fld"),
@@ -31,7 +32,9 @@ export function checkField(file: FileCheck, field: FieldEntry, mode: Mode): void
   if (has("name")) {
     checkName(file, [...place, "name"], "field", value.name);
   }
-  if (has("type") && !types.includes(value.type)) {
+  // Read before it is refused: also of a type that is not yet possible, the settings are checked.
+  const hasType = has("type");
+  if (hasType && !types.includes(value.type)) {
     const reason = laterTypes.includes(value.type)
       ? "is not yet a type that a file can describe"
       : "is no type of a field";
@@ -39,7 +42,7 @@ export function checkField(file: FileCheck, field: FieldEntry, mode: Mode): void
     file.refuse("schema.invalid_value", [[...place, "type"]], message, "write one of these.");
   }
   // The rest of a state field is checked in state.ts.
-  if (has("type") && value.type !== "state") {
+  if (hasType && fieldTypes.has(value.type)) {
     checkSettings(file, field, mode);
   } else {
     file.need(place, value, needed);
@@ -56,13 +59,6 @@ function checkSettings(file: FileCheck, { place, value }: FieldEntry, mode: Mode
   }
   const settings = { ...type.needed, ...type.optional };
   const keys = { needed: { ...needed, ...wordsOf(type.needed) }, optional: wordsOf(type.optional) };
-  for (const key of laterSettings.get(value.type) ?? []) {
-    const at = [...place, key];
-    if (Object.hasOwn(value, key) && !file.isClosed(at)) {
-      const message = `${shownValue(key)} is not yet a key that a file can describe.`;
-      file.refuse("schema.unknown_key", [at], message, "take it out.");
-    }
-  }
   const usable = new Set<string>();
   for (const key of file.keysOf(place, value, keys)) {
     const setting = settings[key];
@@ -70,34 +66,18 @@ function checkSettings(file: FileCheck, { place, value }: FieldEntry, mode: Mode
       usable.add(key);
     }
   }
-  if (usable.has("options") && !checkOptions(file, [...place, "options"], value.options as unknown[])) {
+  if (usable.has("options") && !checkEntriesAt(file, [...place, "options"], value.options, option)) {
     usable.delete("options");
   }
   checkPairs(file, { place, value }, usable, mode);
+  if (value.type === "file") {
+    checkFileField(file, { place, value }, usable);
+  }
   const isRight = (key: string) => usable.has(key) && !file.isClosed([...place, key]);
   const given = Object.keys(settings).filter((key) => Object.hasOwn(value, key));
   if (usable.has("default") && [...Object.keys(type.needed), ...given].every(isRight)) {
     checkDefault(file, place, value);
   }
-}
-
-function checkValueAt(file: FileCheck, place: JsonPlace, value: unknown, { allowed, isAllowed }: Setting): boolean {
-  if (isAllowed(value)) {
-    return true;
-  }
-  const message = `${shownValue(value)} cannot stand here. It has to be ${allowed}.`;
-  file.refuse("schema.invalid_value", [place], message, "write such a value.");
-  return false;
-}
-
-/** Whether all of them are right. */
-function checkOptions(file: FileCheck, place: JsonPlace, options: readonly unknown[]): boolean {
-  const entries = options.map((value, index) => ({ place: [...place, index], value }));
-  file.refuseTwice(entries);
-  for (const entry of entries.filter((one) => !file.isClosed(one.place))) {
-    checkValueAt(file, entry.place, entry.value, option);
-  }
-  return entries.every((entry) => !file.isClosed(entry.place));
 }
 
 /** Settings that do not fit together, or not to the collection. Each of them is right by itself. */
@@ -116,10 +96,27 @@ function checkPairs(file: FileCheck, { place, value }: FieldEntry, usable: Reado
   if (usable.has("precision") && usable.has("scale") && Number(scale) > Number(precision)) {
     refuse("scale", `it is above "precision", which is ${precision}.`, 'lower "scale", or raise "precision".');
   }
+  const hasMany = usable.has("many") && value.many === true;
+  if (hasMany) {
+    for (const [key, refused] of Object.entries({ required: true, unique: true, onDelete: "cascade" })) {
+      if (usable.has(key) && value[key] === refused) {
+        const fix = key === "onDelete" ? 'write "restrict".' : "take it out, or write false.";
+        refuse(key, `a field with "many" cannot have it.`, fix);
+      }
+    }
+    // Of a field for files, the whole type is not yet possible.
+    if (value.type === "relation") {
+      refuse("many", "a relation to many records is not yet possible.", "take it out, or write false.");
+    }
+  }
   if (usable.has("onDelete") && value.onDelete === "unlink") {
     if (mode === "append-only") {
-      refuse("onDelete", "a record of an append-only collection never changes.", 'write "restrict" or "cascade".');
-    } else if (usable.has("required") && value.required === true) {
+      refuse(
+        "onDelete",
+        "a record of an append-only collection never changes.",
+        hasMany ? 'write "restrict".' : 'write "restrict" or "cascade".',
+      );
+    } else if (!hasMany && usable.has("required") && value.required === true) {
       refuse("onDelete", "the relation is required, so it cannot be emptied.", 'write "restrict" or "cascade".');
     }
   }

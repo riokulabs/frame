@@ -14,7 +14,7 @@ const changed = (name: string) => ({
   id: field("id", { collection: name }, "required"),
   version: field("integer", {}, "required"),
 });
-const nothing = { writes: [], creates: [], changes: [], deletes: [], calls: [], emits: [] };
+const nothing = { writes: [], creates: [], changes: [], deletes: [], restores: [], calls: [], emits: [] };
 /** What most actions have in common. */
 const usual = (name: string) => ({
   ...({
@@ -31,6 +31,16 @@ const usual = (name: string) => ({
 });
 
 const priority = { options: ["low", "normal", "high"] };
+/** It takes no version: nobody can change a record while it is deleted. */
+const restoring = (name: string) => ({
+  summary: `Restore a deleted record of ${name}`,
+  input: target(name),
+  output: changed(name),
+  target: "id",
+  takesVersion: false,
+  writes: [name],
+  restores: [name],
+});
 /** A transition that asks for nothing but the ticket. */
 const stateOnly = (action: string): CatalogAction => ({
   ...usual(`ticket.${action}`),
@@ -80,6 +90,7 @@ export const ofTicket: CatalogAction[] = [
     risk: "risky",
   },
   stateOnly("reopen"),
+  { ...usual("ticket.restore"), ...restoring("ticket") },
   {
     ...usual("ticket.update"),
     summary: "Change a record of ticket",
@@ -132,6 +143,7 @@ export const ofPlan: CatalogAction[] = [
     writes: ["plan"],
     deletes: ["plan"],
   },
+  { ...global("plan.restore"), ...restoring("plan") },
   {
     ...global("plan.update"),
     summary: "Change a record of plan",
@@ -177,6 +189,7 @@ export const ofSurvey: CatalogAction[] = [
     deletes: ["csat.survey"],
     risk: "risky",
   },
+  { ...usual("csat.survey.restore"), owner: "csat", ...restoring("csat.survey") },
   {
     ...usual("csat.survey.update"),
     owner: "csat",

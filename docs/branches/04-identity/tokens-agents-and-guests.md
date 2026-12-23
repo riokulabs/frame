@@ -18,6 +18,8 @@ A **service account belongs to the workspace**, not to a person. It has a respon
 
 ## Tokens
 
+[S-061](../../specs/S-061-the-life-of-a-token.md) decides the life of a token, and [S-042.2](../../specs/S-042-hand-out-and-explain-access.md) what it may do.
+
 - The format is a readable prefix, a public ID, a random secret and a checksum. The prefix lets secret scanners find leaks.
 - Only a hash is stored. The secret is shown once (TRU-01).
 - Each token names one workspace, its scopes and an expiry. The default is 90 days and the longest is one year.
@@ -68,7 +70,7 @@ An **embed token** shows one admin screen inside another product. The host's ser
 
 ## Support access
 
-Operators never become the customer's user. They act under their own name, with a grant that states the workspace, reason, level and end time.
+This is planned (IDN-14). Operators never become the customer's user. They act under their own name, with a grant that states the workspace, reason, level and end time.
 
 - Read-only is the default, for one hour and at most eight.
 - The workspace chooses whether to approve each request, allow it with notice, or refuse it.

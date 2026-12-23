@@ -17,7 +17,7 @@ test("S-022.1 the catalog of a helpdesk, sorted by name, without actions of the 
   );
   assert.deepEqual(
     catalog.filter(isOfCustomer).map(({ name }) => name),
-    ["customer.create", "customer.delete", "customer.update"],
+    ["customer.create", "customer.delete", "customer.restore", "customer.update"],
   );
 });
 

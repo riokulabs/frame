@@ -54,13 +54,13 @@ Two things change at different speeds, so they are versioned separately (CON-06)
 - **Protocol rules** are the framework's part: error shape, pagination and filter syntax. They have a major number in the path, `/api/v1`. Two majors can run together.
 - **The application's contract** comes from its schema. It changes by addition. CI compares the generated contract with the committed one and fails on a removal, a new required input or a narrower type.
 
-A breaking schema change follows the expand and contract steps used by migrations (OPS-01). The old name stays usable as an alias, is marked deprecated and gets `Deprecation` and `Sunset` headers. Removing it needs an explicit approval in the contract file.
+A breaking schema change follows the expand and contract steps used by migrations (OPS-01). Planned: the old name stays usable as an alias, is marked deprecated and gets `Deprecation` and `Sunset` headers. Today a renamed or removed field breaks the contract, and has to be accepted openly ([S-043.5](../../specs/S-043-let-another-program-work-with-the-app.md)).
 
 The TypeScript client is generated from the internal model. Other languages use the OpenAPI file. The client carries a hash of the contract it was built from, and warns when the server's hash differs. Every reply returns Schema-Hash and Build-Id headers. A client may send its own hash with a request.
 
 ## Safe repeats
 
-The idempotency row is saved in the same transaction as the write (CON-07). Its unique key is workspace, principal, action and key.
+The idempotency row is saved in the same transaction as the write (CON-07). Its unique key is workspace, caller, action and key. Each token and each agent is a caller of its own ([S-043.4](../../specs/S-043-let-another-program-work-with-the-app.md)).
 
 | Case                               | Result                                   |
 | ---------------------------------- | ---------------------------------------- |
@@ -70,9 +70,9 @@ The idempotency row is saved in the same transaction as the write (CON-07). Its 
 | First request rolled back          | No row exists, so the repeat runs        |
 | Result contained a one-time secret | `409` with `request.replay_unavailable`  |
 
-The status codes follow the [Idempotency-Key draft](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/), now at version 09 and still not an RFC. Keys last 24 hours, or up to 30 days if the action declares it. The key is optional for people. It is required for agents on risky actions. The generated client always sends one for `POST`.
+The status codes follow the [Idempotency-Key draft](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/), now at version 09 and still not an RFC. Keys last 24 hours. The key is optional for people. It is required for agents on risky actions. The generated client always sends one for `POST`.
 
-A create may also carry a UUIDv7 made by the client. It is checked inside the workspace. A repeat with the same content counts as done; different content returns `409`.
+A create may also carry a UUIDv7 made by the client. It is checked inside the workspace. A repeat with the same content counts as done for whoever created the record and may still read it. Everything else returns `409` ([S-049.1](../../specs/S-049-save-a-record-and-know-its-history.md)).
 
 ## Limits
 

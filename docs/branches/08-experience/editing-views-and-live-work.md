@@ -44,8 +44,10 @@ A dashboard is a grid of widgets. Each has one declared query with a time limit 
 
 - Up to 100 selected records run in one request.
 - More, or "all that match", run as a background batch whose matching IDs are fixed at the start (BEH-09).
-- The person first sees a dry run: the count, the first 20 records and how many are not allowed. An action that opted out of dry runs shows its reason instead.
+- The person first sees a dry run: the count, the first 20 records and how many are not allowed.
 - Results are kept per item, and failures can be retried as a new selection.
+
+[S-063](../../specs/S-063-change-many-records-in-one-go.md) decides the limits and the results.
 
 Each record is checked again when it is changed. The screen says so.
 

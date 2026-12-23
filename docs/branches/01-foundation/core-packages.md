@@ -74,7 +74,7 @@ One `identity.json` holds the product name, npm scope, command, links and logo. 
 - Packages publish compiled JavaScript with type declarations. The server needs no bundler and no custom loader.
 - The `exports` field lists public entry points. Deep imports fail when Node.js resolves them, not only in lint.
 - `sdk` is a peer dependency, so one copy exists. Startup refuses two majors of it.
-- Importing a plugin must have no effects. All work happens in `register` or `start`.
+- Importing a plugin must have no effects. All work happens in `start` ([RFC 11](../../rfcs/0011-starting-and-stopping.md)).
 - Handlers are referenced by module path, so web does not load worker-only code.
 - Values passed through capabilities stay plain data where practical. Open handles, class instances and callbacks need a written reason. This keeps separate-process plugins possible later (FND-05).
 

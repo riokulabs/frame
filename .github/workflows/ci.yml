@@ -40,3 +40,6 @@ jobs:
       # Outside "check", which needs no containers. The first cases prove each time that a failure is noticed.
       - name: Run the tests that need a container
         run: node --run test:container
+      # Outside "check" for the same reason. Its first cases run on the same two servers as the tests.
+      - name: Run the tests that need a database
+        run: node --run test:db

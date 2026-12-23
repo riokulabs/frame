@@ -2,6 +2,8 @@
 
 A file is a record that points to stored bytes which never change. Bytes reach users only after checks pass and an access decision is made. Numbers are proposed defaults.
 
+[S-058](../../specs/S-058-keep-files-with-a-record.md) decides what people see: kinds, sizes, limits, errors, and who gets a file. This page is about how it works inside.
+
 ## Parts
 
 | Part           | Role                                                                            |
@@ -49,42 +51,42 @@ The default size limit is 100 MB per file, raised per field up to a deployment l
 
 [OWASP](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html) treats the client's content type as untrusted and says a signature check is not enough alone. We therefore require three things:
 
-- The extension is on the field's allow list.
+- The kind is one that the field names.
 - The detected signature agrees with it. Text formats have no signature, so they must be valid UTF-8.
-- The scanner agrees, if the deployment sets `files.scan: required`. A scanner failure then blocks the file.
+- The scanner agrees, if the deployment sets `files.scan: required`. While the scanner cannot run, the file is not ready.
 
 Without a scanner the file is marked `unscanned`, and the health check reports it. Archives are never unpacked automatically.
 
 ## Images
 
-Variants come from named presets in the schema, such as `thumbnail`. URLs cannot ask for other sizes. Presets run after the file is `ready`, and a new preset starts a backfill job.
+Variants are the sizes that a field names in the schema, such as `thumbnail`. URLs cannot ask for others. They are made after the check, and a new size starts a backfill job.
 
 Image decoders are native code reading hostile input. Transforms run in a child process of a worker, with 30 seconds, 512 MB and no credentials. The [sharp](https://sharp.pixelplumbing.com/api-constructor) defaults are a sound base: it caps input near 268 million pixels, and its strictest failure setting is on. We lower the cap to 50 million and never enable `unlimited`. Variants carry no location data. If a transform fails, the original stays usable.
 
 ## Access and delivery
 
-- **Attachment:** has exactly one owning record and field. Whoever can read that field can read the file.
-- **Library file:** has its own policy and can be used in many places.
+- **Attachment:** has exactly one owning record and field. Whoever can read that field can read the file. The original of a public picture is the exception: it needs the right to change the field ([S-058.3](../../specs/S-058-keep-files-with-a-record.md)).
+- **Library file:** has rules of its own and can be used in many places. It comes with content, not with S-058.
 - **Export file:** belongs to the person who asked and expires after seven days.
 
 Private files are served through links that last five minutes. A link cannot be revoked, so the short life is the limit on misuse. Content stores file IDs, never links.
 
-Public files use an unguessable permanent key behind a CDN. Making a file private again moves it to a new key and requests a purge.
+Only pictures can be public, and only in the sizes that the field names. Their address cannot be guessed. Once a field is no longer public, the app answers none of these addresses any more. Copies on the way may live on for a time.
 
-User files should come from a separate origin. Only known safe image, audio, video and PDF types display inline. SVG and HTML always download, because they can run scripts.
+No file is shown under the address of the app itself. Only known safe image, audio, video and PDF types display inline. SVG and HTML always download, because they can run scripts.
 
 ## Deletion and cleanup
 
 File fields use an ordinary foreign key. Files inside nested content use the reference index and the record registry (DAT-10, DAT-17). The database therefore refuses to delete a file in use, even during a race. Drafts, releases and restorable versions count as uses.
 
-- An attachment is marked for deletion when its owner is permanently deleted.
+- An attachment goes with its record, and comes back with it within 30 days ([S-058.5](../../specs/S-058-keep-files-with-a-record.md)).
 - A library file is deleted only on request, and unused ones appear in a report.
 - The bytes are removed only after the restore window, one setting shared with backups (OPS-08). The default is 35 days, and it can never be shorter than backup retention. Otherwise a restored database would point to missing files. An approved erasure removes them at once and is repeated after a restore.
 - A weekly job lists storage and reports objects without records and records without objects.
 
 ## Local disk
 
-Local disk suits one machine or a shared volume. Web and worker processes must see the same directory (FND-02). At first start the framework writes a storage ID to the directory and the database. A process that finds a different ID refuses to start. Drivers without signed links send bytes through the web process.
+Local disk suits one machine or a shared volume. Web and worker processes must see the same directory (FND-02). At first start the framework writes a storage ID to the directory and the database. A process that finds a different ID refuses to start, with `file.wrong_storage`. Drivers without signed links send bytes through the web process.
 
 ## Depends on
 

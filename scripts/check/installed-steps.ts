@@ -10,7 +10,7 @@ import { checkLayout } from "./layout/layout.ts";
 import { checkOutsidePackages } from "./outside-packages/outside-packages.ts";
 import type { Result } from "./result.ts";
 import { isCode } from "./source.ts";
-import { checkGuards, checkHiddenTests, checkTestFiles, checkTestRun } from "./test-files/test-files.ts";
+import { checkGuards, checkHiddenTests, checkTestFiles, checkTestRun, runByCi } from "./test-files/test-files.ts";
 
 const root = join(import.meta.dirname, "../..");
 
@@ -38,11 +38,18 @@ const readJson = (file: string) => JSON.parse(readFileSync(join(root, file), "ut
 
 export function testFiles(): Result {
   const files = repositoryFiles(root);
-  const { test = "", "test:container": containers = "" }: Record<string, string> = readJson("package.json").scripts;
-  const { problems, note } = checkTestFiles(files, test, containers);
+  const scripts: Record<string, string> = readJson("package.json").scripts;
+  const { test = "", "test:container": containers = "" } = scripts;
+  const workflow = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
+  const databases = runByCi("test:db", scripts["test:db"] ?? "", workflow);
+  const { problems, note } = checkTestFiles(files, test, containers, databases);
   const code = readFiles(root, files.filter(isCode));
   return {
-    problems: [...problems, ...checkHiddenTests(code, `${test} ${containers}`), ...checkGuards(code, containers)],
+    problems: [
+      ...problems,
+      ...checkHiddenTests(code, `${test} ${containers} ${databases}`),
+      ...checkGuards(code, containers),
+    ],
     note,
   };
 }

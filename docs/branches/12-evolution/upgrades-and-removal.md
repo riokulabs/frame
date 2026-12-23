@@ -56,14 +56,14 @@ In order of preference:
 
 1. Stay on the bridge release while it is supported.
 2. Turn the plugin off. Its data is retained.
-3. Fork it (FND-16). The upgrade tool runs on plugin source too.
+3. Fork it (FND-16). [S-065](../../specs/S-065-a-fork-takes-over-from-a-plugin.md) says how a fork takes over. The upgrade tool runs on plugin source too.
 4. Force the range in `app.config.json`, with a reason. Startup and support output then show the plugin as untested.
 
 A range that excludes the running contract is an error. A version newer than the plugin's tested maximum is only a warning, because minor versions do not break.
 
 ## Removing a plugin
 
-Removing it from the configuration never deletes data (EVO-08). Without this rule, comparing schemas would produce `DROP TABLE`, because the plugin's collections are missing from the new IR.
+Removing it from the configuration never deletes data (EVO-08). [S-023.3](../../specs/S-023-plan-a-migration.md) decides what a migration does then. Without this rule, comparing schemas would produce `DROP TABLE`, because the plugin's collections are missing from the new IR.
 
 | Item                                            | After removal                                   | After purge                      |
 | ----------------------------------------------- | ----------------------------------------------- | -------------------------------- |
@@ -80,7 +80,7 @@ Removing it from the configuration never deletes data (EVO-08). Without this rul
 - **Workspace export, workspace deletion and personal-data erasure still cover retained tables.** The description keeps the fields that mark personal data. Hidden data must not escape a deletion request.
 - A field rename never appears here. It changes only the name in the model, and the physical column stays.
 - Enabling the plugin again continues from the stored schema version and runs any missing data upgrades.
-- `fw plugin purge` lists tables, row counts and broken references, and needs explicit confirmation.
+- `fw plugin purge` is planned ([S-023](../../specs/S-023-plan-a-migration.md) leaves it out). It lists tables, row counts and broken references, and needs explicit confirmation.
 - `fw doctor` lists retained data and its age, so it is not forgotten.
 
 ## Depends on

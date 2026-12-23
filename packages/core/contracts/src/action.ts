@@ -52,6 +52,8 @@ export interface CatalogAction {
   readonly creates: readonly string[];
   readonly changes: readonly string[];
   readonly deletes: readonly string[];
+  /** The collections of which it brings back deleted records (rule 67). */
+  readonly restores: readonly string[];
   readonly calls: readonly string[];
   readonly emits: readonly string[];
   /** The action's own name, then those that it calls (rule 33). */

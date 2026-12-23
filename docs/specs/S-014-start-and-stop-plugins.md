@@ -64,7 +64,7 @@ Acceptance criteria:
 - Given a running app, when it is stopped, then the plugins stop one after another, in the reverse order of the start
 - Given `survey` calls `comm.notify` while it stops, when the app is stopped, then `mail-a` answers
 - Given `survey` throws while it stops, when the app is stopped, then `mail-a` is still stopped, and the report has `plugin.stop_failed` with
-  the name `survey` and the reason
+  the name `survey` and the reason "threw an error"
 - Given `survey` has not finished after 5 seconds, when the app is stopped, then `mail-a` is stopped next, and the report has the same code
   with the reason "not finished in time"
 - Given every plugin finishes, when the last one has, then the app ends and reports success, also when a plugin left something open. With
@@ -82,9 +82,11 @@ Acceptance criteria:
 - Given `survey` is starting, when the app is asked to stop, then `survey` is told, no further plugin starts, those that are ready are
   stopped, and the app never says that it is running
 - Given an error in a running app that nobody caught, when it happens, then the app stops in the same way within 5 seconds in all, and
-  reports a failure with that error's message and the place in the code
-- Given that error also carries `Key (email)=(ana@example.com) already exists.` in a field of its own, when it is reported, then the
-  report does not show that text, and says that something was left out
+  reports a failure with `app.uncaught_error`, the place in the code, and that the text of the error was left out
+- Given `ana@example.com` stands in the message, the name, the `code` or another field of that error, in an error inside it, or is itself what was
+  thrown, when it is reported, then the report does not show it
+- Given `survey` throws `cannot connect to postgres://app:<password>@db/app` while it starts, and the password is the value of a secret setting,
+  when it is reported, then the message is left out, and the report says so
 
 ## Limits
 
@@ -100,9 +102,22 @@ Acceptance criteria:
 - Code that never gives control back cannot be stopped from inside the same process. There these limits do not help, and whatever
   runs the app has to end it.
 - A plugin starts only once and stops at most once in the life of an app.
-- Of any error, whether from a plugin, the framework or a driver, a report shows only the message and the place in the code, as S-011
-  shows foreign text. The same holds for an error inside an error. Other fields can hold a customer's data (OPS-07).
-- A message can hold such data too. Nothing here can tell, so reports are for those who run the app, and never part of a reply.
+- **Once an app has said that it is running,** nothing that an error says is recorded, whoever made it: not for a request or a job, for an
+  error that nobody caught, while the app stops, or for an error inside another. That covers the message, the name, every other field,
+  and something thrown that is no error. A `code` is recorded only if it is one of the framework's. The report has that code, and
+  no text of the error. It also has the plugin, the place, the number of the request if there is one, and says that something was left out. What the
+  framework itself knows stays, such as a limit that has passed, or how many more errors there were.
+- **Until then** a report also shows the message, as S-011 shows foreign text, because without it nobody can repair a failed start. It never shows
+  other fields. A message that contains the value of a secret setting (S-012) is left out, and the report says so. A secret that was
+  cut or written in another form is not found.
+- **In development** (S-057.5), the window in which the app was started has an extra line with the message, and no other field, as S-011 shows foreign text
+  and marked as the words of an error. The entry in the log stays as in production, and so does every answer. A message is left out if it
+  contains the value of a secret setting, of a key of the app or of a secret of a workspace (S-048). One that was cut or written in another form
+  is not found. Whoever sends the window to a file has these messages in it, and with real data in the database a message can show it.
+- **The place** is a file of the app or of one of its packages, with a line and a column that this file has. Anything else can be text from outside that
+  looks like a place, also a file of which the app cannot tell whether it is one of these. Then the report says that the place is not known.
+- **A plugin that reads records while it starts** can have a value of one in its message. Nothing here can tell. The guide for plugin authors says not
+  to put values into errors. Reports are for those who run the app, and never part of a reply.
 - Nobody signs in. Whoever runs the process can stop it.
 
 ## Both databases

@@ -1,11 +1,10 @@
 # Capabilities and plugins
 
-Every plugin provides or consumes capabilities, so a fork can replace the original. A fork keeps the plugin key, so names and data stay the same. The code shows the intended shape, not a final API.
+Every plugin provides or consumes capabilities, so a fork can replace the original. A fork keeps the plugin key, so names and data stay the same. The package name and version stand in `package.json`. [RFC 8](../../rfcs/0008-capabilities-and-the-resolver.md) and [RFC 9](../../rfcs/0009-loading-an-app.md) have the exact form.
 
 ```ts
 export default definePlugin({
   key: "drafts",
-  name: "@acme/drafts-fork",
   provides: { "content.drafts": "1.2.0" },
   requires: { "core.data": "^1.0.0" },
   optional: { "core.search": "^1.0.0" },

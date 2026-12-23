@@ -1,4 +1,5 @@
-// What else a delete deletes and changes, because the schema says so (RFC 14 rule 32).
+// What else a delete deletes and changes, because the schema says so, and what a restored record brings back with it
+// (RFC 14 rules 32 and 67).
 import type { CatalogAction } from "@unpublished/contracts";
 import type { Collection, Model, Ref } from "@unpublished/schema";
 
@@ -21,23 +22,24 @@ const followersIn = (model: Model): Follower[] =>
     ),
   );
 
-/** Adds them to `deletes` and `changes`. */
+/** Adds them to `deletes` or `restores`, and to `changes`. No action has both. */
 export function withConsequences(model: Model, action: CatalogAction): CatalogAction {
-  if (action.deletes.length === 0) {
+  const effect = action.restores.length > 0 ? "restores" : "deletes";
+  if (action[effect].length === 0) {
     return action;
   }
   const followers = followersIn(model);
-  const deleted = new Set(model.collections.filter(({ name }) => action.deletes.includes(name)));
+  const reached = new Set(model.collections.filter(({ name }) => action[effect].includes(name)));
   const changes = new Set(action.changes);
   // A set also gives what is added to it on the way, and each entry once. So a circle ends.
-  for (const collection of deleted) {
+  for (const collection of reached) {
     for (const follower of followers.filter(({ target }) => target === keyOf(collection))) {
       if (follower.onDelete === "cascade") {
-        deleted.add(follower.collection);
+        reached.add(follower.collection);
       } else {
         changes.add(`${follower.collection.name}.${follower.field}`);
       }
     }
   }
-  return { ...action, changes: [...changes].sort(), deletes: [...deleted].map(({ name }) => name).sort() };
+  return { ...action, changes: [...changes].sort(), [effect]: [...reached].map(({ name }) => name).sort() };
 }

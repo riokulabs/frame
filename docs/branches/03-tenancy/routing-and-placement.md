@@ -13,7 +13,7 @@ An application enables one or more resolvers.
 | Token    | The workspace bound to an API token            | Machine clients and agents               |
 | Header   | X-Workspace                                    | Trusted internal callers. Off by default |
 
-- Every resolver that finds a value must find the same workspace. A mismatch is rejected before any query runs. A token for one workspace therefore cannot be used on another's hostname.
+- Every resolver that finds a value must find the same workspace. A mismatch is rejected before any record is read, with the same "not found" response ([S-024.3](../../specs/S-024-keep-workspaces-apart.md)). A token for one workspace therefore cannot be used on another's hostname.
 - No match gives the same "not found" response as a workspace the caller cannot see.
 - Custom domains need a DNS ownership check before they become active.
 - A renamed slug redirects for 90 days and cannot be reused in that time. Stored references use the workspace ID, never the slug.

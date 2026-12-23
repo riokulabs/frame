@@ -22,7 +22,7 @@ The control plane is logically separate: it has its own tables, migration journa
 
 It is administered through a reserved **system workspace**. Platform operators are ordinary users with a membership there, so operator access uses the same roles, sessions and audit log as everything else.
 
-A system membership grants platform actions such as creating a workspace or running migrations. It does **not** grant access to tenant data. An operator who needs that uses a time-limited, audited support grant, or is added as a member.
+A system membership grants platform actions such as creating a workspace or running migrations. It does **not** grant access to tenant data. An operator who needs that is added as a member, by a member of that workspace who has the right to do so ([S-028.2](../../specs/S-028-place-workspaces.md)). A time-limited, audited support grant is planned.
 
 ## Operating many databases
 

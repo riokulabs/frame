@@ -25,7 +25,7 @@ Custom code can remove access but never grant it. It receives a whole page of re
 
 ## Guardrails
 
-- Input goes through one compiled validator. Unknown and forbidden fields return the same error, rather than being silently removed.
+- Input goes through one compiled validator. Unknown and forbidden fields are refused with an error that names them, and never silently removed ([S-025.3](../../specs/S-025-one-rule-for-every-way-to-a-record.md), [S-043.3](../../specs/S-043-let-another-program-work-with-the-app.md)).
 - Generated code uses only validated schema names, encoded as string literals.
 - The plan cache has a size limit and reports its hit rate.
 - CI fails if projection takes more than 25% of the time needed to serialize the same page.

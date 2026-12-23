@@ -1,4 +1,5 @@
-// The actions that follow from the model (RFC 14 rules 13 to 16, 31, 34, 35, 51, 52 and 59 to 61).
+// The actions that follow from the model (RFC 14 rules 13 to 16, 31, 34, 35, 51, 52, 59 to 61, 66
+// and 67).
 import type { CatalogAction, CatalogField } from "@unpublished/contracts";
 import type { Collection, Field, Model, Ref, Transition } from "@unpublished/schema";
 
@@ -8,7 +9,7 @@ type Settable = Exclude<Field, { type: "number" | "state" }>;
 type Fields = Record<string, CatalogField>;
 type NameOf = (collection: Ref) => string;
 
-const nothing = { writes: [], creates: [], changes: [], deletes: [], calls: [], emits: [] };
+const nothing = { writes: [], creates: [], changes: [], deletes: [], restores: [], calls: [], emits: [] };
 
 /** In the order of the model. None for the collections of the core. */
 export function actionsFromSchema(model: Model): CatalogAction[] {
@@ -32,7 +33,7 @@ function actionsOf(collection: Collection, nameOf: NameOf): CatalogAction[] {
   const transitions = collection.fields
     .filter((field) => field.type === "state")
     .flatMap((field) => field.transitions.map((transition) => transitionOf(collection, field, transition, nameOf)));
-  return [create, updateOf(collection, nameOf), deleteOf(collection), ...transitions];
+  return [create, updateOf(collection, nameOf), deleteOf(collection), restoreOf(collection), ...transitions];
 }
 
 function usual({ name, owner, scope }: Collection, verb: string) {
@@ -109,6 +110,19 @@ const deleteOf = (collection: Collection): CatalogAction => ({
   writes: [collection.name],
   deletes: [collection.name],
   risk: "risky",
+});
+
+/** Without a version: nobody can change a record while it is deleted. */
+const restoreOf = (collection: Collection): CatalogAction => ({
+  ...usual(collection, "restore"),
+  source: "collection",
+  summary: `Restore a deleted record of ${collection.name}`,
+  input: target(collection),
+  output: changed(collection),
+  target: "id",
+  takesVersion: false,
+  writes: [collection.name],
+  restores: [collection.name],
 });
 
 function transitionOf(

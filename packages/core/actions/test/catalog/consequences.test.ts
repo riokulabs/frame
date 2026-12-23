@@ -38,7 +38,7 @@ test("S-022.3 what a delete takes along, and what an action does that writes a w
   ];
   const catalog = goodCatalog(linked, [{ owner: "app", definitions }]);
   const effects = Object.fromEntries(
-    catalog.map(({ name, creates, changes, deletes }) => [name, { creates, changes, deletes }]),
+    catalog.map(({ name, creates, changes, deletes, restores }) => [name, { creates, changes, deletes, restores }]),
   );
   const withTicket = ["file", "message", "scan", "ticket"];
   const unlinked = ["message.answers", "note.scan", "note.ticket"];
@@ -60,8 +60,33 @@ test("S-022.3 what a delete takes along, and what an action does that writes a w
     "ticket.create": { creates: ["ticket"], changes: [], deletes: [] },
     "ticket.update": { creates: [], changes: ["ticket.parent", "ticket.team"], deletes: [] },
   })) {
-    assert.deepEqual(effects[name], expected, name);
+    assert.deepEqual(effects[name], { ...expected, restores: [] }, name);
   }
+});
+
+test("S-049.3 the catalog says what may come back with a record, and which links", () => {
+  const purge = { ...least, name: "ticket.purge", writes: ["ticket"] };
+  const catalog = goodCatalog(linked, [{ owner: "app", definitions: [purge] }]);
+  const restoring = catalog.filter(({ restores }) => restores.length > 0);
+  assert.deepEqual(
+    restoring.map(({ name, creates, changes, deletes, restores }) => [name, creates, changes, deletes, restores]),
+    [
+      ["bill.restore", [], [], [], ["bill"]],
+      ["csat.team.restore", [], [], [], ["csat.team"]],
+      ["file.restore", [], ["note.scan"], [], ["file", "scan"]],
+      ["note.restore", [], [], [], ["note"]],
+      ["post.restore", [], [], [], ["post", "thread"]],
+      ["scan.restore", [], ["note.scan"], [], ["scan"]],
+      ["team.restore", [], ["ticket.team"], [], ["team"]],
+      ["thread.restore", [], [], [], ["post", "thread"]],
+      [
+        ...["ticket.restore", [], ["message.answers", "note.scan", "note.ticket"], []],
+        ["file", "message", "scan", "ticket"],
+      ],
+    ],
+  );
+  // `message` is append-only. A record of it comes back only along with its ticket.
+  assert.ok(!catalog.some(({ name }) => name === "message.restore"));
 });
 
 test("S-022.1 every action of a global collection is marked and never low, and no other is marked", () => {
@@ -76,6 +101,7 @@ test("S-022.1 every action of a global collection is marked and never low, and n
       ["plan.create", "collection", true, "risky"],
       ["plan.delete", "collection", true, "risky"],
       ["plan.reprice", "code", true, "risky"],
+      ["plan.restore", "collection", true, "risky"],
       ["plan.update", "collection", true, "risky"],
       ["plan.withdraw", "transition", true, "risky"],
     ],

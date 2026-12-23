@@ -102,8 +102,9 @@ Acceptance criteria:
 - **Who has not signed in** where an action needs it hears only that, with 3, and not what the named person may do.
 - **The same answer everywhere** holds for a check without the option for all steps. With it, the values and the database of the computer
   count too.
-- **Production** is what the settings outside the app call so. A target that does not say what it is counts as production. Whoever can
-  change these settings can change that.
+- **Production** is what the settings outside the app call so. It is the setting by which the app itself knows how to run
+  (S-057.5), and there is no second one. A target that does not say what it is counts as production. Whoever can change these settings can
+  change that.
 - The 60 seconds of a check are a first value.
 - The check runs code of the app and its plugins, because actions are described in code (S-022). Do not check the app of a stranger on a
   computer that matters, nor a change proposed by somebody outside on a build server that has passwords.

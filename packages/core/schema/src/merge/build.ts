@@ -1,4 +1,4 @@
-// Makes the model from files in which every name points to something (RFC 13 rules 64 to 70).
+// Makes the model from files in which every name points to something (RFC 13 rules 64 to 70 and 77).
 import type { Json } from "@unpublished/contracts";
 import type { Collection, Field, FieldRef, IndexPart, Model, Ref } from "../model.ts";
 import { hashOf, plainForm } from "../version.ts";
@@ -55,6 +55,12 @@ function stateSettings({ initial, states, transitions }: StateFieldContent, owne
   };
 }
 
+/** False says the same as nothing (rule 77), and no file that says true gets here (rule 89). */
+function withoutMany(field: FieldContent): FieldContent {
+  const { many: _, ...others } = field as FieldContent & { readonly many?: boolean };
+  return others;
+}
+
 function fieldFrom(field: FieldContent, owner: string, fields: Map<string, Ref>, targets: Targets): Field {
   const { type } = field;
   return {
@@ -63,7 +69,7 @@ function fieldFrom(field: FieldContent, owner: string, fields: Map<string, Ref>,
     ...(withoutUnique.includes(type) ? {} : { unique: false }),
     ...(type === "string" ? { max: 512 } : {}),
     // What the file says takes the place of a default. What neither has is absent (rule 65).
-    ...field,
+    ...withoutMany(field),
     ...(field.type === "relation" ? relationSettings(field, targets) : {}),
     ...(field.type === "state" ? stateSettings(field, owner, fields) : {}),
   } as Field;

@@ -106,13 +106,13 @@ function checkServices(code: object, manifest: object, plugin: string, report: R
       const message = `The code of ${plugin} has a service for ${safeText(name)}, and its manifest does not provide this capability.`;
       return report(placeOf("services", name), message);
     }),
-    ...unusable.map((name): LoadProblem => {
+    ...unusable.map((name) => {
       const found = services.has(name)
         ? "the service in its code is no plain object with methods"
         : "its code has no service for it";
       const message = `The manifest of ${plugin} provides ${safeText(name)}, but ${found}.`;
       const fix = `tell the author of ${plugin}: the service has to be a plain object with its methods, no instance of a class.`;
-      return { ...report(placeOf("provides", name), message, fix), code: "plugin.invalid_manifest" };
+      return report(placeOf("provides", name), message, fix);
     }),
   ];
 }

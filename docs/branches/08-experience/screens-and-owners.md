@@ -51,7 +51,7 @@ An approval is made only in our own signed-in interface, never in a chat client 
 4. The agent's own reason, in a separate box labeled as AI-written
 5. When the request expires
 
-Approve is disabled until the plan has loaded. If a record has changed since the request, approval is refused and a new plan is needed. Restricted values appear as locked, and the page states how many are hidden. A policy can require step-up. There is no "approve all" for requests that have outside effects.
+Approve is disabled until the plan has loaded. If a record has changed since the request, approval is refused and a new plan is needed. What the person may not read is left out. The page says that there is more, and neither what nor how much ([S-051.5](../../specs/S-051-run-an-action.md)). A policy can require step-up. There is no "approve all" for requests that have outside effects.
 
 Without a holds plugin, an action that needs approval is refused (BEH-07). The admin then explains this and does not show an inbox.
 

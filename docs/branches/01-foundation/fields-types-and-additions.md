@@ -1,6 +1,6 @@
 # Fields, types and other additions
 
-A plugin can add almost anything, but it can never change or remove what another plugin owns. Every addition is declared in its manifest and recorded with its owner.
+A plugin can add almost anything, but it can never change or remove what another plugin owns. Every addition is declared in its manifest and recorded with its owner. [S-021](../../specs/S-021-one-model-from-all-schema-files.md) decides what is refused today.
 
 ## What a plugin can add
 
@@ -9,7 +9,7 @@ A plugin can add almost anything, but it can never change or remove what another
 | Collections                      | Named under its `key`, with stable IDs. Scope is explicit                                                                   |
 | Fields on another collection     | Allowed unless the owner closed it. Rules below                                                                             |
 | Actions                          | `key.collection.verb`. Each declares input, output and risk. Its permission has its name                                    |
-| States                           | Only into a slot the owner opened. Categories stay fixed (BEH-04)                                                           |
+| States                           | None on the collection of another owner. A slot that the owner opens may come later (BEH-04)                                |
 | Admin screens                    | Ready-built files, listed in the manifest and loaded at run time (EXP-04)                                                   |
 | Workspace steps                  | Setup, export and purge. A plugin that keeps personal data outside collections must also provide `privacy.subject` (TRU-08) |
 | Field types, condition operators | Entries in two registries. Rules below                                                                                      |
@@ -35,17 +35,17 @@ Both are registries (FND-19). An entry must work the same in both databases and 
 
 ## Fields on another plugin's collection
 
-A plugin may add to a collection, never alter or remove (FND-13).
+A plugin may add to a collection, never alter or remove. FND-13 still needs a test. [S-021.5](../../specs/S-021-one-model-from-all-schema-files.md) has the rules, among them:
 
 - The field gets its own stable ID and records its owner.
-- It must be nullable or have a default, so writes still work when the plugin is gone. Whoever may change the record may change it. What the plugin keeps about the record stays in the plugin’s own collection (DAT-46).
+- It is never required, so writes still work when the plugin is gone. Whoever may change the record may change it. What the plugin keeps about the record stays in the plugin’s own collection (DAT-46).
 - The column lives in the same table. Filters, access and versions then work without joins, and the record keeps one version (DAT-06). The column is named after the plugin’s key and the field, such as csat\_skip (DAT-45).
-- Its API name starts with the plugin's `key`, such as `seo_title`. The application may give it an alias.
-- The plugin may add indexes on its own fields. A unique rule on another plugin's field is refused.
+- Its API name starts with the plugin's `key`, such as `seo_title`.
+- The plugin may add indexes on its own fields. An index on a field of another owner is refused. So are a state field, and a relation that deletes the record or keeps another one from being deleted.
 - The owner may close a collection with `"extendable": false`. The default is open. Append-only and security collections are closed.
 - The starting limit is 100 added fields per collection. Beyond that, use a separate collection with a one-to-one relation.
 
-The application may also hide fields. It has the final say. Fields that a workspace adds at run time are a separate feature (DAT-14).
+Hiding an added field, or giving it another name, is not possible yet. Fields that a workspace adds at run time are a separate feature (DAT-14).
 
 ## Depends on
 

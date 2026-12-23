@@ -90,7 +90,7 @@ As an app developer, I get from a plugin's code what it stated before it ran, so
 Acceptance criteria:
 
 - Given `mail-a` states that it provides `comm.notify`, and its code has nothing for it, when the app is loaded, then it fails with
-  `plugin.invalid_manifest`, and the error names `mail-a` and `comm.notify`
+  `plugin.manifest_mismatch`, and the error names `mail-a` and `comm.notify`
 - Given the code of `mail-a` offers `comm.fax`, which it did not state, when the app is loaded, then it fails with
   `plugin.manifest_mismatch`, and the error names `mail-a` and `comm.fax`
 - Given the code of `mail-a` and its manifest differ in anything else that a plugin states, such as its key, a need or a version,
@@ -122,7 +122,7 @@ Acceptance criteria:
   all plugins, then all of loading. A later step does not begin while an earlier one has a problem.
 - Reading the configuration of a stranger's app runs nothing. Loading that app runs the code of its plugins.
 - The text of a plugin's own error can hold a secret, such as a password in an address. It is shown to whoever loads the app, and
-  never in a reply to a request.
+  never in a reply to a request. A text with the value of a secret setting is left out (S-014, "Limits").
 - No limit yet on the time that a whole app takes to load. A test with 50 plugins has to show what is possible (Q-FND-6).
 - Nobody signs in to load an app. Whoever can change its files decides what runs, with the rights of whoever starts it.
 - **Names in the configuration:** later specs add to those of S-011.1: settings (S-012), the collections of others that a plugin may

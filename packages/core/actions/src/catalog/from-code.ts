@@ -12,6 +12,8 @@ export interface Author {
   readonly owner: string;
   readonly package?: string;
   readonly definitions: readonly unknown[];
+  /** Where each definition stands, such as "actions/reply.ts". A problem names that instead of the owner. */
+  readonly places?: readonly string[];
   /** The collections that the app lets this plugin write. */
   readonly mayWrite?: readonly string[];
 }
@@ -156,10 +158,10 @@ const sorted = (texts: readonly (string | undefined)[]) =>
 const isIn = (entry: string, { name }: Collection, collections: Collections) =>
   entry === name || (!collections.has(entry) && splitName(entry).collection === name);
 
-/** What writing these means (rule 31). */
+/** What writing these means (rule 31). It never includes restoring (rule 68). */
 function effectsOf(writes: readonly string[], collections: Collections) {
   const whole = writes.filter((entry) => collections.has(entry));
   const changeable = whole.filter((entry) => collections.get(entry)?.mode === "normal");
   const parts = writes.filter((entry) => !collections.has(entry));
-  return { creates: whole, changes: sorted([...changeable, ...parts]), deletes: changeable };
+  return { creates: whole, changes: sorted([...changeable, ...parts]), deletes: changeable, restores: [] };
 }

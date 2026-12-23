@@ -1,6 +1,6 @@
 # Project, command line and local development
 
-A new project is one package, started with one command. Every command also works without a terminal prompt and can print JSON, so people, CI and agents use the same tools (DEV-02, DEV-03). `fw` is a placeholder for the command name.
+A new project is one package, started with one command. Every command also works without a terminal prompt and can print JSON, so people, CI and agents use the same tools (DEV-02, DEV-03). `fw` is a placeholder for the command name. [S-032](../../specs/S-032-one-command-line.md) decides how every command behaves.
 
 ## Project layout
 
@@ -55,9 +55,9 @@ If a new schema does not compile, the last working process keeps serving. The er
 
 Saving a field ten times must not create ten migrations. Development therefore keeps one pending file (DEV-06):
 
-- Each save compares the current schema with the last sealed schema and rewrites the pending file.
+- Each save compares the current schema with the last finished migration and rewrites the pending file.
 - The development database moves directly from its present state to the new one.
-- `fw migrate seal` names the file with UTC time and a slug, records the hash of the starting schema, and closes it. `fw check` refuses a pending file on the main branch.
+- Finishing the migration ([S-023](../../specs/S-023-plan-a-migration.md)) names the file with UTC time and a slug, records the hash of the starting schema, and closes it. `fw check` refuses an unfinished one before a branch goes in.
 - Because fields have stable IDs, two renames become one.
 
 The database stores the hash of its schema. After a Git branch change, `fw dev` moves it to the new schema. If that would lose data, it offers a separate database for the branch instead.
@@ -70,7 +70,7 @@ The database stores the hash of its schema. After a Git branch change, `fw dev` 
 | check                      | Everything that can be verified without running the application                  |
 | resolve                    | Choose plugins and write the lock file                                           |
 | schema                     | Add, rename, compare and explain collections and fields                          |
-| migrate                    | Plan, seal, apply and show status                                                |
+| migrate                    | Plan, finish, expand, contract and show status                                   |
 | action run                 | Run any action as a named principal                                              |
 | inspect                    | List actions with their routes, roles and contract hash, and the effective slots |
 | explain                    | Show how an access decision or query was made                                    |
@@ -87,7 +87,7 @@ Rules for every command:
 - `--json` prints one result object with `ok`, `data` and `problems`. Progress goes to the error stream.
 - Exit codes are 0 for success, 1 for problems found, 2 for wrong usage and 3 when confirmation is needed.
 - Without a terminal, a command never waits for input. It returns 3 and names the flag to pass.
-- Destructive commands support `--dry-run` and name their target database.
+- Destructive commands support `--dry-run` and name their target database. The person has to type that name ([S-032.4](../../specs/S-032-one-command-line.md)).
 - Against production, data commands go through actions, so rules and audit apply (BEH-01).
 
 `check` is the most important command. It validates schema, resolves plugins, compiles types, checks error codes and replays migrations when a database is available. In a pull request it also reports changes to the public surface and to who can do what, using the real access evaluator (AUT-14). An agent can edit, run `check`, read the fixes and repeat.
@@ -98,11 +98,11 @@ Rules for every command:
 - DAT-01: both engines are used locally.
 - FND-08, FND-14: `resolve` writes the lock file, and all plugins share one migration history.
 - DEV-01: each task has one command.
-- OPS-01: sealed migrations go to the deploy step.
+- OPS-01: finished migrations go to the deploy step.
 
 ## Affects
 
-- DAT-02: the migration runner needs pending and sealed states.
+- DAT-02: the migration runner needs unfinished and finished states.
 - AIN-01: agents use the same commands and results.
 - EXP-02: the local schema writer uses the pending migration.
 - EVO-06: `upgrade` reads upgrade entries and follows the same output rules.

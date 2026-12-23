@@ -18,15 +18,19 @@ The same image runs on one small server, a few containers or Kubernetes. Only th
 
 ## Health
 
+[S-055.2](../../specs/S-055-replace-a-server-while-people-work.md) and [S-057.2](../../specs/S-057-see-how-a-running-app-is-doing.md) decide what a server answers, and to whom.
+
 | Endpoint | Answers                           | Checks                                                                                                           |
 | -------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | /livez   | Should this process be restarted? | The event loop responds. Nothing external                                                                        |
 | /readyz  | Should it get traffic?            | Startup finished, not shutting down, event loop delay below 500 ms                                               |
 | /statusz | What is wrong?                    | Databases, queue delay, oldest open transaction, storage, versions and schema hash. Requires a system permission |
 
-Startup waits until the process has a directory, or its snapshot, and at least one compatible database. After that, a database failure does not change readiness. If it did, one outage would remove every replica at once and hide the useful error. Requests to the failed database return 503 with a retry time, and other placements keep working.
+Startup waits until the process has a directory, or its snapshot, and at least one compatible database. After that, a database failure does not change readiness. If it did, one outage would remove every replica at once and hide the useful error. Requests to the failed database return 503, and other placements keep working ([S-052](../../specs/S-052-when-a-database-server-fails.md)).
 
 ## Shutdown
+
+[S-055](../../specs/S-055-replace-a-server-while-people-work.md) decides what people notice of it.
 
 On `SIGTERM`:
 
