@@ -157,6 +157,16 @@ for (const engine of engines) {
     }
   });
 
+  test(`${engine}: RFC 35: the tables of the workspaces are there before the first one of a collection`, async (t) => {
+    const database = await emptyDatabase(t, engine);
+    const history = await historyOf(t, ...plans.slice(0, 1));
+    const away = await goesAwayAt(t, database, `CREATE TABLE ${quote}csat__survey`, false);
+    await assert.rejects(expand({ database: away, history }), { code: "database.unavailable" });
+    const names = Object.keys(await tablesOnServer(database));
+    const ofRuns = ["sys_migration", "sys_migration_lease", "sys_process"];
+    assert.deepEqual(names.sort(), ["sys_directory", ...ofRuns, "sys_workspace"]);
+  });
+
   test(`${engine}: RFC 19 rule 23: a table made by hand is found before the first one is made`, async (t) => {
     const database = await emptyDatabase(t, engine);
     const note = realCollection(app("col_note"), "note", []);

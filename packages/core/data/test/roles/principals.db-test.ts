@@ -56,7 +56,7 @@ const take = ({ build, run, workspaceId }: Session, member: string, role: string
 /** Asks each time anew, as one request after the other does. */
 async function open(t: TestContext) {
   const { database, options, tables } = await databaseFor(t, model);
-  const placesOf = (of: Database) => makeRecordStore(of, { model, tables, access: accessFor({}) });
+  const placesOf = (of: Database) => makeRecordStore(of, { model, tables, access: accessFor({}), catalog: [] });
   const places = placesOf(database);
   /** A second one, because a call inside the function of another one needs its own. */
   const another = async () => {
