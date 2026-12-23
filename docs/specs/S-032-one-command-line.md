@@ -78,7 +78,9 @@ Acceptance criteria:
 - Given I run an action from the command line, when it runs, then I name the person or program for which it runs, and what they may not
   do fails with `access.denied`. On a production target, or one that does not say what it is, I also have to sign in as that one
 - Given such an action ran for Olga, when I read the history, then it says "command line, for Olga", and never only Olga
-- Given such an action is risky, when it is sent, then it is held as for an agent (S-036). Neither a name nor a saved sign-in is a yes
+- Given such an action is risky, when it is sent, then it is held until a person says yes (S-036). Neither a name nor a saved
+  sign-in is a yes. In an app that has no way to ask for this yes, and in every app until S-036 is built, it fails with
+  `approval.not_available`, and nothing happens
 
 ### S-032.5: Start from nothing
 
