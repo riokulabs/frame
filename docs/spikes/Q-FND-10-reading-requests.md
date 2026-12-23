@@ -24,7 +24,7 @@ Pass mark, for each candidate built "by our rules":
 
 **The same for all.** The parts of `http` that are there already and know no server are shared: they read an address, the headers, the sites and JSON. One edge at `/api/ping` says what it got. One program sends everything, over a bare connection, and does not know which candidate answers.
 
-**An answer is right** if its status, its code and what the edge got are as expected, if the edge was called as often as expected and never without an asker, and if the headers of rule 36 are there: `nosniff`, `no-store`, and neither `Server` nor `X-Powered-By`. An answer of Node.js itself (rule 8) has no headers of ours. Where the table has "or", RFC 36 does not say which, and each is right.
+**An answer is right** if its status, its code and what the edge got are as expected, if the edge was called as often as expected and never without an asker, and if the headers of rule 36 are there: `nosniff`, `no-store`, and neither `Server` nor `X-Powered-By`. An answer of Node.js itself (rule 8) has no headers of ours. For the body, "at most once" is enough: a framework may refuse it before the edge asks, if whoever sent it gets the same answer. Where the table has "or", RFC 36 does not say which, and each is right.
 
 **A miss counts as one that no public option repairs** if the documentation of this version names no option, and a second person who looked did not find one. Both are written down.
 
@@ -130,30 +130,30 @@ If one is not found, the program is repaired, and all that was run before is thr
 
 **The body**
 
-|     | Rule  | What is sent                                                    | Expected                                                                 | Edge called |
-| --- | ----- | --------------------------------------------------------------- | ------------------------------------------------------------------------ | ----------- |
-| B1  | 11    | text/plain                                                      | 400, `request.invalid`                                                   | 1           |
-| B2  | 11    | no Content-Type                                                 | 400, `request.invalid`                                                   | 1           |
-| B3  | 11    | a space within the type                                         | 400, `request.invalid`                                                   | 1           |
-| B4  | 11    | a tab and a word after the type                                 | 400, `request.invalid`                                                   | 1           |
-| B5  | 11    | a space and another type after it                               | 400, `request.invalid`                                                   | 1           |
-| B6  | 11    | two types in one, with a comma                                  | 400, `request.invalid`                                                   | 1           |
-| B7  | 11    | two types in one, the right one last                            | 400, `request.invalid`                                                   | 1           |
-| B8  | 11    | the right type only as a parameter                              | 400, `request.invalid`                                                   | 1           |
-| B9  | 11    | charset=latin1                                                  | 400, `request.invalid`                                                   | 1           |
-| B10 | 11    | Content-Encoding: gzip                                          | 400, `request.invalid`                                                   | 1           |
-| B11 | 11    | a key that stands twice                                         | 400, `request.invalid`                                                   | 1           |
-| B12 | 11    | a key that stands twice, once written with \\u0061              | 400, `request.invalid`                                                   | 1           |
-| B13 | 11    | 21 levels                                                       | 400, `request.invalid`                                                   | 1           |
-| B14 | 11    | 100,000 levels                                                  | 400, `request.invalid`                                                   | 1           |
-| B15 | 11    | bytes that are no UTF-8                                         | 400, `request.invalid`                                                   | 1           |
-| B16 | 11    | nothing                                                         | 400, `request.invalid`                                                   | 1           |
-| B17 | 11    | text behind the end                                             | 400, `request.invalid`                                                   | 1           |
-| B18 | 11    | **proto**: a name like any other, and nothing else changes      | 200, the name is there, and no object changed, or 400, `request.invalid` | 1           |
-| B19 | 10    | Content-Length above the limit: refused before anything is read | 413, `request.too_large`, closes                                         | 1           |
-| B20 | 10    | chunks above the limit                                          | 413, `request.too_large`, closes                                         | 1           |
-| B21 | 8, 10 | a wrong length of a chunk                                       | 400, 408 or 431 without a body, or 400, `request.invalid`                | 1           |
-| B22 | 10    | a body without an end: 10 seconds                               | 408, `request.too_slow`, closes, after 9.5 to 11 s                       | 1           |
+|     | Rule  | What is sent                                                    | Expected                                                                 | Edge called  |
+| --- | ----- | --------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------ |
+| B1  | 11    | text/plain                                                      | 400, `request.invalid`                                                   | at most once |
+| B2  | 11    | no Content-Type                                                 | 400, `request.invalid`                                                   | at most once |
+| B3  | 11    | a space within the type                                         | 400, `request.invalid`                                                   | at most once |
+| B4  | 11    | a tab and a word after the type                                 | 400, `request.invalid`                                                   | at most once |
+| B5  | 11    | a space and another type after it                               | 400, `request.invalid`                                                   | at most once |
+| B6  | 11    | two types in one, with a comma                                  | 400, `request.invalid`                                                   | at most once |
+| B7  | 11    | two types in one, the right one last                            | 400, `request.invalid`                                                   | at most once |
+| B8  | 11    | the right type only as a parameter                              | 400, `request.invalid`                                                   | at most once |
+| B9  | 11    | charset=latin1                                                  | 400, `request.invalid`                                                   | at most once |
+| B10 | 11    | Content-Encoding: gzip                                          | 400, `request.invalid`                                                   | at most once |
+| B11 | 11    | a key that stands twice                                         | 400, `request.invalid`                                                   | at most once |
+| B12 | 11    | a key that stands twice, once written with \\u0061              | 400, `request.invalid`                                                   | at most once |
+| B13 | 11    | 21 levels                                                       | 400, `request.invalid`                                                   | at most once |
+| B14 | 11    | 100,000 levels                                                  | 400, `request.invalid`                                                   | at most once |
+| B15 | 11    | bytes that are no UTF-8                                         | 400, `request.invalid`                                                   | at most once |
+| B16 | 11    | nothing                                                         | 400, `request.invalid`                                                   | at most once |
+| B17 | 11    | text behind the end                                             | 400, `request.invalid`                                                   | at most once |
+| B18 | 11    | **proto**: a name like any other, and nothing else changes      | 200, the name is there, and no object changed, or 400, `request.invalid` | at most once |
+| B19 | 10    | Content-Length above the limit: refused before anything is read | 413, `request.too_large`, closes                                         | at most once |
+| B20 | 10    | chunks above the limit                                          | 413, `request.too_large`, closes                                         | at most once |
+| B21 | 8, 10 | a wrong length of a chunk                                       | 400, 408 or 431 without a body, or 400, `request.invalid`                | at most once |
+| B22 | 10    | a body without an end: 10 seconds                               | 408, `request.too_slow`, closes, after 9.5 to 11 s                       | at most once |
 
 **The checks before the edge**
 
