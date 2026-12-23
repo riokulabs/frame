@@ -100,8 +100,8 @@ As an app developer, I can let a program ask for "open or urgent, and of a custo
 
 Acceptance criteria:
 
-- Given any question that S-050 allows, when Web sends it, then it gets the same tickets, order, count and marks for the next page as the code of the app would
-  get with the rights of Web
+- Given any question that S-050 allows, when Web sends it, then it gets the same tickets, order and count as the code of the app would
+  get with the rights of Web, and a mark that leads to the same next page
 - Given a misspelled field, or a comparison that its type does not allow, when Web sends it, then it fails with `input.invalid`, as in S-050. So does
   one with a part that nobody knows. A question that cannot be read at all fails with `request.invalid`. Both say where, and repeat no value
 - Given a question, when it is sent, then nothing is changed, and it can be sent again without a repeat key

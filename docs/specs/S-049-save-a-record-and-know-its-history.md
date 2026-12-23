@@ -34,6 +34,8 @@ Acceptance criteria:
   tell that it is. A change that only adds to an
   amount needs none, and neither does deleting. A version that is sent always counts. A program that names a record by an outside ID can say that it overwrites (S-068.5)
 - Given Ana saves the values that the ticket already has, when it is saved, then its version stays, and its history has no new entry
+- Given she may change a field and not read it, when she saves or tries a value there (S-051.5), then the answer, the version and all else that she sees are the same whether or
+  not that value was there already. So nobody finds a hidden value by guessing
 - Given a closed ticket is locked by its state, when anybody changes it, or deletes it, also along with another record, then it fails
   with `data.locked`, which names only the collection. A transition out of that state succeeds
 - Given a closed ticket of team Blue, when somebody deletes the team, then it succeeds, and the ticket has no team and stays closed. A
@@ -148,7 +150,8 @@ No difference. On a Galera cluster, all changes go to one server (DAT-15).
 
 - Deleting more than 500 records at once, which needs jobs (BEH-03).
 - Saving both when two people changed different fields.
-- Who asks for a removal for good and agrees to it, and copies in files, search, jobs and backups.
+- Who asks for a removal for good and agrees to it, and copies in files, search, jobs, events, backups, and in the answers that are kept
+  for 24 hours for a repeat (S-043.4).
 - What an event holds and who receives it, drafts, merging two records (S-068), and emptying the trash early.
 - Deleting a `global` record: it is retired (S-021).
 

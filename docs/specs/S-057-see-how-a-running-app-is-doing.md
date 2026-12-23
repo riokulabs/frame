@@ -20,8 +20,8 @@ As an operator, I can find the cause of one error, so that Ana gets help while s
 
 Acceptance criteria:
 
-- Given any request, when it fails, then the answer has a number, and the log has an entry with that number, the code, the action, the
-  workspace, the release and the time, also when only a part of all requests is recorded in detail
+- Given any request, when it fails, then the answer has a number, and the log has an entry with that number, the code,
+  the release and the time, and the action and the workspace if the app knows them, also when only a part of all requests is recorded in detail
 - Given Ana's booking promised a job, when that job fails, then its entry has the number of her request
 - Given a text with a line break or an invisible character comes from outside, when it is recorded, then it stays inside its one entry,
   and is shown as S-011 says
@@ -36,8 +36,8 @@ Acceptance criteria:
 
 - Given nothing is wrong, when I ask for the state, then it says so. It names the release, each database with what a saved change
   survives there (S-052.4), the oldest waiting job and the number of failed ones
-- Given a database is down, work piles up, or a database is not ready for this release, when I ask, then the state names it, since when,
-  and what to do. The rest is still shown
+- Given a database is down, work piles up, or a database is not ready for this release, when I ask, then the state names it, since when or that
+  it was so before the app started, and what to do. The rest is still shown
 - Given a part cannot be found out within 5 seconds, when I ask, then it says `unknown` for that part, and never that it is well
 - Given nobody can sign in because a database is down, when I ask with a command on the server, then I get the same state. The command
   needs access to the files and settings of the app. A request over the network gets no more for coming from the same computer: behind a
@@ -53,7 +53,8 @@ Acceptance criteria:
 
 - Given a tool that reads the usual open format (OPS-05), when it is connected, then it gets the number and duration of requests,
   actions and jobs, how many failed, and how long work waits
-- Given the oldest job that is due waits for over 60 seconds, or more than 1 of 100 requests fails, when that lasts for 5 minutes, then
+- Given the oldest job that is due waits for over 60 seconds, or more than 1 of 100 requests fails by a fault of the app
+  and not of whoever sent it, when that lasts for 5 minutes, then
   the rule that comes with the framework reports it, with a page that says what to do
 - Given 10,000 workspaces, when the tool collects numbers, then these do not grow with the number of workspaces: none has a name,
   address or ID of a workspace, a person or a record
@@ -102,7 +103,7 @@ Acceptance criteria:
   framework, when nobody allowed this by name, then it is off
 - Given an address outside my network passes a call on to one inside, when the app follows it, then that is refused in the same way
 - Given I allowed one of these, when I ask for the state, then it is there, as long as it is allowed. The log says it at each start
-- Given the connection to a database on another computer is not encrypted, or the account of the running app may change tables, when it
+- Given the app runs in production, and the connection to a database on another computer is not encrypted, or the account of the running app may change tables, when it
   starts, then it starts, and log and state have a warning
 - Given I try to allow a fault of S-057.5, a secret in the log, or the text of an error in an answer, when the app starts, then it does
   not, with `settings.unknown`: there is no such setting
@@ -114,8 +115,10 @@ Acceptance criteria:
   another form than its own is not found (S-014).
 - **The log is no proof.** It can lose entries. Who changed what stands in the history (S-049).
 - This does not protect against a plugin that means harm, or against somebody who controls the server.
-- **One setting outside the app** says whether it is development or production. It is the same one by which the command line knows its target
-  (S-032): whoever starts the app and whoever runs a command on its database read the same word.
+- **One setting outside the app** says whether it is development or production. A third word, `test`, is for a test server that others reach: the app runs as in
+  production, and only the commands treat its database otherwise (S-032). It is the same one by which the command line knows its target
+  (S-032): whoever starts the app and whoever runs a command on its database read the same word. If the address of the
+  database comes from another place than this word, both take it as production.
 - The app sees only what it is told: if something in front of it takes away the encryption, it believes the address that it was given.
 - The check of S-057.5 comes with the check of the settings (S-014, "Limits"), and the command line can do it without a start (S-032.1).
 
