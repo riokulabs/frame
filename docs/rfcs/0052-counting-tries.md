@@ -81,7 +81,7 @@ An app for offices, where many people share one network address, raises the numb
     - It stands in the list of rule 16.
     - It is one text of at most 8 characters again and again, such as `passwordpassword` or `111111111111111`. The last time may be cut off.
     - It holds the part of the address before the `@`, or the name of the app (`mailName` or `app`), if that has at least 4 characters, and fewer than 8 characters beside it.
-16. The list is a file in the package `control-plane`: all passwords with at least 15 characters from the ten million leaked ones that Mark Burnett published, as SecLists (MIT) has them, without those that have an `@`: they can be the addresses of real people. A script in the repo makes it from there, and the file names the commit. It is read once at the start. Nothing is asked of another service (RFC 31 rule 23).
+16. The list is the file `common-passwords.ts` in the package `control-plane`, with one long text in it, because the build copies nothing but code. It has the passwords with at least 15 characters from the ten million leaked ones that Mark Burnett published, as SecLists (MIT) has them, without those that have an `@`: they can be the addresses of real people. If they are more than 500 KB, the most common ones that fit are taken. A script in the repo makes the file from there. The file names the commit and holds the text of the license. It is read once at the start. Nothing is asked of another service (RFC 31 rule 23).
 17. The length comes first (RFC 45 rule 17), then a look whether the link counts and for which address, then this. The link is used only after that, so it still works after a refusal. The message says why, and never repeats the password. A password that somebody has already is not tested.
 
 ### Work
@@ -134,7 +134,7 @@ export interface From {
 
 ```
 packages/core/database/src/accounts/       tries.ts
-packages/core/control-plane/src/accounts/  limits.ts  known.ts  passwords.ts  common-passwords.txt
+packages/core/control-plane/src/accounts/  limits.ts  known.ts  passwords.ts  common-passwords.ts
 packages/core/http/src/accounts/           cookie.ts
 scripts/                                   common-passwords.ts
 ```
