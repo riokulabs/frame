@@ -1,0 +1,102 @@
+# S-042: Hand out and explain access
+
+Status: accepted
+
+**Waits for a test:** story S-042.4, on a Galera cluster (AUT-10), and the number of rules for one person (AUT-12). Nobody builds these
+parts before.
+
+## Purpose
+
+Nobody can give what they do not have, neither to a friend nor to an AI agent. What was taken away is gone at once. And when somebody
+asks why a person can or cannot see a ticket, there is an answer.
+
+Roles, grants and restrictions work as in S-025. Ana has the role `agent`, for the tickets of her teams. Ben is an administrator: he
+may assign roles, and his own grants cover all tickets, but not `billingNotes`. Olga is the owner of the workspace.
+
+Follows AUT-01, AUT-03, AUT-10, AUT-11, AUT-12, AUT-14, CON-16 and RFC 4.
+
+## Stories
+
+### S-042.1: Give no more than you have
+
+As an owner of a workspace, I can let others hand out roles, so that they do not become more powerful than I made them.
+
+Acceptance criteria:
+
+- Given Ben, when he gives the role `agent` to a new member, then it succeeds. When he gives `billing`, which can change `billingNotes`,
+  then it fails with `access.not_held`, names the grant, and nothing changes
+- Given Ben makes or changes a role, a token or an account for a service, when it would hold more than he has, then it fails in the same
+  way
+- Given a grant with the same condition as Ben's and one more part added with "and", when he gives it, then it succeeds. If it cannot
+  be shown that a grant is equal or stricter, then it fails with `access.not_held`
+- Given Ana, who may not assign roles, when she gives one, then it fails with `access.denied`
+- Given Ben, when he changes his own roles, then it fails with `access.own_roles`. He can leave the workspace
+- Given Ben, when he takes a role from Olga, or changes any member who holds more than he does, then it fails with `access.denied`
+- Given Olga, when she gives any role of her workspace, then it succeeds
+- Given Olga is the only owner, when she leaves or gives up that role, then it fails with `access.last_owner`
+- Given any of these changes was made, when I read the history, then it says who gave or took what, from whom, and when
+
+### S-042.2: Let an agent work for a person
+
+As a member, I can let an AI agent or a token act for me, so that it helps me and never does more than I may.
+
+Acceptance criteria:
+
+- Given Ana's agent has a role that reads all tickets, when it lists tickets for her, then it gets those of her teams
+- Given Ana's token is for reading only, when it is used to close a ticket that she may close, then it fails with
+  `auth.missing_scope`
+- Given Ana loses a role, when her agent or token uses it, then it is refused, with no change to either
+- Given Ana is suspended, when her agent, token or a waiting job acts for her, then it fails with `auth.principal_inactive`
+- Given the agent closed a ticket, when I read its history, then it names both Ana and the agent
+
+### S-042.3: Ask why
+
+As an administrator, I can ask why someone may or may not do something, so that I can correct the right rule.
+
+Acceptance criteria:
+
+- Given Ben may explain access, when he asks why Ana cannot close a ticket that he can see, then he gets the grants, conditions and
+  restrictions that decided, and which of them failed
+- Given any person, action and record, when Ben asks and the person tries, then both give the same yes or no
+- Given a ticket that Ben may not see, when he asks about it, then the answer equals the one for an ID that nobody has
+- Given a condition uses a field that Ben may not read, when he asks, then he sees that this condition failed, and not the value
+- Given Ana, when she asks about herself, then she gets yes or no and a general reason, but no conditions. For a ticket that she may
+  not see, the answer equals the one for an ID that nobody has
+- Given Ana asks about another member, when it is sent, then it fails with `access.denied`
+- Given Ben asks, when he gets the answer, then nothing was changed, and no action ran
+
+### S-042.4: Take access away at once
+
+As an administrator, I can take a role away and trust that it is gone, so that a person who left a team reads nothing new.
+
+Acceptance criteria:
+
+- Given Ana lost the role `agent`, when her next request arrives, also at another process or another server of the cluster, then it is
+  refused
+- Given Ana lost the role, and then a ticket was written, when she asks for it, then she never gets it
+- Given a bulk change of Ana runs in portions, when she loses the role, then the portions after it change nothing, and the result says
+  which records were left out
+- Given Ana's change was checked before she lost the role, when it is saved a moment later, then it counts as made before
+
+## Limits
+
+- **Rules with a condition:** after joining those that are alike, one person can have at most 50 for one action. A change that would
+  exceed this fails with `access.too_many_rules`, and names the roles. From 20 on, there is a warning. The design plan proposes
+  these numbers, and AUT-12 tests them.
+- **A file link** that was already given out works for up to 5 minutes more.
+
+## Both databases
+
+The answers are the same. How a server of a Galera cluster learns of a change made on another one is what AUT-10 tests.
+
+## Not included
+
+- The rules themselves and how they decide (S-025).
+- Whose rights count when one plugin calls another, which is not decided yet.
+- Trying out a change of roles before it is saved, and regular reviews of who has what (AUT-13, AUT-14).
+- Automations with an account of their own (AUT-09), share links (AUT-04), and approval by a second person (AUT-13).
+- Roles from a directory of a company, and signing in.
+
+## Open questions
+
+None.
