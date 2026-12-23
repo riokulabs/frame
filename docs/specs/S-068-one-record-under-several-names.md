@@ -29,7 +29,7 @@ Acceptance criteria:
   `schema.invalid_value` or `schema.unknown_collection`, which name the place
 - Given a plugin for comments leaves the targets to the app, when the app names `ticket`, then comments can belong to tickets, and `ticket` stays as it was. If the app names none,
   then merging the files fails with `schema.missing_target`
-- Given a comment is about a hidden record, when Ana reads it, then `about` says "not available", and not which kind of record it is. If she may read it, she gets its collection,
+- Given a comment is about a hidden record, when Ana reads it, then `about` is marked as unavailable (S-025.2), and does not say which kind of record it is. If she may read it, she gets its collection,
   ID and title
 - Given Ana asks for all comments about one ticket, about any ticket, or about tickets that are open, when it runs, then she gets the right ones, and hidden records count as in S-050.1
 - Given somebody deletes a ticket, when comments are about it, then what `onDelete` says happens, as for every relation, also when a comment is added at that moment
@@ -43,7 +43,8 @@ As a member, I can merge two customers, so that everything about Mia is in one p
 Acceptance criteria:
 
 - Given the schema says that customers can be merged, when Ana merges B into A, then A has its own values, but for the fields where she chose those of B. Tickets, comments and every other
-  link that led to B lead to A. In relations to many, A has the links of both, each once
+  link that led to B lead to A. In relations to many, A has the links of both, each once. If she chose the files of B for
+  a field, they now belong to A, with new addresses. All other files of B go as removed ones do (S-058.5)
 - Given B is merged, when anybody reads, changes or links to it by its old ID, then this happens to A, with the rights that they have for A, and the answer has the ID of A.
   Whoever may not read A gets the answer for an ID that nobody has
 - Given B was at version 7 and A at 6, when they are merged, then A has a version higher than any that A or B had. So a save with an old copy of either fails with
@@ -66,7 +67,7 @@ As an owner, I can say who may merge, so that nobody gets to records that were c
 
 Acceptance criteria:
 
-- Given merging is a right of its own, when Ben may only change customers, then it fails with `access.denied`. Beside this right, one needs to read and change every
+- Given merging is an action and a right of its own, `customer.merge`, when Ben may only change customers, then it fails with `access.denied`. Beside this right, one needs to read and change every
   field of both records, and to delete B. Otherwise it fails with `access.denied`, which names no field and no value
 - Given a condition of some grant or restriction looks at the customer of a ticket, when somebody merges customers, then they need the right to read every ticket and to change its
   customer, as when a target is deleted (S-025.3). Otherwise the tickets of B could open to others
@@ -92,7 +93,8 @@ As an app developer, I can save what the shop calls Mia, so that the next list d
 
 Acceptance criteria:
 
-- Given `customer` can have IDs from `shop`, when the shop's program sends `1001` with values, then the customer who has it is changed, or a new one is made if nobody has it. Two such calls at the
+- Given `customer` can have IDs from `shop`, when the shop's program sends `1001` with values, then the customer who has it is changed, or a new one is made if nobody has it. This is
+  an action of its own, and needs the rights to create and to change customers. Two such calls at the
   same moment make one customer
 - Given the call would replace a value, when it has no version, then it fails with `data.version_required`, as every change does (S-049.1). A program that has none, such as one with a nightly list, can say
   that it overwrites. Then it replaces what it sends and nothing else, and the history has the old values
@@ -106,7 +108,7 @@ Acceptance criteria:
   Somebody with the right to delete customers can free the value
 - Given B is merged into A, when the shop sends the value of B, then A is changed. A record can have several values of one source
 - Given Ana may not read the outside IDs of customers, when she reads one, or looks for `1001`, then the same happens as for any field that she may not read
-- Given Acme and Bolt both use the shop, when each has a customer `1001`, then neither knows of the other
+- Given Acme and Birch both use the shop, when each has a customer `1001`, then neither knows of the other
 
 ### S-068.6: Remove for good what was merged
 
@@ -121,6 +123,7 @@ Acceptance criteria:
 
 ## Limits
 
+- **A name is taken once:** if the app has an action `ticket.merge` of its own, then tickets cannot also be merged in this way (`action.duplicate_name`, S-022.2).
 - **Off by default:** a collection says that it can be merged, and which sources it has. A plugin cannot say so for a collection of the app. Append-only and `global` collections and those of the core
   cannot be merged. Neither can one with drafts, before a spec for it.
 - **State and number:** A keeps its own. B's locks do not stop a merge; A's do (`data.locked`).
