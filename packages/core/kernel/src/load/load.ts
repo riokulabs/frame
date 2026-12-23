@@ -22,6 +22,8 @@ import { loadPlugins } from "./load-plugins.ts";
 import { checkConfig, readConfig } from "./read-config.ts";
 import { readManifests } from "./read-manifests.ts";
 
+export { checkFile, type FileFault } from "./check-file.ts";
+export { isModulePath } from "./check-keys.ts";
 export { knownSecrets, secretsUnknown } from "./holds-secret.ts";
 export { isLoadingCode, loadFiles } from "./load-plugins.ts";
 

@@ -2,7 +2,10 @@
 export { connect, serviceOf } from "./connect.ts";
 export { inWords, warningInWords } from "./in-words.ts";
 export {
+  checkFile,
+  type FileFault,
   isLoadingCode,
+  isModulePath,
   type LoadOptions,
   loadApp,
   loadFiles,
@@ -10,7 +13,7 @@ export {
   type ReadApp,
   readApp,
 } from "./load/load.ts";
-export { resolve } from "./resolve/resolve.ts";
+export { isCapabilityName, resolve } from "./resolve/resolve.ts";
 export {
   endedProcess,
   type FoundPlace,
