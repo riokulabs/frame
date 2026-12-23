@@ -22,7 +22,7 @@ Acceptance criteria:
 
 - Given a schedule for every so many minutes or hours, for a time on each day, on named days of the week, or on a day of the month, when I check the app, then it succeeds, and I see the next three times on the clock of its zone
 - Given a time that never comes, such as 31 February, an unknown zone or job, two schedules with one name, one without rights, or one that is due more often than once a minute, when I check, then it fails with `job.invalid_schedule`. One run names each mistake and its place
-- Given it names no zone, when it is due at six, then that is six o'clock in the zone of the workspace (S-046.3)
+- Given it names no zone, when it is due at six, then that is six o'clock in the zone of the workspace, which is `UTC` until somebody sets another (S-046.4)
 - Given it is for every workspace, when it is due, then each has a run of its own, which reads and changes nothing of another one. It can be for the system workspace alone instead, such as for records that all share
 - Given the rights that it states, when it runs, then it has these alone, never those of a person. What they do not hold fails with `access.denied`. The history names the schedule
 - Given a plugin brings a schedule, when it runs, then it has the role of the plugin (S-035.4). I can see it before I enable the plugin, and can turn it off or give it another time
