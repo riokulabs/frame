@@ -267,7 +267,7 @@ export const register = defineAction("customer.register", {
 
 ## 6. Let the editor find a wrong name
 
-Node.js runs your files without looking at their types, so a misspelled name shows only when the action runs. TypeScript finds it while you write, once it knows your collections. Two files are needed.
+Node.js runs your files without looking at their types, so a misspelled name shows only when the action runs. TypeScript finds it while you write, once it knows your collections and their fields. Two files are needed.
 
 `tsconfig.json`:
 
@@ -300,7 +300,7 @@ if (!outcome.ok) {
 console.log(outcome.value.written ? "The types are new." : "The types were up to date.");
 ```
 
-`writeTypes` reads the files in `schema/` and writes the names of your collections to `.types/app.d.ts`. It runs none of your code, and Git leaves the folder out. Run it again after each change in `schema/`:
+`writeTypes` reads the files in `schema/` and writes your collections and their fields to `.types/app.d.ts`. It runs none of your code, and Git leaves the folder out. Run it again after each change in `schema/`:
 
 ```sh
 node types.ts
@@ -348,7 +348,7 @@ npx tsc && echo "No mistake."
 actions/register.ts(10,20): error TS2345: Argument of type '"custmer"' is not assignable to parameter of type '"core.member" | "customer" | "ticket"'.
 ```
 
-The message lists the names there are. An editor that knows TypeScript, such as VS Code, underlines the word as you type it. Put the right name back:
+The message lists the names there are. An editor that knows TypeScript, such as VS Code, underlines the word as you type it. It does the same for a wrong name of a field, such as `create({ nmae: input.name })`, for a value of the wrong type, and for a field that is needed and missing. Put the right name back:
 
 `actions/register.ts`:
 
@@ -372,7 +372,9 @@ export const register = defineAction("customer.register", {
 
 - **A wrong name in `input`.** `input.emial` is simply `undefined`. A check such as `if (input.emial === …)` then never refuses anything. `npx tsc` finds it.
 - **A wrong name in a function for `risk`.** `risk` can be a function, `({ input }) => …`. With a mistake in it, the answer can be `low` each time. `npx tsc` finds this too.
-- **A wrong name of a field.** `create({ nmae: input.name })` gives no error in the editor yet: TypeScript knows the names of your collections, and not their fields. So run each action once after you write it.
+- **Two values that the types do not know.** They can come while an old and a new release run side by side, so do not count on the type alone there:
+  - A field that became `required` can still be `null` in a record from before.
+  - A `state` can be one that only the newer release has.
 
 **An action has 5 seconds.** If it takes longer, nothing is saved, and the person gets `action.too_slow`.
 

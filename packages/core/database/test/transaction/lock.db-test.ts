@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
-import { type Connection, type Engine, openPool, type Pool } from "../../src/connect/connect.ts";
+import { type Engine, openPool, type Pool } from "../../src/connect/connect.ts";
 import { lockStatement } from "../../src/transaction/lock.ts";
 import type { Session } from "../../src/transaction/session.ts";
 import { callsOf } from "../../src/transaction/transaction.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
+import { hasty } from "../support/lock-limit.ts";
 import { builders } from "../support/statements.ts";
 
 const acme = "019b0000-0000-7000-8000-00000000000a";
@@ -12,9 +13,8 @@ const birch = "019b0000-0000-7000-8000-00000000000b";
 const idOf = (n: number) => `019b0000-0000-7000-8000-0000000001${String(n).padStart(2, "0")}`;
 const [one, two, three] = [idOf(1), idOf(2), idOf(3)];
 
-/** Waits for a row for 50 milliseconds at most on PostgreSQL, and not at all on MariaDB. */
-const hasty = { postgres: "SET lock_timeout = '50ms'", mariadb: "SET innodb_lock_wait_timeout = 0" };
-const patient = { postgres: "SET lock_timeout = '9s'", mariadb: "SET innodb_lock_wait_timeout = 9" };
+/** As every call waits. */
+const patient = (_: Engine, pool: Pool) => pool;
 
 const tables = [
   `CREATE TABLE ticket (workspace_id uuid, id uuid, votes bigint, PRIMARY KEY (workspace_id, id))`,
@@ -28,16 +28,10 @@ const tables = [
 async function desk(t: TestContext, engine: Engine) {
   const options = await emptyDatabase(t, engine);
   const pools: Pool[] = [];
-  const side = async (waits: Record<Engine, string>) => {
+  const side = async (waits: typeof patient) => {
     const pool = await openPool({ ...options, max: 1 });
     pools.push(pool);
-    // Within each call, because the pool cleans a connection between two of them.
-    const use: Pool["use"] = (run) =>
-      pool.use(async (connection: Connection) => {
-        await connection.query(waits[engine], []);
-        return run(connection);
-      });
-    return callsOf(engine, { ...pool, use });
+    return callsOf(engine, waits(engine, pool));
   };
   const first = await side(patient);
   for (const table of tables) {
