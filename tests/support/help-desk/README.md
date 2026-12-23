@@ -90,6 +90,6 @@ The help desk runs in development. There, whoever is not known and has not opene
 ## What it cannot do yet
 
 - **Read or find a ticket.** `GET` gives 404, also at the address in `location`.
-- **Change or close one.** You get 409 `action.not_available`: "The framework cannot do this yet: an action on a record."
-- **Repeat safely.** The same code comes for a request with `Idempotency-Key`.
+- **Change or close one.** You get 409 `action.not_available`: "The records in memory cannot be changed. That needs a database."
+- **Repeat safely.** With `Idempotency-Key`, you get the same code: "The framework cannot do this yet: a request with a key."
 - **Keep anything** after it stops.

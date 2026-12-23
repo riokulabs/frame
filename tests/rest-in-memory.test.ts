@@ -6,7 +6,7 @@ import { once } from "node:events";
 import { request } from "node:http";
 import { createServer } from "node:net";
 import { after, test } from "node:test";
-import { mia, personOf } from "./support/help-desk/help-desk.ts";
+import { mia, personOf, toms } from "./support/help-desk/help-desk.ts";
 import { startHelpDesk } from "./support/help-desk/start.ts";
 
 /** Below the ports that the system gives out by itself. One of those could go to another test before it is opened again. */
@@ -29,17 +29,18 @@ const helpDesk = await startHelpDesk(port);
 after(() => helpDesk.stop());
 
 interface Sent {
+  readonly method?: string;
   readonly path?: string;
   readonly body?: object;
   readonly headers?: Readonly<Record<string, string>>;
 }
 /** `fetch` sets `Host` and `Origin` itself. */
-async function post({ path = "/api/v1/tickets", body, headers }: Sent, host = "127.0.0.1") {
+async function post({ method = "POST", path = "/api/v1/tickets", body, headers }: Sent, host = "127.0.0.1") {
   const sent = request({
     host,
     port,
     path,
-    method: "POST",
+    method,
     headers: { "Content-Type": "application/json", ...headers },
   });
   sent.end(JSON.stringify(body));
@@ -84,6 +85,11 @@ async function linkCookie(): Promise<string> {
   return headers.get("set-cookie")?.split(";")[0] ?? assert.fail();
 }
 
+const cannotChange = {
+  title: "The records in memory cannot be changed. That needs a database.",
+  code: "action.not_available",
+};
+
 const refusals: Readonly<Record<string, [sent: Sent, status: number, body: object, more?: object]>> = {
   "no right to it": [
     { body: ticket, headers: { Authorization: "Bearer tom" } },
@@ -116,6 +122,19 @@ const refusals: Readonly<Record<string, [sent: Sent, status: number, body: objec
     { body: { ...ticket, requester: mia.replace(/.$/, "1") }, headers: ana },
     404,
     { title: "There is no such record: requester.", code: "data.not_found", fields: ["requester"] },
+  ],
+  "a change": [
+    {
+      ...{ method: "PATCH", path: `/api/v1/tickets/${toms}`, body: { priority: "low" } },
+      headers: { ...ana, "Content-Type": "application/merge-patch+json", "If-Match": '"1"' },
+    },
+    409,
+    cannotChange,
+  ],
+  "to close a ticket": [
+    { path: `/api/v1/tickets/${toms}/close`, body: { resolution: "done" }, headers: { ...ana, "If-Match": '"1"' } },
+    409,
+    cannotChange,
   ],
 };
 for (const [name, [sent, status, body, more]] of Object.entries(refusals)) {

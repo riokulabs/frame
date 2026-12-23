@@ -1,5 +1,6 @@
 // The help desk of the guides, with made-up people and with records in memory. For trying and for tests only.
 import { makeRunner, type RunnerOptions } from "@unpublished/actions";
+import { DataError } from "@unpublished/data";
 import { inWords } from "@unpublished/kernel";
 import { describedOf, prepareApp } from "@unpublished/runtime";
 
@@ -19,6 +20,11 @@ export interface Kept {
   readonly id: string;
   readonly [field: string]: unknown;
 }
+
+/** Its code reaches whoever asked. Without it, the answer would be that of a mistake in the app. */
+const cannotChange = async (): Promise<never> => {
+  throw new DataError("action.not_available", "The records in memory cannot be changed. That needs a database.");
+};
 
 /** Stands in for the database. Everybody may read everything in it, and an action that fails leaves nothing. */
 function storeInMemory(kept: Kept[]) {
@@ -41,7 +47,9 @@ function storeInMemory(kept: Kept[]) {
               written.push({ ...values, ...first, collection, id, version: 1, createdBy: by.member });
               return { id, version: 1 };
             },
+            update: cannotChange,
           }),
+          move: cannotChange,
         }),
         load: async () => undefined,
         changed: () =>
