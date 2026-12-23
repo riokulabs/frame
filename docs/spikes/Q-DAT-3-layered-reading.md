@@ -1,6 +1,6 @@
 # Spike: does layered reading stay fast with locale fallback?
 
-Decision: DAT-22     Result: not run yet     Date: 2026-12-22
+Decision: DAT-22 Result: not run yet Date: 2026-12-22
 
 ## Question and pass mark
 
