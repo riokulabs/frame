@@ -2,8 +2,11 @@
 
 Status: accepted
 
-**Waits for a test:** how large a table on a Galera cluster may be for a new index (OPS-11), and fields that a plugin adds to a
-collection of another owner (FND-13). Nobody builds these parts before.
+**Two parts wait for a test.** Nobody builds them before, and all the rest does not depend on them:
+
+- A new index on a table that has records, on a Galera cluster (OPS-11). Until then it is refused there ("Both databases").
+- Fields that a plugin adds to a collection of another owner (FND-13), such as `score` that `csat` adds to `ticket`. If the test fails, they
+  are stored elsewhere, and the same rules hold for them there.
 
 ## Purpose
 
