@@ -87,7 +87,7 @@ On PostgreSQL, this is what runs:
 ### Running
 
 14. `expand` and `contract` use an account that may change tables. It can be another one than that of the app. Its connections go straight to the server: a pooler that shares them between transactions loses their settings.
-15. A run first makes a small table with an index, changes it, and drops it. If that is refused, or it does not own a table that it has to change, it gives `migration.not_allowed`.
+15. A run first makes a small table with an index, changes it, and drops it. Its name is `sys_try_` and 10 random hexadecimal digits. A table that was there before is never touched: if the name is taken, the run takes another one. If that is refused, or it does not own a table that it has to change, it gives `migration.not_allowed`.
 16. A run has the only lease of the database. It ends 60 seconds after it was last renewed, and is renewed every 15 seconds on a connection of its own.
 17. While another run has the lease, a run gives `migration.running`.
 18. Before each step, and before each batch of filling, the run checks that it still has the lease. Without it, it stops.
@@ -96,7 +96,7 @@ On PostgreSQL, this is what runs:
 21. A finished step does not run again.
 22. An index that PostgreSQL left behind as invalid is dropped before it is built again.
 23. A table or column that a step would add, that is there, and for which the journal has no start, gives `migration.unknown_table`. Tables that no migration needs are not looked at.
-24. A step waits 3 seconds for a table. It is tried 10 times, with a pause of 1 second that doubles up to 30. Then it gives `migration.blocked`.
+24. A step waits 1 second for a table. It is tried 20 times, with a pause of 2 seconds that doubles up to 30. Then it gives `migration.blocked`.
 25. A step that keeps nobody waiting, such as building an index on PostgreSQL, is tried once and waits up to 4 minutes.
 26. The time limits for statements (RFC 16 rules 27 and 47) do not hold here.
 27. A run gives `migration.changed` or `migration.wrong_start` before its first step, as in RFC 18 rules 8 and 9. That also holds when the hash in the journal is in no file, while a file has not run yet.
@@ -267,9 +267,9 @@ A lost connection gives the error of RFC 16. After it, the run can be started ag
 | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 2 to 13  | Each line on both databases, with records. The tables at the end equal those that `tablesOf` gives for the new model, except for what was not contracted                                                                                                                                                                                                                                            |
 | 4 to 7   | The old and the new release write in turn after expanding: a removed required field, a unique one with a default, a relation, a removed collection                                                                                                                                                                                                                                                  |
-| 16 to 22 | A run is killed before, in and after each step, in a container. The end equals a run without a stop                                                                                                                                                                                                                                                                                                 |
+| 16 to 22 | All connections of a run are cut at once before, in and after each step, and it gets no new one. The end equals a run without a stop. A real process is killed in a container on each engine: while an index is built, between two batches of filling, and between two removals                                                                                                                     |
 | 23       | A table `note` made by hand: before the first run, and before a later one                                                                                                                                                                                                                                                                                                                           |
-| 24       | A transaction holds `ticket` for the whole test. Other reads wait 3 seconds at most                                                                                                                                                                                                                                                                                                                 |
+| 24       | A transaction holds `ticket` for the whole test. Other reads wait 1 second at most for each try                                                                                                                                                                                                                                                                                                     |
 | 29       | A new database while a plugin is disabled. The plugin comes back later                                                                                                                                                                                                                                                                                                                              |
 | 31 to 35 | 2,500 records in two workspaces, with a locked one, and one that a person has open                                                                                                                                                                                                                                                                                                                  |
 | 38 to 40 | Three releases against three states of the database. A process that starts while contracting begins                                                                                                                                                                                                                                                                                                 |
@@ -295,4 +295,4 @@ A lost connection gives the error of RFC 16. After it, the run can be started ag
 
 ## Changes
 
-None.
+- 2026-12-23, before it is built: rule 24 waits 1 second instead of 3, because everybody else who uses the table waits as long. That was measured on both databases. Rule 15 gives its table a name that nobody has.
