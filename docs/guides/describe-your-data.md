@@ -77,7 +77,7 @@ if (outcome.ok) {
 }
 ```
 
-The second one is the check. `prepareApp` reads the whole app and starts nothing. If all is well, this file prints each collection with its actions:
+The second one is the check. `prepareApp` reads the whole app and starts nothing. With `outside: false` it reads no variable and no password, so the check works before the app has any. If all is well, this file prints each collection with its actions:
 
 `check.ts`:
 
@@ -85,7 +85,7 @@ The second one is the check. `prepareApp` reads the whole app and starts nothing
 import { inWords, warningInWords } from "@unpublished/kernel";
 import { prepareApp } from "@unpublished/runtime";
 
-const prepared = await prepareApp(import.meta.dirname);
+const prepared = await prepareApp(import.meta.dirname, {}, { outside: false });
 if (!prepared.ok) {
   process.stderr.write(prepared.problems.map(inWords).join(""));
   process.exit(1);
@@ -505,7 +505,7 @@ This page does not run the action, but the framework can already tell whether an
 import { inWords } from "@unpublished/kernel";
 import { prepareApp } from "@unpublished/runtime";
 
-const prepared = await prepareApp(import.meta.dirname);
+const prepared = await prepareApp(import.meta.dirname, {}, { outside: false });
 if (!prepared.ok) {
   process.stderr.write(prepared.problems.map(inWords).join(""));
   process.exit(1);

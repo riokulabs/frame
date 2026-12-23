@@ -21,6 +21,8 @@ export interface PreparedApp extends Omit<AppModel, "warnings">, Catalog, Access
 export interface PrepareOptions {
   /** Adds the role `test.all`. Only `testing` gives this, for an app that a test runs (RFC 33 rule 14). */
   readonly testRole?: true;
+  /** With `false`, nothing from outside the app is read, and nothing is missing. For a check, never for a start. */
+  readonly outside?: boolean;
 }
 
 /**
@@ -31,7 +33,7 @@ export interface PrepareOptions {
 export async function prepareApp(
   appFolder: string,
   environment?: Environment,
-  { testRole }: PrepareOptions = {},
+  { testRole, outside = true }: PrepareOptions = {},
 ): Promise<Prepared<PreparedApp>> {
   const folder = resolve(appFolder); // Once: the current folder may change between the steps.
   const read = await configOf(folder);
@@ -39,7 +41,7 @@ export async function prepareApp(
     return { ok: false, problems: read.problems, notRun: ["schema", "plugins", "code", "actions", "access"] };
   }
   const model = await modelOf(folder, read.app, read.warnings);
-  const loaded = await loadApp(folder, environment, { read: read.app });
+  const loaded = await loadApp(folder, environment, { read: read.app, outside });
   const own = await readOwnCode(folder);
   if (!model.ok || !loaded.ok || !own.ok) {
     const problems = [model, loaded, own].flatMap((step): readonly AppProblem[] => (step.ok ? [] : step.problems));
