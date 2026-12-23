@@ -30,6 +30,7 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 16](./0016-connections-and-tables.md): Connections and tables              | How does code reach the database, and which tables does a model get?           |
 | [RFC 17](./0017-from-the-model-to-tables.md): From the model to tables          | Which tables, indexes and foreign keys does a model get?                       |
 | [RFC 18](./0018-planning-a-migration.md): Planning a migration                  | What will change in the database, and who agreed to each loss?                 |
+| [RFC 19](./0019-running-a-migration.md): Running a migration                    | How do the tables change while people work?                                    |
 | =======                                                                         |
 | Page                                                                            | Answers                                                                        |
 | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
