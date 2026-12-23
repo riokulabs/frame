@@ -1,12 +1,266 @@
-// What the package says about a database and the values in it (RFC 16). Nothing is connected yet.
+// Opens a database and keeps its connections (RFC 16, rules 1 to 8).
+import { Socket } from "node:net";
+import type { Secret } from "@unpublished/contracts";
 import type { Ref } from "@unpublished/schema";
+import { DatabaseError } from "../transaction/transaction.ts";
+import { openMariadb } from "./mariadb.ts";
+import { openPostgres } from "./postgres.ts";
 
 export type { Forms } from "@unpublished/contracts";
 
 export type Engine = "postgres" | "mariadb";
 
+export interface DatabaseOptions {
+  readonly engine: Engine;
+  readonly host: string;
+  readonly port?: number;
+  readonly name: string;
+  readonly user: string;
+  readonly password?: Secret;
+  readonly tls?: false | { readonly ca: string }; // absent: the certificates that Node.js trusts
+  readonly max?: number;
+  readonly signal?: AbortSignal;
+}
+
+export interface Database {
+  readonly engine: Engine;
+  close(signal?: AbortSignal): Promise<void>;
+}
+
 /** The collection and the fields that a constraint of the database is about. */
 export interface KeyUse {
   readonly collection: Ref;
   readonly fields: readonly Ref[];
+}
+
+/** What a driver offers. It uses the socket that it is given, so that a connection can be broken off at any time. */
+export interface Line {
+  query(text: string, values: readonly unknown[]): Promise<Answer>;
+  end(): Promise<void>;
+}
+
+export interface Answer {
+  readonly rows: readonly Readonly<Record<string, unknown>>[];
+  readonly count: number;
+}
+
+export interface Connection {
+  readonly query: Line["query"];
+  works(): boolean;
+  breakOff(): void;
+  end(): Promise<void>;
+}
+
+export interface Pool {
+  /** Runs `run` with a connection that nobody else uses meanwhile. */
+  use<T>(run: (connection: Connection) => Promise<T>): Promise<T>;
+  close(signal?: AbortSignal): Promise<void>;
+}
+
+const openMs = 5000;
+const endMs = 1000;
+const drivers = { postgres: openPostgres, mariadb: openMariadb };
+const questions = {
+  postgres: "SELECT current_setting('server_version_num') AS version, current_setting('server_encoding') AS encoding",
+  mariadb: "SELECT VERSION() AS version",
+};
+
+const unavailable = () =>
+  new DatabaseError(
+    "database.unavailable",
+    "The database cannot be used now. Check that it runs, and that its address, account, password and TLS are right.",
+  );
+
+/** Why this server cannot be used, from what it says about itself. */
+export function checkServer(engine: Engine, server: { version: string; encoding?: string }): DatabaseError | undefined {
+  const refuse = (message: string) => new DatabaseError("database.unsupported_server", message);
+  if (engine === "postgres") {
+    if (!(Number(server.version) >= 160000)) {
+      return refuse("This server is not supported. Install PostgreSQL 16 or later.");
+    }
+    return server.encoding === "UTF8"
+      ? undefined
+      : refuse("The encoding of this database is not UTF-8. Create it with: ENCODING 'UTF8'.");
+  }
+  // MySQL answers too, but without this name.
+  const [, major, minor] = /^(\d+)\.(\d+)\.\d+-MariaDB/iu.exec(server.version) ?? [];
+  const version = Number(major) * 1000 + Number(minor);
+  return version >= 11008 ? undefined : refuse("This server is not supported. Install MariaDB 11.8 or later.");
+}
+
+/** Gives the connection at once and says in `ready` when it can be used, so that it can be broken off before that. */
+function start(options: DatabaseOptions): { connection: Connection; ready: Promise<void> } {
+  const socket = new Socket();
+  const waiting = new Set<(error: DatabaseError) => void>();
+  // A driver may never answer when its socket is gone, so whoever waits is told here.
+  socket.on("close", () => {
+    for (const reject of waiting) {
+      reject(unavailable());
+    }
+  });
+  const unlessBroken = <T>(work: Promise<T>) =>
+    new Promise<T>((resolve, reject) => {
+      waiting.add(reject);
+      work.then(resolve, reject).finally(() => waiting.delete(reject));
+    });
+  const line = drivers[options.engine](options, socket);
+  const query: Line["query"] = async (text, values) => {
+    if (socket.destroyed) {
+      throw unavailable();
+    }
+    try {
+      const open = await line;
+      return await unlessBroken(open.query(text, values));
+    } catch {
+      // The text of the server can hold values, so it goes no further.
+      throw socket.destroyed
+        ? unavailable()
+        : new DatabaseError("database.failed", "The database refused a statement.");
+    }
+  };
+  const breakOff = () => {
+    socket.destroy();
+  };
+  const connection: Connection = {
+    query,
+    breakOff,
+    works: () => !socket.destroyed,
+    async end() {
+      const limit = setTimeout(breakOff, endMs);
+      await unlessBroken(line.then((open) => open.end())).catch(() => {});
+      clearTimeout(limit);
+      breakOff();
+    },
+  };
+  const greet = async () => {
+    await unlessBroken(line);
+    const [server] = (await query(questions[options.engine], [])).rows;
+    const { version, encoding } = server ?? {};
+    const problem = checkServer(options.engine, { version: String(version), encoding: String(encoding) });
+    if (problem !== undefined) {
+      throw problem;
+    }
+  };
+  return { connection, ready: greet() };
+}
+
+/** A connection that was asked who it is, within the time of rule 1. */
+async function connect(options: DatabaseOptions, signal: AbortSignal | undefined): Promise<Connection> {
+  signal?.throwIfAborted();
+  const { connection, ready } = start(options);
+  const limit = setTimeout(connection.breakOff, openMs);
+  signal?.addEventListener("abort", connection.breakOff);
+  try {
+    await ready;
+    signal?.throwIfAborted();
+    return connection;
+  } catch (error) {
+    connection.breakOff();
+    signal?.throwIfAborted();
+    throw error instanceof DatabaseError && error.code === "database.unsupported_server" ? error : unavailable();
+  } finally {
+    clearTimeout(limit);
+    signal?.removeEventListener("abort", connection.breakOff);
+  }
+}
+
+/** Lets `free` callers in at a time. The others wait, and go in as they came. */
+function placesFor(free: number) {
+  const turns: (() => void)[] = [];
+  return {
+    async take() {
+      if (free > 0) {
+        free -= 1;
+      } else {
+        await new Promise<void>((resolve) => turns.push(resolve));
+      }
+    },
+    give() {
+      const next = turns.shift();
+      if (next === undefined) {
+        free += 1;
+      } else {
+        next();
+      }
+    },
+  };
+}
+
+/** What a pool holds. */
+interface Held {
+  readonly idle: Connection[];
+  readonly used: Set<Connection>;
+  readonly calls: Set<Promise<unknown>>;
+  /** Aborted when the calls are broken off. Its reason is what they throw. */
+  readonly stop: AbortController;
+}
+
+/** Waits for the calls that run, or breaks them off when `signal` is aborted (RFC 16, rule 8). */
+async function closeAll({ idle, used, calls, stop }: Held, signal: AbortSignal | undefined): Promise<void> {
+  let breakAll = () => {};
+  const broken = new Promise<void>((resolve) => {
+    breakAll = () => {
+      stop.abort(unavailable());
+      for (const connection of used) {
+        connection.breakOff();
+      }
+      resolve();
+    };
+  });
+  if (signal?.aborted) {
+    breakAll();
+  }
+  signal?.addEventListener("abort", breakAll);
+  await Promise.race([Promise.allSettled(calls), broken]);
+  await Promise.all(idle.splice(0).map((connection) => connection.end()));
+  signal?.removeEventListener("abort", breakAll);
+}
+
+/** Connects once before it answers. Inside this package only: `index.ts` does not offer it. */
+export async function openPool(options: DatabaseOptions): Promise<Pool> {
+  const first = await connect(options, options.signal);
+  const held: Held = { idle: [first], used: new Set(), calls: new Set(), stop: new AbortController() };
+  const { idle, used, calls, stop } = held;
+  // Whoever has a place may have one connection. So there are never more of them than places.
+  const places = placesFor(options.max ?? 10);
+  let isClosed = false;
+
+  const call = async <T>(run: (connection: Connection) => Promise<T>): Promise<T> => {
+    await places.take();
+    try {
+      stop.signal.throwIfAborted();
+      const connection = idle.pop() ?? (await connect(options, stop.signal));
+      used.add(connection);
+      try {
+        return await run(connection);
+      } finally {
+        used.delete(connection);
+        if (connection.works()) {
+          idle.push(connection);
+        }
+      }
+    } finally {
+      places.give();
+    }
+  };
+  return {
+    async use(run) {
+      if (isClosed) {
+        throw unavailable();
+      }
+      const running = call(run);
+      calls.add(running);
+      return running.finally(() => calls.delete(running));
+    },
+    async close(signal) {
+      isClosed = true;
+      await closeAll(held, signal);
+    },
+  };
+}
+
+/** Opens the database, or throws (RFC 16, rule 1). */
+export async function openDatabase(options: DatabaseOptions): Promise<Database> {
+  const pool = await openPool(options);
+  return { engine: options.engine, close: pool.close };
 }
