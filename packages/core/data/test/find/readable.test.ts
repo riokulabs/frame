@@ -100,8 +100,23 @@ test("RFC 27 rule 13: the same inside include, and every field is named once, in
   const where = { and: [is("atime"), is("adate"), { not: is("atime") }] };
   assert.deepEqual(refused([member("some")], { where, sort: ["adate"], include }), [
     ...["where: atime", "where: adate", "sort: adate"],
+    "include: message.ticket",
     ...["include.message.ticket.where: sent", "include.message.ticket.sort: sent"],
   ]);
+});
+
+test("RFC 27 rule 15: include from the other side needs the relation field of those records, on every level", () => {
+  const include = { "message.ticket": {} };
+  assert.deepEqual(refused([member("agent")], { include }), []);
+  assert.deepEqual(refused([member("no-link")], { include }), ["include: message.ticket"]);
+  const deep = { customer: { include: { "ticket.customer": { include } } } };
+  assert.deepEqual(refused([member("agent")], { include: deep }), []);
+  assert.deepEqual(refused([member("no-link")], { include: deep }), [
+    "include.customer.include: ticket.customer",
+    "include.customer.include.ticket.customer.include: message.ticket",
+  ]);
+  // Its own relation is hidden in the record in place of that.
+  assert.deepEqual(refused([member("no-link")], { include: { customer: {} } }), []);
 });
 
 test("RFC 27 rule 13: every bearer has to read it, so the person alone or the agent alone is not enough", () => {

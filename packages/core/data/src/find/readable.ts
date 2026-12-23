@@ -31,6 +31,9 @@ interface Use {
 /**
  * Each field that keeps the question from being answered, once for each place, in the order of `where`, `sort` and
  * `include`. Otherwise the choice or the order of the records would tell what is in a field that is hidden.
+ *
+ * An `include` from the other side shows which records point here, so it needs their relation field (rule 15). A relation
+ * of the collection itself is hidden in each record in place of that.
  */
 export function unreadableOf(readers: Readers, question: ReadQuestion, place = ""): Unreadable[] {
   const { collection, where, sort, include } = question;
@@ -39,7 +42,10 @@ export function unreadableOf(readers: Readers, question: ReadQuestion, place = "
   return [
     ...at("where", refusedIn(readers, inWhere)),
     ...at("sort", unreadableIn(readers, collection, sort)),
-    ...include.flatMap((one) => unreadableOf(readers, one.question, placeIn(placeIn(place, "include"), one.name))),
+    ...include.flatMap(({ name, relation, question: inside }) => [
+      ...at("include", refusedIn(readers, "from" in relation ? [{ name, needs: [relation.from] }] : [])),
+      ...unreadableOf(readers, inside, placeIn(placeIn(place, "include"), name)),
+    ]),
   ];
 }
 
