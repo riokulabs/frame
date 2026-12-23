@@ -1,0 +1,203 @@
+# RFC 34: Exact amounts in code
+
+Status: accepted
+
+Stories: S-017.2 for sums in code, S-017.3 for adding in code, S-017.4
+
+Decisions used: UCS-04, DAT-16, CON-16, BEH-01
+
+Decisions added or changed: none. It changes RFC 14, 23 and 24, as listed under "Changes to other RFCs"
+
+## Summary
+
+Code reads a price as the text `"19.99"`. To calculate with it, code makes a `decimal` of it, which adds and multiplies with all its digits. Only two things can lose a digit: rounding and dividing. Both need a rule that stands in the definition of the action, so that anybody can look up how a cent came about.
+
+## Example
+
+```ts
+import { decimal, defineAction, money, target } from "@scope/sdk";
+
+export const discount = defineAction("order.discount", {
+  summary: "Take 10 % off an order",
+  input: { order: target("order") },
+  output: {},
+  writes: ["order.price"],
+  rounds: { price: { digits: 2, rule: "half away from zero" } },
+  risk: "low",
+  async run(ctx, { order }) {
+    const { price } = await ctx.data.order.get(order);
+    const exact = decimal(price).times("0.9"); // 53.973 for 59.97
+    await ctx.data.order.update(order, { price: ctx.round(exact, "price") }); // 53.97
+  },
+});
+```
+
+Without `ctx.round`, the action fails with `decimal.rounding_needed`, and nothing is saved. The catalog shows `price: 2 digits, half away from zero` for `order.discount`.
+
+`money({ amount: "10", currency: "EUR" }).plus({ amount: "7", currency: "USD" })` throws `money.currency_mismatch`.
+
+## Rules
+
+### Values
+
+1. `decimal(value)` takes a text, a whole number for which `Number.isSafeInteger` holds, a `bigint`, or a `Decimal`. A text has the form of RFC 14 rule 45 for a `decimal`, with any number of digits up to rule 6. Anything else throws a `TypeError`, also the number `19.99`: it is not exactly 19.99 any more.
+2. `money(value)` takes `{ amount, currency }`, or a `Money`. The amount is as in rule 1, and the currency is three letters A to Z.
+3. Both are frozen, and each operation gives a new one. Where a method takes a `Decimal` or a `Money`, it also takes what `decimal` or `money` takes.
+4. The text of a `Decimal` has no zeros at the end of its fraction, no point without digits after it, and no negative zero. `String(value)` and `JSON.stringify` give that text. For a `Money`, `JSON.stringify` gives `{ amount, currency }`. `String(fee)` throws a `TypeError`, because a text such as `[object Object]` would end up in a mail: write `fee.amount` and `fee.currency`.
+5. `Number(value)`, `value + 1` and `value < other` throw a `TypeError` for both: JavaScript would calculate with a rounded number or compare texts.
+6. A value has at most 1,000 digits. An operation that would give more throws a `RangeError`. So no input makes a server calculate for minutes.
+
+### Calculating
+
+7. `plus`, `minus`, `times`, `negated` and `absolute` of a `Decimal` are exact, however many digits the result has.
+8. `Decimal.sum(values)` adds up a list. For an empty one it is 0.
+9. `compare` gives -1, 0 or 1. `equals` says whether both are the same number: `12.5` equals `12.50`.
+10. `plus`, `minus`, `compare` and `equals` of a `Money` need the same currency. Otherwise they throw `money.currency_mismatch`. That holds also when an amount is 0.
+11. `times` of a `Money` takes a `Decimal`. `negated` and `absolute` are as in rule 7.
+12. `Money.sum(values, currency)` adds up a list. The currency is named, so that an empty list has one too. Another one in the list gives `money.currency_mismatch`.
+
+### Rounding
+
+13. There are three rules: `half away from zero`, `half to even` and `toward zero`. No default exists.
+14. `rounds` in the definition of an action or a hook has a name for each way in which its code rounds, with `digits`, 0 to 38, and `rule`. A name matches `^[a-z][a-zA-Z0-9]*$`. Another value gives `action.invalid_definition`, and for a hook `action.invalid_hook`.
+15. `ctx.round(value, name)` rounds a `Decimal` or the amount of a `Money` to these digits by this rule, and gives the same kind.
+16. `ctx.divide(value, by, name)` divides a `Decimal` or the amount of a `Money` by a `Decimal`, and rounds the exact quotient once. To divide by 0 throws a `RangeError`.
+17. No other function rounds or divides. A name that is not in `rounds` throws `action.undeclared`.
+18. The code of an action that is called with `ctx.run` has the `rounds` of its own definition, and a hook has its own.
+19. The catalog has `rounds` of an action. Those of hooks stand apart, in `hookRounds` of the `Runner`: one entry for each hook with `rounds`, with its owner, its ID and what it is on, sorted by ID. Whoever shows an action also shows the hooks on it, and the change hooks on a field that it may write, each with its ID. So two hooks may use the same name for a way to round.
+20. What code rounds without these functions, such as with `toFixed`, cannot be seen. The guide says so. It also says that `sort()` without a function puts `10` before `9`, because JavaScript sorts by the text, and shows `sort((a, b) => a.compare(b))`.
+
+### Saving
+
+21. `data` takes a `Decimal` for a field of the type `decimal`, a `Money` for one of the type `money`, and a `Decimal` as an amount of `add`. So does `output` of an action for its values.
+22. A value with more digits after the point than the field has gives `decimal.rounding_needed`. One with zeros in the additional places fits. One with too many digits before the point gives `action.failed` (RFC 24 rule 23), also if it has too many after the point: rounding would not help.
+23. A text from code with too many digits gives `action.failed` as before: only a value of rule 21 shows that code calculated.
+24. If the code of an action or a hook ends with `decimal.rounding_needed` or `money.currency_mismatch`, or one that it called does, the caller gets this code. Nothing is saved. The message names the action and no amount. For `decimal.rounding_needed` it also names the field. For `money.currency_mismatch` there is none: the two met in code.
+
+### Where it lives
+
+25. `decimal`, `money` and the arithmetic are in `contracts`, and `sdk` passes them on. They use `BigInt`, and no package from outside. `data` works out the average of RFC 27 with the same function as rule 16.
+
+## Tables and types
+
+No tables. In `contracts`:
+
+```ts
+export type RoundingRule = "half away from zero" | "half to even" | "toward zero";
+export interface Rounding {
+  readonly digits: number;
+  readonly rule: RoundingRule;
+}
+export type DecimalInput = string | number | bigint | Decimal;
+export interface Decimal {
+  plus(other: DecimalInput): Decimal;
+  minus(other: DecimalInput): Decimal;
+  times(other: DecimalInput): Decimal;
+  negated(): Decimal;
+  absolute(): Decimal;
+  compare(other: DecimalInput): -1 | 0 | 1;
+  equals(other: DecimalInput): boolean;
+  toString(): string;
+  toJSON(): string;
+}
+export type MoneyInput = Money | { readonly amount: DecimalInput; readonly currency: string };
+export interface Money {
+  readonly amount: Decimal;
+  readonly currency: string;
+  plus(other: MoneyInput): Money;
+  minus(other: MoneyInput): Money;
+  times(factor: DecimalInput): Money;
+  negated(): Money;
+  absolute(): Money;
+  compare(other: MoneyInput): -1 | 0 | 1;
+  equals(other: MoneyInput): boolean;
+  toJSON(): { readonly amount: string; readonly currency: string };
+}
+export function decimal(value: DecimalInput): Decimal;
+export function money(value: MoneyInput): Money;
+export const Decimal: { sum(values: Iterable<DecimalInput>): Decimal };
+export const Money: { sum(values: Iterable<MoneyInput>, currency: string): Money };
+export class AmountError extends Error {
+  readonly code: "decimal.rounding_needed" | "money.currency_mismatch";
+}
+```
+
+`ActionContext` of RFC 23 gets:
+
+```ts
+round<T extends Decimal | Money>(value: T, name: RoundingName): T;
+divide<T extends Decimal | Money>(value: T, by: DecimalInput, name: RoundingName): T;
+```
+
+`Runner` of RFC 23 gets `readonly hookRounds: readonly HookRounds[]`:
+
+```ts
+export interface HookRounds {
+  readonly owner: string;
+  readonly hook: string; // its ID
+  readonly on: string; // the action, or the field of a change hook
+  readonly rounds: Readonly<Record<string, Rounding>>;
+}
+```
+
+`RoundingName` is the names in `rounds` of this definition, so that the compiler refuses another one. Without `rounds`, there is none.
+
+The function that `data` and `ctx` share is not passed on by `sdk`:
+
+```ts
+export function divideExactly(value: Decimal, by: Decimal, rounding: Rounding): Decimal;
+```
+
+## Errors
+
+| Code                        | When            | What the caller can do                                                            |
+| --------------------------- | --------------- | --------------------------------------------------------------------------------- |
+| `decimal.rounding_needed`   | Rule 22         | For the developer: name a rule in `rounds` and use it                             |
+| `money.currency_mismatch`   | Rules 10 and 12 | Choose records in one currency. For the developer: add up each currency by itself |
+| `action.undeclared`         | Rule 17         | For the developer: add the name to `rounds`                                       |
+| `action.invalid_definition` | Rule 14         | For the developer: correct the named place                                        |
+| `action.invalid_hook`       | Rule 14         | The same                                                                          |
+
+A `TypeError` and a `RangeError` of rules 1 to 6 and 16 are mistakes in code: `action.failed`.
+
+## Security and tenancy
+
+- **What errors tell:** neither code gives an amount or a currency. That two currencies met tells the caller something only if a record was read that they may not see. An action that reads such records with a role of its own has to decide what it says, as for each other answer.
+- **Time:** rule 6 limits what one operation can cost.
+- **Repeat, retry, two at once:** nothing is stored here.
+
+## What we did not choose, and why
+
+- **An outside package for decimals.** They round by themselves when a value gets long, by a setting for the whole process. Then rule 7 would not hold, and one plugin could change how another one rounds.
+- **A rule for the whole app.** Then a changed setting would change old calculations, and the action would not show it.
+- **A default rule.** The one who reads the bill would never know that somebody chose it.
+- **`toFixed(2)` on a value.** It is short, but it is just the hidden rounding that S-017.4 forbids.
+- **Dividing exactly, with fractions.** 10 / 3 would stay exact for longer. But sooner or later it has to be rounded, and what is stored in between could not be shown.
+
+## How to test it
+
+| Rules    | Cases                                                                                                                                                                                                                                                                        |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 to 6   | `19.99` as a number, `"1e3"`, `"007"`, `" 1"`, `""`, `NaN`, 2^53: refused. `"-0.00"` is `"0"`. `decimal("2") < decimal("10")` throws. 1,000 digits, and one more                                                                                                             |
+| 7 to 12  | Three times `19.99` is `59.97`. 10,000 generated amounts added here and in both databases. 10 EUR and 7 USD, 0 EUR and 7 USD, an empty list                                                                                                                                  |
+| 13 to 20 | `0.125` and `-0.125` with two digits by each rule. The example. 10 divided by 3, by 0. Two hooks of different plugins on one action, both with `rounds.price`: both are shown. Generated cases against whole numbers, a part of them exactly halfway. A name that is missing |
+| 21 to 24 | `53.973`, `53.970` and a text `"53.973"` into a field with two digits. The same in `add`, in an output, in a hook, and in an action that another one calls                                                                                                                   |
+
+Tried on Node.js 26.15.1: adding, multiplying, rounding and dividing as above gave the same as fractions in Python in 120,157 generated cases, 2,583 of them exactly halfway.
+
+## Changes to other RFCs
+
+- **RFC 14:** a definition may have `rounds` (rule 3), and `CatalogAction` has it as `readonly rounds: Readonly<Record<string, Rounding>>`, sorted by name.
+- **RFC 23:** `ActionContext` has `round` and `divide`, `HookEffects` has `rounds`, `Runner` has `hookRounds`, and `runAction` gives the two codes of rule 24.
+- **RFC 24:** values and amounts from code can be a `Decimal` or a `Money` (rule 21).
+
+## Left out
+
+- Conditions on money, in a filter, a role or a restriction (S-017.3): the second half, with a change to RFC 21.
+- Sharing 10 EUR among three so that no cent is lost. It can be built with `divide` and `minus`.
+- Exchange rates, taxes, and how amounts are written in each country (S-017).
+- `round` in before hooks: they write nothing.
+
+## Changes
+
+None.
