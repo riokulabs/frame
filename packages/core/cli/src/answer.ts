@@ -1,0 +1,67 @@
+// What a command answers: the same for a person and for a program (RFC 26 rules 6 to 11 and 16).
+import type { Json } from "@unpublished/contracts";
+import { inWords } from "@unpublished/kernel";
+import { program } from "./program.ts";
+
+export type CliCode =
+  | "cli.unknown_command"
+  | "cli.unknown_option"
+  | "cli.invalid_value"
+  | "cli.missing_value"
+  | "cli.wrong_target"
+  | "cli.production_target"
+  | "cli.sign_in_required"
+  | "cli.busy"
+  | "cli.table_in_use"
+  | "cli.folder_not_empty"
+  | "cli.foreign_folder"
+  | "cli.internal_error";
+
+export interface CliProblem {
+  readonly code: string;
+  readonly where: readonly string[];
+  readonly message: string;
+  readonly fix: string;
+}
+
+export interface CliAnswer<Result extends Json = Json> {
+  readonly ok: boolean;
+  readonly result: Result | null;
+  readonly problems: readonly CliProblem[];
+}
+
+/** Every other code, also each one of the packages below, ends with 1. */
+const exitCodes: Partial<Record<string, number>> = {
+  "cli.unknown_command": 2,
+  "cli.unknown_option": 2,
+  "cli.invalid_value": 2,
+  "cli.wrong_target": 2,
+  "cli.foreign_folder": 2,
+  "cli.missing_value": 3,
+  "cli.sign_in_required": 3,
+} satisfies Partial<Record<CliCode, number>>;
+
+/** Which command does what the fix asks for. The packages below know no command, so they cannot say it. */
+const nextCommands: Partial<Record<string, string>> = {
+  "app.lock_missing": "resolve",
+  "app.lock_mismatch": "resolve",
+};
+
+export const failed = (problems: readonly CliProblem[]): CliAnswer<never> => ({
+  ok: false,
+  result: null,
+  problems: problems.map(({ code, where, message, fix }) => {
+    const next = nextCommands[code];
+    return { code, where, message, fix: next === undefined ? fix : `${fix} The command: "${program} ${next}".` };
+  }),
+});
+
+export const exitCodeOf = ({ ok, problems }: CliAnswer): number => (ok ? 0 : (exitCodes[problems[0]?.code ?? ""] ?? 1));
+
+/** One object and a line feed. All but plain letters are written as codes, so no terminal takes one for a command. */
+export const asJson = ({ ok, result, problems }: CliAnswer): string =>
+  `${JSON.stringify({ ok, result, problems }).replace(/[^ -~]/g, (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`)}\n`;
+
+/** `lines` say in words what `result` holds. */
+export const asText = ({ problems }: CliAnswer, lines: readonly string[]): string =>
+  [...lines.map((line) => `${line}\n`), ...problems.map(inWords)].join("");
