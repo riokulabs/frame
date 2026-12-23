@@ -24,8 +24,8 @@ Acceptance criteria:
   the past, fails with `input.invalid`
 - Given a token has ended, when a program uses it, then the request fails with `auth.token_ended`, and nothing is done. A secret that no
   token has gets `auth.required`
-- Given the app developer sets a shorter longest time, when the app runs with it, then it counts for the tokens that exist too, but none
-  of them ends earlier than 14 days from then
+- Given the app developer sets a shorter longest time, when the app runs with it, then it counts for the tokens that exist too. None of
+  them ends within the next 14 days because of it, and none lives longer than before
 - Given a token, when 14 days are left, and again when 1 day is left, then its member gets a mail, or the contact of its account does.
   The mail names the token and never holds the secret. A token made for a shorter time gets only the mails that still fit
 - Given a request began before the end, when the token ends, then the request is finished
@@ -40,8 +40,12 @@ Acceptance criteria:
   time that he chose, also none
 - Given both work, when Ben looks at the token, then he sees which one was used last and when, so he knows whether the shop has changed
 - Given Ben replaces it again within that time, when the third is made, then the first ends at once: never more than two work
-- Given a token is replaced, when it is, then its end moves by as long as it was made for, its rights stay, and Ben needs these rights
-  himself (S-042.1). Ana can do this only for her own
+- Given a token is replaced, when that is done, then its new end is as far from now as it was made for, and never further than the
+  longest time from now. Ten replacements on one day move it no further than one
+- Given the token of an account, when Ben replaces its secret, then he needs all the rights that it has (S-042.1), and these stay as
+  they are
+- Given a token of Ana herself, when Ben or an owner wants to replace its secret, then it fails with `access.denied`: they would act as
+  Ana. They can stop it (S-061.4), and only Ana gets a new secret
 - Given two people replace it at the same moment, when both are done, then one succeeded, and the other got `data.version_conflict` and
   no secret
 - Given a token that has ended or was stopped, when somebody wants to replace it, then it fails with `auth.token_ended`: they make a new
@@ -84,8 +88,9 @@ Acceptance criteria:
 
 - Given Ben makes the account `shop` with roles that he holds, when it is saved, then it has a name, a contact who is a member of Acme,
   and no way to sign in as a person
-- Given Tom is the contact and is suspended or leaves, when that happens, then `shop` works on. It is marked until it has another
-  contact, and the owners get the mails of S-061.1 until then
+- Given Tom is the contact and is suspended or leaves, when that happens, then `shop` works on. It is marked "no contact" until it has
+  another one, and the owners get the mails of S-061.1 until then. It is also marked "secret known to somebody who left" until its
+  secret is replaced (S-042.4). A new contact does not take away this second mark
 - Given `shop` changed a record, when somebody reads the history, then it names `shop` and which token
 - Given Ben removes an account, when its next request arrives, then it fails with `auth.token_ended`. Its name stays in the history
 - Given a member without the right to manage these accounts, when they make, change or remove one, then it fails with `access.denied`.
