@@ -10,6 +10,7 @@ import type { ReadCondition, Report } from "./read-function.ts";
 import { type ReadRestriction, readAttribute, readRestriction } from "./read-restriction.ts";
 import { entriesOf, type ReadGrant, readGrants } from "./read-rules.ts";
 import { type RuleOf, rulesOf } from "./rule-of.ts";
+import { type AboutRecord, type Uses, usesIn, type Wholly, whollyIn } from "./uses.ts";
 import { type NamedRole, warningsOf } from "./warnings.ts";
 
 export interface AccessProblem {
@@ -33,6 +34,8 @@ export interface Access {
   /** Always gives a rule. One that fits nothing says `never`. */
   readonly ruleOf: RuleOf;
   readonly everywhere: Everywhere;
+  readonly uses: Uses;
+  readonly wholly: Wholly;
 }
 export type AccessRead =
   | { readonly ok: true; readonly access: Access; readonly warnings: readonly AccessProblem[] }
@@ -85,8 +88,19 @@ export function makeAccess({ model, catalog, own, plugins, shown }: AccessOption
   const ruleOf = rulesOf({ roles, pluginRoles, restrictions, shown, readingOf });
   const restricted = new Set(restrictions.map(({ right }) => right));
   const warnings = warningsOf({ model, roles: named, restricted });
-  return { ok: true, access: { ruleOf, everywhere: everywhereIn(model, ruleOf) }, warnings };
+  const uses = usesIn([
+    ...named.flatMap(({ grants }) => grants.flatMap(aboutRecord)),
+    ...restrictions.map(({ collection, must }) => ({ collection, condition: must })),
+  ]);
+  return {
+    ...{ ok: true, warnings },
+    access: { ruleOf, everywhere: everywhereIn(model, ruleOf), uses, wholly: whollyIn(ruleOf) },
+  };
 }
+
+/** Without a target there is no record, so there is no condition either. */
+const aboutRecord = ({ collection, before, after = before }: ReadGrant): AboutRecord[] =>
+  collection === undefined ? [] : [before, after].map((condition) => ({ collection, condition }));
 
 /** Each condition once: without a `check`, that after a change is the one before. */
 const writtenIn = (at: string, right: string, conditions: readonly (ReadCondition | undefined)[]): Written[] =>

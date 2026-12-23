@@ -24,4 +24,4 @@ export const everywhereIn =
     );
   };
 
-const isAlways = (plain: Plain) => "and" in plain && plain.and.length === 0;
+export const isAlways = (plain: Plain) => "and" in plain && plain.and.length === 0;
