@@ -81,6 +81,7 @@ The parts of a spec that come in another stage stand [at the end](#parts-that-co
 | [S-088](./S-088-change-the-records-in-a-migration.md)         | Giving old records another shape, such as another type of a field          |                                                                                       |
 | [S-089](./S-089-let-in-whoever-signs-up.md)                   | People who sign up get in by themselves, with one role for all             | Removing a member is not designed yet                                                 |
 | [S-091](./S-091-look-without-signing-in.md)                   | Visitors see chosen collections and fields without signing in              | Closed in production until requests of visitors are limited (S-056)                   |
+| [S-093](./S-093-open-a-workspace-of-my-own.md)                | Customers open their own workspace, within limits                          | Closed until the operator allows it, and in production until sign-ups are limited     |
 
 ## Drafts: drafts and languages in the core
 

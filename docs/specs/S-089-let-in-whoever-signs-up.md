@@ -88,7 +88,7 @@ No difference.
 
 ## Not included
 
-- An app in which each customer has a workspace of their own, and a stranger starts one. That needs a spec of its own.
+- An app in which each customer has a workspace of their own, and a stranger starts one (S-093).
 - Asking to be let in, and approving it. Letting in only the addresses of one company.
 - More than one role, reading without an account, and removing many people at once.
 
