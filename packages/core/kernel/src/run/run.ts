@@ -16,6 +16,8 @@ import { showAfterRun } from "./show-after-run.ts";
 import { ServerStop, StopClock, type StopServer } from "./stop-clock.ts";
 import { UncaughtErrors } from "./uncaught-errors.ts";
 
+export { type FoundPlace, placeFinder } from "./find-place.ts";
+export { isOwnCode } from "./own-codes.ts";
 export { endedProcess } from "./plugin-steps.ts";
 export type { StopServer } from "./stop-clock.ts";
 export { uncaughtError } from "./uncaught-errors.ts";

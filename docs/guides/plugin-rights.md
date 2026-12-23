@@ -82,7 +82,7 @@ For now, the action only writes a note:
 `plugins/reminder/index.ts`:
 
 ```ts
-import { defineAction, definePlugin, id, text } from "@unpublished/contracts";
+import { defineAction, definePlugin, id, text } from "@unpublished/sdk";
 
 const leave = defineAction("reminder.note.leave", {
   summary: "Leave a note about a ticket that waits too long",
@@ -146,7 +146,7 @@ The action shall also give the ticket a high priority. Say so in `writes`:
 `plugins/reminder/index.ts`:
 
 ```ts
-import { defineAction, definePlugin, id, text } from "@unpublished/contracts";
+import { defineAction, definePlugin, id, text } from "@unpublished/sdk";
 
 const leave = defineAction("reminder.note.leave", {
   summary: "Leave a note about a ticket that waits too long",
@@ -222,7 +222,7 @@ The role is always called `<key>.system`. A grant is the name of a right, such a
 `plugins/reminder/index.ts`:
 
 ```ts
-import { defineAction, definePlugin, id, text } from "@unpublished/contracts";
+import { defineAction, definePlugin, id, text } from "@unpublished/sdk";
 
 const leave = defineAction("reminder.note.leave", {
   summary: "Leave a note about a ticket that waits too long",

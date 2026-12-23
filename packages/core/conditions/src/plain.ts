@@ -15,6 +15,8 @@ export type Plain =
       readonly op: Operator | Opposite;
       readonly form: Form;
       readonly value?: Item | readonly Item[] | Param;
+      /** What a field with a value answers when the param is an empty text. Without it, that is a value like any other. */
+      readonly whenEmpty?: boolean;
     }
   /** The name of a param. */
   | { readonly isMissing: string }
@@ -92,12 +94,15 @@ const emptiness = (field: Part, form: Form, op: "isEmpty" | "isPresent" = "isEmp
 
 /** Nobody knows what stands in an empty field or in a param without a value, so it could be anything (rule 13). */
 function comparedForAccess(condition: CheckedComparison, isNot: boolean, question: Question): Plain {
-  const plain = comparisonOf(condition, isNot);
-  if (question === "certain" || condition.op === "isEmpty") {
+  const { op, value } = condition;
+  const isParam = typeof value === "object" && "param" in value;
+  // Every text contains an empty one. A person whose attribute is empty would see every record.
+  const isPart = isParam && (op === "contains" || op === "startsWith");
+  const plain = { ...comparisonOf(condition, isNot), ...(isPart ? { whenEmpty: question === "possible" } : {}) };
+  if (question === "certain" || op === "isEmpty") {
     return plain;
   }
-  const { value } = condition;
-  const missing = typeof value === "object" && "param" in value ? [{ isMissing: value.param }] : [];
+  const missing = isParam ? [{ isMissing: value.param }] : [];
   return { or: [plain, emptiness(condition.field, condition.form), ...missing, ...inOther(condition)] };
 }
 

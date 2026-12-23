@@ -46,7 +46,7 @@ The code in the last line does not know where Hospital is. If the database of Ho
 6. With `one`, `runApp` makes a shared workspace with the name `default` once the database fits, and before the plugins start. If several processes start at the same moment, there is one workspace.
 7. With `one`, a request that names no workspace means this one. Code that runs for no request, job or event still gets `workspace.missing` (RFC 16 rule 10).
 8. With `many`, there is no default: a request that names none gets the same answer as one that names a workspace which does not exist.
-9. The first `migrate expand` with `many` makes the directory in the control database, copies the row of `default` with its ID and that of `sys_token_key` (RFC 39 rule 2), and only then deletes the old ones. If it is stopped between the two, the next one goes on. No record changes. Processes that still run with `one` answer `workspace.not_found` within 60 seconds after that, so the guide says to stop them first. An app with `many` that finds no `sys_directory` in the control database, or still a row in that of `databaseName`, waits with `migration.not_applied` (RFC 20 rule 37).
+9. The first `migrate expand` with `many` makes the directory in the control database, copies the row of `default` with its ID, that of `sys_token_key` (RFC 39 rule 2) and the four tables of accounts (RFC 45 rule 40), and only then deletes the old ones. If it is stopped between the two, the next one goes on. No record changes. Processes that still run with `one` answer `workspace.not_found` within 60 seconds after that, so the guide says to stop them first. An app with `many` that finds no `sys_directory` in the control database, or still a row in that of `databaseName`, waits with `migration.not_applied` (RFC 20 rule 37).
 10. If an app with `one` finds local rows and no row in its directory, it ends with `workspace.list_elsewhere`: it was switched to `many` before. Otherwise it would make a second default beside the first.
 
 ### Finding one
@@ -95,7 +95,7 @@ The code in the last line does not know where Hospital is. If the database of Ho
 ### Members
 
 32. `addMember` writes one row into `sys_member`, `active` and of the kind `person`, and one for each of the given roles (RFC 38 rule 26), in the database of the workspace. It gives the ID of the member. If the user has a row there already, it gives the ID of that one and changes nothing.
-33. Only the kit of RFC 33 calls it for now. How a person gets in, their roles and the history of that are up to the RFC on signing in (S-059).
+33. Only the kit of RFC 33 and the command `member add` (RFC 38) call it for now. How a person gets in, their roles and the history of that are up to the RFC on signing in (S-059).
 
 ### To which app a database belongs
 
@@ -110,7 +110,7 @@ The code in the last line does not know where Hospital is. If the database of Ho
 ### Reaching the directory
 
 39. `control-plane` reads and changes the directory only through functions of `database` with a name, because a session refuses a table without `workspace_id` (RFC 16 rules 36 and 52). They take values, and never a statement or the name of a table. The same holds for making and deleting the database of a workspace.
-40. The account of the app gets the rights to read, add and change in `sys_directory` and `sys_workspace`, and to read `sys_directory_home` and `sys_token_key` (RFC 39 rule 2). It may delete in none of them. In an isolated database it only reads the local row, which `create` writes with `admin`.
+40. The account of the app gets the rights to read, add and change in `sys_directory` and `sys_workspace`, and to read `sys_directory_home` and `sys_token_key` (RFC 39 rule 2). It may delete in none of them. RFC 45 rule 39 has its rights in the tables of accounts. In an isolated database it only reads the local row, which `create` writes with `admin`.
 41. `openControlPlane` takes `makeDatabase`, for tests alone: a function that makes the database of an isolated workspace in place of rule 22, and gives its name. It is called before step 1 of rule 18, so the row of the directory has this name from the beginning. `makeWorkspaceDatabase` then gets the name as `database`, and does everything of step 2 but the making. The kit of RFC 33 passes `makeTestDatabase`, so what a killed run leaves behind has a name with `check_` and is removed by its rule 5. No setting reaches this option.
 
 ## Tables and types
@@ -306,3 +306,4 @@ The leak test of RFC 33 runs with shared, with isolated and with both kinds of w
 - 2026-12-23, rules 22 and 23: from which template, and in which order. Before, somebody else could connect for a moment, and see the names of the tables.
 - 2026-12-23, rule 26: who gets a connection that becomes free. In a trial with 12 isolated databases and 200 clients, "the longest waiter first" answered 5,000 short calls in 20 seconds on PostgreSQL, and this rule 38,000 to 52,000. On MariaDB it was 23,000 to 25,000 against 30,000 to 47,000. In one of two runs on MariaDB, 42 calls of one workspace still waited 2 seconds in vain.
 - 2026-12-23, rules 9, 32 and 40: the roles of a new member, and the key for the seal of tokens (RFC 38 and 39).
+- 2026-12-23, rules 9 and 40: the tables of accounts (RFC 45).
