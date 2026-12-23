@@ -1,0 +1,391 @@
+# RFC 14: Action definitions and the catalog
+
+Status: accepted
+
+Stories: S-022.1 to S-022.4
+
+Decisions used: BEH-01, BEH-18, BEH-19, DAT-16, DAT-39, AIN-02, CON-03, CON-16, DEV-01, FND-05, FND-10, FND-17, TRU-09
+
+Decisions added or changed: none
+
+## Summary
+
+`makeCatalog` takes the model (RFC 13) and the definitions of each author. It gives a catalog, or every problem at once. The result also checks input and tells the risk. No action runs here:
+that is RFC 3. Where the example of RFC 3 defines an action in another way, this RFC counts.
+
+## Example
+
+```ts
+export const reply = defineAction("ticket.reply", {
+  summary: "Add a reply to a ticket",
+  input: { ticket: target("ticket"), body: text({ required: true }), internal: flag() },
+  output: { message: id("message") },
+  writes: ["message"],
+  calls: ["ticket.wait"],
+  emits: ["ticket.replied"],
+  risk: ({ input }) => (input.internal ? "low" : "risky"),
+  async run(ctx, input) {
+    // RFC 3
+  },
+});
+```
+
+With `"ticket.mood"` under `writes`, there is no catalog, and the developer reads:
+
+```
+error action.unknown_write
+  ticket.reply says that it writes ticket.mood, which does not exist.
+  Where: app: ticket.reply: writes[1]
+  Fix: write the name of a collection or of one of its fields.
+```
+
+In `app.config.json`, the app says that a plugin may write a collection that is not its own:
+
+```json
+{ "app": "helpdesk", "plugins": ["@example/csat"], "mayWrite": { "@example/csat": ["ticket"] } }
+```
+
+## Rules
+
+### Definitions
+
+1. An author is `app` or the key of a plugin. Each comes with a list of definitions. Where the list comes from is not decided here.
+2. `defineAction` and the helpers only return data. They check nothing and never throw.
+3. A definition is a plain object (RFC 8 rule 50). It needs `name`, `summary`, `input`, `output`, `risk` and `run`, and may have `writes`, `calls`, `emits` and `runsAs`. An entry that is
+   `undefined` counts as absent. An entry with a getter is refused, and the getter does not run. That holds for every object and list inside, except `run` and `risk`.
+4. A name is split at its last dot: collection, then verb. The verb follows S-020 for names of fields. A collection without a dot belongs to the app, one with a dot to the plugin before the dot.
+5. `summary` is a text with at least one character that is not a space.
+6. Names in `input` and `output` follow S-020 for names of fields, but `id`, and in `output` also `version`, are allowed. `version` and `expectedEditVersion` in `input` give `action.reserved_name`.
+7. An input field has a type of S-020 except `number`, `state` and `relation`, with its settings except `unique` and `personal`, or is an ID. It may have `required` and `default`, an ID only `required`. A default is a valid value, and
+   not empty if the field is required.
+8. An output field may also be a `number`, or a `state`, whose setting `field` is a collection, a dot and a state field. It has no default. `output: {}` means that nothing is returned.
+9. At most one input field is the target. It is required, and its collection is the one in the action's name.
+10. `writes`, `calls` and `emits` are lists of texts. The catalog holds each entry once, sorted with `<`.
+11. An app's own role has a name without a dot. A plugin's role is its key, a dot and a word.
+12. The catalog holds a frozen copy. A later change to a definition has no effect.
+
+### Actions that follow from the model
+
+13. They exist for the collections of the app and of plugins, not of the core.
+
+    | Action                       | Input                                                                    | Output                                                     | Writes                                 |
+    | ---------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------- | -------------------------------------- |
+    | `create`                     | Each field except `number` and `state`                                   | `id`, `version`                                            | The collection                         |
+    | `update`, not if append-only | Target `id`; the fields of `create`, none required, none with a default  | `id`, `version`                                            | Each of these fields                   |
+    | `delete`, not if append-only | Target `id`                                                              | `id`                                                       | The collection                         |
+    | Each transition              | Target `id`; the fields in `require`, none required, none with a default | `id`, `version`, and the state under the name of its field | The state field and those in `require` |
+
+14. A relation is an input field that is an ID. In `create`, a field with a default may be left out, also if it is required.
+15. A transition emits the collection's name, a dot and its `event`, or nothing. The others emit nothing here: `created`, `updated` and `deleted` belong to RFC 7.
+16. The summaries are "Create a record of ticket", "Change a record of ticket", "Delete a record of ticket" and "Run close on a record of ticket".
+
+### Problems
+
+17. One run reports every mistake. A place gives one problem: the first in the table under "Errors" that applies. `action.invalid_definition` comes first, but only for a wrong form; where a rule or a line of that table names another code, that one is given.
+    Nothing inside a wrong part is checked.
+18. With a name that has a wrong form, a wrong owner or no collection, only the target and rule 24 are not checked.
+19. An action exists for `calls` if any definition or the model has its name, even if that definition has mistakes.
+20. Several sources of one name, the model included, give one `action.duplicate_name`, which names all of them. It stands at the first definition. The model is named as `ticket (schema)`. A definition with a wrong owner is no source.
+21. `create`, `read`, `update`, `delete` and `restore` are reserved in every collection. Where the model already gives that action, the code is `action.duplicate_name`.
+22. A text in `writes` is a collection if one has that whole name, otherwise a field after the last dot.
+23. Refused in `writes`: a state field, a `number`, a field that every record has, a field of an append-only collection, every collection of the core and its fields.
+24. An action of a `global` collection does not write, call or emit anything of a `workspace` collection, and the reverse. A global action neither takes nor returns the ID of a workspace record: `action.invalid_definition`. The reverse is allowed.
+25. An event is a collection of the same author, a dot and a word like a verb, but not `created`, `updated`, `deleted` or `restored`. The event of a transition is allowed.
+26. An action of a plugin writes only collections of its own, and those that the app names for this plugin (rule 55). For anything else, each entry gives `action.write_not_allowed`, unless rule 22, 23 or 24
+    refuses it. That covers a field and the whole collection alike, of the app and of another plugin. The app's own actions, calls, and what follows from a delete (rule 32) need no such yes.
+27. An action may call itself, directly or in a circle. RFC 3 limits the depth.
+28. Problems are sorted by author with `<`, then the place of the definition in its list, then the entry in the order of rule 3, unknown ones last with `<`, then the place inside. A problem of several stands at the first.
+29. With any problem there is no catalog.
+
+### The catalog
+
+30. It is plain data, sorted by name with `<`. It is the same for every order of the authors.
+31. `creates`, `changes` and `deletes` say what `writes` means. A whole collection: all three, but never its state. An append-only one: only `creates`. `create`: only `creates`. `delete`: only `deletes`. A field: only `changes`.
+32. A collection in `deletes` adds each collection that points to it with `cascade`, and so on, also in a circle. Each field that points to one of them with `unlink` is added to `changes`.
+33. `permissions` holds the action's own name, then its `calls`. Each list of rules 31 to 33 holds a name once, sorted with `<`; here the own name stays first. What it writes needs no other.
+34. `systemWorkspaceOnly` is true for every action of a `global` collection, and for no other.
+35. `takesVersion` is true for `update`, `delete`, transitions, and an own action that has a target and writes its collection or a field of it. Never for an append-only collection.
+
+### Checking input
+
+36. `checkInput` finds the action by an own entry. Without one it gives `action.unknown`, also for `constructor`.
+37. The input is a plain object without getters. Anything else is one fault without a field. An entry that is `undefined` counts as absent, everywhere in it.
+38. Known fields are checked in the order of the definition, then unknown names in the order of `Object.keys`. The check stops at the 21st fault. It names 20 and sets `more`.
+39. A field gives one fault, a value with parts one for each part.
+40. A field that is absent gets its default in `create` and in own actions. In `update` and transitions it stays absent: a default would overwrite what the record holds.
+41. In `create` and `update`, `null` passes for a field that the model does not require: `nullable` in the catalog. Everywhere else it is refused.
+42. An empty `text` or `string` is refused if the field is required, in the model or in the definition, and in transitions. Otherwise it passes.
+43. If `takesVersion`, `version` or `expectedEditVersion` may come, a safe integer from 1. Both at once give one fault. They stand in `seen`, not in `values`. In any other action they are unknown fields.
+44. Values are passed on unchanged, copied with their parts. Each entry is read once.
+
+### Forms of values
+
+45. A value has exactly this form. S-020 uses the same check for defaults.
+
+    | Type           | Form                                                                                                                                                                                                                                          |
+    | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+    | string, text   | Text without `\u0000` and without half a surrogate pair. `string`: at most `max` Unicode characters. `text`: at most 1,000,000 bytes in UTF-8. Both are counted in the form NFC                                                               |
+    | integer, float | A number. `integer`: `Number.isSafeInteger`, from `min` to `max`. `float`: finite. `-0` passes in both                                                                                                                                        |
+    | bigint         | Text: `0`, or an optional `-` and digits that do not start with 0. From -2^63 to 2^63 - 1                                                                                                                                                     |
+    | decimal        | Text: optional `-`, `0` or digits that do not start with 0, then optionally a point and 1 to `scale` digits (with scale 0 no point). At most `precision` - `scale` digits before the point, where a lone `0` counts as none. No negative zero |
+    | money          | `{ amount, currency }`: a decimal with precision 19 and scale 4, and three letters A to Z                                                                                                                                                     |
+    | boolean        | `true` or `false`                                                                                                                                                                                                                             |
+    | enum           | Exactly one of the options. An option is in the form NFC, so a value that is not is refused                                                                                                                                                   |
+    | date           | `YYYY-MM-DD`, a day that exists, years 1000 to 9999                                                                                                                                                                                           |
+    | time           | `HH:MM:SS`, to `23:59:59`                                                                                                                                                                                                                     |
+    | datetime       | A date, `T`, a time, optionally a point and 1 to 3 digits, `Z`                                                                                                                                                                                |
+    | zonedDatetime  | `{ local, zone }`: a date, `T` and a time; a name that starts with a letter and that `Intl.DateTimeFormat` accepts. It may differ in capitals, and a newer Node.js may know more                                                              |
+    | period         | `{ start, end }`: both named, each a datetime. `end` is `null`, or later than `start` when both are compared as moments, not as text                                                                                                          |
+    | ID             | 8, 4, 4, 4 and 12 hexadecimal digits in small letters, with `-` between. Version and variant are not checked                                                                                                                                  |
+
+46. The parts of a value are its own entries. An unknown part is one fault for the field, which does not name the part: it belongs to a refused value.
+47. Whether an ID exists, and whether a local time exists on that day, is not checked here.
+
+### Risk
+
+48. `riskOf` checks the input first. With a fault it gives that, and no level.
+49. A function gets `{ input }`, a deep frozen copy of `values`. It is called once for each question.
+50. `forbidden` is the answer if it throws, or gives anything but the three levels. A promise is such a thing. If it fails later, nothing happens. `failed` is then true, and no text of the error is passed on.
+51. In a `global` collection, `low` becomes `risky`, whether written or worked out.
+52. `create`, `update` and transitions are `low`, `delete` is `risky`. Rule 51 comes after this.
+53. The catalog shows a function as `"by input"`.
+
+### Where it lives
+
+54. In `contracts`: the types below, `defineAction` and the helpers. In `schema`: `checkValue`. The type `Model` is that of RFC 13. In `actions`: `makeCatalog`. None needs a package from outside.
+
+### What the app allows
+
+55. In `app.config.json`, `mayWrite` is an object. Its names are package names (RFC 9 rule 11), and each value is a list of texts, none twice: the collections that this plugin may write. Another form gives `app.invalid_config`.
+56. A package that is not enabled has no effect there. The yes belongs to the package and not to its key: another package with the same key does not get it.
+57. For an enabled plugin, a text that is no collection of the model gives `action.unknown_collection`, at `app.config.json: mayWrite["<package>"][<n>]`. These problems stand before those of the definitions of `app`.
+58. Naming a collection that needs no yes, or that nobody may write, changes nothing.
+
+## Tables and types
+
+No tables. In `contracts`:
+
+```ts
+export type Level = "low" | "risky" | "forbidden";
+export interface Kinds {
+  string: string;
+  text: string;
+  integer: number;
+  float: number;
+  bigint: string;
+  decimal: string;
+  boolean: boolean;
+  enum: string;
+  date: string;
+  time: string;
+  datetime: string;
+  id: string;
+  number: number;
+  state: string;
+  money: { amount: string; currency: string };
+  zonedDatetime: { local: string; zone: string };
+  period: { start: string; end: string | null };
+}
+// `Filled`: the value is always there, because the field is required or has a default.
+export interface Shape<K extends keyof Kinds = keyof Kinds, Filled extends boolean = boolean> {
+  readonly type: K;
+  readonly settings: Readonly<Record<string, unknown>>;
+  readonly filled?: Filled; // only for the compiler
+}
+export type Shapes = Readonly<Record<string, Shape>>;
+export type Values<S extends Shapes> = {
+  [N in keyof S as S[N] extends Shape<keyof Kinds, true> ? N : never]: Kinds[S[N]["type"]];
+} & { [N in keyof S as S[N] extends Shape<keyof Kinds, true> ? never : N]?: Kinds[S[N]["type"]] };
+
+export interface ActionContext {} // RFC 3 fills it
+export interface ActionCode<I extends Shapes, O extends Shapes> {
+  summary: string;
+  input: I;
+  output: O;
+  writes?: readonly string[];
+  calls?: readonly string[];
+  emits?: readonly string[];
+  runsAs?: string;
+  risk: Level | ((of: { readonly input: Values<I> }) => Level);
+  run(ctx: ActionContext, input: Values<I>): Promise<Values<O>>;
+}
+// What defineAction returns. `never` lets a list hold different actions.
+export interface ActionDefinition extends Omit<ActionCode<Shapes, Shapes>, "risk" | "run"> {
+  name: string;
+  risk: Level | ((of: never) => Level);
+  run(ctx: ActionContext, input: never): Promise<unknown>;
+}
+export declare function defineAction<const I extends Shapes, const O extends Shapes>(
+  name: string,
+  code: ActionCode<I, O>,
+): ActionDefinition;
+
+export interface CatalogField {
+  type: keyof Kinds;
+  settings: Readonly<Record<string, unknown>>;
+  required: boolean;
+  nullable: boolean;
+}
+export interface CatalogAction {
+  name: string;
+  owner: string;
+  source: "collection" | "transition" | "code";
+  version: 1;
+  summary: string;
+  input: Readonly<Record<string, CatalogField>>;
+  output: Readonly<Record<string, CatalogField>>;
+  target?: string;
+  takesVersion: boolean;
+  systemWorkspaceOnly: boolean;
+  runsAs?: string;
+  writes: readonly string[];
+  creates: readonly string[];
+  changes: readonly string[];
+  deletes: readonly string[];
+  calls: readonly string[];
+  emits: readonly string[];
+  permissions: readonly string[];
+  risk: Level | "by input";
+}
+export type ActionCodeName =
+  | "action.invalid_definition"
+  | "action.wrong_owner"
+  | "action.unknown_collection"
+  | "action.duplicate_name"
+  | "action.reserved_name"
+  | "action.unknown_write"
+  | "action.forbidden_write"
+  | "action.unknown_call"
+  | "action.write_not_allowed"
+  | "action.forbidden_call"
+  | "action.invalid_event";
+export interface ActionProblem {
+  code: ActionCodeName;
+  actions: string[];
+  message: string;
+  where: string[];
+  fix: string;
+}
+export interface Fault {
+  field?: string;
+  message: string;
+}
+export type Refusal =
+  { ok: false; code: "input.invalid"; faults: Fault[]; more: boolean } | { ok: false; code: "action.unknown" };
+export type Checked = {
+  ok: true;
+  values: Readonly<Record<string, unknown>>;
+  seen?: { version: number } | { expectedEditVersion: number };
+};
+export interface Actions {
+  catalog: readonly CatalogAction[];
+  checkInput(name: string, input: unknown): Checked | Refusal;
+  riskOf(name: string, input: unknown): { ok: true; level: Level; failed: boolean } | Refusal;
+}
+```
+
+The helpers are `string`, `text`, `integer`, `float`, `bigint`, `decimal`, `boolean`, `choice` (an `enum`), `date`, `time`, `datetime`, `money`, `zonedDatetime`, `period`, `id` and `target`, and `number` and `state` for outputs. `flag()`
+is `boolean({ default: false })`. `settings` holds what the helper was given; for an ID that is `collection`, and `target: true` for the target.
+
+In `actions`:
+
+```ts
+export declare function makeCatalog(
+  model: Model,
+  authors: readonly {
+    owner: string;
+    package?: string;
+    definitions: readonly unknown[];
+    mayWrite?: readonly string[];
+  }[],
+): { ok: true; actions: Actions } | { ok: false; problems: ActionProblem[] };
+```
+
+In `schema`:
+
+```ts
+export interface ValueShape {
+  readonly type: Exclude<keyof Kinds, "number" | "state">;
+  readonly max?: number;
+  readonly min?: number;
+  readonly precision?: number;
+  readonly scale?: number;
+  readonly options?: readonly string[];
+}
+// `value` is a copy. A fault says what is expected and never shows the value.
+export declare function checkValue(
+  shape: ValueShape,
+  value: unknown,
+): { ok: true; value: unknown } | { ok: false; faults: string[] };
+```
+
+`checkValue` knows rules 45 and 46. Whether a value may be absent, `null` or empty is asked before it, by rules 40 to 42.
+
+In `contracts`, `AppConfig` (RFC 9) gets `mayWrite?: Record<string, string[]>`.
+
+An `owner` that stands twice in `authors` is a mistake of the caller: `makeCatalog` throws.
+
+## Errors
+
+`A` is the action and `P` the author: `app`, or `csat (@example/csat)`. `where` is `P: A: <entry>`, such as `app: ticket.reply: writes[1]`. Without a usable name, `A` is `actions[2]`, counted from 0. In this order for one place:
+
+| Code                        | What is wrong                                                                                        | `fix`                                                                                                               |
+| --------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `action.invalid_definition` | The entry is absent, unknown or has a wrong form, or is an ID that rule 24 forbids                   | What is expected there. For an unknown entry, the known ones                                                        |
+| `action.wrong_owner`        | `A` belongs to another author, or `runsAs` names a role of another                                   | Use a collection, or a role, of your own                                                                            |
+| `action.unknown_collection` | No collection has this name: in `A`, in an ID, in a `state` output or in `mayWrite`                  | The collections there are                                                                                           |
+| `action.duplicate_name`     | `A` exists more than once: each source                                                               | Give the action another verb                                                                                        |
+| `action.reserved_name`      | The verb names a right, or the input field belongs to the framework                                  | Choose another name                                                                                                 |
+| `action.unknown_write`      | The collection or field does not exist                                                               | Write the name of a collection or of one of its fields                                                              |
+| `action.forbidden_write`    | What of rule 23 or 24 applies                                                                        | For a state: call its transition. Otherwise take it out                                                             |
+| `action.write_not_allowed`  | The plugin, `A` and the collection, and that whoever may run `A` could then change its records       | If you want this, add the collection to `mayWrite["<package>"]` in `app.config.json`. Otherwise take the plugin out |
+| `action.unknown_call`       | `A` and the action that does not exist                                                               | Correct the name, or define it                                                                                      |
+| `action.forbidden_call`     | One is global and the other is not                                                                   | Take it out                                                                                                         |
+| `action.invalid_event`      | It belongs to another author, to the framework, or to the other side of rule 24, or has no such form | Use a collection of your own and a word of your own                                                                 |
+| `input.invalid`             | For each fault, the field and what is expected                                                       | Correct these fields                                                                                                |
+
+A list of names in a text ends after 20 with "and N more".
+
+## Security and tenancy
+
+- **Text from outside in an error:** every text that is not written in this package, also `package` and `owner`, follows RFC 8 rules 38 to 40. An unknown input field is first cut to 100 characters. A summary stands in no error, but whoever shows it has to follow the same rules.
+- **Never in an answer:** a refused value or a part of it, and the text of an error from a risk function.
+- **Input comes from strangers.** The check follows no reference, goes one level into a value and stops at 21 faults. The size of a request is limited before (`http`).
+- **Definitions are trusted code** (FND-05). A risk function that never ends stops the process, and nothing here can prevent that. `run` is never called.
+- **Twice, or two at once:** nothing is written. The same call gives the same answer, except where a risk function does not.
+- **Rights:** by BEH-19 whoever may run an action may change what it writes. So a plugin that adds `ticket` to its `writes` in an update stops the app from loading until the app developer says yes (rule 26, TRU-09). The plugin's
+  system role (`runsAs`, FND-20) needs a yes as well, which the RFC on access brings. This catches mistakes and surprises. It is no protection against a hostile plugin (FND-05).
+- **Workspaces:** rule 34 is a mark. RFC 3 has to refuse.
+
+## What we did not choose, and why
+
+| Alternative                        | Why not                                                                     |
+| ---------------------------------- | --------------------------------------------------------------------------- |
+| A library for checking input       | Error texts could hold values, and S-020 needs the same forms               |
+| Defaults filled in everywhere      | Changing a subject would set the priority back                              |
+| Changing text to NFC here          | S-022 promises unchanged values. `data` does it when it writes              |
+| Offsets such as `+02:00`           | One moment would have several texts                                         |
+| The yes in the plugin's settings   | These may come from the environment, where no reviewer sees a change        |
+| Naming single fields in `mayWrite` | The list would grow with each update, and people then agree without reading |
+| Checking in `defineAction`         | It would throw at the first mistake, while the file is loaded               |
+
+## Left out
+
+- Loading `actions/` of the app, and `actions` in a plugin (RFC 9 rules 38 and 39 refuse it today).
+- Fields that plugins add: they wait for the test of FND-13.
+- The app's yes to a system role that a plugin uses (`runsAs`). The RFC on access brings it, before any action runs with such a role.
+- Comparing what `run` returns with `output`. TypeScript lets more fields through.
+
+## How to test it
+
+| Criteria | Rules                        | Test                                                                                                                                                                                                                                                                                                                                                                              |
+| -------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S-022.1  | 13 to 16, 34                 | The whole catalog of `ticket`, `message` and the global `plan`, by hand                                                                                                                                                                                                                                                                                                           |
+| S-022.2  | 1 to 12, 17 to 21, 28, 29    | One case for each code, compared whole. Four mistakes in three definitions, in two orders. A getter that would write a file                                                                                                                                                                                                                                                       |
+| S-022.3  | 22 to 27, 30 to 35, 48 to 53 | `csat` writes `ticket`, with and without the app's yes, and in another plugin. The same plugin under another package name, and a yes for one that is not enabled. `ticket.status` with and without the yes: one `action.forbidden_write`. A `cascade` over three steps and in a circle, `unlink` behind it. A risk that throws, that is `async` and fails, that changes its input |
+| S-022.4  | 36 to 47                     | A table of good and bad values for each type. `update` with only `id`. 200,000 unknown fields. No refused value in any answer                                                                                                                                                                                                                                                     |
+| Types    |                              | The example. Wrong output, unknown field and `async` risk do not compile. A list of two different actions does                                                                                                                                                                                                                                                                    |
+
+## Changes
+
+None.
