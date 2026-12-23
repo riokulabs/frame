@@ -174,6 +174,8 @@ export interface Rule {
 export interface Access {
   ruleOf(principals: readonly Principal[], right: string): Rule; // rule 28
   everywhere(principals: readonly Principal[], collection: Ref, field: Ref): boolean;
+  uses(field: FieldRef): boolean; // RFC 25: whether a condition of any grant or restriction uses it
+  wholly(principals: readonly Principal[], right: string, field?: Ref): boolean; // RFC 25: a grant without a condition, and no restriction
 }
 export type Decision =
   | { readonly ok: true }
@@ -275,7 +277,7 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 - Roles that a workspace makes, handing them out, comparing two grants, agents and tokens as they sign in, asking why (S-042). Such a rule can name a field that was removed later. Then its grant allows nothing, and its restriction refuses everything (S-025.4).
 - The rights to settings and secrets (S-046, S-048). They get names of their own, and no grant of a record covers them.
 - That a person may read each record that they name to an action with a system role, unless the action says openly that this is not needed (S-025.3). It comes with running actions.
-- What a deleted record takes along, and the test after the last hook (S-025.3). Both come with saving.
+- What a deleted record takes along (RFC 25), and the test after the last hook (RFC 24).
 - Naming the roles that a new field reaches in the plan of a migration (S-023.1).
 - What counts when one plugin calls another. Decided so far: both have to be allowed. It comes with running actions.
 - What happens to a link when the person may not see the record behind it (S-025). It comes with finding and saving records.

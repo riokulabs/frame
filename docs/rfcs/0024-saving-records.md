@@ -12,7 +12,7 @@ Decisions added or changed: none. It replaces the tables for history in RFC 2, a
 
 Every change of a record goes through one path in `data`: lock, test rights and version, apply, check, test rights again, write. The history is collected on the way and saved at the end of the same transaction. So a record, its version, its history and its events never disagree.
 
-This RFC covers creating, changing and transitions. Deleting, restoring, reading the history and removing old values for good come in the next one, on the same tables.
+This RFC covers creating, changing and transitions. Deleting, restoring, reading the history and removing old values for good come in RFC 25, on the same tables.
 
 ## Example
 
@@ -330,7 +330,7 @@ export interface RecordStore {
   ): Promise<readonly number[]>; // the places in `named`
   read(workspaceId: string, readers: readonly Principal[]): ReadAccess; // rule 54
   at<T>(workspaceId: string, work: (at: At) => Promise<T>): Promise<T>; // step 2 of RFC 23, before the transaction
-  readonly work: RecordWork; // RFC 19; `forget` comes with the next RFC
+  readonly work: RecordWork; // RFC 19; `forget` is in RFC 25
 }
 export function makeRecordStore(options: {
   readonly database: Database;
