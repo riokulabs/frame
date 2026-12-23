@@ -25,7 +25,7 @@ export function checkReferences(files: readonly CollectionFile[], targets: Targe
   const found: Found[] = [];
   const collections = listOf([...targets.keys()].sort());
   for (const file of files) {
-    const report: Report = (code, place, message, fix) => found.push({ file, place, code, message, fix });
+    const report: Report = (code, place, message, fix) => found.push({ code, where: [{ file, place }], message, fix });
     checkFieldNames(file, report);
     for (const [index, field] of file.content.fields.entries()) {
       if (field.type === "relation") {

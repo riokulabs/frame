@@ -21,9 +21,9 @@ export const systemColumns: readonly string[] = [
   "updated_by",
 ];
 
-export const tableName = ({ name }: Collection): string => name.replace(".", "__");
+export const tableName = ({ name }: Pick<Collection, "name">): string => name.replace(".", "__");
 
-export function columnNames({ name, type }: Field): readonly string[] {
+export function columnNames({ name, type }: Pick<Field, "name" | "type">): readonly string[] {
   const column = name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
   return (endings[type] ?? [""]).map((ending) => column + ending);
 }
