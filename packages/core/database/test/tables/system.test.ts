@@ -22,6 +22,8 @@ const names = [
   ...["sys_member_role", "sys_access", "sys_token", "sys_token_secret"],
 ];
 const jobs = ["sys_job", "sys_job_name"];
+/** The hash is from another program: SHA-256 of `["fold1","sys_member"]`. */
+const ofMembers = ["sys_member", "sys_fold1_sys_member_6609a5c022"];
 const workspaces = ["sys_directory", "sys_workspace"];
 const accounts = ["sys_user", "sys_user_password", "sys_sign_in", "sys_link", "sys_try"];
 
@@ -337,8 +339,8 @@ const asInMariadb = (sql: string) =>
     .replaceAll(" NULLS FIRST", "")
     .replaceAll("\n)", "\n) ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin")
     .replaceAll('"', "`");
-/** All of an app without collections, but for `sys_member`. */
-const ofFramework = (engine: Engine) => tablesIn(engine, modelOf()).filter(({ name }) => name !== "sys_member");
+/** All of an app without collections, but for `sys_member` and its folded forms. */
+const ofFramework = (engine: Engine) => tablesIn(engine, modelOf()).filter(({ name }) => !ofMembers.includes(name));
 
 test("RFC 23 to 25, 35, 38, 39, 43, 45 and 52: the 24 tables on PostgreSQL, with the names of their keys and indexes", () => {
   assert.equal(createStatements("postgres", ofFramework("postgres")).join("\n"), expected);
@@ -361,7 +363,7 @@ test("RFC 24, 35, 38, 39, 43, 45 and 52: they stand once for all collections, th
     tablesIn("postgres").map(({ name }) => name),
     [
       ...["csat__survey", "customer", "sys_fold1_customer_068e0e66e4", "team", "sys_fold1_team_a505259b9f"],
-      ...["ticket", "sys_fold1_ticket_9d63f9365f", "sys_member", ...names, ...accounts, ...jobs, ...workspaces],
+      ...["ticket", "sys_fold1_ticket_9d63f9365f", ...ofMembers, ...names, ...accounts, ...jobs, ...workspaces],
     ],
   );
 });

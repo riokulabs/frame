@@ -115,7 +115,7 @@ function targetIn({ tables, readable }: Listed, field: Field): Plain | undefined
 }
 
 function fieldsOf({ collection, select }: Listed) {
-  const own = new Map(("fields" in collection ? collection.fields : []).map((field) => [keyOf(field), field] as const));
+  const own = new Map(collection.fields.map((field) => [keyOf(field), field] as const));
   const isWanted = (part: Part) =>
     select === undefined || select.some((one) => JSON.stringify(one) === JSON.stringify(part));
   return [...namesIn(collection)].flatMap(([name, { part }]) => {
