@@ -6,6 +6,8 @@ export {
   type FoundLink,
   type FoundUser,
   type LinkKind,
+  type Tries,
+  triesOf,
 } from "./accounts/accounts.ts";
 export { type ConditionAt, conditionOn as whereOf } from "./conditions/conditions.ts";
 export {
