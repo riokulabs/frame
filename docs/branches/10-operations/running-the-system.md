@@ -70,7 +70,6 @@ A schedule fires once per due time. A unique key of schedule and due time blocks
 | Remove failed jobs                          | After 30 days                                |
 | Remove expired sessions and leases          | Hourly                                       |
 | Remove unattached uploads                   | After 24 hours                               |
-| Create commit-row partitions                | 3 months ahead, checked daily                |
 | Apply retention to history and trash        | Nightly                                      |
 | Compare storage with file records           | Weekly, report only                          |
 | Recount usage                               | Nightly                                      |

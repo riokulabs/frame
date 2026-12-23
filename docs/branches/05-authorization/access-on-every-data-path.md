@@ -98,3 +98,7 @@ Every plugin that adds a data path must run it.
 - Connectivity: webhooks and live updates send little by default.
 - Experience: forms must show restricted fields as locked, not empty.
 - Shared rules: totals and exports count toward workspace limits.
+
+## Changing without reading
+
+Who may change a field but not read it learns nothing by trying values: the same value counts as a change too, also in a dry run, and adding to a number needs the right to read it. A unique field is the exception: `data.conflict` says that somebody has this value. To keep such a value from somebody, withhold both rights (RFC 24).

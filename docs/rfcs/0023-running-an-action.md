@@ -58,7 +58,7 @@ export const noReply = defineHook("legal.no-reply", {
    | 6. Before  | Before hooks                                                                                                                             | `action.refused`, `action.hook_failed`                       |
    | 7. Risk    | `riskOf` with the input that came out of step 6                                                                                          | `action.forbidden`, `approval.not_available`                 |
    | 8. Open    | Begin the transaction, save the key, read the roles of the caller again, repeat step 2                                                   | `request.in_progress`, `request.key_reused`, `access.denied` |
-   | 9. Load    | Lock the named records and test rights and versions (the RFC on saving)                                                                  | The order of S-049                                           |
+   | 9. Load    | Lock named records (RFC 24 rule 1), test rights and versions                                                                             | The order of S-049                                           |
    | 10. Run    | The code, then inside hooks, then change hooks                                                                                           | Their codes                                                  |
    | 11. End    | Test the final state, save history, events, jobs and the answer                                                                          | `access.restricted`                                          |
    | 12. Answer | Cut to what the caller may read                                                                                                          |                                                              |
@@ -155,6 +155,7 @@ CREATE TABLE "sys_request_key" (
   "key"          varchar(190) COLLATE "C"   NOT NULL,
   "input_hash"   varchar(71)  COLLATE "C"   NOT NULL,
   "answer"       jsonb,
+  "form"         bigint                     NOT NULL, -- RFC 24 rule 58
   "saved_at"     timestamptz(3)             NOT NULL,
   PRIMARY KEY ("workspace_id", "caller", "action", "key")
 );
@@ -169,11 +170,11 @@ In `contracts`, and passed on by `sdk`:
 export interface ActionContext {
   readonly now: string; // a datetime of RFC 14 rule 45
   readonly settings: Settings;
-  readonly data: DataAccess; // the RFC on saving
+  readonly data: DataAccess; // RFC 24
   use: PluginContext["use"];
   newId(): string;
   run(action: string, input: unknown): Promise<Readonly<Record<string, unknown>>>;
-  emit(event: string, data?: Readonly<Record<string, unknown>>): void;
+  emit(event: string, record: string): void; // RFC 24 rule 55
 }
 export type HookDefinition = {
   readonly id: string;
@@ -274,7 +275,7 @@ export function makeRunner(options: {
   readonly run: ReadonlyMap<string, ActionDefinition["run"]>; // RFC 20 rule 26
   readonly hooks: readonly { readonly owner: string; readonly hook: unknown }[];
   readonly access: Access;
-  readonly data: RecordStore; // the RFC on saving
+  readonly data: RecordStore; // RFC 24
   readonly principalsOf: (at: At, asker: Asker) => Promise<readonly Principal[]>; // rules 1 and 28
   readonly contextOf: (plugin: string, run: PluginRun) => PluginContext; // a new one for each call (RFC 10 rule 45)
   readonly report: (entry: ActionReport) => void;
@@ -343,7 +344,7 @@ For `database.unavailable`, `runAction` gives `workspace.unavailable`, for `data
 
 ## Left out
 
-- How records are read, locked, changed and tested in steps 9 and 11, and what an event holds: the RFC on saving records.
+- How records are read, locked, changed and tested in steps 9 and 11, and what is kept of an event: RFC 24.
 - Holding an action for a person's yes, and the rules for agents (S-036, S-063). What an agent sets off, such as a job after an event, has to count as the agent then.
 - Many records at once, a delay, and work across several systems.
 - Limits on requests (S-056), which stand before step 1, and signing in.

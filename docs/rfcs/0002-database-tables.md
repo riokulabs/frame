@@ -210,3 +210,4 @@ CREATE TABLE sys_idempotency (
 ## Changes
 
 - 2026-12-22: `csat_score` became `csat_skip`, because the score stays in `csat.survey` (DAT-46, ADR 3).
+- 2026-12-23: the tables for history and the outbox are those of RFC 24, and the one for repeat keys is that of RFC 23. History is not split by month.
