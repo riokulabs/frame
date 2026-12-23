@@ -26,14 +26,21 @@ const deniedFor = (title: string) => (_: unknown, values: object) =>
   "title" in values && values.title === title
     ? new DataError("access.field_denied", `Not ${title}.`, ["billing"])
     : undefined;
-const forgotten = "note.odd ended while a call of ctx still ran: ctx.data.note.create. Write await before each call.";
+const forgotten =
+  'note.odd ended while a call of ctx still ran: ctx.data("note").create. Write await before each call.';
 const closed = "note.odd has ended, so its ctx is closed. Write await before each call.";
 
 test("the first error of ctx is the answer, also when the code caught it (rule 29)", async () => {
   const hiding: Code = async (ctx) => {
-    await ctx.data.note?.create({ title: "good" });
-    await ctx.data.note?.create({ title: "bad" }).catch(() => {});
-    await ctx.data.note?.create({ title: "worse" }).catch(() => {});
+    await ctx.data("note").create({ title: "good" });
+    await ctx
+      .data("note")
+      .create({ title: "bad" })
+      .catch(() => {});
+    await ctx
+      .data("note")
+      .create({ title: "worse" })
+      .catch(() => {});
     return {};
   };
   const refuse = (bearers: unknown, values: object) =>
@@ -54,7 +61,10 @@ test("the first error of ctx is the answer, also when the code caught it (rule 2
 test("an error of the database that the code caught still reaches `data` as it is", async () => {
   const error = Object.assign(new Error("collision"), { code: "database.conflict" });
   const code: Code = async (ctx) => {
-    await ctx.data.note?.create({ title: "a" }).catch(() => {});
+    await ctx
+      .data("note")
+      .create({ title: "a" })
+      .catch(() => {});
     return {};
   };
   const { answer, app } = await refused(code, { refuse: () => error });
@@ -66,11 +76,11 @@ test("a call without await fails the action, and never the whole app (rule 31)",
   // An error that nobody waits for would end the process, and node:test fails for one too.
   const calls: Code[] = [
     async (ctx) => {
-      ctx.data.note?.create({ title: "good" });
+      ctx.data("note").create({ title: "good" });
       return {};
     },
     async (ctx) => {
-      ctx.data.note?.create({ title: "bad" });
+      ctx.data("note").create({ title: "bad" });
       return {};
     },
   ];
@@ -98,7 +108,7 @@ test("a ctx that was kept is closed once the code has ended (rule 31)", async ()
     definitions: [
       actionOf(
         keep(async (ctx) => {
-          collections.push(ctx.data.note);
+          collections.push(ctx.data("note"));
           return {};
         }),
       ),
@@ -110,7 +120,7 @@ test("a ctx that was kept is closed once the code has ended (rule 31)", async ()
     const uses = [
       () => ctx.now,
       () => ctx.settings,
-      () => ctx.data.note,
+      () => ctx.data("note"),
       () => ctx.newId(),
       () => ctx.use("mail" as never),
       () => ctx.emit("note.added", ""),
@@ -120,7 +130,7 @@ test("a ctx that was kept is closed once the code has ended (rule 31)", async ()
     }
     await assert.rejects(ctx.run("note.create", {}), new Error(closed));
   }
-  const [note] = collections as [NonNullable<ActionContext["data"][string]>];
+  const [note] = collections as [ReturnType<ActionContext["data"]>];
   await assert.rejects(note.create({ title: "late" }), new Error(closed));
   // Nobody waits for this one. The report has it all the same, so the change is not lost without a word.
   const before = app.reports.length;
@@ -134,10 +144,10 @@ test("a ctx that was kept is closed once the code has ended (rule 31)", async ()
 test("what the definition does not name is refused, and the report says what is missing (rule 30)", async () => {
   const onlyTitle = { writes: ["note.title"] };
   const cases: [missing: string, code: Code, more?: object][] = [
-    ["task under writes", async (ctx) => ctx.data.task?.create({ title: "a" })],
-    ["note under writes", async (ctx) => ctx.data.note?.create({ title: "a" }), onlyTitle],
-    ["note.billing under writes", async (ctx) => ctx.data.note?.update("", { title: "a", billing: "b" }), onlyTitle],
-    ["note.billing under writes", async (ctx) => ctx.data.note?.add("", { billing: 1 }), onlyTitle],
+    ["task under writes", async (ctx) => ctx.data("task").create({ title: "a" })],
+    ["note under writes", async (ctx) => ctx.data("note").create({ title: "a" }), onlyTitle],
+    ["note.billing under writes", async (ctx) => ctx.data("note").update("", { title: "a", billing: "b" }), onlyTitle],
+    ["note.billing under writes", async (ctx) => ctx.data("note").add("", { billing: 1 }), onlyTitle],
     ["note.create under calls", (ctx) => ctx.run("note.create", {})],
     ["note.added under emits", async (ctx) => ctx.emit("note.added", "")],
   ];
@@ -183,7 +193,7 @@ test("what is checked is what `data` gets, also when the values change", async (
               return { version: 2 };
             };
             const note = { get: () => assert.fail(), create: () => assert.fail(), add: () => assert.fail(), update };
-            return { ...save, part: (...of) => ({ ...save.part(...of), data: { note } }) };
+            return { ...save, part: (...of) => ({ ...save.part(...of), data: () => note }) };
           },
         }),
       signal,
@@ -192,7 +202,7 @@ test("what is checked is what `data` gets, also when the values change", async (
     definitions: [
       actionOf(
         async (ctx) => {
-          await ctx.data.note?.update("n1", values);
+          await ctx.data("note").update("n1", values);
           return {};
         },
         { writes: ["note.title"] },
@@ -206,9 +216,12 @@ test("what is checked is what `data` gets, also when the values change", async (
 
 test("with runsAs the caller hears the code and the action, and the report has the rest (rule 29)", async () => {
   const code: Code = async (ctx) => {
-    await ctx.data.note?.create({ title: "bad" }).catch((error) => {
-      Object.assign(error, { message: "changed", code: "changed" }); // The report has what `data` said.
-    });
+    await ctx
+      .data("note")
+      .create({ title: "bad" })
+      .catch((error) => {
+        Object.assign(error, { message: "changed", code: "changed" }); // The report has what `data` said.
+      });
     return {};
   };
   const { answer, app } = await refused(code, { refuse: deniedFor("bad"), more: { runsAs: "robot" } });

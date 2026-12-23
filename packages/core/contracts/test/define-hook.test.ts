@@ -10,7 +10,9 @@ test("RFC 23 rule 16: a hook is what its author wrote, with its ID, and each kin
       at: "before",
       optional: true,
       async run(ctx, { input, refuse }) {
-        const held = await ctx.data["legal.hold"]?.get(`${input.ticket}`);
+        const held = await ctx.data("legal.hold").get(`${input.ticket}`);
+        // @ts-expect-error: a collection is no property, because a wrong name would then do nothing.
+        ctx.data.ticket;
         // @ts-expect-error: a before hook writes nothing.
         ctx.emit("legal.hold.seen", "");
         if (held) refuse("This ticket is under legal hold.");

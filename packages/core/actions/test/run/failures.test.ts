@@ -45,7 +45,7 @@ test("whatever the code throws, the caller gets a number, and the report has bot
 
 test("code that fails after it created a record saves nothing", async () => {
   const error = await failing(async (ctx) => {
-    await ctx.data.note?.create({ title: "a" });
+    await ctx.data("note").create({ title: "a" });
     throw new Error("too late");
   });
   assert.equal(messageOf(error), "too late");
@@ -80,7 +80,7 @@ test("an error of `data` reaches the caller as it was thrown, and only if `data`
   };
   const changing: Code = async (ctx) => {
     try {
-      await ctx.data.note?.create({ title: "a" });
+      await ctx.data("note").create({ title: "a" });
     } catch (error) {
       throw Object.assign(error as object, { message: "marked", code: "marked", fields: ["marked"] });
     }
@@ -100,7 +100,7 @@ test("an error of `data` reaches the caller as it was thrown, and only if `data`
 
 test("the workspace never comes from the input or from the code", async () => {
   const app = appOf({
-    definitions: [actionOf(async (ctx) => ctx.data.note?.create({ title: "a", workspaceId: "B" }))],
+    definitions: [actionOf(async (ctx) => ctx.data("note").create({ title: "a", workspaceId: "B" }))],
   });
   for (const [name, input] of [
     ["note.odd", {}],
@@ -114,10 +114,70 @@ test("the workspace never comes from the input or from the code", async () => {
   assert.deepEqual(app.data.saved, []);
 });
 
-test("code reaches only the collections that there are, and what is built", async () => {
+test("a name that no collection has throws, also when the code hides it, and the report names those there are", async () => {
+  for (const name of [
+    "notes",
+    "Note",
+    "__proto__",
+    "constructor",
+    "toString",
+    "sys_commit",
+    "sys_member",
+    "member",
+    "survey",
+    "",
+  ]) {
+    const expected = `There is no collection ${JSON.stringify(name)}. These are the collections: "core.member", "csat.survey", "note", "task".`;
+    const code: Code = async (ctx) => {
+      await ctx.data("note").create({ title: "a" });
+      ctx.data(name);
+    };
+    const hiding: Code = async (ctx, input) => {
+      await code(ctx, input).catch(() => {});
+      return {};
+    };
+    assert.equal(messageOf(await failing(code)), expected);
+    assert.equal(messageOf(await failing(hiding)), expected);
+  }
+  assert.match(
+    messageOf(await failing(async (ctx) => ctx.data(undefined as never))),
+    /^There is no collection a value of the type undefined\. /,
+  );
+});
+
+test("a member can be read, and only the actions of the core change one (RFC 24 rule 42)", async () => {
+  const code: Code = async (ctx) => {
+    await ctx.data("core.member").get("m1");
+    return {};
+  };
+  assert.equal(messageOf(await failing(code)), "The data in memory cannot do this."); // So it gets to `data`.
+  const changes: Code[] = [
+    async (ctx) => ctx.data("core.member").create({}),
+    async (ctx) => ctx.data("core.member").update("m1", {}),
+    async (ctx) => ctx.data("core.member").add("m1", {}),
+  ];
+  for (const change of changes) {
+    const error = await failing(change);
+    assert.ok(error instanceof TypeError);
+    assert.equal(error.message, "Only the actions of the core change core.member.");
+  }
+});
+
+test("a collection of a plugin has its whole name", async () => {
+  const code: Code = async (ctx) => {
+    await ctx.data("csat.survey").create({ title: "a" });
+    return {};
+  };
+  const app = appOf({ definitions: [actionOf(code, { writes: ["csat.survey"] })] });
+  assert.equal((await app.run("note.odd", {})).ok, true);
+  assert.deepEqual(
+    app.data.saved[0]?.records.map(({ collection }) => collection),
+    ["csat.survey"],
+  );
+});
+
+test("code reaches only what is built", async () => {
   const tries: [string, Code, object?][] = [
-    ["There is no collection nothing.", async (ctx) => ctx.data.nothing],
-    ["There is no collection __proto__.", async (ctx) => Reflect.get(ctx.data, "__proto__")],
     ["The framework cannot do this yet: ctx.run.", (ctx) => ctx.run("note.create", {}), { calls: ["note.create"] }],
     ["The framework cannot do this yet: ctx.use.", async (ctx) => ctx.use("mail" as never)],
     [

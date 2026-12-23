@@ -62,7 +62,7 @@ export function makeRunner(
 ):
   | { readonly ok: true; readonly runner: Runner; readonly resting: readonly RestingHook[] }
   | { readonly ok: false; readonly problems: readonly HookProblem[] } {
-  const { actions, run } = options;
+  const { actions, model, run } = options;
   const lost = actions.catalog.find(({ name, source }) => source === "code" && !run.has(name));
   if (lost !== undefined) {
     throw new TypeError(`The function of ${safeText(lost.name)} is missing.`);
@@ -76,6 +76,7 @@ export function makeRunner(
     run: new Map(run),
     byName: new Map(actions.catalog.map((action) => [action.name, action])),
     checkOutput: outputChecker(actions.catalog),
+    collections: [...model.core, ...model.collections].map(({ name }) => name).sort(),
   };
   return {
     ok: true,

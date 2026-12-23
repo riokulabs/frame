@@ -28,6 +28,7 @@ export interface ActionRequest {
 
 interface World extends RunnerOptions {
   readonly byName: ReadonlyMap<string, CatalogAction>;
+  readonly collections: readonly string[];
   readonly checkOutput: (action: CatalogAction, given: unknown) => OutputCheck;
 }
 
@@ -213,13 +214,13 @@ async function perform(
   run: Run,
 ): Promise<OutputCheck> {
   const { bearers, ...times } = run;
-  const { workspaceId } = request;
-  const { settings } = world.contextOf(action.owner, { workspaceId, bearers, data: part.data });
+  const { settings } = world.contextOf(action.owner, { workspaceId: request.workspaceId, bearers, data: part.data });
   const late = (error: Error) => world.report({ action: action.name, error });
-  const { ctx, end } = contextFor({ action, data: part.data, settings, ...times, late });
+  const { collections } = world;
+  const { ctx, end } = contextFor({ action, data: part.data, collections, settings, ...times, late });
   const code = world.run.get(action.name);
   const { ran, first, running } = await untilItEnds(
-    () => (action.source === "code" ? code?.(ctx, values as never) : ctx.data[action.creates[0] ?? ""]?.create(values)),
+    () => (action.source === "code" ? code?.(ctx, values as never) : ctx.data(action.creates[0] ?? "").create(values)),
     end,
   );
   if (first !== undefined) {

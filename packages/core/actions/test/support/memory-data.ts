@@ -81,7 +81,7 @@ export function memoryData(options: MemoryOptions): Memory {
             return { id, version };
           },
         });
-        const data = Object.fromEntries(names.map((name) => [name, collectionOf(name)]));
+        const data = (name: string) => (names.includes(name) ? collectionOf(name) : notHere());
         return { data, repeated: false, move: notHere };
       },
       load: async (named) => {
