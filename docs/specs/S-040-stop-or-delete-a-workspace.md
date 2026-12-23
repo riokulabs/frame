@@ -43,6 +43,7 @@ Acceptance criteria:
 - Given jobs were waiting or became due meanwhile, when Acme is open again, then none is lost and none has failed because of the pause. They run within the limits of S-056, so that Birch notices nothing, and each knows when it was due. One that comes back every hour runs once, and not 240 times
 - Given a mail that says something about a time, such as a reminder, when its job runs late, then the author of the action can leave it out: the job says by how much it is late
 - Given people were signed in and tokens in use, when Acme is open again, then those work that would have worked without the pause
+- Given Acme was suspended because a stranger had got in, when Mara opens it, then she can say that every sign-in has to be proven again, and that tokens, agents and receivers rest until an owner lets them go on
 
 ### S-040.3: Delete it, and be able to change my mind
 
@@ -64,11 +65,11 @@ As an owner, I can rely on "deleted", so that I can say it to my own customers.
 
 Acceptance criteria:
 
-- Given Acme was deleted, when somebody looks through every table, file, search, waiting job, event and saved answer for its ID, or for a marked text that stood in its records, then there is nothing, also not in what a plugin left that is no longer in use (EVO-08). Only the receipt is left, and the name that stood in its address
+- Given Acme was deleted, when somebody looks through every table, file, search, waiting job, event and saved answer for its ID, or for a marked text that stood in its records, then there is nothing, also not in what a plugin left that is no longer in use (EVO-08). Only this is left: the receipt, the name that stood in its address, and the entries about it in the history of the system workspace. Each of those entries keeps the ID of Acme, what was done, the kind of reason, when, and the ID of the member of the system workspace who did it. Notes and all names of people and companies are gone from them
 - Given an isolated workspace, when it is deleted, then its database and its file storage are empty or gone. If the app may not remove them, the state says so and names what is left to do
 - Given a plugin keeps data about Acme somewhere else, when that cannot be deleted, then it is tried again, and Acme does not count as deleted. The state names the plugin and since when
 - Given a server is killed while it deletes, when another goes on, then the result is the same. Meanwhile others work as before
-- Given all is gone, when Mara looks, then there is a receipt: the ID, who asked for it, who did it when, and how many things of each kind. It has no name of a person or company and no content
+- Given all is gone, when Mara looks, then there is a receipt: the ID of Acme, the ID of the member of the system workspace who did it, when, and how many things of each kind. It has no name of a person or company, no note and no content
 - Given the name of Acme in its address, when somebody creates a workspace with that name later, then it fails with `workspace.name_retired`. Otherwise old links and mails would lead to strangers. Mara can release it, by naming it
 - Given a backup brings Acme back, when the app starts with it, then Acme is served to nobody, and it is deleted again. The receipt says until when backups may hold it
 
@@ -79,6 +80,7 @@ Acceptance criteria:
 - **Doing the same again** succeeds and changes nothing.
 - **The history** of Acme, and that of the system workspace, say who did what, when and why.
 - **While a database cannot be reached,** its workspace cannot be stopped: the answer is `workspace.unavailable`, and nothing is promised.
+- **The logs of the servers** can hold the ID of Acme for as long as the operator keeps them. The app cannot remove that.
 - **What had left Acme before,** such as mails, exports and calls to other programs, cannot be called back.
 - **60 seconds, 24 hours and 30 days** are starting values of the design plan or set here.
 
