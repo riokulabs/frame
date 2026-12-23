@@ -60,7 +60,7 @@ test("RFC 20 rule 28: each setting has its value or its default, and the secrets
   const values = {
     ...{ databaseEngine: "mariadb", databaseHost: "db.internal", databasePort: 3307, databaseName: "helpdesk" },
     ...{ databaseUser: "app", databaseTls: false, databaseConnections: 1000 },
-    ...{ databaseAppUser: "app", databaseAppHost: "10.0.0.1" },
+    ...{ databaseMigrationUser: "owner", databaseAppHost: "10.0.0.1" },
   };
   const secrets = { databasePassword: "env:DB_PASSWORD", databaseCa: "env:DB_CA" };
   const { core } = await loaded(appWith({ ...values, ...secrets }), { DB_PASSWORD: "hunter2", DB_CA: "certificate" });
@@ -87,7 +87,7 @@ test("RFC 20 rule 28: a wrong value of each setting is refused, and so is a name
   const wrong = {
     ...{ databaseEngine: "sqlite", databaseHost: "", databasePort: 0, databaseName: "", databaseUser: "" },
     ...{ databasePassword: "hunter2", databaseTls: "false", databaseCa: "certificate", databaseConnections: 0 },
-    ...{ databaseAppUser: "", databaseAppHost: "" },
+    ...{ databaseMigrationUser: "", databaseMigrationPassword: "hunter2", databaseAppHost: "" },
   };
   // Every driver would take these in place of an empty text.
   const ofDriver = { PGHOST: "elsewhere", PGDATABASE: "other", PGUSER: "root" };
