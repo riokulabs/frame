@@ -23,6 +23,7 @@ APP__CORE__MAIL_HOST=smtp.example.com
 APP__CORE__MAIL_USER=desk
 APP__CORE__MAIL_PASSWORD=file:/run/secrets/mail
 APP__CORE__MAIL_FROM=desk@example.com
+APP__CORE__MAIL_RETURN=undelivered@example.com
 APP__CORE__MAIL_NAME=Acme Helpdesk
 APP__CORE__LINK_PAGE=/welcome
 ```
@@ -61,17 +62,18 @@ The page of the app reads the 43 characters, and calls `/.auth/link` and `/.auth
 
 1. These are new settings of `core`. A workspace can set none of them.
 
-   | Setting        | Type                                                                            | Meaning                                                      |
-   | -------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-   | `mailHost`     | `string`                                                                        | The mail server. Absent: no mail account is set              |
-   | `mailPort`     | `integer`, 1 to 65535, by default 587                                           |                                                              |
-   | `mailUser`     | `string`                                                                        | Absent: the app does not sign in to the mail server          |
-   | `mailPassword` | `string`, a secret                                                              |                                                              |
-   | `mailFrom`     | `string`, an address by RFC 45 rule 6                                           | The sender                                                   |
-   | `mailName`     | `string`, 1 to 100 characters, no control characters                            | The name of the app in the mail. Absent: `app` of the config |
-   | `linkPage`     | `string`, a path that begins with one `/` and not two, without `?`, `#` and `\` | The page of the app that takes a link. Absent: rule 9        |
+   | Setting        | Type                                                                            | Meaning                                                           |
+   | -------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+   | `mailHost`     | `string`                                                                        | The mail server. Absent: no mail account is set                   |
+   | `mailPort`     | `integer`, 1 to 65535, by default 587                                           |                                                                   |
+   | `mailUser`     | `string`                                                                        | Absent: the app does not sign in to the mail server               |
+   | `mailPassword` | `string`, a secret                                                              |                                                                   |
+   | `mailFrom`     | `string`, an address by RFC 45 rule 6                                           | The sender                                                        |
+   | `mailReturn`   | `string`, an address by RFC 45 rule 6                                           | Where the mail server reports what it could not deliver (rule 23) |
+   | `mailName`     | `string`, 1 to 100 characters, no control characters                            | The name of the app in the mail. Absent: `app` of the config      |
+   | `linkPage`     | `string`, a path that begins with one `/` and not two, without `?`, `#` and `\` | The page of the app that takes a link. Absent: rule 9             |
 
-2. `mailHost` without `mailFrom`, and one of `mailUser` and `mailPassword` without the other, give `settings.missing` at the start.
+2. `mailHost` without `mailFrom` or without `mailReturn`, and one of `mailUser` and `mailPassword` without the other, give `settings.missing` at the start. For `mailReturn`, the fix says that whoever reads this mailbox can get in as somebody else, so only operators may read it.
 3. Without `mailHost`, the app starts all the same (OPS-02). In production, `/.auth/sign-up` and `/.auth/new-password` then give `settings.not_set_up` with 503 for every address, and nothing is saved. An app in which somebody could sign in with a password (RFC 45 rule 2) gives the warning `mail.not_set_up` at the start.
 4. In development, no mail is sent but that of rule 22, also if `mailHost` is set. It is written to standard error, with its receiver, its subject and its text, and to no log. So a copy of real settings sends nothing to real people. This replaces RFC 45 rule 14.
 
@@ -128,6 +130,12 @@ The page of the app reads the 43 characters, and calls `/.auth/link` and `/.auth
 21. The state (RFC 30 rule 32) has a part `mail`, if rule 3 would warn or `mailHost` is set. It is `problem` without an account, and from a mail that failed with one of the first four reasons until the next one is handed over. It has the reason. `refused` changes nothing there: a stranger could cause it with an address that does not exist. In development it is `ok`, and says "shown here".
 22. `mail test <address>` is a new command. It sends the mail `test` with the settings of the app, also in development, loads no code of the app or a plugin, and says "handed over" or `mail.not_sent` with the reason. Without `mailHost` it is `settings.not_set_up`. In both cases the exit code is 1. The password is never shown.
 
+### A mail that cannot be delivered
+
+23. The mail server reports it to the sender of the envelope (`MAIL FROM`), often with the whole mail and so with the link. That sender is `mailReturn` and never `mailFrom`, which many people may read, such as a help desk. `mailReturn` stands in no line of the mail that the app writes.
+24. The app also asks for no such report, and otherwise for the headers alone (`NOTIFY=NEVER` and `RET=HDRS` of RFC 3461). That helps only with servers that know this. So rule 23 holds with every server.
+25. `mail test` says each time to which address such reports go, and that only operators may read its mailbox. If `mailReturn` and `mailFrom` are the same, small and capital letters aside, it says so, and the start gives the warning `mail.return_is_sender`.
+
 ## Tables and types
 
 No new table. `sys_link.kind` gets the value `new-password`. The rights of RFC 45 rule 39 are enough.
@@ -151,6 +159,7 @@ export interface MailAccount {
   readonly host: string;
   readonly port: number;
   readonly from: string;
+  readonly returnTo: string; // rule 23
   readonly login?: { readonly user: string; readonly password: { reveal(): string } };
 }
 export function openMail(options: MailOptions): Mail;
@@ -180,19 +189,20 @@ packages/core/control-plane/src/accounts/  new-password.ts
 
 ## Errors
 
-| Code                  | When                                         | What to do                                              |
-| --------------------- | -------------------------------------------- | ------------------------------------------------------- |
-| `settings.missing`    | Rule 2, at the start                         | Set the one that is named                               |
-| `settings.not_set_up` | Rule 3 in production, rule 22                | The operator sets `core.mailHost` and `core.mailFrom`   |
-| `mail.not_set_up`     | Rule 3, a warning                            | The same                                                |
-| `mail.not_sent`       | Rule 20 in the log, rule 22                  | By its reason. `mail test` shows whether it works again |
-| `auth.failed`         | Rules 17 and 18                              | Ask for a new link, or sign in with the new password    |
-| `input.invalid`       | Rules 16 and 17, as in RFC 45 rules 6 and 17 | The fields are named                                    |
+| Code                    | When                                         | What to do                                                   |
+| ----------------------- | -------------------------------------------- | ------------------------------------------------------------ |
+| `settings.missing`      | Rule 2, at the start                         | Set the one that is named                                    |
+| `settings.not_set_up`   | Rule 3 in production, rule 22                | The operator sets `core.mailHost`, and what rule 2 names     |
+| `mail.not_set_up`       | Rule 3, a warning                            | The same                                                     |
+| `mail.return_is_sender` | Rule 25, a warning                           | Name a mailbox in `core.mailReturn` that only operators read |
+| `mail.not_sent`         | Rule 20 in the log, rule 22                  | By its reason. `mail test` shows whether it works again      |
+| `auth.failed`           | Rules 17 and 18                              | Ask for a new link, or sign in with the new password         |
+| `input.invalid`         | Rules 16 and 17, as in RFC 45 rules 6 and 17 | The fields are named                                         |
 
 ## Security and tenancy
 
 - **Whether somebody has an account** is told by no answer. With and without one, the same is read and written, and the mail goes out after the answer.
-- **Who can use a link:** whoever reads the mailbox. The mail server of the operator sees it too, because it passes the mail on.
+- **Who can use a link:** whoever reads the mailbox. The mail server of the operator sees it too, because it passes the mail on. So can whoever reads the mailbox of `mailReturn`, when a mail comes back: somebody could ask for a new password for a person who has left, and find the link there. Rules 23 to 25 keep that to the operators.
 - **A false address of the app:** the link comes from `core.publicUrl`, never from `Host` (S-059.5).
 - **More receivers or lines in a mail:** the address has no space, comma or line break by RFC 45 rule 6, and `mailName` has no control character. The library writes both so that they stay one value.
 - **A stranger who asks again and again** can fill a mailbox and replace a link. The five mails in an hour, and one in an hour for `sign-up-taken`, are counted by the design that counts failures. Until then RFC 45 rule 1 stays, and nobody else can reach these addresses.
@@ -204,25 +214,28 @@ packages/core/control-plane/src/accounts/  new-password.ts
 - Counting mails and failures, and the list of common passwords. After these, RFC 45 rule 1 goes.
 - Invitations (S-059): tried for 48 hours, with the same link each time. They need a way to keep a link locked, and a design of their own.
 - Mail of an app or a plugin, from a job and in its own words (S-046), and the account of a workspace (S-048).
+- The first person of an app (S-059.1): they can have a user before their address was proven. That design has to keep rule 16 from sending a link there.
 - Other languages, a look with HTML, a changed address, and the second proof that a new password still asks for.
 
 ## What we did not choose, and why
 
-| Instead                                   | Why not                                                                                                                      |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| A capability that a plugin fills          | Nobody could sign up before a plugin was chosen, and rules 5 and 6 would hang on each plugin. It can come for mail of an app |
-| A job for each mail                       | It would keep the link in readable form, or need a second way to lock it, for a mail that the person can ask for again       |
-| Trying again after some minutes           | The person has asked again by then, and the older mail would arrive with a link that no longer counts                        |
-| Not starting without a mail account       | Only a database and files are required (OPS-02). An app with tokens alone needs no mail                                      |
-| Our own code for SMTP                     | Encryption that begins later, signing in and the form of a mail are easy to get wrong. The library needs no other package    |
-| Sending in development when a host is set | A copy of real settings would write to real people                                                                           |
-| A mail "you have no account" for rule 16  | The app would write to strangers whenever somebody types their address                                                       |
+| Instead                                                     | Why not                                                                                                                      |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| A capability that a plugin fills                            | Nobody could sign up before a plugin was chosen, and rules 5 and 6 would hang on each plugin. It can come for mail of an app |
+| A job for each mail                                         | It would keep the link in readable form, or need a second way to lock it, for a mail that the person can ask for again       |
+| Trying again after some minutes                             | The person has asked again by then, and the older mail would arrive with a link that no longer counts                        |
+| Not starting without a mail account                         | Only a database and files are required (OPS-02). An app with tokens alone needs no mail                                      |
+| Our own code for SMTP                                       | Encryption that begins later, signing in and the form of a mail are easy to get wrong. The library needs no other package    |
+| Sending in development when a host is set                   | A copy of real settings would write to real people                                                                           |
+| An empty sender in the envelope, so that nothing comes back | Many mail servers refuse it from an account, or take the mail for spam                                                       |
+| A mail "you have no account" for rule 16                    | The app would write to strangers whenever somebody types their address                                                       |
 
 ## How to test it
 
 With a small mail server in the test, on both databases where a table is touched:
 
-- **The way:** `STARTTLS` missing, refused, with a certificate of nobody and one for another name, each also with `NODE_TLS_REJECT_UNAUTHORIZED=0`. The server writes down what it got unencrypted: nothing but `EHLO` and `STARTTLS`. The same from the beginning on 465. Without encryption on `localhost`, and refused for each other host, also with `allowUnencrypted`.
+- **The way:** `STARTTLS` missing, refused, with a certificate of nobody and one for another name, each also with `NODE_TLS_REJECT_UNAUTHORIZED=0`. The server writes down what it got unencrypted: nothing but `EHLO` and `STARTTLS`. The same from the beginning on 465. Without encryption on `localhost`, and refused for each other host, also with `allowUnencrypted`. More text unencrypted right after the `220` for `STARTTLS` counts for nothing.
+- **What comes back:** the sender of the envelope is `mailReturn`, with a server that knows RFC 3461 and with one that does not. The two addresses alike: the warning.
 - **Each reason** of rule 20, also a server that is silent, one that sends one byte each second, and one that breaks off. The address, the link and the password are looked for in the log, the state, each error and the output of the command.
 - **The text:** each mail compared whole, after decoding. A name with letters outside of ASCII. The link with a `Host` that lies.
 - **Limits:** the 11th and the 1,011th mail. A stop while one is on its way.
@@ -236,9 +249,11 @@ With a small mail server in the test, on both databases where a table is touched
 - With `NODE_TLS_REJECT_UNAUTHORIZED=0`, the mail went to a server with a certificate of nobody. With `rejectUnauthorized: true` in the call it did not.
 - The text of the error for a refused receiver held the address.
 - A name with a line break stayed one value. An address with one, or with a comma, did not lead to a second receiver.
+- With an envelope of its own, `MAIL FROM` had `mailReturn` and the line `From` had `mailFrom`. A server that knows RFC 3461 got `RET=HDRS` and `NOTIFY=NEVER`, and one that does not got neither.
+- What a server sent unencrypted after its `220` had no effect: the library asked anew once it was encrypted.
 - `hashPassword` of Better Auth 1.7.30 makes a hash that its `verifyPassword` accepts.
 
-**Not tried:** a real mail server, rules 14, 15 and 18, and the connection being closed after 30 seconds.
+**Not tried:** a real mail server and what it sends back, rules 14, 15 and 18, and the connection being closed after 30 seconds.
 
 ## Changes to other RFCs
 
