@@ -22,7 +22,7 @@ How the mark is read:
 - **Semantics:** 3,000 records with difficult values (accents, case, spaces at the end, emoji, `%`, `_` and `\`, empty text, whole numbers up to 2^53 - 1, times around the change to summer time, decimals, null). 4,000 generated conditions, nested up to four deep, compared with an evaluator in memory. Ten sorted lists, read in pages by cursor. The write rules, with ten connections at once.
 - **Speed:** 200,000 documents in 243,828 rows and three layers, and 100,000 records for the access rule. Eight kinds of first page with 25 records, 1,000 queries of each kind after 50 to warm up, one query at a time and one server at a time. Five runs on each server, each run with other values. That makes 160,000 measured queries.
 - **Two clocks:** the client measured each query. Each server logged the time of every query, and the two were joined by their order. The counts agree in all 20 runs.
-- The computer had been busy before. Its load fell from 28 at the first run to 8 at the last, and no other test ran.
+- **Not quiet all the time:** other test runs on the same computer overlapped runs 1 and 2 of each server, and perhaps the start of run 3. Runs 4 and 5 had the computer to themselves. The load fell from 28 at the first run to 8 at the last. The slow queries at the client did not depend on it: 7, 10, 10, 10 and 10 in the five runs.
 
 ## Results
 
@@ -58,6 +58,7 @@ Each cell: worst 95th percentile of the five runs at the client / slowest query 
 
 ## What this means
 
+- **Proposal for the minimum versions:** keep PostgreSQL 16 and MariaDB 11.8. The results are the same on all four versions, and no version was slow in the database. Nothing here speaks for a newer minimum. The decision is open until the missed part of the mark is dealt with.
 - **For the speed, somebody has to choose:** the mark as it is written cannot tell a slow database from a pause in the client. A mark on the database's own time would be met here. One on the client's time needs a share of queries, such as the 95th percentile (3.88 ms at worst here), or a client that does not pause. This report chooses neither.
 - **`edit_version` must be written like this:** `SET edit_version = version + 1, version = version + 1`. On a record at version 9, both are 10 afterwards on all four servers. Two forms that look alike are wrong:
 
