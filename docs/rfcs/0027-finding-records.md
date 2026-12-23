@@ -172,7 +172,7 @@ export interface FoundRecord {
   readonly id: string;
   readonly version: number;
   readonly restricted?: readonly string[];
-  readonly [field: string]: Json | Unavailable | FoundRecord | Omit<Page, "next" | "count"> | undefined;
+  readonly [field: string]: Json | Unavailable | FoundRecord | Links | Omit<Page, "next" | "count"> | undefined;
 }
 export type Total =
   | { readonly count: "*" | string }
@@ -271,7 +271,7 @@ The codes of the database become those of RFC 23: `workspace.unavailable`, `syst
 
 ## Left out
 
-- Links of a relation with `many`, and links to any record: they come with their saving.
+- Links to any record. Those of a relation with `many` are in RFC 29.
 - Conditions from plugins (FND-19), search by relevance (DAT-34), drafts and languages (S-026, S-044), and deleted records.
 - Secrets: no type of field holds one yet (RFC 24 rule 41). When one does, it can stand in no question (S-050).
 - How a question is written in an address: the RFC on REST.

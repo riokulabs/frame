@@ -38,6 +38,7 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 26](./0026-the-command-line.md): The command line                              | Which commands are there, and how does a program use them?                                |
 | [RFC 27](./0027-finding-records.md): Finding records                                | How does somebody ask for a list, a count or a total, without learning of what is hidden? |
 | [RFC 28](./0028-text-without-case-and-accents.md): Text without case and accents    | How does `muller` find `Müller`, in the same way on both databases?                       |
+| [RFC 29](./0029-relations-to-several-records.md): Relations to several records      | How do two people each add a link, without losing one or learning of a hidden one?        |
 
 ## The example app
 

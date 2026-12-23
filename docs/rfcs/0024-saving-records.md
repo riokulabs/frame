@@ -199,7 +199,7 @@ CREATE TABLE "sys_change" (
   "part"         bigint                    NOT NULL, -- the place in "parts"
   "collection"   varchar(190) COLLATE "C"  NOT NULL,
   "kind"         varchar(16)  COLLATE "C"  NOT NULL, -- 'create', 'update', 'delete', 'restore' or 'merge'
-  "fields"       jsonb                     NOT NULL, -- { "<owner and ID>": "sha256:..." }
+  "fields"       jsonb                     NOT NULL, -- { "<owner and ID>": "sha256:..." }, for a whole list of links as in RFC 29 rule 32
   PRIMARY KEY ("workspace_id", "record", "version")
 );
 CREATE INDEX ON "sys_change" ("workspace_id", "commit", "record");
@@ -403,7 +403,7 @@ The `access` errors are those of RFC 22, `system.busy` that of RFC 23.
 
 - When a row of `sys_outbox` goes: the RFC on events. Removing for good need not reach it, because it holds no values. The answers saved by RFC 23 end after 24 hours.
 - Deleting, what goes along or loses its link, restoring, reading the history, and removing for good: RFC 25.
-- Relations with `many`, files and links to any record. Rules 11 and 39 and `sys_record` leave room for them.
+- Relations with `many`: RFC 29. Files and links to any record: `sys_record` leaves room for them.
 - Merging, outside IDs and a program that says that it overwrites (S-068). `leads_to` and `'merged'` are there for them.
 - `onStale: "merge"`, blocks, allocation, computed fields and records that belong to a source.
 - The feed, and jobs that an action starts.

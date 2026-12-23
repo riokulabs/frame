@@ -39,17 +39,17 @@ The words `some`, `every` and `none` ask about related records:
 
 1. A condition is one of these objects of JSON, and has no other key:
 
-   | Form                                          | It fits when                                                                    |
-   | --------------------------------------------- | ------------------------------------------------------------------------------- |
-   | `{ "and": [...] }`                            | Each of them fits. An empty list always does                                    |
-   | `{ "or": [...] }`                             | One of them fits. An empty list never does                                      |
-   | `{ "not": ... }`                              | Rules 13 and 14                                                                 |
-   | `{ "field": ..., "op": ..., "value": ... }`   | The comparison of rule 4 does                                                   |
-   | `{ "relation": ..., "some": ... }`            | One related record fits                                                         |
-   | `{ "relation": ..., "every": ... }`, `"none"` | Each related record fits, or none does. Only for a relation from the other side |
+   | Form                                          | It fits when                                                                                 |
+   | --------------------------------------------- | -------------------------------------------------------------------------------------------- |
+   | `{ "and": [...] }`                            | Each of them fits. An empty list always does                                                 |
+   | `{ "or": [...] }`                             | One of them fits. An empty list never does                                                   |
+   | `{ "not": ... }`                              | Rules 13 and 14                                                                              |
+   | `{ "field": ..., "op": ..., "value": ... }`   | The comparison of rule 4 does                                                                |
+   | `{ "relation": ..., "some": ... }`            | One related record fits                                                                      |
+   | `{ "relation": ..., "every": ... }`, `"none"` | Each related record fits, or none does. Only for a relation that can lead to several records |
 
 2. A field is written by its name, or is `id`, `version`, `createdAt`, `createdBy`, `updatedAt` or `updatedBy`. One that a plugin added has the plugin's key and a dot in front.
-3. A relation is a relation field of the collection, such as `customer`: at most one related record, and only `some`. From the other side it is the whole name of a collection, a dot and its field: `task.ticket` stands for all tasks that point to this ticket.
+3. A relation is a relation field of the collection, such as `customer`: at most one related record, and only `some`. With `many`, it leads to several (RFC 29 rules 20 to 22). From the other side it is the whole name of a collection, a dot and its field: `task.ticket` stands for all tasks that point to this ticket.
 4. These comparisons exist:
 
    | `op`                              | For                                                                                     |
@@ -244,7 +244,7 @@ The test that decides is generated: random conditions of both kinds over random 
 
 - Comparing the amount of a `money`, and `period` and `zonedDatetime` by more than `isEmpty`.
 - Asking for the number of related records, and for the category of a state.
-- Relations to several records (S-054) and files (S-058). Until a design brings them, a condition that names such a field gives a fault, also with `isEmpty` and from the other side.
+- Files (S-058). Until a design brings them, a condition that names such a field gives a fault, also with `isEmpty`.
 - Comparisons that a plugin adds.
 
 ## Changes
