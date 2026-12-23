@@ -10,7 +10,8 @@ import { acme, idOf, makeDesk } from "../support/tables.ts";
 const at = "2026-12-23 10:00:00.123";
 const digest = (number: number) => `sha256:${String(number).repeat(64)}`;
 const [one, two, nobody] = [idOf(1), idOf(2), idOf(9)];
-const taken = { code: "database.failed" };
+const taken = { code: "database.unique" };
+const broken = { code: "database.reference" };
 
 async function prepare(t: TestContext, engine: Engine) {
   const { ask, create, write } = await makeDesk(t, engine);
@@ -59,8 +60,8 @@ for (const engine of engines) {
     const addPassword = (user: string) => write("sys_user_password", { user_id: user, hash: "scrypt" });
     const addSignIn = (user: string, number: number) =>
       write("sys_sign_in", { hash: digest(number), user_id: user, made_at: at, ends_at: at });
-    await assert.rejects(addPassword(nobody), taken);
-    await assert.rejects(addSignIn(nobody, 1), taken);
+    await assert.rejects(addPassword(nobody), broken);
+    await assert.rejects(addSignIn(nobody, 1), broken);
     await addUser(one, "ann@example.com");
     await addUser(two, "ben@example.com");
     await addPassword(one);
@@ -69,7 +70,7 @@ for (const engine of engines) {
     await addSignIn(two, 2);
     await assert.rejects(addSignIn(one, 2), taken);
     for (const user of [one, two]) {
-      await assert.rejects(ask(`DELETE FROM sys_user WHERE id = '${user}'`), taken);
+      await assert.rejects(ask(`DELETE FROM sys_user WHERE id = '${user}'`), broken);
     }
   });
 

@@ -172,7 +172,7 @@ for (const engine of engines) {
           transaction(acme, ({ build, run }) =>
             run(build.insertInto("desk").values({ workspace_id: acme, id: 3, ...values })),
           ),
-          { name: "DatabaseError", code: "database.failed" },
+          { name: "DatabaseError", code: "other" in values ? "database.reference" : "database.failed" },
           JSON.stringify(values),
         );
       }
