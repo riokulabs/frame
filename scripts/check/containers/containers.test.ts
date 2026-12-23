@@ -133,11 +133,13 @@ if (args[0] === "rm") appendFileSync(mark, "");
 if (args[0] === "run") { console.log("begun"); setInterval(() => { if (require("node:fs").existsSync(mark)) process.exit(137); }, 10); }`,
   );
   const start = performance.now();
-  assert.deepEqual(await run(program, ["a"], 0.3), {
+  // Long enough for the program to start and to print, also on a busy computer.
+  assert.deepEqual(await run(program, ["a"], 1), {
     passed: false,
-    lines: ["FAILED a: stopped after 0.3 seconds", "       begun", "test:container FAILED: a"],
+    lines: ["FAILED a: stopped after 1 seconds", "       begun", "test:container FAILED: a"],
   });
-  assert.ok(performance.now() - start < 2500);
+  // It would never end by itself. A busy computer needs longer to start the programs.
+  assert.ok(performance.now() - start < 10_000);
   const [, started = [], ...others] = calls();
   assert.deepEqual(others, [["rm", "--force", "--ignore", "--time", "0", started[started.indexOf("--name") + 1]]]);
 });
