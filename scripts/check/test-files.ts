@@ -1,27 +1,29 @@
 // Makes sure that every code file is read by the type check, that every test file runs, and that tests did run.
+import { matchesGlob } from "node:path";
 import type { Result } from "./result.ts";
 
-// The same folders as in tsconfig.json, packages/*/tsconfig.json and the "test" script in package.json.
+// The same folders as in tsconfig.json and packages/*/tsconfig.json.
 const typeChecked = /^(?:packages\/[^/]+\/(?:src|test)|scripts|tests)\//u;
-const testFolder = /^(?:packages\/[^/]+\/test|tests)\//u;
-const looksLikeTest = /(?:^|[._/-])(?:tests?|spec)\.[cm]?[jt]sx?$/u;
+const code = /\.[cm]?[jt]sx?$/u;
+const looksLikeTest = /\.(?:tests?|spec)\.[^/]*$|[/_-](?:tests?|spec)\.[cm]?[jt]sx?$/iu;
 
-export function checkTestFiles(files: string[]): Result {
+/** `script` is the "test" script of package.json. Its quoted patterns say which files run. */
+export function checkTestFiles(files: string[], script: string): Result {
+  const patterns = [...script.matchAll(/"([^"]+)"/gu)].map(([, pattern = ""]) => pattern);
   const problems: string[] = [];
   let tests = 0;
-  for (const file of files.filter((name) => /\.[cm]?[jt]sx?$/u.test(name))) {
-    const runs = file.endsWith(".test.ts") && (testFolder.test(file) || file.startsWith("scripts/"));
-    const helper = testFolder.test(file) && file.includes("/helpers/") && !looksLikeTest.test(file);
+  for (const file of files) {
+    const runs = patterns.some((pattern) => matchesGlob(file, pattern));
     if (runs) {
       tests += 1;
-    } else if (!typeChecked.test(file)) {
-      problems.push(
-        `${file}: the type check does not read this folder. Move the file, or add the folder to the checks.`,
-      );
-    } else if (looksLikeTest.test(file) || (testFolder.test(file) && !helper)) {
+    } else if (looksLikeTest.test(file)) {
       problems.push(
         `${file}: no test run reads this file. End its name in ".test.ts" and put it in tests/, scripts/ or ` +
-          "packages/<name>/test/. Code that tests share goes in a helpers/ folder there.",
+          "packages/<name>/test/. A file that is not a test needs another name.",
+      );
+    } else if (code.test(file) && !typeChecked.test(file)) {
+      problems.push(
+        `${file}: the type check does not read this folder. Move the file, or add the folder to the checks.`,
       );
     }
   }

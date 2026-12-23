@@ -1,6 +1,7 @@
 // Everything a pull request must pass, cheapest first. CI runs the same command.
 // All steps run, also after one has failed, so that one run shows every problem.
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { checkCommits, checkPullRequestText } from "./attribution.ts";
@@ -32,13 +33,15 @@ function run(command: string, args: string[], howToFix: string, passed?: (output
     : { problems: [shorten(`${stdout}${stderr}`).trim(), howToFix], note: "" };
 }
 
+const testScript = (): string => JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts.test;
+
 const bin = (name: string) => join(root, "node_modules/.bin", name);
 
 const steps: [name: string, step: () => Result | Promise<Result>][] = [
   ["commit messages", () => checkCommits(root)],
   ["pull request text", () => checkPullRequestText(process.env)],
   ["names", () => checkIdentity(root)],
-  ["test files", () => checkTestFiles(repositoryFiles(root))],
+  ["test files", () => checkTestFiles(repositoryFiles(root), testScript())],
   [
     "lint",
     () => run(bin("biome"), ["ci", "--error-on-warnings", "--colors=off"], "Most of this is fixed by: node --run fix"),

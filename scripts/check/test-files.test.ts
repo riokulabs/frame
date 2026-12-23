@@ -6,6 +6,8 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { checkTestFiles, checkTestRun } from "./test-files.ts";
 
+const script = 'node --test "tests/**/*.test.ts" "packages/*/test/**/*.test.ts" "scripts/**/*.test.ts"';
+
 const root = join(import.meta.dirname, "../..");
 
 test("accepts code and tests in the folders that are checked", () => {
@@ -14,43 +16,54 @@ test("accepts code and tests in the folders that are checked", () => {
     "packages/data/package.json",
     "packages/data/src/index.ts",
     "packages/data/test/deep/read.test.ts",
-    "packages/data/test/helpers/rows.ts",
+    "packages/data/test/rows.ts",
     "scripts/build.ts",
     "scripts/check/node-version.js",
     "tests/packages.test.ts",
   ];
-  assert.deepEqual(checkTestFiles(files), { problems: [], note: "2 test files" });
+  assert.deepEqual(checkTestFiles(files, script), { problems: [], note: "2 test files" });
 });
 
 const misplaced = [
   "tests/packages.spec.ts",
   "tests/packages.test.js",
   "tests/packages.tests.ts",
-  "packages/data/test/read.ts",
   "packages/data/test/read-test.ts",
   "packages/data/src/read.test.ts",
+  "packages/data/tests/read.test.ts",
+  "packages/data/test/read.spec.mts",
+  "packages/data/test/helpers/rows.test.json",
+  "docs/example.spec.md",
+  "read.test.ts",
+  "tests/Read.Test.ts",
   "scripts/check/names.spec.ts",
   "scripts/check/names_test.ts",
 ];
 
 for (const file of misplaced) {
   test(`refuses a test that would not run: ${file}`, () => {
-    const { problems } = checkTestFiles(["tests/good.test.ts", file]);
+    const { problems } = checkTestFiles(["tests/good.test.ts", file], script);
     assert.equal(problems.length, 1);
     assert.match(problems[0] ?? "", /: no test run reads this file\. /);
     assert.ok(problems[0]?.startsWith(`${file}:`));
   });
 }
 
+test("follows the patterns of the test script", () => {
+  const { problems } = checkTestFiles(["tests/a.test.ts", "scripts/b.test.ts"], 'node --test "tests/**/*.test.ts"');
+  assert.equal(problems.length, 1);
+  assert.match(problems[0] ?? "", /^scripts\/b\.test\.ts: no test run reads this file/);
+});
+
 test("refuses code in a folder that the compiler does not read", () => {
   assert.match(
-    checkTestFiles(["tests/a.test.ts", "packages/data/bench/a.ts"]).problems.join("\n"),
+    checkTestFiles(["tests/a.test.ts", "packages/data/bench/a.ts"], script).problems.join("\n"),
     /bench\/a\.ts: the type check does not read/,
   );
 });
 
 test("refuses a repository without test files", () => {
-  assert.match(checkTestFiles(["scripts/build.ts"]).problems.join("\n"), /no test files/);
+  assert.match(checkTestFiles(["scripts/build.ts"], script).problems.join("\n"), /no test files/);
 });
 
 test("reads how many tests ran", () => {

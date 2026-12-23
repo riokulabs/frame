@@ -5,8 +5,7 @@
     "types": ["node"],
     "noEmit": true,
     "allowJs": true,
-    "checkJs": true,
-    "allowImportingTsExtensions": true
+    "checkJs": true
   },
   "include": ["scripts", "tests", "packages/*/test"]
 }

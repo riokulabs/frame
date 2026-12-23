@@ -2,5 +2,5 @@
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   "formatter": { "useEditorconfig": true, "lineWidth": 120 },
-  "linter": { "rules": { "preset": "recommended" } }
+  "linter": { "rules": { "preset": "recommended", "correctness": { "useImportExtensions": "error" } } }
 }

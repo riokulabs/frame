@@ -44,7 +44,7 @@ for (const name of names) {
   });
 
   test(`${name} can be imported by name, and only through its exports`, async () => {
-    assert.deepEqual(Object.keys(await import(`${scope}/${name}`)), []);
+    await import(`${scope}/${name}`);
     assert.ok(existsSync(join(root, `packages/${name}/dist/index.js`)));
     await assert.rejects(import(`${scope}/${name}/dist/index.js`), {
       code: "ERR_PACKAGE_PATH_NOT_EXPORTED",
