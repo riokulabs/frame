@@ -105,6 +105,29 @@ test("RFC 21 rules 1 and 12: empty lists, and whether a field is empty", () => {
   assert.deepEqual(answers(is(title, "text", "isEmpty"), { fld_title: "" }), no);
 });
 
+test("RFC 21 rule 13: an empty text as a param has no value for `contains` and `startsWith`", () => {
+  const gap = [false, false];
+  for (const op of ["contains", "startsWith"] as const) {
+    const given = is(title, "text", op, { param: "mine" });
+    const access = (value: string | undefined, own: string | null, condition: CheckedCondition = given) =>
+      [condition, { not: condition }].map((one) =>
+        fits("access", one, { fld_title: own }, { [checkedParams]: { mine: value } }),
+      );
+    for (const own of ["", " a", null]) {
+      assert.deepEqual(access("", own), gap);
+      assert.deepEqual(access(undefined, own), gap);
+      assert.deepEqual(
+        access("", own, is(title, "text", "eq", { param: "mine" })),
+        access("", own, is(title, "text", "eq", "")),
+      );
+    }
+    assert.deepEqual(access(" ", " a"), [true, false], "a space is a text");
+    assert.deepEqual(access(" ", ""), [false, true]);
+    assert.deepEqual(access("", " a", is(title, "text", op, "")), [true, false], "it stands in the condition itself");
+    assert.deepEqual(fits("filter", given, { fld_title: "a" }, { [checkedParams]: { mine: "" } }), true, "a filter");
+  }
+});
+
 test("RFC 21 rule 13: a param without a value opens nothing, also under `not`", () => {
   const mine = is(team, "id", "eq", { param: "myTeam" });
   const ofMine = is(team, "id", "in", { param: "myTeams" });

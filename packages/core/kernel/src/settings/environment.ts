@@ -1,7 +1,7 @@
 // Settings from the variables of the environment (RFC 10 rules 14, 17, 18, 24 and 25).
 import { closestName, safeText } from "@unpublished/contracts";
 import { quoted } from "../shown.ts";
-import { type Checked, checkGiven, type KnownPlugin, type Target } from "./check-given.ts";
+import { type Checked, checkOfComputer, type KnownPlugin, type Target } from "./check-given.ts";
 import type { Setting } from "./check-statement.ts";
 import { choiceProblem, takeOut } from "./problem.ts";
 
@@ -40,7 +40,7 @@ function readText(type: Setting["type"], text: string): unknown {
 function checkVariable(variable: string, text: string, target: Target): Checked {
   const type = target.plugin.properties[target.setting]?.type ?? "string";
   const hint = text === "" ? ", and not nothing" : type === "array" ? ', written as JSON, such as ["a", "b"]' : "";
-  return checkGiven(target, readText(type, text), `environment: ${variable}`, hint);
+  return checkOfComputer(target, readText(type, text), `environment: ${variable}`, hint);
 }
 
 export interface FromEnvironment {

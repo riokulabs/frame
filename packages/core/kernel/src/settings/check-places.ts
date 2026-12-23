@@ -1,7 +1,7 @@
 // The settings of all plugins as one place gives them: the configuration or the file (RFC 10 rules 11, 12, 17 and 18).
 import { closestName } from "@unpublished/contracts";
 import { quoted, shownSteps } from "../shown.ts";
-import { type Checked, checkGiven, type KnownPlugin, type Target } from "./check-given.ts";
+import { type Checked, checkGiven, checkOfComputer, type KnownPlugin, type Target } from "./check-given.ts";
 import { choiceProblem, type SettingsProblem, takeOut } from "./problem.ts";
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -19,7 +19,7 @@ const wrong = (problem: SettingsProblem): Given => ({
 
 const sorted = (fields: Fields) => Object.entries(fields).sort(([a], [b]) => (a < b ? -1 : 1));
 
-function checkPart(plugin: KnownPlugin, part: unknown, before: string): Given[] {
+function checkPart(plugin: KnownPlugin, part: unknown, before: string, isOfComputer: boolean): Given[] {
   const { name, key, properties } = plugin;
   if (typeof part !== "object" || part === null || Array.isArray(part)) {
     return [
@@ -37,7 +37,7 @@ function checkPart(plugin: KnownPlugin, part: unknown, before: string): Given[] 
     const where = before + shownSteps([setting]);
     if (Object.hasOwn(properties, setting)) {
       const target = { plugin, setting };
-      return { target, checked: checkGiven(target, value, where) };
+      return { target, checked: (isOfComputer ? checkOfComputer : checkGiven)(target, value, where) };
     }
     return wrong({
       code: "settings.unknown",
@@ -66,7 +66,7 @@ export function checkPlaces(
     const where = before + shownSteps([key]);
     const plugin = byKey.get(key);
     if (plugin !== undefined) {
-      return checkPart(plugin, part, where);
+      return checkPart(plugin, part, where, isOfComputer);
     }
     if (unchecked.includes(key)) {
       return [];

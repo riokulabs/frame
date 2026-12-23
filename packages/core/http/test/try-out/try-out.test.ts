@@ -53,7 +53,8 @@ test("RFC 31 rule 13: only the whole link opens the app", () => {
   assert.equal(visit({ host }, path, "POST"), "without_cookie");
   assert.equal(visit({ host }, start().path), "without_cookie");
   assert.equal(visit({ host: "evil.example:3000" }, path), "stranger");
-  assert.equal(visit({ host, origin: "https://evil.example" }, path), "stranger");
+  assert.equal(visit({ host, origin: "https://evil.example" }, path), "foreign_page");
+  assert.equal(visit({ host: "evil.example:3000", origin: "https://evil.example" }, path), "stranger");
 });
 
 test("RFC 31 rules 14 and 15: whoever has the cookie of this start goes on, and nobody else", () => {
@@ -113,7 +114,7 @@ test("RFC 31 rule 17: a page of another address is a stranger, unless it is name
   }
   const foreign = ["null", "", "https://localhost:3000", "http://localhost:5174", "http://127.0.0.1:5173"];
   for (const origin of [...foreign, "http://localhost", "http://localhost:3000.evil.example", "https://evil.example"]) {
-    assert.equal(visit({ host, origin, cookie }), "stranger", origin);
+    assert.equal(visit({ host, origin, cookie }), "foreign_page", origin);
   }
 });
 

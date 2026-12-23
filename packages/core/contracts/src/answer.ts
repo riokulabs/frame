@@ -6,6 +6,10 @@ export interface ActionFailure {
   readonly message: string;
   /** Of the caller's own input. */
   readonly fields?: readonly string[];
+  /** With `input.invalid`: what each field had to be. Never the value that came. `field` is empty for the whole input. */
+  readonly faults?: readonly { readonly field: string; readonly expected: string }[];
+  /** There are more than those in `faults`. */
+  readonly more?: true;
   readonly hook?: string;
   readonly action?: string;
   /** The report has the same one. */
