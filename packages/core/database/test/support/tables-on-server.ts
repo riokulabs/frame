@@ -1,4 +1,7 @@
-// Reads from the server what tables a database has, so that two databases can be compared.
+// Reads from the server what tables a database has, so that two databases can be compared. And a server that goes away.
+import { once } from "node:events";
+import { type AddressInfo, connect, createServer, type Socket } from "node:net";
+import type { TestContext } from "node:test";
 import { type DatabaseOptions, openPool, type Pool } from "../../src/connect/connect.ts";
 
 type Rows = readonly Readonly<Record<string, unknown>>[];
@@ -64,4 +67,42 @@ export async function tablesOnServer(options: DatabaseOptions): Promise<Readonly
   } finally {
     await pool.close();
   }
+}
+
+/**
+ * The same server at another port. It goes away as soon as somebody says `word`: before the server hears it, or when
+ * the server has done it and its answer is on the way.
+ */
+export async function goesAwayAt(
+  t: TestContext,
+  options: DatabaseOptions,
+  word: string,
+  isHeard: boolean,
+): Promise<DatabaseOptions> {
+  const open = new Set<Socket>();
+  const proxy = createServer((client) => {
+    const server = connect(Number(options.port), options.host);
+    let isSaid = false;
+    open.add(client).add(server);
+    client.on("error", () => {}).on("close", () => server.destroy());
+    server.on("error", () => {}).on("close", () => client.destroy());
+    server.on("data", (data) => (isSaid ? end() : client.write(data)));
+    client.on("data", (data) => {
+      isSaid ||= data.includes(word);
+      if (isSaid && !isHeard) {
+        end();
+      } else {
+        server.write(data);
+      }
+    });
+  });
+  const end = () => {
+    proxy.close();
+    for (const socket of open) {
+      socket.destroy();
+    }
+  };
+  t.after(end);
+  await once(proxy.listen(0, "127.0.0.1"), "listening");
+  return { ...options, host: "127.0.0.1", port: (proxy.address() as AddressInfo).port };
 }

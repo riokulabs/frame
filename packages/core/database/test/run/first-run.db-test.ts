@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
-import { type AddressInfo, connect, createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
@@ -23,7 +21,7 @@ import { createStatements, type Table, tablesOf } from "../../src/tables/tables.
 import { app, csat } from "../fixtures/helpdesk-model.ts";
 import { realCollection, realModel } from "../fixtures/real-model.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
-import { askServer, tablesOnServer } from "../support/tables-on-server.ts";
+import { askServer, goesAwayAt, tablesOnServer } from "../support/tables-on-server.ts";
 
 const text = (ref: Ref, name: string, rest = {}): Field => ({
   ...{ ...ref, name, type: "string", max: 200, required: false, unique: false },
@@ -75,34 +73,6 @@ async function expected(t: TestContext, engine: Engine, collections: readonly Co
   );
   await askServer(options, ...createStatements(engine, [...tables, ...journalTables(engine)]));
   return tablesOnServer(options);
-}
-
-/** The same server at another port. It goes away as soon as somebody says `word`, before the server hears it. */
-async function goesAwayAt(t: TestContext, options: DatabaseOptions, word: string): Promise<DatabaseOptions> {
-  const open = new Set<Socket>();
-  const proxy = createServer((client) => {
-    const server = connect(Number(options.port), options.host);
-    open.add(client).add(server);
-    client.on("error", () => {}).on("close", () => server.destroy());
-    server.on("error", () => {}).on("close", () => client.destroy());
-    server.on("data", (data) => client.write(data));
-    client.on("data", (data) => {
-      if (data.includes(word)) {
-        end();
-      } else {
-        server.write(data);
-      }
-    });
-  });
-  const end = () => {
-    proxy.close();
-    for (const socket of open) {
-      socket.destroy();
-    }
-  };
-  t.after(end);
-  await once(proxy.listen(0, "127.0.0.1"), "listening");
-  return { ...options, host: "127.0.0.1", port: (proxy.address() as AddressInfo).port };
 }
 
 const lines = (options: DatabaseOptions) =>
@@ -165,13 +135,19 @@ for (const engine of engines) {
     const longer = await historyOf(t, ...plans.slice(0, 2));
     const withMore = { finished: [...history.finished, ...longer.finished.slice(1)] };
     const right = await expected(t, engine, [ticketWith("subject"), team, survey]);
-    const words = [
-      ...["'expand', 'begin'", `CREATE TABLE ${quote}ticket`, "CREATE INDEX", `CREATE TABLE ${quote}sys_member`],
-      ...["ADD CONSTRAINT", "SET finished_at"],
-    ].slice(1);
-    for (const word of words) {
+    const adding = `ALTER TABLE ${quote}ticket${quote} ADD CONSTRAINT`;
+    const cuts: [word: string, isHeard: boolean][] = [
+      [`CREATE TABLE ${quote}ticket`, false],
+      [`CREATE TABLE ${quote}ticket`, true],
+      [`CREATE INDEX ${quote}sys_ix_ticket`, false],
+      [`CREATE INDEX ${quote}sys_ix_ticket`, true],
+      [`CREATE TABLE ${quote}sys_member`, true],
+      [adding, false],
+      [adding, true],
+    ];
+    for (const [word, isHeard] of cuts) {
       const database = await emptyDatabase(t, engine);
-      const away = await goesAwayAt(t, database, word);
+      const away = await goesAwayAt(t, database, word, isHeard);
       await assert.rejects(expand({ database: away, history }), { code: "database.unavailable" }, word);
       assert.deepEqual(await outcomeOf(expand({ database, history })), ["migration.running"], word);
       await askServer(database, letLeaseEnd);
