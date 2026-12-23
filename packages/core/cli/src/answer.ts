@@ -1,6 +1,6 @@
 // What a command answers: the same for a person and for a program (RFC 26 rules 6 to 11 and 16).
 import type { Json } from "@unpublished/contracts";
-import { inWords } from "@unpublished/kernel";
+import { type FilePlace, inWords, placeText } from "@unpublished/kernel";
 import { program } from "./program.ts";
 
 export type CliCode =
@@ -47,13 +47,19 @@ const nextCommands: Partial<Record<string, string>> = {
   "app.lock_mismatch": "resolve",
 };
 
-export const failed = (problems: readonly CliProblem[]): CliAnswer<never> => ({
+/** A problem as the packages below give it. */
+type Given = Omit<CliProblem, "where"> & { readonly where: readonly (string | FilePlace)[] };
+
+export const asProblem = ({ code, where, message, fix }: Given): CliProblem => {
+  const next = nextCommands[code];
+  const does = next === undefined ? fix : `${fix} The command: "${program} ${next}".`;
+  return { code, where: where.map(placeText), message, fix: does };
+};
+
+export const failed = (problems: readonly Given[]): CliAnswer<never> => ({
   ok: false,
   result: null,
-  problems: problems.map(({ code, where, message, fix }) => {
-    const next = nextCommands[code];
-    return { code, where, message, fix: next === undefined ? fix : `${fix} The command: "${program} ${next}".` };
-  }),
+  problems: problems.map(asProblem),
 });
 
 export const exitCodeOf = ({ ok, problems }: CliAnswer): number => (ok ? 0 : (exitCodes[problems[0]?.code ?? ""] ?? 1));
