@@ -1,6 +1,6 @@
 # Spike: can one MariaDB pool serve many isolated databases?
 
-Decision: TEN-13     Result: not run yet     Date: 2026-12-22
+Decision: TEN-13 Result: not run yet Date: 2026-12-22
 
 ## Question and pass mark
 
