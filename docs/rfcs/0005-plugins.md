@@ -117,7 +117,7 @@ Building the plugin turns that file into plain data, `plugin.manifest.json`. Too
 }
 ```
 
-The name and version stand in `package.json`. `extends`, `hooks`, `subscribes`, `runsAs` and `uses` are refused until an RFC gives their rules, so that nobody relies on a promise that nothing keeps.
+The name and version stand in `package.json`. `extends`, `hooks`, `subscribes`, `runsAs` and `uses` are refused until they are built, so that nobody relies on a promise that nothing keeps.
 
 ## Where a plugin can join in
 
@@ -147,7 +147,7 @@ error plugin.missing_capability
   comm.notify has no provider.
   Needed by: @example/csat ^1.0
   Where: @example/csat: requires["comm.notify"]
-  Fix: enable a plugin that provides it, or disable @example/csat.
+  Fix: enable a plugin that provides comm.notify, or disable those that need it: @example/csat.
 ```
 
 ## Turning off and removing

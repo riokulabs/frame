@@ -145,7 +145,7 @@ async run(ctx, input) {
 
 51. `attempt` runs its function in one `transaction` (RFC 16), and again after a collision as RFC 23 rule 26 says. It gives the function a new `Attempt` each time. What the function throws undoes everything. So a dry run ends by throwing.
 52. `claimKey` takes the row of a repeat key with `claim` (RFC 16 rule 70), and `saveAnswer` writes the answer into it. `answerOf` reads a saved one with its hash, outside of the transaction of the action. With `wait`, for rule 40 of RFC 23, it also finds out whether somebody is still saving this key. A row that is not saved yet cannot be read, so if there is none, `answerOf` tries `claim` in a short transaction of its own, which is always undone. `"new"` means that nobody has the key. After `"there"` it reads once more. `"busy"` it passes on. Without `wait`, for step 4, it only reads: step 8 waits anyway. It also gives `"busy"` if the row has a higher `form` (rule 60). The caller then hears `request.in_progress`. A row older than 24 hours counts as absent for all three, and `claimKey` deletes it first. For a key with `ofJob` neither is so, however old the row is: a job runs once, also when it is tried again after days (RFC 23 rule 39).
-53. `missing` is for step 5 of RFC 23. It reads the named records before the transaction with the rule for reading of each reader, one statement for each collection, and says which of them are missing, hidden or deleted, but not which of these it is. For `restore`, it looks among the deleted ones.
+53. `missing` is for step 5 of RFC 23. It reads the named records before the transaction with the rule for reading of each of its `readers`, one statement for each collection and list of readers, and says which of them are missing, hidden or deleted, but not which of these it is. For `restore`, it looks among the deleted ones.
 54. `read` gives a before hook its `ctx.data`. Each call there is a `read` of RFC 16 by itself, so two calls can see two states.
 
 ## What changes under DAT-24
@@ -290,15 +290,25 @@ export interface ChangePart {
 export interface Save {
   // one try of one action
   part(part: ChangePart, bearers: readonly Principal[]): PartAccess;
-  load(named: readonly { readonly collection: Ref; readonly id: string; readonly seen?: Seen }[]): Promise<void>; // step 9
+  load(named: readonly (Named & { readonly seen?: Seen; readonly action?: AskedAction })[]): Promise<void>; // step 9. All at once, because of rule 2
   changed(readers: readonly Principal[]): readonly Change[]; // only the records and fields that each of them may read, and never a secret
   end(events: readonly Emitted[]): Promise<void>; // step 11: rules 8 and 33 to 43
+}
+export interface Named {
+  readonly collection: string; // the whole name, as in `ctx.data`
+  readonly id: string;
+  readonly readers: readonly Principal[]; // RFC 23 rules 12 and 13: with `asRole`, the system role
+}
+/** Only for the target of an action from code: RFC 23 rule 6. */
+export interface AskedAction {
+  readonly name: string;
+  readonly askers: readonly Principal[];
 }
 export interface PartAccess {
   readonly data: DataAccess; // refuses what the definition does not name
   readonly repeated: boolean; // after `create`: rule 28
   move(
-    collection: Ref,
+    collection: string,
     id: string,
     transition: string,
     values: RecordValues,
@@ -327,8 +337,7 @@ export interface RecordStore {
   ): Promise<{ readonly inputHash: string; readonly answer: Json } | "busy" | undefined>;
   missing(
     workspaceId: string,
-    readers: readonly Principal[],
-    named: readonly { readonly collection: Ref; readonly id: string; readonly deleted?: boolean }[],
+    named: readonly (Named & { readonly deleted?: boolean })[],
   ): Promise<readonly number[]>; // the places in `named`
   read(workspaceId: string, readers: readonly Principal[]): ReadAccess; // rule 54
   at<T>(workspaceId: string, work: (at: At) => Promise<T>): Promise<T>; // step 2 of RFC 23, before the transaction
@@ -451,5 +460,6 @@ All of it on both databases, except where a rule speaks only of memory.
 - 2026-12-23, rule 24: a sum that does not fit gives `action.failed`, as S-017.2 has it.
 - 2026-12-23, rule 52: the row of a job has no end of 24 hours, as in RFC 23.
 - 2026-12-23, `sys_counter.field` is longer, because it holds two owners and two IDs. `Values` is `RecordValues`, because RFC 14 has the first name. `makeRecordStore` gets the migrations.
+- 2026-12-23, `missing`, `load` and `move` take the name of a collection, and each named record has its own readers. `load` gets the action whose conditions hold for the target. `actions` knows no `Ref`, and had no way to say whose rights count.
 - 2026-12-23, rule 52: `answerOf` can say `"busy"`. Otherwise somebody could read "refused" about a reply that a newer release has saved.
 - 2026-12-23, rule 52: how `answerOf` finds out that a key is being saved. Reading alone would never have seen it.

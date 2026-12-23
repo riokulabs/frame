@@ -15,7 +15,7 @@ Code reads a price as the text `"19.99"`. To calculate with it, code makes a `de
 ## Example
 
 ```ts
-import { decimal, defineAction, money, target } from "@scope/sdk";
+import { Decimal, defineAction, Money, target } from "@scope/sdk";
 
 export const discount = defineAction("order.discount", {
   summary: "Take 10 % off an order",
@@ -26,7 +26,7 @@ export const discount = defineAction("order.discount", {
   risk: "low",
   async run(ctx, { order }) {
     const { price } = await ctx.data.order.get(order);
-    const exact = decimal(price).times("0.9"); // 53.973 for 59.97
+    const exact = Decimal.from(price).times("0.9"); // 53.973 for 59.97
     await ctx.data.order.update(order, { price: ctx.round(exact, "price") }); // 53.97
   },
 });
@@ -34,23 +34,23 @@ export const discount = defineAction("order.discount", {
 
 Without `ctx.round`, the action fails with `decimal.rounding_needed`, and nothing is saved. The catalog shows `price: 2 digits, half away from zero` for `order.discount`.
 
-`money({ amount: "10", currency: "EUR" }).plus({ amount: "7", currency: "USD" })` throws `money.currency_mismatch`.
+`Money.from({ amount: "10", currency: "EUR" }).plus({ amount: "7", currency: "USD" })` throws `money.currency_mismatch`.
 
 ## Rules
 
 ### Values
 
-1. `decimal(value)` takes a text, a whole number for which `Number.isSafeInteger` holds, a `bigint`, or a `Decimal`. A text has the form of RFC 14 rule 45 for a `decimal`, with any number of digits up to rule 6. Anything else throws a `TypeError`, also the number `19.99`: it is not exactly 19.99 any more.
-2. `money(value)` takes `{ amount, currency }`, or a `Money`. The amount is as in rule 1, and the currency is three letters A to Z.
-3. Both are frozen, and each operation gives a new one. Where a method takes a `Decimal` or a `Money`, it also takes what `decimal` or `money` takes.
+1. `Decimal.from(value)` takes a text, a whole number for which `Number.isSafeInteger` holds, a `bigint`, or a `Decimal`. A text has the form of RFC 14 rule 45 for a `decimal`, with any number of digits up to rule 6. Anything else throws a `TypeError`, also the number `19.99`: it is not exactly 19.99 any more.
+2. `Money.from(value)` takes `{ amount, currency }`, or a `Money`. The amount is as in rule 1, and the currency is three letters A to Z.
+3. Both are frozen, and each operation gives a new one. Where a method takes a `Decimal` or a `Money`, it also takes what `Decimal.from` or `Money.from` takes.
 4. The text of a `Decimal` has no zeros at the end of its fraction, no point without digits after it, and no negative zero. `String(value)` and `JSON.stringify` give that text. For a `Money`, `JSON.stringify` gives `{ amount, currency }`. `String(fee)` throws a `TypeError`, because a text such as `[object Object]` would end up in a mail: write `fee.amount` and `fee.currency`.
 5. `Number(value)`, `value + 1` and `value < other` throw a `TypeError` for both: JavaScript would calculate with a rounded number or compare texts.
-6. A value has at most 1,000 digits as it is written out in full, with every zero, also one that stands right behind the point. So `0.1` times itself 1,000 times ends in time, although only one digit of it is not a zero. An operation that would give more throws a `RangeError` before it calculates. A text with more characters than a value can have is refused by its length, before anything reads it. So no input makes a server calculate for minutes.
+6. A value has at most 1,000 digits as it is written out in full, with every zero, also one that stands right behind the point. So `0.1` times itself 1,000 times ends in time, although only one digit of it is not a zero. An operation that would give more throws a `RangeError` before it calculates. A text with more characters than a value can have is refused by its length, before anything reads it. In a text, each written digit counts, so `1.` with 1,000 zeros is refused too: a `RangeError`. So no input makes a server calculate for minutes.
 
 ### Calculating
 
 7. `plus`, `minus`, `times`, `negated` and `absolute` of a `Decimal` are exact, however many digits the result has.
-8. `Decimal.sum(values)` adds up a list. For an empty one it is 0.
+8. `Decimal.sum(values)` adds up a list. For an empty one it is 0. A text in place of the list throws a `TypeError`: otherwise `"123"` would give 6.
 9. `compare` gives -1, 0 or 1. `equals` says whether both are the same number: `12.5` equals `12.50`.
 10. `plus`, `minus`, `compare` and `equals` of a `Money` need the same currency. Otherwise they throw `money.currency_mismatch`. That holds also when an amount is 0.
 11. `times` of a `Money` takes a `Decimal`. `negated` and `absolute` are as in rule 7.
@@ -76,7 +76,7 @@ Without `ctx.round`, the action fails with `decimal.rounding_needed`, and nothin
 
 ### Where it lives
 
-25. `decimal`, `money` and the arithmetic are in `contracts`, and `sdk` passes them on. They use `BigInt`, and no package from outside. `data` works out the average of RFC 27 with the same function as rule 16.
+25. `Decimal`, `Money` and the arithmetic are in `contracts`, beside the helpers `decimal` and `money` for the fields of an action (RFC 14), and `sdk` passes them on. They use `BigInt`, and no package from outside. `data` works out the average of RFC 27 with the same function as rule 16.
 
 ## Tables and types
 
@@ -113,10 +113,14 @@ export interface Money {
   equals(other: MoneyInput): boolean;
   toJSON(): { readonly amount: string; readonly currency: string };
 }
-export function decimal(value: DecimalInput): Decimal;
-export function money(value: MoneyInput): Money;
-export const Decimal: { sum(values: Iterable<DecimalInput>): Decimal };
-export const Money: { sum(values: Iterable<MoneyInput>, currency: string): Money };
+export const Decimal: {
+  from(value: DecimalInput): Decimal;
+  sum(values: Iterable<DecimalInput>): Decimal;
+};
+export const Money: {
+  from(value: MoneyInput): Money;
+  sum(values: Iterable<MoneyInput>, currency: string): Money;
+};
 export class AmountError extends Error {
   readonly code: "decimal.rounding_needed" | "money.currency_mismatch";
 }
@@ -178,7 +182,7 @@ A `TypeError` and a `RangeError` of rules 1 to 6 and 16 are mistakes in code: `a
 
 | Rules    | Cases                                                                                                                                                                                                                                                                        |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 to 6   | `19.99` as a number, `"1e3"`, `"007"`, `" 1"`, `""`, `NaN`, 2^53: refused. `"-0.00"` is `"0"`. `decimal("2") < decimal("10")` throws. 1,000 digits, and one more. `0.1` times itself until it is refused. A text of 100 MB: refused at once                                  |
+| 1 to 6   | `19.99` as a number, `"1e3"`, `"007"`, `" 1"`, `""`, `NaN`, 2^53: refused. `"-0.00"` is `"0"`. `Decimal.from("2") < Decimal.from("10")` throws. 1,000 digits, and one more. `0.1` times itself until it is refused. A text of 100 MB: refused at once                                  |
 | 7 to 12  | Three times `19.99` is `59.97`. 10,000 generated amounts added here and in both databases. 10 EUR and 7 USD, 0 EUR and 7 USD, an empty list                                                                                                                                  |
 | 13 to 20 | `0.125` and `-0.125` with two digits by each rule. The example. 10 divided by 3, by 0. Two hooks of different plugins on one action, both with `rounds.price`: both are shown. Generated cases against whole numbers, a part of them exactly halfway. A name that is missing |
 | 21 to 24 | `53.973`, `53.970` and a text `"53.973"` into a field with two digits. The same in `add`, in an output, in a hook, and in an action that another one calls                                                                                                                   |
@@ -200,4 +204,4 @@ Tried on Node.js 26.15.1: adding, multiplying, rounding and dividing as above ga
 
 ## Changes
 
-None.
+- 2026-12-23, the functions are called `Decimal.from` and `Money.from`. `contracts` has `decimal` and `money` already, for the fields of an action. Rules 6 and 8 say what a text with many zeros and a text in place of a list give.

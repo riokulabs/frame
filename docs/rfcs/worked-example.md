@@ -1,6 +1,6 @@
 # Worked example: closing a ticket
 
-Ana, a support agent, closes ticket 1042. Two hours later the customer gets a survey, and the next day the score appears on the ticket. This page follows every step and names the RFC behind it.
+Ana, a support agent, closes ticket 1042. Two hours later the customer gets a survey, and the next day their score is saved in the survey. This page follows every step and names the RFC behind it.
 
 _Closing a ticket, step by step: ana gets her answer at once, and the survey follows later_
 
