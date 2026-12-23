@@ -1,10 +1,13 @@
 // Starts and stops one plugin (RFC 11 rules 7 to 11, 16 to 21).
 import { type LoadedApp, type PluginContext, type RunProblem, safeText } from "@unpublished/contracts";
-import { showError } from "../show-error.ts";
+import type { ShownError } from "../show-error.ts";
 import type { StopClock } from "./stop-clock.ts";
 import { type Finished, withinTime } from "./time-limit.ts";
 
 export type Plugin = LoadedApp["plugins"][number];
+
+/** What a report shows of what was thrown. `plugin` is absent when nobody knows who threw it. */
+export type Show = (plugin: string | undefined, thrown: unknown) => ShownError;
 
 /** What a plugin is doing now. */
 export interface Step {
@@ -22,6 +25,7 @@ export async function startPlugin(
   ctx: PluginContext,
   limitMs: number,
   clock: StopClock,
+  show: Show,
 ): Promise<Started> {
   const abort = new AbortController();
   let isStarting = true;
@@ -41,13 +45,18 @@ export async function startPlugin(
   if (finished.how === "late") {
     abort.abort();
   }
-  const problem = problemOf(name, finished, {
-    code: "plugin.start_failed",
-    failed: couldNotStart(name),
-    late: `It was not ready in time: ${limitMs} milliseconds.`,
-    cutOff: "It was not ready when the stop ended.",
-    otherwise: ", or disable it.",
-  });
+  const problem = problemOf(
+    name,
+    finished,
+    {
+      code: "plugin.start_failed",
+      failed: couldNotStart(name),
+      late: `It was not ready in time: ${limitMs} milliseconds.`,
+      cutOff: "It was not ready when the stop ended.",
+      otherwise: ", or disable it.",
+    },
+    show,
+  );
   return { isReady: false, problem };
 }
 
@@ -60,17 +69,23 @@ export async function stopPlugin(
   ctx: PluginContext,
   limitMs: number,
   clock: StopClock,
+  show: Show,
 ): Promise<RunProblem | undefined> {
   const finished = await withinTime(() => code.stop?.(ctx), limitMs, clock);
   return finished.how === "done"
     ? undefined
-    : problemOf(name, finished, {
-        code: "plugin.stop_failed",
-        failed: couldNotStop(name),
-        late: `It had not finished in time: ${limitMs} milliseconds.`,
-        cutOff: `It had not finished in time: ${wholeStopOver}`,
-        otherwise: ".",
-      });
+    : problemOf(
+        name,
+        finished,
+        {
+          code: "plugin.stop_failed",
+          failed: couldNotStop(name),
+          late: `It had not finished in time: ${limitMs} milliseconds.`,
+          cutOff: `It had not finished in time: ${wholeStopOver}`,
+          otherwise: ".",
+        },
+        show,
+      );
 }
 
 /** `slow` are the plugins that the stop waited for. */
@@ -120,6 +135,7 @@ function problemOf(
   plugin: string,
   finished: Exclude<Finished, { how: "done" }>,
   { code, failed, late, cutOff, otherwise }: Texts,
+  show: Show,
 ): RunProblem {
   const shown = safeText(plugin);
   if (finished.how !== "threw") {
@@ -127,7 +143,7 @@ function problemOf(
     const fix = `find out what ${shown} waits for${otherwise}`;
     return { code, plugin, message: `${failed}\n${reason}`, where: [shown], fix };
   }
-  const { text, places } = showError(plugin, finished.error);
+  const { text, places } = show(plugin, finished.error);
   return {
     code,
     plugin,

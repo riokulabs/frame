@@ -34,6 +34,8 @@ const appWith = (contextOf: LoadedApp["contextOf"]): LoadedApp => ({
   contextOf,
   core: noSettings("core"),
   settingsMark: "",
+  folder: "/app",
+  holdsSecret: () => false,
 });
 
 test("RFC 12 rule 21: a client of a provider that was not loaded refuses each call, and nothing before it", async () => {

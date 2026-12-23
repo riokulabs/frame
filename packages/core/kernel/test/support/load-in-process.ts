@@ -9,6 +9,6 @@ const events = ["uncaughtException", "unhandledRejection", "exit"];
 const listeners = () => events.map((event) => process.listenerCount(event));
 
 const before = listeners();
-const result = await loadPlugins(JSON.parse(process.argv[2] ?? ""), Number(process.argv[3]));
+const result = await loadPlugins(JSON.parse(process.argv[2] ?? ""), () => false, Number(process.argv[3]));
 const problems = result.ok ? [] : result.problems;
 process.stdout.write(JSON.stringify({ problems, before, after: listeners() }));

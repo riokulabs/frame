@@ -7,7 +7,7 @@ import { plugin, type TestPlugin } from "../support/plugin-folders.ts";
 const where = "survey: ./index.js";
 
 async function problemsOf(item: TestPlugin): Promise<LoadProblem[]> {
-  const result = await loadPlugins([item]);
+  const result = await loadPlugins([item], () => false);
   return result.ok ? [] : result.problems;
 }
 

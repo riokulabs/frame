@@ -53,6 +53,10 @@ export interface LoadedApp {
   core: Settings;
   /** The same on two servers when their settings are the same. A secret counts only as set or not set. */
   settingsMark: string;
+  /** The full real path of the folder of the app. */
+  folder: string;
+  /** Whether a text contains the value of a secret setting of any plugin. Ask before you write a text of an error. */
+  holdsSecret(text: string): boolean;
   /** The app was loaded for a check: not as a whole, but with the code of these plugins only (RFC 12). */
   only?: readonly string[];
   /** Whether the whole app is what its lock file records. It is there only with `only` (RFC 15 rule 25). */

@@ -1,6 +1,9 @@
-// What a report shows of an error that a plugin threw: its texts and places, and no other value (RFC 11 rules 26 to 30).
+// What a report shows of an error that a plugin threw: its texts and places, and no other value (RFC 11 rules 26 to 30 and 44).
 import { isNativeError } from "node:util/types";
 import { safeText } from "@unpublished/contracts";
+import { shownPath } from "./shown.ts";
+
+type HoldsSecret = (text: string) => boolean;
 
 export interface ShownError {
   /** One line for the error and one for each of its causes. */
@@ -11,10 +14,12 @@ export interface ShownError {
 const mostCauses = 3;
 // A line of an old message can stand among the places. The pattern below would search a very long one for seconds.
 const longestLine = 5000;
+const secretText = "The text of the error is left out, because it contains a secret.";
+export const secretPlace = "The place is left out, because it contains a secret.";
 const shown = ["message", "stack", "cause"];
 
 /** Reading an error can run code of the plugin. */
-function attempt<T>(read: () => T, otherwise: T): T {
+export function attempt<T>(read: () => T, otherwise: T): T {
   try {
     return read();
   } catch {
@@ -39,18 +44,17 @@ function framesOf({ stack, message }: Error): string[] {
   return lines.slice(lines.findLastIndex((line) => !line.startsWith("    at ")) + 1);
 }
 
-/** The first place outside Node.js. Each part of its path for itself, because the safe form of a long text loses its end. */
-function placeOf(error: Error): string | undefined {
-  const place = framesOf(error)
-    .filter((line) => line.length <= longestLine)
-    .map((line) => /^ {4}at (?:.*? \((.+:\d+:\d+)\)|(?:async )?([^(].*:\d+:\d+))$/.exec(line))
-    .map((found) => found?.[1] ?? found?.[2])
-    .find((found) => found !== undefined && !found.startsWith("node:"));
-  return place
-    ?.split("/")
-    .map((part) => (part === "" ? "" : safeText(part)))
-    .join("/");
-}
+/** The first place outside Node.js, as the stack has it. */
+export const placeOf = (error: Error): string | undefined =>
+  attempt(
+    () =>
+      framesOf(error)
+        .filter((line) => line.length <= longestLine)
+        .map((line) => /^ {4}at (?:.*? \((.+:\d+:\d+)\)|(?:async )?([^(].*:\d+:\d+))$/.exec(line))
+        .map((found) => found?.[1] ?? found?.[2])
+        .find((found) => found !== undefined && !found.startsWith("node:")),
+    undefined,
+  );
 
 const holdsMore = (error: Error): boolean =>
   attempt(
@@ -60,29 +64,44 @@ const holdsMore = (error: Error): boolean =>
     true,
   );
 
-/** `plugin` is the name of its package, if it is known who threw it. */
-export function showError(plugin: string | undefined, thrown: unknown): ShownError {
-  const says = `${plugin === undefined ? "the error" : safeText(plugin)} says: `;
-  const lines = [`${says}${safeText(textOf(thrown))}`];
-  const places: string[] = [];
-  let isLeftOut = false;
-  let error = thrown;
-  for (let causes = 0; isNativeError(error); causes += 1) {
-    const current = error;
-    if (causes > mostCauses) {
-      isLeftOut = true;
-      break;
-    }
-    if (causes > 0) {
-      lines.push(`The cause: ${says}${safeText(textOf(current))}`);
-    }
-    const place = attempt(() => placeOf(current), undefined);
-    places.push(...(place === undefined ? [] : [place]));
-    isLeftOut ||= holdsMore(current);
-    error = attempt(() => current.cause, undefined);
+/** What was thrown, if it is an error, and its causes. `next` is what comes below those that are shown. */
+export function errorsOf(thrown: unknown): { errors: Error[]; next: unknown } {
+  const errors: Error[] = [];
+  let next = thrown;
+  while (isNativeError(next) && errors.length <= mostCauses) {
+    const current = next;
+    errors.push(current);
+    next = attempt(() => current.cause, undefined);
   }
-  if (isLeftOut) {
+  return { errors, next };
+}
+
+/** An address can hold a secret in its encoded form too. A path has none, and may have a % in it. */
+function showPlace(place: string, holdsSecret: HoldsSecret): string {
+  const isAddress = /^[a-z][a-z\d+.-]*:/i.test(place);
+  const decoded = isAddress ? attempt(() => decodeURIComponent(place), undefined) : place;
+  if (decoded === undefined) {
+    return "The place is left out, because it cannot be decoded.";
+  }
+  return holdsSecret(place) || holdsSecret(decoded) ? secretPlace : shownPath(place);
+}
+
+/** For an app that has not run. `plugin` is the name of its package, if it is known who threw it. */
+export function showError(plugin: string | undefined, thrown: unknown, holdsSecret: HoldsSecret): ShownError {
+  const says = `${plugin === undefined ? "the error" : safeText(plugin)} says: `;
+  const show = (error: unknown) => {
+    const text = textOf(error); // Before anything in it is cut or replaced (rule 44).
+    return holdsSecret(text) ? secretText : says + safeText(text);
+  };
+  const { errors, next } = errorsOf(thrown);
+  const [first = thrown, ...causes] = errors;
+  const lines = [show(first), ...causes.map((cause) => `The cause: ${show(cause)}`)];
+  if (isNativeError(next) || errors.some(holdsMore)) {
     lines.push("This error holds more, which is left out here.");
   }
-  return { text: lines.join("\n"), places };
+  const places = errors.map(placeOf).filter((place) => place !== undefined);
+  return {
+    text: lines.join("\n"),
+    places: places.map((place) => showPlace(place, holdsSecret)),
+  };
 }

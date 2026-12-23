@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test as testWithoutLimit } from "node:test";
 import type { AppRun, PluginCode, RunProblem } from "@unpublished/contracts";
 import { type RunLimits, startApp } from "@unpublished/kernel";
-import { appOf, notStarted, notStopped, withoutPlaces } from "../support/running-apps.ts";
+import { appOf, notStarted, notStopped, placeUnknown, textLeftOut, withoutPlaces } from "../support/running-apps.ts";
 
 const test = (name: string, body: () => Promise<void>) => testWithoutLimit(name, { timeout: 10_000 }, body);
 const never = () => new Promise(() => {});
@@ -25,12 +25,14 @@ const notAsked = (plugin: string, ...slow: string[]) =>
     `find out what took the time in ${slow.join(", ")}.`,
   );
 const notReady = notStarted("It was not ready when the stop ended.", "find out what survey waits for, or disable it.");
-const uncaught = (text: string, more = ""): RunProblem => ({
+const uncaught = (text: string, where: string[]): RunProblem => ({
   code: "app.uncaught_error",
-  message: `Nobody caught an error.\nthe error says: ${text}${more}`,
-  where: [],
+  message: `Nobody caught an error.\n${text}`,
+  where,
   fix: "handle this error where it happens.",
 });
+/** The app had run, so the text is left out. */
+const uncaughtLater = (more = "") => uncaught(textLeftOut + more, [placeUnknown]);
 
 test("S-014.4 a whole stop ends at its limit, and names each plugin that was not asked", async () => {
   const names = Array.from({ length: 20 }, (_, index) => `p${String(index + 1).padStart(2, "0")}`);
@@ -82,7 +84,7 @@ const secondStops: [
     () => {},
     [notStarted("survey says: x", "correct what survey says, or disable it."), cutOff("mail")],
   ],
-  ["an error that nobody caught", {}, (run) => run.fail("x"), [uncaught("x"), cutOff("mail")]],
+  ["an error that nobody caught", {}, (run) => run.fail("x"), [uncaughtLater(), cutOff("mail")]],
 ];
 for (const [when, survey, first, problems] of secondStops) {
   test(`S-014.4 a second stop ends ${when} at once, and one after the end changes nothing`, async () => {
@@ -155,9 +157,14 @@ test("S-014.4 a stop while a plugin starts aborts its signal and waits for it", 
 
 const errors: [when: string, survey: Partial<PluginCode>, before: (run: AppRun) => unknown, problems: RunProblem[]][] =
   [
-    ["while a plugin starts", { start: never }, () => {}, [uncaught("x"), notReady, notAsked("mail", "survey")]],
-    ["while the app runs", {}, () => {}, [uncaught("x"), cutOff("mail")]],
-    ["while the app stops", {}, (run) => run.stop(), [uncaught("x"), cutOff("mail")]],
+    [
+      "while a plugin starts",
+      { start: never },
+      () => {},
+      [uncaught("the error says: x", []), notReady, notAsked("mail", "survey")],
+    ],
+    ["while the app runs", {}, () => {}, [uncaughtLater(), cutOff("mail")]],
+    ["while the app stops", {}, (run) => run.stop(), [uncaughtLater(), cutOff("mail")]],
   ];
 for (const [when, survey, before, problems] of errors) {
   test(`S-014.4 an error that nobody caught ${when} leaves only the shorter time`, async () => {
@@ -176,7 +183,7 @@ test("S-014.4 an error that nobody caught gives no more time to a stop that has 
   await run.running;
   run.stop();
   run.fail("x");
-  assert.deepEqual(await run.ended, [uncaught("x"), cutOff("mail")]);
+  assert.deepEqual(await run.ended, [uncaughtLater(), cutOff("mail")]);
 });
 
 test("S-014.4 counts more errors that nobody caught", async () => {
@@ -199,8 +206,8 @@ test("S-014.4 counts more errors that nobody caught", async () => {
     await run.running;
     run.fail("x");
     assert.deepEqual(await run.ended, [
-      uncaught("x", more),
-      notStopped("mail", "mail says: y", "correct what mail says."),
+      uncaughtLater(more),
+      { ...notStopped("mail", textLeftOut, "correct what mail says."), where: [`mail: ${placeUnknown}`] },
     ]);
   }
 });

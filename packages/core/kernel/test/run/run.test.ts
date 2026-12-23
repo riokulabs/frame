@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test as testWithoutLimit } from "node:test";
 import type { PluginCode, PluginContext, RunProblem } from "@unpublished/contracts";
 import { startApp } from "@unpublished/kernel";
-import { appOf, notStarted, notStopped, withoutPlaces } from "../support/running-apps.ts";
+import { appOf, notStarted, notStopped, placeUnknown, textLeftOut, withoutPlaces } from "../support/running-apps.ts";
 
 declare module "@unpublished/contracts" {
   interface Capabilities {
@@ -134,7 +134,7 @@ test("S-014.3 a stop that fails does not keep the next plugin from being stopped
   run.stop();
   const late = `It had not finished in time: ${short} milliseconds.`;
   assert.deepEqual(withoutPlaces(await run.ended), [
-    notStopped("d", "d says: x", "correct what d says."),
+    notStopped("d", textLeftOut, "correct what d says."),
     notStopped("c", late, "find out what c waits for."),
     notStopped("b", late, "find out what b waits for."),
   ]);
@@ -211,8 +211,8 @@ test("S-014.4 an error that nobody caught stops the app and is reported", async 
   assert.deepEqual(await run.ended, [
     {
       code: "app.uncaught_error",
-      message: "Nobody caught an error.\nthe error says: x",
-      where: [],
+      message: `Nobody caught an error.\n${textLeftOut}`,
+      where: [placeUnknown],
       fix: "handle this error where it happens.",
     },
   ]);

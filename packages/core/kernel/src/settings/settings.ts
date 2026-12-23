@@ -13,6 +13,7 @@ import type { SettingsProblem } from "./problem.ts";
 import { readSettingsFile } from "./settings-file.ts";
 
 export { checkStatement, type Statement } from "./check-statement.ts";
+export { coreWith } from "./core-settings.ts";
 export { noSettings } from "./plugin-settings.ts";
 export type { Environment };
 
