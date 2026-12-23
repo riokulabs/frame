@@ -2,9 +2,9 @@
 import { Socket } from "node:net";
 import type { Secret } from "@unpublished/contracts";
 import type { Ref } from "@unpublished/schema";
-import { type Calls, callsOf, DatabaseError } from "../transaction/transaction.ts";
-import { openMariadb } from "./mariadb.ts";
-import { openPostgres } from "./postgres.ts";
+import { type Calls, callsOf, DatabaseError, refused, unavailable } from "../transaction/transaction.ts";
+import { openMariadb, refusalInMariadb } from "./mariadb.ts";
+import { openPostgres, refusalInPostgres } from "./postgres.ts";
 
 export type { Forms } from "@unpublished/contracts";
 
@@ -19,6 +19,8 @@ export interface DatabaseOptions {
   readonly password?: Secret;
   readonly tls?: false | { readonly ca: string }; // absent: the certificates that Node.js trusts
   readonly max?: number;
+  /** Finds what a constraint is about, for an error (rule 45). `keyOf` of the tables gives it. */
+  readonly keyOf?: (constraint: string, table: string) => KeyUse | undefined;
   readonly signal?: AbortSignal;
 }
 
@@ -65,17 +67,14 @@ export interface Pool {
 
 const openMs = 5000;
 const endMs = 1000;
-const drivers = { postgres: openPostgres, mariadb: openMariadb };
+const drivers = {
+  postgres: { open: openPostgres, refusalOf: refusalInPostgres },
+  mariadb: { open: openMariadb, refusalOf: refusalInMariadb },
+};
 const questions = {
   postgres: "SELECT current_setting('server_version_num') AS version, current_setting('server_encoding') AS encoding",
   mariadb: "SELECT VERSION() AS version",
 };
-
-const unavailable = () =>
-  new DatabaseError(
-    "database.unavailable",
-    "The database cannot be used now. Check that it runs, and that its address, account, password and TLS are right.",
-  );
 
 /** Why this server cannot be used, from what it says about itself. */
 export function checkServer(engine: Engine, server: { version: string; encoding?: string }): DatabaseError | undefined {
@@ -109,19 +108,22 @@ function start(options: DatabaseOptions): { connection: Connection; ready: Promi
       waiting.add(reject);
       work.then(resolve, reject).finally(() => waiting.delete(reject));
     });
-  const line = drivers[options.engine](options, socket);
+  const { open, refusalOf } = drivers[options.engine];
+  const line = open(options, socket);
   const send: Line["query"] = async (text, values) => {
     if (socket.destroyed) {
       throw unavailable();
     }
     try {
-      const open = await line;
-      return await unlessBroken(open.query(text, values));
-    } catch {
+      const opened = await line;
+      return await unlessBroken(opened.query(text, values));
+    } catch (error) {
       // The text of the server can hold values, so it goes no further.
-      throw socket.destroyed
-        ? unavailable()
-        : new DatabaseError("database.failed", "The database refused a statement.");
+      const found = refused(refusalOf(error, text), text, options.keyOf);
+      if (found.code === "database.unavailable") {
+        socket.destroy();
+      }
+      throw socket.destroyed && found.code !== "database.unavailable" ? unavailable() : found;
     }
   };
   const running = new Set<Promise<Answer>>();
@@ -148,7 +150,7 @@ function start(options: DatabaseOptions): { connection: Connection; ready: Promi
     },
     async end() {
       const limit = setTimeout(breakOff, endMs);
-      await unlessBroken(line.then((open) => open.end())).catch(() => {});
+      await unlessBroken(line.then((opened) => opened.end())).catch(() => {});
       clearTimeout(limit);
       breakOff();
     },

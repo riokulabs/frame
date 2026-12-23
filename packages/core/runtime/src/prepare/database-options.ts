@@ -102,7 +102,7 @@ const socketProblems = (core: Settings): LoadProblem[] =>
           plugins: [],
           message: '"databaseHost" of core is the path of a socket, and a connection over one is never encrypted.',
           where: ['settings["core"]["databaseHost"]'],
-          fix: 'name a host, or set "databaseTls" to false.',
+          fix: 'name a host, or set "databaseTls" to false in the same place.',
         },
       ]
     : [];

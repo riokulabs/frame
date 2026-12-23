@@ -1,0 +1,6 @@
+{
+  "format": 1,
+  "key": "auth-better",
+  "module": "./dist/index.js",
+  "provides": { "core.auth": "1.0.0" }
+}

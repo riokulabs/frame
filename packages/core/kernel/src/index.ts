@@ -1,16 +1,22 @@
 // Settings, secrets, plugin resolution, lifecycle and registries.
-export { connect, serviceOf } from "./connect.ts";
+export { authProviderOf, connect, serviceOf } from "./connect.ts";
 export { inWords, warningInWords } from "./in-words.ts";
 export {
+  checkFile,
+  type FileFault,
   isLoadingCode,
+  isModulePath,
   type LoadOptions,
   loadApp,
   loadFiles,
   lockApp,
+  type OrdinaryRead,
+  packageFolder,
   type ReadApp,
   readApp,
+  readOrdinary,
 } from "./load/load.ts";
-export { resolve } from "./resolve/resolve.ts";
+export { isCapabilityName, resolve } from "./resolve/resolve.ts";
 export {
   endedProcess,
   type FoundPlace,

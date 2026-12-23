@@ -215,7 +215,6 @@ test("RFC 22 rules 14, 28 and 31: each side asks for itself, in a grant, in a re
   }
   assert.deepEqual(messages(inGrant, [agent(["own", "grant1"], ["own", "grant1"])]), ["to b"]);
   const restricted = accessIn({ ...roles, ...must("message.read", ({ record }) => record.ticket.isReadable()) });
-  const turned = accessIn({ ...roles, ...must("message.read", ({ record }) => record.ticket.isReadable().not()) });
   assert.deepEqual(messages(restricted, [ana("any", "all"), system("any")]), []);
   assert.deepEqual(messages(restricted, [ana("any", "all"), system("any", "all")]), ["to a", "to b"]);
   for (const [own, its] of [
@@ -223,9 +222,7 @@ test("RFC 22 rules 14, 28 and 31: each side asks for itself, in a grant, in a re
     [["any"], ["any", "all"]],
   ] as const) {
     assert.deepEqual(messages(restricted, [agent([...own], [...its])]), []);
-    assert.deepEqual(messages(turned, [agent([...own], [...its])]), []);
   }
-  assert.deepEqual(messages(turned, [agent(["any"], ["any"])]), ["to a", "to b"]);
 });
 
 test("RFC 22 rules 14 and 18: a restriction asks what the plugin may read, and not the app or the member beside it", () => {

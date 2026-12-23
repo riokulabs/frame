@@ -1,11 +1,9 @@
 // The code of an app and of plugins compiles in a folder that has nothing of the framework but `sdk` (RFC 20 rule 50).
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { type Author, makeAuthor } from "./support/author.ts";
 
 const files: Readonly<Record<string, string>> = {
   // The capability is declared here, and used in the two files below.
@@ -36,6 +34,16 @@ export default definePlugin({
   },
 });
 `,
+  "auth.ts": `
+import { type AccountStore, type AuthProvider, definePlugin, type PasswordCall } from "@unpublished/sdk";
+
+const known = (store: AccountStore, { address }: PasswordCall) => store.userByAddress(address);
+export const auth: AuthProvider = {
+  signUp: async (_ctx, call) => ((await known(call.store, call)) === undefined ? "a secret" : undefined),
+  signIn: async (_ctx, call) => (await known(call.store, call))?.passwordHash,
+};
+export default definePlugin({ key: "auth", provides: { "core.auth": "1.0.0" }, services: { "core.auth": auth } });
+`,
   "survey.ts": `
 import { defineAction, definePlugin, string, target } from "@unpublished/sdk";
 import type {} from "./notify.ts";
@@ -53,7 +61,8 @@ export const invite = defineAction("survey.answer.invite", {
 export default definePlugin({ key: "survey", requires: { "comm.notify": "^1.0" }, actions: [invite] });
 `,
   "edge.ts": `
-import { type Described, type DescribedField, definePlugin, type Description, type Question } from "@unpublished/sdk";
+import { type Described, type DescribedField, definePlugin, type Description } from "@unpublished/sdk";
+import type { FoundRecord, Page, Question } from "@unpublished/sdk";
 
 const open = ([, field]: [string, DescribedField]) => !field.personal;
 export const first = (from: string): Question => ({ from, limit: 1 });
@@ -61,7 +70,15 @@ export function describe({ collections }: Described): Description {
   const fields = collections.flatMap((one) => Object.entries(one.fields).filter(open));
   return { ok: true, offers: [], documents: { "fields.json": JSON.stringify(fields) }, routes: [] };
 }
-export default definePlugin({ key: "list", describe });
+const idOf = ({ id }: FoundRecord) => id;
+export default definePlugin({
+  key: "list",
+  describe,
+  async answer(ctx, { path }) {
+    const page: Page = await ctx.find(first(path[0] ?? ""));
+    return { status: 200, body: JSON.stringify(page.records.map(idOf)) };
+  },
+});
 `,
   // The example of RFC 36, cut into functions that others can use. So each type of a request and its answer has a name.
   "ping.ts": `
@@ -134,13 +151,15 @@ const mistakes = [
     (name) => `import { ${name} } from "@unpublished/sdk";`,
   ),
   // `Asker`: an edge does not see who asks.
-  ...["LoadedApp", "AppConfig", "PluginManifest", "Promises", "LockFile", "Asker"].map(
+  ...["LoadedApp", "AppConfig", "PluginManifest", "Promises", "LockFile", "Asker", "PasswordCheck"].map(
     (name) => `import type { ${name} } from "@unpublished/sdk";`,
   ),
   'export const a = (ctx: PluginContext) => ctx.use("comm.notifi");',
   'export const b = (ctx: PluginContext) => ctx.use("comm.notify").send({ to: "a" });',
   'export const c = (ctx: PluginContext) => ctx.use("comm.notify").send(mail).then(({ id }) => id.nothing);',
   'export const d = definePlugin({ key: "d", services: { "comm.notify": {} } });',
+  // Only the framework calls whoever signs people in.
+  'export const h = (ctx: PluginContext) => ctx.use("core.auth");',
   // An edge gets neither who asks nor the workspace, and its answer has a status.
   "export const e = (ctx: EdgeContext) => ctx.principal;",
   "export const f = (ctx: EdgeContext) => ctx.workspace;",
@@ -151,40 +170,23 @@ import type {} from "./notify.ts";
 declare const mail: { to: string; template: string; key: string };
 `;
 
-const compiler = join(dirname(fileURLToPath(import.meta.resolve("typescript/package.json"))), "bin/tsc");
-let folder = "";
+let author: Author;
 before(async () => {
-  folder = await mkdtemp(join(tmpdir(), "sdk-"));
-  await mkdir(join(folder, "node_modules/@unpublished"), { recursive: true });
-  await symlink(join(import.meta.dirname, ".."), join(folder, "node_modules/@unpublished/sdk"));
-  await writeFile(join(folder, "package.json"), '{ "type": "module" }');
-  const all = { ...files, "mistakes.ts": head + mistakes.join("\n") };
-  await Promise.all(Object.entries(all).map(([name, code]) => writeFile(join(folder, name), code)));
+  author = await makeAuthor({ ...files, "mistakes.ts": head + mistakes.join("\n") });
 });
-after(() => rm(folder, { recursive: true }));
+after(() => author.remove());
 
-/** Compiles as an author who publishes a package: with its types, and without looking into ours. */
-function compile(names: readonly string[]): Promise<string[]> {
-  const options = ["--strict", "--pretty", "false", "--target", "es2024", "--module", "nodenext", "--types", ""];
-  options.push("--declaration", "--outDir", "dist", "--rewriteRelativeImportExtensions");
-  return new Promise((resolve) => {
-    execFile(process.execPath, [compiler, ...options, ...names], { cwd: folder }, (_error, stdout) =>
-      resolve(stdout.split("\n").filter((line) => /^\S/.test(line))),
-    );
-  });
-}
-
-test("the code of an app, two plugins with a capability and two edges compile against `sdk` alone", async () => {
-  assert.deepEqual(await compile(Object.keys(files)), []);
+test("the code of an app, two plugins with a capability, one that signs people in and two edges compile against `sdk` alone", async () => {
+  assert.deepEqual(await author.compile(Object.keys(files)), []);
   const types = await Promise.all(
-    Object.keys(files).map((name) => readFile(join(folder, "dist", name.replace(".ts", ".d.ts")), "utf8")),
+    Object.keys(files).map((name) => readFile(join(author.folder, "dist", name.replace(".ts", ".d.ts")), "utf8")),
   );
   assert.ok(!types.join("").includes("contracts"), "their own types name a package that they do not have");
 });
 
 test("a name that authors do not need is not there, and neither is any other package of the framework", async () => {
   const before = head.split("\n").length;
-  const refused = (await compile(["mistakes.ts"])).map(
+  const refused = (await author.compile(["mistakes.ts"])).map(
     (line) => mistakes[Number(/^mistakes\.ts\((\d+),/.exec(line)?.[1]) - before] ?? line,
   );
   assert.deepEqual([...new Set(refused)], mistakes);

@@ -9,6 +9,7 @@ import {
 } from "@unpublished/contracts";
 import type { At, RecordStore } from "@unpublished/data";
 import type { Model } from "@unpublished/schema";
+import { isOfCore } from "../core-actions.ts";
 import { type ActionAnswer, type ActionFailure, outputChecker } from "./answer.ts";
 import { checkHooks, type HookProblem, type RestingHook } from "./hook-order.ts";
 import type { ActionRequest } from "./perform.ts";
@@ -64,7 +65,7 @@ export function makeRunner(
   | { readonly ok: true; readonly runner: Runner; readonly resting: readonly RestingHook[] }
   | { readonly ok: false; readonly problems: readonly HookProblem[] } {
   const { actions, model, run } = options;
-  const lost = actions.catalog.find(({ name, source }) => source === "code" && !run.has(name));
+  const lost = actions.catalog.find((action) => action.source === "code" && !isOfCore(action) && !run.has(action.name));
   if (lost !== undefined) {
     throw new TypeError(`The function of ${safeText(lost.name)} is missing.`);
   }

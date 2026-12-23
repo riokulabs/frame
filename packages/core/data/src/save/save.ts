@@ -1,22 +1,13 @@
-// What `actions` gets from this package to save records (RFC 24). Only the types stand here so far.
+// What `actions` gets from this package to save records (RFC 24), and what the rest of it may use from this folder.
 import type { Asker, Principal } from "@unpublished/access";
 import type { DataAccess, Json, ReadAccess, RecordValues, Ref, Seen } from "@unpublished/contracts";
+
+export { savesOf } from "./begin.ts";
+export { DataError } from "./error.ts";
 
 /** The place in the database where something runs. `actions` only passes it on. */
 export interface At {
   readonly workspaceId: string;
-}
-
-/** An error for whoever asked. `message` and `fields` hold nothing that they may not know. */
-export class DataError extends Error {
-  readonly code: string;
-  readonly fields: readonly string[];
-
-  constructor(code: string, message: string, fields: readonly string[] = []) {
-    super(message);
-    this.code = code;
-    this.fields = fields;
-  }
 }
 
 /** The action or a hook, as the history names it (rule 34). */

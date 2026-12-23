@@ -38,6 +38,10 @@ function hasOwnCollection(draft: Draft, collections: Collections): boolean {
   const refuse = (what: string, fix: string, code: ActionCodeName) =>
     draft.report.refuse(entryPlace(draft, "name"), `begins with ${safeText(collection)}, ${what}`, fix, code);
   const { owner } = draft.author;
+  if (owner === "core") {
+    refuse("and only the framework itself has actions of core", "give the plugin another key", "action.wrong_owner");
+    return false;
+  }
   const own = [...collections.keys()].filter((name) => ownerOf(name) === owner).toSorted();
   if (owner !== "app" && collection === owner) {
     const { own: verb } = splitName(draft.name);

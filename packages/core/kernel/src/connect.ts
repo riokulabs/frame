@@ -4,6 +4,7 @@ import {
   type CapabilityName,
   type Client,
   type LoadedApp,
+  type PasswordCheck,
   type PluginCode,
   type PluginContext,
   PluginError,
@@ -12,7 +13,7 @@ import {
   safeText,
   safeValue,
 } from "@unpublished/contracts";
-import { isCapabilityName } from "./resolve/resolve.ts";
+import { authCapability, isCapabilityName } from "./resolve/resolve.ts";
 import { noSettings } from "./settings/settings.ts";
 import { calledAt, noText, standingThere } from "./show-error.ts";
 
@@ -49,6 +50,13 @@ export function serviceOf<N extends CapabilityName>(app: LoadedApp, capability: 
   }
   return client as Client<Capabilities[N]>;
 }
+
+/**
+ * How the framework calls the plugin that the app chose to sign people in, which no plugin can (RFC 45 rule 3). Undefined
+ * when no plugin provides that.
+ */
+export const authProviderOf = (app: LoadedApp): PasswordCheck | undefined =>
+  connections.get(app.contextOf)?.clientFor(authCapability) as PasswordCheck | undefined;
 
 /**
  * `resolution` has to come from `resolve`, and `settings` from `readSettings`. Throws when a provider has no usable
@@ -151,6 +159,10 @@ function undeclared(plugin: string, name: unknown, needed: readonly string[]): P
   if (typeof name !== "string") {
     const { message, fix } = noText(`${safeText(plugin)} uses a capability`, name, needed);
     return new PluginError(code, message, fix);
+  }
+  if (name === authCapability) {
+    const message = `${safeText(plugin)} uses ${name}, and only the framework may call that.`;
+    return new PluginError(code, message, "let people sign in through the addresses of the framework.");
   }
   return new PluginError(
     code,

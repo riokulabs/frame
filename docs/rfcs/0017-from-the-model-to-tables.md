@@ -31,7 +31,7 @@ CREATE INDEX "sys_ix_ticket_17926293fb" ON "ticket" ("workspace_id", "team_id" N
 
 ### From the model to tables
 
-1. `tablesOf` gives one table for each collection, and `sys_member`. It runs no SQL.
+1. `tablesOf` gives one table for each collection, and `sys_member`. A collection with a `string` has a second one for folded forms (RFC 28). It runs no SQL.
 2. A collection with `scope: global` gives `database.unsupported_collection`, which says "not yet". So does a relation to one, and a collection with a field that RFC 13 rule 89 refuses. The message names the field.
 3. Tables and columns have the names of RFC 13 rules 58 to 61. A collection or field that was renamed keeps its first one, which comes in as `names`.
 4. The columns are `workspace_id`, `id`, `version`, `edit_version`, `created_at`, `created_by`, `updated_at` and `updated_by`, then those of the fields as they stand in the model.
@@ -72,7 +72,7 @@ CREATE INDEX "sys_ix_ticket_17926293fb" ON "ticket" ("workspace_id", "team_id" N
     | A unique field in first place, and `id`, `created_at`, `updated_at` | `asc`             | `desc`            |
 
     Empty values are lowest, and no key can give that order for a unique field that may be empty. So such a list is read in two statements: one for the records without a value, by their ID, and one for the others.
-17. Each relation gets a foreign key on `(workspace_id, <column>)` to `(workspace_id, id)`, always with `RESTRICT`. So a row cannot point into another workspace, even when the code has a fault.
+17. Each relation gets a foreign key on `(workspace_id, <column>)` to `(workspace_id, id)`, always with `RESTRICT`, except that of RFC 28 rule 7. So a row cannot point into another workspace, even when the code has a fault.
 18. The name of an index or key is `sys_<kind>_<table>_<hash>`. The kind is `pk`, `ix`, `uq` or `fk`. The table is cut to 40 characters.
 19. The hash is the first 10 hexadecimal digits of the SHA-256 of `JSON.stringify([kind, table, ...columns])`, with the whole name of the table.
 20. Every name in SQL is quoted (DAT-45).
@@ -117,6 +117,7 @@ export interface Table {
   readonly collection: Ref;
   readonly columns: readonly Column[];
   readonly keys: readonly Key[];
+  readonly folds?: 1; // only for a table of folded forms (RFC 28)
 }
 export interface Column {
   readonly name: string;
@@ -131,6 +132,7 @@ export interface Key {
   readonly kind: "pk" | "ix" | "uq" | "fk";
   readonly columns: readonly string[];
   readonly target?: string; // the table that a foreign key points to
+  readonly onDelete?: "cascade"; // only for the table of RFC 28; absent: `RESTRICT`
 }
 export type StoredNames = (collection: Ref, field?: Ref) => string | undefined; // the first name of what was renamed
 export type TablesOutcome =
@@ -201,3 +203,4 @@ Expected tables are written by hand and compared whole. Rules 12, 15 to 17 and 2
 - 2026-12-23, rule 16: `NULLS FIRST` also for a required field. After a field became required or optional, a list would have sorted the whole workspace.
 - 2026-12-23, rule 16 says which list names the place of empty values. With the same words everywhere, a list by a unique field or by `updated_at` would have sorted everything. By RFC 27, a unique field leaves it out only in first place.
 - 2026-12-23, rule 27: a second limit. MariaDB creates no table with 32 fields of the type `string`, and nothing said so before the migration ran.
+- 2026-12-23, by RFC 28, rules 1 and 17: a collection with a `string` has a table of folded forms.

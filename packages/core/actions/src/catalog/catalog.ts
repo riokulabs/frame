@@ -1,6 +1,7 @@
 // The catalog of actions: what each one accepts, returns and does (RFC 14).
 import { type ActionProblem, type Actions, safeText, someText } from "@unpublished/contracts";
 import type { Model } from "@unpublished/schema";
+import { coreActions } from "../core-actions.ts";
 import { freeze } from "../freeze.ts";
 import { inputChecker } from "../input/input.ts";
 import { type RiskFunction, riskAssessor } from "../risk.ts";
@@ -18,13 +19,13 @@ export { oneOf } from "./check-names.ts";
 export { type Author, splitName } from "./from-code.ts";
 export { recordFields } from "./from-schema.ts";
 export { type Found, inside, type Place, toProblems } from "./place.ts";
-export { entriesOf, type Form, type Forms, Report, readList, readObject } from "./read-object.ts";
+export { entriesOf, type Form, type Forms, nothing, Report, readList, readObject } from "./read-object.ts";
 
 export type HoldsSecret = (text: string) => boolean;
 
 /**
- * The actions that follow from the model, and those of the authors. Or every mistake in the definitions, without the
- * text of a problem in one that `holdsSecret` finds.
+ * The actions of the framework, those that follow from the model, and those of the authors. Or every mistake in the
+ * definitions, without the text of a problem in one that `holdsSecret` finds.
  */
 export function makeCatalog(
   model: Model,
@@ -46,7 +47,7 @@ export function makeCatalog(
   const fromCode = drafts.flatMap((draft) =>
     draft.name === undefined ? [] : [actionFromCode(draft.name, draft, model)],
   );
-  const catalog = [...fromSchema, ...fromCode]
+  const catalog = [...coreActions, ...fromSchema, ...fromCode]
     .map((action) => withConsequences(model, action))
     .sort((a, b) => (a.name < b.name ? -1 : 1));
   const functions = new Map(

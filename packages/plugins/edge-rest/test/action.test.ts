@@ -203,10 +203,10 @@ test("RFC 37 rule 14: the output, its status and its headers", async () => {
 });
 
 test("RFC 37 rule 16: a failure of the action goes on as it came", async () => {
-  // `current` has no type yet, and `rest` passes on what it does not know.
-  const failure: Extract<ActionAnswer, { ok: false }> & { readonly current: object } = {
+  const failure: Extract<ActionAnswer, { ok: false }> = {
     ...{ ok: false, code: "input.invalid", message: "Two values are wrong.", fields: ["priority"] },
-    ...{ faults: [{ field: "priority", expected: "one of these: low, high" }], more: true, current: { version: 9 } },
+    ...{ faults: [{ field: "priority", expected: "one of these: low, high" }], more: true },
+    current: { version: 9, changed: ["priority"] },
   };
   const { status, body } = await send("POST /tickets", { gives: failure });
   assert.equal(status, 499);
@@ -237,12 +237,13 @@ test("RFC 37 rule 4: an address that is not there, no ID, and another method wit
   assert.deepEqual(await code("GET /tickets/import"), ["request.wrong_method", { ...failed, Allow: "POST" }]);
 });
 
-test("RFC 37 rule 15: a dry run never becomes a real one, and nothing reads before that is built", async () => {
+test("RFC 37 rule 15: a dry run never becomes a real one, and totals are not built yet", async () => {
   const headers = { "if-match": '"7"', "idempotency-key": '"k1"' };
   for (const at of [
     ...["POST /tickets/.try", `PATCH /tickets/${id}/.try`, `DELETE /tickets/${id}/.try`],
     ...[`POST /tickets/${id}/close/.try`, "POST /tickets/import/.try", "POST /core/note/create/.try"],
-    ...["GET /tickets", "HEAD /tickets", "QUERY /tickets", `GET /tickets/${id}`, "POST /tickets/.totals"],
+    "POST /tickets/.totals",
+    "QUERY /tickets/.totals",
   ]) {
     const { body, calls } = await send(at, { headers });
     assert.deepEqual([body.code, calls], ["request.unknown_address", []], at);
