@@ -1,6 +1,6 @@
 // The migrations, the tables and the address of the database of an app (RFC 20 rules 29 to 34). No server is needed.
 import assert from "node:assert/strict";
-import { rmSync, writeFileSync } from "node:fs";
+import { readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { inspect } from "node:util";
@@ -90,6 +90,22 @@ const note = {
   fields: [{ id: "fld_text", name: "text", type: "text", personal: false }],
 };
 
+test("RFC 26 rule 18: what stands in the files of an app and is wrong is a problem, also with nothing from outside", async () => {
+  const nothing = { outside: false };
+  const wrong = await withSettings({ databaseEngine: "sqlite", databasePort: 70_000 });
+  assert.deepEqual(await problemsOf(wrong, {}, nothing), [
+    ["settings.invalid_value", 'app.config.json: settings["core"]["databaseEngine"]'],
+    ["settings.invalid_value", 'app.config.json: settings["core"]["databasePort"]'],
+  ]);
+  const app = await migrated(await appWith(example));
+  const [finished = assert.fail("no migration")] = readdirSync(join(app, "migrations")).filter(
+    (name) => name !== "next.json",
+  );
+  writeFileSync(join(app, "migrations", finished), "{");
+  const codes = (await problemsOf(app, {}, nothing)).map(([code]) => code);
+  assert.deepEqual(codes, ["migration.invalid_file"]);
+});
+
 test("RFC 20 rule 34: what the database is opened with, for both engines", async () => {
   const secrets = { DB_PASSWORD: "hunter2", DB_CA: "-----BEGIN CERTIFICATE-----" };
   const all = {
@@ -127,6 +143,14 @@ test("RFC 20 rule 34: a path of a socket is refused as long as the connection ha
   const refused = [["settings.invalid_value", 'settings["core"]["databaseHost"]']];
   const app = await migrated(await withSettings(path));
   const { APP__CORE__DATABASE_HOST: _, ...rest } = address;
+  // Nobody set `databaseTls`, so it is true, and the text has to name it.
+  const outcome = await prepareApp(app, rest);
+  assert.deepEqual(outcome.ok ? [] : outcome.problems.map(({ message, fix }) => [message, fix]), [
+    [
+      '"databaseHost" of core is the path of a socket, and a connection over one is never encrypted.',
+      'name a host, or set "databaseTls" to false.',
+    ],
+  ]);
   assert.deepEqual(await problemsOf(app, rest), refused);
   assert.deepEqual(await problemsOf(app, {}, { outside: false }), refused);
   assert.equal((await prepared(app, { ...rest, APP__CORE__DATABASE_TLS: "false" })).database?.host, path.databaseHost);

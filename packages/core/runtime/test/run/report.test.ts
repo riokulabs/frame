@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
+import { prepareApp } from "@unpublished/runtime";
 import { address, appWith, example, migrated } from "../support/example-app.ts";
 
 const script = 'import { runApp } from "@unpublished/runtime"; await runApp(process.argv[1]);';
@@ -55,6 +56,19 @@ test("RFC 20 rule 35: an action that does not fit the model is reported, and not
   Fix: call its transition.
 `,
   );
+});
+
+test("RFC 20 rules 29 and 30: an app that passes a check with nothing from outside still needs all of it to start", async () => {
+  const app = await appOf({});
+  assert.equal((await prepareApp(app, {}, { outside: false })).ok, true);
+  const { status, stdout, stderr } = spawnSync(process.execPath, ["--input-type=module", "--eval", script, app], {
+    ...{ cwd: import.meta.dirname, encoding: "utf8", timeout: 10_000 },
+  });
+  assert.deepEqual([status, stdout], [1, ""]);
+  assert.deepEqual(stderr.match(/^error \S+$/gmu), [
+    "error migration.missing",
+    ...Array(4).fill("error settings.missing"),
+  ]);
 });
 
 test("RFC 20 rule 9: a warning of merging is not printed, and the app is started", async () => {
