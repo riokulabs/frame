@@ -79,7 +79,7 @@ The importer moves schema and data. It reports custom code but does not translat
 
 Drafts and locales become layers (DAT-12). Roles arrive as proposals, for a person to review. Custom code is listed with a suggested action or hook. Custom fields and plugins are mapped if known, and otherwise kept as JSON and reported.
 
-Old IDs are kept as external IDs, so links and later runs match. Passwords move only if the authentication provider can verify the old hash. Otherwise people reset them. An API that imitates the other system is rejected: it would carry another product's behavior forever.
+Old IDs are kept as outside IDs ([S-068.5](../../specs/S-068-one-record-under-several-names.md)), since a record accepts only an ID of version 7. So links and later runs match. Passwords move only if the authentication provider can verify the old hash. Otherwise people reset them. An API that imitates the other system is rejected: it would carry another product's behavior forever.
 
 ## Depends on
 
