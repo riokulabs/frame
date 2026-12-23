@@ -12,7 +12,7 @@ import {
   type WorkspaceMismatch,
   type WorkspaceWays,
 } from "../checks/checks.ts";
-import { makeIsStranger, makeLink, ownNames, withPort } from "../try-out/try-out.ts";
+import { makeIsStranger, makeLink, ownNames, startPage, withPort } from "../try-out/try-out.ts";
 import { type Answered, type CallOptions, type Edge, type EdgeFault, makeCallEdge } from "./call-edge.ts";
 import { end, type ListenProblem, listen } from "./listen.ts";
 
@@ -91,7 +91,12 @@ export async function openServer<Asker>(options: ServerOptions<Asker>): Promise<
       ...(inDevelopment ? { inDevelopment: ownNames.map((name) => `http://${withPort(name, core.port)}`) } : {}),
     }),
     meantWorkspace: makeMeantWorkspace({ ...options, ...core }),
-    ...(link && { tryOut: { link, visitorOf: makeIsStranger({ ...core, link }) } }),
+    ...(link && {
+      tryOut: {
+        ...{ link, visitorOf: makeIsStranger({ ...core, link }) },
+        startPage: startPage(signingIn !== undefined && core.signUp === true),
+      },
+    }),
   });
   let isReady = false;
 
