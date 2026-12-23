@@ -32,7 +32,7 @@ export async function prepareApp(appFolder: string, environment?: Environment): 
     const problems = [model, loaded, own].flatMap((step): readonly AppProblem[] => (step.ok ? [] : step.problems));
     return { ok: false, problems, notRun: ["actions"] };
   }
-  const catalog = catalogOf(model.value.model, own.code);
+  const catalog = catalogOf(model.value.model, own.code, read.app, loaded.app);
   return catalog.ok
     ? { ok: true, value: { ...model.value, ...catalog.value, app: loaded.app } }
     : { ok: false, problems: catalog.problems, notRun: [] };
