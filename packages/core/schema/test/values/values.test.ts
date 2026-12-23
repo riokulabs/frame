@@ -37,13 +37,15 @@ test("RFC 14 rules 45 and 62: texts", () => {
     ["a\ud83d", whole],
     ["\udc00a", whole],
     [marks(31), fewMarks],
+    // Marks beyond U+FFFF, of which neither half counts as one.
+    [`a${"\u{1d165}".repeat(31)}`, fewMarks],
   ];
   const million = "a".repeat(1_000_000);
   check([
     [{ type: "string", max: 1 }, ["", "a", "é", accent, "😀"], same(["ab", "😀😀"], "a text of at most 1 character")],
     [
       { type: "string", max: 200 },
-      [marks(30), "a".repeat(200)],
+      [marks(30), `a${"\u{1d165}".repeat(30)}`, "a".repeat(200)],
       [...any, ["a".repeat(201), "a text of at most 200 characters"]],
     ],
     [
