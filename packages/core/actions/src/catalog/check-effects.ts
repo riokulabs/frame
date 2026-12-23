@@ -59,7 +59,7 @@ export function checkEffects(model: Model, drafts: readonly Draft[], { holdsSecr
       for (const [index, text] of draft[entry].entries()) {
         const mistake = text === undefined ? undefined : mistakeIn(text);
         if (text !== undefined && mistake !== undefined) {
-          const subject = draft.name === undefined ? "The definition" : safeText(draft.name);
+          const subject = draft.name === undefined ? draft.report.subject : safeText(draft.name);
           draft.report.found.push({
             code: mistake.code,
             actions: draft.name === undefined ? [] : [draft.name],
