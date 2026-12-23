@@ -26,10 +26,11 @@ Acceptance criteria:
 - Given a server was asked to stop less than 5 seconds ago, when a request still reaches it, then it is answered like any other
 - Given a server is replaced, when Ana sends her next request, then another one answers it. She is still signed in, and sees what she
   saved before
-- Given Ana loads up a file or follows live changes, when that has not ended 30 seconds after the server was asked to stop, then it is
-  broken off. Of a change, all is saved or nothing
-- Given a server is killed without warning, when Ana's request was running there, then only the requests on that server break off. When
-  she sends hers again with the same repeat key, another server gives the first answer or does it now, and never twice (S-043.4)
+- Given Ana loads up a file or follows live changes, when that still runs 30 seconds after the server was asked to stop, then it is
+  broken off. If no answer has begun, she gets `system.busy` when nothing was saved, and `system.outcome_unknown` when the app cannot
+  tell (S-052.1). An answer that has begun breaks off in a way that shows that it is not complete
+- Given a server is killed without warning, when Ana's request was sent to it, then only such requests break off. When she sends hers
+  again with the same repeat key, another server gives the first answer or does it now, and never twice (S-043.4)
 
 ### S-055.2: Get people only when ready
 
@@ -68,8 +69,8 @@ As a member, I can work on when somebody else's request hits a fault, so that on
 Acceptance criteria:
 
 - Given code of an action or a plugin throws while it answers Tom, when that happens, then Tom gets `system.unexpected` with a number
-  that finds the entry in the log. The text of the error is not in his answer. Nothing of his change is saved, and all other requests go
-  on
+  that finds the entry in the log. The answer does not have the text of the error. Nothing of the change is saved, and all other
+  requests go on
 - Given an error that nobody caught, and that belongs to no request, when it happens, then the server ends within 5 seconds (S-014.4),
   and says no at once. Requests that end in that time get their answer
 - Given a job throws, when that happens, then only this job counts as failed for this try
@@ -90,10 +91,19 @@ Acceptance criteria:
   live changes and jobs can be broken off.
 - **"Nobody notices" needs a distributor** that asks each server at least every 2 seconds, sends it nothing more after the first no, and
   waits longer for an answer than the app does. The framework comes with an example that was tested.
-- **The test of this spec:** three servers under 200 requests and 20 jobs per second, on both databases. First all three are replaced 20
-  times, from one release to the next and back. Then one is killed 20 times. A program outside the app counts. It passes if no request
-  fails in the first part, and in both parts each confirmed change is there once, and each promised job, safe to repeat, had its effect
-  exactly once. These are starting values.
+- **The test of this spec** runs on each of the two databases, with three servers that all answer requests and do jobs. The distributor
+  asks every 2 seconds, and does not repeat a failed request by itself. Load: 200 requests per second, of which 80% read, 15% change
+  something and 5% search. Each change promises one job. One request in 200 is a file that takes 20 seconds, and one job in 200 takes
+  40, so that some are always running when a server stops. First all three servers are replaced one after another, in 20 rounds. Then
+  one is killed 20 times, at least 2 minutes apart: a job that loses its server three times in a row has failed. Two programs outside
+  the app keep lists: one sends the requests, the other is called by the jobs.
+- **It passes** if in the first part no request fails, which means no connection, a broken one, an error of the server, or no answer
+  after 30 seconds. In both parts, each confirmed change is there once, a change without a confirmation belongs to a request whose
+  answer was lost, and each change had one effect outside. A second call with the same key is allowed. 2 minutes after the last
+  replacement, no job waits or has failed.
+- **It has to be able to fail:** it does so with a server that stops at once, and with a job whose key changes when it is repeated.
+- The numbers of the test are starting values. If it fails, they may change, and the criteria do not. 60 stops without a fault show only
+  that a fault comes in fewer than about 1 of 20.
 - Code that never gives control back holds up its whole server. Other servers go on, and the tool that runs the app has to end that one.
 - A server that uses up its memory counts as killed. With one server only, nobody is served between its stop and the next one.
 
