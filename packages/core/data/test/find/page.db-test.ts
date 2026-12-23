@@ -182,8 +182,7 @@ test(`${engine}: RFC 27 rules 1 and 5: all faults at once, and what is not there
   await assert.rejects(find([member("agent")], { limit: 201 }, at), { code: "data.query_too_large" });
   await assert.rejects(find([member("agent")], { from: undefined }, at), { code: "input.invalid" });
   for (const [name, value] of Object.entries({
-    ...{ sort: ["urgent"], include: { customer: {} } },
-    ...{ count: "exact", after: "a", strong: true },
+    ...{ sort: ["urgent"], count: "exact", after: "a", strong: true },
   })) {
     await assert.rejects(find([member("agent")], { [name]: value }, at), new RegExp(`yet: ${name}\\.`, "u"));
   }
@@ -211,12 +210,12 @@ test(`${engine}: RFC 14 rule 45: each value comes in the form in which it is giv
   assert.deepEqual(one, {
     ...{ id: idOf(1), version: 1, title: "é ", urgent: false, fee: { amount: "7.5000", currency: "EUR" } },
     ...{ shift: { start, end }, visit: { local: "2026-12-24T09:00:00", zone: "Europe/Berlin" } },
-    ...{ status: "opened", customer: { unavailable: true } },
+    ...{ status: "opened", customer: null },
     ...{ createdAt: "2026-12-23T10:00:00.000Z", createdBy: null },
   });
   assert.deepEqual(two, {
     ...{ id: idOf(2), version: 1, title: null, urgent: null, fee: null, shift: { start, end: null }, visit: null },
-    ...{ status: "st_later", customer: { unavailable: true } },
+    ...{ status: "st_later", customer: null },
     ...{ createdAt: "2026-12-23T10:00:00.000Z", createdBy: null },
   });
 });

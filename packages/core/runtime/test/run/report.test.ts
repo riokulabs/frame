@@ -80,12 +80,12 @@ test("RFC 20 rule 9: a warning of merging is not printed, and the start goes on 
 
 test("RFC 23 rule 17: a hook that would have to run stops the start, and one that rests is named", async () => {
   const hook = (on: string) =>
-    `export default { id: "app.guard", on: "${on}", at: "before", run() { console.log("ran"); } };`;
+    `export default { id: "app.guard", on: "${on}", at: "inside", run() { console.log("ran"); } };`;
   const refused = await run(await appOf({ "hooks/guard.ts": hook("ticket.close") }));
   assert.deepEqual(refused, {
     ...{ status: 1, stdout: "" },
     stderr: `error action.invalid_hook
-  app.guard would have to run, and the framework cannot run a hook yet.
+  app.guard would have to run, and the framework cannot run a hook with "at": "inside" yet.
   Where: hooks/guard.ts: app.guard
   Fix: take the hook out until it can.
 `,
