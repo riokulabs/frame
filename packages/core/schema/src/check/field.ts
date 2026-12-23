@@ -1,6 +1,7 @@
-// Checks one field of a collection (RFC 13 rules 16 and 17). Its settings are not checked yet.
+// Checks one field of a collection (RFC 13 rules 14 to 17, 21, 22, 24 and 28).
 import type { JsonPlace } from "@unpublished/contracts";
 import { listOf, shownValue } from "../shown.ts";
+import { fieldTypes, laterTypes, option, type Setting } from "./field-types.ts";
 import type { FileCheck } from "./file-check.ts";
 import { checkId, checkName, formOf, idFormOf } from "./names.ts";
 
@@ -11,10 +12,7 @@ export interface FieldEntry {
   readonly value: Readonly<Record<string, unknown>>;
 }
 
-const types = [
-  ...["string", "text", "integer", "decimal", "bigint", "float", "number", "boolean", "date", "time", "datetime"],
-  ...["zonedDatetime", "period", "money", "enum", "relation", "state"],
-];
+const types = [...fieldTypes.keys(), "state"];
 
 const needed = {
   id: idFormOf("fld"),
@@ -23,8 +21,8 @@ const needed = {
 };
 
 /** `mode` is that of the collection. */
-export function checkField(file: FileCheck, { place, value }: FieldEntry, _mode: Mode): void {
-  file.need(place, value, needed);
+export function checkField(file: FileCheck, field: FieldEntry, mode: Mode): void {
+  const { place, value } = field;
   const has = (key: string) => Object.hasOwn(value, key) && !file.isClosed([...place, key]);
   if (has("id")) {
     checkId(file, [...place, "id"], "fld", value.id);
@@ -32,8 +30,82 @@ export function checkField(file: FileCheck, { place, value }: FieldEntry, _mode:
   if (has("name")) {
     checkName(file, [...place, "name"], "field", value.name);
   }
-  if (has("type") && !types.includes(value.type as string)) {
-    const message = `${shownValue(value.type)} is no type of a field, or not yet. These are the types: ${listOf(types)}.`;
+  if (has("type") && !types.includes(value.type)) {
+    const reason = laterTypes.includes(value.type)
+      ? "is not yet a type that a file can describe"
+      : "is no type of a field";
+    const message = `${shownValue(value.type)} ${reason}. These are the types: ${listOf(types)}.`;
     file.refuse("schema.invalid_value", [[...place, "type"]], message, "write one of these.");
+  }
+  // The rest of a state field is checked in state.ts.
+  if (has("type") && value.type !== "state") {
+    checkSettings(file, field, mode);
+  } else {
+    file.need(place, value, needed);
+  }
+}
+
+const wordsOf = (settings: Readonly<Record<string, Setting>>) =>
+  Object.fromEntries(Object.entries(settings).map(([key, { allowed }]) => [key, allowed]));
+
+function checkSettings(file: FileCheck, { place, value }: FieldEntry, mode: Mode): void {
+  const type = fieldTypes.get(value.type);
+  if (type === undefined) {
+    return;
+  }
+  const settings = { ...type.needed, ...type.optional };
+  const keys = { needed: { ...needed, ...wordsOf(type.needed) }, optional: wordsOf(type.optional) };
+  const usable = new Set<string>();
+  for (const key of file.keysOf(place, value, keys)) {
+    const setting = settings[key];
+    if (setting !== undefined && checkValueAt(file, [...place, key], value[key], setting)) {
+      usable.add(key);
+    }
+  }
+  if (usable.has("options")) {
+    checkOptions(file, [...place, "options"], value.options as unknown[]);
+  }
+  checkPairs(file, { place, value }, usable, mode);
+}
+
+function checkValueAt(file: FileCheck, place: JsonPlace, value: unknown, { allowed, isAllowed }: Setting): boolean {
+  if (isAllowed(value)) {
+    return true;
+  }
+  const message = `${shownValue(value)} cannot stand here. It has to be ${allowed}.`;
+  file.refuse("schema.invalid_value", [place], message, "write such a value.");
+  return false;
+}
+
+function checkOptions(file: FileCheck, place: JsonPlace, options: readonly unknown[]): void {
+  const entries = options.map((value, index) => ({ place: [...place, index], value }));
+  file.refuseTwice(entries);
+  for (const entry of entries.filter((one) => !file.isClosed(one.place))) {
+    checkValueAt(file, entry.place, entry.value, option);
+  }
+}
+
+/** Settings that do not fit together, or not to the collection. Each of them is right by itself. */
+function checkPairs(file: FileCheck, { place, value }: FieldEntry, usable: ReadonlySet<string>, mode: Mode): void {
+  const refuse = (key: string, reason: string, fix: string) =>
+    file.refuse(
+      "schema.invalid_value",
+      [[...place, key]],
+      `${shownValue(value[key])} cannot stand here: ${reason}`,
+      fix,
+    );
+  const { min, max, precision, scale } = value;
+  if (usable.has("min") && usable.has("max") && Number(min) > Number(max)) {
+    refuse("max", `it is below "min", which is ${min}.`, 'raise "max", or lower "min".');
+  }
+  if (usable.has("precision") && usable.has("scale") && Number(scale) > Number(precision)) {
+    refuse("scale", `it is above "precision", which is ${precision}.`, 'lower "scale", or raise "precision".');
+  }
+  if (usable.has("onDelete") && value.onDelete === "unlink") {
+    if (mode === "append-only") {
+      refuse("onDelete", "a record of an append-only collection never changes.", 'write "restrict" or "cascade".');
+    } else if (usable.has("required") && value.required === true) {
+      refuse("onDelete", "the relation is required, so it cannot be emptied.", 'write "restrict" or "cascade".');
+    }
   }
 }
