@@ -4,7 +4,7 @@ import { shownPath, shownSteps } from "../shown.ts";
 import type { Chosen, KnownPlugin } from "./check-given.ts";
 import { checkPlaces, type Given } from "./check-places.ts";
 import { checkStatement } from "./check-statement.ts";
-import { type CoreRequest, coreWith, withoutCore } from "./core-settings.ts";
+import { type CoreRequest, coreWith, withoutCore, withoutEnvironment } from "./core-settings.ts";
 import { type Environment, readEnvironment, variableOf } from "./environment.ts";
 import { type Followed, followReferences } from "./follow-reference.ts";
 import { markOf } from "./mark.ts";
@@ -112,7 +112,7 @@ export async function readSettings(
   const path = environment.APP_SETTINGS_FILE;
   const file = path === undefined ? undefined : await readSettingsFile(path, milliseconds);
   const isFileBroken = file !== undefined && !file.ok;
-  const fromConfig = checkPlaces(settings, inConfig, plugins, unchecked, false);
+  const fromConfig = withoutEnvironment(checkPlaces(settings, inConfig, plugins, unchecked, false), inConfig);
   const fromFile = file?.ok ? checkPlaces(file.content, `${shownPath(path ?? "")}: `, plugins, unchecked, true) : [];
   const fromEnvironment = readEnvironment(environment, plugins, unchecked);
   const chosen = plugins.map((plugin) => choose(plugin, [fromEnvironment, fromFile, fromConfig]));
