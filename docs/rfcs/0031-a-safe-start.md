@@ -38,7 +38,7 @@ In development:
 
 ```
 This app runs in development. It answers only this computer, and only through this link:
-  http://127.0.0.1:3000/.try/8Jx0…
+  http://localhost:3000/.try/8Jx0…
 ```
 
 An operator lets the app call one service inside their network. It stands in the state from then on:
@@ -51,15 +51,15 @@ APP__CORE__ALLOW_INSIDE=["erp.internal:8443"]
 
 ### Production or development
 
-1. The app runs in development if `core.environment` (RFC 26 rule 27) is `development` and the target counts as such by that rule. In every other case it runs in production: `test`, `production` or no word.
+1. The app runs in development if `core.environment` (RFC 26 rule 27) is `development` and the target counts as such by that rule. If neither a host nor a name of a database is set anywhere, the app has no target, and the word alone counts. In every other case it runs in production: `test`, `production` or no word.
 2. Another word gives `settings.invalid_value`, and the app does not start (RFC 26 rule 27). The fix names the three words.
 3. In `app.config.json`, the word gives `settings.invalid_value`, as RFC 26 says. Otherwise a developer's file would decide what runs on a server.
-4. The mode is found out once, when the app is prepared. It is the `AppMode` of RFC 30.
+4. The mode is found out once, when the app is prepared. It is the `AppMode` of RFC 30. If the word is `development` and the target does not count as such, each problem of rule 5 also says that the app runs in production, and which setting is the reason, such as `databaseName`, which comes from another place than the word.
 
 ### What stops a start in production
 
-5. After the settings were checked and before any code of a plugin is loaded, `isSafe` looks at rules 6 and 7. All that it finds comes in one run, together with the problems of the settings (RFC 10 rule 40), each as `security.unsafe_start`.
-6. `core.appKey` is the secret from which the app makes its keys (RFC 27 rule 25). It is at fault if it is absent, has fewer than 32 bytes, or has `example-` anywhere in it. Docker, for example, keeps the quotation marks of a file with settings, and then the key begins with one. That holds for every app, also one without a collection.
+5. After the settings were checked and before any code of a plugin is loaded, `isSafe` looks at rules 6 and 7. All that it finds comes in one run, together with the problems of the settings (RFC 10 rule 40), each as `security.unsafe_start`. One setting gives one problem at most, for the first fault in the order of the rule.
+6. `core.appKey` is the secret from which the app makes its keys (RFC 27 rule 25). It is at fault if it is absent, has fewer than 32 bytes, or has `example-` anywhere in it. Docker, for example, keeps the quotation marks of a file with settings, and then the key begins with one. That holds for every app, also one without a collection. Only this rule looks at the length, although the table of settings names it: a short key gives no `settings.invalid_value`.
 7. `core.publicUrl` is at fault if it is absent or does not begin with `https://`. It is a new setting: the address at which people reach the app, with a host and perhaps a port, without a name, password, path, question or fragment. Another form gives `settings.invalid_value`.
 8. Every key in our guides, examples and templates begins with `example-`, and what follows has fewer than 32 bytes. So it does not start either if somebody takes `example-` away. A test reads them all and fails for one that is different. So no list of known keys has to be kept.
 9. No value stands in a problem, also not its length.
@@ -68,12 +68,12 @@ APP__CORE__ALLOW_INSIDE=["erp.internal:8443"]
 ### In development
 
 11. `core.host` and `core.port` are new settings: where the app listens. By default `127.0.0.1` and `3000`. In this mode, a host other than `127.0.0.1`, `::1` and `localhost` gives `security.unsafe_start`.
-12. The key is `core.appKey`, if it is there and rule 6 finds nothing. Otherwise the app makes 32 random bytes and keeps them in `.run/app-key`, readable for its owner alone. `.run` gets a `.gitignore` of its own with `*`, so the key never goes into Git. So what was encrypted yesterday can be read today.
-13. At each start, the app makes a link with 32 random bytes and shows it on standard error. It is in no log.
+12. The key is `core.appKey`, if it is there and rule 6 finds nothing. Otherwise the app makes 32 random bytes and keeps them in `.run/app-key`, readable for its owner alone. `.run` gets a `.gitignore` of its own with `*`, so the key never goes into Git. So what was encrypted yesterday can be read today. A file that does not hold 32 bytes is replaced. If the file cannot be written or read, the app starts with a key for this process alone, and gives the warning `security.key_not_kept`.
+13. At each start, the app makes a link with 32 random bytes and shows it on standard error. It is in no log. The link has the name `localhost`, whichever of the three `core.host` is. With another of the three in its place it works too, and the cookie then belongs to that name.
 14. Whoever opens the link gets a cookie with another 32 random bytes, `HttpOnly` and `SameSite=Strict`, and is led to `/`. The name of the cookie has the port, because a browser gives a cookie to all ports of a computer. Link and cookie hold until the process ends.
 15. A request without that cookie, and without a sign-in or a token of this app, is a stranger's. It gets the answer of RFC 30 rule 43, whatever it asks for and wherever it comes from.
-16. A request whose `Host` is not one of the three of rule 11, with the port, is a stranger's too, also with the cookie. Otherwise a web page could give its own name the address of this computer, and ask as if it were the app.
-17. A request with an `Origin` is a stranger's as well, unless that is `http://` with one of the three hosts of rule 11 and the port, or stands in `allowOrigins`. `null` is foreign. So a program for pages at `http://localhost:5173` works once it is named there. It still needs the cookie.
+16. A request whose `Host` is not one of the three of rule 11, with the port, is a stranger's too, also with the cookie. `Host` is read as in an address: port 80 may be left out, and `::1` stands in brackets. Otherwise a web page could give its own name the address of this computer, and ask as if it were the app.
+17. A request with an `Origin` is a stranger's as well, unless that is `http://` with one of the three hosts of rule 11 and the port, or stands in `allowOrigins`. `null` is foreign. So a page at `http://localhost:5173` works once it is named there and asks the app under the same name, `http://localhost:3000`. It still needs the cookie, and a browser sends that only if the link, the page and the app have the same name of the three: for it, `localhost` and `127.0.0.1` are two websites. The window says so below the link if an entry of `allowOrigins` has another name.
 18. Link and cookie are compared by their SHA-256 with `timingSafeEqual`.
 19. The link opens the door and says nothing of who somebody is. That comes with the design of signing in.
 
@@ -89,7 +89,7 @@ APP__CORE__ALLOW_INSIDE=["erp.internal:8443"]
     | `allowUnencrypted`     | Calls without `https`, but never a mail with which one can sign in (S-059.5) | A host and a port                     |
     | `allowOpenDescription` | The description of the app can be read without a sign-in                     | `true`                                |
 
-21. An entry in a wrong form, an address in `allowOrigins` that does not begin with `https://` (in development, `http://` with one of the three hosts of rule 11 and a port is taken too), or a collection that is not there, gives `settings.invalid_value`.
+21. An entry in a wrong form, an address in `allowOrigins` that does not begin with `https://` (in development, `http://` with one of the three hosts of rule 11 and a port is taken too), or a collection that is not there, gives `settings.invalid_value`. Whether a collection is there is looked at once the model is made, so not in the same run as rule 5.
 22. The design of each of these features asks `isAllowed(name, entry)`, and refuses when it says no. There is no second way to turn one on.
 23. The app sends nothing about itself to anybody. So there is no setting for it. A feature that would do so brings its own, off by default.
 24. A call that is led on, by an answer of the other side or by a name that leads elsewhere, is a new call for rule 20. The design of calls to the outside applies it to the address that is really used.
@@ -98,13 +98,7 @@ APP__CORE__ALLOW_INSIDE=["erp.internal:8443"]
 
 ### Warnings
 
-27. Two warnings are given at each start in production, in the log and in the state, and do not stop it:
-
-    | Code                          | When                                                                                 |
-    | ----------------------------- | ------------------------------------------------------------------------------------ |
-    | `database.not_encrypted`      | `core.databaseTls` is `false`, and the host is not `127.0.0.1`, `::1` or `localhost` |
-    | `database.account_too_strong` | RFC 20 rule 48                                                                       |
-
+27. The warnings of RFC 20 rule 47, and that of rule 12 here, are given at each start in both modes. In production they are entries of the log, and the state has their codes. They do not stop the app.
 28. The state is not a `problem` because of a warning or an allowed risk.
 
 ## Tables and types
@@ -122,7 +116,7 @@ export interface SafetyProblem {
 export type Allowed =
   "allowOrigins" | "allowOpenCollections" | "allowInside" | "allowUnencrypted" | "allowOpenDescription";
 
-export function modeOf(core: CoreValues, from: Origins): AppMode;
+export function modeOf(core: CoreValues, from: Origins): { readonly mode: AppMode; readonly because?: string }; // rule 4: the setting that keeps it from being development
 export function isSafe(core: CoreValues, mode: AppMode): readonly SafetyProblem[];
 export function isAllowed(core: CoreValues, name: Allowed, entry?: string): boolean;
 ```
@@ -139,6 +133,7 @@ packages/core/http/src/try-out/    link.ts  is-stranger.ts
 | Code                     | When                     | `fix`                                                                  |
 | ------------------------ | ------------------------ | ---------------------------------------------------------------------- |
 | `security.unsafe_start`  | Rules 6, 7 and 11        | How to make a key, begin with `https`, or listen only on this computer |
+| `security.key_not_kept`  | Rule 12, a warning       | Let the app write to `.run`                                            |
 | `settings.invalid_value` | Rules 2, 3, 7, 20 and 21 | By RFC 10                                                              |
 
 ## Security and tenancy
@@ -146,7 +141,7 @@ packages/core/http/src/try-out/    link.ts  is-stranger.ts
 - **A forgotten word** makes the app strict, not open (rule 1).
 - **Something in front of the app** that takes the encryption away cannot be seen. The app believes `publicUrl` (S-057, "Limits").
 - **A proxy in front of an app in development:** its requests come from this computer. They have no cookie, and mostly another `Host`: rules 15 and 16.
-- **Another person on the same computer** can reach the port, and not the link: it stands only in the window. But a browser gives the cookie to every port of this computer. If the developer opens a page of the other person there, that person has the cookie. They can read `.run/app-key` only with the rights of its owner.
+- **Another person on the same computer** can reach the port, and not the link: it stands only in the window. But a browser gives the cookie to every port of this computer. If the developer opens a page of the other person there, that person has the cookie. They can read `.run/app-key` only with the rights of its owner. A folder that came from somebody else with such a file has a key that they know: it protects only the data of this development app.
 - **A plugin** can read the key and the settings (FND-05).
 - **Workspaces:** all of this holds for the whole app. No workspace can change it.
 - **Two processes in one folder** at the first start: `.run/app-key` is made so that it fails if it exists. The second one reads it.
@@ -178,10 +173,10 @@ packages/core/http/src/try-out/    link.ts  is-stranger.ts
 
 ## How to test it
 
-| Story   | Rules    | Test                                                                                                                                                                                                                         |
-| ------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| S-057.5 | 1 to 4   | Each word, none, an unknown one (the app does not start), in each of the four places, and with the host of the database from another place                                                                                   |
-| S-057.5 | 5 to 10  | Both faults and a wrong setting of a plugin: three problems in one run, and a plugin that writes a file when it is loaded wrote none. A key of 31 and 32 bytes, also with characters of several bytes. No output has the key |
-| S-057.5 | 11 to 18 | A request with the cookie, without, with another `Host`, with a foreign `Origin`, with the cookie of an earlier start. Two processes at the first start have one key                                                         |
-| S-057.6 | 20 to 26 | Each setting off and on, in `app.config.json`, with `*`, with a collection that is not there. The state and the log after two starts. The three names that do not exist                                                      |
-| S-057.6 | 27, 28   | Encrypted and not, on this computer and another one                                                                                                                                                                          |
+| Story   | Rules    | Test                                                                                                                                                                                                                                                                                                                                                            |
+| ------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S-057.5 | 1 to 4   | Each word, none, an unknown one (the app does not start), in each of the four places, with the host of the database from another place, and without any database                                                                                                                                                                                                |
+| S-057.5 | 5 to 10  | Both faults and a wrong setting of a plugin: three problems in one run, and a plugin that writes a file when it is loaded wrote none. A key of 31 and 32 bytes, also with characters of several bytes. No output has the key                                                                                                                                    |
+| S-057.5 | 11 to 18 | A request with the cookie, without, with another `Host`, with a foreign `Origin`, with the cookie of an earlier start. Port 80 without a port, and `[::1]`. The link with each of the three names, in a browser with a page at another port. `.run/app-key` with 5 bytes, and a folder that cannot be written to. Two processes at the first start have one key |
+| S-057.6 | 20 to 26 | Each setting off and on, in `app.config.json`, with `*`, with a collection that is not there. The state and the log after two starts. The three names that do not exist                                                                                                                                                                                         |
+| S-057.6 | 27, 28   | Encrypted and not, on this computer and another one                                                                                                                                                                                                                                                                                                             |
