@@ -61,7 +61,8 @@ for (const engine of engines) {
     }
     assert.deepEqual(await directory.list(), rows);
     const [made] = await askServer(options, "SELECT min(created_at) AS at FROM sys_directory");
-    const at = Date.parse(`${String(made?.at).slice(0, 23).replace(" ", "T")}Z`);
+    // Whole seconds, because PostgreSQL leaves zeros at the end out.
+    const at = Date.parse(`${String(made?.at).slice(0, 19).replace(" ", "T")}Z`);
     // The clock of the server, which is this computer.
     assert.ok(Math.abs(at - before) < 60_000, String(made?.at));
   });
