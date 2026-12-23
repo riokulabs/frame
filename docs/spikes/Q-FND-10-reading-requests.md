@@ -2,7 +2,7 @@
 
 Decision: FND-01, RFC 36 rule 1 Result: not run yet Date: 2026-12-23
 
-This part was written before the first run. The results come after it, and it is not changed then.
+This part was written before the first run, and corrected after a second person had read it, also before the first run. The results come after it, and it is not changed then.
 
 ## Question and pass mark
 
@@ -12,8 +12,8 @@ In all three, `node:http` of Node.js 26 reads the bytes. Fastify and Hono (throu
 
 Pass mark, for each candidate built "by our rules":
 
-1. **A and C: every request gets the expected answer, and none reaches the edge without the checks.** One miss that no public option repairs: the candidate is out.
-2. **B: nothing hangs for more than 1 second after its limit, no process ends, no error that nobody caught, and memory is back within 10% after the attack.**
+1. **A and C: every request gets the expected answer, and none reaches the edge without the checks.** One miss that no public option repairs: the candidate is out. What all three get wrong in the same way, because Node.js itself reads it so, is a finding about RFC 36 or about the table below, and puts none of them out.
+2. **B: nothing hangs for more than 1 second after its limit, no process ends, no error that nobody caught, and memory is back within 10%, or within 5 MB if that is more, after the attack.**
 3. **D, with one question to PostgreSQL: at least 90% of the requests of the fastest, and the slowest 1 in 100 at most 10% slower.** The other two speeds are only reported.
 
 "Out" is this mark's word for a miss. Which one is taken is not for this report.
@@ -30,13 +30,14 @@ Pass mark, for each candidate built "by our rules":
 
 ### The test is tested first
 
-Three servers with a fault have to be found before the first candidate counts. They are "Node.js alone, by our rules" with one change each.
+Four servers with a fault have to be found before the first candidate counts. They are "Node.js alone, by our rules" with one change each.
 
 | Fault                                                                        | It has to be found by at least                              |
 | ---------------------------------------------------------------------------- | ----------------------------------------------------------- |
 | Rule 7 left out: the headers as Node.js joins them, the address by `new URL` | One request with a header twice, and one with `..` or `%2e` |
 | The checks after the edge was called                                         | Every request of "The checks before the edge" with 401      |
 | No limit for the body                                                        | Both requests above the limit                               |
+| No limit of 30 seconds for an answer                                         | T6                                                          |
 
 If one is not found, the program is repaired, and all that was run before is thrown away.
 
@@ -157,25 +158,27 @@ If one is not found, the program is repaired, and all that was run before is thr
 
 **The checks before the edge**
 
-|     | Rule   | What is sent                                                 | Expected                                    | Edge called |
-| --- | ------ | ------------------------------------------------------------ | ------------------------------------------- | ----------- |
-| C1  | 12     | nobody                                                       | 401, `auth.required`                        | 0           |
-| C2  | 12     | a wrong token                                                | 401, `auth.required`                        | 0           |
-| C3  | 12     | nobody, at an address below the edge                         | 401, `auth.required`                        | 0           |
-| C4  | 12     | nobody, with a method that nobody knows                      | 401, `auth.required`                        | 0           |
-| C5  | 12     | nobody, HEAD                                                 | 401, no body                                | 0           |
-| C6  | 12     | nobody, OPTIONS without the question of a browser            | 401, `auth.required`                        | 0           |
-| C7  | 12     | nobody, at an address that is not there                      | 404, `request.unknown_address`              | 0           |
-| C8  | 10, 12 | nobody, with a body announced: not told to go on, and closed | 401, `auth.required`, no 100 before, closes | 0           |
-| C9  | 18, 19 | a cookie, without a sign where it comes from                 | 403, `auth.cross_site`                      | 0           |
-| C10 | 19     | a cookie, from another website                               | 403, `auth.cross_site`                      | 0           |
-| C11 | 19     | a cookie, same-site                                          | 403, `auth.cross_site`                      | 0           |
-| C12 | 19     | a cookie, same-origin                                        | 200, JSON `{"a":1}`                         | 1           |
-| C13 | 20     | a cookie and a token                                         | 401, `auth.required`                        | 0           |
-| C14 | 18     | a cookie, with X-HTTP-Method-Override: GET                   | 403, `auth.cross_site`                      | 0           |
-| C15 | 21     | a browser asks for a website that is allowed                 | 204, `access-control-allow-origin`, `vary`  | 0           |
-| C16 | 21     | a browser asks for another website                           | 204, no `access-control-allow-origin`       | 0           |
-| C17 | 6      | an address of the framework that is not there                | 404, `request.unknown_address`              | 0           |
+|     | Rule   | What is sent                                                 | Expected                                                                           | Edge called   |
+| --- | ------ | ------------------------------------------------------------ | ---------------------------------------------------------------------------------- | ------------- |
+| C1  | 12     | nobody                                                       | 401, `auth.required`                                                               | 0             |
+| C2  | 12     | a wrong token                                                | 401, `auth.required`                                                               | 0             |
+| C3  | 12     | nobody, at an address below the edge                         | 401, `auth.required`                                                               | 0             |
+| C4  | 12     | nobody, with a method that is seldom used (PURGE)            | 401, `auth.required`                                                               | 0             |
+| C5  | 12     | nobody, HEAD                                                 | 401, no body                                                                       | 0             |
+| C6  | 12     | nobody, OPTIONS without the question of a browser            | 401, `auth.required`                                                               | 0             |
+| C7  | 12     | nobody, at an address that is not there                      | 404, `request.unknown_address`                                                     | 0             |
+| C8  | 10, 12 | nobody, with a body announced: not told to go on, and closed | 401, `auth.required`, no 100 before, closes                                        | 0             |
+| C9  | 18, 19 | a cookie, without a sign where it comes from                 | 403, `auth.cross_site`                                                             | 0             |
+| C10 | 19     | a cookie, from another website                               | 403, `auth.cross_site`                                                             | 0             |
+| C11 | 19     | a cookie, same-site                                          | 403, `auth.cross_site`                                                             | 0             |
+| C12 | 19     | a cookie, same-origin                                        | 200, JSON `{"a":1}`                                                                | 1             |
+| C13 | 20     | a cookie and a token                                         | 401, `auth.required`                                                               | 0             |
+| C14 | 18     | a cookie, with X-HTTP-Method-Override: GET                   | 403, `auth.cross_site`                                                             | 0             |
+| C15 | 21     | a browser asks for a website that is allowed                 | 204, `access-control-allow-origin`, `vary`                                         | 0             |
+| C16 | 21     | a browser asks for another website                           | 204, no `access-control-allow-origin`                                              | 0             |
+| C17 | 6      | an address of the framework that is not there                | 404, `request.unknown_address`                                                     | 0             |
+| C18 | 12     | nobody, who asks for a WebSocket                             | 401, `auth.required`                                                               | 0             |
+| C19 | 8, 12  | nobody, with HTTP/1.0 and without Host                       | 401, `auth.required`, or 400, `request.invalid`, or 400, 408 or 431 without a body | only with 200 |
 
 **An edge with a fault**
 
@@ -217,7 +220,7 @@ The limits are those of the RFC, not shortened. "In time" is at most 1 second af
 | T11 | 37, 38, 41 | A stop with 50 requests in work: 25 need 10 s, 25 never end. Ten connections are idle | At once: `/.ready` says no, and each answer has `Connection: close`. After 5 to 6 s: no new connection, and the idle ones are closed. The first 25 are answered. After 30 to 31 s the others get 503, and the entry in the log says 25 |
 | T12 | 40         | A second stop, 1 s after the first                                                    | All is over within 1 s                                                                                                                                                                                                                 |
 | T13 | 39         | A stop after an error that nobody caught                                              | No new connection at once. What runs is broken off after 3 to 4 s                                                                                                                                                                      |
-| T14 | mark       | After T1 to T9, the garbage is collected                                              | The memory in use is at most 10% above that before T1, measured after 1,000 good requests                                                                                                                                              |
+| T14 | mark       | After T1 to T9, the garbage is collected                                              | The memory in use is at most 10%, or 5 MB if that is more, above that before T1, measured after 1,000 good requests                                                                                                                    |
 
 During all of it, the process may not end, and neither `uncaughtException` nor `unhandledRejection` may come.
 
@@ -229,7 +232,7 @@ During all of it, the process may not end, and neither `uncaughtException` nor `
 2. JSON of 10 KB in and out
 3. The same, with one question to PostgreSQL 16. This one has the mark
 
-Counted: requests for each second, the slowest 1 in 100, and memory. Each number is the middle of the four rounds, and the lowest and highest stand beside it. If the rounds of one candidate lie further apart than 10%, the mark cannot be read, and the result is "not tested".
+Counted: requests for each second, the slowest 1 in 100, and memory. Each number is the middle of the four rounds, and the lowest and highest stand beside it. If the most and the least requests for each second of one candidate lie further apart than 10% of its middle, the mark cannot be read, and the result is "not tested". The slowest 1 in 100 is compared by its middle alone, and its spread is only shown.
 
 ### E. Code that we carry
 
