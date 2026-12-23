@@ -5,6 +5,7 @@ import { type TestContext, test } from "node:test";
 import { type Tries, triesOf } from "../../src/accounts/tries.ts";
 import { type Database, type Engine, openDatabase } from "../../src/connect/connect.ts";
 import { createStatements, tablesOf } from "../../src/tables/tables.ts";
+import { DatabaseError } from "../../src/transaction/errors.ts";
 import { modelOf } from "../fixtures/helpdesk-model.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 import { idOf } from "../support/tables.ts";
@@ -105,7 +106,14 @@ for (const engine of engines) {
       await app.addTry(ana, -1);
       assert.equal(await app.countTries(ana), 1);
       assert.equal(await app.removeEndedTries(10), 1);
-      await assert.rejects(askServer({ ...options, user }, `UPDATE sys_try SET about = '${ben}'`), /denied/);
+      const change = askServer({ ...options, user }, `UPDATE sys_try SET about = '${ben}'`);
+      // What each server says when a right is missing.
+      const missing = engine === "postgres" ? "42501" : 1142;
+      await assert.rejects(change, (error) => {
+        assert.ok(error instanceof DatabaseError);
+        assert.equal(error.cause?.code, missing);
+        return true;
+      });
       await app.removeTry(id);
       assert.equal(await app.countTries(ana), 0);
     } finally {
