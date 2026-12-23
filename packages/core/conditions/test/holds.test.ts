@@ -9,6 +9,7 @@ import {
   type Kind,
   type Operator,
   type Params,
+  type Plain,
   plainOf,
 } from "@unpublished/conditions";
 import type { Form } from "@unpublished/contracts";
@@ -115,7 +116,9 @@ test("RFC 21 rule 13: a param without a value opens nothing, also under `not`", 
     assert.deepEqual(access(mine, values), [false, false]);
     assert.deepEqual(access(ofMine, values), [false, false]);
   }
-  assert.deepEqual(access(is(team, "id", "eq", { param: "toString" }), {}), [false, false]);
+  for (const param of ["toString", "constructor", "__proto__"]) {
+    assert.deepEqual(access(is(team, "id", "eq", { param }), {}), [false, false]);
+  }
   assert.deepEqual(access(mine, { myTeam: blue }), [true, false]);
   assert.deepEqual(access(mine, { myTeam: red }), [false, true]);
   assert.deepEqual(access(ofMine, { myTeams: [red, blue] }), [true, false]);
@@ -143,6 +146,26 @@ test("RFC 21 rule 26: a field that was not loaded throws, also when the answer i
         message: "The field app.fld_team was not loaded.",
       });
     }
+  }
+});
+
+test("a comparison or a form that nobody knows throws, also for an empty field", () => {
+  const known = { field: title, op: "eq", form: "text", value: "a" };
+  const changes = [
+    ...["like", "constructor", "toString", undefined].map((op) => ({ op })),
+    ...["varchar", "constructor", "__proto__", undefined].map((form) => ({ form })),
+    { op: "isEmpty", form: "varchar" },
+    // These are only empty or not.
+    ...["json", "localDatetime"].map((form) => ({ form })),
+  ];
+  for (const change of changes) {
+    for (const value of ["a", null]) {
+      const plain = { ...known, ...change } as unknown as Plain;
+      assert.throws(() => holds(plain, recordWith({ fld_title: value })), TypeError, JSON.stringify([change, value]));
+    }
+  }
+  for (const form of ["json", "localDatetime"] as const) {
+    assert.deepEqual(answers(is(title, form, "isEmpty"), { fld_title: null }), yes);
   }
 });
 

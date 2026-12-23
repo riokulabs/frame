@@ -2,12 +2,32 @@
 import type { Form } from "@unpublished/contracts";
 import type { Item } from "./condition.ts";
 
-const typeOf = (form: Form) =>
-  form === "boolean" ? "boolean" : form === "integer" || form === "float" ? "number" : "string";
+/** The type of a value in JavaScript, or null for a form that is only empty or not. */
+const types: Readonly<Record<Form, "string" | "number" | "boolean" | null>> = {
+  id: "string",
+  text: "string",
+  integer: "number",
+  bigint: "string",
+  decimal: "string",
+  float: "number",
+  boolean: "boolean",
+  date: "string",
+  time: "string",
+  datetime: "string",
+  localDatetime: null,
+  json: null,
+};
+
+/** Throws for a form that nobody knows, and for one whose values cannot be compared. */
+export function checkForm(form: Form, isCompared: boolean): void {
+  if (!Object.hasOwn(types, form) || (isCompared && types[form] === null)) {
+    throw new TypeError("This comparison does not exist for the form of the field.");
+  }
+}
 
 /** Below 0 when `a` comes first, 0 when both are the same value, and above 0 otherwise. */
 export function compare(form: Form, a: Item, b: Item): number {
-  const expected = typeOf(form);
+  const expected = types[form];
   if (typeof a !== expected || typeof b !== expected) {
     throw new TypeError(`A value of the form ${form} has to be a ${expected}.`);
   }

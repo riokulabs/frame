@@ -1,5 +1,5 @@
 // Answers a condition for one record in memory (RFC 21 rules 12, 18, 19, 21 and 26).
-import { compare, find } from "./compare.ts";
+import { checkForm, compare, find } from "./compare.ts";
 import { checkedParams, type Item, type Params, type Part } from "./condition.ts";
 import { keyOf, needsOf, type Plain } from "./plain.ts";
 
@@ -40,8 +40,13 @@ function loadedValue(record: Loaded, field: Part): Item | null {
 
 /** An empty field and a param without a value pass nothing else (rule 21). */
 function passes({ op, form, value: given }: Comparison, value: Item | null, params: Params | undefined): boolean {
-  if (op === "isEmpty" || op === "isPresent") {
+  const isAboutGap = op === "isEmpty" || op === "isPresent";
+  checkForm(form, !isAboutGap);
+  if (isAboutGap) {
     return (value === null) === (op === "isEmpty");
+  }
+  if (op !== "in" && op !== "notIn" && !Object.hasOwn(comparisons, op)) {
+    throw new TypeError("Nobody knows this comparison.");
   }
   const isParam = typeof given === "object" && "param" in given;
   const other = isParam ? paramIn(params, given.param) : given;
