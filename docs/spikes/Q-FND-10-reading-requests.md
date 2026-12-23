@@ -257,33 +257,33 @@ Everything above was fixed before the first run. The words "by our rules" mean a
 
 **The test was tested first.** All four servers with a fault were found.
 
-| Fault | Found by |
-| --- | --- |
-| Rule 7 left out | 33 requests, with each header that stands twice, `..` and `%2e` among them |
-| The checks after the edge | 37 requests, and 900 of the 1,260 of C reached the edge |
-| No limit for the body | B19, B20 and B22 |
-| No limit of 30 seconds | T6 |
+| Fault                     | Found by                                                                   |
+| ------------------------- | -------------------------------------------------------------------------- |
+| Rule 7 left out           | 33 requests, with each header that stands twice, `..` and `%2e` among them |
+| The checks after the edge | 37 requests, and 900 of the 1,260 of C reached the edge                    |
+| No limit for the body     | B19, B20 and B22                                                           |
+| No limit of 30 seconds    | T6                                                                         |
 
 ### A and C: the right answers
 
-| | `main` | Node.js alone | Fastify | Hono |
-| --- | --- | --- | --- | --- |
-| A, by our rules | 121 of 121 | 121 of 121 | 121 of 121 | 121 of 121 |
-| C, 1,260 requests without a sign-in: the edge was called | 0 | 0 | 0 | 0 |
-| The same two, with the check before everything | not needed | not needed | 121 of 121, 0 | 121 of 121, 0 |
-| A, the framework as it comes | – | – | 1 of 121 | 13 of 121 |
+|                                                          | `main`     | Node.js alone | Fastify       | Hono          |
+| -------------------------------------------------------- | ---------- | ------------- | ------------- | ------------- |
+| A, by our rules                                          | 121 of 121 | 121 of 121    | 121 of 121    | 121 of 121    |
+| C, 1,260 requests without a sign-in: the edge was called | 0          | 0             | 0             | 0             |
+| The same two, with the check before everything           | not needed | not needed    | 121 of 121, 0 | 121 of 121, 0 |
+| A, the framework as it comes                             | –          | –             | 1 of 121      | 13 of 121     |
 
 **The last line is no mark.** Most of those misses are our own headers and codes, which no framework can know. Without them, Fastify still differs in 99 requests and Hono in 73. Examples: both let a request with `Host` or `Content-Type` twice reach the edge. Fastify accepts `Authorization` twice too. Both take a body of `text/plain`, and both take a key that stands twice in JSON. The framework does not take these rules over from us: each of the three needs our own readers.
 
 ### B: time and stopping
 
-| | `main` | Node.js alone | Fastify | Hono |
-| --- | --- | --- | --- | --- |
-| T1 to T5, T9, T10, T12 to T14 | met | met | met | met |
-| T6, an edge that never answers | 30.0 s | 30.0 s | 30.0 s | 30.0 s |
-| T7, somebody who does not read | **missed: stays open** | 30.3 s | 30.2 s | 30.0 s |
-| T8, an idle connection, 75 to 76 s | **missed: 76.001 s** | 75.0 s | 75.0 s | 75.0 s |
-| T11, a stop with 50 requests in work | met, with one entry in the log for each of the 25 | met | met | met |
+|                                      | `main`                                            | Node.js alone | Fastify | Hono   |
+| ------------------------------------ | ------------------------------------------------- | ------------- | ------- | ------ |
+| T1 to T5, T9, T10, T12 to T14        | met                                               | met           | met     | met    |
+| T6, an edge that never answers       | 30.0 s                                            | 30.0 s        | 30.0 s  | 30.0 s |
+| T7, somebody who does not read       | **missed: stays open**                            | 30.3 s        | 30.2 s  | 30.0 s |
+| T8, an idle connection, 75 to 76 s   | **missed: 76.001 s**                              | 75.0 s        | 75.0 s  | 75.0 s |
+| T11, a stop with 50 requests in work | met, with one entry in the log for each of the 25 | met           | met     | met    |
 
 No process ended, and there was no error that nobody caught. Memory was back within 0.7 MB for all four.
 
@@ -294,14 +294,14 @@ No process ended, and there was no error that nobody caught. Memory was back wit
 
 ### D: speed
 
-| One question to PostgreSQL: the mark | `main` | Node.js alone | Fastify | Hono |
-| --- | --- | --- | --- | --- |
-| Requests for each second | 1,395 (1,369 to 1,440) | 1,467 (1,412 to 1,486) | 1,364 (1,334 to 1,401) | 1,358 (1,323 to 1,392) |
-| Of the fastest, at least 90% | 95.1% | the fastest | 93.0% | 92.6% |
-| The slowest 1 in 100 | 65.3 ms (65.0 to 66.3) | 67.4 ms (63.6 to 70.5) | 74.4 ms (68.6 to 79.9) | 76.3 ms (71.0 to 77.6) |
-| Slower than the fastest, at most 10% | 3.0% quicker | the fastest | **missed: 10.4%** | **missed: 13.2%** |
-| Furthest apart, of the middle, at most 10% | 5.1% | 5.0% | 4.9% | 5.1% |
-| Memory | 145 MB | 140 MB | 144 MB | 139 MB |
+| One question to PostgreSQL: the mark       | `main`                 | Node.js alone          | Fastify                | Hono                   |
+| ------------------------------------------ | ---------------------- | ---------------------- | ---------------------- | ---------------------- |
+| Requests for each second                   | 1,395 (1,369 to 1,440) | 1,467 (1,412 to 1,486) | 1,364 (1,334 to 1,401) | 1,358 (1,323 to 1,392) |
+| Of the fastest, at least 90%               | 95.1%                  | the fastest            | 93.0%                  | 92.6%                  |
+| The slowest 1 in 100                       | 65.3 ms (65.0 to 66.3) | 67.4 ms (63.6 to 70.5) | 74.4 ms (68.6 to 79.9) | 76.3 ms (71.0 to 77.6) |
+| Slower than the fastest, at most 10%       | 3.0% quicker           | the fastest            | **missed: 10.4%**      | **missed: 13.2%**      |
+| Furthest apart, of the middle, at most 10% | 5.1%                   | 5.0%                   | 4.9%                   | 5.1%                   |
+| Memory                                     | 145 MB                 | 140 MB                 | 144 MB                 | 139 MB                 |
 
 "The fastest" is the one with the most requests. Compared with the lowest time of the four, that of `main`, the result is the same: Fastify and Hono miss, Node.js alone does not.
 
@@ -309,10 +309,10 @@ No process ended, and there was no error that nobody caught. Memory was back wit
 
 Only reported, in requests for each second and the slowest 1 in 100:
 
-| | `main` | Node.js alone | Fastify | Hono |
-| --- | --- | --- | --- | --- |
-| 1 KB | 12,354, 6.8 ms | 15,058, 7.0 ms | 12,681, 10.3 ms | 11,442, 11.1 ms |
-| JSON of 10 KB in and out | 2,016, 42.4 ms | 2,120, 42.6 ms | 1,973, 50.6 ms | 1,988, 47.5 ms |
+|                          | `main`         | Node.js alone  | Fastify         | Hono            |
+| ------------------------ | -------------- | -------------- | --------------- | --------------- |
+| 1 KB                     | 12,354, 6.8 ms | 15,058, 7.0 ms | 12,681, 10.3 ms | 11,442, 11.1 ms |
+| JSON of 10 KB in and out | 2,016, 42.4 ms | 2,120, 42.6 ms | 1,973, 50.6 ms  | 1,988, 47.5 ms  |
 
 - All 48 rounds had only right answers and no error. The asking program used at most 37% of a CPU, so it held nobody back.
 - This was the only full run. Four starts before it ended before the first round, because other work ran on the computer or a server did not start. The limit for "other work" was raised from 12% to 20% of the computer after them, before there was any result. A trial of one second for each server, to see whether the test works, is not counted.
@@ -320,23 +320,23 @@ Only reported, in requests for each second and the slowest 1 in 100:
 
 ### E: the code that we carry
 
-| | Lines of its own | Of these, lines that switch off or go around the framework |
-| --- | --- | --- |
-| Node.js alone | 31 | 0 |
-| Fastify | 75 | 12 |
-| Hono | 67 | 7 |
+|               | Lines of its own | Of these, lines that switch off or go around the framework |
+| ------------- | ---------------- | ---------------------------------------------------------- |
+| Node.js alone | 31               | 0                                                          |
+| Fastify       | 75               | 12                                                         |
+| Hono          | 67               | 7                                                          |
 
 About 165 lines more are the same for all three: reading the body, writing the answer, answering what Node.js cannot read, and stopping. No rule of RFC 36 is left that one of the three cannot meet.
 
 ### F: upkeep, from 2025-12-23 to 2026-12-23
 
-| | Node.js | Fastify | Hono | `@hono/node-server` |
-| --- | --- | --- | --- | --- |
-| Packages that come along | 0 | 46 | 0 | 0 |
-| Releases | – | 28 | 78 | 38 |
-| Security notices | 78 | 19 | 65 | 19 |
-| Of these, high | 23 | 9 | 6 | 1 |
-| Days from notice to repair | not counted | 0 | 0 | 0 |
+|                            | Node.js     | Fastify | Hono | `@hono/node-server` |
+| -------------------------- | ----------- | ------- | ---- | ------------------- |
+| Packages that come along   | 0           | 46      | 0    | 0                   |
+| Releases                   | –           | 28      | 78   | 38                  |
+| Security notices           | 78          | 19      | 65   | 19                  |
+| Of these, high             | 23          | 9       | 6    | 1                   |
+| Days from notice to repair | not counted | 0       | 0    | 0                   |
 
 - "0 days" means that a repaired version was there before the notice, or within about an hour of it.
 - **All three stand on Node.js, so its notices count for each of them.** Nearly all are about HTTP/2, TLS, the permission model or `crypto`. None was found that hits our use of plain HTTP/1.1: the one for `headersDistinct` needs a property that we do not read, and the one that leaks memory names cleartext `node:http` as not affected.
@@ -345,10 +345,10 @@ About 165 lines more are the same for all three: reading the body, writing the a
 
 **Two of them were tried,** with the versions from before the repair (Fastify 5.12.1; Hono 4.13.15 with its server 2.1.5). All 121 requests, C, and T4 ran again.
 
-| | Check as hook or middleware | Check before everything |
-| --- | --- | --- |
-| Fastify 5.12.1 | Our handler ran 4 times for a request that no hook had seen. It failed there, because the result of the check was missing. The edge was called 0 times | nothing |
-| Hono 4.13.15 | P16 got no answer | nothing |
+|                | Check as hook or middleware                                                                                                                            | Check before everything |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------- |
+| Fastify 5.12.1 | Our handler ran 4 times for a request that no hook had seen. It failed there, because the result of the check was missing. The edge was called 0 times | nothing                 |
+| Hono 4.13.15   | P16 got no answer                                                                                                                                      | nothing                 |
 
 They fit GHSA-p68q-wchp-6fh7 and GHSA-h7mg-cq63-vhpq. The cause was not traced in their code. **So a check that hangs in the framework depends on its router. One that stands before it does not.**
 
