@@ -4,7 +4,7 @@ Status: accepted
 
 Stories: S-022.1 to S-022.4
 
-Decisions used: BEH-01, BEH-18, BEH-19, DAT-16, DAT-39, AIN-02, CON-03, CON-16, DEV-01, FND-05, FND-10, FND-17, TRU-09
+Decisions used: BEH-01, BEH-18, BEH-19, DAT-08, DAT-16, DAT-39, AIN-02, CON-03, CON-16, DEV-01, FND-05, FND-10, FND-17, TRU-09
 
 Decisions added or changed: none
 
