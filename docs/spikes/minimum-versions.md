@@ -36,31 +36,31 @@ How the mark is read:
 
 The second set. Each cell: worst 95th percentile of the five runs at the client / slowest query at the client / slowest query in the database, in ms.
 
-| First page | PostgreSQL 16 | PostgreSQL 18 | MariaDB 11.8 | MariaDB 12.3 |
-| --- | --- | --- | --- | --- |
-| Published only | 0.58 / 31.10 / 0.33 | 0.59 / 35.43 / 0.36 | 0.86 / 17.01 / 0.87 | 0.86 / 11.60 / 0.95 |
-| Three layers | 0.61 / 8.07 / 0.61 | 0.71 / 8.01 / 0.64 | 1.36 / 2.14 / 1.50 | 0.82 / 1.56 / 1.14 |
-| Three layers, newest first | 0.66 / 6.06 / 0.56 | 0.87 / 6.12 / 0.67 | 0.84 / 3.49 / 1.18 | 1.09 / 3.47 / 1.48 |
-| Three layers, one owner rule | 0.69 / 5.81 / 0.76 | 0.80 / 6.38 / 0.92 | 1.28 / 2.18 / 1.85 | 1.67 / 4.00 / 4.09 |
-| Set live | 0.61 / 13.68 / 0.61 | 0.65 / 14.50 / 0.59 | 0.75 / 2.29 / 1.66 | 0.73 / 1.33 / 0.99 |
-| Page after a cursor | 0.52 / 8.64 / 0.32 | 0.52 / 8.47 / 0.30 | 0.59 / 1.27 / 0.56 | 0.56 / 1.96 / 1.76 |
-| 50 access conditions | 0.82 / 10.18 / 0.65 | 0.79 / 10.67 / 0.76 | 1.06 / 2.00 / 1.55 | 1.01 / 1.62 / 1.38 |
-| 50 access conditions, by title | 0.70 / 9.93 / 0.82 | 0.71 / 10.66 / 0.87 | 1.48 / 3.41 / 2.93 | 1.54 / 2.65 / 2.31 |
+| First page                     | PostgreSQL 16       | PostgreSQL 18       | MariaDB 11.8        | MariaDB 12.3        |
+| ------------------------------ | ------------------- | ------------------- | ------------------- | ------------------- |
+| Published only                 | 0.58 / 31.10 / 0.33 | 0.59 / 35.43 / 0.36 | 0.86 / 17.01 / 0.87 | 0.86 / 11.60 / 0.95 |
+| Three layers                   | 0.61 / 8.07 / 0.61  | 0.71 / 8.01 / 0.64  | 1.36 / 2.14 / 1.50  | 0.82 / 1.56 / 1.14  |
+| Three layers, newest first     | 0.66 / 6.06 / 0.56  | 0.87 / 6.12 / 0.67  | 0.84 / 3.49 / 1.18  | 1.09 / 3.47 / 1.48  |
+| Three layers, one owner rule   | 0.69 / 5.81 / 0.76  | 0.80 / 6.38 / 0.92  | 1.28 / 2.18 / 1.85  | 1.67 / 4.00 / 4.09  |
+| Set live                       | 0.61 / 13.68 / 0.61 | 0.65 / 14.50 / 0.59 | 0.75 / 2.29 / 1.66  | 0.73 / 1.33 / 0.99  |
+| Page after a cursor            | 0.52 / 8.64 / 0.32  | 0.52 / 8.47 / 0.30  | 0.59 / 1.27 / 0.56  | 0.56 / 1.96 / 1.76  |
+| 50 access conditions           | 0.82 / 10.18 / 0.65 | 0.79 / 10.67 / 0.76 | 1.06 / 2.00 / 1.55  | 1.01 / 1.62 / 1.38  |
+| 50 access conditions, by title | 0.70 / 9.93 / 0.82  | 0.71 / 10.66 / 0.87 | 1.48 / 3.41 / 2.93  | 1.54 / 2.65 / 2.31  |
 
 **Where the time of the 40 went.** The database needed less than 0.5 ms for each of them. In 21, the client's own garbage collection (Node.js freeing memory) took more than 80% of the time. The other 19 are not explained: 18 of them are "published only", the first kind that a new client process runs.
 
 **The first set, disturbed.** 47 of 160,000 took longer than 10 ms at the client, up to 100.49 ms: 23 on PostgreSQL 16, 23 on PostgreSQL 18, 1 on MariaDB 11.8. None did in the database, where the slowest took 6.47 ms. Garbage collection explains 24 of them, and 21 of the other 23 are "published only". The slow queries per run were 7, 10, 10, 10 and 10, against 5, 6, 13, 9 and 7 in the second set. So a quieter computer made the extremes smaller, and left nearly as many queries over 10 ms.
 
-| First page | PostgreSQL 16 | PostgreSQL 18 | MariaDB 11.8 | MariaDB 12.3 |
-| --- | --- | --- | --- | --- |
-| Published only | 0.94 / 42.32 / 0.36 | 0.58 / 30.19 / 1.17 | 1.75 / 20.70 / 1.29 | 1.35 / 9.09 / 4.14 |
-| Three layers | 0.84 / 8.11 / 1.53 | 0.80 / 8.25 / 0.94 | 1.48 / 2.08 / 1.48 | 1.04 / 2.82 / 1.49 |
-| Three layers, newest first | 0.87 / 5.81 / 0.87 | 2.05 / 5.31 / 1.13 | 2.03 / 4.05 / 2.62 | 1.60 / 5.88 / 5.36 |
-| Three layers, one owner rule | 0.79 / 6.04 / 1.00 | 1.76 / 6.98 / 1.44 | 1.81 / 7.78 / 3.25 | 1.87 / 3.33 / 2.93 |
-| Set live | 0.67 / 14.17 / 0.62 | 1.78 / 11.75 / 1.43 | 1.03 / 4.22 / 3.81 | 1.32 / 2.00 / 1.98 |
-| Page after a cursor | 0.55 / 100.49 / 0.26 | 1.30 / 9.12 / 0.39 | 0.65 / 1.32 / 0.99 | 1.04 / 2.64 / 1.61 |
-| 50 access conditions | 0.82 / 12.54 / 1.06 | 2.21 / 15.36 / 5.53 | 1.36 / 2.69 / 2.24 | 2.90 / 6.90 / 3.63 |
-| 50 access conditions, by title | 0.88 / 10.19 / 1.26 | 2.10 / 12.26 / 4.27 | 1.73 / 2.84 / 2.33 | 3.88 / 6.51 / 6.47 |
+| First page                     | PostgreSQL 16        | PostgreSQL 18       | MariaDB 11.8        | MariaDB 12.3       |
+| ------------------------------ | -------------------- | ------------------- | ------------------- | ------------------ |
+| Published only                 | 0.94 / 42.32 / 0.36  | 0.58 / 30.19 / 1.17 | 1.75 / 20.70 / 1.29 | 1.35 / 9.09 / 4.14 |
+| Three layers                   | 0.84 / 8.11 / 1.53   | 0.80 / 8.25 / 0.94  | 1.48 / 2.08 / 1.48  | 1.04 / 2.82 / 1.49 |
+| Three layers, newest first     | 0.87 / 5.81 / 0.87   | 2.05 / 5.31 / 1.13  | 2.03 / 4.05 / 2.62  | 1.60 / 5.88 / 5.36 |
+| Three layers, one owner rule   | 0.79 / 6.04 / 1.00   | 1.76 / 6.98 / 1.44  | 1.81 / 7.78 / 3.25  | 1.87 / 3.33 / 2.93 |
+| Set live                       | 0.67 / 14.17 / 0.62  | 1.78 / 11.75 / 1.43 | 1.03 / 4.22 / 3.81  | 1.32 / 2.00 / 1.98 |
+| Page after a cursor            | 0.55 / 100.49 / 0.26 | 1.30 / 9.12 / 0.39  | 0.65 / 1.32 / 0.99  | 1.04 / 2.64 / 1.61 |
+| 50 access conditions           | 0.82 / 12.54 / 1.06  | 2.21 / 15.36 / 5.53 | 1.36 / 2.69 / 2.24  | 2.90 / 6.90 / 3.63 |
+| 50 access conditions, by title | 0.88 / 10.19 / 1.26  | 2.10 / 12.26 / 4.27 | 1.73 / 2.84 / 2.33  | 3.88 / 6.51 / 6.47 |
 
 **The tests can fail.** Without the two indexes for sorting by title, five of the eight kinds took 35 to 387 ms (20 queries each, PostgreSQL 16 and MariaDB 11.8). With a plain `<>` for "is not", 510 of 4,000 conditions differed from memory (PostgreSQL 16 and MariaDB 11.8). With a collation that ignores spaces at the end, 161 differed (MariaDB 12.3).
 
