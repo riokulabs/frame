@@ -94,6 +94,9 @@ Acceptance criteria:
   names what needs it
 - Given nobody said anything, when a workspace is created or a plugin is added to the app, then the plugin is on, unless the app says that it starts as off. The app can also say that no workspace
   may turn it off: then it fails with `settings.operator_only`
+- Given a plugin says that it protects something, such as the one that asks for a second person before a page is public (S-062.2), when Ben turns it off, then he needs the right to turn off that
+  protection too, and it fails with `access.denied` without it. Where the app asks for the protection, it fails with `settings.operator_only`. So nobody gets around a rule by turning off what
+  holds it
 - Given Ben sets the time zone of Acme to `Europe/Berlin`, when somebody asks for "due today", then that day counts (S-050.1). A new workspace has `UTC`, and it is never empty. A zone that does
   not exist fails with `settings.invalid_value`
 - Given somebody without the right to it, when they change the name, the time zone or a plugin of Acme, then it fails with `access.denied`. An agent, a token or an account for a service gets
