@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type CatalogAction, defineAction, id } from "@unpublished/contracts";
+import { type CatalogAction, defineAction, id, target } from "@unpublished/contracts";
+import { DataError } from "@unpublished/data";
 import { inputChecker } from "../../src/input/input.ts";
 import { namesIn } from "../../src/run/names.ts";
 import type { MemoryOptions } from "../support/memory-data.ts";
@@ -142,4 +143,32 @@ test("a hidden record is the answer before the risk is worked out (rule 7)", asy
   assert.equal(codeOf(await app.run("note.risk", { a: hidden })), "data.not_found");
   assert.equal(asked, 0);
   assert.equal(codeOf(await app.run("note.risk", { a: open })), "action.forbidden");
+});
+
+const close = defineAction("note.close", {
+  ...{ ...least, runsAs: "robot" },
+  input: { note: target("note"), other: id("note", { asRole: true }) },
+});
+
+test("(S) the right to an action holds for its target with the rights of whoever asks, also with runsAs (rule 6)", async () => {
+  const seen: unknown[] = [];
+  for (const [code, message] of [
+    ["access.denied", "You may not do this."],
+    ["access.restricted", "A note in the archive stays closed."],
+  ] as const) {
+    const refuseOn: MemoryOptions["refuseOn"] = (record, action) => {
+      seen.push([record, action]);
+      return record === open ? new DataError(code, message) : undefined;
+    };
+    const there = [open, hidden].map((record) => ({ collection: "note", id: record }));
+    const app = appOf({ definitions: [close], there, refuseOn });
+    runs = 0;
+    assert.deepEqual(await app.run("note.close", { note: open, other: hidden }), { ok: false, code, message });
+    assert.deepEqual([runs, app.data.saved, app.reports], [0, [], []]);
+    assert.equal((await app.run("note.close", { note: hidden, other: open })).ok, true);
+    assert.equal(runs, 1);
+  }
+  const askers = [{ kind: "member", member: "ana", roles: ["writer"] }];
+  const once = [open, hidden].map((record) => [record, { name: "note.close", askers }]);
+  assert.deepEqual(seen, [...once, ...once]); // Never for the field that is not the target.
 });

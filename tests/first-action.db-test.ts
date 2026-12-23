@@ -94,7 +94,10 @@ async function deskOf(t: TestContext) {
     ...{ actions, model, access, principalsOf, plugins: [], hooks: [] },
     run: new Map([[phone.name, phone.run]]),
     // The store has no `missing` yet. Here every record is there, so that a request that names one reaches the store.
-    data: { missing: async () => [], ...makeRecordStore(database, { model, tables, access }) },
+    data: {
+      missing: async () => [],
+      ...makeRecordStore(database, { model, tables, access, catalog: actions.catalog }),
+    },
     contextOf: () => ({ settings: { get: () => assert.fail() }, use: () => assert.fail() }),
     report: (entry) => reports.push(entry),
     ...{ now: () => new Date(now), newIds: () => () => uuid(next++) },
@@ -183,7 +186,7 @@ test("a ticket cannot be changed or closed yet: the store refuses, and every tab
   ] as const) {
     const answer = await ask(action, input);
     assert.equal(answer.ok ? "it was changed" : answer.code, "action.failed", action);
-    assert.match(String(reports.pop()?.error), /cannot do this yet: an action that names a record/, action);
+    assert.match(String(reports.pop()?.error), /cannot do this yet: (update|a transition)/, action);
     assert.deepEqual(await everything(), before, action);
   }
 });

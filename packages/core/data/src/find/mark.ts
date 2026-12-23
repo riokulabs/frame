@@ -3,7 +3,7 @@ import type { webcrypto } from "node:crypto";
 import type { Asker } from "@unpublished/access";
 import type { Json } from "@unpublished/contracts";
 import { plainForm } from "@unpublished/schema";
-import { DataError } from "../save/save.ts";
+import { DataError } from "../error.ts";
 import { seal, sealKey, unseal } from "../seal.ts";
 
 /** Good for the purpose `page-mark` alone. `mark` says which `core.appKey` it came from. */
