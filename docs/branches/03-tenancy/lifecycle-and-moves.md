@@ -34,7 +34,9 @@ A transaction that starts after the freeze sees the new row. A transaction that 
 
 [S-028](../../specs/S-028-place-workspaces.md) decides what creating needs: a first owner who does not run the platform, and for an isolated workspace a file storage of its own.
 
-Creation is a job with repeatable steps: reserve the slug and ID, choose a placement in the workspace's region, create the database if isolated, check its schema version, write the local row, record the active plugins, run their setup, add the first member, set `active`. A failure leaves `provisioning` with the failed step. Retry continues from there. An abandoned attempt is removed after 24 hours. In shared placement, creation only adds rows, so tests can create a workspace each.
+Today, creating has five steps that can be repeated: a row in the directory, the database if isolated, its migrations, the local row, and `active` ([RFC 35](../../rfcs/0035-workspaces.md)). If it stops halfway, the next call with the same name goes on.
+
+Planned: creation is a job with more steps: reserve the slug and ID, choose a placement in the workspace's region, create the database if isolated, check its schema version, write the local row, record the active plugins, run their setup, add the first member, set `active`. A failure leaves `provisioning` with the failed step. Retry continues from there. An abandoned attempt is removed after 24 hours. In shared placement, creation only adds rows, so tests can create a workspace each.
 
 ## Move between databases
 

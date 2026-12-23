@@ -34,16 +34,16 @@ Content-Type: application/json
 
 {"where":{"or":[{"field":"status","op":"eq","value":"open"},
    {"field":"priority","op":"gte","value":3}]},
- "select":["id","title"],"sort":["-createdAt"],"page":{"limit":50}}
+ "select":["id","title"],"sort":["-createdAt"],"limit":50}
 ```
 
-| Rule              | Default                                                        |
-| ----------------- | -------------------------------------------------------------- |
-| Page size         | 25, maximum 200. MCP allows 100                                |
-| `GET` filters     | 10, joined by `and`, own fields only                           |
-| Total count       | Off. `count=exact` costs extra and can be refused              |
-| Unknown parameter | `400` with the parameter name                                  |
-| Cursor            | Opaque, signed, tied to the query and sort, valid for 24 hours |
+| Rule              | Default                                                                                 |
+| ----------------- | --------------------------------------------------------------------------------------- |
+| Page size         | 25, maximum 200. MCP allows 100                                                         |
+| `GET` filters     | 10, joined by `and`, own fields only                                                    |
+| Total count       | Off. `count=exact` costs extra and can be refused                                       |
+| Unknown parameter | `400` with the parameter name                                                           |
+| Cursor            | Opaque, encrypted, tied to the query, the caller and the workspace. It does not run out |
 
 The body is the shared query document without its “from” part, which the path supplies (DAT-20). Both forms compile to one condition language (DAT-11). Sensitive filter values belong in the body form, because URLs appear in logs.
 

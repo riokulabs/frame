@@ -20,13 +20,11 @@ The same image runs on one small server, a few containers or Kubernetes. Only th
 
 [S-055.2](../../specs/S-055-replace-a-server-while-people-work.md) and [S-057.2](../../specs/S-057-see-how-a-running-app-is-doing.md) decide what a server answers, and to whom.
 
-| Endpoint | Answers                           | Checks                                                                                                           |
-| -------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| /livez   | Should this process be restarted? | The event loop responds. Nothing external                                                                        |
-| /readyz  | Should it get traffic?            | Startup finished, not shutting down, event loop delay below 500 ms                                               |
-| /statusz | What is wrong?                    | Databases, queue delay, oldest open transaction, storage, versions and schema hash. Requires a system permission |
+One address answers a stranger: `GET /.ready` gives 200 with `ready` or 503 with `not ready`, and nothing else ([RFC 36](../../rfcs/0036-answering-requests.md)). A server is ready from the moment that its plugins have started until a stop is asked for. While code computes without a pause, there is no answer, so whoever asks should wait for half a second and then take it for a no.
 
-Startup waits until the process has a directory, or its snapshot, and at least one compatible database. After that, a database failure does not change readiness. If it did, one outage would remove every replica at once and hide the useful error. Requests to the failed database return 503, and other placements keep working ([S-052](../../specs/S-052-when-a-database-server-fails.md)).
+What is wrong stands in the state of the app: its database, its log and its numbers, and its jobs once they are built. The operator reads it with the command `state` on the same computer ([RFC 30](../../rfcs/0030-what-a-running-app-shows.md)). Asking for it over the network, with a right in the system workspace, is planned.
+
+Startup waits until the shared database can be reached and fits the release. Until then the server does not listen. After that, a database failure does not change readiness. If it did, one outage would remove every replica at once and hide the useful error. Requests to the failed database return 503, and other placements keep working ([S-052](../../specs/S-052-when-a-database-server-fails.md)).
 
 ## Shutdown
 
@@ -34,13 +32,13 @@ Startup waits until the process has a directory, or its snapshot, and at least o
 
 On `SIGTERM`:
 
-1. `/readyz` starts to fail. The process keeps serving for 5 seconds while load balancers notice.
+1. `/.ready` says no. The process keeps serving for 5 seconds while load balancers notice.
 2. It closes long streams, then stops accepting connections. Clients reconnect after a random delay of up to 5 seconds and resume from their last position (CON-12).
 3. Running requests get up to 25 seconds.
 4. Workers stop claiming at once. Running jobs get the same 25 seconds, then release their lease for another worker.
 5. Telemetry is sent, pools close and the process exits.
 
-The total is at most 40 seconds, so set the platform's stop limit to 60. Proxies need an idle timeout longer than the stream's keep-alive message. A killed process is also safe: leases expire and handlers can repeat (BEH-03).
+The total is at most 40 seconds, so set the platform's stop limit to 60. A proxy has to close an idle connection to the app before 75 seconds, because the app closes it then. For a stream, its idle timeout has to be longer than the stream's keep-alive message. A killed process is also safe: leases expire and handlers can repeat (BEH-03).
 
 ## Sizing
 
@@ -88,7 +86,7 @@ One published dataset is used on PostgreSQL, MariaDB and a three-node Galera clu
 | Noisy neighbor: one workspace at 10 times its limit | Others' p95 rises by less than 50%                                          |
 | Rolling deploy under load                           | No failed requests, no lost jobs                                            |
 | Loss of the primary database                        | Recovery without restart, no accepted write lost beyond the replication gap |
-| Control plane stopped for 30 minutes                | Local users keep working throughout, shared sessions for 15 minutes         |
+| Planned: control plane stopped for 30 minutes       | Local users keep working throughout, shared sessions for 15 minutes         |
 | 24-hour soak                                        | Memory growth under 10% after the first hour                                |
 
 Fault tests use the same environments (SHR-06). A small version of the load test runs on every merge and follows the comparison rules in SHR-07. The full version runs before each release.
@@ -98,7 +96,7 @@ Fault tests use the same environments (SHR-06). A small version of the load test
 - FND-02: one image with separate roles.
 - BEH-03: leases and at-least-once jobs make shutdown safe.
 - OPS-02: small deployments need only SQL and file storage.
-- TEN-07, TEN-13: the directory snapshot and pool limits.
+- TEN-07, TEN-13: the cached directory, its planned snapshot, and pool limits.
 
 ## Affects
 
