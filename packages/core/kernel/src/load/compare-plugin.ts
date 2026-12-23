@@ -25,7 +25,8 @@ function attempt<T>(read: () => T, otherwise: T): T {
   }
 }
 
-function isPlainObject(value: unknown): value is Readonly<Record<string, unknown>> {
+/** Such as `{}`. No list and no instance of a class. */
+export function isPlainObject(value: unknown): value is Readonly<Record<string, unknown>> {
   if (typeof value !== "object" || value === null) {
     return false;
   }
