@@ -53,7 +53,7 @@ ETag: "2"
 ### The secret
 
 1. A secret is `fwt_` and 107 characters of base64url without padding. They are 80 bytes: 16 random ones, by which this secret is found, the 16 of the ID of the workspace, 32 random ones, and the **mark**, 16 bytes. All random bytes come from `node:crypto`.
-2. The mark is the beginning of an HMAC with SHA-256 over the 64 bytes in front of it. Its key is 32 random bytes in `sys_token_key`, beside the directory (RFC 35 rule 2). `migrate expand` makes it once, and each server reads it at the start. It is not made from `core.appKey`, so tokens go on after that key was replaced or lost.
+2. The mark is the beginning of an HMAC with SHA-256 over the 64 bytes in front of it. Its key is 32 random bytes in `sys_token_key`, beside the directory (RFC 35 rule 2). `migrate expand` makes it once, and each server reads it at the start. If an app goes from one workspace to many, it is copied with the row of `default` (RFC 35 rule 9), or every token would end. It is not made from `core.appKey`, so tokens go on after that key was replaced or lost.
 3. A text has to be written exactly as rule 1 writes its bytes. The last character has two bits that mean nothing, so four texts have the same bytes, and only one of them is a secret.
 4. The app keeps the SHA-256 of the whole text, and the first 12 characters, by which a person recognizes it. The secret itself stands in no table, log, report, history, event or error.
 5. The form alone shows what it is: `fwt_[A-Za-z0-9_-]{107}`. The guide names it for programs that look for lost secrets.
@@ -73,8 +73,8 @@ ETag: "2"
 7. Steps 3 to 5 are one statement, with the time of the database. It uses the pool and the limits of every other read. Both hashes and both marks are compared with `timingSafeEqual`.
 8. Nothing of it is kept for the next request, also not that a text was wrong. A token that could not be looked up is never treated as if there were none.
 9. A workspace in a secret that the directory does not have gives `auth.required`.
-10. The asker is `{ kind: "token", token, member }`, with the ID of the token and not of the secret. So the repeat key (RFC 23 rule 36) goes on after a replacement, and the history names both the member and the token.
-11. `principalsOf` (RFC 38 rule 5) gives the roles of the member, if the member is active and the token was not stopped. Otherwise it gives an empty list. It does not look at the end, so a request that began before it is finished.
+10. The asker is `{ kind: "token", token, member, scope }`, with the ID of the token and not of the secret. So the repeat key (RFC 23 rule 36) goes on after a replacement, and the history names both the member and the token.
+11. `principalsOf` (RFC 38 rule 5) gives the roles of the member, if the member is active and the token was not stopped. Otherwise it gives an empty list. It does not look at the end, so a request that began before it is finished. The asker of the kind `token` always has its `scope`, and without one `runAction` throws a `TypeError`. So nobody can forget to pass it on.
 
 ### How long it lives
 
@@ -83,7 +83,7 @@ ETag: "2"
 ### Making one
 
 13. `core.token.create` has the inputs `name`, 1 to 80 characters; `scope`, `everything` or `read`; and `days`. There is no default for `scope`. The token belongs to whoever asks.
-14. The answer has `id`, `version`, `secret` and `endsAt`.
+14. The answer has `id`, `version`, `scope`, `secret` and `endsAt`. That of rule 16 also has `oldEndsAt`, until when the old secret counts.
 15. A member can have 50 tokens that have not ended. One more gives `access.too_many_tokens`.
 
 ### Replacing the secret
@@ -95,8 +95,8 @@ ETag: "2"
 
 ### Stopping one
 
-20. `core.token.stop` has the input `token`. From then on, no secret of it counts, on every server. Nothing starts it again.
-21. The member of the token needs no right for that. For the token of somebody else, one needs `core.token.stop`. Whoever is no owner also has to hold each role of its member (RFC 38 rules 18 to 21), or it is `access.not_held`.
+20. `core.token.stop` has the input `token`. From then on, no secret of it counts, on every server. Nothing starts it again. Suspending a member stops none: their tokens rest, and work again if the member comes back.
+21. The member of the token needs no right for that. For the token of somebody else, one needs `core.token.stop`. Without it, the answer is `data.not_found`, as for an ID that nobody has. Whoever is no owner also has to hold each role of its member (RFC 38 rules 18 to 21), or it is `access.not_held`.
 22. Stopping one that was stopped or has ended succeeds. An ended one is then marked as stopped, and one that was stopped before does not change.
 
 ### Seeing them
@@ -109,7 +109,7 @@ ETag: "2"
 ### What a token may do
 
 27. With the scope `read`, every action gives `auth.missing_scope`, whatever it changes. A dry run and an action that another one calls do too. Questions work.
-28. No token can make, replace or stop a token, or give or take a role: `access.person_only` (RFC 38 rule 12). No code of an app or a plugin takes part in these actions (RFC 38 rule 11). This comes before rule 27, because more scope would not help.
+28. Only a member who asks in person can make, replace or stop a token: RFC 38 rule 12 holds for these three actions as it does for roles. So a token, an agent, an account for a service and a job get `access.person_only`. No code of an app or a plugin takes part in these actions (RFC 38 rule 11). This comes before rule 27, because more scope would not help.
 29. `core.token.create` needs the right of this name, `core.token.create`. Making and replacing need the proof of RFC 38 rule 13, `auth.step_up_required`. Stopping does not.
 30. `owner` (RFC 38 rule 9) also has `core.token.create`, `core.token.list` and `core.token.stop`.
 
@@ -179,7 +179,6 @@ export type TokenAnswer =
       readonly kind: "token";
       readonly asker: Asker;
       readonly workspaceId: string;
-      readonly scope: "everything" | "read";
     }
   | { readonly code: "auth.required" | "auth.principal_inactive" | "auth.token_ended" | "system.busy" };
 export interface NewToken {
@@ -228,6 +227,8 @@ If several apply, the first counts: `access.person_only`, `auth.missing_scope`, 
 - **Somebody gets the key of the mark:** they can make texts that reach the database, and no more. The hash still has to be there.
 - **Invented tokens:** nearly all end at step 1, which took 5 µs in a trial and needs no connection.
 - **A lost secret:** stopping counts from the next request on every server, because nothing is kept.
+- **A backup that is put back** brings back tokens that were stopped after it was made. The page for operators says so, and to look through the list. The design of S-074 can end them all.
+- **After a leak,** the old secret has to go at once: `oldDays: 0`, or stopping. The guide says so where it explains replacing.
 - **A cluster with several writers:** a server can be behind by the changes that it has not applied yet. `whoAsks` and `principalsOf` therefore read as `strong` does in RFC 27.
 - **Two at the same time:** rule 17 for replacing. Rule 15 counts with the lock of `sys_access` (RFC 38 rule 4), so two at once do not make a 51st.
 
@@ -250,7 +251,7 @@ If several apply, the first counts: `access.person_only`, `auth.missing_scope`, 
 | 6 to 11  | Each line of the table, and each pair of neighbors at once. For step 1, the database gets no statement. The database is stopped between two requests: `system.busy`. A member who loses a role between two requests. A token that ends while its request runs |
 | 12 to 19 | 0, 1, 365 and 366 days. Three replacements in a row: two secrets count. Ten on one day: the end is that of the last. Two at the same moment. `oldDays` 0. The token of somebody else, with and without the right to list. One that ended                      |
 | 20 to 26 | Stopped on one server, used on another at once. Stopped twice. The token of an owner, stopped by somebody who is none. 100 requests in one hour write `used_at` once. A list never has a secret                                                               |
-| 27 to 30 | `read` with a question, an action, a dry run, and one that would give a role                                                                                                                                                                                  |
+| 27 to 30 | `read` with a question, an action, a dry run, and one that would give a role. An agent, a service and a job of an owner make a token. `calls`, `ctx.run` and each kind of hook for each of the three actions. A token without a scope                         |
 | 31, 32   | The same key twice: `request.replay_unavailable`, one token, and no secret in `sys_request_key`                                                                                                                                                               |
 | 33, 34   | The secret of the command works over REST. Standard output is the secret and a line break                                                                                                                                                                     |
 
@@ -270,8 +271,8 @@ If several apply, the first counts: `access.person_only`, `auth.missing_scope`, 
 
 They come with a small change of their own, after this one is accepted.
 
-- RFC 14: `secretOutput` in `CatalogAction`, for the core alone. RFC 23: rules 27, 28 and 31 here, and the scope beside the asker.
+- RFC 14: `secretOutput` in `CatalogAction`, for the core alone. RFC 23: rules 27, 28 and 31 here, and `scope` in the asker of the kind `token`.
 - RFC 26: the three commands of rule 33.
-- RFC 35: `sys_token_key`, and the right of the app's account to read it.
-- RFC 36 rule 12: step 6 can also give `system.busy`. Rule 22: `whoAsks` gives the scope.
+- RFC 35: `sys_token_key`, rule 9 for its row, and the right of the app's account to read it.
+- RFC 36 rule 12: step 6 can also give `system.busy`.
 - RFC 38 rule 9: the rights of rule 30.
