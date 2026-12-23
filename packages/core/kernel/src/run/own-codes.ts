@@ -7,11 +7,20 @@ import type {
   Refusal,
   ResolveCode,
   RunCode,
+  SafetyCode,
   SettingsCode,
 } from "@unpublished/contracts";
 
 type OwnCode =
-  ActionCodeName | LoadCode | LockCode | PluginError["code"] | Refusal["code"] | ResolveCode | RunCode | SettingsCode;
+  | ActionCodeName
+  | LoadCode
+  | LockCode
+  | PluginError["code"]
+  | Refusal["code"]
+  | ResolveCode
+  | SafetyCode
+  | RunCode
+  | SettingsCode;
 
 /** An object, so that the compiler names each code that is missing here. */
 const codes: Record<OwnCode, true> = {
@@ -54,6 +63,7 @@ const codes: Record<OwnCode, true> = {
   "plugin.undeclared_capability": true,
   "plugin.undeclared_setting": true,
   "server.stop_failed": true,
+  "security.unsafe_start": true,
   "settings.file_not_loaded": true,
   "settings.invalid_value": true,
   "settings.missing": true,

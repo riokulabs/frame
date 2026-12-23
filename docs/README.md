@@ -17,6 +17,7 @@ Many pages name codes. `FND-21` is a decision, in the [register of decisions](./
 | [Describe your data](./guides/describe-your-data.md)               | How do I describe my data today, and check it?                                                      |
 | [Say who may do what](./guides/who-may-do-what.md)                 | How do I write roles and limits today, and see what they allow?                                     |
 | [Write and run an action](./guides/write-an-action.md)             | How do I write the code of an action today, and run it?                                             |
+| [Call your app over REST](./guides/call-your-app-over-rest.md)     | How does another program use my app over HTTP?                                                      |
 | [Write a plugin and say what it may do](./guides/plugin-rights.md) | How does a plugin get rights in my app, and what does an update change?                             |
 | [Purpose and principles](./principles.md)                          | What is it for, and what decides when goals conflict?                                               |
 | [Stages and exit tests](./roadmap.md)                              | What is built in which order?                                                                       |

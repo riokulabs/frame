@@ -59,7 +59,7 @@ WWW-Authenticate: Bearer
 1. `http` listens at `core.host` and `core.port` (RFC 31 rule 11), with `node:http`. In development, that is both `127.0.0.1` and `::1`, as that rule says. In production, `core.host` is `0.0.0.0` by default. An app without an edge listens too, because of rule 5.
 2. It listens after the database fits and before the first plugin starts. If it cannot listen at each of its addresses, `runApp` ends with `server.cannot_listen`, which names `core.port` or `core.host` and the code of the system, such as `EADDRINUSE`. No plugin was started then.
 3. Until the app is running, each request gets `system.busy`.
-4. A connection without a request stays open for 75 seconds. The guide says that whatever stands in front has to close its own earlier. Otherwise it sends a request into a connection that is just being closed.
+4. A connection stays open for 75 seconds after an answer. A new one that has sent nothing yet falls under rule 9: after 10 seconds it gets 408 and is closed. So a program in front that opens connections ahead can see this 408, and the guide says so. The guide says that whatever stands in front has to close its own earlier. Otherwise it sends a request into a connection that is just being closed.
 5. `GET /.ready` gives 200 with `ready`, or 503 with `not ready`, as text and with nothing else. It is `ready` as RFC 30 rule 43 says. `HEAD` gets the same without the text. Both are answered before every check, also when everything else is full. If code computes without a pause, there is no answer meanwhile, and the guide has the one who asks wait for half a second.
 6. Every address whose first part begins with a dot belongs to the framework. No plugin can have one.
 
@@ -191,10 +191,10 @@ WWW-Authenticate: Bearer
     | 30 seconds                                                       | What still runs is broken off (rule 38)                                                                                                    |
     | When nothing runs any more, but not before the step of 5 seconds | The plugins are asked to stop (RFC 11 rule 15)                                                                                             |
 
-    The whole stop still has 40 seconds (RFC 11 rule 18), so the plugins have 10 at least.
+    What is broken off has 1 second more to send its last answers. Only then, at 31 seconds, does the kernel give up on the server and report `server.stop_failed`. The whole stop still has 40 seconds (RFC 11 rule 18), so the plugins have 9 at least.
 
 38. A request is broken off so: its `signal` is aborted. If no byte of the answer was sent, it gets an answer. That is `system.outcome_unknown` if an action was begun in this request that succeeded or has not ended, and otherwise `system.busy`. If a part was sent, the connection is cut off without an end, so the other side sees that something is missing.
-39. After an error that nobody caught (RFC 11 rule 23), `/.ready` says no and no new connection is taken. What runs has 3 seconds, and is then broken off. The plugins have the rest of the 5.
+39. After an error that nobody caught (RFC 11 rule 23), `/.ready` says no and no new connection is taken. What runs has 3 seconds, and is then broken off. The kernel gives up on the server at 4 seconds. The plugins have the rest of the 5, so 1 second at least.
 40. A second `stop()` (RFC 11 rule 19) breaks everything off at once. What the server does from then on is no problem of the report. If it threw before, that stays in it (RFC 11 rule 19).
 41. If something was broken off, the log has the entry `server.broken_off`: how many requests, and how many for each action.
 
@@ -366,3 +366,5 @@ A server on a free port, with an edge and functions made up in the test. No data
 - 2026-12-23, by RFC 40: codes with `allocation.` have the status 409.
 - 2026-12-23, rule 40: a second `stop()` does not make the server a problem.
 - 2026-12-23, rule 22: `whoAsks` can also give `system.busy`. Rule 12 allowed it already.
+- 2026-12-23, rule 4: a new connection without a request. Node.js counts it as a late one, and building showed it.
+- 2026-12-23, rules 37 and 39: the kernel waits 1 second longer than the server. With the same time for both, the app could end while the last answers were on their way, and report a fault that was none.

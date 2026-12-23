@@ -55,6 +55,22 @@ function askedFrom(pick: Pick, level: Level, depth = 0): Asked {
   }
 }
 
+/**
+ * The same without an `isReadable` that is turned around, which no restriction may have (RFC 22 rule 14). In a grant it
+ * stays.
+ */
+function straight(asked: Asked, isTurned = false): Asked {
+  if (asked === "is readable") {
+    return isTurned ? { not: asked } : asked;
+  }
+  if (typeof asked !== "object" || "title" in asked) {
+    return asked;
+  }
+  return "not" in asked
+    ? { not: straight(asked.not, !isTurned) }
+    : { either: [straight(asked.either[0], isTurned), straight(asked.either[1], isTurned)] };
+}
+
 function appFrom(pick: Pick): App {
   const grant = (level: Level) => ({
     level,
@@ -64,7 +80,7 @@ function appFrom(pick: Pick): App {
   const must = levels.filter(() => pick([true, false, false, false]));
   return {
     roles: { x: grants(), y: grants(), z: grants() },
-    must: must.map((level) => ({ level, asked: askedFrom(pick, level) })),
+    must: must.map((level) => ({ level, asked: straight(askedFrom(pick, level)) })),
   };
 }
 

@@ -47,11 +47,11 @@ const pause = `await new Promise((resolve) => setTimeout(resolve, 20));
 
 type Outcome = Awaited<ReturnType<typeof prepare>>;
 
-/** The actions of an author from code, with the text that the function of each gives. */
+/** The actions of the app and of plugins from code, with the text that the function of each gives. */
 function fromCode(outcome: Outcome) {
   assert.ok(outcome.ok, JSON.stringify(outcome));
   const { actions, run } = outcome.value;
-  const found = actions.catalog.filter(({ source }) => source === "code");
+  const found = actions.catalog.filter(({ source, owner }) => source === "code" && owner !== "core");
   assert.equal(run.size, found.length);
   // The function of a test takes nothing.
   return found.map(({ name, owner }) => [owner, name, (run.get(name) as undefined | (() => unknown))?.()]);

@@ -6,7 +6,7 @@ import { app, collection, csat } from "../fixtures/helpdesk-model.ts";
 import { engines } from "../support/empty-database.ts";
 import { acme, birch, idOf, makeDesk } from "../support/tables.ts";
 
-const refused = { name: "DatabaseError", code: "database.failed" };
+const refused = { name: "DatabaseError", code: "database.reference" };
 const free = { required: false, unique: false } as const;
 const relation = (ref: Ref, name: string, target: Ref, rest: { required: boolean; unique: boolean } = free): Field => ({
   ...{ ...ref, name, type: "relation", target, global: false, onDelete: "restrict" },

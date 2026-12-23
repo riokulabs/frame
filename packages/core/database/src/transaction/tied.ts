@@ -13,7 +13,9 @@ import type {
 } from "kysely";
 import type { Engine } from "../connect/connect.ts";
 import { forbiddenPart } from "./allowed.ts";
+import { halfOf } from "./half.ts";
 import { plain } from "./plain.ts";
+import { refuse } from "./refuse.ts";
 import { toSql } from "./to-sql.ts";
 
 /** What a query reads from, under one name. */
@@ -54,10 +56,6 @@ export function checkedStatement(
   return toSql(statement, engine);
 }
 
-function refuse(problem: string): never {
-  throw new TypeError(`${problem}. It was not sent to the database.`);
-}
-
 function checkTies(statement: RootOperationNode, workspaceId: string): void {
   const place: Place = { workspaceId, around: undefined, isInner: false };
   switch (statement.kind) {
@@ -92,14 +90,9 @@ function checkSelect(query: SelectQueryNode, place: Place): number | undefined {
 
   const own = placeOfWorkspace(query, scope);
   // Each half is a query of its own. The server joins them by place, and takes the names from the first.
-  const halves = setOperations.map(({ expression }) => checkSelect(withoutBrackets(expression), place));
+  const halves = setOperations.map(({ expression }) => checkSelect(halfOf(expression), place));
   return halves.every((half) => half === own) ? own : undefined;
 }
-
-const withoutBrackets = (node: OperationNode): SelectQueryNode =>
-  node.kind === "ParensNode"
-    ? withoutBrackets((node as OperationNode & { node: OperationNode }).node)
-    : (node as SelectQueryNode);
 
 function addSource(node: OperationNode, scope: Scope): Source {
   const { alias, node: inside } =

@@ -117,7 +117,9 @@ test("a collection that is too large by itself is said once, although it fits on
       fix: "Move fields to a collection of their own.",
     },
   ]);
-  const unique = numbers(1, 64).map((n): Field => ({ ...string(n), unique: true }) as Field);
+  const unique = numbers(1, 64).map(
+    (n): Field => ({ ...app(`fld_i${n}`), name: `i${n}`, type: "integer", required: false, unique: true }),
+  );
   assert.deepEqual(
     alone(ticketOf(unique)).map(({ code, where }) => [code, where]),
     [["migration.too_large", [{ place: "ticket: indexes" }]]],

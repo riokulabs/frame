@@ -7,7 +7,7 @@ import { allow, defineRole } from "@unpublished/contracts";
 import { DataError } from "@unpublished/data";
 import { model } from "../fixtures/helpdesk-model.ts";
 import { type MemoryOptions, memoryData, principalsIn } from "../support/memory-data.ts";
-import { ana, codeOf, settings, tom } from "../support/runner.ts";
+import { ana, checkingFix, codeOf, settings, tom } from "../support/runner.ts";
 
 const idOf = (index: number) => `0197f0c2-0000-7000-8000-${String(index).padStart(12, "0")}`;
 const [open, hidden, nobodys, acme, secret, survey] = [1, 2, 3, 4, 5, 6].map(idOf) as [string, ...string[]] as [
@@ -54,7 +54,7 @@ function appOf({ more, ...options }: Omit<MemoryOptions, "names"> & { more?: Par
     ...more,
   });
   assert.ok(outcome.ok);
-  const { runner } = outcome;
+  const runner = checkingFix(outcome.runner);
   const request = (action: string, input: object, rest: Partial<ActionRequest> = {}) =>
     ({ workspaceId: "A", asker: ana, cause: "request", action, input, ...rest }) as const;
   return {
@@ -130,7 +130,10 @@ test("what data refuses reaches the caller as it is, and nothing is saved", asyn
   await refused({}, { code: "data.version_required", message: "Say which version you saw." });
   await refused(
     { version: 2 },
-    { code: "data.version_conflict", message: "It has version 3 now.", fields: ["subject"] },
+    {
+      ...{ code: "data.version_conflict", message: "The record changed after you read it." },
+      current: { version: 3, changed: [] },
+    },
   );
   const refuse = () => new DataError("access.denied", "You may not change this.", ["resolution"]);
   const denied = { code: "access.denied", message: "You may not change this.", fields: ["resolution"] };

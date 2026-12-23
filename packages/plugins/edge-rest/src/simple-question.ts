@@ -1,28 +1,17 @@
 // A question in the address, such as `?filter[status]=open&sort=-createdAt` (RFC 37 rules 17 to 22).
-import type { DescribedCollection, DescribedField, Question } from "@unpublished/sdk";
+import type { DescribedCollection, DescribedField, Failure, Question } from "@unpublished/sdk";
 
 type Query = readonly (readonly [name: string, value: string])[];
 
-interface Fault {
-  readonly field?: string;
-  readonly expected?: string;
-}
-/** What `failed` of the context takes. It names places in the address, and never a value. */
-export interface QuestionFailure {
-  readonly code: string;
-  readonly message?: string;
-  readonly fields?: readonly string[];
-  readonly faults?: readonly Fault[];
-  readonly more?: boolean;
-}
+type Fault = NonNullable<Failure["faults"]>[number];
 export type SimpleQuestion =
   | {
       readonly ok: true;
       readonly question: Question;
       /** Gives a failure of `find` with the names that stand in the address (rule 22). */
-      asInAddress(failure: QuestionFailure): QuestionFailure;
+      asInAddress(failure: Failure): Failure;
     }
-  | { readonly ok: false; readonly failure: QuestionFailure };
+  | { readonly ok: false; readonly failure: Failure };
 
 const most = { filters: 10, faults: 20, name: 100 };
 
@@ -112,7 +101,13 @@ export function simpleQuestion(collection: DescribedCollection, query: Query): S
   const asked = [...filters.values()].slice(0, most.filters);
   const conditions = asked.map((filter) => conditionOf(collection, filter, refuse));
   if (faults.length > 0) {
-    return { ok: false, failure: refusal(faults) };
+    return {
+      ok: false,
+      failure: refusal(
+        faults.map(({ field }) => field),
+        faults,
+      ),
+    };
   }
   return {
     ok: true,
@@ -159,21 +154,21 @@ function conditionOf({ fields }: DescribedCollection, filter: Filter, refuse: Re
   return { field, op, value: op === "in" ? all : value };
 }
 
-function refusal(faults: readonly Fault[], hasMore = false): QuestionFailure {
-  const named = faults.slice(0, most.faults);
-  const fields = [...new Set(named.flatMap(({ field }) => field ?? []))];
+/** It names places in the address, and never a value. */
+function refusal(places: readonly string[], faults?: readonly Fault[], hasMore = false): Failure {
+  const fields = [...new Set(places.slice(0, most.faults))];
   return {
     code: "request.invalid",
     message: `The question in the address cannot be used: ${fields.join(", ")}`,
     fields,
-    faults: named,
-    ...(hasMore || faults.length > most.faults ? { more: true } : {}),
+    ...(faults === undefined ? {} : { faults: faults.slice(0, most.faults) }),
+    ...(hasMore || places.length > most.faults ? { more: true } : {}),
   };
 }
 
 /** Other codes name fields and no places, except for a question that is too large. */
-function translated(failure: QuestionFailure, filters: readonly Filter[]): QuestionFailure {
-  const { code, fields = [], faults, more = false } = failure;
+function translated(failure: Failure, filters: readonly Filter[]): Failure {
+  const { code, fields = [], faults, more } = failure;
   if (code !== "input.invalid" && code !== "data.query_too_large") {
     return failure;
   }
@@ -181,10 +176,9 @@ function translated(failure: QuestionFailure, filters: readonly Filter[]): Quest
     const [, at] = /^where\.and\[(\d+)\]/.exec(place) ?? [];
     return (at === undefined ? /^\w+/.exec(place)?.[0] : filters[Number(at)]?.name) ?? place;
   };
-  const named = (faults ?? fields.map((field): Fault => ({ field }))).map((fault) =>
-    fault.field === undefined ? fault : { ...fault, field: inAddress(fault.field) },
-  );
-  const refused = refusal(named, more);
+  const named = faults?.map((fault) => ({ ...fault, field: inAddress(fault.field) }));
+  // Without faults, nobody said what a field has to be. Then only its name is told.
+  const refused = refusal(named?.map(({ field }) => field) ?? fields.map(inAddress), named, more);
   return code === "input.invalid" ? refused : { ...failure, ...refused, code };
 }
 

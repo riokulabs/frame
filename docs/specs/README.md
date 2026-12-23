@@ -47,6 +47,7 @@ The parts of a spec that come in another stage stand [at the end](#parts-that-co
 | [S-054](./S-054-point-to-several-records.md)              | A field that points to several records                            |                                                                                           |
 | [S-066](./S-066-compare-speed-with-payload.md)            | Comparing the speed with Payload                                  |                                                                                           |
 | [S-069](./S-069-a-report-in-sql.md)                       | A report that the app developer writes in SQL                     |                                                                                           |
+| [S-073](./S-073-use-a-field-that-a-plugin-adds.md)        | Using a field that a plugin adds, and disabling the plugin        | How long writes wait on a Galera cluster: ADR 4                                           |
 
 ## APIs and sign-in: surfaces and services
 
@@ -69,6 +70,7 @@ The parts of a spec that come in another stage stand [at the end](#parts-that-co
 | [S-067](./S-067-an-address-of-its-own.md)                     | An address of the app for what another program sends                       | Rests on proving who one is once more: S-034                                          |
 | [S-068](./S-068-one-record-under-several-names.md)            | Pointing to any record, merging two, and IDs from elsewhere                |                                                                                       |
 | [S-070](./S-070-keep-data-with-a-form-of-its-own.md)          | Data with a form of its own, such as the answer of a payment service       |                                                                                       |
+| [S-071](./S-071-ask-another-server.md)                        | Calls from the code of an app to another server                            | Calls from a job rest on jobs: S-035                                                  |
 | [S-072](./S-072-help-from-the-server.md)                      | How the person who runs the app helps when nobody can sign in              |                                                                                       |
 | [S-074](./S-074-come-back-from-a-backup.md)                   | Proving a backup, and coming back from it without doing harm               |                                                                                       |
 | [S-076](./S-076-a-new-version-of-the-framework.md)            | Taking a new version of the framework with all data                        | A new index of its own on a table with records, on a Galera cluster: Q-OPS-5          |
@@ -76,27 +78,28 @@ The parts of a spec that come in another stage stand [at the end](#parts-that-co
 | [S-080](./S-080-who-was-in-our-data.md)                       | Who came in, was refused, or took data out                                 | What is noted about a company's service: Q-IDN-2                                      |
 | [S-084](./S-084-work-at-fixed-times.md)                       | Work that begins at fixed times, once each time                            | Rests on jobs: S-035                                                                  |
 | [S-086](./S-086-try-something-with-real-data.md)              | Trying something with the real data, without anybody outside hearing of it |                                                                                       |
+| [S-088](./S-088-change-the-records-in-a-migration.md)         | Giving old records another shape, such as another type of a field          |                                                                                       |
 
 ## Drafts: drafts and languages in the core
 
-| Spec                                                | What it settles                                     | Still open                          |
-| --------------------------------------------------- | --------------------------------------------------- | ----------------------------------- |
-| [S-062](./S-062-look-at-it-then-let-it-out.md)      | Who may look at a draft, agree to it and publish it | All of it: rests on S-026 and S-044 |
-| [S-063](./S-063-change-many-records-in-one-go.md)   | Changing many records in one go                     |                                     |
-| [S-064](./S-064-put-a-page-together.md)             | A page made of parts                                |                                     |
-| [S-065](./S-065-a-fork-takes-over-from-a-plugin.md) | A changed copy of a plugin takes over its data      |                                     |
+| Spec                                                   | What it settles                                        | Still open                                                                                   |
+| ------------------------------------------------------ | ------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| [S-026](./S-026-publish-many-changes-at-once.md)       | Publishing many changes at once                        | Change sets, S-026.2 to .4: Q-DAT-3 failed, and another way is still to be measured; Q-DAT-4 |
+| [S-044](./S-044-read-a-language-that-was-agreed-on.md) | Several languages, and which one stands in for another | Lists, S-044.2: Q-DAT-3, as for S-026                                                        |
+| [S-062](./S-062-look-at-it-then-let-it-out.md)         | Who may look at a draft, agree to it and publish it    | All of it: a design of its own. Sets also: Q-DAT-4                                           |
+| [S-063](./S-063-change-many-records-in-one-go.md)      | Changing many records in one go                        |                                                                                              |
+| [S-064](./S-064-put-a-page-together.md)                | A page made of parts                                   |                                                                                              |
+| [S-065](./S-065-a-fork-takes-over-from-a-plugin.md)    | A changed copy of a plugin takes over its data         |                                                                                              |
 
 ## Not here yet
 
 Other specs name these. Each rests as a whole on a test without a good result, so it is not published yet.
 
-| Spec  | About                                                  | Waits for                                                        |
-| ----- | ------------------------------------------------------ | ---------------------------------------------------------------- |
-| S-026 | Publishing many changes at once                        | Q-DAT-4. Q-DAT-3 failed, and another way is still to be measured |
-| S-045 | Signing in with the accounts of a company              | Q-IDN-2                                                          |
-| S-035 | Work that is done later, and not lost                  | Q-BEH-3, Q-BEH-4 and Q-SHR-4                                     |
-| S-036 | A person's yes to what an agent wants to do            | Q-AIN-8                                                          |
-| S-044 | Several languages, and which one stands in for another | Q-DAT-3 failed, and another way is still to be measured          |
+| Spec  | About                                       | Waits for                    |
+| ----- | ------------------------------------------- | ---------------------------- |
+| S-045 | Signing in with the accounts of a company   | Q-IDN-2                      |
+| S-035 | Work that is done later, and not lost       | Q-BEH-3, Q-BEH-4 and Q-SHR-4 |
+| S-036 | A person's yes to what an agent wants to do | Q-AIN-8                      |
 
 ## Parts that come in a later stage
 

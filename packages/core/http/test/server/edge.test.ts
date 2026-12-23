@@ -46,7 +46,7 @@ test("RFC 36 rules 26 and 27: an edge gets its request, and learns neither who a
     answer: { ok: true, hidden: false, repeated: false, output: { action: "ticket.create", asker: "member of ada" } },
   });
   // The test gives them to the server beside the rest.
-  assert.deepEqual(names, ["actions", "described", "failed", "failureOf", "linkTo", "run", "settings", "use"]);
+  assert.deepEqual(names, ["actions", "described", "failed", "failureOf", "find", "linkTo", "run", "settings", "use"]);
 });
 
 test("RFC 36 rule 27: an edge never gets the cookie, the token or the header with the workspace", async (t) => {
@@ -246,10 +246,15 @@ test("after its answer, a context runs nothing, and the signal stays as it is", 
         ran.push(action);
         return assert.fail();
       },
+      async find() {
+        ran.push("find");
+        return assert.fail();
+      },
     }),
   });
   await ask(line, [ada]);
   await assert.rejects(async () => contexts[0]?.run("ticket.create", {}), /has its answer already/);
+  await assert.rejects(async () => contexts[0]?.find({ from: "ticket" }), /has its answer already/);
   assert.deepEqual(ran, []);
   await ask("GET /.ready");
   assert.equal(signals[0]?.aborted, false);
@@ -273,4 +278,17 @@ test("two people of two workspaces who ask at the same moment each get only thei
       assert.deepEqual(JSON.parse(body), { action: `a${index}`, asker: `${user} in ${id}` });
     }),
   );
+});
+
+test("RFC 23 rule 55: over HTTP, a failure of an action and one of the server say what to do", async (t) => {
+  const refusal = { ok: false, code: "input.invalid", message: "No.", fields: ["title"] } as const;
+  const { ask } = await running(t, { edges: [ping(async (ctx) => ctx.failed(refusal))] });
+  const fixes = [
+    await ask("GET /w/acme/api/ping", ["Cookie: s=ada"]),
+    await ask("GET /w/acme/nowhere", ["Cookie: s=ada"]),
+  ].map(({ body }) => JSON.parse(body).fix);
+  assert.deepEqual(fixes, [
+    "Correct what `faults` or the message names, and send it again.",
+    "Look up the address in the description of the app.",
+  ]);
 });

@@ -348,6 +348,7 @@ export function makeRecordStore(options: {
   readonly database: Database;
   readonly model: Model;
   readonly tables: readonly Table[];
+  readonly actions: Actions; // the catalog of RFC 14, for rule 1
   readonly access: Access;
   readonly migrations: History["finished"]; // RFC 18, for RFC 25 rule 27
 }): RecordStore;
@@ -449,7 +450,20 @@ All of it on both databases, except where a rule speaks only of memory.
 - Rule 31: 1,000 pairs. Each left one record and one row. The slowest answer took 14 milliseconds on PostgreSQL and 20 on MariaDB.
 - Rule 30: 1,000 tickets, each number once and in the order in which they were saved, about 300 in a second on both. Without the lock, 250 tickets had only 27 and 37 different numbers.
 
-**Not tried:** removing a month. Until it is, nobody builds the job that removes old rows. The marks were written before the first run:
+**Removing a month missed its mark,** as it was written, on both databases. So nobody builds the job that removes old rows yet.
+
+| 1,000,000 of 3,000,000, in steps of 1,000              | PostgreSQL 16              | MariaDB 11.8                |
+| ------------------------------------------------------ | -------------------------- | --------------------------- |
+| Time for each of two months (at most 1 hour)           | 28 s and 34 s, met         | 249 s and 257 s, met        |
+| The slowest step (at most 200 ms)                      | 142 and 212 ms, **missed** | 254 and 295 ms, **missed**  |
+| 95th percentile of saving, alone and in the two months | 7.5, then 8.8 and 9.1, met | 9.4, then 7.2 and 12.6, met |
+| The tables have grown by (at most 10 percent)          | 30 percent, **missed**     | 0, met                      |
+
+All other rows were right afterwards. Each was one run, in which PostgreSQL had 70 seconds between the two months to clean up.
+
+With steps of 300, PostgreSQL met all four, in one run: 57 and 59 s, the slowest step 190 and 78 ms, 5 percent. That size was chosen after the first result, and other programs used the computer, so it is a hint and no pass. MariaDB was not finished with it. Next is a run with steps of 300 on both, on a quiet computer, with the same marks. If that misses too, the last column below counts.
+
+The marks were written before the first run:
 
 | Trial                                                                                                                         | Passed when                                                                                                                                                                                                                            | If not                                                                                               |
 | ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -471,3 +485,5 @@ All of it on both databases, except where a rule speaks only of memory.
 - 2026-12-23, rules 37 and 49: each value says what kind it is. A value that looked like the name of a large one had the same hash as that one. Rule 42: what code may do with `core.member`.
 - 2026-12-23, by RFC 40: rule 8, and `turn` in `sys_record`. RFC 40 has the table `sys_taken`.
 - 2026-12-23, by RFC 38 and 39, rule 13: roles and tokens in the history of a member are not named to everybody.
+- 2026-12-23, "How to test it": removing a month was tried, and missed its mark with steps of 1,000.
+- 2026-12-23, "Tables and types": `makeRecordStore` gets the catalog. Rule 1 asks it what an action changes.

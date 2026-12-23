@@ -108,4 +108,26 @@ for (const engine of engines) {
       }
     }
   });
+
+  test(`${engine}: RFC 39: a token belongs to a member of its workspace, and a secret to a token of it`, async (t) => {
+    const { add, only } = await prepare(t, engine);
+    const token = {
+      ...{ id: two, version: 1, member_id: one, name: long(80), scope: "everything", days: 90 },
+      ...{ made_at: at, ends_at: at, stopped_at: null, stopped_by: null },
+    };
+    // As long as the texts of both are: "sha256:" and 64 characters, and the first 12 of the secret.
+    const hash = `sha256:${"0f".repeat(32)}`;
+    const secret = { id: three, token_id: two, hash, first: "fwt_ABEiM0RV", made_at: at, ends_at: null, used_at: null };
+    // The same row goes through in the right workspace, so nothing else in it is refused.
+    const refused = { name: "DatabaseError" };
+
+    const member = { id: one, version: 1, edit_version: 1, created_at: at, updated_at: at };
+    await add("sys_member", acme, { ...member, kind: "person", state: "active" });
+    await assert.rejects(add("sys_token", birch, token), refused);
+    await add("sys_token", acme, token);
+    await assert.rejects(add("sys_token_secret", birch, secret), refused);
+    await add("sys_token_secret", acme, secret);
+    await only("sys_token", acme, token);
+    await only("sys_token_secret", acme, secret);
+  });
 }

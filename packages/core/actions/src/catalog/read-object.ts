@@ -11,20 +11,25 @@ export interface Form {
   /** What to say of a value that does not fit, if there is more to say than that its form is wrong. */
   explain?(value: unknown): { readonly what: string; readonly fix: string } | undefined;
 }
+/** `expected` of an entry that is known, and that cannot stand there. */
+export const nothing = "nothing";
 export type Forms = Readonly<Record<string, Form>>;
 
 /** Collects the problems of one definition. */
 export class Report {
   readonly found: Found[] = [];
+  /** What a message calls the whole. */
+  readonly subject: string;
   readonly #actions: readonly string[];
 
-  constructor(actions: readonly string[]) {
+  constructor(actions: readonly string[], subject = "The definition") {
     this.#actions = actions;
+    this.subject = subject;
   }
 
   /** The message begins with the place. */
   refuse(place: Place, what: string, fix: string, code: ActionCodeName = "action.invalid_definition"): void {
-    const message = `${place.path === "" ? "The definition" : place.path} ${what}.`;
+    const message = `${place.path === "" ? this.subject : place.path} ${what}.`;
     this.found.push({ code, actions: this.#actions, message, fix: `${fix}.`, places: [place] });
   }
 }
@@ -61,13 +66,14 @@ export function hasForm(report: Report, place: Place, value: unknown, form: Omit
 /** The entries that have the right form. Reports the others, those that are absent, and the unknown ones. */
 export function readObject(report: Report, place: Place, value: object, forms: Forms): Map<string, unknown> {
   const known = Object.keys(forms);
+  const usable = known.filter((name) => forms[name]?.expected !== nothing);
   const entries = entriesOf(value) ?? new Map<string, unknown>();
   for (const name of entries.keys()) {
     if (!known.includes(name)) {
       report.refuse(
         inside(place, name, known),
         "is unknown",
-        `take it out, or write one of these: ${known.join(", ")}`,
+        `take it out, or write one of these: ${usable.join(", ")}`,
       );
     }
   }

@@ -1,5 +1,11 @@
 // What the caller hears of an action (RFC 23 rules 29, 34, 42 and 43).
-import type { ActionFailure, CatalogAction, CatalogField, ReadAccess } from "@unpublished/contracts";
+import {
+  type ActionFailure,
+  type CatalogAction,
+  type CatalogField,
+  fixOf,
+  type ReadAccess,
+} from "@unpublished/contracts";
 import { type Change, DataError } from "@unpublished/data";
 import { splitName } from "../catalog/catalog.ts";
 import { inputChecker } from "../input/input.ts";
@@ -24,15 +30,18 @@ const messages = {
   "system.outcome_unknown": "Nobody knows whether this was saved. Look before you try again.",
 };
 
-export const failure = (code: keyof typeof messages, more: Partial<ActionFailure> = {}): ActionFailure => ({
-  ...{ ok: false, code, message: messages[code] },
-  ...more,
-});
+/** Every failure of an action is made here, so each has its `fix` (rule 55). */
+export function refused(code: string, message: string, more: Partial<ActionFailure> = {}): ActionFailure {
+  const fix = fixOf(code);
+  return { ok: false, code, message, ...(fix === undefined ? {} : { fix }), ...more };
+}
+
+export const failure = (code: keyof typeof messages, more?: Partial<ActionFailure>): ActionFailure =>
+  refused(code, messages[code], more);
 
 /** For what a later part of the framework will do. Leaving it out without a word would do something else than was asked. */
-export const notAvailable = (what: string): ActionFailure => ({
-  ...{ ok: false, code: "action.not_available", message: `The framework cannot do this yet: ${what}.` },
-});
+export const notAvailable = (what: string): ActionFailure =>
+  refused("action.not_available", `The framework cannot do this yet: ${what}.`);
 
 const ofDatabase = {
   "database.unavailable": "workspace.unavailable",
@@ -49,11 +58,22 @@ export function failureOfDatabase(error: unknown): ActionFailure | undefined {
     : undefined;
 }
 
-/** With `runsAs` the code may know more than the caller, who then gets only the code and the name of the action. */
-export function failureOfData({ code, message, fields }: DataError, { name, runsAs }: CatalogAction): ActionFailure {
-  return runsAs === undefined
-    ? { ok: false, code, message, ...(fields.length === 0 ? {} : { fields }) }
-    : { ok: false, code, message: "A part of the action was refused.", action: name };
+/**
+ * With `runsAs` the code may know more than the caller, who then gets only the code and the name of the action. Code can
+ * change any record, so only an action of the model says which version its target has now (RFC 24 rule 13).
+ */
+export function failureOfData(
+  { code, message, fields, current }: DataError,
+  { name, runsAs, source }: CatalogAction,
+): ActionFailure {
+  if (runsAs !== undefined) {
+    return refused(code, "A part of the action was refused.", { action: name });
+  }
+  const isOfTarget = code === "data.version_conflict" && source !== "code";
+  return refused(code, message, {
+    ...(fields.length === 0 ? {} : { fields }),
+    ...(isOfTarget && current !== undefined ? { current } : {}),
+  });
 }
 
 export type OutputCheck =
