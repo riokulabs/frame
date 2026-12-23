@@ -52,7 +52,17 @@ export {
   type HookEffects,
   type InsideCall,
 } from "./actions/actions.ts";
-export { AmountError, Decimal, type DecimalInput, Money, type MoneyInput } from "./amounts/amounts.ts";
+export {
+  AmountError,
+  Decimal,
+  type DecimalInput,
+  divideExactly,
+  Money,
+  type MoneyInput,
+  type Rounding,
+  type RoundingRule,
+  roundExactly,
+} from "./amounts/amounts.ts";
 export type { AppCode, AppConfig, AppPlugins, LoadCode, LoadedApp, LoadProblem, SettingsCode } from "./app.ts";
 export type { Capabilities, CapabilityName, Client, Json, PluginContext, Service } from "./capabilities.ts";
 export type {
@@ -91,6 +101,7 @@ export {
   type Values,
   zonedDatetime,
 } from "./define-action.ts";
+export type { JsonMistake } from "./json-text.ts";
 export type { LockCode, LockDifference, LockFile, LockOutcome, LockProblem } from "./lock.ts";
 export type { FieldRef, Form, Forms, Ref, SystemField } from "./model.ts";
 export { definePlugin, type ManifestHook, type ManifestRead, type PluginCode, type PluginManifest } from "./plugin.ts";

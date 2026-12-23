@@ -76,10 +76,11 @@ test("S-011.1 a file that cannot be read says where it is and why", async (conte
       notLoaded(place("bytes"), "The file is not UTF-8.", "save it as UTF-8."),
     ],
     ["empty", "", notLoaded(place("empty", ":1:1"), "The file is not JSON.", "repair it at this line and column.")],
+    ["comma", '{"a":1,}', notLoaded(place("comma", ":1:7"), "Here is a comma too many.", "take it out.")],
     [
-      "comma",
-      '{"a":1,}',
-      notLoaded(place("comma", ":1:8"), "The file is not JSON.", "repair it at this line and column."),
+      "comment",
+      '{\n  "app": "https://x", // a\n}',
+      notLoaded(place("comment", ":2:23"), "Here is a comment. JSON has none.", "take it out."),
     ],
     [
       "emoji",

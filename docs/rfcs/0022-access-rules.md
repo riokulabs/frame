@@ -132,7 +132,7 @@ With `allow("message.read")` instead, checking the app warns: `agent` can read a
 ### In the app
 
 37. `prepareApp` (RFC 20) loads `access/` in the step `code`, and has a further step `access`, which needs `schema`, `plugins`, `code` and `actions`. RFC 20 rule 18 now speaks only of `collections/`.
-38. An app without `access/` starts. Nobody may do anything in it.
+38. The warning `access.unused_action` names in one list the actions from code that no role may run, except those whose risk is always `forbidden`. An app without `access/` starts. Nobody may do anything in it.
 
 ### How large a rule may be
 
@@ -198,7 +198,12 @@ export function decide(question: {
 }): Decision;
 
 export interface AccessProblem {
-  readonly code: "access.invalid_rule" | "access.needs_yes" | "access.wide_child" | "access.cannot_create";
+  readonly code:
+    | "access.invalid_rule"
+    | "access.needs_yes"
+    | "access.wide_child"
+    | "access.unused_action"
+    | "access.cannot_create";
   readonly message: string;
   readonly where: readonly string[];
   readonly fix: string;
@@ -232,6 +237,7 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 | `access.needs_yes`     | Rule 19                               | If you want this, add the right to `mayUse["<package>"]`        |
 | `access.wide_child`    | Rule 24, a warning                    | Add `record.<relation>.isReadable()`                            |
 | `access.cannot_create` | Rule 25, a warning                    | Name the field, or give it a default                            |
+| `access.unused_action` | Rule 38, a warning                    | Give a role a grant for it, or remove the action                |
 | The four of rule 36    | For a request                         | Ask for the right. `data.not_found` says nothing about a record |
 
 ## Security and tenancy
@@ -292,3 +298,4 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 - 2026-12-23, rules 1 and 19: a restriction that is made and not exported is a mistake, because what it protects would be open. A condition of a plugin that looks at records of others needs a yes for reading them.
 - 2026-12-23, rules 19, 24 and 28: the role of a plugin counts only for a system role. The warning leaves out relations to a member, because they would hide the ones that count.
 - 2026-12-23, by RFC 21 rules 32 to 38: rule 12 has amounts of money. One that names no currency gives `access.invalid_rule`.
+- 2026-12-23, rule 38: a warning for an action that no role may run. A newcomer waited for an answer that nobody could get.

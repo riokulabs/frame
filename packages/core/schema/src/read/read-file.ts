@@ -65,6 +65,12 @@ function readFileContent(file: string, bytes: Buffer): FileRead {
 
   const json = readJson(bytes, maximumDepth);
   if (!json.ok) {
+    if (json.mistake !== undefined) {
+      const { line, what } = json.mistake;
+      const message =
+        what === "comment" ? `Line ${line} has a comment. JSON has none.` : `Line ${line} has a comma too many.`;
+      return failed(report("schema.invalid_json", message, "take it out."));
+    }
     const reasons = {
       encoding: "is not UTF-8",
       syntax: "is not JSON",

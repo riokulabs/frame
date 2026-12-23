@@ -3,6 +3,7 @@
 import type { HookDefinition, HookEffects } from "./actions/actions.ts";
 import type { Capabilities, CapabilityName, PluginContext, Service } from "./capabilities.ts";
 import type { ActionDefinition } from "./define-action.ts";
+import type { JsonMistake } from "./json-text.ts";
 
 declare global {
   /** Node.js and browsers say what it has. The types of this package know only the language itself. */
@@ -35,6 +36,8 @@ export interface PluginManifest {
   actions?: readonly string[];
   /** Each hook in the code, with what it says there. */
   hooks?: readonly ManifestHook[];
+  /** The role of the plugin, with its grants. It is checked with the access rules of the app (RFC 22 rules 17 to 19). */
+  runsAs?: unknown;
   /** What the plugin takes. It is checked before the values are (RFC 10). */
   settings?: unknown;
 }
@@ -49,4 +52,4 @@ export function definePlugin(code: PluginCode): PluginCode {
 
 export type ManifestRead =
   | { ok: true; content: unknown; folder: string }
-  | { ok: false; reason: "package_not_found" | "no_manifest" | "not_json" | "name_twice" };
+  | { ok: false; reason: "package_not_found" | "no_manifest" | "not_json" | "name_twice"; mistake?: JsonMistake };

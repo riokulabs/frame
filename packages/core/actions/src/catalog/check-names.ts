@@ -139,10 +139,10 @@ function checkSources(ofModel: ReadonlySet<string>, drafts: readonly Draft[]): v
   }
 }
 
-/** What to do when no collection has a name. */
-export function oneOf(names: readonly string[]): string {
+/** What to do when nothing has a name. `none` says it if there is nothing to choose from. */
+export function oneOf(names: readonly string[], none = "define this collection first"): string {
   if (names.length === 0) {
-    return "define this collection first";
+    return none;
   }
   const more = names.length > mostNames ? ` and ${names.length - mostNames} more` : "";
   return `write one of these: ${names.toSorted().slice(0, mostNames).map(safeText).join(", ")}${more}`;

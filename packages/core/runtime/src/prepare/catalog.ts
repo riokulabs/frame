@@ -32,19 +32,19 @@ export interface OwnedHook {
 /** The step `actions`. */
 export function catalogOf(
   model: Model,
-  { definitions, places, hooks: ownHooks }: OwnCode,
+  { definitions, places, exports, hooks: ownHooks }: OwnCode,
   { config, plugins }: ReadApp,
-  loaded: Pick<LoadedApp, "plugins">,
+  loaded: Pick<LoadedApp, "plugins" | "holdsSecret">,
 ): { ok: true; value: Catalog } | { ok: false; problems: readonly (ActionProblem | LoadProblem)[] } {
   const codeOf = new Map(loaded.plugins.map(({ name, code }) => [name, code]));
   const authors: Author[] = [
-    { owner: "app", definitions: definitions.map(readOnce), places },
+    { owner: "app", definitions: definitions.map(readOnce), places, exports },
     ...plugins.map(({ name, key }) => ({
       ...{ owner: key, package: name, definitions: definitionsIn(codeOf.get(name), "actions") },
       mayWrite: allowedFor(config.mayWrite, name),
     })),
   ];
-  const made = makeCatalog(model, authors);
+  const made = makeCatalog(model, authors, loaded.holdsSecret);
   if (!made.ok) {
     return made;
   }

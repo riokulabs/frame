@@ -132,7 +132,7 @@ not repeated.
 39. An empty column is `null` in every form.
 40. A value of the form `datetime`, `localDatetime`, `json`, `bigint` or `decimal` is written through `stored(form, value)`. An object as a value that did not come from it throws a `TypeError`.
 41. `-0` is stored as 0.
-42. The result does not depend on the settings of the server, the account or the computer. Every statement runs with the time zone UTC, and on MariaDB also with `utf8mb4`, `foreign_key_checks=1` and the `sql_mode` `STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION`, also when a program between app and server, such as PgBouncer, shares the connections. On PostgreSQL the `search_path` is `public`. No time goes to a driver or comes from it as a `Date`: that of MariaDB, 3.5.5, uses the time zone of the computer for it, whatever its option `timezone` says, and was hours off. Nothing is taken from environment variables or files of the computer, and an absent password means none.
+42. The result does not depend on the settings of the server, the account or the computer. Every statement runs with the time zone UTC, and on MariaDB also with `utf8mb4`, `foreign_key_checks=1` and the `sql_mode` `STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION,NO_ZERO_DATE,NO_ZERO_IN_DATE`, also when a program between app and server, such as PgBouncer, shares the connections. On PostgreSQL the `search_path` is `public`, `DateStyle` is `ISO` and `extra_float_digits` is 1. On MariaDB `sql_select_limit` is 18446744073709551615, the highest number. With other values, a time could not be read, a `float` came back changed, and only some of the rows came, the last two without an error. No time goes to a driver or comes from it as a `Date`: that of MariaDB, 3.5.5, uses the time zone of the computer for it, whatever its option `timezone` says, and was hours off. Nothing is taken from environment variables or files of the computer, and an absent password means none.
 
 ### Errors
 
@@ -145,7 +145,7 @@ not repeated.
 
 47. A server that hangs keeps no time limit. So `database` itself stops waiting 1 second after the time of a statement, and breaks the connection. Then rule 20 holds. That includes starting a transaction.
 48. Saving has 5 seconds. Without an answer by then, `database` breaks the connection, and rule 21 holds.
-49. A server that answers, but says that it cannot work now, counts as a broken connection: `57P01`, `57P02`, `57P03`, `53100` and `53300` on PostgreSQL; 1021, 1040, 1047 and 1053 on MariaDB. With 1047, a Galera server says that it lost the others.
+49. A server that answers, but says that it cannot work now, counts as a broken connection: `25P03`, `57P01`, `57P02`, `57P03`, `57P05`, `53100` and `53300` on PostgreSQL; 1021, 1040, 1047 and 1053 on MariaDB. With 1047, a Galera server says that it lost the others.
 50. A connection goes back to the pool only after the server confirmed the end of the transaction. Otherwise it is closed.
 51. `onState` is called once when the server no longer works, and once when it works again, with the code of the server. It never gets an account, an address or text of the server.
 
@@ -168,7 +168,7 @@ not repeated.
 
 57. So these are refused, among others: a change of a table, `with`, `merge`, `replace`, `returning`, `ignore`, `on conflict`, `on duplicate key update`, an insert from a query, free text, and any other function. The functions of rule 36 are known. An RFC that needs one more part adds it here, and
     says how it stays tied.
-58. `stored("json", …)` throws a `TypeError` if a text in it, also a name, holds the character U+0000. PostgreSQL cannot save it, and MariaDB would. Whoever accepts such a value from outside checks that before.
+58. `stored("json", …)` throws a `TypeError` if a text in it, also a name, holds the character U+0000. PostgreSQL cannot save it, and MariaDB would. The same holds for more than 31 levels, which MariaDB refuses and PostgreSQL saves, and for `NaN`, an infinite number and half of a surrogate pair, which would be changed without a word. Whoever accepts such a value from outside checks that before.
 59. `stored("json", null)` writes an empty column, and not the `null` of JSON. Both are read as `null`, but only one is found by `is null`.
 60. Only `where` and `on` tie a table. In `having`, `workspace_id` can be another column that was given this name.
 61. Where a query has more than one table, or stands inside another one, a tie names the table in front of each `workspace_id`: `s.workspace_id`. Without it, a table that has no such column takes that of the query around it, and all its rows count.
@@ -365,3 +365,4 @@ connection, a server that hangs, rules 50 and 51, `strong` and rule 49 on a clus
 - 2026-12-23, by RFC 25: `whole` and `fromOther`, rules 71 and 72. `data` has to keep a column that a newer release added.
 - 2026-12-23, rule 56 allows the place of empty values in an order, and rule 68 names `whole`.
 - 2026-12-23, by RFC 27: rule 56 allows `row_number`.
+- 2026-12-23, rules 42, 49 and 58: settings of a server that changed a result in a trial, two codes for an idle connection, and JSON that the two servers treat differently.

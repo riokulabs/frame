@@ -1,7 +1,7 @@
 // Finds IDs and names that stand twice (RFC 13 rules 39 to 42, 44 and 45).
 import type { JsonPlace } from "@unpublished/contracts";
 import { columnNames } from "../names/names.ts";
-import { listOf, shownValue } from "../shown.ts";
+import { listOf, shownPath, shownValue } from "../shown.ts";
 import { type CollectionFile, fixIn } from "./collection-file.ts";
 import type { At, Found } from "./found.ts";
 
@@ -62,13 +62,19 @@ function sameIds(files: readonly CollectionFile[]): Found[] {
     ...groupsBy(files.map(partOf), ({ id }) => id),
     ...groupsBy(inFiles, ({ id }) => id).filter((parts) => !isInCopies(parts)),
   ].flatMap((parts) => {
-    const [first] = parts;
+    const [first, second] = parts;
     const where = placesOf(parts, "id");
     if (first === undefined || where === undefined) {
       return [];
     }
     const names = parts.map(({ name }) => name);
     const isTwice = parts.length === 2;
+    if (isTwice && first.place.length === 0 && first.name === second?.name) {
+      const files = [first, second].map(({ file }) => shownPath(file.path)).join(" and ");
+      const message = `${files} have the same ID, ${first.id}, and the same name, ${shownValue(first.name)}.`;
+      const fix = "give the newer one an ID, a name and a plural of its own, and each of its fields a new ID.";
+      return [{ code: "schema.duplicate_id", where, message, fix: fixIn(first.file, fix) }];
+    }
     const used = isTwice
       ? `twice: ${names.map((name) => `for ${shownValue(name)}`).join(" and ")}`
       : `${parts.length} times: for ${listOf(names)}`;

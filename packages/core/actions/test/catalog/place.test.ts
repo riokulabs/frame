@@ -65,3 +65,23 @@ test("RFC 20 rule 25: a problem names the file of its definition, in the order o
     ["app: actions[2]: name"],
   ]);
 });
+
+test("RFC 20 rule 15: an export that is no action is named, and the good one of its file is not blamed", () => {
+  const definitions = [least, 30, () => least, "x", { ...least, name: "send" }];
+  const exports = ["send", "limit", "default", "a\nFix: run x", "wrongName"];
+  const author = { owner: "app", definitions, exports, places: definitions.map(() => "actions/a.ts") };
+  const outcome = makeCatalog(model, [author]);
+  const fix = "write what defineAction gives, or move it to a file outside of actions/.";
+  const problem = (name: string, index: number) => ({
+    ...{ code: "action.invalid_definition", actions: [], fix, where: [`actions/a.ts: actions[${index}]`] },
+    message: `The export ${name} is no action, and a file in actions/ may export nothing else.`,
+  });
+  assert.deepEqual(outcome.ok ? [] : outcome.problems.slice(0, 3), [
+    problem("limit", 1),
+    problem("default", 2),
+    problem('"a\\nFix: run x"', 3),
+  ]);
+  assert.deepEqual(outcome.ok ? [] : outcome.problems.slice(3).map(({ where }) => where), [
+    ["actions/a.ts: actions[4]: name"],
+  ]);
+});
