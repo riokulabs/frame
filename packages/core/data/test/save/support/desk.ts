@@ -10,7 +10,7 @@ import {
   related,
 } from "@unpublished/contracts";
 import { type Session, type Table, tablesOf } from "@unpublished/database";
-import type { Collection, Field, Model } from "@unpublished/schema";
+import { type Collection, coreMember, type Field, type Model } from "@unpublished/schema";
 import { type ChangePart, type CommitHead, savesOf } from "../../../src/save/save.ts";
 
 const app = (id: string) => ({ owner: "app", id });
@@ -31,6 +31,7 @@ const state = (name: string): Field => ({
   states: [
     { id: "st_new", name: "fresh", category: "new", effects: [] },
     { id: "st_ok", name: "approved", category: "done", effects: [] },
+    { id: "st_shut", name: "shut", category: "done", effects: ["locked"] },
   ],
 });
 export const model: Model = {
@@ -81,7 +82,7 @@ export const model: Model = {
       { ...base("visit"), type: "zonedDatetime", required: false },
     ]),
   ],
-  core: [{ ...{ owner: "core", id: "col_member" }, name: "core.member", scope: "workspace", pointedAtBy: [] }],
+  core: [coreMember],
 };
 
 const uuid = (last: string) => `019b0000-0000-7000-8000-${last.padStart(12, "0")}`;
@@ -95,8 +96,10 @@ export const system = (...roles: string[]): Principal => ({ kind: "system", role
 export const ana = { kind: "member", member: anaId } as const;
 
 const every = ["title", "priority", "reference", "team", "secret", "status", "customer"];
+const given = every.filter((name) => name !== "status");
 const kinds = ["body", "count", "large", "rate", "share", "urgent", "day", "clock", "due", "fee", "shift", "visit"];
 const ofSupport: RuleFunction = ({ record }) => record.team.eq("support");
+const ofSales: RuleFunction = ({ record }) => record.team.eq("sales");
 const notClosed: RuleFunction = ({ record }) => record.title.ne("closed");
 const forKim: RuleFunction = ({ record }) => record.customer.name.eq("Kim");
 const ofTask = ["title", "customer", "helper", "parent"];
@@ -104,7 +107,8 @@ const task = (where?: RuleFunction, fields = ofTask) =>
   allow("task.create", { fields, ...(where === undefined ? {} : { where }) });
 const customers = allow("customer.read", { fields: ["name", "region"] });
 const north: RuleFunction = ({ record }) => record.region.eq("north");
-const reads = [allow("ticket.read", { fields: every }), allow("customer.read", { fields: ["name"] })];
+const readsAll = allow("ticket.read", { fields: every });
+const reads = [readsAll, allow("customer.read", { fields: ["name"] })];
 const roles = {
   writer: [
     ...[allow("ticket.create", { fields: every }), allow("ticket.read", { fields: every })],
@@ -138,6 +142,54 @@ const roles = {
     allow("task.read", { fields: ofTask, where: ({ record }) => record.customer.region.eq("north") }),
     customers,
   ],
+  editor: [
+    ...[allow("ticket.update", { fields: given }), allow("ticket.read", { fields: every }), allow("ticket.raise")],
+    ...[allow("sample.update", { fields: kinds }), allow("sample.read", { fields: kinds })],
+    allow("event.read", { fields: ["label", "count"] }),
+  ],
+  "editor-without-secret": [
+    allow("ticket.update", { fields: ["title", "secret"] }),
+    allow("ticket.read", { fields: ["title"] }),
+  ],
+  // The secret can be read only while the ticket is one of support.
+  "editor-near-support": [
+    allow("ticket.update", { fields: ["secret", "team"] }),
+    allow("ticket.read", { fields: ["title", "team"] }),
+    allow("ticket.read", { fields: ["secret"], where: ofSupport }),
+  ],
+  "editor-of-support": [
+    allow("ticket.update", { fields: given, where: ofSupport }),
+    ...[allow("ticket.read", { fields: every }), allow("ticket.raise", { where: ofSupport })],
+  ],
+  // Each covers one field of the same tickets.
+  "title-of-support": [allow("ticket.update", { fields: ["title"], where: ofSupport }), readsAll],
+  "secret-of-support": [allow("ticket.update", { fields: ["secret"], where: ofSupport })],
+  // From sales to anywhere: it says nothing about a ticket of support.
+  "mover-of-sales": [
+    allow("ticket.update", { fields: given, where: ofSales, check: ({ record }) => record.title.isSet() }),
+    allow("ticket.raise", { where: ofSales, check: ({ record }) => record.title.isSet() }),
+  ],
+  // The ticket has to be one of sales afterwards.
+  "giver-to-sales": [
+    allow("ticket.raise", { where: ofSupport, check: ofSales }),
+    allow("ticket.read", { fields: every, where: ofSupport }),
+  ],
+  "task-editor": [
+    ...[allow("task.update", { fields: ofTask }), allow("task.read", { fields: ofTask }), allow("ticket.raise")],
+    ...[customers, allow("customer.update", { fields: ["name", "region"] })],
+  ],
+  "task-editor-in-north": [
+    ...[allow("task.update", { fields: ofTask }), allow("task.read", { fields: ofTask }), allow("ticket.raise")],
+    allow("customer.read", { fields: ["name"], where: north }),
+  ],
+  "task-editor-below-top": [
+    allow("task.update", { fields: ofTask, where: ({ record }) => record.parent.title.eq("top") }),
+    ...[allow("task.read", { fields: ofTask }), customers],
+  ],
+  "task-editor-for-north": [
+    allow("task.update", { fields: ofTask, where: ({ record }) => record.customer.region.eq("north") }),
+    ...[allow("task.read", { fields: ofTask }), customers],
+  ],
   reader: [allow("ticket.read", { fields: every })],
   "reader-of-support": [allow("ticket.read", { fields: ["title", "team"], where: ofSupport })],
   worker: [...["ticket.close", "ticket.watch", "ticket.escalate", "ticket.pass"].map((name) => allow(name)), ...reads],
@@ -153,20 +205,29 @@ const onlyOpen = defineRestriction("ticket.close", {
 const notBlocked = defineRestriction("task.create", {
   ...{ must: ({ record }) => record.customer.name.ne("blocked"), message: "This customer gets no new tasks." },
 });
+const staysOpen = defineRestriction("task.update", {
+  ...{ must: ({ record }) => record.customer.name.ne("blocked"), message: "The tasks of this customer stay." },
+});
 const creates = (collection: string): CatalogAction => ({
   ...{ name: `${collection}.create`, owner: "app", source: "collection", version: 1, summary: "Makes one", input: {} },
   ...{ output: {}, takesVersion: false, systemWorkspaceOnly: false, writes: [], creates: [], changes: [], deletes: [] },
   ...{ restores: [], calls: [], emits: [], permissions: [`${collection}.create`], risk: "low" },
 });
 
-const onTicket = (name: string, more: Partial<CatalogAction>): CatalogAction => ({
-  ...{ ...creates("ticket"), name, source: "code", target: "id", permissions: [name] },
-  input: { id: { type: "id", settings: { collection: "ticket" }, required: true, nullable: false, notEmpty: false } },
+const onOne = (collection: string, name: string, more: Partial<CatalogAction>): CatalogAction => ({
+  ...{ ...creates(collection), name, source: "code", target: "id", permissions: [name] },
+  input: { id: { type: "id", settings: { collection }, required: true, nullable: false, notEmpty: false } },
   ...more,
 });
+const onTicket = (name: string, more: Partial<CatalogAction>) => onOne("ticket", name, more);
 /** `ticket.watch` changes nothing. `ticket.escalate` changes tickets only through the action that it calls. */
 export const catalog: readonly CatalogAction[] = [
   ...model.collections.map(({ name }) => creates(name)),
+  onTicket("ticket.update", { source: "collection", takesVersion: true, changes: ["ticket"] }),
+  onTicket("ticket.raise", { changes: ["ticket", "sample", "event", "task", "customer"] }),
+  ...["sample", "task", "customer"].map((name) =>
+    onOne(name, `${name}.update`, { source: "collection", takesVersion: true, changes: [name] }),
+  ),
   onTicket("ticket.close", { changes: ["ticket.title"] }),
   onTicket("ticket.watch", {}),
   onTicket("ticket.escalate", { calls: ["ticket.close"] }),
@@ -189,6 +250,7 @@ function accessOf(): Access {
       { file: "access/closed.ts", name: "closed", value: restriction },
       { file: "access/open.ts", name: "open", value: onlyOpen },
       { file: "access/blocked.ts", name: "blocked", value: notBlocked },
+      { file: "access/stays.ts", name: "stays", value: staysOpen },
     ],
   });
   assert.ok(outcome.ok, JSON.stringify(outcome));

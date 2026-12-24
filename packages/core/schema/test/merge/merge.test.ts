@@ -21,9 +21,18 @@ test("S-021.1 gives the same model for every order of the files", () => {
   }
 });
 
-test("an app without files gives a model that holds only what the core brings", () => {
+test("an app without files gives a model that holds only what the core brings, and a member has a name (RFC 50 rules 1 and 3)", () => {
   const { hash: _, ...model } = modelOf({});
-  const member = { owner: "core", id: "col_member", name: "core.member", scope: "workspace", pointedAtBy: [] };
+  const member = {
+    ...{ owner: "core", id: "col_member", name: "core.member", plural: "members", scope: "workspace", mode: "normal" },
+    ...{ extendable: false, title: { owner: "core", id: "fld_name" }, indexes: [], pointedAtBy: [] },
+    fields: [
+      {
+        ...{ owner: "core", id: "fld_name", name: "name", type: "string", max: 512 },
+        ...{ required: false, unique: false, personal: true },
+      },
+    ],
+  };
   assert.deepEqual(model, { format: 1, collections: [], core: [member] });
 });
 

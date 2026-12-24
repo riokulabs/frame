@@ -151,6 +151,10 @@ const inPackage = (folder: string, name: string, field = "dependencies") => {
 test("a package of core or public may use only what the table names for it", () => {
   assert.deepEqual(inPackage("packages/core/kernel", "semver"), []);
   assert.deepEqual(inPackage("packages/public/testing", "semver"), []);
+  assert.deepEqual(inPackage("packages/core/mail", "nodemailer"), []);
+  for (const folder of ["packages/core/http", "packages/core/runtime", "packages/public/testing"]) {
+    assert.match(inPackage(folder, "nodemailer")[0] ?? "", /\(outside table rule\)/, folder);
+  }
   assert.deepEqual(inPackage("packages/core/kernel", "@types/node", "devDependencies"), []);
   for (const folder of ["packages/core/data", "packages/public/sdk"]) {
     for (const field of ["dependencies", "devDependencies"]) {

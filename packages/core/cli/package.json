@@ -19,7 +19,10 @@
   ],
   "dependencies": {
     "@unpublished/contracts": "workspace:*",
-    "@unpublished/kernel": "workspace:*"
+    "@unpublished/database": "workspace:*",
+    "@unpublished/kernel": "workspace:*",
+    "@unpublished/runtime": "workspace:*",
+    "@unpublished/schema": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "26.6.12"

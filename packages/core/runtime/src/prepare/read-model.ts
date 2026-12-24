@@ -15,13 +15,20 @@ export interface AppModel {
   readonly warnings: readonly (SchemaProblem | LoadProblem)[];
 }
 
+type Refused = { readonly ok: false; readonly problems: readonly AppProblem[] };
+
 /** The step `app`. `folder` is the full path of the folder of the app. */
 export async function configOf(
   folder: string,
-): Promise<
-  { ok: true; app: ReadApp; warnings: readonly LoadProblem[] } | { ok: false; problems: readonly AppProblem[] }
-> {
-  const read = await readApp(folder);
+): Promise<{ ok: true; app: ReadApp; warnings: readonly LoadProblem[] } | Refused> {
+  return withFolders(folder, await readApp(folder));
+}
+
+/** What was read, unless a folder of the app has a name that some computers do not find. */
+export async function withFolders<App>(
+  folder: string,
+  read: { ok: true; app: App } | Refused,
+): Promise<{ ok: true; app: App; warnings: readonly LoadProblem[] } | Refused> {
   const { problems, warnings } = await similarFolders(folder);
   if (!read.ok || problems.length > 0) {
     return { ok: false, problems: [...(read.ok ? [] : read.problems), ...problems] };

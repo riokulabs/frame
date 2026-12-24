@@ -1,5 +1,6 @@
 // Running a migration (RFC 19). This is what the rest of the package uses.
 import { randomBytes } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { type DatabaseOptions, type Engine, openPool } from "../connect/connect.ts";
 import { checkGiven, type History, type MigrationProblem, type Outcome } from "../plan/plan.ts";
 import { quoted, tokenKeyTable } from "../tables/tables.ts";
@@ -7,7 +8,16 @@ import { DatabaseError } from "../transaction/transaction.ts";
 import { type Finished, hashOf, makeTable } from "./carry-out.ts";
 import { expandLater } from "./change-tables.ts";
 import { createAll, tablesFor } from "./first-run.ts";
-import { journalTables, type Line, makeJournal, namesOnServer, onServer, type Query, readJournal } from "./journal.ts";
+import {
+  isChanging,
+  journalTables,
+  type Line,
+  makeJournal,
+  namesOnServer,
+  onServer,
+  type Query,
+  readJournal,
+} from "./journal.ts";
 import { type Lease, RunStopped, takeLease } from "./lease.ts";
 import { type AppAccount, type Give, rightsFor, rightsIn, wrongAccount } from "./rights.ts";
 
@@ -20,18 +30,21 @@ export interface RunOptions {
   /** The account of the app, when it is another one. It gets the rights that it needs in each table. */
   readonly app?: AppAccount;
   readonly history: History;
+  /** Aborted: the run stops after the step that is running, gives the lease back and throws the reason (rule 30). */
+  readonly signal?: AbortSignal;
 }
 export interface RunResult {
   readonly done: readonly string[]; // the names of the files
 }
 
 const closeMs = 5000;
+const againMs = 200;
 
 /**
  * Brings the database to the last finished migration, so that the release before it goes on. A run that was killed goes
  * on where it stopped (rules 20 and 61). Throws a `DatabaseError` when the server cannot be used, and then it can be started again.
  */
-export async function expand({ database, app, history }: RunOptions): Promise<Outcome<RunResult>> {
+export async function expand({ database, app, history, signal }: RunOptions): Promise<Outcome<RunResult>> {
   const { engine } = database;
   const given = checkGiven(history);
   if (!given.ok) {
@@ -45,6 +58,7 @@ export async function expand({ database, app, history }: RunOptions): Promise<Ou
   if (finished.length === 0) {
     return { ok: true, done: [] };
   }
+  signal?.throwIfAborted();
   const pool = await openPool({ ...database, max: 2 });
   try {
     // Before anything is written: this can be the database of another app.
@@ -59,7 +73,8 @@ export async function expand({ database, app, history }: RunOptions): Promise<Ou
     });
     const lease = await takeLease(pool, engine);
     try {
-      return await expandWith({ lease, engine, give: rightsFor(engine, app) }, finished);
+      await untilStill(lease, engine, signal);
+      return await expandWith({ lease, engine, give: rightsFor(engine, app), signal }, finished);
     } finally {
       await lease.giveBack();
     }
@@ -70,6 +85,17 @@ export async function expand({ database, app, history }: RunOptions): Promise<Ou
     throw error;
   } finally {
     await pool.close(AbortSignal.timeout(closeMs));
+  }
+}
+
+/**
+ * Rule 19. The run before may be dead, while the server still does what it asked for. Whoever looked at the tables now
+ * would do the same step a second time.
+ */
+async function untilStill(lease: Lease, engine: Engine, signal: AbortSignal | undefined): Promise<void> {
+  while (await lease.hold((query) => isChanging(query, engine))) {
+    signal?.throwIfAborted();
+    await sleep(againMs);
   }
 }
 
@@ -120,6 +146,7 @@ interface Means {
   readonly lease: Lease;
   readonly engine: Engine;
   readonly give: Give;
+  readonly signal: AbortSignal | undefined;
 }
 
 async function expandWith(means: Means, finished: Finished): Promise<Outcome<RunResult>> {

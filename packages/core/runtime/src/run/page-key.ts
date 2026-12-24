@@ -1,6 +1,8 @@
 // The keys that an app makes from `core.appKey`, one for each purpose, such as the marks of pages (RFC 27 rule 25).
 import type { webcrypto } from "node:crypto";
-import type { Secret } from "@unpublished/contracts";
+import type { LoadedApp, Secret } from "@unpublished/contracts";
+import { isSafe } from "@unpublished/kernel";
+import { appKeyFor, type KeyWarning } from "./app-key.ts";
 
 export interface PurposeKey {
   /** Says which `core.appKey` it was made from. This is no secret. */
@@ -34,3 +36,21 @@ export const keysFor = (purpose: string, appKeys: readonly AppKey[]): Promise<re
       return { mark, key: await forHkdf(await derive(whole, purpose, keyBytes)) };
     }),
   );
+
+/** What `isSafe` says of a key alone: the address is only there so that nothing else is at fault. */
+const isGood = (key: Secret) =>
+  isSafe({ appKey: key.reveal(), publicUrl: "https://" }, { mode: "production" }).length === 0;
+
+/** For the marks of pages. Only an app in development makes a key by itself, and keeps it in `.run` (RFC 31 rule 12). */
+export async function markKeysOf(
+  appFolder: string,
+  { core, mode }: Pick<LoadedApp, "core" | "mode">,
+): Promise<{ readonly markKeys: readonly PurposeKey[]; readonly warning?: KeyWarning }> {
+  const own = core.get<Secret | undefined>("appKey");
+  const good = own !== undefined && isGood(own) ? own : undefined;
+  if (good === undefined && mode.mode !== "development") {
+    throw new TypeError("An app in production does not start without a safe core.appKey."); // `loadApp` says it before.
+  }
+  const { key, warning } = await appKeyFor(appFolder, good);
+  return { markKeys: await keysFor("page-mark", [key]), ...(warning && { warning }) };
+}

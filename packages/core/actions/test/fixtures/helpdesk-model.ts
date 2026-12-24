@@ -1,5 +1,5 @@
 // A part of the helpdesk's model, written by hand, with the plugin csat. `plan` is global.
-import type { Collection, Field, Model, Ref } from "@unpublished/schema";
+import { type Collection, coreMember, type Field, type Model, type Ref } from "@unpublished/schema";
 
 export const app = (id: string): Ref => ({ owner: "app", id });
 const base = (name: string, owner = "app") => ({ owner, id: `fld_${name.toLowerCase()}`, name });
@@ -19,7 +19,7 @@ export const modelOf = (collections: Collection[]): Model => ({
   format: 1,
   hash: `sha256:${"0".repeat(64)}`,
   collections,
-  core: [{ owner: "core", id: "col_member", name: "core.member", scope: "workspace", pointedAtBy: [] }],
+  core: [coreMember],
 });
 
 export const ticket = collection("ticket", [

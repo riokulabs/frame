@@ -43,6 +43,11 @@ const texts = [
   ...["", "%", "100%", "B", "Key", "\\", "a", "a ", "a_b", "ab", "e", "key", "key ", "k\u00e9y"],
   ...["\u00c9", "\u00e9", "\uff5e", "\u{1f600}", "\u{1f600}a"],
 ].map((one) => [one]);
+/** What counts for a comparison without capital letters and accents, written by hand. Any other text stays as it is. */
+const small: Readonly<Record<string, string>> = {
+  ...{ B: "b", Key: "key", "k\u00e9y": "key", "\u00c9": "e", "\u00e9": "e" },
+};
+export const smallOf = (text: string): string => small[text] ?? text;
 const nines = "9".repeat(26);
 /** By the name of the field. The neighbours at the upper ends are the same as a `double`. */
 export const written: Readonly<Record<string, Written>> = {
@@ -160,6 +165,8 @@ const columnsOf = ({ id, values, links: to }: Row) => {
 /** Makes the tables without their foreign keys, so that a test can also save what the framework would refuse. */
 export async function fill(engine: Engine, pool: Pool, worlds: Readonly<Record<string, World>>): Promise<void> {
   const loose = tablesFor(engine).map((table) => ({ ...table, keys: table.keys.filter(({ kind }) => kind !== "fk") }));
+  const foldsOf = (name: Name) =>
+    loose.find(({ folds, collection: { id } }) => folds !== undefined && id === col(name).id)?.name ?? "";
   await pool.use(async (connection) => {
     for (const statement of createStatements(engine, loose)) {
       await connection.query(statement, []);
@@ -172,6 +179,9 @@ export async function fill(engine: Engine, pool: Pool, worlds: Readonly<Record<s
         for (const row of world[name]) {
           const columns = { workspace_id: workspace, created_at: now, updated_at: now, ...columnsOf(row) };
           await run(build.insertInto(name).values(columns));
+          const text = row.values.fld_name;
+          const folded = { name: typeof text === "string" ? smallOf(text) : null };
+          await run(build.insertInto(foldsOf(name)).values({ workspace_id: workspace, id: row.id, ...folded }));
         }
       }
     });

@@ -3,7 +3,7 @@
 import { type Access, type AccessProblem, makeAccess, type Principal } from "@unpublished/access";
 import type { Item, Loaded } from "@unpublished/conditions";
 import { type CatalogAction, defineRole } from "@unpublished/contracts";
-import type { Collection, Field, Model } from "@unpublished/schema";
+import { type Collection, coreMember, type Field, type Model } from "@unpublished/schema";
 
 export const text = (name: string, owner = "app"): Field => ({
   ...{ owner, id: `fld_${name}`, name, type: "string", required: false, unique: false, max: 200 },
@@ -43,7 +43,7 @@ export const modelWith = (fields: readonly Field[] = ticketFields): Model => ({
     collection("task", [link("ticket", "ticket"), text("state")]),
     collection("csat.survey", [text("answer", "csat"), added(text("note"))], "csat"),
   ],
-  core: [{ owner: "core", id: "col_member", name: "core.member", scope: "workspace", pointedAtBy: [] }],
+  core: [coreMember],
 });
 
 export const action = (name: string, source: CatalogAction["source"], target?: string): CatalogAction => ({

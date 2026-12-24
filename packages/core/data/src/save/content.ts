@@ -1,6 +1,6 @@
 /// <reference lib="esnext.temporal" />
-// What a new record is made from: the values that were given, checked, and what stands in the fields that were left out
-// (RFC 24 rules 20, 22, 23 and 26).
+// What a new record is made from, or what a change gives: the values, checked, and for a new record what stands in the
+// fields that were left out (RFC 24 rules 20, 22, 23, 26 and 57).
 import { type RecordValues, safeText } from "@unpublished/contracts";
 import { type Collection, checkValue, entriesOf, type Field, nameIn } from "@unpublished/schema";
 import { DataError, notYet } from "../error.ts";
@@ -20,6 +20,43 @@ export interface Content {
   /** Absent: the record gets a new one. */
   readonly id?: string;
   readonly filled: readonly Filled[];
+}
+
+/** Only the fields that were given. A value that is the default of its field is given like any other. */
+export function changeOf(collection: Collection, given: RecordValues): readonly Filled[] {
+  const entries = entriesOf(given);
+  if (entries === undefined) {
+    throw new DataError("input.invalid", "Expected: an object with the fields that change.");
+  }
+  const fields = new Map(collection.fields.map((field) => [nameIn(collection, field), field]));
+  const faults = new Map<string, string>();
+  const filled: Filled[] = [];
+  for (const [name, value] of entries) {
+    const field = fields.get(name);
+    if (field === undefined) {
+      faults.set(name, "no field with this name");
+    } else if (value !== undefined && !(field.type === "relation" && isUnavailable(value))) {
+      const read = readField(field, value);
+      if ("fault" in read) {
+        faults.set(name, read.fault);
+      } else {
+        filled.push({ name, field, value: read.value, isGiven: true });
+      }
+    }
+  }
+  refuseFaults(faults);
+  const later = filled.find(({ field: { type } }) => type === "file");
+  if (later !== undefined) {
+    notYet(`a new value in ${later.name}, because nothing tests yet what it points to`);
+  }
+  return filled;
+}
+
+function refuseFaults(faults: ReadonlyMap<string, string>): void {
+  if (faults.size > 0) {
+    const text = [...faults].map(([name, expected]) => `${safeText(name)}: Expected: ${expected}.`).join(" ");
+    throw new DataError("input.invalid", text, [...faults.keys()]);
+  }
 }
 
 /** Names all faults at once, and shows no value. */
@@ -48,10 +85,7 @@ export function contentOf(collection: Collection, given: RecordValues): Content 
     }
     return { name, field, value: null, isGiven: false, ...("value" in read ? read : {}) };
   });
-  if (faults.size > 0) {
-    const text = [...faults].map(([name, expected]) => `${safeText(name)}: Expected: ${expected}.`).join(" ");
-    throw new DataError("input.invalid", text, [...faults.keys()]);
-  }
+  refuseFaults(faults);
   refuseLater(collection, filled, entries);
   return { filled, ...(id === undefined ? {} : { id: String(id) }) };
 }

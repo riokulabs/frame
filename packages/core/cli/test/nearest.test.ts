@@ -27,6 +27,19 @@ test("RFC 26 rule 3: --app names another folder, from the present one on", (t) =
   assert.deepEqual([status, problems.map(({ code }: { code: string }) => code)], [1, ["app.config_not_loaded"]]);
 });
 
+test("RFC 26 rule 3: (S) without an app from here upwards no command runs", async (t) => {
+  const empty = folderWith(t, {});
+  const fix = 'go into the folder of the app, or name it with "--app".';
+  const stdout = `error cli.no_app\n  There is no app in ${empty}, nor in a folder above it.\n  Fix: ${fix}\n`;
+  assert.deepEqual(run(empty, "resolve"), { status: 2, stdout, stderr: "" });
+  assert.deepEqual(runAsking(empty, "greet", "--name", "Ana"), { status: 2, stdout, stderr: "" });
+  // One that comes after the search is not loaded: there is no folder to load it from.
+  const found = await nearestApp(empty);
+  writeFileSync(join(empty, "app.config.json"), JSON.stringify(config));
+  assert.deepEqual([found.ok, "folder" in found], [false, false]);
+  assert.equal(existsSync(join(empty, lock)), false);
+});
+
 const text =
   "This app, its folder or a folder above it belongs to another user of this computer, or to root and others can write there.";
 const fix = 'look whose it is. If you trust it, name the folder with "--app".';

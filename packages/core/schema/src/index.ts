@@ -1,5 +1,12 @@
 // Schema files, merging them, and the resulting model.
-export { type CheckOutcome, checkModel, fieldTypes, isFieldOfFramework, option } from "./check/check.ts";
+export {
+  type CheckOutcome,
+  checkModel,
+  fieldTypes,
+  type HiddenField,
+  isFieldOfFramework,
+  option,
+} from "./check/check.ts";
 export {
   type AnyCollection,
   type ConditionFault,
@@ -18,6 +25,7 @@ export {
   relationsOf,
 } from "./conditions/conditions.ts";
 export {
+  coreMember,
   fieldsWeight,
   type MergeOutcome,
   mergeSchema,

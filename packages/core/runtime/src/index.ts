@@ -7,6 +7,7 @@ export {
   type AppDatabase,
   type AppModel,
   type AppProblem,
+  lockChecked,
   type Prepared,
   type PreparedApp,
   type PrepareOptions,
