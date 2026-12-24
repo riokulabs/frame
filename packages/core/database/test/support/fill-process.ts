@@ -13,10 +13,10 @@ interface Said {
 
 process.on("message", async ({ database, password, history, columns }: Said) => {
   const options = { ...database, password: { reveal: () => password } };
-  const { work, given } = fillingIn(options, columns, (calls) => {
+  const { work, given } = fillingIn(options, columns, async (calls) => {
     if (calls === 2) {
       process.send?.(given, () => process.exit(0));
-      return new Promise(() => {});
+      await new Promise(() => {});
     }
   });
   await expand({ database: options, history, work });
