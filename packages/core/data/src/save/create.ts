@@ -4,6 +4,7 @@ import type { RecordValues } from "@unpublished/contracts";
 import type { Session, Table } from "@unpublished/database";
 import type { Collection, Model } from "@unpublished/schema";
 import { contentOf } from "./content.ts";
+import type { Finals } from "./finals.ts";
 import { checkLinks, loadedWithLinks } from "./links.ts";
 import { checkCreate, type NewRecord, rightBy } from "./rights.ts";
 import type { CommitHead } from "./save.ts";
@@ -19,6 +20,7 @@ export interface Creation {
   readonly part: string;
   readonly bearers: readonly Principal[];
   readonly collection: Collection;
+  readonly finals: Finals;
 }
 
 /** The right comes first, then the content, then the ID: whoever may not create learns nothing of either. */
@@ -32,5 +34,6 @@ export async function create(creation: Creation, given: RecordValues): Promise<N
   await checkLinks(creation, bearers, record);
   checkCreate(creating, record, await loadedWithLinks(creation, bearers, record, creating.rule));
   await writeNew(session, tables, record);
+  creation.finals.changed({ collection, id, rule: creating.rule });
   return record;
 }

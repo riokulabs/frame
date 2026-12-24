@@ -1,10 +1,12 @@
 // Locks the records that an action names before anything of them is read, and tests who may use them (RFC 24 rules 1 to 4,
 // RFC 23 rules 6, 12 and 15).
 import { type Access, decide } from "@unpublished/access";
+import { holds } from "@unpublished/conditions";
 import type { CatalogAction } from "@unpublished/contracts";
 import type { Session, Table } from "@unpublished/database";
 import type { AnyCollection, Model } from "@unpublished/schema";
 import { DataError, notFound } from "../error.ts";
+import type { Tested } from "./finals.ts";
 import { loadedFor } from "./loaded.ts";
 import { isId, readableIn, tableIn } from "./places.ts";
 import { outOfReach } from "./reach.ts";
@@ -46,8 +48,13 @@ export function locksOf({ tables, session }: Pick<Place, "tables" | "session">):
 
 type Named = Parameters<Save["load"]>[0];
 
-/** Gives the IDs of those that are locked, because the action changes them. */
-export async function loadNamed(place: Place, locks: Locks, action: string, named: Named): Promise<readonly string[]> {
+export interface Loading {
+  /** The IDs of those that are locked, because the action changes them. */
+  readonly locked: readonly string[];
+  readonly asked: readonly Tested[];
+}
+
+export async function loadNamed(place: Place, locks: Locks, action: string, named: Named): Promise<Loading> {
   const records = named.map((one) => ({ ...one, collection: readableIn(place.model, one.collection) }));
   const changes = changedBy(place.catalog, action);
   const changed = records.filter(({ collection }) => changes(collection.name));
@@ -56,12 +63,13 @@ export async function loadNamed(place: Place, locks: Locks, action: string, name
   if ((await outOfReach(place.session, place, named)).length > 0) {
     throw notFound(); // It does not say which one, nor why.
   }
+  const targets: Tested[] = [];
   for (const { collection, id, action: asked } of records) {
     if (asked !== undefined) {
-      await checkAsked(place, { collection, id, asked });
+      targets.push(await checkAsked(place, { collection, id, asked }));
     }
   }
-  return changed.map(({ id }) => id);
+  return { locked: changed.map(({ id }) => id), asked: targets };
 }
 
 /**
@@ -89,8 +97,11 @@ type Target = Pick<Named[number], "id"> & {
   readonly asked: NonNullable<NamedRecord["action"]>;
 };
 
-/** The conditions of the right to the action, with the rights of whoever asked, also when the action runs as a role. */
-async function checkAsked({ tables, access, session }: Place, { collection, id, asked }: Target): Promise<void> {
+/**
+ * The conditions of the right to the action, with the rights of whoever asked, also when the action runs as a role. Gives
+ * the rule with only the parts that hold: at the end, it has to be one of them (RFC 22 rule 30).
+ */
+async function checkAsked({ tables, access, session }: Place, { collection, id, asked }: Target): Promise<Tested> {
   const rule = access.ruleOf(asked.askers, asked.name);
   const record = await loadedFor(session, tables, { table: tableIn(tables, collection), id, rule });
   if (record === undefined) {
@@ -102,4 +113,8 @@ async function checkAsked({ tables, access, session }: Place, { collection, id, 
     const isRestricted = decision.code === "access.restricted";
     throw new DataError(decision.code, (isRestricted && decision.message) || "You may not do this.");
   }
+  const sides = rule.sides.map(({ parts }) => ({
+    parts: parts.filter(({ before }) => holds(before, record, rule.params)),
+  }));
+  return { collection, id, rule: { ...rule, sides } };
 }

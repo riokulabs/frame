@@ -12,6 +12,7 @@ import {
   relationsOf,
 } from "@unpublished/schema";
 import { expectedField, expectedKey, expectedOrder, expectedRelation, orLeaveOut, placeOf } from "./expected.ts";
+import { most, tooLarge, tooManyRecords, usualLimit } from "./limits.ts";
 import { namesIn, refOf, type SortPart, sortPart } from "./names.ts";
 import { type Asked, askedNow, readFilter } from "./times.ts";
 
@@ -47,8 +48,6 @@ export type QuestionRead =
     };
 
 const mostFaults = 20;
-const most = { limit: 200, records: 10_000, sort: 3, levels: 3 };
-const usualLimit = 25;
 
 const ofOne = ["select", "include"];
 const ofSeveral = ["where", ...ofOne, "sort", "limit"];
@@ -68,6 +67,7 @@ export function readQuestion(model: Model, input: unknown, asked: Asked = askedN
     reading.refuse("from", "Expected: the name of a collection.");
   }
   const question = reading.question(given, { collection, place: "", level: 0, allowed: ofQuestion });
+  reading.faults.push(...(question === undefined ? [] : tooManyRecords(question)));
   return question === undefined || reading.faults.length > 0
     ? reading.refusal(collection && refOf(collection))
     : { ok: true, collection: question.collection, question };
@@ -103,8 +103,8 @@ class Reading {
     this.faults.push(place === "" ? { message } : { field: place, message });
   }
 
-  #tooLarge(field: string, what: string, limit: { readonly most: number; readonly found: number }): void {
-    this.faults.push({ field, message: `Expected: at most ${limit.most}${what}.`, limit });
+  #tooLarge(...about: Parameters<typeof tooLarge>): void {
+    this.faults.push(tooLarge(...about));
   }
 
   refusal(collection: Ref | undefined): QuestionRead {
