@@ -61,6 +61,8 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 51](./0051-mail-for-signing-in.md): Mail for signing in, and a new password       | How do the mails for getting in reach people?                                        |
 | [RFC 52](./0052-counting-tries.md): Counting tries, and common passwords               | What stops somebody who guesses passwords?                                           |
 | [RFC 54](./0054-what-the-window-shows.md): What the window shows                       | What does a developer see of an app that runs?                                       |
+| [RFC 58](./0058-the-core-as-a-handler.md): The core as a handler                       | How does an app run inside another server, or in one file?                           |
+| [RFC 59](./0059-routes.md): Routes                                                     | How does a developer write an address of their own, or change one that is there?     |
 
 ## The example app
 

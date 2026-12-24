@@ -2,7 +2,7 @@
 
 **Status:** Accepted on December 22, 2026. **Builds on:** CON-01 to CON-07, AIN-01, AIN-03, DEV-09. **Needs:** [RFC 3](./0003-actions.md) and [4](./0004-access-rules.md).
 
-An action is written once. Each edge turns it into its own protocol with fixed rules, so nobody designs routes or tools by hand.
+An action is written once. Each edge turns it into its own protocol with fixed rules, so nobody has to design routes or tools by hand. An app may add routes of its own ([RFC 59](./0059-routes.md)).
 
 ## The same action twice
 
