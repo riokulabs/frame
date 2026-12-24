@@ -49,7 +49,10 @@ export function forged(history: History, change: (content: string) => string): H
   return { finished: [...history.finished.slice(0, -1), { name: last.name, migration }] };
 }
 
-/** What has to be there, made without a run: these collections under their first names, and the journal. */
+/**
+ * What has to be there, made without a run: these collections under their first names, and the journal. `withoutKeys` are
+ * tables, or columns such as `ticket.team_id`, that have no foreign key.
+ */
 export async function expected(
   t: TestContext,
   engine: Engine,
@@ -59,9 +62,13 @@ export async function expected(
   const options = await emptyDatabase(t, engine);
   const built = tablesOf(engine, realModel(...collections));
   assert.ok(built.ok);
+  const isWithout = (table: string, column = "") =>
+    withoutKeys.includes(table) || withoutKeys.includes(`${table}.${column}`);
   const tables = built.tables.map(
-    (table): Table =>
-      withoutKeys.includes(table.name) ? { ...table, keys: table.keys.filter(({ kind }) => kind !== "fk") } : table,
+    (table): Table => ({
+      ...table,
+      keys: table.keys.filter(({ kind, columns }) => kind !== "fk" || !isWithout(table.name, columns[1])),
+    }),
   );
   await askServer(options, ...createStatements(engine, [...tables, ...journalTables(engine)]));
   return tablesOnServer(options);

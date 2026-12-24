@@ -1,7 +1,7 @@
 // The first run: an empty database gets all tables of the last migration at once (RFC 19 rules 29 and 61).
 import type { Engine } from "../connect/connect.ts";
 import { type Migration, storedNames } from "../plan/plan.ts";
-import { addForeignKey, type Table, tablesOf } from "../tables/tables.ts";
+import { addForeignKey, type Table } from "../tables/tables.ts";
 import {
   carryOut,
   type Finished,
@@ -15,6 +15,7 @@ import {
 } from "./carry-out.ts";
 import { hasKey } from "./journal.ts";
 import { RunStopped } from "./lease.ts";
+import { storedTables } from "./stored-tables.ts";
 
 /** The first run (rule 29): all tables of the last of these migrations. */
 export async function createAll(run: Run, past: Finished): Promise<void> {
@@ -48,13 +49,9 @@ const inOrder = (tables: readonly Table[]): readonly Table[] => [
   ...tables.filter(({ name }) => !ofWorkspaces.includes(name)),
 ];
 
-/** Those of the last model, and those of its plugins that are disabled, without foreign keys to other records. */
-export function tablesFor(engine: Engine, { model, hidden }: Migration, past: Finished): readonly Table[] {
-  const made = tablesOf(
-    engine,
-    { ...model, collections: [...model.collections, ...hidden] },
-    storedNames({ finished: past }),
-  );
+/** Those of the last model, and what its disabled plugins have there. */
+export function tablesFor(engine: Engine, migration: Migration, past: Finished): readonly Table[] {
+  const made = storedTables(engine, migration, migration.model, storedNames({ finished: past }));
   if (!made.ok) {
     // Planning refuses these too, so only a file from another version of the framework comes here.
     const [first] = made.problems;
@@ -63,12 +60,7 @@ export function tablesFor(engine: Engine, { model, hidden }: Migration, past: Fi
       message: first?.message ?? "This model has no tables.",
     });
   }
-  const isHidden = ({ collection: { owner, id } }: Table) => hidden.some((one) => one.owner === owner && one.id === id);
-  return made.tables.map((table) =>
-    isHidden(table) && table.folds === undefined
-      ? { ...table, keys: table.keys.filter(({ kind }) => kind !== "fk") }
-      : table,
-  );
+  return made.tables;
 }
 
 interface FirstStep extends Task {
