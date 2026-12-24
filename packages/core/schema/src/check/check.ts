@@ -5,6 +5,7 @@ import type { FileCheck } from "./file-check.ts";
 
 export { fieldTypes, option } from "./field-types.ts";
 export { FileCheck } from "./file-check.ts";
+export type { HiddenField } from "./hidden-fields.ts";
 export { type CheckOutcome, checkModel } from "./model.ts";
 export { isFieldOfFramework } from "./names.ts";
 

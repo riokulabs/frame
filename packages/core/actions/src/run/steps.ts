@@ -1,5 +1,4 @@
 // The steps before the code of an action, also of one that another action calls (RFC 23 rules 7 and 32).
-import { isDeepStrictEqual } from "node:util";
 import type { Principal } from "@unpublished/access";
 import type { CatalogAction, Checked } from "@unpublished/contracts";
 import { DataError } from "@unpublished/data";
@@ -21,21 +20,25 @@ export function find({ byName }: World, name: string): CatalogAction | undefined
 export const mayAsk = ({ access }: World, asking: readonly Principal[], { name }: CatalogAction): boolean =>
   !access.ruleOf(asking, name).never;
 
-/** Nothing tests yet how the record is at the end. A right without a `check` has the same condition for both. */
-export const testsEnd = ({ access }: World, asking: readonly Principal[], { name, source }: CatalogAction) =>
-  source === "code" &&
-  access
-    .ruleOf(asking, name)
-    .sides.some(({ parts }) => parts.some(({ before, after = before }) => !isDeepStrictEqual(after, before)))
-    ? notAvailable("an action whose right has a condition on the record after it")
-    : undefined;
-
 /** What whoever asks may not do. The role of `runsAs` has no part in it, so they hear why. */
 export function refusedIn(error: unknown): never {
   if (error instanceof DataError && (error.code === "access.denied" || error.code === "access.restricted")) {
     throw new Ended(refused(error.code, error.message));
   }
   throw error;
+}
+
+/**
+ * The same at the end of the action (step 11). Where a role or a called action had a part in it, they hear no more than
+ * for a failure of that part.
+ */
+export function refusedAtEnd(error: unknown, action: CatalogAction): never {
+  const isOwn = action.runsAs === undefined && action.calls.length === 0;
+  const isRefusal = error instanceof DataError && ["access.denied", "access.restricted"].includes(error.code);
+  if (isRefusal && !isOwn) {
+    throw new Ended(refused(error.code, "A part of the action was refused.", { action: action.name }));
+  }
+  return refusedIn(error);
 }
 
 /** Without these, code would run for a record that the caller may not see, or tell what they may not know. */

@@ -6,7 +6,7 @@ import { type Address, addressesOf, type Found, partsOf } from "../src/address.t
 
 const id = "0197f0c2-0000-7000-8000-000000000005";
 const collection = (name: string, plural: string): DescribedCollection => ({
-  ...{ name, plural, owner: name.includes(".") ? "csat" : "app" },
+  ...{ name, plural, owner: name.includes(".") ? name.slice(0, name.indexOf(".")) : "app" },
   ...{ fields: {}, relations: {} },
 });
 const action = (name: string, target?: string): CatalogAction => ({
@@ -142,6 +142,34 @@ test("RFC 37 rules 2 and 5: what no rule gives an address has none", () => {
     ["constructor"],
   ]) {
     assert.deepEqual(find("GET", path), refused.unknown, path.join("/"));
+  }
+});
+
+test("RFC 50 rule 14: the members can be read at /core/members, and nothing else can be done there", () => {
+  const withMembers = { ...described, collections: [...described.collections, collection("core.member", "members")] };
+  const openWith = (off: readonly string[]) => {
+    const made = addressesOf({ ...withMembers, settings: { off } });
+    return made.ok ? made.addresses : assert.fail(JSON.stringify(made.problems));
+  };
+  const { find, offers } = openWith([]);
+  const lines: [address: string, methods: Record<string, string>, allow: string][] = [
+    ["/core/members", { GET: "list of core.member", QUERY: "query of core.member" }, "GET, HEAD, QUERY"],
+    ["/core/members/.query", { POST: "query of core.member" }, "POST"],
+    ["/core/members/.totals", { QUERY: "totals of core.member", POST: "totals of core.member" }, "QUERY, POST"],
+    [`/core/members/${id}`, { GET: `one of core.member for ${id}` }, "GET, HEAD"],
+  ];
+  for (const [address, methods, allow] of lines) {
+    for (const method of ["GET", "HEAD", "QUERY", "POST", "PATCH", "DELETE", "PUT"]) {
+      const expected = methods[method === "HEAD" ? "GET" : method] ?? refused.method(allow);
+      assert.deepEqual(shown(find(method, parts(address))), expected, `${method} ${address}`);
+    }
+  }
+  assert.ok(offers.includes("core.member.read"));
+
+  const closed = openWith(["core.member.read"]);
+  assert.equal(closed.offers.includes("core.member.read"), false);
+  for (const [address] of lines) {
+    assert.deepEqual(closed.find("GET", parts(address)), refused.unknown, address);
   }
 });
 

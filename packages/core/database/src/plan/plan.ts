@@ -4,6 +4,7 @@ import type { Model } from "@unpublished/schema";
 import type { Change } from "./compare.ts";
 import { required } from "./cost.ts";
 import { differenceSince, nothingStored } from "./difference.ts";
+import { isFromPlugin, type LeftBehind, leftBehindIn } from "./hidden-fields.ts";
 import { readHistory } from "./history.ts";
 import { type Answers, giveAnswers } from "./losses.ts";
 import type { Adopted, Migration, Outcome } from "./migration.ts";
@@ -22,6 +23,7 @@ export {
 } from "./compare.ts";
 export type { Cost } from "./cost.ts";
 export { checkHistory, finishMigration } from "./finish.ts";
+export type { LeftBehind } from "./hidden-fields.ts";
 export { checkGiven, readHistory } from "./history.ts";
 export { type Answers, findOpen } from "./losses.ts";
 export type { Adopted, History, Migration, MigrationCode, MigrationProblem, Outcome } from "./migration.ts";
@@ -30,14 +32,15 @@ export { type TooLarge, tooLargeTogether, tooLargeWith } from "./sizes.ts";
 
 /**
  * Writes what changes since the last finished migration into `next.json`, or removes that file if nothing does.
- * `packages` has the key and the package of every enabled plugin. Throws if the file cannot be written.
+ * `packages` has the key and the package of every enabled plugin. `leftBehind` is there if a plugin adds a field beside
+ * those that disabled ones left. Throws if the file cannot be written.
  */
 export async function planMigration(
   folder: string,
   model: Model,
   packages: Readonly<Record<string, string>>,
   answers: Answers = {},
-): Promise<Outcome<{ readonly migration?: Migration }>> {
+): Promise<Outcome<{ readonly migration?: Migration; readonly leftBehind?: readonly LeftBehind[] }>> {
   const read = await readHistory(folder);
   if (!read.ok) {
     return read;
@@ -64,6 +67,7 @@ export async function planMigration(
       packages: difference.packages,
       model,
       hidden: difference.hidden,
+      ...(difference.hiddenFields === undefined ? {} : { hiddenFields: difference.hiddenFields }),
     },
     answers,
   );
@@ -74,8 +78,19 @@ export async function planMigration(
     await removeUnfinished(folder);
     return { ok: true };
   }
-  return { ok: true, migration: await writeMigration(folder, unfinishedName, answered.migration) };
+  const migration = await writeMigration(folder, unfinishedName, answered.migration);
+  const leftBehind = leftBehindIn(gettingAdded(migration.changes), migration.hiddenFields ?? []);
+  return { ok: true, migration, ...(leftBehind.length === 0 ? {} : { leftBehind }) };
 }
+
+/** The collections that get a new field from a plugin. */
+const gettingAdded = (changes: readonly Change[]) =>
+  changes
+    .filter(({ change, collection, field, part }) => {
+      const isNewField = change === "add" && field !== undefined && part === undefined;
+      return isNewField && isFromPlugin(field, collection);
+    })
+    .map(({ collection }) => collection);
 
 /** What says which change it is. With another value it is another change, and needs a new answer. */
 const identity = ({ collection, field, part, change, from, to, loss }: Change) => ({
