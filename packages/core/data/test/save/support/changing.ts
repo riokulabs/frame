@@ -4,7 +4,7 @@ import type { TestContext } from "node:test";
 import type { Seen } from "@unpublished/contracts";
 import { type Session, type Table, tablesOf } from "@unpublished/database";
 import type { Model } from "@unpublished/schema";
-import { DataError } from "../../../src/save/save.ts";
+import { DataError, type Emitted } from "../../../src/save/save.ts";
 import { databaseFor, engine } from "../../support/database.ts";
 import { type Acting, acme, begun, idOf, member, model, now } from "./desk.ts";
 import { everythingIn } from "./everything.ts";
@@ -30,13 +30,17 @@ export async function changingDesk(t: TestContext, first: object = {}, newer: Mo
   assert.ok(built.ok);
   const tables: readonly Table[] = built.tables;
   let actions = 0;
-  const act = <T>(acting: Acting, work: (action: Begun, session: Session) => Promise<T>) => {
+  const act = <T>(
+    acting: Acting,
+    work: (action: Begun, session: Session) => Promise<T>,
+    events: readonly Emitted[] = [],
+  ) => {
     actions += 1;
     const head = { id: idOf(900 + actions), now: later, ...acting.head };
     return database.transaction(acme, async (session) => {
       const action = begun(session, tables, { from: 1000 * actions, ...acting, head });
       const answer = await work(action, session);
-      await action.save.end([]);
+      await action.save.end(events);
       return answer;
     });
   };

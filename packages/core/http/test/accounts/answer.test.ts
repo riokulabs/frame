@@ -39,8 +39,8 @@ test("RFC 45 rule 21: each address gives its answer, and the cookie where somebo
   assert.deepEqual(await post("sign-in"), ok({ user: "user-ana" }, both));
   assert.deepEqual(await post("sign-out"), ok({ signedOut: true }, { "set-cookie": gone(cookie) }));
   assert.deepEqual(calls, [
-    ["askToSignUp", "Ana@example.com"],
-    ["askForNewPassword", "Ana@example.com"],
+    ["askToSignUp", "Ana@example.com", home],
+    ["askForNewPassword", "Ana@example.com", home],
     ["lookAt", link],
     ["finish", link, password, home, undefined],
     ["signIn", "Ana@example.com", password, home, undefined],
@@ -72,6 +72,11 @@ test("RFC 45 rule 13: the answer is the same for a taken address, and for a mail
   });
   assert.deepEqual(await taken.post("sign-up"), free);
   assert.deepEqual(taken.mails, [{ mail: "sign-up-taken", to: "ana@example.com" }]);
+  // RFC 52 rule 13: the address got enough mails.
+  const enough = await signingIn(t, { accounts: { askToSignUp: async () => ({ ok: true }) } });
+  assert.deepEqual(await enough.post("sign-up"), free);
+  await setImmediate();
+  assert.deepEqual(enough.mails, []);
   const never = await signingIn(t, { sendMail: () => new Promise(() => {}) });
   assert.deepEqual(await never.post("sign-up"), free);
   const throwing = (): never => {

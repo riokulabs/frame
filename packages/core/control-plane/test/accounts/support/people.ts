@@ -63,6 +63,8 @@ interface Server extends Partial<DatabaseOptions> {
   readonly between?: (rows: AccountRows) => AccountRows;
   readonly triesBetween?: (tries: Tries) => Tries;
   readonly failuresPerNetwork?: number;
+  /** Without it, more than a test needs that is not about this limit. */
+  readonly signUpsPerNetwork?: number;
 }
 
 /** Calls `after` when a statement is through. */
@@ -129,14 +131,17 @@ export async function people(t: TestContext) {
       writes += 1;
       return tables.transaction((rows) => run(between(rows)));
     };
-    const { failuresPerNetwork = 100 } = more;
+    const { failuresPerNetwork = 100, signUpsPerNetwork = 1000 } = more;
     const tries = triesBetween(triesOf(database));
     const accounts = makeAccounts({
-      ...{ tables: { ...tables, transaction }, check, app: "Orchestra", tries, keys, failuresPerNetwork },
+      ...{ tables: { ...tables, transaction }, check, app: "Orchestra", tries, keys },
+      ...{ failuresPerNetwork, signUpsPerNetwork },
     });
     /** `calls` of the provider and what it got to hash, and how many transactions there were. */
     return {
       ...accounts,
+      askToSignUp: (address: string, from = home) => accounts.askToSignUp(address, from),
+      askForNewPassword: (address: string, from = home) => accounts.askForNewPassword(address, from),
       signIn: (address: string, password: string, older?: string, from = home) =>
         accounts.signIn(address, password, from, older),
       finish: (link: string, password: string, older?: string, from = home) =>

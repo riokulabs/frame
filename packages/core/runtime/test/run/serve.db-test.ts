@@ -6,7 +6,16 @@ import { networkInterfaces } from "node:os";
 import { test } from "node:test";
 import { openDatabase } from "@unpublished/database";
 import { appWith, example, migrated } from "../support/example-app.ts";
-import { addressFor, connected, development, freePort, get, run } from "../support/started-app.ts";
+import {
+  addressFor,
+  connected,
+  development,
+  freePort,
+  get,
+  isRunning,
+  plainStart,
+  run,
+} from "../support/started-app.ts";
 import { setup } from "../support/watched-server.ts";
 
 /** Its plugin goes on with its start, and with its stop, when a line comes. The line between them stops the app. */
@@ -66,7 +75,7 @@ test("in development an app listens before its plugins start, is ready once they
     const readiness = async () => Object.values(await get(port, "/.ready")).slice(0, 2);
     assert.deepEqual(await readiness(), [503, "not ready"]);
     tell();
-    await said("helpdesk is running\n");
+    await said(`helpdesk is running at http://localhost:${port}, after `);
     assert.deepEqual(await readiness(), [200, "ready"]);
 
     const cookie = String((await get(port, link)).headers["set-cookie"])
@@ -83,7 +92,7 @@ test("in development an app listens before its plugins start, is ready once they
     assert.equal(await connected("127.0.0.1", port), "ECONNREFUSED"); // The server goes before the plugins.
     tell();
     const { status, stdout, stderr } = await ended;
-    assert.deepEqual([status, stdout], [0, "starting\nhelpdesk is running\nstopping\n"]);
+    assert.deepEqual([status, plainStart(stdout)], [0, `starting\n${isRunning}stopping\n`]);
     assert.match(stderr, window(port)); // The link once, and nothing else.
     assert.deepEqual([changes(), seen.open], [hasDatabase ? withdrawn : [], 0]);
   }

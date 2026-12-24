@@ -1,9 +1,11 @@
 // Runs `start` as a process of its own, until the app runs or waits. Nothing here sends a signal: the program calls its own
-// listener for it.
+// listener for it. In development, the process of the app does, once a file is there.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { rmSync, writeFileSync } from "node:fs";
 import { type AddressInfo, createServer } from "node:net";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** On a server: in development, the window has a link that is another one each time. */
@@ -20,7 +22,18 @@ export async function freePort(): Promise<string> {
   return String(port);
 }
 const main = fileURLToPath(new URL("../../dist/main.js", import.meta.url));
-const listener = `process.stdin.once("data", () => process.emit("SIGTERM")).unref();`;
+const listener = `
+  if (process.argv[1].endsWith("app-in-child.js")) {
+    const { existsSync } = await import("node:fs");
+    const look = setInterval(() => {
+      if (existsSync("stop-now")) {
+        clearInterval(look);
+        process.emit("SIGTERM");
+      }
+    }, 10);
+  } else {
+    process.stdin.once("data", () => process.emit("SIGTERM")).unref();
+  }`;
 /** Once the app runs, `whileRunning` is called. Then, or once it waits, the program gets what a server sends to stop it. */
 export async function start(app: string, variables: Readonly<Record<string, string>>, whileRunning = () => {}) {
   const hook = `data:text/javascript,${encodeURIComponent(listener)}`;
@@ -29,20 +42,30 @@ export async function start(app: string, variables: Readonly<Record<string, stri
     env: variables,
     timeout: 20_000,
   });
+  const file = join(app, "stop-now");
+  const stop = () => {
+    if (variables["APP__CORE__ENVIRONMENT"] === "development") {
+      writeFileSync(file, "");
+      child.stdin.end();
+    } else {
+      child.stdin.end("stop");
+    }
+  };
   const output = { stdout: "", stderr: "" };
   for (const name of ["stdout", "stderr"] as const) {
     child[name].setEncoding("utf8").on("data", (text: string) => {
       output[name] += text;
-      if (output.stdout.endsWith("is running\n") && !child.stdin.writableEnded) {
+      if (/is running(?: at .*)?\n$/u.test(output.stdout) && !child.stdin.writableEnded) {
         whileRunning();
-        child.stdin.end("stop");
+        stop();
       } else if (/^waiting .*\n {2}Fix: .*\n$/su.test(output.stderr) && !child.stdin.writableEnded) {
-        child.stdin.end("stop");
+        stop();
       }
     });
   }
   child.stdin.on("error", () => {}); // It may have ended.
   const [code] = await once(child, "close");
+  rmSync(file, { force: true });
   return { code, ...output };
 }
 /** At a free port. Until the app listens, another program can take it: then, and only then, it starts with another one. */

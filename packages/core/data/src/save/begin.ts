@@ -1,21 +1,22 @@
-// One try of one action, inside its transaction (RFC 24 rules 26, 32 to 34 and 42).
+// One try of one action, inside its transaction (RFC 24 rules 26, 32 to 34 and 42 to 44).
 import type { Access, Principal } from "@unpublished/access";
 import type { CatalogAction, Json, Collection as Records, RecordValues, Seen } from "@unpublished/contracts";
 import type { Session, Table } from "@unpublished/database";
 import type { Collection, Model } from "@unpublished/schema";
-import { notYet } from "../error.ts";
+import { DataError, notYet } from "../error.ts";
 import { findingIn } from "../find/find.ts";
-import { collect, type RecordChange, writeHistory } from "../history/history.ts";
+import { type Collected, collect, type RecordChange, writeHistory } from "../history/history.ts";
 import { type About, type Changing, update } from "./apply.ts";
 import { create } from "./create.ts";
 import { finalsOf } from "./finals.ts";
 import { get } from "./get.ts";
 import { loadNamed, locksOf } from "./lock.ts";
 import { openToCore } from "./of-core.ts";
+import { eventsOf } from "./outbox.ts";
 import { changeableIn, collectionIn } from "./places.ts";
 import { type NewRecord, readableOf } from "./rights.ts";
-import type { Change, ChangePart, CommitHead, PartAccess, Save } from "./save.ts";
-import { moveOf } from "./transition.ts";
+import type { Change, ChangePart, CommitHead, Emitted, PartAccess, Save } from "./save.ts";
+import { type Move, moveOf } from "./transition.ts";
 import { type PartOf, sightings } from "./versions.ts";
 
 interface Options {
@@ -41,16 +42,20 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
   return (session, head) => {
     const place = { ...options, session };
     const seen = sightings();
-    const history = collect();
+    const { checkMany, ...history } = counting(collect());
     const finals = finalsOf(place);
     const made: Try["made"] = new Map();
     const parts: ChangePart[] = [];
+    const bearersOf: (readonly Principal[])[] = [];
+    /** Those of the transitions. */
+    const moved: Emitted[] = [];
     const { during, end } = untilEnd();
     const own: Try = { ...place, head, history, locks: seen.noting(locksOf(place)), seen, finals, made, during };
     const save: Save = {
       part(part, bearers): PartAccess {
         let repeated = false;
         const about = { name: part.name, place: parts.push(part) - 1, asked: part.asked === true };
+        bearersOf.push(bearers);
         seen.began(about);
         const onRepeated = () => {
           repeated = true;
@@ -65,7 +70,9 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
           async move(name, id, transition, values, given = {}) {
             const collection = collectionIn(model, name);
             const move = moveOf(collection, transition);
-            return changed(own, { collection, part: about, bearers, id, move }, values, given);
+            const answer = await changed(own, { collection, part: about, bearers, id, move }, values, given);
+            moved.push(...eventsIn(collection, move, { record: id, part: about.place }));
+            return answer;
           },
         };
       },
@@ -78,13 +85,12 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
       changed: (readers) => [...made.values()].flatMap((record) => changeFor(access, readers, record)),
       async end(events) {
         end();
-        if (events.length > 0) {
-          notYet("an event");
-        }
+        checkMany();
         await finals.check();
         const runs = history.runs();
-        if (runs.length > 0) {
-          await writeHistory(session, head, parts, runs);
+        const written = await eventsOf(place, { bearers: bearersOf, runs }, [...moved, ...events]);
+        if (runs.length + written.length > 0) {
+          await writeHistory(session, head, parts, runs, written);
         }
       },
     };
@@ -99,6 +105,30 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
     });
   };
 }
+
+const mostRecords = 500;
+
+/** Each record counts once. The code of an action can catch the refusal, so the end gives it again. */
+function counting(history: Collected): Collected & { readonly checkMany: () => void } {
+  const changed = new Set<string>();
+  const checkMany = () => {
+    if (changed.size > mostRecords) {
+      throw new DataError("data.too_many_records", `One action changes ${mostRecords} records at most.`);
+    }
+  };
+  return {
+    ...history,
+    checkMany,
+    add(change) {
+      changed.add(change.id);
+      checkMany();
+      history.add(change);
+    },
+  };
+}
+
+const eventsIn = ({ name }: Collection, { transition: { event } }: Move, about: Omit<Emitted, "name">): Emitted[] =>
+  event === undefined ? [] : [{ name: `${name}.${event}`, ...about }];
 
 function untilEnd(): Pick<Try, "during"> & { readonly end: () => void } {
   let hasEnded = false;

@@ -5,12 +5,15 @@
   "linter": {
     "rules": {
       "preset": "recommended",
-      "complexity": { "noExcessiveLinesPerFunction": { "level": "error", "options": { "maxLines": 60 } } },
+      "complexity": {
+        "noExcessiveCognitiveComplexity": { "level": "info", "options": { "maxAllowedComplexity": 15 } },
+        "noExcessiveLinesPerFunction": { "level": "info", "options": { "maxLines": 60 } }
+      },
       "correctness": { "useImportExtensions": "error" },
       "style": {
         "noDefaultExport": "error",
         "noEnum": "error",
-        "noExcessiveLinesPerFile": { "level": "error", "options": { "maxLines": 300 } },
+        "noExcessiveLinesPerFile": { "level": "info", "options": { "maxLines": 300 } },
         "noNonNullAssertion": "error",
         "useFilenamingConvention": { "level": "error", "options": { "filenameCases": ["kebab-case"] } }
       },

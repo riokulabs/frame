@@ -37,7 +37,7 @@ type Problems = Parameters<typeof inWords>[0][];
 
 function refusal(problems: Readonly<Problems>, warnings: Readonly<Problems> = []): Error {
   const text = [...problems.map(inWords), ...warnings.map(warningInWords)].join("");
-  return Object.assign(new Error(text), { code: problems[0]?.code });
+  return Object.assign(new Error(text), { code: problems[0]?.code, problems });
 }
 
 const looked = new Map<string, Promise<void>>();
@@ -122,7 +122,15 @@ async function markKey() {
   return { mark: "test", key };
 }
 
-async function openIn(app: PreparedApp, setup: DatabaseOptions): Promise<TestApp> {
+/** What the leak test needs beside what a test of an author gets. */
+export interface World extends TestApp {
+  readonly prepared: PreparedApp;
+  readonly database: DatabaseOptions;
+  /** The workspace with this number, which is a part of its ID and of each ID in it. */
+  numbered(number: number): TestWorkspace;
+}
+
+async function openIn(app: PreparedApp, setup: DatabaseOptions): Promise<World> {
   const made = await makeTestDatabase(setup, [], process.env["APP_TEST_RUN"]);
   try {
     const database = { ...setup, name: made.name };
@@ -138,13 +146,14 @@ async function openIn(app: PreparedApp, setup: DatabaseOptions): Promise<TestApp
     });
     let closed: Promise<void> | undefined;
     return {
-      clock,
+      ...{ clock, prepared: app, database },
       async workspace() {
         if (closed !== undefined) {
           throw new Error("This app is closed. Open it again with testApp.");
         }
         return workspaceIn(ids.workspace(), open); // Until `create` of `control-plane` is there (rule 13).
       },
+      numbered: (number) => workspaceIn(ids.workspace(number), open),
       close() {
         closed ??= open.close().finally(made.remove);
         return closed;
@@ -156,6 +165,15 @@ async function openIn(app: PreparedApp, setup: DatabaseOptions): Promise<TestApp
   }
 }
 
+/** For a process that the kit started. Whoever calls this closes it. */
+export async function openWorld(folder: string): Promise<World> {
+  const place = resolve(folder); // Once: the current folder may change between the steps.
+  const setup = chosenSetup(process.env);
+  closeNetwork(setup); // Before any code of the app is loaded.
+  await lookAt(setup);
+  return openIn(await prepare(place, setup.engine), setup);
+}
+
 const opened: TestApp[] = [];
 /** Of the whole file. Called in a hook or a test, `after` would close the app at the end of that one. */
 const afterAll = AsyncResource.bind(after);
@@ -165,11 +183,8 @@ const afterAll = AsyncResource.bind(after);
  * process reaches nothing but this server: a try gives `test.outside_call`. Other programs and workers stay possible.
  */
 export async function testApp(folder: string): Promise<TestApp> {
-  const place = resolve(folder); // Once: the current folder may change between the steps.
-  const setup = chosenSetup(process.env);
-  closeNetwork(setup); // Before any code of the app is loaded.
-  await lookAt(setup);
-  const app = await openIn(await prepare(place, setup.engine), setup);
+  const { clock, workspace, close } = await openWorld(folder);
+  const app: TestApp = { clock, workspace, close };
   if (opened.push(app) === 1) {
     afterAll(async () => {
       await Promise.all(opened.map((one) => one.close()));

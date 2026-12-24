@@ -7,10 +7,28 @@ import { commands } from "./commands/commands.ts";
 import { helpLines } from "./help.ts";
 import { internalError } from "./internal-error.ts";
 import { nearestApp } from "./nearest.ts";
-import { type Command, readCall, wantsJson } from "./options.ts";
+import { type Command, type Read, readCall, wantsJson } from "./options.ts";
 import { agrees, askFor } from "./person.ts";
+import { program } from "./program.ts";
 
 type Answered = Promise<{ answer: CliAnswer; lines: readonly string[]; note?: string | undefined }>;
+
+/** The app that the command is about, or the folder of the new one. */
+async function folderFor(command: Command, read: Read & { ok: true }, json: boolean): ReturnType<typeof nearestApp> {
+  const here = process.cwd();
+  const { makesApp, name } = command;
+  if (makesApp !== undefined) {
+    const how = { written: "<folder>", fix: `write "${program} ${name} <folder>", with the name of a new one.` };
+    const typed =
+      read.folder === undefined
+        ? await askFor("folder", makesApp, json, how)
+        : { ok: true as const, value: read.folder };
+    return typed.ok ? { ok: true, folder: resolve(here, typed.value) } : typed;
+  }
+  // Whoever names a folder has looked whose it is.
+  const { app } = read.options;
+  return typeof app === "string" ? { ok: true, folder: resolve(here, app) } : nearestApp(here);
+}
 
 const refused = async (problem: CliProblem): Answered => ({ answer: failed([problem]), lines: [] });
 
@@ -25,12 +43,7 @@ async function answerTo(args: readonly string[], known: readonly Command[]): Ans
     const lines = helpLines(command, known);
     return { answer: { ok: true, result: { help: lines.join("\n") }, problems: [] }, lines };
   }
-  const here = process.cwd();
-  // Whoever names a folder has looked whose it is.
-  const app =
-    typeof options.app === "string"
-      ? { ok: true as const, folder: resolve(here, options.app) }
-      : await nearestApp(here);
+  const app = await folderFor(command, read, wantsJson(args, known));
   if (!app.ok) {
     return refused(app.problem);
   }

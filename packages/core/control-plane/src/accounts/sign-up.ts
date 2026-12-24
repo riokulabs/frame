@@ -1,22 +1,39 @@
-// Signs somebody up with an address, a link and a password (RFC 45 rules 7 to 12 and 15 to 17, RFC 52 rule 10).
-import { type Accounts as AccountTables, DatabaseError } from "@unpublished/database";
+// Signs somebody up with an address, a link and a password (RFC 45 rules 7 to 12 and 15 to 17, RFC 52 rules 10, 12 and 13).
+import { DatabaseError } from "@unpublished/database";
 import { newKnown } from "./known.ts";
+import { limitOf, networkOf, tryOnce } from "./limits.ts";
 import { newLink } from "./new-link.ts";
-import { type AccountMail, failed, type Outcome } from "./outcome.ts";
-import type { AccountOptions } from "./sign-in.ts";
+import { type AccountMail, addressOf, failed, limited, mostMails, type Outcome, wrongAddress } from "./outcome.ts";
+import type { AccountOptions, From } from "./sign-in.ts";
 import { askProvider, endingOlder, type SignedIn } from "./store.ts";
 
-/** For a taken address, there is a link too, and nobody gets it. */
+/**
+ * For a taken address, there is a link too, and nobody gets it. At the limit of the address nothing is written, so the
+ * last link stays good.
+ */
 export async function askToSignUp(
-  tables: AccountTables,
+  { tables, tries, keys, signUpsPerNetwork }: AccountOptions,
   given: string,
-): Promise<Outcome<{ readonly mail: AccountMail }>> {
-  const made = await newLink(tables, "sign-up", given);
-  if (!made.ok) {
-    return made;
+  { sender }: From,
+): Promise<Outcome<{ readonly mail?: AccountMail }>> {
+  const to = addressOf(given);
+  if (to === undefined) {
+    return wrongAddress;
   }
-  const { address: to, link, hasUser } = made;
-  return { ok: true, mail: hasUser ? { mail: "sign-up-taken", to } : { mail: "sign-up", to, link } };
+  const ofSender = await limitOf(keys.tries, "sign-ups", networkOf(sender), signUpsPerNetwork);
+  if ((await tryOnce(tries, [ofSender])) === "reached") {
+    return limited;
+  }
+  if ((await tryOnce(tries, [await limitOf(keys.tries, "sign-up", to, mostMails)])) === "reached") {
+    return { ok: true };
+  }
+  // Counted for a free address too, where it decides nothing: so both take equally long.
+  const told = await tryOnce(tries, [await limitOf(keys.tries, "taken", to, 1)]);
+  const { link, hasUser } = await newLink(tables, "sign-up", to);
+  if (!hasUser) {
+    return { ok: true, mail: { mail: "sign-up", to, link } };
+  }
+  return { ok: true, ...(told !== "reached" && { mail: { mail: "sign-up-taken", to } }) };
 }
 
 /** Thrown to undo all of it, so that the link is still there (rule 10). */
