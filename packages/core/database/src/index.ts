@@ -46,7 +46,16 @@ export {
   readHistory,
   storedNames,
 } from "./plan/plan.ts";
-export { announce, expand, fits, type RunOptions, type RunResult, withdraw } from "./run/run.ts";
+export {
+  announce,
+  expand,
+  type FillTask,
+  fits,
+  type RecordWork,
+  type RunOptions,
+  type RunResult,
+  withdraw,
+} from "./run/run.ts";
 export {
   type Column,
   createStatements,
