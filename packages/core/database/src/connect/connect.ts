@@ -7,6 +7,7 @@ import {
   type ColumnType,
   callsOf,
   DatabaseError,
+  type Keeping,
   refused,
   unavailable,
 } from "../transaction/transaction.ts";
@@ -36,6 +37,8 @@ export interface DatabaseOptions {
    */
   readonly onState?: (state: { readonly works: boolean; readonly code?: string }) => void;
   readonly signal?: AbortSignal;
+  /** How the text of statements is kept. Absent: `compared`, for development and tests. */
+  readonly statements?: Keeping;
 }
 
 export interface Database extends Calls {
@@ -223,7 +226,7 @@ const pools = new WeakMap<Database, Pool>();
 /** Opens the database, or throws (RFC 16, rule 1). */
 export async function openDatabase(options: DatabaseOptions): Promise<Database> {
   const pool = await openPool(options);
-  const database = { engine: options.engine, close: pool.close, ...callsOf(options.engine, pool) };
+  const database = { engine: options.engine, close: pool.close, ...callsOf(options.engine, pool, options.statements) };
   pools.set(database, pool);
   return database;
 }

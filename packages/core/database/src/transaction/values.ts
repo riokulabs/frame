@@ -32,6 +32,16 @@ export function stored<F extends keyof Forms>(form: F, value: Forms[F] | null): 
 /** The part of a statement for this engine. What `stored` did not make comes back as it is. */
 export const sqlOf = (engine: Engine, node: ValueNode): OperationNode => Stored.read(node.value, engine) ?? node;
 
+/** What `stored` made of a value for this engine: the value for the driver, and the type that stands around it. */
+export function storedFor(engine: Engine, value: unknown): { value: unknown; type?: OperationNode } | undefined {
+  const node = Stored.read(value, engine);
+  if (node === undefined) {
+    return undefined;
+  }
+  const { expression, dataType } = CastNode.is(node) ? node : { expression: node, dataType: undefined };
+  return { value: (expression as ValueNode).value, ...(dataType && { type: dataType }) };
+}
+
 const same = (value: string | null) => ({ postgres: ValueNode.create(value), mariadb: ValueNode.create(value) });
 /** Without the cast, MariaDB compares the text with a column of numbers as a `double` (RFC 21 rule 29). */
 const cast = (value: string, type: string) => ({
