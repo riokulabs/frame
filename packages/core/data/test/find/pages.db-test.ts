@@ -6,6 +6,8 @@ import { engine } from "../support/database.ts";
 import { acme, birch, idOf, member, numbersOf, readsOf } from "./support/desk.ts";
 import { asker, counted, deskFor, fill, model, names, pagesOf, small } from "./support/paged.ts";
 
+/** In a plan: a comparison with the mark, or with its ID, is a part of the way into the index. */
+const startsAtMark = engine === "postgres" ? /Index Cond: .*[<>]/ : / range /;
 const invalid = { code: "data.page_mark_invalid", fields: [] };
 
 test(`${engine}: RFC 27 rules 20 to 22: the pages of 1,000 tickets hold each one once, in the order of the list`, async (t) => {
@@ -242,6 +244,8 @@ test(`${engine}: RFC 27 rules 21 and 22: a later page among 100,000 tickets read
       });
       assert.equal(plans.length, 1, sort.join());
       assert.doesNotMatch(plans.join(), /Sort|Seq Scan|filesort| ALL /, sort.join());
+      // It begins at the mark, and does not walk over all that came before.
+      assert.match(plans.join(), startsAtMark, `${sort.join()}: ${plans.join()}`);
     }
   }
 });
