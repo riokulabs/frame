@@ -61,7 +61,8 @@ const noSetup: Difference = {
   fix: "write a file that lists one, and name it in this variable.",
 };
 const nothing: AuthorTests = { found: [], untested: [], requests: 0, left: new Map() };
-const whatIsLeft = (starts: readonly string[]) =>
+/** Exported for our own test: a server only rarely refuses to remove one. */
+export const whatIsLeft = (starts: readonly string[]) =>
   `a process was stopped, and its database may be left. Its name begins with ${starts.join(" or ")}`;
 
 /** With other limits only in our own tests. */

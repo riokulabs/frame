@@ -217,7 +217,7 @@ suite("no test is left out in silence", { concurrency: 2 }, () => {
 
   test("S-053.1: a file that waits before its last test runs that one too, and one that never goes on has failed", async () => {
     const files = {
-      "a.test.js": `test("one", asked); await new Promise((done) => setTimeout(done, 200));
+      "a.test.js": `test("one", asked); await new Promise((done) => setTimeout(done, 600));
         test("two", () => { throw new Error("two ran"); });`,
       "b.test.js": `test("one", asked); await new Promise(() => {});`,
     };
