@@ -8,9 +8,9 @@ A test follows this page from top to bottom, so it stays true.
 
 ## What does not work yet
 
-**A running app offers no action, nobody can sign in, and nothing is saved.** Your roles are read and checked, but nothing in a running app asks them yet, and you cannot give one to a real person. So this page tries them out with made-up people and tickets.
-
-**An app with a mistake in its roles does not start.** `runApp` finds the same mistakes as the checks on this page.
+- **This page starts no app.** It tries your roles out with made-up people and tickets, so you need no database. In an app that runs, they count for each request. [Start the help desk](../../tests/support/first-start/README.md) shows it: people sign up there, and you give one of them a role.
+- **Deleting a record.** An app that runs cannot do this yet. You can write roles and limits for it all the same, and this page tries them out.
+- **An app with a mistake in its roles does not start.** `runApp` finds the same mistakes as the checks on this page.
 
 ## Before you begin
 
@@ -20,7 +20,7 @@ Follow [Describe your data](./describe-your-data.md) first, and go on in its fol
 
 This file asks what Ana, an agent, and Tom, a customer, may do with two tickets. Tom wrote one of them. Eva wrote the other, which has a high priority.
 
-You need not understand the file. It calls `decide` itself **only to try the rules out**. Your app will never do that: once actions run, the framework asks your rules for each of them.
+You need not understand the file. It calls `decide` itself **only to try the rules out**. Your app will never do that: the framework asks your rules for each action.
 
 `who-may.ts`:
 

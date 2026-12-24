@@ -521,6 +521,9 @@ importers:
       '@unpublished/runtime':
         specifier: workspace:*
         version: link:../../core/runtime
+      '@unpublished/schema':
+        specifier: workspace:*
+        version: link:../../core/schema
       semver:
         specifier: 7.8.6
         version: 7.8.6

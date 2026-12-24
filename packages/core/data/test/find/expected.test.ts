@@ -11,7 +11,7 @@ function faults(question: object, from = "ticket"): string[][] {
   return outcome.ok ? [] : outcome.faults.map(({ field: place = "", message }) => [place, message]);
 }
 const direction = 'With "-" in front for the opposite direction.';
-const ordered = 'Expected: one of these: "number", "id", "version", "createdAt", "updatedAt".';
+const ordered = 'Expected: one of these: "name", "number", "id", "version", "createdAt", "updatedAt".';
 const fields =
   'Expected: one of these: "name", "number", "notes", "parent", "id", "version", "createdAt", "createdBy", ' +
   '"updatedAt", "updatedBy".';
@@ -177,15 +177,11 @@ test("RFC 27 rule 1: neither a long list of mistakes nor a large collection make
   }
 });
 
-test("RFC 27 rule 17: nobody sorts by a string yet, in no place and over no relation", () => {
+test("RFC 28 rule 21: a list can be sorted by a string, in each place and over a relation", () => {
   for (const name of ["astring", "-astring", "customer.name", "csat_label"]) {
     for (const place of [0, 1, 2]) {
       const sort = ["adate", "id"].toSpliced(place, 0, name);
-      assert.deepEqual(
-        faults({ sort }).map(([at]) => at),
-        [`sort[${place}]`],
-        sort.join(),
-      );
+      assert.deepEqual(faults({ sort }), [], sort.join());
     }
   }
 });

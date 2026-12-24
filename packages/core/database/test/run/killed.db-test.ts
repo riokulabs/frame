@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { inspect } from "node:util";
 import type { DatabaseOptions } from "../../src/connect/connect.ts";
-import { expand } from "../../src/run/run.ts";
+import { usualWaits } from "../../src/run/carry-out.ts";
+import { expand, expandWithin } from "../../src/run/run.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 import { historyOf, journalOn, letLeaseEnd, namesOf, outcomeOf, start } from "../support/history.ts";
 import { mortal } from "../support/mortal.ts";
@@ -126,7 +127,8 @@ for (const engine of engines) {
     for (let isOver = false; !isOver; ) {
       const letGo = await holding(t, database);
       const dead = await mortal(t, database);
-      const dying = expand({ database: dead.options, history }).then(
+      // The step of the dead run goes on waiting, however slow the test is.
+      const dying = expandWithin({ database: dead.options, history }, { ...usualWaits, lockMs: 60_000 }).then(
         () => {
           isOver = true;
         },

@@ -1,7 +1,5 @@
 // A request has the roles that its member has now (RFC 38 rules 2, 3 and 5 to 8).
 import assert from "node:assert/strict";
-import { once } from "node:events";
-import { type AddressInfo, connect, createServer, type Socket } from "node:net";
 import { type TestContext, test } from "node:test";
 import { inspect } from "node:util";
 import type { Asker } from "@unpublished/access";
@@ -11,6 +9,7 @@ import { makeRecordStore, sessionOf } from "../../src/run/run.ts";
 import type { At, Attempt } from "../../src/save/save.ts";
 import { accessFor, acme, birch, idOf, model, reads } from "../find/support/desk.ts";
 import { databaseFor, engine } from "../support/database.ts";
+import { breakable } from "../support/line.ts";
 
 const [ana, ben, anaInBirch, user, otherUser] = [idOf(1), idOf(2), idOf(3), idOf(11), idOf(12)];
 const moment = stored("datetime", "2026-12-23T10:00:00Z");
@@ -153,12 +152,12 @@ test(`${engine}: RFC 38 rule 3: names of roles are compared exactly, and one tha
   assert.deepEqual([isDenied({ lead: [reads(["title"])] }), isDenied({ agent: [reads(["title"])] })], [true, false]);
 });
 
-test(`${engine}: RFC 38 rule 7: a system role is alone, and tokens, agents and services get nothing yet`, async (t) => {
+test(`${engine}: RFC 38 rule 7: a system role is alone, and agents, services and a token that is not there get nothing`, async (t) => {
   const { database, asked } = await open(t);
   await database.transaction(acme, (session) => addMember(session, ana, {}, "agent"));
   assert.deepEqual(await asked({ kind: "system", role: "sla.system" }), [{ kind: "system", roles: ["sla.system"] }]);
   for (const asker of [
-    { kind: "token", token: ana, member: ana },
+    { kind: "token", token: ana, member: ana, scope: "everything" },
     { kind: "agent", agents: [ana], member: ana },
     { kind: "service", service: ana, token: ana },
   ] as const) {
@@ -198,31 +197,4 @@ function isSilent(error: Error & { code?: string }): true {
     [],
   );
   return true;
-}
-
-/** The same database over a line that a test can cut. */
-async function breakable(t: TestContext, options: Parameters<typeof openDatabase>[0]) {
-  const sockets = new Set<Socket>();
-  const server = createServer((near) => {
-    const far = connect({ host: options.host, port: options.port ?? assert.fail() });
-    for (const [from, to] of [
-      [near, far],
-      [far, near],
-    ] as const) {
-      sockets.add(from);
-      from.on("error", () => to.destroy()).pipe(to);
-    }
-  });
-  await once(server.listen(0, "127.0.0.1"), "listening");
-  const cut = () => {
-    server.close();
-    for (const socket of sockets) {
-      socket.destroy();
-    }
-  };
-  t.after(cut);
-  const { port } = server.address() as AddressInfo;
-  const database: Database = await openDatabase({ ...options, host: "127.0.0.1", port });
-  t.after(() => database.close(AbortSignal.timeout(500)));
-  return { database, cut };
 }

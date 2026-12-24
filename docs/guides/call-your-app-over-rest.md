@@ -8,10 +8,13 @@ This page is for whoever writes that other program. It uses `curl`, which sends 
 
 ## What does not work yet
 
-- **Your own app does not answer yet.** This page uses the help desk of the guides. It has two made-up people, and keeps its records in memory: when you stop it, they are gone.
-- **Sorting, counting, the next page and related records.** The records in memory cannot do this, and answer 500.
-- **Changing a record,** such as closing a ticket. The address is there and answers 409 `action.not_available`. Deleting one answers 404 `action.unknown`.
-- **Sending a request twice without harm.** With the header `Idempotency-Key` you get the same 409.
+- **This page uses a help desk that is there already.** It has two made-up people, and keeps its records in memory: when you stop it, they are gone. An app of your own answers at the same addresses, and [Start the help desk](../../tests/support/first-start/README.md) shows one with a database.
+- **Tokens for programs.** The words `ana` and `tom` work only in this help desk. In an app of your own, a person signs in and the cookie says who asks, as that page shows. A program cannot get a token yet.
+- **This page leaves out how to change and close a record.** Both work, here and in an app of your own. [The page of this help desk](../../tests/support/help-desk/README.md#change-and-close-a-ticket) shows how.
+- **Deleting a record.** The answer is 404 `action.unknown`.
+- **Counting.** The answer is 500.
+- **Sorting, the next page, and related records.** This help desk answers 500. An app of your own can do all three. Only by a text, such as `subject`, it cannot sort yet.
+- **Sending a request twice without harm.** With the header `Idempotency-Key`, the answer is 409 `action.not_available`.
 
 ## Before you begin
 

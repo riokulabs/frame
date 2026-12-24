@@ -113,13 +113,16 @@ node run.ts
 ```
 
 ```text
-error migration.not_applied
+waiting migration.not_applied
   This database does not have all migrations of this release yet.
   Where: migrations/20261223204441-first.json
   Fix: Expand the database with the files of this release.
 ```
 
-The app did not start, and wrote nothing. If it says `database.unavailable`, the database is not ready: wait a moment and try again.
+The app wrote nothing to the database. It waits, looks again after a second and then less and less often, and starts by itself once the tables are there. If it says
+`waiting database.unavailable` first, the database is not ready, and it waits for that too.
+
+You have one terminal so far, so stop the app with Ctrl+C.
 
 ## 4. Make the tables, and start
 
@@ -339,20 +342,20 @@ node finish.ts phone
 Finished: migrations/20261223204452-phone.json
 ```
 
-The database does not have the new field yet, and the app says so:
+The database does not have the new field yet. The app says so, and waits:
 
 ```sh
 node run.ts
 ```
 
 ```text
-error migration.not_applied
+waiting migration.not_applied
   This database does not have all migrations of this release yet.
   Where: migrations/20261223204452-phone.json
   Fix: Expand the database with the files of this release.
 ```
 
-Expand it as before. This adds the column and keeps every record. In those that were there, the phone number is empty:
+This time, leave it waiting, and expand the database in the second terminal. This adds the column and keeps every record. In those that were there, the phone number is empty:
 
 ```sh
 node expand.ts
@@ -362,9 +365,7 @@ node expand.ts
 The database is ready.
 ```
 
-```sh
-node run.ts
-```
+Within some seconds, the app in the first terminal starts by itself:
 
 ```text
 This app runs in development. It answers only this computer, and only through this link:

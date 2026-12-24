@@ -1,7 +1,7 @@
 // What a running app writes: its problems, and that it is running (RFC 11 rules 31 and 35).
 import { writeSync } from "node:fs";
 import { type LoadProblem, type RunProblem, safeText } from "@unpublished/contracts";
-import { inWords, warningInWords } from "@unpublished/kernel";
+import { inWords, waitingInWords, warningInWords } from "@unpublished/kernel";
 import type { AppProblem, PreparedApp } from "../prepare/prepare.ts";
 import type { KeyWarning } from "./app-key.ts";
 import type { OpenProblem } from "./open.ts";
@@ -32,11 +32,13 @@ export function write(output: Output, text: string): void {
 /** What to do about a problem, in place of its own `fix`. */
 export type FixOf = (problem: { readonly code: string; readonly fix: string }) => string;
 
+const ownFix: FixOf = ({ fix }) => fix;
+
 /** The warnings stand last, beside the problems that one of them may explain. */
 export const report = (
   problems: readonly (AppProblem | OpenProblem | RunProblem | ServeProblem)[],
   warnings: readonly (LoadProblem | KeyWarning)[] = [],
-  fixOf: FixOf = ({ fix }) => fix,
+  fixOf: FixOf = ownFix,
 ): void =>
   write(
     2,
@@ -44,6 +46,10 @@ export const report = (
       "",
     ),
   );
+
+/** Why the app waits (RFC 20 rule 40). */
+export const sayWaiting = (problem: Parameters<typeof waitingInWords>[0], fixOf: FixOf = ownFix): void =>
+  write(2, waitingInWords({ ...problem, fix: fixOf(problem) }));
 
 export function sayResting(hooks: PreparedApp["resting"]): void {
   for (const { id, on } of hooks) {

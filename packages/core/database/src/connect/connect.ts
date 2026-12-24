@@ -13,6 +13,7 @@ import {
 import { openMariadb, refusalInMariadb } from "./mariadb.ts";
 import { placesFor } from "./places.ts";
 import { openPostgres, refusalInPostgres } from "./postgres.ts";
+import { certificateCode, codeAlone } from "./reason.ts";
 
 export type { Forms } from "@unpublished/contracts";
 
@@ -190,7 +191,10 @@ async function connect(options: DatabaseOptions, signal: AbortSignal | undefined
   } catch (error) {
     connection.breakOff();
     signal?.throwIfAborted();
-    throw error instanceof DatabaseError && error.code === "database.unsupported_server" ? error : unavailable();
+    if (error instanceof DatabaseError) {
+      throw error.code === "database.unsupported_server" ? error : unavailable(codeAlone(error.cause?.code));
+    }
+    throw unavailable(codeAlone(drivers[options.engine].refusalOf(error, "")?.code ?? certificateCode(error)));
   } finally {
     clearTimeout(limit);
     signal?.removeEventListener("abort", connection.breakOff);

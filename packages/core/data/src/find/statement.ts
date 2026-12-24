@@ -10,7 +10,7 @@ import type { Condition } from "./behind.ts";
 import { columnsOf } from "./columns.ts";
 import { tooLargeWith } from "./limits.ts";
 import type { LastRecord } from "./mark.ts";
-import { namesIn, type SortPart } from "./names.ts";
+import { fieldsOf, keyOf, type SortPart } from "./names.ts";
 import { type Half, type Joined, orderOf } from "./order.ts";
 
 export interface Listed {
@@ -50,8 +50,6 @@ export interface Wanted {
 }
 export type Values = Readonly<Record<string, Forms[keyof Forms] | null>>;
 
-const alwaysThere = ["id", "version"];
-const keyOf = ({ owner, id }: Ref) => `${owner}.${id}`;
 const isAlways = (plain: Plain) => "and" in plain && plain.and.length === 0;
 
 /** One more record than the limit, so that the answer can say whether there are more. */
@@ -179,29 +177,46 @@ type Given = Pick<ReturnType<typeof givenIn>, "columns" | "flags" | "targets"> &
   half: Half;
 };
 
+/** How many there are, on all pages together. With `most`, the server stops there. */
+export async function countRows(session: Session, listed: Omit<Listed, "offset">, most?: number): Promise<number> {
+  const shown = shownIn(session, listed).select("t.id");
+  const counted = most === undefined ? shown : shown.limit(most);
+  const query = session.build.selectFrom(counted.as("counted")).select(({ fn }) => fn.countAll().as("count"));
+  const [row] = await rowsOf(session, listed, query, { count: "integer" });
+  return Number(row?.["count"]);
+}
+
+/** The records that whoever asks may see and wants to. A list and its count both begin here (rule 27). */
+function shownIn(session: Session, { tables, table, rule, where, readable }: Omit<Listed, "offset">) {
+  const at = { tables, collection: table.collection, name: "t" };
+  return (
+    session.build
+      .selectFrom(`${table.name} as t`)
+      .where("t.workspace_id", "=", session.workspaceId)
+      .where(whereOf(at, rule.where, rule.params))
+      // The rules of related records stand inside. They are those of the same people, so their params are the same.
+      .where(whereOf(at, where === undefined ? { and: [] } : plainOf(where, readable), rule.params))
+  );
+}
+
 /** Which records come, with their columns, and in no order yet. */
 function selectionOf(
   session: Session,
   listed: Omit<Listed, "offset">,
   { columns, flags, targets, joined, half }: Given,
 ) {
-  const { tables, table, rule, where, readable, ids } = listed;
+  const { tables, table, rule, readable, ids } = listed;
   const at = { tables, collection: table.collection, name: "t" };
-  let query = session.build
-    .selectFrom(`${table.name} as t`)
+  let query = shownIn(session, listed)
     .select(["t.id", "t.version", ...columns])
     .select(({ and }) => [...flags].map(([grant, flag]) => and([whereOf(at, grant.before, rule.params)]).as(flag)))
     .select(({ and }) => targets.map(({ plain, flag }) => and([whereOf(at, plain, rule.params)]).as(flag)))
-    .where("t.workspace_id", "=", session.workspaceId)
-    .where(whereOf(at, rule.where, rule.params))
-    // The rules of related records stand inside. They are those of the same people, so their params are the same.
-    .where(whereOf(at, where === undefined ? { and: [] } : plainOf(where, readable), rule.params))
     .$if(ids !== undefined, (all) => all.where("t.id", "in", ids ?? []));
-  for (const { name, table: related, from } of joined) {
+  for (const { name, table: related, relation, from } of joined) {
     // One that is hidden is not joined, so its fields are empty like those of none (rule 17).
     const isReadable = whereOf(
       { ...at, collection: related.collection, name },
-      readable(related.collection),
+      relation === undefined ? { and: [] } : readable(related.collection),
       rule.params,
     );
     query = query.leftJoin(`${related.name} as ${name}`, (join) =>
@@ -270,22 +285,6 @@ function targetIn({ tables, readable }: Pick<Listed, "tables" | "readable">, fie
   return tables.some(({ collection }) => keyOf(collection) === keyOf(target))
     ? { relation: { to: { owner, id } }, collection: target, some: readable(target) }
     : undefined;
-}
-
-function fieldsOf({ collection, select }: Pick<Listed, "collection" | "select">) {
-  const own = new Map(collection.fields.map((field) => [keyOf(field), field] as const));
-  const isWanted = (part: Part) =>
-    select === undefined || select.some((one) => JSON.stringify(one) === JSON.stringify(part));
-  return [...namesIn(collection)].flatMap(([name, { part }]) => {
-    if (alwaysThere.includes(name) || !isWanted(part)) {
-      return [];
-    }
-    const field = "id" in part ? own.get(keyOf(part)) : undefined;
-    if (field === undefined && !("system" in part)) {
-      throw new TypeError(`Nobody knows what stands in the field ${name}.`);
-    }
-    return [{ name, part, field }];
-  });
 }
 
 /** Only grants that decide about it: where each one of a bearer covers the field, one of them fits every record that comes. */
