@@ -26,13 +26,20 @@ test("(S) nobody can give a value that the framework writes, a state, or a name 
       assert.deepEqual([code, fields], ["input.invalid", [name]]);
       assert.doesNotMatch(String(message), /marked/);
     }
-    for (const status of ["approved", "fresh", "st_new", null]) {
-      const expected = "status: Expected: no value, only its actions.";
-      assert.deepEqual(await refusal({ title: "a", status }, acting), ["input.invalid", ["status"], expected]);
-    }
-    const counted = await refusal({ number: 7 }, { bearers: [member("writer")], ...fromCode }, "invoice");
-    assert.deepEqual(counted, ["input.invalid", ["number"], "number: Expected: no value, it is counted."]);
   }
+  // From code it is a mistake of whoever wrote that (RFC 24 rule 20).
+  const [own, counted] = ["ticket.status. It changes only by its transitions.", "invoice.number. It is counted."];
+  for (const status of ["approved", "fresh", "st_new", null]) {
+    const expected = "status: Expected: no value, only its actions.";
+    assert.deepEqual(await refusal({ title: "a", status }), ["input.invalid", ["status"], expected]);
+    const undeclared = ["action.undeclared", [], `Code gives a value for ${own}`];
+    assert.deepEqual(await refusal({ title: "a", status }, fromCode), undeclared);
+  }
+  const written = await refusal({ number: 7 }, { ...fromCode, bearers: [member("writer")] }, "invoice");
+  assert.deepEqual(written, ["action.undeclared", [], `Code gives a value for ${counted}`]);
+  const asked = { bearers: [member("writer")], part: { name: "invoice.create" } };
+  const expected = "number: Expected: no value, it is counted.";
+  assert.deepEqual(await refusal({ number: 7 }, asked, "invoice"), ["input.invalid", ["number"], expected]);
 });
 
 test("RFC 24 rules 22, 23 and 26: all wrong values are named at once, and none is shown", async () => {
