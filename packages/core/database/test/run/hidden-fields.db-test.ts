@@ -49,12 +49,12 @@ async function seen(database: DatabaseOptions) {
   const rows = await recordsOf(database).all("ticket");
   return rows.map((row) => [row.id, ...[...added, ...more].map((name) => plain(row[name]))]);
 }
-/** Each engine gives a boolean, a moment and an amount in a form of its own. */
+/** Each engine gives a boolean and a moment in a form of its own. */
 function plain(value: unknown): unknown {
-  if (value instanceof Date) {
-    return value.toISOString().slice(0, 10);
+  if (typeof value === "boolean") {
+    return value ? "1" : "0";
   }
-  return typeof value === "boolean" ? Number(value) : value === null ? null : String(value).slice(0, 36);
+  return value === null ? null : String(value).replace(/ 00:00:00.*$/, "");
 }
 
 async function step(database: DatabaseOptions, history: History, count: number) {
@@ -106,7 +106,7 @@ for (const engine of engines) {
       await add("ticket", acme, 5, { subject: "new" });
       await remove("ticket", acme, 3);
       await remove("sys_member", acme, 1);
-      const values = [idOf(1), "12.0000", "EUR", 1, "2026-12-23", "2026-12-24", "T1"];
+      const values = [idOf(1), "12.0000", "EUR", "1", "2026-12-23", "2026-12-24", "T1"];
       const kept = [
         [idOf(1), ...nothing],
         [idOf(2), ...values],
@@ -119,7 +119,7 @@ for (const engine of engines) {
       assert.deepEqual(await step(database, history, 4), await wanted(t, engine, withDefault, [bySkip], agentKey));
       assert.deepEqual(await seen(database), kept);
       await add("ticket", acme, 6);
-      assert.deepEqual((await seen(database)).at(-1), [idOf(6), null, null, null, 0, null, null, null]);
+      assert.deepEqual((await seen(database)).at(-1), [idOf(6), null, null, null, "0", null, null, null]);
     });
   }
 
