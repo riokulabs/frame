@@ -18,7 +18,6 @@ The manifest and your yes are still worth having. They hold a plugin that keeps 
 
 - **This page leaves out the code that does the work.** [Write and run an action](./write-an-action.md) shows how to write it. What the plugin may do is read and checked, and a mistake stops the app from starting.
 - **This page starts no app.** [Start the help desk](../../tests/support/first-start/README.md) does, with two plugins of the framework.
-- **Taking away a plugin that added fields to your collections.** The next migration is planned so that the fields and their values stay. But a database that has its tables already cannot run it yet: it stops with an error, before anything changes.
 - **This page leaves out hooks,** the code of a plugin that takes part in an action of somebody else.
 
 ## Before you begin
@@ -298,6 +297,7 @@ Three things to know:
 - **A role in the manifest does not limit `writes`.** The action above changes tickets, although its role may only read them: its yes is `mayWrite`. To see what you agreed to, read `mayWrite` and `mayUse`, never one of them alone. What its code could do is more, as [said above](#whom-you-have-to-trust).
 - **Both go by the name of the package,** which can differ from the key, such as `@example/reminder` and `reminder`.
 - **A yes that no plugin asks for has no effect, and nothing tells you.** So when you take a plugin out, take its yes out too.
+- **The fields that a plugin added to your collections stay in the database when you take it out,** with their values. The app no longer shows them. Taking it out needs a migration, and so does putting it back. After that, the values are there again.
 
 ## 5. See what an update changes
 
