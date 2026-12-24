@@ -29,6 +29,7 @@ export interface History {
 }
 
 export type MigrationCode =
+  | "migration.blocked"
   | "migration.changed"
   | "migration.confirm_loss"
   | "migration.confirm_package"

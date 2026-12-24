@@ -9,7 +9,7 @@ import { makeSession, type Session } from "./session.ts";
 
 export { forbiddenPart } from "./allowed.ts";
 export { DatabaseError, type Refusal, refused, unavailable } from "./errors.ts";
-export { tryAgain, type Work } from "./repeat.ts";
+export { isConflict, tryAgain, type Work } from "./repeat.ts";
 export type { Row, Shape, Whole } from "./rows.ts";
 export type { Session } from "./session.ts";
 export { checkedStatement } from "./tied.ts";
