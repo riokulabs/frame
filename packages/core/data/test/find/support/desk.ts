@@ -8,11 +8,11 @@ import { type Database, type Session, stored } from "@unpublished/database";
 import type { Collection, Field, Model } from "@unpublished/schema";
 import { databaseFor } from "../../support/database.ts";
 
-const app = (id: string) => ({ owner: "app", id });
-const free = { required: false, unique: false } as const;
-const collection = (name: string, fields: Field[]): Collection => ({
+export const app = (id: string) => ({ owner: "app", id });
+export const free = { required: false, unique: false } as const;
+export const collection = (name: string, fields: Field[], indexes: Collection["indexes"] = []): Collection => ({
   ...{ ...app(`col_${name}`), name, plural: `${name}s`, scope: "workspace", mode: "normal", extendable: true },
-  ...{ fields, indexes: [], pointedAtBy: [] },
+  ...{ fields, indexes, pointedAtBy: [] },
 });
 const text = (name: string): Field => ({ ...app(`fld_${name}`), name, type: "string", max: 200, ...free });
 const status: Field = {
@@ -68,9 +68,9 @@ type Rows = readonly (readonly [number: number, columns: Saved])[];
 type Saved = Readonly<Record<string, unknown>>;
 const moment = stored("datetime", "2026-12-23T10:00:00Z");
 
-export function accessFor(roles: Grants) {
+export function accessFor(roles: Grants, of: Model = model) {
   const outcome = makeAccess({
-    ...{ model, catalog: [], plugins: [], shown: () => ({ and: [] }), holdsSecret: () => false },
+    ...{ model: of, catalog: [], plugins: [], shown: () => ({ and: [] }), holdsSecret: () => false },
     own: Object.entries(roles).map(([name, grants]) => ({
       ...{ file: `access/${name}.ts`, name, value: defineRole(name, { grants }) },
     })),
@@ -79,24 +79,25 @@ export function accessFor(roles: Grants) {
   return outcome.access;
 }
 
-export async function desk(t: TestContext, roles: Grants, options?: { foreignKeys: boolean }) {
-  const { database, tables, options: own } = await databaseFor(t, model, options);
-  const finder = makeFinder({ model, tables, access: accessFor(roles) });
+export async function desk(t: TestContext, roles: Grants, given: { foreignKeys?: boolean; model?: Model } = {}) {
+  const { model: own = model, foreignKeys = true } = given;
+  const { database, tables, options, renewStatistics, planOf } = await databaseFor(t, own, { foreignKeys });
+  const finder = makeFinder({ model: own, tables, access: accessFor(roles, own) });
   const asking = (bearers: readonly Principal[]): Asking => ({
     ...{ asker: { kind: "member", member: ana }, bearers, now: "2026-12-23T10:00:00.000Z", zone: "UTC" },
   });
   /** By their numbers, in the order in which they stand. The columns are those of the table. */
-  const save = async (session: Session, rows: Rows, table: "ticket" | "customer" = "ticket") => {
+  const save = async (session: Session, rows: Rows, table = "ticket") => {
     const always = { version: 1, edit_version: 1, created_at: moment, updated_at: moment };
-    const own = table === "ticket" ? { status: "st_open" } : {};
+    const state = table === "ticket" ? { status: "st_open" } : {};
     for (const [number, columns] of rows) {
-      const record = { workspace_id: session.workspaceId, id: idOf(number), ...always, ...own, ...columns };
+      const record = { workspace_id: session.workspaceId, id: idOf(number), ...always, ...state, ...columns };
       await session.run(session.build.insertInto(table).values(record));
     }
   };
   return {
-    ...{ database, save, options: own },
-    saveIn: (workspace: string, rows: Rows, table?: "ticket" | "customer") =>
+    ...{ database, save, options, renewStatistics, planOf },
+    saveIn: (workspace: string, rows: Rows, table?: string) =>
       database.transaction(workspace, (session) => save(session, rows, table)),
     find: (
       bearers: readonly Principal[],

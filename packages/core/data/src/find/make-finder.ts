@@ -72,14 +72,8 @@ function faultsOf({ code, faults }: Extract<QuestionRead, { ok: false }>): DataE
 
 /** Leaving one out without a word would answer another question. */
 function supported(question: ReadQuestion): ReadQuestion {
-  const { include, sort, after, count, strong } = question;
-  const asked = {
-    include: include.some(isFromOtherSide) || undefined,
-    sort: sort[0],
-    after,
-    count,
-    strong: strong || undefined,
-  };
+  const { include, after, count, strong } = question;
+  const asked = { include: include.some(isFromOtherSide) || undefined, after, count, strong: strong || undefined };
   const missing = Object.entries(asked).flatMap(([name, value]) => (value === undefined ? [] : [name]));
   if (missing.length > 0) {
     throw new Error(`A question cannot have this yet: ${missing.join(", ")}.`);
