@@ -1,31 +1,25 @@
 // A test opens an app in a database of its own (RFC 33 rules 3, 5, 7 to 9, 13 to 15).
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
 import { inspect } from "node:util";
-import { type DatabaseOptions, finishMigration, openDatabase, planMigration } from "@unpublished/database";
+import { finishMigration, planMigration } from "@unpublished/database";
 import { inWords, lockApp } from "@unpublished/kernel";
 import { prepareApp, readModel } from "@unpublished/runtime";
 import { ActionError, type TestApp, testApp } from "@unpublished/testing";
+import { databasesOfTheKit, line, setup } from "../support/relay.ts";
 
-const text = process.env.TEST_DATABASE ?? assert.fail("Run this test with: node --run test:db");
-const server: { engine: "postgres" | "mariadb"; host: string; port: number; user: string } & Record<
-  "password" | "database",
-  string
-> = JSON.parse(text);
-const { database: name, password, ...place } = server;
-const options: DatabaseOptions = { ...place, name, password: { reveal: () => password }, tls: false };
 const packages = join(import.meta.dirname, "../../../..");
 const temporary = mkdtempSync(join(tmpdir(), "test-app-"));
 after(() => rmSync(temporary, { recursive: true, force: true }));
 
 const setups = join(temporary, "setups.json");
-const { engine, host, port, user } = server;
-writeFileSync(setups, JSON.stringify([{ engine, host, port, user, password, database: name }]));
+writeFileSync(setups, JSON.stringify([setup]));
 process.env.APP_TEST_SETUPS_FILE = setups;
 
 const rental = {
@@ -39,14 +33,14 @@ const files = {
   "package.json": { type: "module" },
   "app.config.json": { app: "rentals", plugins: [] },
   "schema/rental.json": rental,
-  "actions/overdue.ts": `import { defineAction, flag, text } from "@unpublished/sdk";
-    export const check = defineAction("rental.check", { summary: "Says whether a rental is late", risk: "read",
-      input: { rental: text({ required: true }) }, output: { late: flag({ required: true }) },
+  "actions/overdue.ts": `import { boolean, defineAction, text } from "@unpublished/sdk";
+    export const check = defineAction("rental.check", { summary: "Says whether a rental is late", risk: "low",
+      input: { rental: text({ required: true }) }, output: { late: boolean({ required: true }) },
       async run(ctx, { rental }) {
         const { due } = await ctx.data("rental").get(rental);
         return { late: due < ctx.now.slice(0, 10) };
       } });
-    export const fail = defineAction("rental.fail", { summary: "Has a mistake", input: {}, output: {}, risk: "read",
+    export const fail = defineAction("rental.fail", { summary: "Has a mistake", input: {}, output: {}, risk: "low",
       async run() { throw new Error("hidden"); } });`,
   "access/rules.ts": `import { defineRestriction } from "@unpublished/sdk";
     export const named = defineRestriction("rental.create", {
@@ -66,25 +60,17 @@ async function appWith(more: Readonly<Record<string, unknown>> = {}): Promise<st
   return folder;
 }
 
+async function writeFirstMigration(folder: string): Promise<void> {
+  const read = await readModel(folder);
+  assert.ok(read.ok);
+  await planMigration(folder, read.value.model, read.value.packages);
+  await finishMigration(folder, { slug: "first" });
+}
+
 const contentOf = (folder: string) =>
   globSync("**/*", { cwd: folder, exclude: (file) => file === "node_modules" })
     .sort()
     .map((file) => [file, statSync(join(folder, file)).isFile() ? readFileSync(join(folder, file), "utf8") : ""]);
-
-/** Of all databases on the server, those that the kit made. */
-async function databasesOfTheKit(): Promise<readonly string[]> {
-  const database = await openDatabase(options);
-  try {
-    const rows = await database.read("019b0000-0000-7000-8000-0000000000aa", ({ build, rows }) =>
-      engine === "postgres"
-        ? rows(build.selectFrom("pg_catalog.pg_database").select("datname as name"), { name: "text" })
-        : rows(build.selectFrom("information_schema.SCHEMATA").select("SCHEMA_NAME as name"), { name: "text" }),
-    );
-    return rows.map((row) => String(row.name)).filter((found) => found.startsWith("check_"));
-  } finally {
-    await database.close();
-  }
-}
 
 const errorOf = async (run: () => Promise<unknown>): Promise<Error & { code?: string }> => {
   const error = await run().then(
@@ -94,7 +80,7 @@ const errorOf = async (run: () => Promise<unknown>): Promise<Error & { code?: st
   assert.ok(error instanceof Error);
   const shown = inspect(error, { depth: 10 });
   assert.equal(
-    [password, encodeURIComponent(password)].some((secret) => shown.includes(secret)),
+    [setup.password, encodeURIComponent(setup.password)].some((secret) => shown.includes(secret)),
     false,
     "The password",
   );
@@ -145,10 +131,7 @@ test("RFC 33 rule 10: why an action failed is written for the author, with its p
 
 test("RFC 33 rules 8 and 9: with migrations or without, each call has its own database, and the app stays as it was", async () => {
   const [without, folder] = [await appWith(), await appWith()];
-  const read = await readModel(folder);
-  assert.ok(read.ok);
-  await planMigration(folder, read.value.model, read.value.packages);
-  await finishMigration(folder, { slug: "first" });
+  await writeFirstMigration(folder);
   const all = [without, folder, folder];
   const before = all.map(contentOf);
   const known = await databasesOfTheKit();
@@ -167,8 +150,12 @@ test("RFC 33 rules 8 and 9: with migrations or without, each call has its own da
 });
 
 test("RFC 33 rule 8: migrations that do not fit the schema are a problem, and none are made in their place", async () => {
-  const folder = await appWith({ "migrations/next.json": "{}" });
-  assert.equal((await errorOf(() => testApp(folder))).code, "migration.invalid");
+  const folder = await appWith();
+  await writeFirstMigration(folder);
+  const note = { id: "fld_note", name: "note", type: "string", required: false, personal: false };
+  writeFileSync(join(folder, "schema/rental.json"), JSON.stringify({ ...rental, fields: [...rental.fields, note] }));
+  await lockApp(folder);
+  assert.equal((await errorOf(() => testApp(folder))).code, "migration.missing");
 });
 
 test("after close, the database is gone and each call is an error at once", async () => {
@@ -195,13 +182,15 @@ test("RFC 33 rule 7: an app with a mistake is refused with the text that runApp 
   assert.deepEqual(await databasesOfTheKit(), known);
 });
 
-test("an app that cannot open once its database was made leaves none behind", async () => {
-  const known = await databasesOfTheKit();
-  const folder = await appWith({
-    "hooks/rental.ts": `import { defineHook } from "@unpublished/sdk";
-      export const named = defineHook("app.named", { on: "rental.create", at: "before", async run() {} });`,
+test("an app that cannot open once its database was made leaves none behind", async (t) => {
+  const [known, folder] = [await databasesOfTheKit(), await appWith()];
+  const before = line.made.size;
+  line.cut = true;
+  t.after(() => {
+    line.cut = false;
   });
-  assert.match((await errorOf(() => testApp(folder))).message, /^This app cannot open\. app\.named would have to run/);
+  assert.equal((await errorOf(() => testApp(folder))).name, "DatabaseError");
+  assert.equal(line.made.size, before + 1);
   assert.deepEqual(await databasesOfTheKit(), known);
 });
 
@@ -216,7 +205,11 @@ test("(S) RFC 33 rule 7: the database that the settings of the app name is never
   const address = other.address();
   assert.ok(typeof address === "object" && address !== null);
   const core = {
-    ...{ host: "0.0.0.0", databaseEngine: engine === "postgres" ? "mariadb" : "postgres", databaseHost: "127.0.0.1" },
+    ...{
+      host: "0.0.0.0",
+      databaseEngine: setup.engine === "postgres" ? "mariadb" : "postgres",
+      databaseHost: "127.0.0.1",
+    },
     ...{ databasePort: address.port, databaseName: "live", databaseUser: "live", databaseTls: false },
     ...{ databasePassword: "env:NOT_THERE", databaseCa: "env:NOT_THERE", appKey: "env:NOT_THERE" },
     ...{ databaseMigrationUser: "owner", databaseMigrationPassword: "env:NOT_THERE" },
@@ -231,8 +224,8 @@ test("(S) RFC 33 rule 7: the database that the settings of the app name is never
 test("RFC 33 rule 3: a setup whose database is not empty is refused, and nothing is made", async () => {
   const known = await databasesOfTheKit();
   const used = join(temporary, "used.json");
-  const main = { postgres: known[0], mariadb: "mysql" }[engine];
-  writeFileSync(used, JSON.stringify([{ engine, host, port, user, password, database: main }]));
+  const main = { postgres: known[0], mariadb: "mysql" }[setup.engine];
+  writeFileSync(used, JSON.stringify([{ ...setup, database: main }]));
   process.env.APP_TEST_SETUPS_FILE = used;
   try {
     const folder = await appWith();
@@ -244,26 +237,29 @@ test("RFC 33 rule 3: a setup whose database is not empty is refused, and nothing
 });
 
 /** Runs a test file of an author, as `node --test` would. It has to end by itself. */
-function runFile(folder: string, code: string) {
+async function runFile(folder: string, code: string) {
   const file = join(folder, "app.test.ts");
   mkdirSync(join(folder, "node_modules/@unpublished"), { recursive: true });
   symlinkSync(join(packages, "public/testing"), join(folder, "node_modules/@unpublished/testing"));
   writeFileSync(file, `import { test } from "node:test"; import { testApp } from "@unpublished/testing"; ${code}`);
   const { NODE_TEST_CONTEXT: _, ...env } = process.env;
-  const { status, signal, stdout, stderr } = spawnSync(process.execPath, [file], {
-    env,
-    timeout: 30_000,
-    encoding: "utf8",
-  });
-  return { status, signal, output: stdout + stderr };
+  const child = spawn(process.execPath, [file], { env, timeout: 30_000 });
+  let output = "";
+  for (const stream of [child.stdout, child.stderr]) {
+    stream.on("data", (data) => {
+      output += data;
+    });
+  }
+  const [status, signal] = await once(child, "close");
+  return { status, signal, output };
 }
 
 test("without close, the process of a test ends by itself, and its database is gone, also when a test fails", async () => {
   const known = await databasesOfTheKit();
   const open = 'const app = await testApp(import.meta.dirname); test("a", async () => { await app.workspace(); });';
-  const good = runFile(await appWith(), open);
+  const good = await runFile(await appWith(), open);
   assert.deepEqual([good.status, good.signal], [0, null], good.output);
-  const bad = runFile(await appWith(), `${open} test("b", () => { throw new Error("no"); });`);
+  const bad = await runFile(await appWith(), `${open} test("b", () => { throw new Error("no"); });`);
   assert.deepEqual([bad.status, bad.signal], [1, null], bad.output);
   assert.deepEqual(await databasesOfTheKit(), known);
 });
