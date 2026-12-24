@@ -2,9 +2,11 @@
 // so the port, the account, the password and TLS are always given (RFC 16, rule 42).
 import type { Socket } from "node:net";
 import { getCACertificates } from "node:tls";
-import pg from "pg";
 import type { ColumnType, Refusal } from "../transaction/transaction.ts";
 import type { DatabaseOptions, Line } from "./connect.ts";
+
+/** Loaded with the first connection. An app uses one database, and the driver of the other would only slow the start. */
+let pg: typeof import("pg").default | undefined;
 
 // json, jsonb, date, time, timestamp and timestamptz. values.ts reads them. As a Date, a date and a timestamp would be read
 // in the time zone of the computer.
@@ -30,7 +32,7 @@ const types = new Map<number, ColumnType>([
 
 /** What the server said, without its text. Nothing when the error is of the driver. */
 export function refusalInPostgres(error: unknown): Refusal | undefined {
-  if (!(error instanceof pg.DatabaseError) || error.code === undefined) {
+  if (pg === undefined || !(error instanceof pg.DatabaseError) || error.code === undefined) {
     return undefined;
   }
   const { code, constraint, table } = error;
@@ -39,7 +41,13 @@ export function refusalInPostgres(error: unknown): Refusal | undefined {
 
 export async function openPostgres(options: DatabaseOptions, socket: Socket): Promise<Line> {
   const { host, port = 5432, name, user, password, tls } = options;
-  const client = new pg.Client({
+  pg ??= (await import("pg")).default;
+  const { Client, types: parsers } = pg;
+  // Somebody can have given up while the driver was loaded, and connecting would open the socket again.
+  if (socket.destroyed) {
+    throw new Error("The connection was given up.");
+  }
+  const client = new Client({
     ...{ host, port, database: name, user },
     // As a function, because the driver takes an empty text for "not given".
     password: () => password?.reveal() ?? "",
@@ -48,7 +56,7 @@ export async function openPostgres(options: DatabaseOptions, socket: Socket): Pr
     // Otherwise PGSSLNEGOTIATION decides how the encryption begins.
     sslnegotiation: "postgres",
     stream: () => socket,
-    types: { getTypeParser: (type, format) => (texts.has(type) ? String : pg.types.getTypeParser(type, format)) },
+    types: { getTypeParser: (type, format) => (texts.has(type) ? String : parsers.getTypeParser(type, format)) },
   });
   // Otherwise PGOPTIONS, PGREPLICATION and PGAPPNAME go to the server too. An empty value here would not stop them.
   Object.assign(client, { getStartupConf: () => ({ user, database: name }) });

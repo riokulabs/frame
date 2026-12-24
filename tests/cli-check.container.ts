@@ -26,7 +26,10 @@ function appWith(code: string): string {
   write(folder, "node_modules/csat/package.json", { name: "csat", version: "1.0.0", type: "module" });
   write(folder, "node_modules/csat/plugin.manifest.json", { format: 1, key: "csat", module: "./index.js" });
   write(folder, "node_modules/csat/index.js", `${code}\nexport default { key: "csat" };\n`);
-  const locked = spawnSync(process.execPath, [join(cli, "dist/main.js"), "resolve"], { cwd: folder, encoding: "utf8" });
+  const locked = spawnSync(process.execPath, [join(cli, "dist/command.js"), "resolve"], {
+    cwd: folder,
+    encoding: "utf8",
+  });
   assert.equal(locked.status, 0, locked.stdout);
   return folder;
 }
