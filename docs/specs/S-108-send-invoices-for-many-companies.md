@@ -4,7 +4,7 @@ Status: accepted
 
 Decisions used: BEH-01, TEN-01, AUT-01, DAT-06, DEV-01 (Agreed); DEV-08, DEV-10 (Recommended)
 
-**One part waits:** routes that an app developer writes by hand need a change of CON-01, which today lets an address only run actions and ask questions. Nobody builds S-108.1 to S-108.6 before that change is recorded.
+**What it rests on:** nobody builds S-108.1 to S-108.6 before CON-01 in the register allows routes that an app developer writes by hand.
 
 ## Purpose
 
@@ -41,7 +41,7 @@ The names of files are those that Tom would choose. The designs decide how the c
 
 The status of an invoice goes from `draft` to `open` to `paid`. A draft or an open one can become `void`. There is no other way.
 
-**Who may what:** `accountant` reads and changes customers, projects, invoices and lines. `worker` reads projects and the names of customers, and may change the name of a project, and nothing else. Two roles are for no person: `payments`, for the message of the payment service, is the only one that writes a payment. `customer-page`, for the page that Mia opens, reads invoices and lines and changes nothing.
+**Who may what:** `accountant` reads and changes customers, projects, invoices and lines, and can make an invoice `void`. Nobody but the route of S-108.2 makes one `open`, and nobody but that of S-108.3 makes one `paid`. `worker` reads projects and the names of customers, and may change the name of a project, and nothing else. Two roles are for no person: `payments`, for the message of the payment service, is the only one that writes a payment. `customer-page`, for the page that Mia opens, reads invoices and lines and changes nothing.
 
 ## Stories
 
@@ -63,7 +63,8 @@ As a member, I can send an invoice, so that the customer owes exactly what I agr
 
 Acceptance criteria:
 
-- Given a draft with lines, when Ana sends it with a note, then it is `open`, with the note and the total of its lines. The history has one entry, which names her and the route
+- Given a draft with lines, when Ana sends it with a note, then it is `open`, with the note and the total of its lines. The history has one entry, which names her and the change
+- Given a draft, when anybody makes it `open` in another way, such as the ready-made address of that step, a token or the command line, then it fails with `access.denied`, and nothing has changed. The same holds for `paid`
 - Given a customer with the plan `partner`, when Ana sends an invoice of 10.03 euros, then the total is 8.02: 80 %, rounded to the nearest cent. With `standard` it is 10.03
 - Given it was sent already, or has no line, when Ana sends it, then she is refused with a sentence that says why, and nothing has changed
 - Given two people send it at the same moment, when both are done, then one succeeded and the other was refused
@@ -79,7 +80,8 @@ As a member, I can see that an invoice was paid without doing anything, so that 
 
 Acceptance criteria:
 
-- Given an open invoice, when Mia opens the link to it, without an account, then she sees the company, the number, the lines and the total, and nothing else of Harbor. She sees no note
+- Given an open invoice, when Mia opens the link to it, without an account, then she sees the company, the number, the lines and the total, and nothing else of Harbor. She sees no note. It also opens when a mail or chat program has added something behind the `?`
+- Given the link lets in whoever has it, when somebody looks for it in the app, then only an accountant of that company gets it, for one invoice at a time. It is in no list, no history and no log
 - Given a link with one character changed, one to a draft or a void invoice, or one with the name of another company or of none that exists, when somebody opens it, then all get the same answer. The link cannot be worked out from the ID or the number
 - Given Ana sent the link to the wrong person, when she asks for a new one, also for a paid invoice, then the old one gets that same answer at once. Ben cannot ask for one
 - Given an invoice was paid 90 days ago, when somebody opens its link, then they get that same answer too. The link of an open invoice has no end by itself
@@ -88,6 +90,7 @@ Acceptance criteria:
 - Given the signature is missing, wrong, or older than 5 minutes, when the message comes, then it is refused, nothing is saved, and the code of the route has not run
 - Given a right signature, and an amount that is not the total or an invoice that is not `open`, when it comes, then the payment is kept and the status of the invoice stays
 - Given a right signature and an invoice that is not in the company of the message, when it comes, then nothing is saved, and the answer is a failure. When the service sends it again, it is tried anew
+- Given a right signature and a message that has nothing to do with this product, when it comes, then the answer says that it worked, and nothing is saved. Otherwise the service would repeat it for days and then stop sending
 - Given the role `payments`, when the code of this route reads a customer or changes anything but an invoice and a payment, then it fails with `access.denied`
 - Given the secret for the signature is not set, when the app starts, then it does not start, and the problem names the setting
 
@@ -99,7 +102,7 @@ Acceptance criteria:
 
 - Given the ready-made route for one invoice, when I add the address of its page for the customer to the answer, then everything else in it is as before, and whoever may not read the invoice gets neither
 - Given the ready-made list of invoices, when I write my own in its place, then the address has my answer alone
-- Given I switch off deleting invoices, when anybody uses that address, then it is as one that does not exist, and it is not in the description of the app
+- Given I switch off deleting invoices, when anybody uses that address, then it fails with `request.wrong_method`, which names those that are left, and it is not in the description of the app
 - Given I change, replace or switch off a route that is not there, when I check the app, then the problem names my file and the nearest route
 - Given I write a route with the address of a ready-made one, and do not say that it replaces it, when I check the app, then it is a problem that names both
 
@@ -133,7 +136,7 @@ As an app developer, I can read and test the whole product, so that I can judge 
 
 Acceptance criteria:
 
-- Given the first route alone in one file, without a schema file and without a database, when I start it, then it answers
+- Given the smallest app, which stands beside the product: one file with one route that reads no records, without a schema file and without a database, when I start it, then it answers. The first guide begins with it
 - Given a test, when it makes two companies with an accountant each and puts something else in the place of the mail or the pricing, then it needs one line for each of them, and starts no server
 - Given the files, when I search them for anything that only the framework's own packages may use, then there is nothing
 - Given any change to the framework, when it is checked, then the product and its tests ran with it, on both databases. If they fail, the change does not go in
