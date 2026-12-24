@@ -1,8 +1,9 @@
 // The help desk of the guides, with made-up people and with records in memory. For trying and for tests only.
-import { makeRunner } from "@unpublished/actions";
+import { makeRunner, type RunnerOptions } from "@unpublished/actions";
 import type { Asker, Page } from "@unpublished/contracts";
+import type { Asking } from "@unpublished/data";
 import { inWords } from "@unpublished/kernel";
-import { describedOf, prepareApp } from "@unpublished/runtime";
+import { describedOf, type PreparedApp, prepareApp } from "@unpublished/runtime";
 import { findIn } from "./find.ts";
 import { storeInMemory } from "./store.ts";
 
@@ -23,7 +24,16 @@ export interface Kept {
   readonly [field: string]: unknown;
 }
 
-export async function openHelpDesk(folder: string) {
+/** Where the records are, in place of the memory. */
+export interface Store {
+  readonly data: RunnerOptions["data"];
+  readonly find: (question: unknown, asking: Asking) => Promise<Page>;
+}
+/** It gets the app, because the tables of a database come from its model. */
+export type OpenStore = (app: Pick<PreparedApp, "model" | "actions" | "ruleOf" | "everywhere">) => Promise<Store>;
+
+/** With `openStore`, `kept` counts for nothing. */
+export async function openHelpDesk(folder: string, openStore?: OpenStore) {
   // Its records are in memory, so it needs neither the address of a database nor migrations.
   const prepared = await prepareApp(folder, {}, { outside: false });
   if (!prepared.ok) {
@@ -38,8 +48,16 @@ export async function openHelpDesk(folder: string) {
       ...{ subject: "The light is broken", priority: "high", requester: mia, status: "open" },
     },
   ];
+  const store = await openStore?.({ model, actions, ruleOf, everywhere });
   const made = makeRunner({
-    ...{ actions, model, run, hooks, access: { ruleOf, everywhere }, data: storeInMemory({ model, ruleOf }, kept) },
+    ...{
+      actions,
+      model,
+      run,
+      hooks,
+      access: { ruleOf, everywhere },
+      data: store?.data ?? storeInMemory({ model, ruleOf }, kept),
+    },
     plugins: app.plugins.map(({ key }) => key),
     principalsOf: async (_at, asker) =>
       people
@@ -58,7 +76,10 @@ export async function openHelpDesk(folder: string) {
       throw new Error("Nobody of the help desk asks.");
     }
     const { member, roles } = person;
-    return findIn({ model, ruleOf, everywhere, kept, reader: { kind: "member", member, roles } }, question);
+    const reader = { kind: "member", member, roles } as const;
+    return store === undefined
+      ? findIn({ model, ruleOf, everywhere, kept, reader }, question)
+      : store.find(question, { asker, bearers: [reader], now: new Date().toISOString(), zone: "UTC" });
   };
   const described = { ...describedOf(model, actions), settings: { off: [] } };
   return { actions, described, find, runner: made.runner, kept };
