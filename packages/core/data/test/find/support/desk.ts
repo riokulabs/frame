@@ -125,4 +125,10 @@ export async function desk(t: TestContext, roles: Grants, given: Given = {}) {
     },
   };
 }
+/** What a question sends goes through `rows`, also from the session with a time of its own (RFC 27 rule 42). */
+export const sendingBy = (session: Session, rows: Session["rows"]): Session => ({
+  ...session,
+  rows,
+  within: () => sendingBy(session, rows),
+});
 export const numbersOf = (records: readonly FoundRecord[]) => records.map(({ id }) => Number(id.slice(-12)));

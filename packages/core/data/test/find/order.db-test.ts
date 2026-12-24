@@ -4,7 +4,19 @@ import { type TestContext, test } from "node:test";
 import { type Session, stored } from "@unpublished/database";
 import type { Field, Model } from "@unpublished/schema";
 import { engine } from "../support/database.ts";
-import { acme, app, birch, collection, desk, free, idOf, member, numbersOf, readsOf } from "./support/desk.ts";
+import {
+  acme,
+  app,
+  birch,
+  collection,
+  desk,
+  free,
+  idOf,
+  member,
+  numbersOf,
+  readsOf,
+  sendingBy,
+} from "./support/desk.ts";
 
 const field = (name: string, type: string, rest: object = {}) =>
   ({ ...app(`fld_${name}`), name, type, ...free, ...rest }) as Field;
@@ -109,7 +121,7 @@ test(`${engine}: RFC 27 rules 16, 17 and 22: lists of 1,000 tickets, and their p
         sent.push(planOf(acme, query));
         return session.rows(query, shape);
       };
-      await find(asker, { select: ["number"], sort, limit: 20 }, { at: { ...session, rows } });
+      await find(asker, { select: ["number"], sort, limit: 20 }, { at: sendingBy(session, rows) });
       return Promise.all(sent);
     });
   await t.test("the first page among 100,000 reads the index and sorts nothing", async () => {

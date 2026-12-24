@@ -1,16 +1,25 @@
-// How much a question may ask for (RFC 27 rules 6, 7, 9, 10, 40 and 44).
-import type { CheckedCondition } from "@unpublished/conditions";
-import type { ConditionFault } from "@unpublished/schema";
+// How much a question may ask for (RFC 27 rules 6, 7, 9, 10, 40 to 42 and 44).
+import type { CheckedCondition, Part } from "@unpublished/conditions";
+import type { Ref } from "@unpublished/contracts";
+import { type AnyCollection, type ConditionFault, coreMember } from "@unpublished/schema";
 import type { ReadQuestion } from "./read-question.ts";
 
 export const most = { limit: 200, records: 10_000, sort: 3, levels: 3 };
 export const usualLimit = 25;
+/** How long the server may work on all statements of one question, in milliseconds. */
+export const mostMs = { usual: 5000, job: 60_000 };
 
 export const tooLarge = (field: string, what: string, limit: { readonly most: number; readonly found: number }) =>
   ({ field, message: `Expected: at most ${limit.most}${what}.`, limit }) satisfies ConditionFault;
 
+/** What is too large about the question as a whole, once each part of it was read. */
+export const tooMuch = (collection: AnyCollection, question: ReadQuestion): ConditionFault[] => [
+  ...tooManyRecords(question),
+  ...searchesAll(collection, question),
+];
+
 /** A fault if the answer could have too many records, with all that comes along. */
-export function tooManyRecords(question: ReadQuestion): ConditionFault[] {
+function tooManyRecords(question: ReadQuestion): ConditionFault[] {
   const found = recordsIn(question);
   const what = " records in the answer, with all that come along";
   return found > most.records ? [tooLarge("include", what, { most: most.records, found })] : [];
@@ -22,18 +31,68 @@ function recordsIn({ limit, include }: Pick<ReadQuestion, "limit" | "include">):
   return Math.min(limit, most.limit) * each.reduce((sum, records) => sum + records, 1);
 }
 
+type Compared = Extract<CheckedCondition, { form: unknown }>;
+const exact = ["eq", "in"];
+const byOrder = [...exact, "startsWith", "lt", "lte", "gt", "gte"];
+const folded = ["ieq", "istartsWith"];
+const anywhere = ["contains", "icontains"];
+
+/**
+ * A fault if the server would have to look into every record for a part of a text. What comes along is narrowed by its
+ * relation, and a workspace has few members. The access rules are not in the question yet, so everybody hears the same.
+ */
+function searchesAll(collection: AnyCollection, { where }: Pick<ReadQuestion, "where">): ConditionFault[] {
+  const found = comparisonsIn(where?.condition).filter(({ op }) => anywhere.includes(op)).length;
+  const isFree = found === 0 || isSame(collection, coreMember);
+  if (isFree || holdingIn(where?.condition).some((one) => isNarrow(collection, one))) {
+    return [];
+  }
+  const message =
+    'Expected: beside "contains" or "icontains", and not inside "or" or "not", a comparison that narrows the list: ' +
+    '"eq" or "in" with an ID or a relation, or one such as "eq", "startsWith" or "gte" with a field that comes first in an index.';
+  return [{ field: "where", message, limit: { most: 0, found } }];
+}
+
+/** Those that every record of the list has to fit. */
+function holdingIn(condition: CheckedCondition = { and: [] }): Compared[] {
+  return "and" in condition ? condition.and.flatMap(holdingIn) : "form" in condition ? [condition] : [];
+}
+
+function isNarrow({ fields, indexes, title }: AnyCollection, { field: part, op, collection }: Compared): boolean {
+  if ("currencyOf" in part) {
+    return false;
+  }
+  const isId = "system" in part && part.system === "id";
+  if (exact.includes(op) && (isId || collection !== undefined)) {
+    return true;
+  }
+  const isFirst = indexes.some(
+    ([first]) => first !== undefined && isSame("field" in first ? first.field : first, part),
+  );
+  if (folded.includes(op)) {
+    return isFirst || (title !== undefined && isSame(title, part));
+  }
+  const isUnique = fields.some((field) => isSame(field, part) && (field.type === "number" || isUniqueBy(field)));
+  return byOrder.includes(op) && (isFirst || isUnique);
+}
+
+const isUniqueBy = (field: object) => "unique" in field && field.unique === true;
+const isSame = (one: Ref | Part, other: Ref | Part) =>
+  "system" in one || "system" in other
+    ? "system" in one && "system" in other && one.system === other.system
+    : "id" in one && "id" in other && one.owner === other.owner && one.id === other.id;
+
 /** Its own size only. How large the rules are is not for whoever asks (RFC 22 rule 39). */
 export function tooLargeWith(condition: CheckedCondition = { and: [] }): string {
-  const sizes = sizesIn(condition);
+  const sizes = comparisonsIn(condition).map(({ value }) => (Array.isArray(value) ? value.length : 0));
   const values = sizes.reduce((sum, size) => sum + size, 0);
   return `This question has ${sizes.length} comparisons and ${values} values in lists. Together with the access rules, that is too large.`;
 }
 
-/** For each comparison, how many values its list has. */
-function sizesIn(condition: CheckedCondition): number[] {
+function comparisonsIn(condition: CheckedCondition = { and: [] }): Compared[] {
   if ("form" in condition) {
-    return ["value" in condition && Array.isArray(condition.value) ? condition.value.length : 0];
+    return [condition];
   }
   const { relation: _relation, collection: _collection, ...parts } = { relation: 0, collection: 0, ...condition };
-  return Object.values(parts).flat().flatMap(sizesIn);
+  return Object.values(parts).flat().flatMap(comparisonsIn);
 }
