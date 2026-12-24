@@ -99,6 +99,8 @@ export function poolOver(
   const [state, stop] = [stateOf(onState), new AbortController()];
   /** Every connection there is, but the one for the question. */
   const held = new Set<Connection>();
+  /** Without those that broke while their caller is busy with something else, and has not noticed yet. */
+  const working = () => [...held].filter((connection) => connection.works()).length;
   const used = new Set<Connection>();
   /** The callers, in the order in which they came. */
   const waiting = new Set<Waiting>();
@@ -120,7 +122,7 @@ export function poolOver(
     held.delete(connection);
     if (connection.works()) {
       void track(connection.end());
-    } else if (held.size === 0) {
+    } else if (working() === 0) {
       opener.lost();
     }
     opener.look();
@@ -146,7 +148,7 @@ export function poolOver(
     max,
     triesAgain,
     wanted: () => waiting.size - soon,
-    held: () => held.size,
+    held: working,
     onOpen(connection) {
       held.add(connection);
       fresh.add(connection);
