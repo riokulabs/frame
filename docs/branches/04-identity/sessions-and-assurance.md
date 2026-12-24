@@ -41,7 +41,7 @@ A realm picks a profile. Values follow [NIST SP 800-63B-4](https://pages.nist.go
 
 Common to all profiles:
 
-- New passwords are checked against a list of common ones. Leaked ones may come later.
+- New passwords are checked against a list of common and leaked ones.
 - There are no character-mix rules and no scheduled changes.
 - `staff` and `high` always offer a phishing-resistant method.
 
