@@ -219,3 +219,11 @@ test("RFC 26 rule 1, RFC 46: migrate plan writes the names for TypeScript, and w
     [0, "migrations/next.json", ["app.types_not_written"]],
   );
 });
+
+test("RFC 46: migrate plan writes the names also while a yes is missing", (t) => {
+  const app = finishedWith(t, note);
+  setTicket(app);
+  assert.equal(run(app, "migrate", "plan").status, 3);
+  const names = readFileSync(join(app, ".types/app.d.ts"), "utf8");
+  assert.deepEqual([/"subject"/.test(names), /"note"/.test(names)], [true, false]);
+});
