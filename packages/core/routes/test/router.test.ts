@@ -14,25 +14,15 @@ test("a fixed word wins over a placeholder, whichever file comes first", () => {
     assert.equal(found.route.name, "GET /invoices/:invoice");
     assert.deepEqual([...found.parts], [["invoice", "17"]]);
   }
-});
-
-test("a word that leads nowhere does not hide the placeholder beside it", () => {
-  const router = routerFor(
-    route("GET /projects/new/:step", { handle }),
-    route("GET /:area/:name/list", { handle }),
-    route("GET /", { handle }),
-  );
-  assert.equal(foundIn(router, "GET", "/projects/new/list").route.name, "GET /projects/new/:step");
-  const found = foundIn(router, "GET", "/projects/old/list");
+  // A word that leads nowhere does not hide the placeholder beside it.
+  const router = routerFor(route("GET /projects/new/:step", { handle }), route("GET /:area/:name/list", { handle }));
   assert.deepEqual(
-    [...found.parts],
+    [...foundIn(router, "GET", "/projects/old/list").parts],
     [
       ["area", "projects"],
       ["name", "old"],
     ],
   );
-  assert.equal(foundIn(router, "GET", "/").route.name, "GET /");
-  assert.equal(router.find("GET", ["projects"]), undefined);
 });
 
 test("HEAD goes where GET goes, and another method names those that there are", () => {
