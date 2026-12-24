@@ -1,7 +1,10 @@
 // The helper with which tests start an app: another program that takes the port meanwhile makes no test fail.
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { atFreePort, freePort } from "./support/help-desk/client.ts";
 import { startHelpDesk } from "./support/help-desk/start.ts";
@@ -26,6 +29,36 @@ test("a port that is taken before the app listens is given up for another one", 
   assert.equal(chosen.length, 2);
   assert.equal(port, chosen[1]);
   assert.ok(started.window.includes(`http://localhost:${port}/`));
+});
+
+test("an attempt that failed has ended before the next one, and leaves no open port and no folder", async (t) => {
+  const folders = async () => (await readdir(tmpdir())).filter((name) => name.startsWith("help-desk-"));
+  // A place of its own, because other tests make such folders at the same time.
+  const before = process.env["TMPDIR"];
+  const own = await mkdtemp(join(tmpdir(), "free-port-"));
+  process.env["TMPDIR"] = own;
+  t.after(async () => {
+    if (before === undefined) {
+      delete process.env["TMPDIR"];
+    } else {
+      process.env["TMPDIR"] = before;
+    }
+    await rm(own, { recursive: true });
+  });
+  let first: number | undefined;
+  const { started } = await atFreePort(async (free) => {
+    if (first === undefined) {
+      first = free;
+      await take(t, free, "::1"); // The app has 127.0.0.1 by then, and has to give it back.
+    } else {
+      assert.deepEqual(await folders(), []);
+      await take(t, first);
+    }
+    return startHelpDesk(free);
+  });
+  assert.equal((await folders()).length, 1);
+  await started.stop();
+  assert.deepEqual(await folders(), []);
 });
 
 test("if every port is taken, it ends with what the app says", async (t) => {
