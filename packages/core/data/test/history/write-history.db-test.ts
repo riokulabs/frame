@@ -30,7 +30,7 @@ const change = (part: number, version: number, values: Record<string, readonly [
   fields: Object.entries(values).map(([id, [old, value]]) => ({ field: { owner: "app", id }, old, now: value })),
 });
 
-const byToken = { kind: "token", token: idOf(7), member: anaId } as const;
+const byToken = { kind: "token", token: idOf(7), member: anaId, scope: "everything" } as const;
 const parts: ChangePart[] = [
   { name: "ticket.raise", by: byToken },
   { name: "ticket.assign", by: byToken, causedBy: 0 },

@@ -1,4 +1,4 @@
-// Who asks, with the roles that they have now (RFC 38 rules 3 and 5 to 8).
+// Who asks, with the roles that they have now (RFC 38 rules 3 and 5 to 8, RFC 39 rule 11).
 import type { Asker, Principal } from "@unpublished/access";
 import type { Session } from "@unpublished/database";
 
@@ -10,13 +10,19 @@ export async function principalsOf(session: Session, asker: Asker): Promise<read
   if (asker.kind === "system") {
     return [{ kind: "system", roles: [asker.role] }];
   }
-  // Tokens, agents and services get theirs with their own designs.
-  return asker.kind === "member" ? ofMember(session, asker.member) : [];
+  if (asker.kind === "member") {
+    return ofMember(session, asker.member);
+  }
+  // Agents and services get theirs with their own designs.
+  return asker.kind === "token" ? ofMember(session, asker.member, asker.token) : [];
 }
 
-/** One statement for both tables, so no change can come between them. */
-async function ofMember(session: Session, member: string): Promise<readonly Principal[]> {
-  const query = session.build
+/**
+ * One statement for all tables, so no change can come between them. With `token`, nobody may have stopped that one. Its
+ * end does not count here, so a request that began before it is finished.
+ */
+async function ofMember(session: Session, member: string, token?: string): Promise<readonly Principal[]> {
+  const ofAll = session.build
     .selectFrom("sys_member as m")
     .leftJoin("sys_member_role as r", (join) =>
       join.onRef("r.member_id", "=", "m.id").on("r.workspace_id", "=", session.workspaceId),
@@ -26,6 +32,16 @@ async function ofMember(session: Session, member: string): Promise<readonly Prin
     .where("m.id", "=", member)
     .where("m.state", "=", "active")
     .orderBy("r.role");
+  const query =
+    token === undefined
+      ? ofAll
+      : ofAll.innerJoin("sys_token as t", (join) =>
+          join
+            .onRef("t.member_id", "=", "m.id")
+            .on("t.workspace_id", "=", session.workspaceId)
+            .on("t.id", "=", token)
+            .on("t.stopped_at", "is", null),
+        );
   const rows = await session.rows(query, { role: "text" });
   // A member without a role is one row whose role is empty.
   return rows.length === 0 ? [] : [{ kind: "member", member, roles: rows.flatMap(({ role }) => role ?? []) }];

@@ -4,6 +4,8 @@ import { type Connection, type Database, type Engine, poolOf } from "../connect/
 import { quoted, tokenKeyTable } from "../tables/tables.ts";
 import { DatabaseError, inTransaction } from "../transaction/transaction.ts";
 
+export { type FoundToken, findToken } from "./look-up.ts";
+
 const keyBytes = 32;
 const unlessThere = { postgres: "ON CONFLICT DO NOTHING", mariadb: "ON DUPLICATE KEY UPDATE one = one" };
 

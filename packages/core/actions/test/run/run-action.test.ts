@@ -59,7 +59,11 @@ test("each caller has a name of its own, which tells nothing about them (rule 36
   const { run, data } = appOf({ roles: { "A ana": ["writer"], "A tom": ["writer"] } });
   await run("note.create", { title: "1" });
   await run("note.create", { title: "2" }, { asker: tom });
-  await run("note.create", { title: "3" }, { asker: { kind: "token", token: "t1", member: "ana" } });
+  await run(
+    "note.create",
+    { title: "3" },
+    { asker: { kind: "token", token: "t1", member: "ana", scope: "everything" } },
+  );
   const callers = data.saved.map(({ head }) => head.caller);
   // The SHA-256 of {"kind":"member","member":"ana"}.
   assert.equal(callers[0], "member:cf559f3fb4cb94c6c5dd2d96ba164e08cdeb428251c9288382bc40b2c12f9fab");
