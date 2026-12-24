@@ -2,6 +2,7 @@
 import type { KeyUse } from "../connect/connect.ts";
 
 export type DatabaseErrorCode =
+  | "database.busy"
   | "database.conflict"
   | "database.failed"
   | "database.outcome_unknown"
@@ -51,6 +52,12 @@ export const unavailable = (cause?: ServerCause) =>
     cause,
   );
 
+export const busy = () =>
+  new DatabaseError(
+    "database.busy",
+    "All connections to the database are in use, for 2 seconds now. The database answers. Try again later.",
+  );
+
 // PostgreSQL has texts, MariaDB has numbers. 23001 is what PostgreSQL 18 says for ON DELETE RESTRICT.
 const taken: ReadonlySet<string | number> = new Set(["23505", 1062]);
 const pointing: ReadonlySet<string | number> = new Set(["23503", "23001", 1451, 1452]);
@@ -63,6 +70,24 @@ const away: ReadonlySet<string | number> = new Set([
   ...["25P03", "57P01", "57P02", "57P03", "57P05", "53100", "53300"],
   ...[1021, 1040, 1047, 1053],
 ]);
+
+/** Too many connections, of all or of this account. */
+const full: ReadonlySet<string | number> = new Set(["53300", 1040, 1203, 1226]);
+
+export const isAway = (cause: ServerCause | undefined) => cause !== undefined && away.has(cause.code);
+export const isFull = (cause: ServerCause | undefined) => cause !== undefined && full.has(cause.code);
+
+/** `broke`: another connection may do it. `hung`: the server had its time, so it is not asked again (rule 47). */
+export type Beginning = "broke" | "hung";
+const beginnings = new WeakMap<object, Beginning>();
+
+/** Marks the error of a connection that broke before its transaction began, so that the pool can replace it (rule 6). */
+export function notBegun(error: DatabaseError, how: Beginning): DatabaseError {
+  beginnings.set(error, how);
+  return error;
+}
+export const beginningOf = (error: unknown): Beginning | undefined =>
+  error instanceof DatabaseError ? beginnings.get(error) : undefined;
 
 /** The error for a statement that the server refused. `refusal` is absent when it was the driver. */
 export function refused(

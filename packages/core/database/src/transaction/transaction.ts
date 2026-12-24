@@ -3,12 +3,22 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { checkValue } from "@unpublished/schema";
 import type { Connection, Engine, Line, Pool } from "../connect/connect.ts";
-import { DatabaseError, readOnly, unavailable } from "./errors.ts";
+import { DatabaseError, isAway, isFull, notBegun, readOnly, unavailable } from "./errors.ts";
 import { isConflict, repeat, runOnce, type Transaction, type Work } from "./repeat.ts";
 import { makeSession, type Session } from "./session.ts";
 
 export { forbiddenPart } from "./allowed.ts";
-export { DatabaseError, type Refusal, refused, unavailable } from "./errors.ts";
+export {
+  beginningOf,
+  busy,
+  DatabaseError,
+  isAway,
+  isFull,
+  type Refusal,
+  refused,
+  type ServerCause,
+  unavailable,
+} from "./errors.ts";
 export { isConflict, tryAgain, type Work } from "./repeat.ts";
 export type { Row, Shape, Whole } from "./rows.ts";
 export type { Session } from "./session.ts";
@@ -124,7 +134,7 @@ export async function inTransaction<T>(
       return await pool.use(async (connection) => {
         const transaction = await begin(connection, kind, beginning, statementMs);
         return runOnce(transaction, (work) => inside.run(own, run, transaction.query, work), signal);
-      });
+      }, signal);
     } finally {
       own.holds = false;
     }
@@ -144,10 +154,14 @@ async function begin(
   statementMs: number,
 ): Promise<Transaction> {
   let hasEnded = false;
+  let isHung = false;
   // A server that hangs keeps no limit, so the connection is broken off here (rules 47 and 48). Whoever waits for it
   // then hears `database.unavailable`.
   const ask = async (text: string, values: readonly unknown[], ms = Math.min(statementMs + 1000, longestMs)) => {
-    const limit = setTimeout(connection.breakOff, ms);
+    const limit = setTimeout(() => {
+      isHung = true;
+      connection.breakOff();
+    }, ms);
     try {
       return await connection.query(text, values);
     } catch (error) {
@@ -176,7 +190,13 @@ async function begin(
   } catch (error) {
     connection.breakOff();
     const cause = error instanceof DatabaseError ? error.cause : undefined;
-    throw kind === "transaction" && cause?.code === standby ? unavailable(cause) : error;
+    if (kind === "transaction" && cause?.code === standby) {
+      throw unavailable(cause);
+    }
+    // One that the server refused for another reason would be refused again.
+    const isBroken = error instanceof DatabaseError && error.code === "database.unavailable";
+    const mayPass = cause === undefined || isAway(cause) || isFull(cause);
+    throw isBroken && mayPass ? notBegun(error, isHung ? "hung" : "broke") : error;
   }
   return {
     async query(text, values) {
