@@ -8,7 +8,7 @@ import { helpLines } from "./help.ts";
 import { internalError } from "./internal-error.ts";
 import { nearestApp } from "./nearest.ts";
 import { type Command, readCall, wantsJson } from "./options.ts";
-import { askFor } from "./person.ts";
+import { agrees, askFor } from "./person.ts";
 
 type Answered = Promise<{ answer: CliAnswer; lines: readonly string[] }>;
 
@@ -44,7 +44,11 @@ async function answerTo(args: readonly string[], known: readonly Command[]): Ans
       given[name] = asked.value;
     }
   }
-  const answer = await command.run({ folder: app.folder, options: given });
+  const answer = await command.run({
+    folder: app.folder,
+    options: given,
+    agrees: (question) => agrees(question, wantsJson(args, known)),
+  });
   const { result }: { result: Json } = answer;
   return { answer, lines: result === null ? [] : command.inWords(result, answer.ok) };
 }

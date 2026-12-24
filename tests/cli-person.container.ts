@@ -1,9 +1,9 @@
 import "../scripts/check/containers/in-container.ts";
 // A person at a terminal. Here, because Ctrl+C is a signal, and because this is root beside files of another user.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -18,20 +18,20 @@ function appFolder(): string {
 }
 
 /** `script` gives the program a terminal. Standard output goes into a file, so what is left are the questions. */
-async function atTerminal(program: string, keys: string, folder = appFolder()) {
+async function atTerminal(program: string, keys: string, folder = appFolder(), question = "The name: ") {
   const output = join(mkdtempSync(join(tmpdir(), "out-")), "stdout");
   const command = `${process.execPath} ${join(cli, program)} > ${output}`;
   const child = spawn("script", ["--quiet", "--return", "--command", command, "/dev/null"], { cwd: folder });
   let shown = "";
   child.stdout.setEncoding("utf8").on("data", (text: string) => {
-    const wasAsked = shown.includes("The name: ");
+    const wasAsked = shown.includes(question);
     shown += text;
-    if (!wasAsked && shown.includes("The name: ")) {
+    if (!wasAsked && shown.includes(question)) {
       child.stdin.write(keys);
     }
   });
   const [code] = await once(child, "close");
-  return { code, stdout: readFileSync(output, "utf8"), wasAsked: shown.includes("The name: ") };
+  return { code, stdout: readFileSync(output, "utf8"), wasAsked: shown.includes(question) };
 }
 
 const missing = (message: string) =>
@@ -70,3 +70,34 @@ test("RFC 26 rule 3: (S) root does not read the app of another user", async () =
   assert.equal(code, 2);
   assert.match(stdout, /^error cli\.foreign_folder\n/u);
 });
+
+for (const [answer, code] of [
+  ["yes", 0],
+  ["y", 3],
+] as const) {
+  test(`RFC 26 rule 8: a loss is asked for, and "${answer}" ends with ${code}`, async () => {
+    const app = mkdtempSync(join(tmpdir(), "app-"));
+    mkdirSync(join(app, "schema"));
+    writeFileSync(join(app, "app.config.json"), '{ "app": "helpdesk", "plugins": [] }');
+    const field = (name: string) => ({ id: `fld_${name}`, name, type: "text", personal: true });
+    const write = (...fields: object[]) =>
+      writeFileSync(
+        join(app, "schema/ticket.json"),
+        JSON.stringify({
+          ...{ format: 1, id: "col_ticket", name: "ticket", plural: "tickets", scope: "workspace", title: "subject" },
+          fields: [{ ...field("subject"), type: "string", max: 200, required: true }, ...fields],
+        }),
+      );
+    const run = (...args: string[]) =>
+      assert.equal(spawnSync(process.execPath, [join(cli, "dist/main.js"), ...args], { cwd: app }).status, 0);
+    write(field("note"));
+    run("resolve");
+    run("migrate", "plan");
+    run("migrate", "finish", "--name=first");
+    write();
+    const asked = await atTerminal("dist/main.js migrate plan", `${answer}\r`, app, 'Write "yes" to agree: ');
+    assert.deepEqual([asked.code, asked.wasAsked], [code, true]);
+    const { changes } = JSON.parse(readFileSync(join(app, "migrations/next.json"), "utf8"));
+    assert.equal(changes[0].confirmed, code === 0 ? true : undefined);
+  });
+}

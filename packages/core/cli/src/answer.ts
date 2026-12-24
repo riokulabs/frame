@@ -1,5 +1,6 @@
 // What a command answers: the same for a person and for a program (RFC 26 rules 6 to 11 and 16).
 import type { Json } from "@unpublished/contracts";
+import type { MigrationCode } from "@unpublished/database";
 import { type FilePlace, inWords, placeText } from "@unpublished/kernel";
 import { program } from "./program.ts";
 
@@ -41,12 +42,18 @@ const exitCodes: Partial<Record<string, number>> = {
   "cli.foreign_folder": 2,
   "cli.missing_value": 3,
   "cli.sign_in_required": 3,
-} satisfies Partial<Record<CliCode, number>>;
+  "migration.confirm_loss": 3,
+  "migration.confirm_package": 3,
+} satisfies Partial<Record<CliCode | MigrationCode, number>>;
 
 /** Which command does what the fix asks for. The packages below know no command, so they cannot say it. */
 const nextCommands: Partial<Record<string, string>> = {
   "app.lock_missing": "resolve",
   "app.lock_mismatch": "resolve",
+  "migration.confirm_loss": "migrate plan --answers <file>",
+  "migration.confirm_package": "migrate plan --answers <file>",
+  "migration.missing": "migrate plan",
+  "migration.wrong_start": "migrate plan",
 };
 
 /** A problem as the packages below give it. */
@@ -58,11 +65,11 @@ export const asProblem = ({ code, where, message, fix }: Given): CliProblem => {
   return { code, where: where.map(placeText), message, fix: does };
 };
 
-export const failed = (problems: readonly Given[]): CliAnswer<never> => ({
-  ok: false,
-  result: null,
-  problems: problems.map(asProblem),
-});
+/** `result` is for a command that could not do all of it. */
+export const failed = <Result extends Json = never>(
+  problems: readonly Given[],
+  result: Result | null = null,
+): CliAnswer<Result> => ({ ok: false, result, problems: problems.map(asProblem) });
 
 /** The code of a problem can come from the code of an app, so it may be `constructor`. */
 export function exitCodeOf({ ok, problems }: CliAnswer): number {

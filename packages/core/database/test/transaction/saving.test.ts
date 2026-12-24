@@ -16,7 +16,7 @@ test("RFC 16 rules 21 and 48: a limit that ends the saving does not say that not
           tries += 1;
           throw refused({ code }, text, undefined);
         }
-        return { rows: [], columns: [], count: 0 };
+        return { rows: [], columns: [], types: [], count: 0 };
       },
       ...{ works: () => true, breakOff: () => {}, clean: async () => {}, end: async () => {} },
     };

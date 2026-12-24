@@ -1,8 +1,9 @@
 /// <reference lib="esnext.temporal" />
-// Writes the rows of a new record (RFC 24 rules 26, 27, 32, 47 and 48).
+// Writes the rows of a new record (RFC 24 rules 26, 27, 32, 47 and 48), with the folded forms of its texts (RFC 28).
+import { fold, foldNumber } from "@unpublished/conditions";
 import type { Forms } from "@unpublished/contracts";
 import { DatabaseError, type Session, stored, systemNames, type Table } from "@unpublished/database";
-import type { SystemField } from "@unpublished/schema";
+import type { Collection, SystemField } from "@unpublished/schema";
 import { DataError, notFound } from "../error.ts";
 import type { Filled } from "./content.ts";
 import { tableIn } from "./places.ts";
@@ -26,7 +27,20 @@ export async function writeNew(session: Session, tables: readonly Table[], recor
   await session.run(session.build.insertInto(table.name).values(row)).catch((error: unknown) => {
     throw refusedRow(error, filled);
   });
+  // Also if all its texts are empty (RFC 28 rule 14).
+  const folds = tables.find((one) => one.folds === foldNumber && isOf(one, collection));
+  if (folds !== undefined) {
+    const own = { ...workspace, id, ...columnsOf(folds, filled.flatMap(folded)) };
+    await session.run(session.build.insertInto(folds.name).values(own));
+  }
 }
+
+const isOf = ({ collection: { owner, id } }: Table, collection: Collection) =>
+  owner === collection.owner && id === collection.id;
+
+/** Only a short text has a folded form (RFC 28 rule 9). */
+const folded = (one: Filled): Filled[] =>
+  one.field.type === "string" ? [{ ...one, value: one.value === null ? null : fold(String(one.value)) }] : [];
 
 /** Rules 47 and 48. A target that is not there was deleted after this action had read it. */
 function refusedRow(error: unknown, filled: readonly Filled[]): unknown {

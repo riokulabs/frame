@@ -18,6 +18,8 @@ export interface CommandCall {
   /** The folder of the app. */
   readonly folder: string;
   readonly options: Values;
+  /** Asks for a yes. Without a person there it is a no at once. */
+  readonly agrees: (question: string) => Promise<boolean>;
 }
 
 export interface Command<Result extends Json = Json> {
