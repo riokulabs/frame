@@ -48,11 +48,12 @@ export class InvoicesModule {}
 
 Here there is no module to wire up. The service works with the rights and the company of whoever calls it. In a route that changes something, it is inside the same transaction, without a word. Whoever saves the result says how to round it, as an action does today ([RFC 34](./0034-exact-amounts-in-code.md)).
 
-**Something that is made once** for the whole process, such as a client for another program:
+**Something that is made once** for the whole app, such as a client for another program:
 
 ```ts
 export const search = singleton("search", {
-  create: () => new SearchClient(process.env.SEARCH_URL),
+  secrets: { url: "env:SEARCH_URL" },
+  create: ({ url }) => new SearchClient(url),
   close: (client) => client.close(),
 });
 ```
@@ -88,10 +89,11 @@ access/roles.ts                 features/invoices/roles.ts
 
 ## How services work
 
-- **One object for each piece of code that runs:** a route, an action, a hook, a job, and each new try of one. It has the rights, the transaction and the limits on writing of exactly this piece. If a route runs an action with `runsAs`, and both use `pricing`, there are two objects: that of the action has the rights of its role, and the route never gets it. Two requests never share one either.
-- **`use` gives it at once, and it is made at its first call.** So two services can use each other, and nobody arranges an order. TypeScript then asks both to state what their methods return.
-- **Rights.** A service has the rights of the piece of code that uses it, and no others. In a route that only reads, it can only read. A provider in a plugin needs each right twice: for the caller, and for the role of the plugin, as today. The same holds for a route that a plugin brings. Actions and hooks of a plugin keep the rights that they have today ([RFC 23](./0023-running-an-action.md) rules 2 and 3).
-- **`singleton` gets no caller and no records:** only the log, and settings once an app can have its own. It is made at its first use, once also when two ask at the same time. If that fails, the next use tries again. At the stop it is closed after everything that could use it, the last one made first.
+- **An object belongs to one set of rights, one transaction and one set of limits on writing.** It is made for the piece of code that calls `use`, and nobody else gets it. Such a piece is a route, an action, a hook, a job, each new try of one, and also a **provider**. If a route runs an action with `runsAs`, and both use `pricing`, there are two objects: that of the action has the rights of its role, and the route never gets it. Two requests never share one either.
+- **A provider is a piece of its own for each caller.** It has the rights of whoever called it, cut down by those of its plugin, and passes exactly these on to all that it uses. So if the route and the provider of plugin A both use `notify` of plugin B, there are two objects, and A reads no mail that it may not read itself. A private service that a provider of A uses is cut down by the rights of A too.
+- **`use` gives it at once, and it is made at the first call of a method.** What the function returns has methods and nothing else. TypeScript refuses other values, and so does the first call. So two services can use each other, and nobody arranges an order. TypeScript then asks both to state what their methods return.
+- **Rights.** A service has the rights of the piece of code that uses it, and no others. In a route that only reads, it can only read. A provider in a plugin needs each right twice: for the caller, and for the role of the plugin, as today. One in the app has the rights of its caller. The same holds for a route that a plugin brings. Actions and hooks of a plugin keep the rights that they have today ([RFC 23](./0023-running-an-action.md) rules 2 and 3).
+- **`singleton` gets no caller and no records:** only the log and its `secrets`. Those are references, as in the configuration ([RFC 10](./0010-settings-and-secrets.md)), so what stands in `.env` is found, and one that is missing stops the start. Two apps in one process have one each, also in tests, and a `fake` holds for its own app alone. It is made at its first use, once also when two ask at the same time. If that fails, the next use tries again. At the stop it is closed after everything that could use it, the last one made first, with 5 seconds for each, like the `stop` of a plugin.
 - **A plugin offers only what it `provide`s.** Its own `service` and `singleton` are private: `use` from the app or from another plugin throws `service.not_offered`, also for somebody who imported the thing. So a service gives a plugin no right that its own routes, actions and hooks do not have.
 - **Capabilities stay as they are:** a version, and exactly one provider, which is settled from data before any code runs. What changes is how they are written: the thing itself in place of a text and `declare module`.
 - **The app as a provider stands in the configuration:** `"providers": { "notify": "app" }`, and the lock file shows it. A `provide` in the app without this line is a problem that names it, and so is the line without a `provide`. So nobody takes over a capability, such as `core.auth`, without a change that a review sees.
