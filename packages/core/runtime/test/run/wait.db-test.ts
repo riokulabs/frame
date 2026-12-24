@@ -22,10 +22,14 @@ async function databaseAndHistory(t: TestContext) {
   };
 }
 
+/** None of these tests signs anybody in or reads a page. */
+const key = await crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+const keys = { markKeys: [], accountKeys: { tries: key, known: key } };
+
 test(`${engine}: RFC 20 rule 37: after ten attempts there is one open connection, and not ten`, async (t) => {
   const { name, history, migrate } = await databaseAndHistory(t);
   const { seen, port } = await watched(t, server);
-  const attempts = attemptsToOpen({ ...setup, ...rest, name, port, max: 3 }, history, []);
+  const attempts = attemptsToOpen({ ...setup, ...rest, name, port, max: 3 }, history, keys);
   const said: string[] = [];
   let pauses = 0;
   const opened = await waitUntilOpen(
@@ -47,7 +51,7 @@ test(`${engine}: RFC 20 rule 37: a connection that is cut while it says that it 
   await migrate();
   const { port, cutAt } = await watched(t, server);
   cutAt("INSERT INTO sys_process");
-  const attempts = attemptsToOpen({ ...setup, ...rest, name, port, max: 3 }, history, []);
+  const attempts = attemptsToOpen({ ...setup, ...rest, name, port, max: 3 }, history, keys);
   const said: string[] = [];
   const opened = await waitUntilOpen(
     attempts,
@@ -63,7 +67,7 @@ test(`${engine}: RFC 20 rule 37: a connection that is cut while it says that it 
 test(`${engine}: RFC 20 rule 40: a certificate that is not accepted is named by its code`, async (t) => {
   const { name, history } = await databaseAndHistory(t);
   const { tls: _, ...encrypted } = setup;
-  const opened = await attemptsToOpen({ ...encrypted, ...rest, name, max: 1 }, history, []).attempt();
+  const opened = await attemptsToOpen({ ...encrypted, ...rest, name, max: 1 }, history, keys).attempt();
   assert.ok(!opened.ok);
   assert.equal(
     opened.problem.message,

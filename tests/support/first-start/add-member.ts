@@ -1,7 +1,14 @@
 // Makes somebody who has signed up a member of the help desk: node add-member.ts <address> <role>
 import assert from "node:assert/strict";
 import { addMember, MemberError, makeAccounts, makeDefaultWorkspace } from "@unpublished/control-plane";
-import { accountsOf, DatabaseError, type DatabaseOptions, openDatabase, openDirectory } from "@unpublished/database";
+import {
+  accountsOf,
+  DatabaseError,
+  type DatabaseOptions,
+  openDatabase,
+  openDirectory,
+  triesOf,
+} from "@unpublished/database";
 import { inWords } from "@unpublished/kernel";
 import { prepareApp } from "@unpublished/runtime";
 
@@ -16,7 +23,12 @@ async function add(options: DatabaseOptions, address: string, role: string, know
   await using open = new AsyncDisposableStack();
   const database = open.adopt(await openDatabase(options), (one) => one.close());
   const directory = open.adopt(await openDirectory({ ...options, max: 1 }), (one) => one.close());
-  const user = await makeAccounts({ tables: accountsOf(database), check, app: "" }).userOf(address);
+  const key = await crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const accounts = makeAccounts({
+    ...{ tables: accountsOf(database), check, app: "" },
+    ...{ tries: triesOf(database), keys: { tries: key, known: key }, failuresPerNetwork: 1 },
+  });
+  const user = await accounts.userOf(address);
   if (user === undefined) {
     process.exitCode = 1;
     return "Nobody has signed up with this address. Nothing was changed.";

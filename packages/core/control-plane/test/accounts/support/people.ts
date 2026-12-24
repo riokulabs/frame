@@ -11,10 +11,12 @@ import {
   type Engine,
   makeTestDatabase,
   openDatabase,
+  type Tries,
   tablesOf,
+  triesOf,
 } from "@unpublished/database";
 import { hashOf } from "@unpublished/schema";
-import { makeAccounts } from "../../../src/accounts/accounts.ts";
+import { type From, makeAccounts } from "../../../src/accounts/accounts.ts";
 
 const { TEST_DATABASE: text } = process.env;
 if (text === undefined) {
@@ -25,6 +27,13 @@ export const { engine } = server;
 
 export const [ana, ben] = ["ana@example.com", "ben@example.com"];
 export const [ofAna, ofBen] = ["the password of Ana", "the password of Ben"];
+/** From where somebody asks who says nothing else. */
+export const home: From = { sender: "198.51.100.7" };
+/** The same in each server of a test, like `core.appKey`. */
+export const keys = {
+  tries: await crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, false, ["sign"]),
+  known: await crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, false, ["sign"]),
+};
 export const newSecret = () => randomBytes(32).toString("base64url");
 
 type Ask = PasswordCheck["signIn"];
@@ -52,6 +61,8 @@ interface Server extends Partial<DatabaseOptions> {
   readonly hash?: PasswordCheck["hash"];
   /** Stands between the code under test and the tables. */
   readonly between?: (rows: AccountRows) => AccountRows;
+  readonly triesBetween?: (tries: Tries) => Tries;
+  readonly failuresPerNetwork?: number;
 }
 
 /** Calls `after` when a statement is through. */
@@ -69,6 +80,9 @@ export function watched(rows: AccountRows, after: (name: string) => unknown): Ac
 
 const makesHash: PasswordCheck["hash"] = async ({ password }) => hashOf(password);
 
+/** A server of the app in a test. */
+export type Desk = Awaited<ReturnType<typeof people>>;
+
 /** Ana and Ben have passwords. `open` starts one more server of the same app. */
 export async function people(t: TestContext) {
   const { host, port, user, password } = server;
@@ -83,7 +97,13 @@ export async function people(t: TestContext) {
 
   const open = async (
     signIn: Ask = signsIn,
-    { signUp = signsUp, hash = makesHash, between = (rows) => rows, ...more }: Server = {},
+    {
+      signUp = signsUp,
+      hash = makesHash,
+      between = (rows) => rows,
+      triesBetween = (tries) => tries,
+      ...more
+    }: Server = {},
   ) => {
     const database = await openDatabase({ ...options, name, max: 2, ...more });
     t.after(() => database.close(AbortSignal.timeout(2000)));
@@ -109,9 +129,20 @@ export async function people(t: TestContext) {
       writes += 1;
       return tables.transaction((rows) => run(between(rows)));
     };
-    const accounts = makeAccounts({ tables: { ...tables, transaction }, check, app: "Orchestra" });
+    const { failuresPerNetwork = 100 } = more;
+    const tries = triesBetween(triesOf(database));
+    const accounts = makeAccounts({
+      ...{ tables: { ...tables, transaction }, check, app: "Orchestra", tries, keys, failuresPerNetwork },
+    });
     /** `calls` of the provider and what it got to hash, and how many transactions there were. */
-    return { ...accounts, tables, calls, hashed, writes: () => writes };
+    return {
+      ...accounts,
+      signIn: (address: string, password: string, older?: string, from = home) =>
+        accounts.signIn(address, password, from, older),
+      finish: (link: string, password: string, older?: string, from = home) =>
+        accounts.finish(link, password, from, older),
+      ...{ tables, tries, calls, hashed, writes: () => writes },
+    };
   };
   const first = await open();
   const add = (address: string, secret: string) =>

@@ -1,63 +1,13 @@
-// People sign up and in, in an app that runs as a process of its own (RFC 45 rules 1 to 4, 13, 14, 22 and 27 to 31).
-// The provider is made up here. It is also an edge, so that a request can show who it came from.
+// People sign up and in, in an app that runs as a process of its own (RFC 45 rules 1 to 4, 13, 14, 22 and 27 to 31, RFC 52).
 import assert from "node:assert/strict";
-import { mkdirSync, symlinkSync } from "node:fs";
-import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { addMember } from "@unpublished/control-plane";
 import { openDatabase } from "@unpublished/database";
-import { appWith, example, listening, migrated, production } from "../support/example-app.ts";
+import { listening, production } from "../support/example-app.ts";
 import { addressFor, development, freePort, get, run } from "../support/started-app.ts";
 import { setup } from "../support/watched-server.ts";
+import { appOf, chosen } from "./support/people-app.ts";
 
-const people = (start = "") => `import { createHash, randomBytes } from "node:crypto";
-const hashOf = (password) => createHash("sha256").update(password).digest("hex");
-async function enter(store, user) {
-  const secret = randomBytes(32).toString("base64url");
-  await store.makeSignIn(user, secret);
-  return secret;
-}
-const service = {
-  async signUp(ctx, { store, address, password }) {
-    if (await store.userByAddress(address)) return undefined;
-    const user = await store.makeUser(address);
-    await store.setPassword(user, hashOf(password));
-    return enter(store, user);
-  },
-  async signIn(ctx, { store, address, password }) {
-    const found = await store.userByAddress(address);
-    return found?.passwordHash === hashOf(password) ? enter(store, found.id) : undefined;
-  },
-  async hash(ctx, { password }) {
-    return hashOf(password);
-  },
-};
-async function answer(ctx) {
-  const outcome = await ctx.run("ticket.create", { name: "Door" });
-  return outcome.ok ? { status: 201, headers: { "Content-Type": "application/json" }, body: "{}" } : ctx.failed(outcome);
-}
-export default { key: "people", provides: { "core.auth": "1.0.0" }, services: { "core.auth": service }, answer, ${start} };`;
-
-const chosen = { app: "helpdesk", plugins: ["people"], providers: { "core.auth": "people" } };
-const roles = `import { allow, defineRole } from "@unpublished/sdk";
-  export const agent = defineRole("agent", { grants: [allow("ticket.create")] });`;
-async function appOf(config: object = chosen, start?: string) {
-  const app = await appWith({
-    ...example,
-    "app.config.json": config,
-    "package.json": { type: "module", version: "2027.1.3" },
-    "access/roles.ts": roles,
-    "node_modules/people/package.json": { type: "module", version: "1.0.0" },
-    "node_modules/people/plugin.manifest.json": {
-      ...{ format: 1, key: "people", module: "./index.js" },
-      ...{ provides: { "core.auth": "1.0.0" }, answers: ["/api/door"] },
-    },
-    "node_modules/people/index.js": people(start),
-  });
-  mkdirSync(join(app, "node_modules/@unpublished"));
-  symlinkSync(join(import.meta.dirname, "../../../../public/sdk"), join(app, "node_modules/@unpublished/sdk"));
-  return migrated(app);
-}
 /** A line on its input stops it like a signal. */
 const script = `import { runApp } from "@unpublished/runtime";
   process.stdin.setEncoding("utf8").on("data", (line) => process.emit(line.trim()));
@@ -251,6 +201,22 @@ test("(S) whoever forgot the password chooses a new one with the code from the w
   for (const secret of [ofAna, newer]) {
     assert.equal((app.output.stdout + app.output.stderr).includes(secret), false);
   }
+});
+
+test("(S) S-033.2: after ten wrong passwords everybody else is refused, and Ana still gets in from her own browser", async (t) => {
+  const place = await placeFor(t, await appOf());
+  const app = await started(t, place);
+  const [hers, other] = [await browserAt(place.port, app), await browserAt(place.port, app)];
+  await signedUp(hers, app, ana, ofAna);
+  for (let time = 0; time < 10; time += 1) {
+    const wrong = await other.post("/.auth/sign-in", { address: ana, password: "wrong" });
+    assert.deepEqual(wrong, [401, "auth.failed"]);
+  }
+  const right = { address: ana, password: ofAna };
+  assert.deepEqual(await other.post("/.auth/sign-in", right), [429, "limit.exceeded"]);
+  await hers.post("/.auth/sign-out");
+  assert.equal((await hers.post("/.auth/sign-in", right))[0], 200);
+  await app.stop();
 });
 
 test("without a provider the app starts, and has no address for signing in", async (t) => {

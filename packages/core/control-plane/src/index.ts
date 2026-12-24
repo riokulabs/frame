@@ -3,8 +3,10 @@ export {
   type AccountMail,
   type AccountOptions,
   type Accounts,
+  type From,
   makeAccounts,
   type Outcome,
+  removeEndedTries,
   type SignedIn,
 } from "./accounts/accounts.ts";
 export { ListElsewhereError, makeDefaultWorkspace } from "./default-workspace.ts";
