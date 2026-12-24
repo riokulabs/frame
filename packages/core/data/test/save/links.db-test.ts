@@ -7,6 +7,7 @@ import { DataError } from "../../src/save/save.ts";
 import { databaseFor, engine } from "../support/database.ts";
 import { type Acting, acme, begun, birch, idOf, member, model } from "./support/desk.ts";
 import { everythingIn } from "./support/everything.ts";
+import { provenIn } from "./support/proven.ts";
 
 const [kim, lee, blocked, deleted, unknown, theirs] = [1, 2, 3, 4, 5, 6].map(idOf) as [
   ...[string, string, string],
@@ -115,9 +116,20 @@ test(`${engine}: a task for a customer is saved with the ID of the customer, who
   const { make, everything } = await desk(t);
   const before = await everything();
   const { id } = await make({ title: "Call", customer: kim, helper: lee });
-  const { task, [foldTable]: folds, sys_record: records, sys_commit: commits, ...others } = await everything();
+  const {
+    task,
+    [foldTable]: folds,
+    sys_record: records,
+    sys_commit: commits,
+    changes = [],
+    ...others
+  } = provenIn(await everything());
   const { task: _task, [foldTable]: _folds, sys_record: oldRecords = [], sys_commit: oldCommits = [], ...old } = before;
-  assert.deepEqual(others, old);
+  const { changes: oldChanges = [], ...oldOthers } = provenIn(old);
+  assert.deepEqual(others, oldOthers);
+  const links = { "app.fld_title": [null, "Call"], "app.fld_customer": [null, kim], "app.fld_helper": [null, lee] };
+  const added = changes.filter(({ record }) => record === id).map(({ kind, values }) => [kind, values]);
+  assert.deepEqual([added, changes.length], [[["create", links]], oldChanges.length + 1]);
   assert.deepEqual([records?.length, commits?.length], [oldRecords.length + 1, oldCommits.length + 1]);
   assert.deepEqual(folds, [{ workspace_id: acme, id, title: "call" }]);
   const [row] = task as Record<string, unknown>[];

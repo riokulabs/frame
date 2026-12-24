@@ -8,6 +8,9 @@
       "path": "core/actions"
     },
     {
+      "path": "core/calls"
+    },
+    {
       "path": "core/cli"
     },
     {
@@ -33,6 +36,9 @@
     },
     {
       "path": "core/kernel"
+    },
+    {
+      "path": "core/mail"
     },
     {
       "path": "core/runtime"

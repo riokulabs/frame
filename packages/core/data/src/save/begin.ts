@@ -1,10 +1,10 @@
-// One try of one action, inside its transaction (RFC 24 rules 26, 32, 33 and 42).
+// One try of one action, inside its transaction (RFC 24 rules 26, 32 to 34 and 42).
 import type { Access, Principal } from "@unpublished/access";
-import type { CatalogAction, Collection as Records, RecordValues } from "@unpublished/contracts";
+import type { CatalogAction, Json, Collection as Records, RecordValues } from "@unpublished/contracts";
 import type { Session, Table } from "@unpublished/database";
 import type { Collection, Model } from "@unpublished/schema";
 import { notYet } from "../error.ts";
-import { writeCommit } from "../history/history.ts";
+import { collect, type RecordChange, writeHistory } from "../history/history.ts";
 import { create } from "./create.ts";
 import { get } from "./get.ts";
 import { loadNamed, locksOf } from "./lock.ts";
@@ -20,6 +20,12 @@ interface Options {
   readonly catalog: readonly CatalogAction[];
 }
 
+interface PartOf {
+  readonly name: string;
+  /** Its place in the list of the history. */
+  readonly place: number;
+}
+
 /** Begins each try with nothing in memory. `session` has to be that of a transaction. */
 export function savesOf(options: Options): (session: Session, head: CommitHead) => Save {
   const { model, tables, access } = options;
@@ -28,9 +34,10 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
     const locks = locksOf(place);
     const parts: ChangePart[] = [];
     const made: NewRecord[] = [];
+    const history = collect();
     let hasEnded = false;
     let running = 0;
-    const recordsOf = (collection: Collection, part: string, bearers: readonly Principal[]): Records => ({
+    const recordsOf = (collection: Collection, part: PartOf, bearers: readonly Principal[]): Records => ({
       async get(id, { lock = false, ...asked } = {}) {
         if (lock) {
           await locks([{ collection, id }]);
@@ -45,8 +52,10 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
         }
         running += 1;
         try {
-          const record = await create({ model, access, tables, session, head, part, bearers, collection }, values);
+          const about = { model, access, tables, session, head, part: part.name, bearers, collection };
+          const record = await create(about, values);
           made.push(record);
+          history.add(entryOf(record, part.place));
           return { id: record.id, version: 1 };
         } finally {
           running -= 1;
@@ -55,8 +64,8 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
     });
     return {
       part(part, bearers): PartAccess {
-        parts.push(part);
-        const data = (name: string) => recordsOf(collectionIn(model, name), part.name, bearers);
+        const own = { name: part.name, place: parts.push(part) - 1 };
+        const data = (name: string) => recordsOf(collectionIn(model, name), own, bearers);
         return { data, repeated: false, move: async () => notYet("a transition") };
       },
       load: (named) => loadNamed(place, locks, head.action, named),
@@ -71,13 +80,19 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
         if (events.length > 0) {
           notYet("an event");
         }
-        if (made.length > 0) {
-          await writeCommit(session, head, parts);
+        const runs = history.runs();
+        if (runs.length > 0) {
+          await writeHistory(session, head, parts, runs);
         }
       },
     };
   };
 }
+
+const entryOf = ({ collection, id, filled }: NewRecord, part: number): RecordChange => ({
+  ...{ collection, id, kind: "create", version: 1, part },
+  fields: filled.map(({ field, value }) => ({ field, old: null, now: value as Json })),
+});
 
 function changeFor(access: Options["access"], readers: readonly Principal[], record: NewRecord): Change[] {
   const readable = readableOf(access, readers, record);

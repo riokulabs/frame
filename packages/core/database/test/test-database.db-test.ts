@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { type AddressInfo, connect, createServer, type Socket } from "node:net";
 import { type TestContext, test } from "node:test";
 import { inspect } from "node:util";
-import { type DatabaseOptions, openPool } from "../src/connect/connect.ts";
+import { type DatabaseOptions, openDatabase, openPool } from "../src/connect/connect.ts";
 import { type Table, tablesOf } from "../src/tables/tables.ts";
 import { makeTestDatabase, type TestDatabase } from "../src/test-database.ts";
 import { model } from "./fixtures/helpdesk-model.ts";
@@ -128,6 +128,25 @@ for (const engine of engines) {
       mariadb: "SELECT ABS(TIMESTAMPDIFF(SECOND, made_at, UTC_TIMESTAMP(3))) < 60 AS answer FROM sys_test",
     };
     assert.deepEqual((await ask({ ...setup, name }, age[engine])).map(Boolean), [true]);
+  });
+
+  test(`${engine}: RFC 16 rules 36 and 52: a plan is only for a statement that a session may send`, async (t) => {
+    const { setup, make } = await prepare(t, engine);
+    const { name, planOf, renewStatistics } = await make(helpdesk(engine));
+    const database = await openDatabase({ ...setup, name });
+    t.after(() => database.close(AbortSignal.timeout(2000)));
+    const acme = "019b0000-0000-7000-8000-00000000000a";
+    const birch = "019b0000-0000-7000-8000-00000000000b";
+    await renewStatistics("ticket");
+    // A name is no more than a name.
+    await assert.rejects(renewStatistics("ticket; DROP TABLE ticket"), { name: "DatabaseError" });
+    const query = await database.read(acme, async ({ build }) =>
+      build.selectFrom("ticket").select("id").where("workspace_id", "=", acme),
+    );
+    assert.match(await planOf(acme, query), /ticket/);
+    await assert.rejects(planOf(birch, query), TypeError);
+    const text = { compile: () => ({ sql: "SELECT 1", parameters: [] }) } as unknown as typeof query;
+    await assert.rejects(planOf(acme, text), TypeError);
   });
 
   test(`${engine}: RFC 33 rule 5: a test that left a connection open leaves no database`, async (t) => {

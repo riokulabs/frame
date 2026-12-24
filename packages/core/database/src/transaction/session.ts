@@ -6,6 +6,7 @@ import {
   MysqlAdapter,
   MysqlIntrospector,
   MysqlQueryCompiler,
+  type OrderByItemBuilder,
   PostgresAdapter,
   PostgresIntrospector,
   PostgresQueryCompiler,
@@ -23,6 +24,11 @@ export type Row<S extends Shape> = { readonly [K in keyof S]: Forms[S[K]] | null
 export interface Session {
   readonly workspaceId: string;
   readonly build: Kysely<Record<string, Record<string, unknown>>>;
+  /**
+   * For `orderBy`: this direction, with empty values as the lowest ones on both servers. PostgreSQL has to be told, and uses
+   * the index of a field only for a list that says it (RFC 17 rule 16).
+   */
+  emptyLowest(descending: boolean): (order: OrderByItemBuilder) => OrderByItemBuilder;
   rows<const S extends Shape>(query: Compilable<unknown>, shape: S): Promise<readonly Row<S>[]>;
   /** Gives the number of rows that the condition found. */
   run(query: Compilable<unknown>): Promise<number>;
@@ -43,6 +49,11 @@ export function makeSession(engine: Engine, workspaceId: string, query: Line["qu
   const own = { workspaceId, build: builderFor(engine) };
   return {
     ...own,
+    emptyLowest: (descending) => (order) => {
+      const directed = descending ? order.desc() : order.asc();
+      // MariaDB has no words for it, and always does it.
+      return engine === "mariadb" ? directed : descending ? directed.nullsLast() : directed.nullsFirst();
+    },
     rows: (statement, shape) => send(checked(statement), (answer) => rowsOf(answer, shape)),
     run: (statement) => send(checked(statement), ({ count }) => count),
     lock: (table, ids) =>

@@ -13,6 +13,9 @@ const program = join(import.meta.dirname, "run-app/program.ts");
 /** Only ends a test that hangs. A busy computer needs seconds to start a few processes. */
 const inTime = { timeout: 30_000 };
 const isRunning = "helpdesk is running\n";
+/** Stands before everything else in the window, once the app listens. */
+const link =
+  /^This app runs in development\. It answers only this computer, and only through this link:\n {2}http:\/\/localhost:3000\/\.try\/[\w-]{43}\n/u;
 
 /** The body of each plugin's default export, by its name. `before` is the code above it. */
 interface TestPlugin {
@@ -63,9 +66,10 @@ class Program {
     }
   }
 
+  /** Without the link, which is another one each time. */
   async result() {
     const code = await this.ended;
-    return { code, stdout: this.stdout, stderr: this.stderr };
+    return { code, stdout: this.stdout, stderr: this.stderr.replace(link, "") };
   }
 }
 

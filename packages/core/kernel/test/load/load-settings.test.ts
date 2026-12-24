@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { Secret } from "@unpublished/contracts";
 import { loadApp, lockApp } from "@unpublished/kernel";
-import { development } from "../support/environments.ts";
+import { development, production } from "../support/environments.ts";
 import { newFolder, writeFiles } from "../support/plugin-folders.ts";
 
 /** An app with these plugins and settings. Each plugin writes the file `ran` when its code runs. */
@@ -81,4 +81,20 @@ test("S-012.4 a plugin of a loaded app has its settings, from the environment of
       Reflect.deleteProperty(process.env, name);
     }
   }
+});
+
+test("RFC 31 rule 4: a loaded app says its mode, and which setting keeps it from being in development", async () => {
+  const { app } = appWith({}, {});
+  await lockApp(app);
+  const modeWith = async (environment: Record<string, string>) => {
+    const outcome = await loadApp(app, environment);
+    return outcome.ok ? outcome.app.mode : outcome.problems;
+  };
+  assert.deepEqual(await modeWith(development), { mode: "development" });
+  assert.deepEqual(await modeWith(production), { mode: "production", because: "environment" });
+  const elsewhere = join(app, "computer.json");
+  writeFiles(app, { "computer.json": '{ "core": { "databaseHost": "db.internal" } }' });
+  assert.deepEqual(await modeWith({ ...production, ...development, APP_SETTINGS_FILE: elsewhere }), {
+    ...{ mode: "production", because: "databaseHost" },
+  });
 });

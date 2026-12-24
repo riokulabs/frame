@@ -100,7 +100,7 @@ test("RFC 22 rule 37: files of both folders fail in one run, and each earlier st
   const wrongRole = { "access/a.ts": `${imports} export const a = ${role("a", "nothing.read")};` };
   const both = await app({ "access/a.ts": 'throw new Error("two");', "actions/b.ts": 'throw new Error("one");' });
   const at = (file: string) => `${pathToFileURL(join(both, file)).href}:1:7`;
-  assert.deepEqual(await prepareApp(both, {}, { outside: false }), {
+  assert.deepEqual(await prepareApp(await migrated(both), address), {
     ok: false,
     problems: [threw("actions/b.ts", "one", at("actions/b.ts")), threw("access/a.ts", "two", at("access/a.ts"))],
     notRun: ["actions", "access"],

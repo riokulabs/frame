@@ -1,6 +1,7 @@
 // How risky an action is with a certain input (RFC 14 rules 48 to 51).
-import type { Actions, CatalogAction, Level } from "@unpublished/contracts";
+import { type Actions, type CatalogAction, type Level, safeValue } from "@unpublished/contracts";
 import { freeze } from "./freeze.ts";
+import { UnknownName, withNames } from "./input/input.ts";
 
 /**
  * How each function failed. Not in the answer: whoever gets that may pass it on. No text of the error is in it (rule 50).
@@ -31,22 +32,30 @@ export function riskAssessor(
     if (!checked.ok) {
       return checked;
     }
-    const written = actions.get(name)?.risk;
-    const answer = written === "by input" ? ask(functions.get(name), checked.values) : { level: written };
+    const action = actions.get(name);
+    const written = action?.risk;
+    const answer =
+      written === "by input" ? ask(functions.get(name), inputFor(action, checked.values)) : { level: written };
     if (!isLevel(answer.level)) {
       const refused = { ok: true, level: "forbidden", failed: true } as const;
       failures.set(refused, answer.failure ?? "gave no level");
       return refused;
     }
-    const isGlobal = actions.get(name)?.systemWorkspaceOnly === true;
+    const isGlobal = action?.systemWorkspaceOnly === true;
     return { ok: true, level: isGlobal && answer.level === "low" ? "risky" : answer.level, failed: false };
   };
 }
 
-/** What the function gives, and how it failed if that is no level. `values` belong to this question alone, so nobody else sees them frozen. */
-function ask(risk: RiskFunction | undefined, values: object): { readonly level?: unknown; readonly failure?: string } {
+/** `(input) => input.title` forgets the braces, so the object around the input knows its one name as well (rule 49). */
+const inputFor = (action: CatalogAction | undefined, values: object) => {
+  const input = withNames(values, Object.keys(action?.input ?? {}), `The input of ${action?.name}`);
+  return withNames({ input }, ["input"], `What the function for the risk of ${action?.name} gets`);
+};
+
+/** What the function gives, and how it failed if that is no level. `given` belongs to this question alone, so nobody else sees it frozen. */
+function ask(risk: RiskFunction | undefined, given: object): { readonly level?: unknown; readonly failure?: string } {
   try {
-    const answer = risk?.(freeze({ input: values }) as never);
+    const answer = risk?.(freeze(given) as never);
     if (answer instanceof Promise) {
       // It is no level. If it fails later, that must not stop the process.
       Promise.prototype.then.call(answer, undefined, () => {});
@@ -55,7 +64,10 @@ function ask(risk: RiskFunction | undefined, values: object): { readonly level?:
     return isLevel(answer)
       ? { level: answer }
       : { failure: answer === undefined ? "gave nothing" : 'gave something else than "low", "risky" or "forbidden"' };
-  } catch {
-    return { failure: "threw an error" };
+  } catch (error) {
+    // The name stands in the code. Any other text can hold a value.
+    return {
+      failure: error instanceof UnknownName ? `read ${safeValue(error.wrong)}, which is not there` : "threw an error",
+    };
   }
 }
