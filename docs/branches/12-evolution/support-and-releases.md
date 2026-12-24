@@ -68,7 +68,7 @@ VS Code is stricter: [proposed APIs work only in its Insiders build](https://cod
 ## Release process
 
 1. Changes merge to one main branch with a change entry, a surface report and, if needed, an upgrade entry.
-2. A `next` build is published every week.
+2. There are five kinds of release: finished, release candidate, beta, alpha and experimental. Each is cut from `main`, made on a branch of its own and merged back (EVO-14). An experimental one needs no branch: it is built each night, or from a pull request, and promises nothing.
 3. Every release has all packages of ours, with the same version, also those without a change (EVO-03). So one number says what somebody runs.
 4. A minor ships when ready, about every six to eight weeks. Patches ship as needed.
 5. A major ships at most once every 12 months, and preferably in November, after the October Node.js promotion. It has a release candidate for at least four weeks.
@@ -82,6 +82,7 @@ Within a major, skipping minors is supported. Between majors, the path is latest
 - DAT-01: limits the matrix to two engines.
 - FND-01: fixes Node.js as the runtime.
 - EVO-03: gives one version to support.
+- EVO-14: says which kinds of release there are.
 - EVO-04: makes a yearly major tolerable.
 - UCS-01: supplies the test applications.
 
