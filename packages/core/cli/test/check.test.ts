@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import { rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { action, appWith, filesOf, note, plugin } from "./support/app.ts";
+import { checked, runBeside } from "./support/program.ts";
+
+test("S-032.1 says that a right app holds together, what it did not check, and changes no file", async () => {
+  const app = await appWith({ csat: plugin("csat") });
+  const before = filesOf(app);
+  assert.deepEqual(await checked(app), {
+    status: 0,
+    answer: {
+      ok: true,
+      result: { notRun: [], notChecked: ["outside", "database", "migrations"], notFollowed: [], warnings: [] },
+      problems: [],
+    },
+  });
+  assert.deepEqual(await runBeside(app, ["check"]), {
+    status: 0,
+    stdout: "The app holds together.\nNot checked: values from outside the app, database, migrations\n",
+    stderr: "",
+  });
+  assert.deepEqual(filesOf(app), before);
+});
+
+test("S-032.1 names a mistake of each step that could run, and the steps that could not", async () => {
+  const app = await appWith();
+  const config = { app: "desk", plugins: [], settings: { core: { databaseEngine: "oracle" } } };
+  writeFileSync(join(app, "app.config.json"), JSON.stringify(config));
+  writeFileSync(
+    join(app, "schema/note.json"),
+    JSON.stringify({ ...note, fields: [{ ...note.fields[0], type: "strng" }] }),
+  );
+  writeFileSync(join(app, "actions/add.ts"), 'import { gone } from "./gone.ts";\nexport const add = gone;\n');
+  const { status, answer } = await checked(app);
+  assert.equal(status, 1);
+  assert.equal(answer.ok, false);
+  assert.deepEqual(answer.result.notRun, ["migrations", "tables", "actions", "access"]);
+  const problems: { code: string; where: string[]; fix: string }[] = answer.problems;
+  assert.deepEqual(
+    problems.map(({ code, where }) => [code, ...where]),
+    [
+      ["schema.invalid_value", "schema/note.json: fields[0].type"],
+      ["settings.invalid_value", 'app.config.json: settings["core"]["databaseEngine"]'],
+      ["app.load_failed", "actions/add.ts"],
+    ],
+  );
+  assert.ok(problems.every(({ fix }) => fix !== ""));
+});
+
+test("S-032.1 finds a mistake in an action", async () => {
+  assert.deepEqual(await checked(await appWith({}, { "actions/add.ts": action("nota") })), {
+    status: 1,
+    answer: {
+      ok: false,
+      result: { notRun: ["access"], notChecked: ["outside", "database"], notFollowed: [], warnings: [] },
+      problems: [
+        {
+          code: "action.unknown_write",
+          where: ["actions/add.ts: note.add: writes[0]"],
+          message: "note.add says that it writes nota, which does not exist.",
+          fix: "write one of these: note.",
+        },
+      ],
+    },
+  });
+});
+
+test("an app without a lock file: the repair names the command", async () => {
+  const app = await appWith();
+  rmSync(join(app, "plugins.lock.json"));
+  const { status, answer } = await checked(app);
+  assert.deepEqual([status, answer.problems.length, answer.problems[0].code], [1, 1, "app.lock_missing"]);
+  assert.match(answer.problems[0].fix, /"fw-dev resolve"/u);
+});
+
+test("a secret that comes from outside is no problem, and the answer says that nobody looked for it", async () => {
+  const core = { databaseEngine: "postgres", databasePassword: "env:DB_PASSWORD" };
+  const app = await appWith({}, { "app.config.json": { app: "desk", plugins: [], settings: { core } } });
+  const { status, answer } = await checked(app);
+  assert.equal(status, 0);
+  assert.deepEqual(answer.result.notFollowed, ['settings["core"]["databasePassword"]']);
+  assert.match(
+    (await runBeside(app, ["check"])).stdout,
+    /^Secrets that nobody looked for: settings\["core"\]\["databasePassword"\]$/mu,
+  );
+});
+
+test("RFC 26 rule 49: the help says that it runs code", async () => {
+  assert.match((await runBeside("/", ["check", "--help"])).stdout, /It runs the code of the app and its plugins/u);
+});

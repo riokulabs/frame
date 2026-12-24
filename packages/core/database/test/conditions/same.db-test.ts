@@ -9,7 +9,7 @@ import { type Engine, openPool } from "../../src/connect/connect.ts";
 import type { Session } from "../../src/transaction/session.ts";
 import { callsOf, stored } from "../../src/transaction/transaction.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
-import { type Case, caseFrom, singleComparisons } from "../support/generated-conditions.ts";
+import { type Case, caseFrom, comparisonsWithoutSigns, singleComparisons } from "../support/generated-conditions.ts";
 import { pickFrom } from "../support/generated-ties.ts";
 import { relatedTo, truthOf } from "../support/rules.ts";
 import { acme, birch } from "../support/ties.ts";
@@ -111,6 +111,19 @@ for (const engine of engines) {
     assert.deepEqual(without, []);
   });
 
+  test(`${engine}: RFC 28 rule 18: each comparison without capital letters and accents finds the same as in memory`, async (t) => {
+    await using open = await desk(t, engine);
+    const seen = new Set<string>();
+    await open.read(acme, async (session) => {
+      for (const condition of comparisonsWithoutSigns()) {
+        await answers(session, open.find, { kind: "filter", name: "task", condition, params: {} }, seen);
+      }
+    });
+    // One text alone is never unknown to a filter (RFC 21 rule 12), and each of these stands in some record.
+    const each = ["filter finds some", "icontains", "ieq", "istartsWith", "not false", "not true"];
+    assert.deepEqual([...seen].toSorted(), each);
+  });
+
   test(`${engine}: RFC 21 rules 12 to 17, 27, 28, 34 and 37: 2,000 generated conditions find the same in each workspace`, async (t) => {
     await using open = await desk(t, engine);
     const seen = new Set<string>();
@@ -138,6 +151,7 @@ for (const engine of engines) {
         "an empty param for contains",
         "an empty param for startsWith",
         "a link to a hidden record",
+        ...["ieq", "icontains", "istartsWith"],
       ],
     ];
     assert.deepEqual(

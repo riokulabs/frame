@@ -5,6 +5,8 @@ export {
   type CheckedCondition,
   type Condition,
   checkedParams,
+  type ExactOperator,
+  type FoldedOperator,
   type Item,
   type Kind,
   type Operator,
