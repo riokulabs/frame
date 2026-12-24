@@ -14,6 +14,8 @@ export interface SortPart {
 }
 
 const withoutOrder: ReadonlyMap<string, string> = new Map([
+  // Until its form without capitals is there (rule 17).
+  ["string", "a text"],
   ["text", "a text"],
   ["money", "an amount"],
   ["period", "a period"],

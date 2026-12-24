@@ -2,9 +2,10 @@
 // driver. Nothing takes the name of a database to remove, so no other one can be meant by mistake. It also looks whether
 // the database of a setup is empty, and removes what a killed run left behind (rules 3 and 5).
 import { randomBytes } from "node:crypto";
+import type { Compilable } from "kysely";
 import { type Answer, type DatabaseOptions, type Line, openPool } from "./connect/connect.ts";
-import { createStatements, type Table } from "./tables/tables.ts";
-import { DatabaseError } from "./transaction/transaction.ts";
+import { createStatements, quoted, type Table } from "./tables/tables.ts";
+import { checkedStatement, DatabaseError } from "./transaction/transaction.ts";
 
 export interface TestDatabase {
   readonly name: string;
@@ -13,28 +14,37 @@ export interface TestDatabase {
    * test that calls it is named. A second time does nothing.
    */
   remove(): Promise<void>;
+  /** After many new rows. Until then, a plan rests on what the server knew before. */
+  renewStatistics(table: string): Promise<void>;
+  /** How the server would run a statement that a session of this workspace may send. As text, and different on each. */
+  planOf(workspaceId: string, statement: Compilable<unknown>): Promise<string>;
 }
 
 const statements = {
   postgres: {
     // `template1` may have another encoding, and nobody can copy it while somebody else is connected to it.
     make: (name: string) => `CREATE DATABASE ${name} ENCODING 'UTF8' LOCALE 'C' TEMPLATE template0`,
+    renew: "ANALYZE",
     mark: ["CREATE TABLE sys_test (made_at timestamptz(3) NOT NULL)", "INSERT INTO sys_test VALUES (now())"],
   },
   mariadb: {
     make: (name: string) => `CREATE DATABASE ${name}`,
+    renew: "ANALYZE TABLE",
     mark: ["CREATE TABLE sys_test (made_at datetime(3) NOT NULL)", "INSERT INTO sys_test VALUES (UTC_TIMESTAMP(3))"],
   },
 };
 
+type Statement = ReturnType<typeof checkedStatement>;
+
 /** Gives the rows of the last one. */
-async function run(options: DatabaseOptions, texts: readonly string[]): Promise<Answer["rows"]> {
+async function run(options: DatabaseOptions, statements: readonly (string | Statement)[]): Promise<Answer["rows"]> {
   const pool = await openPool({ ...options, max: 1 });
   try {
     return await pool.use(async (connection) => {
       let rows: Answer["rows"] = [];
-      for (const text of texts) {
-        ({ rows } = await connection.query(text, []));
+      for (const one of statements) {
+        const { sql, parameters } = typeof one === "string" ? { sql: one, parameters: [] } : one;
+        ({ rows } = await connection.query(sql, parameters));
       }
       return rows;
     });
@@ -95,7 +105,9 @@ const isNotAllowed = (error: unknown): error is DatabaseError =>
 /** `options` name the database of the setup, where nothing is written. The new one stands beside it. */
 export async function makeTestDatabase(options: DatabaseOptions, tables: readonly Table[] = []): Promise<TestDatabase> {
   const name = `check_${randomBytes(8).toString("hex")}`;
-  const { make, mark } = statements[options.engine];
+  const { engine } = options;
+  const own = { ...options, name };
+  const { make, mark, renew } = statements[engine];
   let last = Promise.resolve();
   // One after another, so that a second one finds nothing left to do.
   const removeIt = () => {
@@ -107,13 +119,27 @@ export async function makeTestDatabase(options: DatabaseOptions, tables: readonl
   });
   try {
     // The mark is first: without it, a later run does not know what a killed one left behind.
-    await run({ ...options, name }, [...mark, ...createStatements(options.engine, tables)]);
+    await run(own, [...mark, ...createStatements(engine, tables)]);
   } catch (error) {
     // The first error says what is wrong. What cannot be removed now, a later run removes by its mark.
     await removeIt().catch(() => {});
     throw error;
   }
-  return { name, remove: removeIt };
+  return {
+    ...{ name, remove: removeIt },
+    renewStatistics: async (table) => {
+      const rows = await run(own, [`${renew} ${quoted(engine, table)}`]);
+      // MariaDB does not fail. It says in a row what is wrong.
+      if (rows.some(({ Msg_type: type }) => type === "Error")) {
+        throw new DatabaseError("database.failed", "The database did not renew its statistics. Is there such a table?");
+      }
+    },
+    planOf: async (workspaceId, statement) => {
+      const { sql, parameters } = checkedStatement(statement, engine, workspaceId);
+      const rows = await run(own, [{ sql: `EXPLAIN ${sql}`, parameters }]);
+      return rows.map((row) => Object.values(row).join(" ")).join("\n");
+    },
+  };
 }
 
 // Without the schemas of PostgreSQL itself. It keeps a type of its own (`c`) in the list of tables.

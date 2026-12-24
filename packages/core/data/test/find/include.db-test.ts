@@ -154,6 +154,20 @@ test(`${engine}: rule 38: a target that is hidden between the two statements is 
   assert.deepEqual([sent, result.records], [2, [ticket(1, unavailable)]]);
 });
 
+test(`${engine}: rules 15 and 18: a sorted page brings its targets along, with empty values and without`, async (t) => {
+  const { find, saveIn } = await desk(t, { all: [reads(["urgent", "customer"]), readsOf("customer", customers)] });
+  await saveIn(acme, [[red, { name: "Red" }]], "customer");
+  await saveIn(acme, [
+    [1, { urgent: true, customer_id: idOf(red) }],
+    [2, { urgent: null, customer_id: idOf(red) }],
+    [3, { urgent: false, customer_id: null }],
+  ]);
+  const question = { select: [], include: { customer: { select: ["name"] } }, sort: ["urgent"] };
+  const brought = { id: idOf(red), version: 1, name: "Red" };
+  const { records } = await find([member("all")], question);
+  assert.deepEqual(records, [ticket(2, brought), ticket(3, null), ticket(1, brought)]);
+});
+
 test(`${engine}: rule 6: several records for each one cannot come along yet, at no level`, async (t) => {
   const { find } = await desk(t, roles);
   const include = { customer: { include: { "ticket.customer": {} } } };

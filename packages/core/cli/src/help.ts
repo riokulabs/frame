@@ -1,5 +1,5 @@
 // What `--help` shows (RFC 26 rules 2 and 49). It reads nothing of an app.
-import { type Command, common, type Options } from "./options.ts";
+import { type Command, optionsOf } from "./options.ts";
 import { program } from "./program.ts";
 
 /** Without a command, all of them. */
@@ -14,8 +14,7 @@ export function helpLines(command: Command | undefined, commands: readonly Comma
       `"${program} <command> --help" says more about one.`,
     ];
   }
-  const all: Options = { ...command.options, ...common };
-  const options = Object.entries(all);
+  const options = Object.entries(optionsOf(command));
   return [
     `Usage: ${program} ${command.name} [options]`,
     "",

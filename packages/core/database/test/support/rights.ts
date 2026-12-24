@@ -28,6 +28,7 @@ export const ownRights: Readonly<Record<string, readonly Kind[]>> = {
   sys_try: ["SELECT", "INSERT", "DELETE"],
   sys_directory: ["SELECT", "INSERT", "UPDATE"],
   sys_directory_home: ["SELECT"],
+  sys_token_key: ["SELECT"],
   sys_workspace: ["SELECT", "INSERT", "UPDATE"],
   sys_migration: ["SELECT"],
   sys_migration_lease: ["SELECT"],
