@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import type { Json } from "@unpublished/contracts";
 import {
-  type Database,
   expand,
   finishMigration,
   makeTestDatabase,
@@ -18,7 +17,8 @@ import {
 } from "@unpublished/database";
 import { type Field, hashOf, type Model, plainForm, type Ref } from "@unpublished/schema";
 import { makeFinder } from "../../src/find/find.ts";
-import { access, acme, ana, begun, model as given, idOf, member } from "../save/support/desk.ts";
+import { asked } from "../save/support/changing.ts";
+import { type Acting, access, acme, ana, begun, model as given, idOf, member } from "../save/support/desk.ts";
 import { databaseFor, engine } from "../support/database.ts";
 
 const csat = (id: string) => ({ owner: "csat", id });
@@ -84,17 +84,62 @@ async function after(t: TestContext, ...plans: readonly (typeof enabled | typeof
     const outcome = await expand({ database: own, history: { finished: finished.slice(0, count) } });
     assert.ok(outcome.ok, JSON.stringify(outcome));
   };
-  return { database, tables: built.tables, run };
+  const folds = built.tables.find((one) => one.folds !== undefined && one.collection.id === "col_ticket")?.name;
+  assert.ok(folds);
+  return { database, tables: built.tables, folds, run };
 }
 type Desk = Awaited<ReturnType<typeof after>>;
 
-const moment = stored("datetime", "2026-12-23T10:00:00Z");
-const always = { version: 1, edit_version: 1, created_at: moment, updated_at: moment };
-const save = (database: Database, number: number, values: object, table = "ticket") =>
-  database.transaction(acme, async ({ build, run }) => {
-    await run(build.insertInto(table).values({ workspace_id: acme, id: idOf(number), ...always, ...values }));
+type Begun = ReturnType<typeof begun>;
+/** One action, with its history. New IDs begin behind `number`. */
+const acting = <T>({ database, tables }: Desk, number: number, work: (at: Begun) => Promise<T>, as: Acting = {}) =>
+  database.transaction(acme, async (session) => {
+    const at = begun(session, tables, { ...as, from: number + 1, head: { ...as.head, id: idOf(number) } });
+    const answer = await work(at);
+    await at.save.end([]);
+    return answer;
   });
-const own = (title: string) => ({ title, priority: "low", reference: title, status: "st_new" });
+const first = idOf(1);
+const makeFirst = (desk: Desk) =>
+  acting(desk, 100, ({ create }) => create({ id: first, title: "first", reference: "first" }));
+
+const ofPlugin = { csat_code: "C1", csat_skip: true, csat_agent_id: idOf(50) };
+/** As the release with the plugin saves it: the member, and the fields of the first ticket with their folded form. */
+async function saveOfPlugin({ database, folds }: Desk) {
+  const moment = stored("datetime", "2026-12-23T10:00:00Z");
+  const always = { version: 1, edit_version: 1, created_at: moment, updated_at: moment };
+  await database.transaction(acme, async ({ build, run }) => {
+    const person = { workspace_id: acme, id: idOf(50), ...always, kind: "person", state: "active" };
+    await run(build.insertInto("sys_member").values(person));
+    for (const [table, values] of [
+      ["ticket", ofPlugin],
+      [folds, { csat_code: "c1" }],
+    ] as const) {
+      const changed = run(
+        build.updateTable(table).set(values).where("workspace_id", "=", acme).where("id", "=", first),
+      );
+      assert.equal(await changed, 1);
+    }
+  });
+}
+/** What stands in the columns of the plugin, by the ID of the ticket. */
+async function leftIn({ database, folds }: Desk) {
+  const rows = await database.read(acme, ({ build, rows: ask }) =>
+    ask(
+      build
+        .selectFrom("ticket")
+        .innerJoin(`${folds} as f`, (join) =>
+          join.onRef("f.id", "=", "ticket.id").onRef("f.workspace_id", "=", "ticket.workspace_id"),
+        )
+        .select(["ticket.id", "ticket.csat_code", "ticket.csat_skip", "ticket.csat_agent_id", "f.csat_code as fold"])
+        .where("ticket.workspace_id", "=", acme)
+        .orderBy("ticket.id"),
+      { id: "id", csat_code: "text", csat_skip: "boolean", csat_agent_id: "id", fold: "text" },
+    ),
+  );
+  return rows.map((row) => ({ ...row }));
+}
+const kept = { id: first, ...ofPlugin, fold: "c1" };
 
 /** What somebody hears: the answer, or all of the error. */
 const heard = async (work: Promise<unknown>) => {
@@ -107,23 +152,27 @@ const heard = async (work: Promise<unknown>) => {
 };
 
 /** Everything that an app can ask of `data` so far. `name` is the field that it asks for, and new IDs begin at `from`. */
-async function answersOf({ database, tables }: Desk, name: string, from: number) {
+async function answersOf(desk: Desk, name: string, from: number) {
+  const { database, tables } = desk;
   const finder = makeFinder({ model, tables, access });
   const find = (question: object) =>
     finder.find(
       database,
       acme,
       { from: "ticket", ...question },
-      {
-        ...{ asker: ana, bearers: [member("writer")], now: "2026-12-23T10:00:00.000Z", zone: "UTC" },
-      },
+      { ...{ asker: ana, bearers: [member("writer")], now: "2026-12-23T10:00:00.000Z", zone: "UTC" } },
     );
   let next = from;
-  const act = (work: (at: ReturnType<typeof begun>) => Promise<unknown>) => {
+  const act = (work: (at: Begun) => Promise<unknown>, as?: Acting) => {
     next += 10;
-    return heard(database.transaction(acme, (session) => work(begun(session, tables, { from: next }))));
+    return heard(acting(desk, next, work, as));
   };
-  const get = (options: object = {}) => act(({ data }) => data("ticket").get(idOf(1), options));
+  const change = (values: object, seen?: object) =>
+    act(async ({ data }) => {
+      const { version } = await data("ticket").get(first);
+      return data("ticket").update(first, { ...values }, seen ?? { version });
+    }, asked());
+  const get = (options: object = {}) => act(({ data }) => data("ticket").get(first, options));
   return {
     list: await heard(find({})),
     selected: await heard(find({ select: ["title", name] })),
@@ -135,19 +184,27 @@ async function answersOf({ database, tables }: Desk, name: string, from: number)
     created: await act(({ create }) => create({ title: "new" })),
     "created with the field": await act(({ create }) => create({ title: "new", [name]: "C1" })),
     "a value that another one has": await act(({ create }) => create({ title: "new", reference: "first" })),
+    changed: await change({ title: `changed ${from}` }),
+    "changed with the field": await change({ title: "b", [name]: "C2" }),
+    "changed by somebody who saw an old version": await change({ title: "b" }, { version: 1 }),
     "a link to nothing": await act(({ create }) => create({ title: "new", customer: idOf(999) })),
   };
 }
 
-test(`${engine}: RFC 49 rule 31: no answer and no error says that a disabled plugin left fields`, async (t) => {
-  const [with_, never] = [await after(t, enabled, disabled), await after(t, disabled)];
+/** Two databases with one ticket: the plugin of one is disabled now, and the other never had it. */
+async function both(t: TestContext) {
+  const [with_, never] = [await after(t, enabled, disabled, enabled), await after(t, disabled)];
   await with_.run(1);
   await never.run(1);
-  await save(with_.database, 50, { kind: "person", state: "active" }, "sys_member");
-  await save(with_.database, 1, { ...own("first"), csat_code: "C1", csat_skip: true, csat_agent_id: idOf(50) });
-  await save(never.database, 1, own("first"));
+  await makeFirst(with_);
+  await makeFirst(never);
+  await saveOfPlugin(with_);
   await with_.run(2);
+  return { with_, never };
+}
 
+test(`${engine}: RFC 49 rule 31: no answer and no error says that a disabled plugin left fields`, async (t) => {
+  const { with_, never } = await both(t);
   const names = ["csat_code", "csat_skip", "csat_agent", "csat_agent_id"];
   for (const [index, name] of names.entries()) {
     const from = 1000 * (index + 1);
@@ -156,20 +213,20 @@ test(`${engine}: RFC 49 rule 31: no answer and no error says that a disabled plu
   // Here no question names one. So whatever names it did not get it from there.
   const answers = await answersOf(with_, "unknown", 9000);
   assert.doesNotMatch(JSON.stringify(answers), /csat|fld_cs|C1/);
-  assert.equal("answer" in answers.list && "answer" in answers.one && "answer" in answers.created, true);
+  const { list, one, created, changed } = answers;
+  assert.ok([list, one, created, changed].every((heardOf) => "answer" in heardOf));
+});
 
-  // The one from before keeps its values, and the new ones have none.
-  const rows = await with_.database.read(acme, ({ build, rows: ask }) =>
-    ask(
-      build
-        .selectFrom("ticket")
-        .select(["title", "csat_code", "csat_skip"])
-        .where("workspace_id", "=", acme)
-        .orderBy("id"),
-      { title: "text", csat_code: "text", csat_skip: "boolean" },
-    ),
-  );
-  assert.deepEqual(rows[0], { title: "first", csat_code: "C1", csat_skip: true });
-  assert.ok(rows.length > 1);
-  assert.ok(rows.slice(1).every((row) => row.csat_code === null && row.csat_skip === null));
+test(`${engine}: RFC 49 rule 31: a record that changes while a field is hidden keeps its value until the plugin is back`, async (t) => {
+  const { with_ } = await both(t);
+  const change = (number: number, version: number, values: object) =>
+    acting(with_, number, ({ data }) => data("ticket").update(first, { ...values }, { version }), asked());
+  // Each of these texts has its folded form in the same row as that of the hidden one.
+  assert.deepEqual(await change(200, 1, { title: "Changed", team: "Sales", priority: "low" }), { version: 2 });
+  assert.deepEqual(await change(300, 2, { title: "Again", reference: null, team: null }), { version: 3 });
+  const { id } = await acting(with_, 400, ({ create }) => create({ title: "new" }));
+  const nothing = { id, csat_code: null, csat_skip: null, csat_agent_id: null, fold: null };
+  assert.deepEqual(await leftIn(with_), [kept, nothing]);
+  await with_.run(3);
+  assert.deepEqual(await leftIn(with_), [kept, nothing]);
 });
