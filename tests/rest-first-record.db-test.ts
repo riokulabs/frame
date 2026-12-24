@@ -54,12 +54,18 @@ async function openDesk(t: TestContext) {
   const server = JSON.parse(given);
   const line = await lineTo(server);
   process.env["TEST_DATABASE"] = JSON.stringify({ ...server, host: "127.0.0.1", port: line.port });
+  let giveTo = async (_member: string | undefined): Promise<void> => {};
   let rowsIn = async (_workspace: string): Promise<Record<string, Record<string, unknown>[]>> => ({});
   const own = await freePort();
   const desk = await startHelpDesk(own, async ({ model, actions, ruleOf, everywhere }) => {
     const opened = await openFor(t, model);
     rowsIn = opened.rowsIn;
     const { database, tables } = opened;
+    giveTo = async (member) => {
+      await database.transaction(workspaceId, ({ build, run }) =>
+        run(build.updateTable("ticket").set({ created_by: member }).where("workspace_id", "=", workspaceId)),
+      );
+    };
     const access = { ruleOf, everywhere };
     const { find } = makeFinder({ model, tables, access });
     return {
@@ -75,7 +81,7 @@ async function openDesk(t: TestContext) {
   const { status, text } = await send({ path: "/api/v1/customers/register", body: caller, headers: ana });
   assert.deepEqual([status, text], [204, ""]);
   const [customer] = (await rows())["customer"] ?? [];
-  return { send, line, rows, requester: String(customer?.["id"]) };
+  return { send, line, rows, giveTo, requester: String(customer?.["id"]) };
 }
 const caller = { name: "Mia", email: "mia@example.com" };
 const author = personOf("ana")?.member;
@@ -83,7 +89,7 @@ const author = personOf("ana")?.member;
 const ticket = { subject: `Die Tür "klemmt", sagt José 🚪`, priority: "high" };
 
 test("S-043: a ticket sent over REST is in the database when the answer comes, and can be read", async (t) => {
-  const { send, rows, requester } = await openDesk(t);
+  const { send, rows, giveTo, requester } = await openDesk(t);
   const { status, headers, text } = await send({ body: { ...ticket, requester }, headers: ana });
   const saved = await rows();
   const { id, ...others } = JSON.parse(text);
@@ -113,8 +119,16 @@ test("S-043: a ticket sent over REST is in the database when the answer comes, a
   assert.equal(updatedAt, createdAt);
   assert.deepEqual(record, {
     ...{ ...ticket, id, version: 1, createdBy: author, updatedBy: author, resolution: null, status: "open" },
-    requester: { unavailable: true }, // No question asks yet whether the target of a link may be read.
+    requester, // An agent may read every customer.
   });
+
+  // Tom may read his own tickets and no customer. He may open none, so the test makes this one his.
+  await giveTo(personOf("tom")?.member);
+  const ofTom = await send({ method: "GET", path: `/api/v1/tickets/${id}`, headers: tom });
+  assert.equal(ofTom.status, 200);
+  const { requester: hidden, restricted } = JSON.parse(ofTom.text);
+  assert.deepEqual([hidden, restricted], [{ unavailable: true }, ["priority"]]);
+  assert.ok(!ofTom.text.includes(requester), ofTom.text);
 });
 
 test("(S) S-043: whoever may not, or sends something wrong, is refused, and every table is as before", async (t) => {
