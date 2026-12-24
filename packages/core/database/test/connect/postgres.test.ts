@@ -51,7 +51,7 @@ test("no statement gets a name, so the server plans each run for its own values"
   const server = createServer((line) => {
     line.on("error", () => {});
     line.once("data", () => line.write(welcome));
-    line.on("data", (part) => {
+    line.on("data", (part: Buffer) => {
       sent = Buffer.concat([sent, part]);
       const synced = messagesIn(sent).filter(({ letter }) => letter === "S").length;
       for (; answered < synced; answered += 1) {
