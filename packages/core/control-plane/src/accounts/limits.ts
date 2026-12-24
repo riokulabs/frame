@@ -81,8 +81,8 @@ export async function tryOnce(tries: Tries, limits: readonly Limit[]): Promise<T
 const minute = 60_000;
 const mostAtOnce = 10_000;
 
-/** Rule 6, for as long as the process runs. It does not keep the process alive. */
-export function removeEndedTries(tries: Tries): void {
+/** Rule 6, until what it gives is called. It does not keep the process alive. */
+export function removeEndedTries(tries: Tries): () => void {
   let isRemoving = false;
   const remove = async () => {
     if (isRemoving) {
@@ -93,5 +93,6 @@ export function removeEndedTries(tries: Tries): void {
     await tries.removeEndedTries(mostAtOnce).catch(() => {});
     isRemoving = false;
   };
-  setInterval(remove, minute).unref();
+  const timer = setInterval(remove, minute).unref();
+  return () => clearInterval(timer);
 }

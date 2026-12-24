@@ -35,7 +35,7 @@ test("the core is these fifteen packages", () => {
   );
 });
 
-const others = ["packages/public/sdk", "packages/public/testing"];
+const others = ["packages/public/app", "packages/public/sdk", "packages/public/testing"];
 for (const folder of [...names.map((name) => `packages/core/${name}`), ...others]) {
   const name = basename(folder);
   test(`${name} is private, has the shared version and is an ES module with exports`, () => {

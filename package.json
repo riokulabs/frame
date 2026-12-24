@@ -22,6 +22,7 @@
     "@types/node": "26.6.12",
     "@unpublished/access": "workspace:*",
     "@unpublished/actions": "workspace:*",
+    "@unpublished/app": "workspace:*",
     "@unpublished/auth-better": "workspace:*",
     "@unpublished/calls": "workspace:*",
     "@unpublished/cli": "workspace:*",

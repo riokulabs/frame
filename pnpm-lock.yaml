@@ -197,6 +197,9 @@ importers:
       '@unpublished/actions':
         specifier: workspace:*
         version: link:packages/core/actions
+      '@unpublished/app':
+        specifier: workspace:*
+        version: link:packages/public/app
       '@unpublished/auth-better':
         specifier: workspace:*
         version: link:packages/plugins/auth-better
@@ -523,6 +526,16 @@ importers:
       '@unpublished/sdk':
         specifier: workspace:*
         version: link:../../public/sdk
+
+  packages/public/app:
+    dependencies:
+      '@unpublished/runtime':
+        specifier: workspace:*
+        version: link:../../core/runtime
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
 
   packages/public/sdk:
     dependencies:

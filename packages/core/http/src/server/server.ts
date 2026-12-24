@@ -5,6 +5,7 @@ export { type Listening, type ListenOptions, type ListenProblem, listen } from "
 export {
   type HttpReport,
   type HttpServer,
+  makeServer,
   type OpenedServer,
   openServer,
   type ServerOptions,

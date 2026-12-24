@@ -6,6 +6,8 @@ export type { Answered, Edge, EdgeFault, GivenContext } from "./server/server.ts
 export {
   type HttpReport,
   type HttpServer,
+  type ListenProblem,
+  makeServer,
   type OpenedServer,
   openServer,
   type ServerOptions,
