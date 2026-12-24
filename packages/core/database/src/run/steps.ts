@@ -10,10 +10,10 @@ import {
   type Key,
   type StoredNames,
   type Table,
-  tablesOf,
 } from "../tables/tables.ts";
-import { has, isSame, notYetUnique, type Pair, pairsOf } from "./pairs.ts";
+import { has, isIndexOf, notYetUnique, type Pair, pairsOf } from "./pairs.ts";
 import * as sql from "./sql.ts";
+import { isSame, storedTables } from "./stored-tables.ts";
 
 /** The journal keeps `name`, so it stays the same in every version of the framework. */
 export type Step = { readonly name: string } & (
@@ -41,14 +41,14 @@ type Stage = (engine: Engine, pair: Pair, table: Table, migration: Migration) =>
 
 /** `before` is the migration before this one. What its file says in `runs` and `cost` decides nothing here. */
 export function stepsOf(engine: Engine, before: Stored, migration: Migration, names: StoredNames): Steps {
-  const { model, hidden } = migration;
-  const old = tablesOf(engine, { ...model, collections: [...before.model.collections, ...before.hidden] }, names);
-  const next = tablesOf(engine, model, names);
-  const middle = tablesOf(engine, { ...model, collections: notYetUnique(model.collections, before) }, names);
+  const { model } = migration;
+  const old = storedTables(engine, before, model, names);
+  const next = storedTables(engine, migration, model, names);
+  const middle = storedTables(engine, migration, model, names, notYetUnique(before));
   if (!old.ok || !next.ok || !middle.ok) {
     return { ok: false, problems: [old, next.ok ? middle : next].flatMap((one) => (one.ok ? [] : one.problems)) };
   }
-  const pairs = pairsOf([old.tables, middle.tables, next.tables], before.hidden, hidden);
+  const pairs = pairsOf([old.tables, middle.tables, next.tables], before);
   const run = (stages: readonly Stage[]) =>
     stages.flatMap((stage) =>
       pairs.flatMap((pair) => {
@@ -138,8 +138,7 @@ const dropUnique: Stage = (engine, pair, table) =>
     );
 
 /** A plugin that comes back gets those that it had only while contracting. */
-const isBack = ({ old, wasHidden }: Pair, { columns: [, name = ""] }: Key) =>
-  wasHidden && old !== undefined && has(old, { name });
+const isBack = ({ wasHidden }: Pair, { columns: [, name = ""] }: Key) => wasHidden.has(name);
 
 const addForeignKeys: Stage = (engine, pair, table) =>
   added(pair, "fk")
@@ -212,10 +211,10 @@ function isReplacement({ collection, old, isFolded }: Pair, key: Key, { changes 
   if (isFolded || column?.field === undefined || !isOwnIndex(key)) {
     return false;
   }
-  const { id } = column.field;
+  const relation = column.field;
   const isListed = changes.some(
-    ({ change, collection: ref, field, part }) =>
-      change === "add" && field === undefined && isSame(ref, collection) && (part === id || part === `${id}, id`),
+    ({ change, collection: ref, field, to }) =>
+      change === "add" && field === undefined && isSame(ref, collection) && isIndexOf(relation, to),
   );
   const wasUnique = old?.keys.some(({ kind, columns }) => kind === "uq" && columns[1] === name);
   return !isListed && !wasUnique;
@@ -226,7 +225,7 @@ const addReplacements: Stage = (engine, pair, table, migration) =>
     .filter((key) => isReplacement(pair, key, migration))
     .map((key) => step(`add-index ${key.name}`, sql.addIndex(engine, table, key), { does: "add-index", table, key }));
 
-const isRemoved = ({ next, isHidden }: Pair) => next === undefined && !isHidden;
+const isRemoved = ({ next }: Pair) => next === undefined;
 const goneColumns = ({ old, next }: Pair): Column[] =>
   old === undefined || next === undefined ? [] : old.columns.filter((column) => !has(next, column));
 

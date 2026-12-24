@@ -5,7 +5,7 @@ import { type Json, safeValue } from "@unpublished/contracts";
 import type { Collection, Field, HiddenField, IndexPart, Model, Ref, State } from "@unpublished/schema";
 import { compareLists } from "./compare-lists.ts";
 import * as work from "./cost.ts";
-import { type Before, fieldsBefore, inOrder, type Stored, withoutAdded } from "./hidden-fields.ts";
+import { type Before, fieldsBefore, inOrder, isFromPlugin, type Stored, withoutAdded } from "./hidden-fields.ts";
 import { refusal, refusedRemoval, refusedSetting, type UnsupportedChange } from "./refusals.ts";
 
 export type { Stored } from "./hidden-fields.ts";
@@ -147,7 +147,8 @@ const valueAt = (holder: object, key: string): unknown => (holder as Record<stri
 function changesOfCollection(before: Collection, after: Collection): Found[] {
   const spot = { collection: refOf(after) };
   const fields = compareLists(before.fields, after.fields, refText);
-  const indexes = compareLists(before.indexes, after.indexes, indexText);
+  const textOf = (parts: readonly IndexPart[]) => indexText(after, parts);
+  const indexes = compareLists(before.indexes, after.indexes, textOf);
   const settings = differingKeys(before, after)
     .filter((key) => !["fields", "indexes", "pointedAtBy"].includes(key))
     .map((key): Found => {
@@ -164,18 +165,26 @@ function changesOfCollection(before: Collection, after: Collection): Found[] {
     ...fields.added.flatMap((added) => newField(after, added)),
     ...fields.kept.flatMap(([old, field]) => changesOfField(after, old, field)),
     ...(fields.isMoved ? [moved(spot, "fields", before.fields.map(refOf), after.fields.map(refOf))] : []),
-    ...indexes.added.map((to) => change({ ...spot, part: indexText(to.value) }, "add", work.newIndex, { to })),
-    ...(indexes.isMoved ? [moved(spot, "indexes", before.indexes.map(indexText), after.indexes.map(indexText))] : []),
+    ...indexes.added.map((to) => change({ ...spot, part: textOf(to.value) }, "add", work.newIndex, { to })),
+    ...(indexes.isMoved ? [moved(spot, "indexes", before.indexes.map(textOf), after.indexes.map(textOf))] : []),
     ...indexes.gone.map((from) =>
-      change({ ...spot, part: indexText(from) }, "remove", work.removedIndex(from, after), { from }),
+      change({ ...spot, part: textOf(from) }, "remove", work.removedIndex(from, after), { from }),
     ),
     ...fields.gone.map((field) => removed({ ...spot, field: refOf(field) }, field)),
   ];
 }
 
-/** By ID, because a renamed field leaves an index as it was. */
-const indexText = (parts: readonly IndexPart[]) =>
-  parts.map((part) => ("system" in part ? part.system : part.field.id)).join(", ");
+/** By ID, because a renamed field leaves an index as it was. Two plugins can use the same ID, so theirs has its owner. */
+const indexText = (collection: Ref, parts: readonly IndexPart[]) =>
+  parts
+    .map((part) => {
+      if ("system" in part) {
+        return part.system;
+      }
+      const { owner, id } = part.field;
+      return isFromPlugin(part.field, collection) ? `${owner}.${id}` : id;
+    })
+    .join(", ");
 
 /** One that is required or unique is added without that, which is then a change of its own: it is binding only later. */
 function newField(collection: Collection, { at, value: field }: { at: number; value: Field }): Found[] {

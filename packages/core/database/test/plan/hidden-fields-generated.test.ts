@@ -55,15 +55,18 @@ function collectionsOf(pick: Pick, enabled: ReadonlySet<string>): Collection[] {
 }
 
 const textOf = ({ owner, id }: Ref) => `${owner} ${id}`;
-const indexText = (parts: readonly IndexPart[]) =>
-  parts.map((part) => ("system" in part ? part.system : part.field.id)).join(", ");
+const indexText = ({ owner }: Ref, parts: readonly IndexPart[]) =>
+  parts
+    .map((part) => ("system" in part ? { owner, id: part.system } : part.field))
+    .map((one) => (one.owner === owner || one.owner === "app" ? one.id : `${one.owner}.${one.id}`))
+    .join(", ");
 
 /** All that is stored, in one form without an order: a line for each thing. */
 function linesOf({ model, hidden, hiddenFields = [] }: Stored): string[] {
   const lines = (where: string) => (one: Collection) => [
     `${where} ${textOf(one)}`,
     ...one.fields.map((field) => `${textOf(one)}: field ${JSON.stringify(field)}`),
-    ...one.indexes.map((parts) => `${textOf(one)}: index ${indexText(parts)}`),
+    ...one.indexes.map((parts) => `${textOf(one)}: index ${indexText(one, parts)}`),
   ];
   const ofField = (one: HiddenField) => `${textOf(one.collection)}: hidden ${JSON.stringify(one.field)}`;
   return [...model.collections.flatMap(lines("model")), ...hidden.flatMap(lines("away")), ...hiddenFields.map(ofField)];
