@@ -54,6 +54,7 @@ test(`${engine}: RFC 24 rules 34, 35 and 37: an action, one that it calls and a 
         ...{ parts, form: 1 },
       },
     ],
+    sys_outbox: [{ workspace_id: acme, commit: commitId, at: now, events: [], form: 1 }],
     changes: [
       { ...row, at: now, version: 2, part: 0, values: { [priority]: ["low", "high"], [team]: [null, "a"] } },
       { ...row, at: now, version: 3, part: 1, values: { [team]: ["a", "b"] } },
@@ -97,7 +98,7 @@ test(`${engine}: RFC 24 rules 33 and 36: changed and changed back leaves the act
     change(0, 2, { fld_priority: ["low", "high"] }),
     change(0, 2, { fld_priority: ["high", "low"] }),
   ]);
-  assert.deepEqual(Object.keys(await everything()), ["sys_commit"]);
+  assert.deepEqual(Object.keys(await everything()).toSorted(), ["sys_commit", "sys_outbox"]);
 });
 
 test(`${engine}: RFC 24 rule 40: a record that can only be added has the names of its fields, and no value`, async (t) => {

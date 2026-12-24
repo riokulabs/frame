@@ -55,6 +55,11 @@ export async function freePort(): Promise<number> {
   return port;
 }
 
+/** The line of an app in development, without its port and the time that it took. */
+export const plainStart = (stdout: string) =>
+  stdout.replace(/(?<=is running at http:\/\/localhost:)\d+, after \d+\.\d(?= seconds$)/mu, "<port>, after <time>");
+export const isRunning = "helpdesk is running at http://localhost:<port>, after <time> seconds\n";
+
 const start = 'import { runApp } from "@unpublished/runtime"; await runApp(process.argv[1]);';
 /** A process that runs the app. `said` waits until it wrote this text. */
 export function run(

@@ -23,9 +23,11 @@ export interface Trying {
   readonly limitMs?: number;
 }
 type Request = Omit<Tried, "action">;
+/** An input, and who has to ask with it. Or why there is none. */
+export type Given = Omit<Request, "workspace"> | { readonly why: string };
 type Outcome = { readonly answer: ActionAnswer; readonly request: Request } | { readonly why: string };
 
-const late = Symbol("late");
+export const late = Symbol("late");
 
 /** One after another, in the order of the catalog. */
 export async function tryActions(
@@ -56,7 +58,7 @@ export async function tryActions(
 
   async function withSample(action: CatalogAction, sample: Sample): Promise<Outcome> {
     const place = await workspace();
-    const given = await inputOf(sample, place, limitMs);
+    const given = await givenBy(sample, place, limitMs);
     return "why" in given ? given : ask(action, { workspace: place, ...given });
   }
 
@@ -78,7 +80,7 @@ export async function tryActions(
 }
 
 /** It succeeded, or nobody may do it, and it said so. */
-const counts = ({ risk }: CatalogAction, answer: ActionAnswer) =>
+export const counts = ({ risk }: CatalogAction, answer: ActionAnswer) =>
   answer.ok || (risk === "forbidden" && answer.code === "action.forbidden");
 
 /** Whether another input may help. */
@@ -88,7 +90,7 @@ const isRefused = (action: CatalogAction, outcome: Outcome) =>
     : !(counts(action, outcome.answer) || (!outcome.answer.ok && outcome.answer.code === "action.unknown"));
 
 /** With only what is required, it would succeed and change nothing. So its first refusal is what is told. */
-function isEmptyUpdate({ source, target, input }: CatalogAction): boolean {
+export function isEmptyUpdate({ source, target, input }: CatalogAction): boolean {
   const values = Object.entries(input).filter(([name]) => name !== target);
   return (
     source === "collection" && target !== undefined && values.length > 0 && values.every(([, one]) => !one.required)
@@ -96,11 +98,7 @@ function isEmptyUpdate({ source, target, input }: CatalogAction): boolean {
 }
 
 /** Its error has data of the app in it, so only the code is told. */
-async function inputOf(
-  sample: Sample,
-  workspace: TestWorkspace,
-  limitMs: number,
-): Promise<Omit<Request, "workspace"> | { readonly why: string }> {
+export async function givenBy(sample: Sample, workspace: TestWorkspace, limitMs: number): Promise<Given> {
   let given: unknown;
   try {
     given = await within(limitMs, Promise.resolve(sample(workspace)));
@@ -124,7 +122,7 @@ async function inputOf(
 const isClient = (value: unknown): value is TestClient => isObject(value) && typeof value["tryRun"] === "function";
 
 /** What still runs then is left alone: nothing can stop it from here. */
-async function within<T>(limitMs: number, work: Promise<T>): Promise<T | typeof late> {
+export async function within<T>(limitMs: number, work: Promise<T>): Promise<T | typeof late> {
   const limit = Promise.withResolvers<typeof late>();
   const timer = setTimeout(() => limit.resolve(late), limitMs);
   try {

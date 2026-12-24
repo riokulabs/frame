@@ -35,8 +35,8 @@ Acceptance criteria:
   address, and how long the start took. A version that the app does not have is called "none"
 - Given signing up is off, a hook rests, or a risk was allowed by name (S-057.6), when it has started, then each has one line, with the
   setting or plugin that it depends on. If there is none of these, no line speaks of it
-- Given nobody is a member yet, when it has started in development, then the window names a next step that works as the app is set: with signing up off, it is not signing up. With a
-  member, it names none
+- Given nobody owns the app yet, when it has started in development, then the window names a next step that works as the app is set: with signing up off, it is not signing up. If somebody
+  has signed up, the step is to make them the owner, also if signing up made them a member already (S-089). Once there is an owner, it names none
 - Given somebody develops (S-090), when a saved file starts the app anew, then one line says so and how long it took. Of the lines above, only those come again that changed
 - Given the app waits for its database, when 60 seconds have passed with the same reason, then the window says it again, and for how long it has
   waited. That repeats every 60 seconds

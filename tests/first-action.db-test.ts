@@ -14,6 +14,7 @@ const ticketRow = {
 const foldTable = "sys_fold1_ticket_9d63f9365f";
 const recordRow = { workspace_id: acme, collection: "app.col_ticket", state: "live", leads_to: null, marks: null };
 const commitRow = { workspace_id: acme, at: now, cause: "request", member: anaId, form: 1 };
+const outboxRow = { workspace_id: acme, at: now, events: [], form: 1 };
 
 type Rows = Readonly<Record<string, readonly Readonly<Record<string, unknown>>[]>>;
 /** The rows with one text for each change in place of the hashes and salts, which are new each time. */
@@ -42,6 +43,7 @@ test("a person opens a ticket, and the server has it with its author and its his
     [foldTable]: [{ workspace_id: acme, id, title: "help" }],
     sys_record: [{ ...recordRow, id }],
     sys_commit: [{ ...commitRow, id: commit, action: "ticket.create", parts: [{ name: "ticket.create", by: ana }] }],
+    sys_outbox: [{ ...outboxRow, commit }],
     history: [newTicket(id, commit, "low")],
   };
   const { acme: inAcme, birch: inBirch } = await everything();
@@ -60,6 +62,7 @@ test("RFC 23 rule 6: an action from code saves a ticket too, under its own name"
     [foldTable]: [{ workspace_id: acme, id, title: "help" }],
     sys_record: [{ ...recordRow, id }],
     sys_commit: [{ ...commitRow, id: commit, action: "ticket.phone", parts: [{ name: "ticket.phone", by: ana }] }],
+    sys_outbox: [{ ...outboxRow, commit }],
     history: [newTicket(id, commit, "high")],
   };
   const { acme: inAcme, birch: inBirch } = await everything();
@@ -188,6 +191,7 @@ test("(S) of 50 calls at once, each row stands in the workspace of its call and 
       [foldTable]: folds = [],
       sys_record: records = [],
       sys_commit: commits = [],
+      sys_outbox: outbox = [],
       ...rest
     } = tables;
     const { history, ...others } = readable(rest);
@@ -204,6 +208,7 @@ test("(S) of 50 calls at once, each row stands in the workspace of its call and 
       ticket.map(({ id, title }) => `${id} ${title}`).sort(),
     );
     assert.deepEqual(commits.map(({ member }) => member).sort(), people.toSorted());
+    assert.deepEqual(outbox.map(({ commit }) => commit).sort(), commits.map(({ id }) => id).sort());
     assert.deepEqual(history.map(({ record }) => record).sort(), ticket.map(({ id }) => id).sort());
     assert.deepEqual(others, {});
   }

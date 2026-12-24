@@ -14,7 +14,9 @@ import { readModel } from "@unpublished/runtime";
 const program = join(import.meta.dirname, "run-app/program.ts");
 /** Only ends a test that hangs. A busy computer needs seconds to start a few processes. */
 const inTime = { timeout: 30_000 };
-const isRunning = "helpdesk is running\n";
+const isRunning = "helpdesk is running at http://localhost:3000, after <time> seconds\n";
+/** Without the time that the start took. */
+const plain = (text: string) => text.replace(/(?<=, after )\d+\.\d(?= seconds$)/mu, "<time>");
 /** Stands before everything else in the window, once the app listens. */
 const link =
   /^This app runs in development\. It answers only this computer, and only through this link:\n {2}http:\/\/localhost:3000\/\.try\/[\w-]{43}\n/u;
@@ -62,7 +64,7 @@ class Program {
 
   /** Waits until this was written. */
   async says(text: string, where: "stdout" | "stderr" = "stdout"): Promise<void> {
-    while (!this[where].includes(text)) {
+    while (!plain(this[where]).includes(text)) {
       assert.equal(this.child.exitCode, null, this.stderr);
       await pause(5);
     }
@@ -71,7 +73,7 @@ class Program {
   /** Without the link, which is another one each time. */
   async result() {
     const code = await this.ended;
-    return { code, stdout: this.stdout, stderr: this.stderr.replace(link, "") };
+    return { code, stdout: plain(this.stdout), stderr: this.stderr.replace(link, "") };
   }
 }
 
@@ -261,5 +263,5 @@ test("RFC 11 rule 31: the name of the app stays on one line", inTime, async () =
   const app = new Program(await write({ survey: {} }, "help\ndesk"));
   await app.says("\n");
   app.child.kill("SIGTERM");
-  assert.deepEqual(await app.result(), { code: 0, stdout: '"help\\ndesk" is running\n', stderr: "" });
+  assert.deepEqual(await app.result(), { code: 0, stdout: isRunning.replace("helpdesk", '"help\\ndesk"'), stderr: "" });
 });

@@ -1,9 +1,8 @@
 // Runs one file with tests of an author on one setup, in processes of its own (RFC 33 rules 27 and 34).
 import { randomBytes } from "node:crypto";
-import { once } from "node:events";
 import { extname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { type OutsideCall, startGuarded } from "../guard/guard.ts";
+import { endOf, errorIn, type OutsideCall, startGuarded } from "../guard/guard.ts";
 import { leftOut, type Told } from "./told.ts";
 
 /** Where a file runs. */
@@ -97,8 +96,6 @@ function toldIn(line: string): Told | undefined {
   }
 }
 
-const mostOutput = 64 * 1024;
-
 async function runOnce(file: string, environment: NodeJS.ProcessEnv, skipped: readonly string[], limits: Limits) {
   // One that this process has, when it is a test itself, would change what the other tells.
   const { NODE_TEST_CONTEXT: _, ...env } = environment;
@@ -106,10 +103,10 @@ async function runOnce(file: string, environment: NodeJS.ProcessEnv, skipped: re
   let lost: { readonly why: "call" | "time"; readonly in?: string | undefined } | undefined;
   const stop = (why: NonNullable<typeof lost>) => {
     lost ??= why;
-    child.kill("SIGKILL");
+    started.child.kill("SIGKILL");
   };
   const late = (test: string | undefined) => stop({ why: "call", in: test });
-  const { child, outsideCalls } = startGuarded(
+  const started = startGuarded(
     fileURLToPath(besides("entry")),
     { ...env, [leftOut]: JSON.stringify(skipped) },
     {
@@ -123,28 +120,15 @@ async function runOnce(file: string, environment: NodeJS.ProcessEnv, skipped: re
     },
   );
   const limit = setTimeout(() => stop({ why: "time" }), limits.fileMs);
-  const end = () => child.kill("SIGKILL");
-  process.once("exit", end);
-  let errors = "";
-  child.stdout?.resume();
-  child.stderr?.setEncoding("utf8").on("data", (text: string) => {
-    errors = (errors + text).slice(-mostOutput);
-  });
-  const closed = once(child, "close");
-  const outside = await outsideCalls;
-  const [code] = await closed;
-  process.off("exit", end);
+  const ended = await endOf(started);
   clearTimeout(limit);
   for (const { timer } of heard.calls.values()) {
     clearTimeout(timer);
   }
-  return { heard, lost, outside, code: Number(code ?? 1), errors };
+  return { heard, lost, ...ended };
 }
 
 type Once = Awaited<ReturnType<typeof runOnce>>;
-
-/** Such as "SyntaxError: ...". What stands around it has paths and a stack. */
-const errorIn = (text: string) => /^(?:\w*Error\b.*|Uncaught .*)$/m.exec(text)?.[0] ?? "";
 
 /** Nothing when every test is over, however it ended. `ids`: the tests to leave out the next time. */
 function lostIn(

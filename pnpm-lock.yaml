@@ -414,7 +414,11 @@ importers:
         specifier: 26.6.12
         version: 26.6.12
 
-  packages/core/jobs: {}
+  packages/core/jobs:
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
 
   packages/core/kernel:
     dependencies:

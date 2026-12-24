@@ -96,7 +96,7 @@ test(`${engine}: RFC 35 rule 32: a member is there together with their roles, an
   assert.deepEqual(plain(await saved()), {
     ...{ members: [memberOf(id, ana)], roles: [roleOf(id, "lead"), roleOf(id, "owner")], access: [1] },
   });
-  assert.deepEqual((await others()).sort(), ["sys_change", "sys_change_values", "sys_commit"]);
+  assert.deepEqual((await others()).sort(), ["sys_change", "sys_change_values", "sys_commit", "sys_outbox"]);
 
   const moments = await database.read(acme, async (session) => {
     const { build } = session;
