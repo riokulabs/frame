@@ -5,26 +5,34 @@ import type { Place } from "./lock.ts";
 import { isId, readableIn, tableIn } from "./places.ts";
 import type { NamedRecord } from "./save.ts";
 
-/**
- * The places of those that are hidden, deleted or unknown. Nothing says which of these it is. One statement for each
- * collection and list of readers.
- */
+type Where = Pick<Place, "model" | "tables" | "access">;
+
+/** The places of those that are hidden, deleted or unknown. Nothing says which of these it is. */
 export async function outOfReach(
   session: Session,
-  { model, tables, access }: Pick<Place, "model" | "tables" | "access">,
+  place: Where,
   named: readonly NamedRecord[],
 ): Promise<readonly number[]> {
+  const there = await inReach(session, place, named);
+  return [...named.keys()].filter((index) => !there.has(index));
+}
+
+/** The versions of the others, by their places. One statement for each collection and list of readers. */
+export async function inReach(
+  session: Session,
+  { model, tables, access }: Where,
+  named: readonly NamedRecord[],
+): Promise<ReadonlyMap<number, number>> {
   const records = named.map(({ collection, id, readers }, index) => ({
     ...{ index, id, readers, collection: readableIn(model, collection) },
   }));
-  const missing: number[] = [];
+  const versions = new Map<number, number>();
   const groups = Map.groupBy(records, ({ collection, readers }) => JSON.stringify([collection.name, readers]));
   for (const group of groups.values()) {
     const [first] = group;
     const rule = first && access.ruleOf(first.readers, `${first.collection.name}.read`);
     // PostgreSQL refuses a text that is no ID. Nobody has it.
     const ids = [...new Set(group.map(({ id }) => id))].filter(isId);
-    const there = new Set<unknown>();
     if (first !== undefined && rule !== undefined && !rule.never && ids.length > 0) {
       const { collection } = first;
       const listed = {
@@ -33,11 +41,14 @@ export async function outOfReach(
         readable: readableBy({ model, access }, first.readers),
       };
       const { rows } = await readRows(session, { ...listed, limit: ids.length });
-      rows.forEach(({ id }) => {
-        there.add(id);
-      });
+      const there = new Map(rows.map(({ id, version }) => [id, Number(version)]));
+      for (const { index, id } of group) {
+        const version = there.get(id);
+        if (version !== undefined) {
+          versions.set(index, version);
+        }
+      }
     }
-    missing.push(...group.filter(({ id }) => !there.has(id)).map(({ index }) => index));
   }
-  return missing;
+  return versions;
 }

@@ -1,7 +1,7 @@
 // What may move the state of a record, and what a state forbids (RFC 24 rules 18 to 22).
 import type { RecordValues, Ref } from "@unpublished/contracts";
 import { type Collection, type Field, nameIn } from "@unpublished/schema";
-import { DataError, notYet } from "../error.ts";
+import { DataError } from "../error.ts";
 import { changeOf, type Filled, refuseFaults } from "./content.ts";
 import type { Current } from "./current.ts";
 
@@ -74,10 +74,7 @@ export function checkStart({ field, transition }: Move, { values }: Pick<Current
 }
 
 /** `after` is the record as it will be. */
-export function checkEnd({ transition, needed }: Move, after: readonly Filled[]): void {
+export function checkEnd({ needed }: Move, after: readonly Filled[]): void {
   const empty = after.filter(({ field, value }) => needed.includes(field) && (value === null || value === ""));
   refuseFaults(new Map(empty.map(({ name }) => [name, "a value"])));
-  if (transition.event !== undefined) {
-    notYet("a transition with an event, because nothing passes the event on yet");
-  }
 }
