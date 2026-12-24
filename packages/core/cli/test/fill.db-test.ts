@@ -100,7 +100,7 @@ test(`${engine}: a record that the older release changes meanwhile keeps its cha
   const { name, expand, database, customers } = await oldCustomers(t);
   let changed: Promise<number> | undefined;
   const { port } = await line(t, async (sent) => {
-    if (/FOR UPDATE/iu.test(sent) && sent.includes("customer")) {
+    if (/FOR (?:NO KEY )?UPDATE/iu.test(sent) && sent.includes("customer")) {
       changed ??= database.transaction(acme, ({ build, run }) =>
         run(
           build
@@ -118,13 +118,13 @@ test(`${engine}: a record that the older release changes meanwhile keeps its cha
   assert.deepEqual(await customers(acme), { "Silver st_open 3 2": 1, "Élan st_open 3 1": 599 });
 });
 
-test(`${engine}: a run that loses the server in a batch leaves no half, and the next one goes on`, async (t) => {
+test(`${engine}: a run that loses its connection in a batch leaves no half, and the next one goes on`, async (t) => {
   const { name, expand, all, customers } = await oldCustomers(t);
   let isLost = false;
-  const { port } = await line(t, (sent, cut) => {
+  const { port } = await line(t, (sent, _, cutThis) => {
     if (!isLost && /INSERT INTO .sys_change.? /iu.test(sent)) {
       isLost = true;
-      cut();
+      cutThis();
     }
   });
   const { status, stdout } = await expand(addressOf(name, port));
