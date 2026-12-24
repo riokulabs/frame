@@ -35,6 +35,19 @@ test("a person opens a ticket and reads it over REST, and it says who opened it"
   assert.deepEqual([list.status, list.json.records], [200, [one.json]]);
 });
 
+test("RFC 24 rule 28: a ticket that is sent twice with its ID is saved once, and the second answer is as the first", async (t) => {
+  const { send, workspace, database, rows } = await started(t);
+  const member = await joined(database, workspace, ana, "agent");
+  const id = "019b0000-0000-7000-8000-0000000000e1";
+  const open = (name: string) => send("POST", "/api/v1/tickets", { as: ana, body: { id, name } });
+  for (const opened of [await open("Door"), await open("Door")]) {
+    assert.deepEqual([opened.status, opened.json], [201, { id, version: 1 }]);
+    assert.equal(opened.headers["location"], `/api/v1/tickets/${id}`);
+  }
+  assert.deepEqual(codeOf(await open("Window")), [409, "data.conflict"]);
+  assert.deepEqual(await rows(), { tickets: [{ name: "Door", by: member }], actions: ["ticket.create"] });
+});
+
 test("(S) RFC 36 rule 26: what the settings of REST switch off has no address, also for whoever may do it", async (t) => {
   const { send, workspace, database } = await started(t);
   await joined(database, workspace, ana, "agent");

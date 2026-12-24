@@ -14,7 +14,7 @@ import {
   withdraw,
 } from "@unpublished/database";
 import type { AppDatabase } from "../prepare/prepare.ts";
-import type { PurposeKey } from "./page-key.ts";
+import type { AppKeys } from "./page-key.ts";
 
 export interface OpenProblem {
   readonly code: DatabaseError["code"] | ListElsewhereError["code"];
@@ -23,14 +23,12 @@ export interface OpenProblem {
   readonly fix: string;
 }
 /** The database of a running app. */
-export interface OpenApp {
+export interface OpenApp extends AppKeys {
   readonly database: Database;
   /** Under which it is known that this process uses the release. */
   readonly processId: string;
   /** The ID of the one workspace that the app has. */
   readonly workspaceId: string;
-  /** With which it makes and reads the marks of pages. */
-  readonly markKeys: readonly PurposeKey[];
   readonly tokens: TokenStore;
 }
 export type Opened =
@@ -49,7 +47,7 @@ export interface Attempts {
 }
 
 /** To open the database, and to say that this release uses it. */
-export function attemptsToOpen(options: AppDatabase, history: History, markKeys: OpenApp["markKeys"]): Attempts {
+export function attemptsToOpen(options: AppDatabase, history: History, keys: AppKeys): Attempts {
   const processId = randomUUID();
   let database: Database | undefined;
   let announcing: Promise<void> | undefined;
@@ -66,7 +64,7 @@ export function attemptsToOpen(options: AppDatabase, history: History, markKeys:
         // With one workspace, the directory with the key stands in the database of the app.
         const tokens = makeTokenStore(database, await readTokenKey(database));
         const workspaceId = await makeWorkspace(options);
-        return { ok: true, open: { database, processId, workspaceId, markKeys, tokens } };
+        return { ok: true, open: { database, processId, workspaceId, ...keys, tokens } };
       } catch (error) {
         return { ok: false, problem: problemOf(error) };
       }

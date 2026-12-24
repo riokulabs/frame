@@ -233,7 +233,7 @@ function refusing(id: string) {
 /** Rules 20 and 21. `checkInput` gives a copy, so what the hook does with its own later counts for nothing. */
 function newInput(
   { actions }: World,
-  { name, target }: CatalogAction,
+  { name, target, input }: CatalogAction,
   { id }: Hook,
   { values, seen }: Given,
   given: unknown,
@@ -253,6 +253,11 @@ function newInput(
   }
   if (target !== undefined && checked.values[target] !== values[target]) {
     throw new TypeError(`${id} changed the field ${target}. A hook cannot give an action another target.`);
+  }
+  // Otherwise a request that is sent twice would save two records.
+  const chosen = Object.keys(input).find((field) => input[field]?.settings.new === true);
+  if (chosen !== undefined && checked.values[chosen] !== values[chosen]) {
+    throw new TypeError(`${id} changed the field ${chosen}. A hook cannot choose the ID of a new record.`);
   }
   if (checked.seen !== undefined && !isDeepStrictEqual(checked.seen, seen)) {
     throw new TypeError(`${id} changed the version that the caller had seen.`);

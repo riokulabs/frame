@@ -9,10 +9,11 @@ import {
   openDirectory,
   readHistory,
 } from "@unpublished/database";
-import { type Mode, quoted, readApp } from "@unpublished/kernel";
+import { quoted, readApp } from "@unpublished/kernel";
 import { addressOf } from "@unpublished/runtime";
 import { checkValue, coreMember } from "@unpublished/schema";
 import { type CliAnswer, type CliProblem, failed } from "../answer.ts";
+import { signInRequired } from "../as.ts";
 import { forAppCode, has, inChild, isTexts } from "../child.ts";
 import { databaseProblem } from "../database-problem.ts";
 import type { Command } from "../options.ts";
@@ -54,14 +55,6 @@ function wantedIn({ roles, name, workspace }: Readonly<Record<string, unknown>>)
     ...(typeof workspace === "string" ? { workspace } : {}),
   };
 }
-
-const signInRequired = ({ because = "environment" }: Mode): CliProblem => ({
-  code: "cli.sign_in_required",
-  where: [`settings["core"]["${because}"]`],
-  message:
-    "This database counts as production. There, only somebody who is signed in may add a member, and the command line cannot sign anybody in yet.",
-  fix: "use a database for development. Its host, port and name, and APP__CORE__ENVIRONMENT=development, have to stand in one place, such as the file .env of the app.",
-});
 
 /** `addMember` does not look whether there is such a workspace, so this has to come before it. */
 function workspaceIn(
@@ -185,7 +178,7 @@ export const memberAdd: Command<Added> = {
     }
     const { mode, connect } = read.target;
     if (mode.mode !== "development") {
-      return failed([signInRequired(mode)]);
+      return failed([signInRequired(mode, "add a member")]);
     }
     const connection = await connect();
     return connection.ok ? addWith(connection.core, folder, wanted) : failed(connection.problems);

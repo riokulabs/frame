@@ -26,6 +26,7 @@
     "@unpublished/schema": "workspace:*"
   },
   "devDependencies": {
+    "@unpublished/data": "workspace:*",
     "@types/node": "26.6.12"
   }
 }

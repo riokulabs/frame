@@ -122,8 +122,8 @@ const cases: [what: string, action: string, input: unknown, expected: object][] 
   [
     "fields that nobody may set, in create",
     "ticket.create",
-    { ...created, id: some, status: "closed", number: 5, workspaceId: some, version: 7 },
-    refused(["id", unknown], ["status", unknown], ["number", unknown], ["workspaceId", unknown], ["version", unknown]),
+    { ...created, status: "closed", number: 5, workspaceId: some, version: 7 },
+    refused(["status", unknown], ["number", unknown], ["workspaceId", unknown], ["version", unknown]),
   ],
   [
     "and in update",

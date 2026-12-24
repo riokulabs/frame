@@ -101,7 +101,10 @@ function createOf(collection: Collection, nameOf: NameOf): CatalogAction {
     ...usual(collection, "create"),
     source: "collection",
     summary: `Create a record of ${collection.name}`,
-    input: Object.fromEntries(settable(collection).map((field) => [field.name, inputOf(field)])),
+    input: {
+      ...chosenId(collection),
+      ...Object.fromEntries(settable(collection).map((field) => [field.name, inputOf(field)])),
+    },
     output: changed(collection),
     takesVersion: false,
     writes: [collection.name],
@@ -207,6 +210,10 @@ const always = (type: CatalogField["type"], settings: CatalogField["settings"]):
   notEmpty: false,
 });
 const target = ({ name }: Collection): Fields => ({ id: always("id", { collection: name, target: true }) });
+/** The ID of a new record, if whoever makes it chooses it. No record has it yet, so `new` says that it names none. */
+const chosenId = ({ name }: Collection): Fields => ({
+  id: { ...always("id", { collection: name, new: true }), required: false },
+});
 const changed = ({ name }: Collection): Fields => ({
   id: always("id", { collection: name }),
   version: always("integer", {}),

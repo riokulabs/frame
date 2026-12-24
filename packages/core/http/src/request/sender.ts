@@ -2,6 +2,7 @@
 // record of who was in the data. No edge, action, plugin or entry of the log gets it (rule 8).
 import { BlockList, isIPv4, isIPv6 } from "node:net";
 import { plainAddress, readNetwork } from "@unpublished/kernel";
+import { withoutSpaces } from "./spaces.ts";
 
 /** `core.proxies`, to look addresses up in. */
 export function proxiesOf(setting: readonly string[]): BlockList {
@@ -28,7 +29,7 @@ export function isProxy(connection: string, proxies: BlockList): boolean {
 
 /** Without its port, and without the brackets of IPv6. Undefined if it is no address. */
 function addressIn(entry: string): string | undefined {
-  const text = entry.replace(/^[ \t]+|[ \t]+$/gu, "");
+  const text = withoutSpaces(entry);
   const [, inBrackets] = /^\[([^\]]*)\](?::\d{1,5})?$/u.exec(text) ?? [];
   if (inBrackets !== undefined) {
     return isIPv6(inBrackets) ? plainAddress(inBrackets) : undefined;

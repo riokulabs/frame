@@ -6,7 +6,7 @@ import { endedProcess, isLoadingCode, startApp, uncaughtError } from "@unpublish
 import type { Log } from "../observe/observe.ts";
 import { type PreparedApp, prepareApp } from "../prepare/prepare.ts";
 import { attemptsToOpen, leaveSoon, type OpenApp, type Opened, StopTime } from "./open.ts";
-import { markKeysOf } from "./page-key.ts";
+import { appKeysOf } from "./page-key.ts";
 import { type FixOf, report, sayResting, sayWaiting, write } from "./report.ts";
 import { serve, type WhoAsks } from "./serve.ts";
 import { writeTypesAtStart } from "./types-at-start.ts";
@@ -146,7 +146,7 @@ async function openedFor(
     return undefined;
   }
   // Once, before the app waits: a key that cannot be kept would be another one, with another warning, at each attempt.
-  const { markKeys, warning } = await markKeysOf(appFolder, app);
+  const { keys, warning } = await appKeysOf(appFolder, app);
   report([], warning === undefined ? [] : [warning]);
-  return waitUntilOpen(attemptsToOpen(database, history, markKeys), (problem) => sayWaiting(problem, fixOf), stop);
+  return waitUntilOpen(attemptsToOpen(database, history, keys), (problem) => sayWaiting(problem, fixOf), stop);
 }
