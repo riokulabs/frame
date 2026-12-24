@@ -8,13 +8,21 @@ export type HoldsSecret = (text: string) => boolean;
 let latest: HoldsSecret | undefined = () => false;
 /** Nothing while an app is loaded whose settings were not read, or have a mistake: then nobody knows its secrets. */
 export const knownSecrets = (): HoldsSecret | undefined => latest;
+/** Why they are not known, and what a person does to see the text. */
+const reasons = {
+  "not known": "correct the settings to see it.",
+  "not read": "start the app to see it.",
+};
+let reason: keyof typeof reasons = "not known";
 /** Instead of the text of an error while they are not known. */
 export const secretsUnknown = (fix: string) => ({
-  message: "The text of the error is left out, because the secrets of the app are not known.",
-  fix: `correct the settings to see it. Then: ${fix}`,
+  message: `The text of the error is left out, because the secrets of the app are ${reason}.`,
+  fix: `${reasons[reason]} Then: ${fix}`,
 });
-export const forgetSecrets = (): void => {
+/** "not read" is for an app that is loaded without anything from outside. */
+export const forgetSecrets = (why: keyof typeof reasons = "not known"): void => {
   latest = undefined;
+  reason = why;
 };
 
 /** `settings` has every plugin in `plugins`, by its name. `core` has those of the framework itself. */

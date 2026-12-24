@@ -1,6 +1,7 @@
 // Reads the grants of a role (RFC 22 rules 3, 6, 8 to 10, 15, 16 and 23).
 import { type CatalogAction, closestName, type Ref, safeText, safeValue } from "@unpublished/contracts";
 import type { Collection, CoreCollection, Model, SystemField } from "@unpublished/schema";
+import { fixForAdded } from "./added-name.ts";
 import type { Attributes } from "./expand.ts";
 import { noSize } from "./limits.ts";
 import { type ReadCondition, readFunction, readWritten } from "./read-function.ts";
@@ -247,12 +248,7 @@ function fieldsOf(
     report,
   }: { readonly place: string; readonly isReading: boolean; readonly isWritten: boolean; readonly report: Report },
 ): ReadonlySet<string> {
-  const all = new Map(
-    ("fields" in collection ? collection.fields : []).map((field) => [
-      field.owner === collection.owner ? field.name : `${field.owner}.${field.name}`,
-      field,
-    ]),
-  );
+  const all = new Map(("fields" in collection ? collection.fields : []).map((field) => [field.name, field]));
   const keyOf = ({ owner, id }: Ref) => `${owner}.${id}`;
   const namesIn = (list: readonly unknown[], at: string, isExcept: boolean) =>
     Array.from(list, (name, index) => {
@@ -269,7 +265,8 @@ function fieldsOf(
       } else if (!isSystem) {
         const message = `${safeText(collection.name)} has no field ${safeValue(name)}.`;
         const fix =
-          'correct the name. One that a plugin added has the key of the plugin in front, such as "csat.skip".';
+          fixForAdded([collection], name) ??
+          'correct the name. One that a plugin added begins with the key of the plugin, such as "csat_skip".';
         report(`${at}[${index}]`, message, fix);
       }
       return undefined;

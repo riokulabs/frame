@@ -1,5 +1,30 @@
 // SQL dialects, pools, conditions as SQL, and migrations.
-export type { Engine, Forms, KeyUse } from "./connect/connect.ts";
+export {
+  type AccountRows,
+  type Accounts,
+  accountsOf,
+  type FoundLink,
+  type FoundUser,
+  type LinkKind,
+  type Tries,
+  triesOf,
+} from "./accounts/accounts.ts";
+export { type ConditionAt, conditionOn as whereOf } from "./conditions/conditions.ts";
+export {
+  type Database,
+  type DatabaseOptions,
+  type Engine,
+  type Forms,
+  type KeyUse,
+  openDatabase,
+} from "./connect/connect.ts";
+export {
+  type HeldJob,
+  type JobStore,
+  jobStoreOf,
+  type TakenBack,
+  type TakenJob,
+} from "./jobs/jobs.ts";
 export {
   type Adopted,
   type Answers,
@@ -8,8 +33,10 @@ export {
   type ChangeRef,
   type Cost,
   checkHistory,
+  findOpen,
   finishMigration,
   type History,
+  type LeftBehind,
   type Migration,
   type MigrationCode,
   type MigrationProblem,
@@ -19,6 +46,7 @@ export {
   readHistory,
   storedNames,
 } from "./plan/plan.ts";
+export { announce, expand, fits, type RunOptions, type RunResult, withdraw } from "./run/run.ts";
 export {
   type Column,
   createStatements,
@@ -26,7 +54,28 @@ export {
   type Key,
   keyOf,
   type StoredNames,
+  systemNames,
   type Table,
   type TablesOutcome,
   tablesOf,
 } from "./tables/tables.ts";
+export {
+  isEmptyDatabase,
+  makeTestDatabase,
+  removeOldTestDatabases,
+  type TestDatabase,
+} from "./test-database.ts";
+export { type FoundToken, findToken, tokenKeyOf } from "./tokens/tokens.ts";
+export {
+  type CallOptions,
+  DatabaseError,
+  fromOther,
+  maximumValues,
+  type Row,
+  type Session,
+  type Shape,
+  stored,
+  tryAgain,
+  type Whole,
+} from "./transaction/transaction.ts";
+export { type Directory, type DirectoryRow, openDirectory, writeMember } from "./workspaces/workspaces.ts";

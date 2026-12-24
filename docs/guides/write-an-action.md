@@ -8,9 +8,8 @@ A test follows this page from top to bottom, so it stays true.
 
 ## What does not work yet
 
-- **Nothing is saved.** A list in memory stands in for the database here. It takes any field, also one that a customer does not have.
-- **A running app offers no action.** There is no sign-in and no API. The file `run-action.ts` calls it instead.
-- **An action can only create records so far.** It cannot take one that is there already, such as a ticket to close. It cannot search, delete, call another action, or tell others that something happened.
+- **This page starts no app.** The file `run-action.ts` calls the action, and a list in memory stands in for the database. It takes any field, also one that a customer does not have. In an app that runs, the same action saves in the database, and people call it over HTTP. [Start the help desk](../../tests/support/first-start/README.md) shows how to sign in and send a request.
+- **Searching, deleting, telling others that something happened, and using a service of a plugin.** An action cannot do this yet. It can create a record, change one, read one by its ID, and call another action, such as `ticket.close`. This page shows only how to create one.
 - **An action cannot refuse with a sentence of yours.** If it throws an error, nothing is saved, but the person hears only a number. If it returns something like `{ ok: false }`, the person even hears that all went well, and what the action wrote is saved. Only the report names `ok`.
 
 ## Before you begin
@@ -22,7 +21,7 @@ Follow [Say who may do what](./who-may-do-what.md) first, and go on in its folde
 `actions/register.ts`:
 
 ```ts
-import { defineAction, string } from "@unpublished/contracts";
+import { defineAction, string } from "@unpublished/sdk";
 
 export const register = defineAction("customer.register", {
   summary: "Add a customer who called",
@@ -52,7 +51,7 @@ Nobody may use a new action until a role allows it:
 `access/phone.ts`:
 
 ```ts
-import { allow, defineRole } from "@unpublished/contracts";
+import { allow, defineRole } from "@unpublished/sdk";
 
 export const phone = defineRole("phone", {
   grants: [allow("customer.register")],
@@ -74,7 +73,7 @@ import { makeRunner, type RunnerOptions } from "@unpublished/actions";
 import { inWords, warningInWords } from "@unpublished/kernel";
 import { prepareApp } from "@unpublished/runtime";
 
-const prepared = await prepareApp(import.meta.dirname);
+const prepared = await prepareApp(import.meta.dirname, {}, { outside: false });
 if (!prepared.ok) {
   process.stderr.write(prepared.problems.map(inWords).join(""));
   process.exit(1);
@@ -160,7 +159,7 @@ The warning is the one from the page before. One customer is there, with small l
 `actions/register.ts`:
 
 ```ts
-import { defineAction, string } from "@unpublished/contracts";
+import { defineAction, string } from "@unpublished/sdk";
 
 export const register = defineAction("customer.register", {
   summary: "Add a customer who called",
@@ -210,7 +209,7 @@ Put the `await` back, and leave out `writes`:
 `actions/register.ts`:
 
 ```ts
-import { defineAction, string } from "@unpublished/contracts";
+import { defineAction, string } from "@unpublished/sdk";
 
 export const register = defineAction("customer.register", {
   summary: "Add a customer who called",
@@ -234,7 +233,7 @@ warning access.wide_child
   Where: access/roles.ts: customer: grants[0]
   Fix: add `record.requester.isReadable()` to the condition, with `and` if there is one already.
 Ana:
-  Report: customer.register does something that its definition does not name: customer under writes.
+  Report: customer.register writes customer, and its definition does not say so. Add "customer" to writes.
   action.undeclared: The action did something that its definition does not name. Nothing was saved. Tell the operator the number.
 Ana, without an address:
   input.invalid: The input does not fit the action. email
@@ -250,7 +249,7 @@ Put it right again:
 `actions/register.ts`:
 
 ```ts
-import { defineAction, string } from "@unpublished/contracts";
+import { defineAction, string } from "@unpublished/sdk";
 
 export const register = defineAction("customer.register", {
   summary: "Add a customer who called",
@@ -265,11 +264,118 @@ export const register = defineAction("customer.register", {
 });
 ```
 
-## 6. What nobody tells you before it runs
+## 6. Let the editor find a wrong name
 
-- **A wrong name in `input`.** `input.emial` is simply `undefined`. A check such as `if (input.emial === …)` then never refuses anything. TypeScript finds this, but Node.js runs the file without asking it. So let your editor or `tsc` look at your code.
-- **A wrong name of a collection.** With `ctx.data("custmer")` the action fails each time it runs and saves nothing, and the report names the collections there are. But nothing finds it earlier: neither TypeScript nor the check of the app. So run each action once after you write it.
-- **A wrong name in a function for `risk`.** `risk` can be a function, `({ input }) => …`. With a mistake in it, the answer can be `low` each time.
+Node.js runs your files without looking at their types, so a misspelled name shows only when the action runs. TypeScript finds it while you write, once it knows your collections and their fields. Two files are needed.
+
+`tsconfig.json`:
+
+```json
+{
+  "compilerOptions": {
+    "module": "nodenext",
+    "target": "es2024",
+    "types": ["node"],
+    "strict": true,
+    "noEmit": true
+  },
+  "include": ["**/*.ts", ".types/**/*"]
+}
+```
+
+Keep `.types/**/*` as it stands. With `.types` alone, TypeScript passes over the folder, finds no mistake in any name, and does not say so.
+
+`types.ts`:
+
+```ts
+import { inWords } from "@unpublished/kernel";
+import { writeTypes } from "@unpublished/runtime";
+
+const outcome = await writeTypes(import.meta.dirname);
+if (!outcome.ok) {
+  process.stderr.write(outcome.problems.map(inWords).join(""));
+  process.exit(1);
+}
+console.log(outcome.value.written ? "The types are new." : "The types were up to date.");
+```
+
+`writeTypes` reads the files in `schema/` and writes your collections and their fields to `.types/app.d.ts`. It runs none of your code, and Git leaves the folder out. Run it again after each change in `schema/`:
+
+```sh
+node types.ts
+```
+
+```text
+The types are new.
+```
+
+Now let TypeScript look at the whole app:
+
+```sh
+npx tsc && echo "No mistake."
+```
+
+```text
+No mistake.
+```
+
+Misspell the collection:
+
+`actions/register.ts`:
+
+```ts
+import { defineAction, string } from "@unpublished/sdk";
+
+export const register = defineAction("customer.register", {
+  summary: "Add a customer who called",
+  input: { name: string({ required: true, max: 120 }), email: string({ required: true, max: 200 }) },
+  output: {},
+  writes: ["customer"],
+  risk: "low",
+  async run(ctx, input) {
+    await ctx.data("custmer").create({ name: input.name, email: input.email.toLowerCase() });
+    return {};
+  },
+});
+```
+
+```sh
+npx tsc && echo "No mistake."
+```
+
+```text
+actions/register.ts(10,20): error TS2345: Argument of type '"custmer"' is not assignable to parameter of type '"core.member" | "customer" | "ticket"'.
+```
+
+The message lists the names there are. An editor that knows TypeScript, such as VS Code, underlines the word as you type it. It does the same for a wrong name of a field, such as `create({ nmae: input.name })`, for a value of the wrong type, and for a field that is needed and missing. Put the right name back:
+
+`actions/register.ts`:
+
+```ts
+import { defineAction, string } from "@unpublished/sdk";
+
+export const register = defineAction("customer.register", {
+  summary: "Add a customer who called",
+  input: { name: string({ required: true, max: 120 }), email: string({ required: true, max: 200 }) },
+  output: {},
+  writes: ["customer"],
+  risk: "low",
+  async run(ctx, input) {
+    await ctx.data("customer").create({ name: input.name, email: input.email.toLowerCase() });
+    return {};
+  },
+});
+```
+
+## 7. What nobody tells you before it runs
+
+- **A wrong name in `input`.** `input.emial` is simply `undefined`. A check such as `if (input.emial === …)` then never refuses anything. `npx tsc` finds it.
+- **A wrong name in a function for `risk`.** `risk` can be a function, `({ input }) => …`. With a mistake in it, the answer can be `low` each time. `npx tsc` finds this too.
+- **Two values that the types do not know.** They can come while an old and a new release run side by side, so do not count on the type alone there:
+  - A field that became `required` can still be `null` in a record from before.
+  - A `state` can be one that only the newer release has.
+
+**An action has 5 seconds.** If it takes longer, nothing is saved, and the person gets `action.too_slow`.
 
 **An error of `ctx` ends the action also when you catch it.** So you cannot try whether a record is there and go on if it is not.
 

@@ -13,9 +13,9 @@ const marks = {
   ...{ role: "s3cretrole", setting: "s3cretsetting", condition: "s3cretcondition" },
   ...{ message: "s3cretmessage", must: "s3cretmust" },
 };
-/** One field of each type that a file can have, in a collection that belongs to all workspaces. */
+/** One field of each type that a file can have. */
 const kinds = {
-  ...{ format: 1, id: "col_kind", name: "kind", plural: "kinds", scope: "global" },
+  ...{ format: 1, id: "col_kind", name: "kind", plural: "kinds", scope: "workspace" },
   fields: [
     ...["string", "text", "integer", "number", "bigint", "float", "boolean", "date", "time", "datetime"],
     ...["decimal", "enum", "money", "zonedDatetime", "period"],
@@ -58,12 +58,23 @@ async function prepared() {
   });
   mkdirSync(join(folder, "node_modules/@unpublished"), { recursive: true });
   symlinkSync(contracts, join(folder, "node_modules/@unpublished/contracts"));
-  const outcome = await prepareApp(folder, {});
+  const outcome = await prepareApp(folder, {}, { outside: false });
   assert.ok(outcome.ok, JSON.stringify(outcome));
   return outcome.value;
 }
-const { model: written, actions } = await prepared();
-const score: Field = { owner: "csat", id: "fld_score", name: "score", type: "integer", required: false, unique: false };
+const { model: written, actions: made } = await prepared();
+/** With `kind` for all workspaces. No app with such a collection can be prepared yet, because it gets no table. */
+const actions = {
+  catalog: made.catalog.map((one) => (one.name.startsWith("kind.") ? { ...one, systemWorkspaceOnly: true } : one)),
+};
+const score: Field = {
+  owner: "csat",
+  id: "fld_score",
+  name: "csat_score",
+  type: "integer",
+  required: false,
+  unique: false,
+};
 const counter: Field = { owner: "app", id: "fld_counter", name: "counter", type: "number", unique: true };
 const priority: Field = {
   ...{ owner: "app", id: "fld_priority", name: "priority", type: "enum", options: ["low", "high"] },
@@ -84,7 +95,9 @@ const model: Model = {
   collections: written.collections.map((one) =>
     one.name === "ticket"
       ? { ...one, fields: [...one.fields.map(withoutMark), score, counter, priority, watchers] }
-      : one,
+      : one.name === "kind"
+        ? { ...one, scope: "global" }
+        : one,
   ),
 };
 const described = describedOf(model, actions);
@@ -113,13 +126,13 @@ const link = (collection: string, rest: object = {}) => ({
 });
 const name = {
   ...{ type: "string", settings: { max: 512 }, ...always, ...plain },
-  compares: [...ordered, "contains", "startsWith"],
+  compares: [...ordered, "contains", "startsWith", "ieq", "icontains", "istartsWith"],
 };
 
 test("RFC 37 rules 21 and 27, RFC 13 rule 65: a collection with each field, and what a question can do with it", () => {
   assert.deepEqual(
     described.collections.map((one) => one.name),
-    model.collections.map((one) => one.name).sort(),
+    ["core.member", "csat.survey", "customer", "kind", "message", "team", "ticket"],
   );
   assert.deepEqual(collectionNamed("ticket"), {
     ...{ name: "ticket", owner: "app", plural: "tickets" },
@@ -133,7 +146,7 @@ test("RFC 37 rules 21 and 27, RFC 13 rule 65: a collection with each field, and 
         compares: equal,
       },
       // Nobody said whether these two are personal.
-      "csat.score": { type: "integer", settings: {}, ...perhaps, personal: true, compares: ordered, sorts: true },
+      csat_score: { type: "integer", settings: {}, ...perhaps, personal: true, compares: ordered, sorts: true },
       counter: { type: "number", settings: {}, ...always, personal: true, compares: ordered, sorts: true },
       priority: { type: "enum", settings: { options: ["low", "high"] }, ...always, ...plain, compares: equal },
       watchers: link("core.member", {
@@ -163,13 +176,23 @@ test("RFC 37 rules 21 and 27, RFC 13 rule 65: a collection with each field, and 
   assert.equal(collectionNamed("message")?.fields["ticket"]?.personal, true);
 });
 
+test("RFC 50 rules 14 to 17: of the core, only the members are described, and their name is personal", () => {
+  assert.deepEqual(collectionNamed("core.member"), {
+    ...{ name: "core.member", owner: "core", plural: "members" },
+    fields: { ...system("core.member"), name: { ...name, ...perhaps, personal: true } },
+    relations: {},
+  });
+  const more = { ...model, core: [...model.core, { ...model.core[0], id: "col_other", name: "core.other" }] } as Model;
+  assert.deepEqual(describedOf(more, actions).collections, described.collections);
+});
+
 test("RFC 21 rule 4, RFC 27 rule 8: a question takes just the comparisons and the orders that are described", () => {
-  const fields = ["ticket", "kind"].flatMap((from) =>
+  const fields = ["ticket", "kind", "core.member"].flatMap((from) =>
     Object.entries(collectionNamed(from)?.fields ?? {}).map(([field, about]) => ({ from, field, ...about })),
   );
   for (const { from, field, compares, sorts } of fields) {
     assert.equal(readQuestion(model, { from, sort: [field] }).ok, sorts, field);
-    for (const op of [...ordered, "contains", "startsWith", "ne"]) {
+    for (const op of [...name.compares, "ne"]) {
       const outcome = readQuestion(model, { from, where: { field, op, ...(op === "isEmpty" ? {} : { value: {} }) } });
       const isRefused =
         !outcome.ok && outcome.faults.some(({ field: at }) => at === "where.op" || at === "where.field");

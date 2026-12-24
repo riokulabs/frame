@@ -38,6 +38,12 @@ export async function readHistory(folder: string): Promise<Outcome<{ readonly hi
   const finished = all
     .filter(({ name }) => name !== nextName)
     .map(({ name, migration }) => ({ name: name.replace(/\.json$/, ""), migration }));
+  return checkChain(finished, next);
+}
+
+type Checked = Outcome<{ readonly history: History }>;
+
+function checkChain(finished: Finished, next?: Migration): Checked {
   const wrongStarts = findWrongStarts(finished);
   if (wrongStarts.length > 0) {
     return { ok: false, problems: wrongStarts };
@@ -45,6 +51,21 @@ export async function readHistory(folder: string): Promise<Outcome<{ readonly hi
   const history = { finished: inOrder(finished), ...(next === undefined ? {} : { next }) };
   const forged = findForgedIn(history);
   return forged.length > 0 ? { ok: false, problems: forged } : { ok: true, history };
+}
+
+/** The same for the finished migrations that somebody hands over: a run believes no caller (RFC 19 rule 57). */
+export function checkGiven({ finished }: History): Checked {
+  const checked: Finished[number][] = [];
+  const problems: MigrationProblem[] = [];
+  for (const { name, migration } of finished) {
+    const read = checkContent(pathOf(`${name}.json`), { ...migration }, true);
+    if (read.ok) {
+      checked.push({ name, migration: read.migration });
+    } else {
+      problems.push(...read.problems);
+    }
+  }
+  return problems.length > 0 ? { ok: false, problems } : checkChain(checked);
 }
 
 /** Of the first file that is wrong: those after it build on it. */
@@ -123,6 +144,12 @@ function readContent(file: string, bytes: Uint8Array, isFinished: boolean): File
   if (repeated.length > 0) {
     return failed(invalid(file, "A name stands more than once in the same object.", fix));
   }
+  return checkContent(file, value, isFinished);
+}
+
+function checkContent(file: string, value: Record<string, unknown>, isFinished: boolean): FileRead {
+  const failed = (problem: MigrationProblem): FileRead => ({ ok: false, problems: [problem] });
+  const fix = isFinished ? again : planAgain;
   if (typeof value.format === "number" && value.format > 1) {
     const message = `The format is ${safeValue(value.format)}. A newer version of the framework wrote this file.`;
     return failed(invalid(file, message, "Update the framework."));
@@ -162,6 +189,8 @@ const parts: readonly (readonly [string, string, (value: unknown) => boolean])[]
   ["hidden", "a list", Array.isArray],
 ];
 const finishedParts: typeof parts = [...parts, ["hash", "a text", isText]];
+/** Absent where no disabled plugin left a field (RFC 49 rule 21). */
+const mayBeAbsent: typeof parts = [["hiddenFields", "a list", Array.isArray]];
 
 function mistakeIn(content: Record<string, unknown>, isFinished: boolean): string | undefined {
   if (!Object.hasOwn(content, "format")) {
@@ -175,11 +204,12 @@ function mistakeIn(content: Record<string, unknown>, isFinished: boolean): strin
   if (missing !== undefined) {
     return `"${missing[0]}" is missing.`;
   }
-  const unknown = Object.keys(content).find((name) => name !== "format" && !expected.some(([known]) => known === name));
+  const there = [...expected, ...mayBeAbsent.filter(([name]) => Object.hasOwn(content, name))];
+  const unknown = Object.keys(content).find((name) => name !== "format" && !there.some(([known]) => known === name));
   if (unknown !== undefined) {
     return `No ${safeValue(unknown)} belongs here.`;
   }
-  const wrong = expected.find(([name, , fits]) => !fits(content[name]));
+  const wrong = there.find(([name, , fits]) => !fits(content[name]));
   return wrong && `"${wrong[0]}" has to be ${wrong[1]}.`;
 }
 

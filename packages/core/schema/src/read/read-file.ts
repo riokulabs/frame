@@ -1,9 +1,9 @@
-// Reads one schema file and checks what stands in it (RFC 13 rules 8 to 29).
+// Reads one schema file and checks what stands in it (RFC 13 rules 8 to 29, RFC 49 rule 1).
 import { constants } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type Json, type JsonPlace, readJson } from "@unpublished/contracts";
-import { checkCollection, FileCheck } from "../check/check.ts";
+import { checkSchemaFile, FileCheck } from "../check/check.ts";
 import type { SchemaCode, SchemaProblem } from "../problem.ts";
 import { placeText, shownPath, shownValue } from "../shown.ts";
 import { unexpected, unreadable } from "./find-files.ts";
@@ -33,10 +33,6 @@ function checkFormat(content: Record<string, unknown>, report: Report): SchemaPr
   if (content.format !== format) {
     const message = `The format is ${shownValue(content.format)}. This version of the framework reads the format ${format}.`;
     return report("schema.unsupported_format", message, `write ${format}, or update the framework.`, ["format"]);
-  }
-  if (Object.hasOwn(content, "extends")) {
-    const message = "A file cannot add fields to another collection yet.";
-    return report("schema.invalid_value", message, "take this file out.", ["extends"]);
   }
   return undefined;
 }
@@ -89,7 +85,7 @@ function readFileContent(file: string, bytes: Buffer): FileRead {
   if (problem !== undefined) {
     return failed(problem);
   }
-  checkCollection(check, content);
+  checkSchemaFile(check, content);
   const problems = check.finish();
   return problems.length === 0 ? { ok: true, content: value as Json } : { ok: false, problems };
 }

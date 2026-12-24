@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { prepareApp } from "@unpublished/runtime";
-import { appWith, example } from "../support/example-app.ts";
+import { address, appWith, example, migrated } from "../support/example-app.ts";
 
 const app = (files: Readonly<Record<string, unknown>>) =>
   appWith({ ...example, "package.json": { type: "module" }, ...files });
@@ -13,7 +13,7 @@ const ran = () => (globalThis as { ran?: string[] }).ran ?? [];
 const good = `export const a = { name: "ticket.reply", summary: "x", input: {}, output: {}, risk: "low", run() {} };`;
 
 async function problemsOf(folder: string) {
-  const prepared = await prepareApp(folder, {});
+  const prepared = await prepareApp(folder, {}, { outside: false });
   return prepared.ok ? [] : prepared.problems.map(({ code, where }) => [code, ...where]);
 }
 
@@ -90,7 +90,7 @@ test("RFC 20 rules 13, 16 and 18: a problem says what to do", async () => {
     "actions/b.ts": "",
     "access/d.ts": "",
   });
-  const prepared = await prepareApp(folder, {});
+  const prepared = await prepareApp(folder, {}, { outside: false });
   assert.deepEqual(prepared.ok ? [] : prepared.problems.map(({ message, fix }) => [message, fix]), [
     ["This version of the framework does not read collections, so nothing in it has an effect.", "take it out."],
     ["actions/a.md is no .ts, .js or .mjs file with code, so nobody loads it.", "move it out of actions."],
@@ -114,7 +114,7 @@ test("S-057.4 with a mistake in the settings, no error of the app's own files sh
     "actions/send.ts": 'throw new Error("a", { cause: new Error("xyzzy") });',
     "actions/xyzzy.ts": 'import "./no-such-file-xyzzy.ts";',
   });
-  const prepared = await prepareApp(folder, { MAIL_PASSWORD: "xyzzy" });
+  const prepared = await prepareApp(await migrated(folder), { ...address, MAIL_PASSWORD: "xyzzy" });
   const problems = prepared.ok ? [] : prepared.problems;
   const leftOut = {
     ...{ code: "app.load_failed", plugins: [] },
@@ -135,7 +135,7 @@ test("a file of actions or hooks with access rules is one problem, and not one f
   const rules = `export const agent = { kind: "role", name: "agent", written: { grants: [] } };
     export const urgent = { kind: "restriction", right: "ticket.read", written: {} };`;
   const folder = await app({ "actions/roles.ts": rules, "actions/reply.ts": good, "hooks/roles.ts": rules });
-  const prepared = await prepareApp(folder, {});
+  const prepared = await prepareApp(folder, {}, { outside: false });
   const refused = (file: string, what: string) => ({
     ...{ code: "app.unexpected_file", plugins: [], where: [file] },
     message: `${file} exports a role, a restriction or an attribute, and no ${what}.`,

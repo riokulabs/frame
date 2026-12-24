@@ -10,6 +10,8 @@ const { scope } = read("identity.json");
 const names = [
   "access",
   "actions",
+  "calls",
+  "cli",
   "conditions",
   "contracts",
   "control-plane",
@@ -18,11 +20,12 @@ const names = [
   "http",
   "jobs",
   "kernel",
+  "mail",
   "runtime",
   "schema",
 ];
 
-test("the core is these twelve packages", () => {
+test("the core is these fifteen packages", () => {
   assert.deepEqual(
     readdirSync(join(root, "packages/core"), { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
@@ -32,7 +35,8 @@ test("the core is these twelve packages", () => {
   );
 });
 
-for (const folder of [...names.map((name) => `packages/core/${name}`), "packages/public/testing"]) {
+const others = ["packages/public/sdk", "packages/public/testing"];
+for (const folder of [...names.map((name) => `packages/core/${name}`), ...others]) {
   const name = basename(folder);
   test(`${name} is private, has the shared version and is an ES module with exports`, () => {
     const manifest = read(`${folder}/package.json`);

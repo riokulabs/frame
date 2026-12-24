@@ -75,7 +75,7 @@ const cases: Case[] = [
   ["whether a record of others exists", reading(about({ and: [] })), [[".where", "ticket.read"]]],
   [
     "only a field that it added itself",
-    reading(about({ field: "csat.skip", op: "isEmpty" })),
+    reading(about({ field: "csat_skip", op: "isEmpty" })),
     [[".where.some", "ticket.read"]],
   ],
   ["below not and and", reading({ not: { and: [own, about(unpaid)] } }), [[".where.not.and[1].some", "ticket.read"]]],

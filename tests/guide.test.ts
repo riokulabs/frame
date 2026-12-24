@@ -3,12 +3,9 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { filesIn, placeForApp, preparationOf, readGuide, runIn } from "./support/guide.ts";
+import { filesIn, placeForApp, preparationOf, readGuide, runIn, withoutLintNotes } from "./support/guide.ts";
 
 const { blocks, unseen } = await readGuide("first-app.md");
-
-/** The page leaves out what only the linter of this repository needs. */
-const withoutLintNotes = (code: string) => code.replaceAll(/^\/\/ biome-ignore .*\n/gmu, "");
 
 test("the page has no code block that these tests do not see", () => {
   assert.deepEqual(unseen, []);
@@ -18,10 +15,9 @@ test("the page shows each file of the example as it is", async () => {
   const real = Object.entries(await filesIn(join(import.meta.dirname, "fixtures/guide")));
   // A file that the page changes later counts as it is shown first.
   const shown = blocks.toReversed().flatMap(({ file, content }) => (file === undefined ? [] : [[file, content]]));
-  assert.deepEqual(
-    Object.fromEntries(shown),
-    Object.fromEntries(real.map(([path, content]) => [path, withoutLintNotes(content)])),
-  );
+  const { ".env": ofComputer, ...ofApp } = Object.fromEntries(shown);
+  assert.equal(ofComputer, "APP__CORE__ENVIRONMENT=development\n"); // Git leaves this file out, so the example has none.
+  assert.deepEqual(ofApp, Object.fromEntries(real.map(([path, content]) => [path, withoutLintNotes(content)])));
 });
 
 /** The lines that only one of the two has. */

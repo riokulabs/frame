@@ -1,0 +1,111 @@
+# Answers for the three reviews on a commit of the merge queue.
+#
+# A review is a status on the latest commit of a pull request. The queue makes a new commit, which has none, and asks for
+# the same three names there. Each job below reads its review on the pull request, and is green only if that is green.
+#
+# - It never starts for a pull request. There a job that is skipped would count as passed, and so approve every one.
+#   For the same reason, no job and no step has an "if".
+# - It may only read, checks nothing out and runs no code of the pull request. The script below is all of it.
+# - GitHub takes this file from the commit of the queue. So a pull request that changes it is judged by its own version,
+#   and its review is what protects this file.
+# - Each run is for one pull request. Those ahead of it in the queue have runs of their own, and these count only while
+#   the setting "Only merge non-failing pull requests" is on.
+# - Text from outside never stands in the script as an expression, because it would then be run as code.
+# scripts/check/reviews/reviews.test.ts runs this script, and fails when the event, the names or the rights change.
+name: Reviews
+
+on:
+  merge_group:
+    types: [checks_requested]
+
+permissions: {}
+
+jobs:
+  review:
+    # The names that the rule for main asks for.
+    name: review/${{ matrix.review }}
+    strategy:
+      fail-fast: false
+      matrix:
+        review: [code, qa, security]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: read
+    steps:
+      - name: Read the review of the pull request
+        env:
+          TOKEN: ${{ github.token }}
+          REVIEW: review/${{ matrix.review }}
+          HEAD_REF: ${{ github.event.merge_group.head_ref }}
+          HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+        run: |
+          node --input-type=module - <<'SCRIPT'
+          const { GITHUB_API_URL, GITHUB_REPOSITORY, HEAD_REF, HEAD_SHA, REVIEW, TOKEN } = process.env;
+          const signal = AbortSignal.timeout(30_000);
+          const pageSize = 100;
+
+          // No message holds text from outside: GitHub reads some lines of the output as commands.
+          async function read(path) {
+            const answer = await fetch(`${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/${path}`, {
+              headers: { accept: "application/vnd.github+json", authorization: `Bearer ${TOKEN}` },
+              signal,
+            }).catch(() => undefined);
+            if (!answer?.ok) {
+              throw new Error(`GitHub did not answer ${path}: ${answer ? `HTTP ${answer.status}` : "no connection, or too slow"}.`);
+            }
+            const content = await answer.json().catch(() => undefined);
+            if (typeof content !== "object" || content === null) {
+              throw new Error(`GitHub's answer to ${path} cannot be read.`);
+            }
+            return content;
+          }
+
+          /** The newest one with the name of this review. GitHub gives the newest first. */
+          async function newestStatus(commit) {
+            for (let page = 1; ; page += 1) {
+              const statuses = await read(`commits/${commit}/statuses?per_page=${pageSize}&page=${page}`);
+              if (!Array.isArray(statuses)) {
+                throw new Error("GitHub gave no list of statuses.");
+              }
+              const found = statuses.find((status) => status?.context === REVIEW);
+              if (found !== undefined || statuses.length < pageSize) {
+                return found;
+              }
+            }
+          }
+
+          // GitHub names the branch after the pull request and the commit that it is put on.
+          const parts = /^refs\/heads\/gh-readonly-queue\/main\/pr-([1-9]\d{0,9})-([0-9a-f]{40})$/u.exec(HEAD_REF);
+          if (parts === null) {
+            throw new Error("The branch of this run does not name one pull request for main.");
+          }
+          const [, number, base] = parts;
+          const { parents } = await read(`git/commits/${HEAD_SHA}`);
+          if (parents?.length !== 1 || parents[0]?.sha !== base) {
+            throw new Error(`The commit of the queue is not one commit on ${base}, so it may hold more than one pull request.`);
+          }
+          const pull = await read(`pulls/${number}`);
+          if (pull.state !== "open" || pull.base?.ref !== "main") {
+            throw new Error(`Pull request ${number} is not open for main.`);
+          }
+          const commit = pull.head?.sha;
+          if (!/^[0-9a-f]{40}$/u.test(commit)) {
+            throw new Error(`GitHub does not say what the latest commit of pull request ${number} is.`);
+          }
+          const status = await newestStatus(commit);
+          const place = `on ${commit}, the latest commit of pull request ${number}`;
+          if (status === undefined) {
+            throw new Error(`${REVIEW} has no status ${place}.`);
+          }
+          // A workflow that a pull request brings could write one too, but never as a person.
+          if (status.creator?.type !== "User") {
+            throw new Error(`${REVIEW} was not written by a person ${place}.`);
+          }
+          if (status.state !== "success") {
+            throw new Error(`${REVIEW} is not green ${place}.`);
+          }
+          console.log(`${REVIEW} is green ${place}.`);
+          SCRIPT

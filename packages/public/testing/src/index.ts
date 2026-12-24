@@ -1,2 +1,12 @@
-// Checks a provider against the promises of a capability, and helpers for tests. Nothing is here yet.
-export {};
+// Checks a provider against the promises of a capability, and helpers for tests.
+export {
+  ActionError,
+  type TestApp,
+  type TestClient,
+  type TestSetup,
+  type TestSetups,
+  type TestWorkspace,
+  testApp,
+} from "./app/app.ts";
+export type { CapabilityReport, ContractCode, ContractProblem, Problem, Result } from "./report.ts";
+export { showTestReport, type TestCode, type TestProblem, type TestReport } from "./run-report/run-report.ts";

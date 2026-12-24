@@ -9,6 +9,7 @@ import {
 } from "@unpublished/contracts";
 import type { At, RecordStore } from "@unpublished/data";
 import type { Model } from "@unpublished/schema";
+import { isOfCore } from "../core-actions.ts";
 import { type ActionAnswer, type ActionFailure, outputChecker } from "./answer.ts";
 import { checkHooks, type HookProblem, type RestingHook } from "./hook-order.ts";
 import type { ActionRequest } from "./perform.ts";
@@ -27,7 +28,7 @@ export interface ActionReport {
   readonly action: string;
   readonly hook?: string;
   /** The one that the caller got. */
-  readonly number?: string;
+  readonly request?: string;
   readonly error: unknown;
 }
 
@@ -46,7 +47,7 @@ export interface RunnerOptions {
   readonly run: ReadonlyMap<string, ActionDefinition["run"]>;
   readonly hooks: readonly GivenHook[];
   readonly access: Pick<Access, "ruleOf" | "everywhere">;
-  readonly data: Pick<RecordStore, "attempt" | "at" | "missing">;
+  readonly data: Pick<RecordStore, "attempt" | "at" | "missing" | "read">;
   /** Whoever asks, with the roles of now in the workspace of `at`. */
   readonly principalsOf: (at: At, asker: Asker) => Promise<readonly Principal[]>;
   /** A new one for each call. `plugin` is the owner of the action: the key of a plugin, or "app". */
@@ -64,7 +65,7 @@ export function makeRunner(
   | { readonly ok: true; readonly runner: Runner; readonly resting: readonly RestingHook[] }
   | { readonly ok: false; readonly problems: readonly HookProblem[] } {
   const { actions, model, run } = options;
-  const lost = actions.catalog.find(({ name, source }) => source === "code" && !run.has(name));
+  const lost = actions.catalog.find((action) => action.source === "code" && !isOfCore(action) && !run.has(action.name));
   if (lost !== undefined) {
     throw new TypeError(`The function of ${safeText(lost.name)} is missing.`);
   }
@@ -77,6 +78,7 @@ export function makeRunner(
     run: new Map(run),
     byName: new Map(actions.catalog.map((action) => [action.name, action])),
     checkOutput: outputChecker(actions.catalog),
+    before: (action: string) => checked.hooks.of("before", action),
     collections: [...model.core, ...model.collections].map(({ name }) => name).sort(),
   };
   return {

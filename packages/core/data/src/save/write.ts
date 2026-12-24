@@ -1,0 +1,82 @@
+// Writes the rows of a new record, and what changes in one (RFC 24 rules 26, 27, 32, 47, 48 and 56), with the folded
+// forms of its texts (RFC 28).
+import { DatabaseError, type Session, type Table } from "@unpublished/database";
+import type { Collection } from "@unpublished/schema";
+import { DataError, notFound } from "../error.ts";
+import { columnsOf, systemColumns } from "./columns.ts";
+import type { Filled } from "./content.ts";
+import { addFolds, changeFolds } from "./folds.ts";
+import { tableIn } from "./places.ts";
+import type { NewRecord } from "./rights.ts";
+
+/** Each statement comes after the one before it: the row in `sys_record` decides who has the ID. */
+export async function writeNew(session: Session, tables: readonly Table[], record: NewRecord): Promise<void> {
+  const { collection, id, system, filled } = record;
+  const table = tableIn(tables, collection);
+  const workspace = { workspace_id: session.workspaceId };
+  const entry = { ...workspace, id, collection: `${collection.owner}.${collection.id}`, state: "live" };
+  await session.run(session.build.insertInto("sys_record").values(entry)).catch((error: unknown) => {
+    throw isTaken(error) ? idTaken() : error;
+  });
+  const row = {
+    ...workspace,
+    edit_version: system.version,
+    ...systemColumns(table, system),
+    ...columnsOf(table, filled),
+  };
+  await session.run(session.build.insertInto(table.name).values(row)).catch((error: unknown) => {
+    throw refusedRow(error, filled);
+  });
+  await addFolds(session, tables, record);
+}
+
+export interface Written {
+  readonly collection: Collection;
+  readonly id: string;
+  readonly editVersion: number;
+  readonly system: { readonly version: number; readonly updatedAt: string; readonly updatedBy: string | null };
+  /** Only those that change: the row can hold more than this release knows. */
+  readonly filled: readonly Filled[];
+}
+
+export async function writeChange(session: Session, tables: readonly Table[], change: Written): Promise<void> {
+  const { collection, id, system, editVersion, filled } = change;
+  const table = tableIn(tables, collection);
+  const own = systemColumns(table, system);
+  const values = { edit_version: editVersion, ...own, ...columnsOf(table, filled) };
+  const count = await session
+    .run(
+      session.build
+        .updateTable(table.name)
+        .set(values)
+        .where("workspace_id", "=", session.workspaceId)
+        .where("id", "=", id),
+    )
+    .catch((error: unknown) => {
+      throw refusedRow(error, filled);
+    });
+  if (count !== 1) {
+    throw new TypeError("A record that is locked was not there when it was written.");
+  }
+  await changeFolds(session, tables, change);
+}
+
+/** Rules 47 and 48. A target that is not there was deleted after this action had read it. */
+function refusedRow(error: unknown, filled: readonly Filled[]): unknown {
+  if (isTaken(error)) {
+    return new DataError("data.conflict", "Another record has this value already.", namesOf(error, filled));
+  }
+  const links = error instanceof DatabaseError && error.code === "database.reference" ? namesOf(error, filled) : [];
+  return links.length > 0 ? notFound(links) : error;
+}
+
+const isTaken = (error: unknown): error is DatabaseError =>
+  error instanceof DatabaseError && error.code === "database.unique";
+
+/** The same whether a hidden record has it, a deleted one, or one of another collection. */
+const idTaken = () => new DataError("data.conflict", "This ID is taken. Give another one, or none.", ["id"]);
+
+function namesOf({ fields = [] }: DatabaseError, filled: readonly Filled[]): string[] {
+  const isOne = ({ field }: Filled) => fields.some(({ owner, id }) => owner === field.owner && id === field.id);
+  return filled.filter(isOne).map(({ name }) => name);
+}

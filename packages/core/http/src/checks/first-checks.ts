@@ -1,0 +1,196 @@
+// The checks before an edge gets a request, in their order (RFC 36 rule 12). The first that does not pass gives the answer.
+import type { Failure } from "@unpublished/contracts";
+import {
+  asksWhetherReady,
+  headersOfAll,
+  type LinkBase,
+  type OwnAnswer,
+  problemOf,
+  readyAnswer,
+} from "../answer/answer.ts";
+import { type RawRequest, type ReadRequest, readRequest } from "../request/request.ts";
+import type { Link, Visitor } from "../try-out/try-out.ts";
+import type { Sites } from "./cross-site.ts";
+import { type WhoAsks, whoIs } from "./who.ts";
+import { type KnownAsker, type MeantWorkspace, splitWorkspace } from "./workspace.ts";
+
+export interface EdgeAddresses {
+  readonly key: string;
+  /** Such as `/api/ping`. None begins with another one (rule 24). */
+  readonly answers: readonly string[];
+}
+export interface FirstChecks<Asker, Edge extends EdgeAddresses> {
+  readonly edges: readonly Edge[];
+  readonly workspaces: "one" | "many";
+  readonly signInCookies: readonly string[];
+  /** What may stand behind `/.auth/` (RFC 45 rule 21). */
+  readonly signInAddresses?: readonly string[];
+  readonly sites: Sites;
+  readonly whoAsks: WhoAsks<Asker>;
+  readonly meantWorkspace: (request: ReadRequest, who: KnownAsker<Asker>) => Promise<MeantWorkspace<Asker>>;
+  /** In development alone. */
+  readonly tryOut?: {
+    readonly visitorOf: (request: ReadRequest) => Visitor;
+    readonly link: Pick<Link, "answer">;
+    /** For `/`, unless an edge has it (RFC 31 rule 14). */
+    readonly startPage: OwnAnswer;
+  };
+}
+/** A request that passed every check. */
+export interface Passed<Asker, Edge extends EdgeAddresses = EdgeAddresses> {
+  readonly edge: Edge;
+  readonly request: ReadRequest;
+  /** What stands behind the address of the edge. */
+  readonly path: readonly string[];
+  /** What its links begin with. */
+  readonly base: LinkBase;
+  readonly workspaceId: string;
+  readonly asker: Asker;
+  /** For the answer: what a page of another address needs to read it. */
+  readonly headers: Readonly<Record<string, string>>;
+}
+/** A request for one of `signInAddresses`. Nobody asks yet, and in no workspace. */
+export interface SigningIn extends Pick<Passed<unknown>, "request" | "headers"> {
+  readonly address: string;
+}
+export type Checked<Asker, Edge extends EdgeAddresses = EdgeAddresses> =
+  | { readonly passed: Passed<Asker, Edge> }
+  | { readonly passed?: undefined; readonly signingIn: SigningIn }
+  | { readonly passed?: undefined; readonly signingIn?: undefined; readonly answer: OwnAnswer };
+
+/** What the server knows of this moment. */
+export interface Moment {
+  /** The number of the request. */
+  readonly number: string;
+  /** What `/.ready` says. */
+  readonly isReady: boolean;
+  /** Requests are answered. While the app stops, that is so and it is not ready. */
+  readonly isRunning: boolean;
+}
+
+export function makeFirstChecks<Asker, Edge extends EdgeAddresses>(options: FirstChecks<Asker, Edge>) {
+  const { workspaces, signInCookies, sites, whoAsks, meantWorkspace } = options;
+  const edgeAt = edgeFinder(options.edges);
+  const early = earlyChecks(options);
+
+  return async (raw: RawRequest, moment: Moment): Promise<Checked<Asker, Edge>> => {
+    const begun = early(raw, moment);
+    if (begun.answer !== undefined) {
+      return { answer: begun.answer };
+    }
+    const { request, maybeStranger } = begun;
+    const headers = sites.headersFor(request);
+    const failed = (failure: Failure) => ({
+      answer: withHeaders(problemOf(failure, { request: moment.number }), headers),
+    });
+
+    const address = signInAddress(request, options.signInAddresses);
+    if (address !== undefined) {
+      if (maybeStranger) {
+        return { answer: readyAnswer(moment.isReady) }; // Also with a sign-in (RFC 45 rule 22).
+      }
+      const { code, message } = sites.checkSigningIn(request) ?? {};
+      return code === undefined
+        ? { signingIn: { address, request, headers } }
+        : failed({ code, ...(message && { message }) });
+    }
+
+    const { name: workspace, rest } = splitWorkspace(request.path, workspaces);
+    const found = edgeAt(rest);
+    const isAtStart = request.method === "GET" && request.path.length === 0;
+    if (options.tryOut !== undefined && found === undefined && isAtStart && !maybeStranger) {
+      return { answer: withHeaders(options.tryOut.startPage, headers) };
+    }
+    const refusal: Failure | undefined =
+      found === undefined ? { code: "request.unknown_address" } : sites.check(request);
+    if (refusal !== undefined && !maybeStranger) {
+      return failed(refusal);
+    }
+    // One with a token beside the cookie is known to nobody (rule 20).
+    const who = refusal?.code === "auth.required" ? refusal : await whoIs(request, signInCookies, whoAsks);
+    if (!("kind" in who) || who.kind === "nobody") {
+      const { code, message } = who;
+      return maybeStranger && code !== "system.busy"
+        ? { answer: readyAnswer(moment.isReady) }
+        : failed({ code, ...(message && { message }) });
+    }
+    if (found === undefined || refusal !== undefined) {
+      return failed(refusal ?? { code: "request.unknown_address" });
+    }
+    const meant = await meantWorkspace(request, who);
+    if (!meant.ok) {
+      return failed({ code: meant.code });
+    }
+    const { workspaceId, asker } = meant;
+    const { edge, parts, path } = found;
+    const base = { edge: parts, ...(workspace === undefined ? {} : { workspace }) };
+    return { passed: { edge, path, base, request, workspaceId, asker, headers } };
+  };
+}
+
+function signInAddress({ path }: ReadRequest, known: readonly string[] = []): string | undefined {
+  const [first, address, ...others] = path;
+  return first === ".auth" && others.length === 0 ? known.find((name) => name === address) : undefined;
+}
+
+type Begun =
+  | { readonly answer: OwnAnswer }
+  | {
+      readonly answer?: undefined;
+      readonly request: ReadRequest;
+      /** In development: without the cookie of the link. Unless the app knows the sign-in, it hears nothing else. */
+      readonly maybeStranger: boolean;
+    };
+
+/** Steps 1 to 3, and whether the app runs at all (rule 3). */
+function earlyChecks({ sites, tryOut }: Pick<FirstChecks<unknown, EdgeAddresses>, "sites" | "tryOut">) {
+  return (raw: RawRequest, { number, isReady, isRunning }: Moment): Begun => {
+    const ready = { answer: readyAnswer(isReady) };
+    if (asksWhetherReady(raw)) {
+      return ready;
+    }
+    const read = readRequest(raw);
+    if (!read.ok) {
+      const failure = { code: read.code, message: `This request cannot be read. Look at: ${read.where}.` };
+      return { answer: problemOf(failure, { request: number }) };
+    }
+    const { request } = read;
+    const visitor = tryOut?.visitorOf(request) ?? "known";
+    if (visitor === "stranger") {
+      return ready;
+    }
+    const preflight = sites.preflight(request);
+    if (preflight !== undefined) {
+      return { answer: withHeaders(preflight, headersOfAll) };
+    }
+    if (visitor === "foreign_page") {
+      return ready;
+    }
+    if (visitor === "opens" && tryOut !== undefined) {
+      return { answer: withHeaders(tryOut.link.answer(), headersOfAll) };
+    }
+    const maybeStranger = visitor === "without_cookie";
+    if (maybeStranger && !isRunning) {
+      return ready;
+    }
+    return isRunning ? { request, maybeStranger } : { answer: problemOf({ code: "system.busy" }, { request: number }) };
+  };
+}
+
+const withHeaders = (answer: OwnAnswer, headers: OwnAnswer["headers"]): OwnAnswer => ({
+  ...answer,
+  headers: { ...answer.headers, ...headers },
+});
+
+/** Whole parts are compared: `/api/pinger` is not below `/api/ping`. And nothing is below `/`. */
+function edgeFinder<Edge extends EdgeAddresses>(edges: readonly Edge[]) {
+  const all = edges.flatMap((edge) =>
+    edge.answers.map((address) => ({ edge, parts: address.split("/").slice(1).filter(Boolean) })),
+  );
+  return (path: readonly string[]) => {
+    const found = all.find(({ parts }) =>
+      parts.length === 0 ? path.length === 0 : parts.every((part, index) => path[index] === part),
+    );
+    return found && { ...found, path: path.slice(found.parts.length) };
+  };
+}

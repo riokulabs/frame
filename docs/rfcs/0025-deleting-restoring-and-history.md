@@ -73,15 +73,15 @@ Ticket 1041 belongs to team Blue. It has two messages and three tasks, and one o
 23. What comes back is this record, and each one of the same deletion that it took along, directly or through others. Rules 10 to 12 hold for them, and rules 13 and 14 for the links, with `restore` in place of `delete`.
 24. Each comes back with its ID, its values, its number and its state. Its version is one higher than in the trash, and `edit_version` is the same number. So no old copy fits. A state that the model does not have gives `migration.unknown_state`, as in RFC 24 rule 18.
 25. A link from `sys_trash_link` comes back if its record is not deleted, no entry of its history since then names this field, and the field has no mark (rule 36) from then or later. That raises the version and `edit_version` of that record, also if it is locked.
-26. If a relation of a record that comes back points to one that is gone, it is emptied, and the entry of rule 28 names it. If it is required, the answer is `data.conflict`, which names the field. A unique value that is taken gives the same.
+26. If a relation of a record that comes back points to one that is gone, it is emptied, and the entry of rule 28 names it. If it is required, the answer is `data.conflict`, which names the field. A unique value that is taken gives the same. A thing that somebody else has by now gives `allocation.taken` (RFC 40 rule 23).
 27. The record may be older than the model, or newer. Each value in `values` and `columns` goes to the field that it belongs to, one in `columns` through `fromOther` (RFC 16 rule 72). If the model has no such field, the migrations of this release say what became of it. If they removed it, the value is left out. If they do not know it, it comes from a newer release, and restoring fails with `migration.release_too_old`: nothing is changed, and a server of that release can do it. A new field gets its default or the value with which its migration filled the others. A required one without either gives `data.conflict`, which names it.
 28. The history has an entry of the kind `restore` for each record that comes back, and one of the kind `update` for each link. The rows in the trash go.
 
 ### Reading the history
 
-29. `history` gives the entries of one record, the newest first, at most 100 at a time, and says whether there are more. It needs the right to read the record, and is decided by today's rules. It is no action, and `ctx` does not have it: whoever takes the question, such as the RFC on REST, calls it with the principals that `principalsOf` gives for the asker (RFC 23).
+29. `history` gives the entries of one record, the newest first, at most 100 at a time, and says whether there are more. It needs the right to read the record, and is decided by today's rules. It is no action, and `ctx` does not have it: whoever takes the question, such as the RFC on REST, calls it with the principals that `principalsOf` gives for the asker (RFC 23). Entries about roles and tokens in the history of a member are shown only to those whom RFC 38 rule 23 and RFC 39 rule 36 name.
 30. For a deleted record, the rule for reading is tested on its last values in the trash. If these are gone, only somebody may read it who may read every record of the collection: with a grant without a condition, and with no restriction on reading there (`wholly`).
-31. An entry has the time, the version, the kind, the action, who made it, the way it came (`cause` of `sys_commit`), the action that caused it, and the changed fields with old and new value.
+31. An entry has the time, the version, the kind, the action, who made it, the way it came (`cause` of `sys_commit`), the action that caused it, and the changed fields with old and new value. More parts can come later, so a program passes over one that it does not know.
 32. A field that each bearer may not read today is left out, with its name. An entry of the kind `update` without any field left is left out.
 33. An old or new target of a relation that the reader may not read, or that is gone, shows as unavailable. It does not say which of the two.
 34. If the values are not kept any more, the entry has the names of the fields and `kept: false`. Rule 32 comes first, so the name of a hidden field is not there either.
@@ -280,3 +280,6 @@ What was asked of rules 3 and 4: PostgreSQL lets somebody add a record that poin
 - 2026-12-23, after the review: rules 4, 19, 20 and 41, and an index. A circle had no way back, and a value that was removed could have come back as the default of its field.
 - 2026-12-23, by RFC 26: rules 31 and 35, an entry has its `cause`. Without it, nobody could see that an action came from the command line (S-032.4).
 - 2026-12-23, rules 16 and 27: how a value of an unknown column is read, kept and given back. Rule 22: whoever may not read the record hears nothing else about it.
+- 2026-12-23, rule 29: who sees that a role or a token was given (RFC 38 and 39).
+- 2026-12-23, by RFC 40: `allocation.taken`, in rule 26.
+- 2026-12-23, rule 31: an entry can get more parts later.

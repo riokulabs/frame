@@ -20,6 +20,7 @@ const withoutOrder: ReadonlyMap<string, string> = new Map([
 ]);
 
 export const refOf = ({ owner, id }: Ref): Ref => ({ owner, id });
+export const keyOf = ({ owner, id }: Ref) => `${owner}.${id}`;
 
 interface Named {
   readonly part: Part;
@@ -50,7 +51,7 @@ function readNames(collection: AnyCollection): ReadonlyMap<string, Named> {
       names.set(name, { part, kind, ...(hasOrder ? { order: { field: part, type } } : {}) });
     }
   }
-  for (const field of "fields" in collection ? collection.fields : []) {
+  for (const field of collection.fields) {
     const name = nameIn(collection, field);
     if (!names.has(name)) {
       names.set(name, { part: refOf(field), kind: field.type === "file" ? "a file" : "a relation" });
@@ -77,4 +78,24 @@ export function sortPart(model: Model, collection: AnyCollection, given: string)
     }
   }
   return undefined;
+}
+
+const alwaysThere = ["id", "version"];
+
+/** The fields of an answer: those that were asked for, or all. Every record has its ID and its version anyway. */
+export function fieldsOf(asked: { readonly collection: AnyCollection; readonly select?: readonly Part[] }) {
+  const { collection, select } = asked;
+  const own = new Map(collection.fields.map((field) => [keyOf(field), field] as const));
+  const isWanted = (part: Part) =>
+    select === undefined || select.some((one) => JSON.stringify(one) === JSON.stringify(part));
+  return [...namesIn(collection)].flatMap(([name, { part }]) => {
+    if (alwaysThere.includes(name) || !isWanted(part)) {
+      return [];
+    }
+    const field = "id" in part ? own.get(keyOf(part)) : undefined;
+    if (field === undefined && !("system" in part)) {
+      throw new TypeError(`Nobody knows what stands in the field ${name}.`);
+    }
+    return [{ name, part, field }];
+  });
 }

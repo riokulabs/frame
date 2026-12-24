@@ -1,0 +1,70 @@
+// The driver for PostgreSQL. What it does not get from us it looks for in the environment and in files of the computer,
+// so the port, the account, the password and TLS are always given (RFC 16, rule 42).
+import type { Socket } from "node:net";
+import { getCACertificates } from "node:tls";
+import pg from "pg";
+import type { ColumnType, Refusal } from "../transaction/transaction.ts";
+import type { DatabaseOptions, Line } from "./connect.ts";
+
+// json, jsonb, date, time, timestamp and timestamptz. values.ts reads them. As a Date, a date and a timestamp would be read
+// in the time zone of the computer.
+const texts = new Set([114, 3802, 1082, 1083, 1114, 1184]);
+
+/** The numbers of the types that a table of the framework has. */
+const types = new Map<number, ColumnType>([
+  [2950, "id"],
+  [25, "text"],
+  [1042, "text"], // char
+  [1043, "text"], // varchar
+  [20, "bigint"],
+  [1700, "decimal"],
+  [701, "float"],
+  [16, "boolean"],
+  [1082, "date"],
+  [1083, "time"],
+  [1114, "moment"],
+  [1184, "moment"],
+  [114, "json"],
+  [3802, "json"],
+]);
+
+/** What the server said, without its text. Nothing when the error is of the driver. */
+export function refusalInPostgres(error: unknown): Refusal | undefined {
+  if (!(error instanceof pg.DatabaseError) || error.code === undefined) {
+    return undefined;
+  }
+  const { code, constraint, table } = error;
+  return { code, constraint, table };
+}
+
+export async function openPostgres(options: DatabaseOptions, socket: Socket): Promise<Line> {
+  const { host, port = 5432, name, user, password, tls } = options;
+  const client = new pg.Client({
+    ...{ host, port, database: name, user },
+    // As a function, because the driver takes an empty text for "not given".
+    password: () => password?.reveal() ?? "",
+    // Only "ca" is taken over: whatever else stands there must not switch the check off. As in mariadb.ts.
+    ssl: tls === false ? false : { rejectUnauthorized: true, ca: tls?.ca || getCACertificates() },
+    // Otherwise PGSSLNEGOTIATION decides how the encryption begins.
+    sslnegotiation: "postgres",
+    stream: () => socket,
+    types: { getTypeParser: (type, format) => (texts.has(type) ? String : pg.types.getTypeParser(type, format)) },
+  });
+  // Otherwise PGOPTIONS, PGREPLICATION and PGAPPNAME go to the server too. An empty value here would not stop them.
+  Object.assign(client, { getStartupConf: () => ({ user, database: name }) });
+  // Without a listener, a connection that breaks while nobody uses it would end the process. The driver takes no statement
+  // any more, but the server may close the line only later. connect.ts looks at the socket.
+  client.on("error", () => socket.destroy());
+  await client.connect();
+  return {
+    async query(text, values) {
+      const { rows, rowCount, fields } = await client.query(text, [...values]);
+      const columns = fields.map(({ name }) => name);
+      return { rows, columns, types: fields.map(({ dataTypeID }) => types.get(dataTypeID)), count: rowCount ?? 0 };
+    },
+    async clean() {
+      await client.query("DISCARD ALL");
+    },
+    end: () => client.end(),
+  };
+}

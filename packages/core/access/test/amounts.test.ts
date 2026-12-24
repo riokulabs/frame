@@ -5,7 +5,7 @@ import { decide, type Principal } from "@unpublished/access";
 import { holds, type Item } from "@unpublished/conditions";
 import { allow, defineRestriction, defineRole, field, type RuleRecord, related } from "@unpublished/contracts";
 import type { Field } from "@unpublished/schema";
-import { ana, check, ids, modelWith, problemsOf, text, ticket, ticketFields } from "./support/desk.ts";
+import { added, ana, check, ids, modelWith, problemsOf, text, ticket, ticketFields } from "./support/desk.ts";
 import { app, loaded, readable, type World } from "./support/world.ts";
 
 type Given = { readonly record: RuleRecord };
@@ -13,7 +13,7 @@ type Asked = (given: Given) => unknown;
 const money = (name: string, owner = "app"): Field => ({
   ...{ owner, id: `fld_${name}`, name, type: "money", required: false },
 });
-const model = modelWith([...ticketFields, money("fee"), money("cost", "csat")]);
+const model = modelWith([...ticketFields, money("fee"), added(money("cost", "csat"))]);
 const role = (...asked: Asked[]) => ({
   "a.ts agent": defineRole("agent", { grants: asked.map((where) => allow("ticket.close", { where } as never)) }),
 });
@@ -104,7 +104,7 @@ test("RFC 22 rule 12: a currency has eq, ne, in and notIn, and an empty amount h
     );
     assert.deepEqual(fits, expected, String(asked));
   }
-  const ofPlugin = role(({ record }) => field(record, "csat.cost").currency.eq("EUR"));
+  const ofPlugin = role(({ record }) => record.csat_cost.currency.eq("EUR"));
   const rule = accessOf(ofPlugin).ruleOf([ana("agent")], "ticket.close");
   const answers = [eur("1"), usd].map((cost) => {
     const record = ticket({ cost });
@@ -210,15 +210,22 @@ test("RFC 22 rule 12: what is no amount with a currency gives access.invalid_rul
   assert.deepEqual(mistakes(attribute), at(".value"));
 });
 
-test("RFC 22 rule 12: a name with two meanings is refused, also when it is written like a field of `fee`", () => {
-  const twice = modelWith([...ticketFields, money("fee"), text("currency", "fee")]);
-  const outcome = check(
-    role(({ record }) => record.fee.currency.eq("EUR")),
-    { model: twice },
-  );
+test("RFC 22 rule 12: the currency of `fee` is not the field that a plugin with the key `fee` added", () => {
+  const both = modelWith([...ticketFields, money("fee"), added(text("currency", "fee"))]);
+  const fits = (asked: Asked, values: Readonly<Record<string, Item>>) => {
+    const outcome = check(role(asked), { model: both });
+    assert.ok(outcome.ok, JSON.stringify(outcome));
+    const rule = outcome.access.ruleOf([ana("agent")], "ticket.close");
+    return holds(rule.where, ticket(values), rule.params);
+  };
+  const values = { fee: eur("100"), currency: "USD" };
   assert.deepEqual(
-    problemsOf(outcome).map(({ where }) => where),
-    [["access/a.ts: agent: grants[0].where.field"]],
+    [
+      fits(({ record }) => record.fee.currency.eq("EUR"), values),
+      fits(({ record }) => record.fee.currency.eq("USD"), values),
+      fits(({ record }) => record.fee_currency.eq("USD"), values),
+    ],
+    [true, false, true],
   );
 });
 

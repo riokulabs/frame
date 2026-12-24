@@ -1,0 +1,154 @@
+// Does the steps of a run one after another, and writes each into the journal (RFC 19 rules 18, 20, 21 and 23).
+import { setTimeout as sleep } from "node:timers/promises";
+import type { Engine } from "../connect/connect.ts";
+import type { History, Migration } from "../plan/plan.ts";
+import { createIndex, createStatements, type Table, tokenKeyTable } from "../tables/tables.ts";
+import { makeTokenKey } from "../tokens/tokens.ts";
+import { DatabaseError, isConflict } from "../transaction/transaction.ts";
+import { finishLine, hasKey, type Line, namesOnServer, type Query, type readJournal, writeLines } from "./journal.ts";
+import { type Lease, RunStopped } from "./lease.ts";
+import type { Give } from "./rights.ts";
+
+export type Finished = History["finished"];
+type Part = Line["part"];
+
+export interface Run {
+  readonly lease: Lease;
+  readonly engine: Engine;
+  /** What the app may do in each table. */
+  readonly give: Give;
+  /** What stood in the journal, and which names were taken, when this was read. */
+  readonly lines: Awaited<ReturnType<typeof readJournal>>;
+  readonly names: ReadonlySet<string>;
+  /** Aborted: the step that runs is ended, and no other one begins (rule 30). */
+  readonly signal: AbortSignal | undefined;
+  readonly waits: Waits;
+}
+
+/** How long a step waits for a table that somebody else holds (rules 24 and 25). A test makes them shorter. */
+export interface Waits {
+  /** Everybody else who comes to the table waits behind the step. MariaDB takes whole seconds, and 1 at least. */
+  readonly lockMs: number;
+  /** For a step that keeps nobody waiting. */
+  readonly quietMs: number;
+  /** How long it leaves the table to the others before each further try. */
+  readonly pausesMs: readonly number[];
+}
+/** 20 tries, with a pause of 2 seconds that doubles up to 30. */
+export const usualWaits: Waits = {
+  ...{ lockMs: 1000, quietMs: 240_000 },
+  pausesMs: Array.from({ length: 19 }, (_, index) => Math.min(2000 * 2 ** index, 30_000)),
+};
+
+export interface Task {
+  /** The journal keeps it, so it stays the same in every version of the framework. */
+  readonly name: string;
+  /** Others read and write the table meanwhile, so it waits longer, and is tried once (rule 25). */
+  readonly isQuiet?: boolean;
+  /** Looks what is there, and does what is missing. After `closeAfter`, nobody else gets this connection. */
+  readonly run: (query: Query, closeAfter: () => void) => Promise<void>;
+}
+
+export const hashOf = ({ hash }: Migration) => hash ?? "";
+export const lineOf = ({ name, migration }: Finished[number], part: Part, step: string): Line => ({
+  ...{ migration: hashOf(migration), part, step, name },
+});
+const stepsIn = (lines: Run["lines"], migration: Migration, part: Part) =>
+  lines.filter((line) => line.migration === hashOf(migration) && line.part === part);
+export const startedIn = (lines: Run["lines"], migration: Migration, part: Part): ReadonlySet<string> =>
+  new Set(stepsIn(lines, migration, part).map(({ step }) => step));
+
+/** All in one statement, as begun and finished. */
+export const writeAs = ({ lease, engine }: Run, lines: readonly Line[]) =>
+  lease.hold((query) => writeLines(query, engine, lines, true));
+
+/** One that is finished does not run again. Throws the reason of the signal, as a call of the database does. */
+export async function carryOut(run: Run, one: Finished[number], part: Part, tasks: readonly Task[]): Promise<void> {
+  const { lease, engine, signal, waits } = run;
+  const lines = stepsIn(run.lines, one.migration, part);
+  const ended = new Set(lines.filter(({ isFinished }) => isFinished).map(({ step }) => step));
+  for (const task of tasks.filter(({ name }) => !ended.has(name))) {
+    signal?.throwIfAborted();
+    const line = lineOf(one, part, task.name);
+    const attempt = () =>
+      lease.hold(async (query, closeAfter) => {
+        await writeLines(query, engine, [line], false);
+        await query(waitAtMost[engine](task.isQuiet ? waits.quietMs : waits.lockMs), []);
+        await task.run(query, closeAfter);
+        await finishLine(query, engine, line);
+      });
+    // A run that slept finds its connection closed. It takes a new one, and looks again what is there (rule 18).
+    const again = () =>
+      attempt().catch((error) => {
+        if (error instanceof DatabaseError && error.code === "database.unavailable") {
+          return attempt();
+        }
+        throw error;
+      });
+    await untilFree(again, task, waits, signal);
+  }
+}
+
+const waitAtMost = {
+  postgres: (ms: number) => `SET lock_timeout = ${ms}`,
+  mariadb: (ms: number) => {
+    const seconds = Math.ceil(ms / 1000);
+    return `SET SESSION lock_wait_timeout = ${seconds}, innodb_lock_wait_timeout = ${seconds}`;
+  },
+};
+
+/** Tries a step again when somebody held its table. In between, it waits for nothing on the server. */
+async function untilFree(attempt: () => Promise<void>, task: Task, waits: Waits, signal: AbortSignal | undefined) {
+  for (const pauseMs of [...(task.isQuiet ? [] : waits.pausesMs), undefined]) {
+    try {
+      return await attempt();
+    } catch (error) {
+      if (!isConflict(error)) {
+        throw error;
+      }
+      if (pauseMs === undefined) {
+        throw blocked(task.name);
+      }
+    }
+    await sleep(pauseMs, undefined, { signal }).catch(() => signal?.throwIfAborted());
+  }
+}
+
+const blocked = (step: string) =>
+  new RunStopped({
+    code: "migration.blocked",
+    message: `The step "${step}" had to wait too long, because another transaction holds its table.`,
+    where: [{ place: step }],
+    fix: "Find the long transaction and end it. Then start again: the run goes on where it stopped.",
+  });
+
+/** Rule 23. `made` are places such as `table ticket`, which are there, and which no run began. */
+export function refuseMade(made: readonly string[]): void {
+  if (made.length > 0) {
+    throw new RunStopped({
+      code: "migration.unknown_table",
+      message: `This database has something that no migration made: ${made.join(", ")}.`,
+      where: made.map((place) => ({ place })),
+      fix: "Rename it, or what needs its name in your schema. If this is the database of another program, use an empty one.",
+    });
+  }
+}
+
+/** With its ordinary indexes, the rights of the app and the key for tokens. Its foreign keys come after all tables. */
+export async function makeTable(query: Query, { engine, give }: Pick<Run, "engine" | "give">, table: Table) {
+  const alone = { ...table, keys: table.keys.filter(({ kind }) => kind === "pk" || kind === "uq") };
+  if (!(await namesOnServer(query, engine)).has(table.name)) {
+    for (const statement of createStatements(engine, [alone])) {
+      await query(statement, []);
+    }
+  }
+  for (const key of table.keys.filter(({ kind }) => kind === "ix")) {
+    if (!(await hasKey(query, engine, "ix", table.name, key.name))) {
+      await query(createIndex(engine, table, key), []);
+    }
+  }
+  if (table.name === tokenKeyTable) {
+    await makeTokenKey(query, engine);
+  }
+  await give(query, [table.name]);
+}

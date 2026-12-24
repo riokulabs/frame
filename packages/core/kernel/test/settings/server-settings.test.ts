@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { loadApp } from "@unpublished/kernel";
+import { production } from "../support/environments.ts";
 import { newFolder, writeFiles } from "../support/plugin-folders.ts";
 
 const app = newFolder("app");
 const load = (core: object, environment: Record<string, string> = {}) =>
-  loadApp(app, environment, { config: { app: "helpdesk", plugins: [], settings: { core } } });
+  loadApp(app, { ...production, ...environment }, { config: { app: "helpdesk", plugins: [], settings: { core } } });
 
 /** A setting given in each of the three places, and how a problem names the place. */
 function placesOf(name: string, variable: string, value: string | number | boolean) {
@@ -96,5 +97,14 @@ test("RFC 36 rules 10 and 14: an empty variable is refused, and does not count a
     const loaded = await load({}, { [variable]: "" });
     const problems = loaded.ok ? [] : loaded.problems.map(({ code, where }) => [code, ...where]);
     assert.deepEqual(problems, [["settings.invalid_value", `environment: ${variable}`]]);
+  }
+});
+
+test("RFC 45 rule 4: nobody can sign up unless the setting says so", async () => {
+  await accepts("signUp", "APP__CORE__SIGN_UP", true);
+  const absent = await load({});
+  assert.equal(absent.ok && absent.app.core.get("signUp"), false);
+  for (const wrong of ["yes", "TRUE", "1"]) {
+    await refuses("signUp", "APP__CORE__SIGN_UP", wrong, "write true or false.");
   }
 });

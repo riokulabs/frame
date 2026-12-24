@@ -36,11 +36,17 @@ export function columnText(engine: Engine, { name, type, required, default: valu
   return `${quoted(engine, name)} ${type}${required ? " NOT NULL" : ""}${ofDefault}`;
 }
 
-/** PostgreSQL sorts empty values last. Then it would not use the index for a list in which they are lowest. */
+/**
+ * PostgreSQL sorts empty values last, and uses an index for a sorted list only if both say the same. So each field says
+ * it, also a required one: the index still fits when the field may be empty one day (rule 16). Of the columns of the
+ * framework, those that may be empty say it.
+ */
 export function createIndex(engine: Engine, { name, columns }: Table, key: Key, kind = "INDEX"): string {
-  const mayBeEmpty = new Set(columns.filter(({ required }) => !required).map((column) => column.name));
+  const emptyFirst = new Set(
+    columns.filter(({ field, required }) => field !== undefined || !required).map((column) => column.name),
+  );
   const parts = key.columns.map(
-    (column) => quoted(engine, column) + (engine === "postgres" && mayBeEmpty.has(column) ? " NULLS FIRST" : ""),
+    (column) => quoted(engine, column) + (engine === "postgres" && emptyFirst.has(column) ? " NULLS FIRST" : ""),
   );
   return `CREATE ${kind} ${quoted(engine, key.name)} ON ${quoted(engine, name)} (${parts.join(", ")})`;
 }
@@ -48,7 +54,9 @@ export function createIndex(engine: Engine, { name, columns }: Table, key: Key, 
 export const addForeignKey = (engine: Engine, { name }: Table, key: Key): string =>
   `ALTER TABLE ${quoted(engine, name)} ADD CONSTRAINT ${quoted(engine, key.name)} ` +
   `FOREIGN KEY (${listed(engine, key.columns)}) ` +
-  `REFERENCES ${quoted(engine, key.target ?? "")} (${listed(engine, ["workspace_id", "id"])}) ON DELETE RESTRICT`;
+  // The tables of accounts have no workspace, so the ID is all that points there (RFC 45).
+  `REFERENCES ${quoted(engine, key.target ?? "")} (${listed(engine, key.columns.length === 1 ? ["id"] : ["workspace_id", "id"])}) ` +
+  `ON DELETE ${key.onDelete === "cascade" ? "CASCADE" : "RESTRICT"}`;
 
 export const listed = (engine: Engine, names: readonly string[]) =>
   names.map((name) => quoted(engine, name)).join(", ");
@@ -63,8 +71,12 @@ export function quoted(engine: Engine, name: string): string {
  * a doubled "\" would stay two.
  */
 export function literal(engine: Engine, value: string | number | boolean): string {
-  if (typeof value !== "string") {
+  if (typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value))) {
     return String(value);
+  }
+  if (typeof value !== "string") {
+    // The types do not hold for what comes from a file, and it would stand in the statement without quotes.
+    throw new TypeError("Only a text, a finite number, true and false can be written into a statement.");
   }
   return `${engine === "postgres" ? "E" : ""}'${value.replace(/['\\]/g, "$&$&")}'`;
 }

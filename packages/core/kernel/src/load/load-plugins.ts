@@ -1,17 +1,19 @@
 // Loads the code of plugins, and files of the app itself, one after another (RFC 9 rules 24 to 34, RFC 20 rule 14).
 import { writeSync } from "node:fs";
-import { readFile, realpath, stat } from "node:fs/promises";
-import { findPackageJSON } from "node:module";
-import { resolve as absolutePath, join, sep } from "node:path";
+import { resolve as absolutePath, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isNativeError } from "node:util/types";
 import { type LoadProblem, type PluginCode, type PluginManifest, safeText } from "@unpublished/contracts";
 import { inWords } from "../in-words.ts";
 import { showError } from "../show-error.ts";
 import { shownPath } from "../shown.ts";
+import { checkFile } from "./check-file.ts";
 import { comparePlugin, isPlainObject } from "./compare-plugin.ts";
 import { type HoldsSecret, knownSecrets, secretsUnknown } from "./holds-secret.ts";
 import { lostDefinitions } from "./lost-definitions.ts";
+
+/** What is loaded next: the plugin with this name, or this file of the app itself. */
+export type Loading = { readonly plugin: string } | { readonly file: string };
 
 interface Plugin {
   name: string;
@@ -83,7 +85,7 @@ const ofApp: Fixes = {
   tooLong: "move work and waiting out of the code that runs on loading.",
 };
 
-const pluginSource = ({ name, folder, manifest }: Plugin, holdsSecret: HoldsSecret): Source => ({
+const pluginSource = ({ name, folder, manifest }: Plugin, holdsSecret: HoldsSecret | undefined): Source => ({
   holdsSecret,
   ...{ folder, file: manifest.module, subject: "The plugin", whose: "the plugin's", plugin: name, fixes: ofPlugin },
   problemOf: ({ message, fix, places = [] }) => ({
@@ -124,39 +126,20 @@ Node.js does not say here in which file and line this is.`,
   return { message: text, places, fix: fixes.ownError };
 }
 
-/** Node.js reads a package.json with a byte order mark too. */
-const withoutMark = (text: string) => text.replace(/^\ufeff/u, "");
-
-async function isEsModule(file: string): Promise<boolean> {
-  if (file.endsWith(".mjs")) {
-    return true;
+async function refusalOf({ folder, file, whose, fixes }: Source): Promise<Reason | undefined> {
+  const fault = await checkFile(folder, file);
+  switch (fault?.reason) {
+    case undefined:
+      return undefined;
+    case "absent":
+      return { message: `There is no file ${safeText(fault.path)}.`, fix: fixes.missing };
+    case "outside":
+      return { message: `The file is a link to ${safeText(fault.path)}, outside ${whose} folder.`, fix: fixes.outside };
+    case "typescript":
+      return { message: "The code is TypeScript, which Node.js does not run below node_modules.", fix: fixes.typed };
+    case "no_module":
+      return { message: "The code is no ES module.", fix: fixes.noModule };
   }
-  if (file.endsWith(".cjs")) {
-    return false; // Behind a link with another name.
-  }
-  const manifest = findPackageJSON(pathToFileURL(file));
-  try {
-    return manifest !== undefined && JSON.parse(withoutMark(await readFile(manifest, "utf8"))).type === "module";
-  } catch {
-    return false;
-  }
-}
-
-/** What keeps the file from being run at all, or undefined. Throws for a `package.json` that Node.js cannot read. */
-async function refusalOf({ folder, file: name, whose, fixes }: Source): Promise<Reason | undefined> {
-  const path = join(folder, name);
-  // Node.js follows links as well, and judges a file by the place where it really is.
-  const file = await realpath(path).catch(() => undefined);
-  if (file === undefined || !(await stat(file)).isFile()) {
-    return { message: `There is no file ${safeText(path)}.`, fix: fixes.missing };
-  }
-  if (!file.startsWith(`${await realpath(folder)}${sep}`)) {
-    return { message: `The file is a link to ${safeText(file)}, outside ${whose} folder.`, fix: fixes.outside };
-  }
-  if (file.endsWith(".ts") && file.split(sep).includes("node_modules")) {
-    return { message: "The code is TypeScript, which Node.js does not run below node_modules.", fix: fixes.typed };
-  }
-  return (await isEsModule(file)) ? undefined : { message: "The code is no ES module.", fix: fixes.noModule };
 }
 
 /** The other fields are compared with the manifest later. */
@@ -242,22 +225,28 @@ async function load<T>(source: Source, milliseconds: number, take: (module: Modu
   return "reason" in outcome ? { problem: source.problemOf(outcome.reason) } : outcome;
 }
 
-/** Loads the code of each plugin from the folder of its manifest. One run gives every problem. */
+/**
+ * Loads the code of each plugin from the folder of its manifest. One run gives every problem. Without `holdsSecret`,
+ * nobody knows the secrets, and no text of an error is shown.
+ */
 export async function loadPlugins(
   plugins: readonly Plugin[],
-  holdsSecret: HoldsSecret,
+  holdsSecret: HoldsSecret | undefined,
   milliseconds = 10_000,
+  onLoad: (next: Loading) => void = () => {},
 ): Promise<{ ok: true; code: ReadonlyMap<string, PluginCode> } | { ok: false; problems: LoadProblem[] }> {
   const code = new Map<string, PluginCode>();
-  const lost = lostDefinitions(holdsSecret);
+  const isSecret = holdsSecret ?? (() => false); // Of names in the code, which are no text of an error.
+  const lost = lostDefinitions(isSecret);
   const problems: LoadProblem[] = [];
   for (const plugin of plugins.toSorted((a, b) => (a.name < b.name ? -1 : 1))) {
+    onLoad({ plugin: plugin.name });
     const loaded = await lost.watch(plugin, () => load(pluginSource(plugin, holdsSecret), milliseconds, pluginIn));
     if ("problem" in loaded) {
       problems.push(loaded.problem);
       continue;
     }
-    problems.push(...comparePlugin({ ...plugin, code: loaded.value }, holdsSecret));
+    problems.push(...comparePlugin({ ...plugin, code: loaded.value }, isSecret));
     code.set(plugin.name, loaded.value);
   }
   problems.push(...lost.problems());

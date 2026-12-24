@@ -15,19 +15,30 @@ export interface AppModel {
   readonly warnings: readonly (SchemaProblem | LoadProblem)[];
 }
 
+type Refused = { readonly ok: false; readonly problems: readonly AppProblem[] };
+
 /** The step `app`. `folder` is the full path of the folder of the app. */
 export async function configOf(
   folder: string,
-): Promise<
-  { ok: true; app: ReadApp; warnings: readonly LoadProblem[] } | { ok: false; problems: readonly AppProblem[] }
-> {
-  const read = await readApp(folder);
+): Promise<{ ok: true; app: ReadApp; warnings: readonly LoadProblem[] } | Refused> {
+  return withFolders(folder, await readApp(folder));
+}
+
+/** What was read, unless a folder of the app has a name that some computers do not find. */
+export async function withFolders<App>(
+  folder: string,
+  read: { ok: true; app: App } | Refused,
+): Promise<{ ok: true; app: App; warnings: readonly LoadProblem[] } | Refused> {
   const { problems, warnings } = await similarFolders(folder);
   if (!read.ok || problems.length > 0) {
     return { ok: false, problems: [...(read.ok ? [] : read.problems), ...problems] };
   }
   return { ok: true, app: read.app, warnings };
 }
+
+/** What a refused app says about them. Without any, nothing. */
+export const similarOf = ({ warnings }: { readonly warnings: readonly LoadProblem[] }) =>
+  warnings.length === 0 ? {} : { warnings };
 
 /** The step `schema`. `similar` are the warnings of the step `app`, which stand behind those of merging. */
 export async function modelOf(
@@ -38,10 +49,10 @@ export async function modelOf(
   const own = await readSchema(folder);
   const read: PluginSchema[] = [];
   for (const { name, key, folder: ofPlugin, manifest } of plugins) {
-    // The name `schema` belongs to RFC 13, so the type of a manifest does not know it. Merging checks its form.
-    const { schema } = manifest as PluginManifest & { schema?: unknown };
+    // Both names belong to RFC 13 and 49, so the type of a manifest does not know them. Merging checks their form.
+    const { schema, extends: added } = manifest as PluginManifest & { schema?: unknown; extends?: unknown };
     const mayHold = allowedFor(config.mayHold, name);
-    read.push({ name, key, schema, mayHold, read: await readSchema(ofPlugin) });
+    read.push({ name, key, schema, extends: added, mayHold, read: await readSchema(ofPlugin) });
   }
   if (!own.ok) {
     return { ok: false, problems: [...own.problems, ...problemsOf(read)] };
@@ -70,5 +81,5 @@ export async function readModel(appFolder: string): Promise<Prepared<AppModel>> 
     return { ok: false, problems: read.problems, notRun: ["schema"] };
   }
   const model = await modelOf(folder, read.app, read.warnings);
-  return model.ok ? model : { ok: false, problems: model.problems, notRun: [] };
+  return model.ok ? model : { ok: false, problems: model.problems, notRun: [], ...similarOf(read) };
 }

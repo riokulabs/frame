@@ -4,13 +4,14 @@ import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { inspect } from "node:util";
 import type { LoadedApp } from "@unpublished/contracts";
-import { loadApp, lockApp, startApp, uncaughtError } from "@unpublished/kernel";
+import { loadApp, loadFiles, lockApp, startApp, uncaughtError } from "@unpublished/kernel";
+import { development } from "../support/environments.ts";
 import { newFolder, writeFiles } from "../support/plugin-folders.ts";
 
 const secret = "hunter2 opens it";
 const twoLines = "first line\nsecond line";
 const leftOut = "The text of the error is left out, because it contains a secret.";
-const environment = { MAIL_PASSWORD: secret, MAIL_KEY: twoLines };
+const environment = { ...development, MAIL_PASSWORD: secret, MAIL_KEY: twoLines };
 const settings = {
   type: "object",
   properties: {
@@ -162,6 +163,43 @@ test("RFC 11 rule 44: no text of an uncaught error is shown while the secrets of
     where: [],
     fix: "correct the settings to see it. Then: handle this error where it happens.",
   });
+});
+
+test("RFC 11 rule 44: with nothing from outside, no text of an error is shown, and the fix says how to see it", async () => {
+  const text = "The text of the error is left out, because the secrets of the app are not read.";
+  const see = "start the app to see it. Then: ";
+  const nothing = { outside: false };
+  const app = await appWith(`throw new Error("login with ${secret} failed", { cause: "${secret}" });`);
+  assert.deepEqual(await loadApp(app, environment, nothing), {
+    ok: false,
+    problems: [
+      {
+        code: "plugin.load_failed",
+        plugins: ["survey"],
+        message: text,
+        where: ["survey: ./index.js"],
+        fix: `${see}if a package is missing, install it. Otherwise correct the code if the plugin is yours, or tell its author.`,
+      },
+    ],
+  });
+  // Also of a file of the app itself, and of an error that comes later.
+  const right = await appWith('export default { key: "survey" };');
+  writeFiles(right, { "actions/a.mjs": `throw new Error("${secret}");` });
+  assert.equal((await loadApp(right, environment, nothing)).ok, true);
+  const files = await loadFiles(right, ["actions/a.mjs"]);
+  assert.deepEqual(files.ok ? [] : files.problems, [
+    {
+      ...{ code: "app.load_failed", plugins: [], message: text, where: ["actions/a.mjs"] },
+      fix: `${see}if a package is missing, install it. Otherwise correct the file.`,
+    },
+  ]);
+  assert.deepEqual(uncaughtError(new Error(secret)), {
+    ...{ code: "app.uncaught_error", message: `Nobody caught an error.\n${text}`, where: [] },
+    fix: `${see}handle this error where it happens.`,
+  });
+  // The next app of the same process is not touched by it.
+  assert.equal((await loadApp(right, environment)).ok, true);
+  assert.equal(uncaughtError(new Error("a")).message, "Nobody caught an error.\nthe error says: a");
 });
 
 test("RFC 11 rule 45: an app says whether a text holds a secret, and never shows one", async () => {

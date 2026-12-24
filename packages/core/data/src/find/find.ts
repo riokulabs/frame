@@ -1,4 +1,10 @@
 // What the rest of this package may use from here (RFC 27).
-export { sortPart } from "./names.ts";
+
+export { columnsOf } from "./columns.ts";
+export { type Asking, type Finder, makeFinder, readableBy } from "./make-finder.ts";
+export { type LastRecord, type MarkFor, type MarkKey, readMark, writeMark } from "./mark.ts";
+export { namesIn, sortPart } from "./names.ts";
+export { pageOf, valueFrom } from "./page.ts";
 export { type Included, type QuestionRead, type ReadQuestion, readQuestion } from "./read-question.ts";
 export { type FieldUse, type Readers, type Unreadable, unreadableIn, unreadableOf } from "./readable.ts";
+export { readRows } from "./statement.ts";

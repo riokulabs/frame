@@ -1,5 +1,5 @@
 // A condition as the `where` of a statement (RFC 21 rules 27 to 31 and 38).
-import { checkedParams, type Item, type Params, type Part, type Plain } from "@unpublished/conditions";
+import { checkedParams, foldNumber, type Item, type Params, type Part, type Plain } from "@unpublished/conditions";
 import type { Form, Ref } from "@unpublished/contracts";
 import { type ComparisonOperatorExpression, type Expression, expressionBuilder, type SqlBool } from "kysely";
 import { type Column, systemNames, type Table } from "../tables/tables.ts";
@@ -116,6 +116,9 @@ const comparisons: Readonly<Record<string, readonly [ComparisonOperatorExpressio
 
 function compared(statement: Statement, source: Source, plain: Comparison): Expression<SqlBool> {
   const { op, form } = plain;
+  if (plain.folded) {
+    return comparedFolded(statement, source, plain);
+  }
   const column = build.ref(columnOf(source, plain.field, form));
   if (op === "isEmpty" || op === "isPresent") {
     return build(column, op === "isEmpty" ? "is" : "is not", null);
@@ -132,6 +135,9 @@ function compared(statement: Statement, source: Source, plain: Comparison): Expr
   if (value === undefined) {
     return always(false);
   }
+  if (value === "" && plain.whenEmpty !== undefined && typeof plain.value === "object") {
+    return plain.whenEmpty ? build(column, "is not", null) : always(false);
+  }
   if (Array.isArray(value) !== isList) {
     throw new TypeError(`The comparison ${op} ${isList ? "needs a list" : "takes no list"}.`);
   }
@@ -145,6 +151,33 @@ function compared(statement: Statement, source: Source, plain: Comparison): Expr
   }
   const [operator, pattern] = comparison;
   return build(column, operator, sent(stored, form, pattern === undefined ? value : pattern(plainText(form, value))));
+}
+
+/**
+ * By the row with the folded forms of the record, which is tied to it. A record without such a row counts as one whose
+ * texts are empty (RFC 28 rules 16 and 26).
+ */
+function comparedFolded(
+  statement: Statement,
+  source: Source,
+  { folded: _, ...plain }: Comparison,
+): Expression<SqlBool> {
+  const { owner, id } = source.table.collection;
+  const table = statement.tables.find(
+    ({ folds, collection }) => folds === foldNumber && collection.owner === owner && collection.id === id,
+  );
+  if (table === undefined || plain.form !== "text" || isGlobal(source.table)) {
+    throw new TypeError(`The table ${source.table.name} has no folded form for this field.`);
+  }
+  const name = statement.newName();
+  const isEmpty = plain.op === "isEmpty";
+  const rows = build
+    .selectFrom(`${table.name} as ${name}`)
+    .select(`${name}.id`)
+    .whereRef(`${name}.workspace_id`, "=", `${source.name}.workspace_id`)
+    .whereRef(`${name}.id`, "=", `${source.name}.id`)
+    .where(compared(statement, { table, name, tied: name }, isEmpty ? { ...plain, op: "isPresent" } : plain));
+  return isEmpty ? build.not(build.exists(rows)) : build.exists(rows);
 }
 
 /** Nothing for a param without a value, which passes no comparison, also none of the opposites (rule 21). */

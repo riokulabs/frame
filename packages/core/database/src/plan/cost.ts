@@ -43,7 +43,7 @@ export function unique(field: Field, isUnique: boolean, after: Collection): Work
   return needsOwnIndex(field, after) ? expandAll : expandAtOnce;
 }
 
-const withoutStoredDefault: readonly Field["type"][] = ["text", "money", "period", "zonedDatetime"];
+const withoutStoredDefault: readonly Field["type"][] = ["string", "text", "money", "period", "zonedDatetime"];
 
 /** RFC 17 rule 9: some columns have no default, and only `data` knows it. */
 export const changedDefault = ({ type }: Field): Work => (withoutStoredDefault.includes(type) ? nothing : expandAtOnce);
@@ -61,6 +61,14 @@ export function switched(collection: Collection, isShown: boolean): Work {
     return nothing;
   }
   return isShown ? { runs: ["contract"], cost: both("every-record") } : expandAtOnce;
+}
+
+/** The same for a field that the plugin added. Its column and the index of a relation stay (RFC 49 rule 27). */
+export function switchedField(field: Field, isShown: boolean): Work {
+  if (field.type === "relation") {
+    return isShown ? { runs: ["contract"], cost: both("every-record") } : expandAtOnce;
+  }
+  return Object.hasOwn(field, "default") ? changedDefault(field) : nothing;
 }
 
 const isSame = (a: Ref, b: Ref) => a.owner === b.owner && a.id === b.id;

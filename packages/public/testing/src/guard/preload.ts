@@ -1,0 +1,24 @@
+// The first that runs in a process of `start.ts`, before the file it is about.
+import { channel } from "node:diagnostics_channel";
+import { writeSync } from "node:fs";
+import { chosenSetup } from "../app/app.ts";
+import { closeNetwork, hearOutsideCalls, type OutsideCall, placeOf } from "./network.ts";
+
+/** At once, so it is there also when the process ends right after. */
+const tell = (call: OutsideCall) => writeSync(3, `${JSON.stringify(call)}\n`);
+
+// Node.js says here what `--permission` refuses, also when the plugin catches the error.
+for (const [name, what] of [
+  ["child", "program"],
+  ["worker", "worker"],
+] as const) {
+  channel(`node:permission-model:${name}`).subscribe(function heard() {
+    const place = placeOf(heard);
+    // Asking what is permitted is no try.
+    if (!/^\s*at (?:\w+\.)?has \(node:internal\/process\/permission/m.test(place)) {
+      tell({ what, place });
+    }
+  });
+}
+closeNetwork(chosenSetup(process.env));
+hearOutsideCalls(tell);

@@ -2,10 +2,14 @@
 import { randomInt } from "node:crypto";
 import type { Asker, Principal } from "@unpublished/access";
 import { type CatalogAction, type Checked, safeValue } from "@unpublished/contracts";
-import type { PartAccess } from "@unpublished/data";
-import { type ActionFailure, failure, type OutputCheck } from "./answer.ts";
-import { type Context, type ContextError, contextFor, Undeclared } from "./context.ts";
-import type { RunnerOptions } from "./make-runner.ts";
+import { DataError, type PartAccess } from "@unpublished/data";
+import type { Model } from "@unpublished/schema";
+import { splitName } from "../catalog/catalog.ts";
+import { withNames } from "../input/input.ts";
+import { type ActionFailure, failure, failureOfData, type OutputCheck } from "./answer.ts";
+import { CallFailed, type Context, type ContextError, contextFor, Undeclared } from "./context.ts";
+import type { Hook } from "./hook-order.ts";
+import type { ActionReport, RunnerOptions } from "./make-runner.ts";
 import type { Name } from "./names.ts";
 
 export interface ActionRequest {
@@ -20,6 +24,8 @@ export interface ActionRequest {
 export interface World extends RunnerOptions {
   readonly byName: ReadonlyMap<string, CatalogAction>;
   readonly collections: readonly string[];
+  /** Those that run before this action, in their order. */
+  readonly before: (action: string) => readonly Hook[];
   readonly checkOutput: (action: CatalogAction, given: unknown) => OutputCheck;
 }
 
@@ -31,6 +37,8 @@ export interface Call {
   readonly request: ActionRequest;
   readonly action: CatalogAction;
   readonly values: Checked["values"];
+  /** Which version of the target the caller had seen. */
+  readonly seen: Checked["seen"];
   readonly makeId: () => string;
 }
 
@@ -50,27 +58,51 @@ export interface Run {
   readonly newId: () => string;
   /** Aborted when the time of the action is over. */
   readonly signal: AbortSignal;
+  /** How deep it is called. The outermost action has 1 (rule 32). */
+  readonly level: number;
+  /** Runs an action that the code calls. */
+  readonly call: (from: Caller, name: string, input: unknown) => Promise<Readonly<Record<string, unknown>>>;
+}
+/** The action whose code calls another one. */
+export interface Caller extends Pick<Run, "bearers" | "level" | "signal"> {
+  readonly action: CatalogAction;
 }
 
-/** Step 10. Only a new record gets here from the model: everything else names one. */
+/** What code gets: of the action, and of a hook on it. */
+export const inputOf = (action: CatalogAction, values: Checked["values"]): Checked["values"] =>
+  withNames(values, Object.keys(action.input), `The input of ${action.name}`);
+
+/** Step 10. */
 export async function perform(
-  { world, request, action, values }: Omit<Call, "makeId" | "names">,
+  { world, request, action, values, seen }: Omit<Call, "makeId" | "names">,
   part: PartAccess,
   run: Run,
 ): Promise<OutputCheck> {
-  const { bearers, signal, ...times } = run;
+  const { bearers, signal, level, call, now, newId } = run;
   const { workspaceId } = request;
   const { collections } = world;
   const { settings } = world.contextOf(action.owner, { workspaceId, bearers, data: part.data });
   const late = (error: Error) => world.report({ action: action.name, error });
-  const { ctx, end } = contextFor({ action, data: part.data, collections, settings, ...times, late });
+  // An action that it called and did not wait for ends with it.
+  const over = new AbortController();
+  const from = { action, bearers, level, signal: AbortSignal.any([signal, over.signal]) };
+  const { ctx, end } = contextFor({
+    ...{ action, data: part.data, collections, settings, now, newId, late },
+    run: (name, input) => call(from, name, input),
+  });
   const code = world.run.get(action.name);
   const work = () =>
-    action.source === "code" ? code?.(ctx, values as never) : ctx.data(action.creates[0] ?? "").create(values);
+    action.source === "code"
+      ? code?.(ctx, inputOf(action, values) as never)
+      : ofModel(world, { action, values, seen }, part, ctx);
   // When the time is over, `end` closes `ctx`, so the code can change nothing more.
-  const { ran, first, running } = await within(signal, () => closing(work, end), end);
+  const { ran, first, running } = await within(signal, () => closing(work, end), end).finally(() => over.abort());
   if (first !== undefined) {
     throw failureOfContext(world, action, first);
+  }
+  if ("error" in ran && action.source === "transition") {
+    const { error } = ran; // `move` is no part of `ctx`, so nothing has noted it.
+    throw error instanceof DataError ? new Ended(failureOfData(error, action)) : error;
   }
   if ("error" in ran) {
     throw new Ended(failed(world, action, ran.error));
@@ -84,6 +116,39 @@ export async function perform(
   } catch (error) {
     throw new Ended(failed(world, action, error)); // An output that is a proxy can throw.
   }
+}
+
+/** What an action of the model does (rule 49). Deleting and restoring never get here. */
+async function ofModel(
+  { model }: World,
+  { action, values, seen }: Pick<Call, "action" | "values" | "seen">,
+  part: PartAccess,
+  { data }: Context["ctx"],
+): Promise<Readonly<Record<string, unknown>>> {
+  if (action.target === undefined) {
+    return data(action.creates[0] ?? "").create(values);
+  }
+  const { [action.target]: target, ...given } = values;
+  const id = String(target);
+  const collection = String(action.input[action.target]?.settings.collection);
+  if (action.source === "collection") {
+    const { version } = await data(collection).update(id, given, seen);
+    return { id, version };
+  }
+  const { own } = splitName(action.name);
+  const { version } = await part.move(collection, id, own, given, seen);
+  return { id, version, ...stateAfter(model, collection, own) };
+}
+
+/** The state that a transition leads to, by the name of its field. */
+function stateAfter({ collections }: Model, collection: string, action: string): Readonly<Record<string, string>> {
+  const fields = collections.find(({ name }) => name === collection)?.fields ?? [];
+  const states = fields.flatMap((field) => {
+    const to = field.type === "state" ? field.transitions.find((one) => one.action === action)?.to : undefined;
+    const after = field.type === "state" ? field.states.find(({ id }) => id === to?.id) : undefined;
+    return after === undefined ? [] : [[field.name, after.name]];
+  });
+  return Object.fromEntries(states);
 }
 
 type Ran = { readonly value: unknown } | { readonly error: unknown };
@@ -105,7 +170,10 @@ export async function within<T>(signal: AbortSignal, work: () => Promise<T>, sto
 }
 
 /** Nothing stands between the end of the code and that of its `ctx`: a call that still ran could end in between. */
-async function closing(work: () => unknown, end: Context["end"]): Promise<{ ran: Ran } & ReturnType<Context["end"]>> {
+export async function closing(
+  work: () => unknown,
+  end: Context["end"],
+): Promise<{ ran: Ran } & ReturnType<Context["end"]>> {
   try {
     const value = await work();
     return { ...end(), ran: { value } };
@@ -117,7 +185,7 @@ async function closing(work: () => unknown, end: Context["end"]): Promise<{ ran:
 /** What ends the try. An error of the database goes to `data` as it is, because it may lead to another try. */
 function failureOfContext(world: World, action: CatalogAction, { error, failure: told }: ContextError): unknown {
   if (told !== undefined) {
-    if (action.runsAs !== undefined) {
+    if (action.runsAs !== undefined && !(error instanceof CallFailed)) {
       world.report({ action: action.name, error }); // The caller hears only a part of it.
     }
     return new Ended(told);
@@ -139,11 +207,12 @@ export function outputOf(world: World, action: CatalogAction, checked: OutputChe
 /** The caller gets a number and no text, and the report has both (rule 34). */
 export function failed(
   { report }: World,
-  { name }: CatalogAction,
+  { name, hook }: Pick<ActionReport, "hook"> & { readonly name: string },
   error: unknown,
-  code: "action.failed" | "action.undeclared" = "action.failed",
+  code: "action.failed" | "action.undeclared" | "action.too_deep" | "action.hook_failed" = "action.failed",
 ): ActionFailure {
-  const number = String(randomInt(10 ** 11, 10 ** 12));
-  report({ action: name, number, error });
-  return failure(code, code === "action.failed" ? { number } : { action: name, number });
+  const request = String(randomInt(10 ** 11, 10 ** 12));
+  const ofHook = hook === undefined ? {} : { hook };
+  report({ action: name, ...ofHook, request, error });
+  return failure(code, code === "action.failed" ? { request } : { action: name, ...ofHook, request });
 }

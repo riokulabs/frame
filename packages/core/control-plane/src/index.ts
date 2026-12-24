@@ -1,2 +1,12 @@
-// The directory of workspaces, their placement and members. Nothing is here yet.
-export {};
+// The directory of workspaces, their placement and members.
+export {
+  type AccountMail,
+  type AccountOptions,
+  type Accounts,
+  makeAccounts,
+  type Outcome,
+  type SignedIn,
+} from "./accounts/accounts.ts";
+export { ListElsewhereError, makeDefaultWorkspace } from "./default-workspace.ts";
+export { type Workspace, WorkspaceError } from "./find.ts";
+export { type AddMember, addMember, MemberError } from "./members.ts";

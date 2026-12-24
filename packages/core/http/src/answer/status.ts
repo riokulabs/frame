@@ -28,10 +28,11 @@ const lines: readonly (readonly [status: number, ...names: string[]])[] = [
   [412, "data.version_conflict"],
   [428, "data.version_required"],
   [429, "limit."],
+  [409, "migration.unknown_state", "migration.release_too_old"], // The others are for operators.
   [409, "action.", "state.", "data.", "settings.not_set_up"],
 ];
 
-/** For each code that `http` gives itself. */
+/** For each code that `http` gives itself, and for one that an edge gives without a text. */
 const titles: ReadonlyMap<string, string> = new Map([
   ["request.invalid", "This request cannot be read."],
   ["request.unknown_address", "There is nothing at this address."],
@@ -43,6 +44,7 @@ const titles: ReadonlyMap<string, string> = new Map([
   ["workspace.not_found", "There is no such workspace, or you do not belong to it."],
   ["workspace.unavailable", "This workspace cannot be used right now. Try again later."],
   ["access.denied", "You may not do this."],
+  ["data.not_found", "There is no such record."],
   ["system.busy", "The app cannot take this request right now. Send it again."],
   ["system.outcome_unknown", "It is not known whether this was saved."],
   ["system.unexpected", "Something went wrong in the app."],

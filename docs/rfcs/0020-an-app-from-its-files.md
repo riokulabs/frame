@@ -122,7 +122,7 @@ Once it was applied, the app starts by itself.
     | `databaseName`              | `string`                                                |                                                                                                                  |
     | `databaseUser`              | `string`                                                |                                                                                                                  |
     | `databasePassword`          | `string`, a secret                                      |                                                                                                                  |
-    | `databaseTls`               | `boolean`, by default `true`                            | Whether the connection is encrypted                                                                              |
+    | `databaseTls`               | `boolean`, by default `true`                            | Whether the connection is encrypted (RFC 26 rule 27)                                                             |
     | `databaseCa`                | `string`, a secret                                      | A reference to the certificate of the authority. Read like a secret, so a file works                             |
     | `databaseConnections`       | `integer`, 1 to 1000, by default 10                     | `max` of RFC 16                                                                                                  |
     | `databaseMigrationUser`     | `string`                                                | For migrations under another account (RFC 26 rule 48). Absent: that of the app                                   |
@@ -135,8 +135,8 @@ Once it was applied, the app starts by itself.
 
     Each `string` here has `minLength: 1`. The drivers take an empty text for none, and would then use a value from the environment, such as `PGDATABASE`, or their own default.
 
-29. An app whose model has a collection needs `databaseEngine`, `databaseHost`, `databaseName` and `databaseUser`. One that is absent gives `settings.missing`. `loadApp` gets these names as `required`, because `kernel` does not know the model.
-30. An app without a collection uses no database. Its settings for one are checked and have no effect. It needs no migration, as long as it has none: `checkHistory` compares a folder without a finished migration with a model without collections.
+29. An app whose model has a collection needs `databaseEngine`, `databaseHost`, `databaseName` and `databaseUser`. One that is absent gives `settings.missing`, but not with `outside: false` (RFC 26 rule 18). `loadApp` gets these names as `required`, because `kernel` does not know the model.
+30. An app without a collection uses no database. Its settings for one are checked and have no effect. It needs no migration, as long as it has none: `checkHistory` compares a folder without a finished migration with a model without collections. With `outside: false`, an app that has collections and no finished migration yet is no problem either, and neither is one that was only begun: the step `migrations` compares nothing, and the answer names `migrations` under `notChecked` (RFC 26 rule 20). As soon as there is one finished migration, everything is compared, also there.
 31. If the step `schema` has a problem, no name is required.
 32. No plugin gets these settings: `ctx.settings` holds those of the plugin alone. `LoadedApp.core` has them.
 33. With `only` (RFC 12), no reference under `core` is followed, so an absent secret there is no problem. A check of a plugin needs no password.
@@ -163,7 +163,8 @@ Once it was applied, the app starts by itself.
 ### Warnings at the start
 
 47. Before the plugins start, `runApp` writes a warning to standard error for each of these. It starts all the same:
-    - `database.not_encrypted`: `databaseTls` is `false`, and the host is none of `localhost`, `127.0.0.1` and `::1`.
+    - `database.not_encrypted`: `databaseTls` is `false`, and the host is none of `localhost`, `127.0.0.1` and `::1`. It names the place of the `false`, such as `.env`.
+    - `database.tls_kept`: a `databaseTls: false` did not count (RFC 26 rule 27). It names the place of the `false` and that of the host. This one is written before the database is opened. So if the server has no encryption and the connection fails, the reason stands right above.
     - `database.certificate_unused`: `databaseTls` is `false`, and there is a `databaseCa`. It has no effect.
     - `database.account_too_strong`: the account may change tables, or do things outside its database.
       - On PostgreSQL it may create something in the schema, owns a table there, also through a role, is a superuser, or is a member of `pg_read_server_files`, `pg_write_server_files` or `pg_execute_server_program`.
@@ -174,7 +175,7 @@ Once it was applied, the app starts by itself.
 ### What an author writes with
 
 49. `definePlugin` returns what it gets. It checks nothing and never throws, as `defineAction` (RFC 14 rule 2).
-50. `sdk` gives `definePlugin`, `defineAction`, the helpers of RFC 14 and the types that they need. All of them are in `contracts`, and `sdk` passes them on.
+50. `sdk` gives `definePlugin`, `defineAction`, the helpers of RFC 14, `closestName`, with which a plugin suggests the right name for a wrong one, and the types that they need. All of them are in `contracts`, and `sdk` passes them on.
 
 ### Where it lives
 
@@ -280,6 +281,7 @@ packages/core/runtime/src/
 | `app.unsupported_folder`      | Rule 18                                  | The folder                         | This version of the framework does not read it. Take it out                            |
 | `app.similar_folder`          | Rule 53, a warning. A problem by rule 54 | `<folder>/`                        | Rename it, or choose a name that is not so close                                       |
 | `database.not_encrypted`      | Rule 47, a warning                       | `settings["core"]["databaseTls"]`  | Take `databaseTls` away, or connect on the same computer                               |
+| `database.tls_kept`           | Rule 47, a warning                       | `settings["core"]["databaseTls"]`  | Set `databaseTls` in the same place as the host, or take it away                       |
 | `database.certificate_unused` | Rule 47, a warning                       | `settings["core"]["databaseCa"]`   | Take `databaseTls` away, so that the certificate is checked, or take `databaseCa` away |
 | `database.account_too_strong` | Rule 47, a warning                       | `settings["core"]["databaseUser"]` | Use an account with the rights of RFC 19 rules 52 and 53                               |
 
@@ -342,6 +344,7 @@ The times of rules 37, 41 and 43 are arguments of an inner function, so tests do
 
 ## Changes
 
+- 2026-12-23, rule 50: `closestName`, for RFC 37 rule 6.
 - 2026-12-23, rule 15: a template, and a plugin that forgets to list what it made. Rule 28: three settings of RFC 36.
 - 2026-12-23, by RFC 37: the step `api` in rule 1.
 - 2026-12-23, by RFC 23: `hooks/` is a folder of the app, loaded like `actions/`, and the manifest of a plugin may have `hooks` (rules 16 to 19 and 52 there).
@@ -355,3 +358,5 @@ The times of rules 37, 41 and 43 are arguments of an inner function, so tests do
 - 2026-12-23, by RFC 27: `core.appKey` in rule 28.
 - 2026-12-23, rule 15: an action or a hook that is made and not exported is a mistake, as in RFC 22 rule 1.
 - 2026-12-23, rules 20 and 21: the manifest says what an action writes and calls outside its plugin. A new version could write one more field of the app, and the lock file showed only the new version number.
+- 2026-12-23, rules 29 and 30: an app can be checked before it has a database and a first migration. Only its start needs them. Without that, the first steps of the guides failed.
+- 2026-12-23, rule 47: the warning about a connection without encryption names the place of the `false`, and a new one says that a `false` did not count. Otherwise somebody looks for the fault in the certificate.

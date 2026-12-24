@@ -1,0 +1,56 @@
+// Lets people sign up and in, in an app that runs: joins the plugin that the app chose for that, the tables of the
+// framework, and the window (RFC 45 rules 1, 2, 13 and 14, RFC 51 rules 4 and 8 to 10).
+import { safeText } from "@unpublished/contracts";
+import { type AccountMail, makeAccounts } from "@unpublished/control-plane";
+import { accountsOf } from "@unpublished/database";
+import type { ServerOptions } from "@unpublished/http";
+import { authProviderOf } from "@unpublished/kernel";
+import type { PreparedApp } from "../prepare/prepare.ts";
+import type { OpenApp } from "./open.ts";
+import { write } from "./report.ts";
+
+type SigningIn = NonNullable<ServerOptions<unknown>["signingIn"]>;
+
+/** Undefined when the app chose no provider, or has no database to keep people in. Then nobody can sign in. */
+export function signingInOf({ app }: PreparedApp, open: OpenApp | undefined): SigningIn | undefined {
+  const check = authProviderOf(app);
+  if (check === undefined || open === undefined) {
+    return undefined;
+  }
+  // With one workspace, the directory stands in the database of the app. `userOf` is for the operator alone (rule 41).
+  const { userOf: _, ...accounts } = makeAccounts({ tables: accountsOf(open.database), check });
+  return {
+    accounts,
+    sendMail: async (mail) => write(2, inWindow(app.config.app, mail)), // Standard error is no log (RFC 31 rule 13).
+  };
+}
+
+/** In development no mail is sent. The code lets somebody in, so it stands here and in no log. */
+function inWindow(app: string, mail: AccountMail): string {
+  const [subject, ...lines] = textOf(safeText(app), mail);
+  return `Mail to ${safeText(mail.to)}: ${subject}\n${lines.map((line) => `  ${line}\n`).join("")}`;
+}
+
+/** The subject, and then the lines (RFC 51 rules 8 and 9). */
+function textOf(app: string, mail: AccountMail): readonly string[] {
+  switch (mail.mail) {
+    case "sign-up":
+      return [`Sign up for ${app}`, `Your code: ${mail.link}`, "It counts once, for 7 days."];
+    case "sign-up-taken":
+      return [
+        `You have an account for ${app} already`,
+        "Somebody asked to sign up with this address. If it was you, sign in. If not, do nothing.",
+      ];
+    case "new-password":
+      return [
+        `Choose a new password for ${app}`,
+        `Your code: ${mail.link}`,
+        "It counts once, for 1 hour. If you did not ask for it, do nothing. Your password stays as it is.",
+      ];
+    case "password-changed":
+      return [
+        `Your password for ${app} was changed`,
+        "Whoever was signed in with the old one is signed out. If it was not you, ask for a new password now.",
+      ];
+  }
+}

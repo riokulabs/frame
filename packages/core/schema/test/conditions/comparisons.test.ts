@@ -14,7 +14,10 @@ const withFee = modelOf(files, [
     ]),
   }),
 ]);
-const operators = ["isEmpty", "eq", "in", "lt", "lte", "gt", "gte", "contains", "startsWith"];
+const operators = [
+  ...["isEmpty", "eq", "in", "lt", "lte", "gt", "gte", "contains", "startsWith"],
+  ...["ieq", "icontains", "istartsWith"],
+];
 const equal = ["isEmpty", "eq", "in"];
 const ordered = [...equal, "lt", "lte", "gt", "gte"];
 const anId = "an ID of version 7: 8, 4, 4, 4 and 12 digits from 0 to f in small letters, with hyphens between";
@@ -142,7 +145,7 @@ test("RFC 21 rule 37: every comparison of an amount is known as one, so that no 
 });
 
 test("RFC 21 rule 36: a name with two meanings is refused, and the fault names both only for the collection asked", () => {
-  const currency: Field = { owner: "cost", id: "fld_currency", name: "currency", type: "text" } as Field;
+  const currency: Field = { owner: "cost", id: "fld_currency", name: "cost.currency", type: "text" } as Field;
   const added = {
     ...model,
     collections: model.collections.map((one) =>
@@ -155,7 +158,7 @@ test("RFC 21 rule 36: a name with two meanings is refused, and the fault names b
     [
       "field",
       'Expected: a name with one meaning. "cost.currency" is the currency of the field "cost", and also the field ' +
-        '"currency" of the plugin "cost". One of the two needs another name.',
+        '"cost.currency" of the plugin "cost". One of the two needs another name.',
     ],
   ]);
   const behind = readCondition(added, app("col_task"), { relation: "ticket", some: asked }, filter);
@@ -164,6 +167,27 @@ test("RFC 21 rule 36: a name with two meanings is refused, and the fault names b
   for (const field of [{ currencyOf: app("fld_cost") }, { owner: "cost", id: "fld_currency" }]) {
     const op = "currencyOf" in field ? { op: "eq", value: "EUR" } : { op: "contains", value: "EUR" };
     assert.deepEqual(stored(reread({ field, ...op }, filter, added)), { field, ...op });
+  }
+});
+
+test("RFC 28 rule 19: (S) no right depends on what counts as the same letter", () => {
+  const has = operators.slice(0, 9).map((one) => `"${one}"`);
+  for (const op of ["ieq", "icontains", "istartsWith"]) {
+    for (const value of ["a", { param: "word" }]) {
+      const fault = [["op", `Expected: one of these: ${has.join(", ")}.`]];
+      assert.deepEqual(faultsOf(read({ field: "subject", op, value }, access)), fault, op);
+      assert.deepEqual(faultsOf(reread({ field: app("fld_subject"), op, value }, access)), fault, op);
+    }
+  }
+});
+
+test("RFC 28 rule 20: a text of nothing but accents would stand in every text", () => {
+  for (const value of ["\u0301", "\u0308\u0301", ""]) {
+    for (const op of ["icontains", "istartsWith"]) {
+      const [fault, ...others] = faultsOf(read({ field: "subject", op, value }));
+      assert.deepEqual([fault?.[0], others], ["value", []], `${op} ${JSON.stringify(value)}`);
+    }
+    assert.equal(read({ field: "subject", op: "ieq", value }).ok, read({ field: "subject", op: "eq", value }).ok);
   }
 });
 

@@ -19,6 +19,9 @@
     "@unpublished/actions": "workspace:*",
     "@unpublished/contracts": "workspace:*",
     "@unpublished/data": "workspace:*",
+    "@unpublished/control-plane": "workspace:*",
+    "@unpublished/database": "workspace:*",
+    "@unpublished/http": "workspace:*",
     "@unpublished/kernel": "workspace:*",
     "@unpublished/schema": "workspace:*"
   },

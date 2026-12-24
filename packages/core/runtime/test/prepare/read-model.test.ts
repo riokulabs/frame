@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { prepareApp, readModel } from "@unpublished/runtime";
-import { appWith, example } from "../support/example-app.ts";
+import { address, appWith, example, migrated } from "../support/example-app.ts";
 
 test("RFC 20 rule 4: readModel gives the model, runs no code and reads no secret", async () => {
   const writes = 'import { writeFileSync } from "node:fs"; writeFileSync(new URL("ran", import.meta.url), "");';
@@ -30,7 +30,7 @@ test("RFC 20 rule 4: readModel gives the model, runs no code and reads no secret
     [false, false],
   );
   // The secret is needed as soon as the app is to run.
-  const prepared = await prepareApp(app, {});
+  const prepared = await prepareApp(await migrated(app), address);
   assert.deepEqual(prepared.ok ? [] : prepared.problems.map(({ code }) => code), ["settings.secret_missing"]);
 });
 
@@ -125,7 +125,7 @@ test("S-011.2: of two installed copies of a plugin, the schema files come from t
     ...copy("", "1.0.0", "fromTheApp"),
     ...copy("chat/node_modules/", "2.0.0", "fromTheOther"),
   });
-  const prepared = await prepareApp(app, {});
+  const prepared = await prepareApp(app, {}, { outside: false });
   assert.ok(prepared.ok, JSON.stringify(prepared));
   const ran = ["mail", "chat/node_modules/mail"].map((folder) => existsSync(join(app, "node_modules", folder, "ran")));
   assert.deepEqual(ran, [true, false]);
@@ -169,6 +169,22 @@ test("RFC 20 rule 8: the collections of a plugin are compared with its manifest"
   const read = await readModel(await appWith({ ...example, ...files }));
   assert.deepEqual(read.ok ? [] : read.problems.map(({ code, where }) => [code, where]), [
     ["schema.manifest_mismatch", [{ plugin: "mail", file: "schema/note.json", place: "name" }]],
+  ]);
+});
+
+test("RFC 49 rules 6 and 8: a plugin adds a field, and its manifest is compared with the file", async () => {
+  const addition = { format: 1, extends: "ticket", fields: [{ id: "fld_skip", name: "skip", type: "boolean" }] };
+  const readWith = async (inManifest: object) => {
+    const files = pluginFiles("@acme/csat", "csat", { schema: [], ...inManifest }, addition);
+    return readModel(await appWith({ ...example, ...withPlugins("@acme/csat"), ...files }));
+  };
+  const read = await readWith({ extends: { ticket: ["skip"] } });
+  assert.ok(read.ok, JSON.stringify(read));
+  const ticket = read.value.model.collections.find(({ name }) => name === "ticket");
+  assert.equal(ticket?.fields.at(-1)?.name, "csat_skip");
+  const wrong = await readWith({});
+  assert.deepEqual(wrong.ok ? [] : wrong.problems.map(({ code, where }) => [code, where]), [
+    ["schema.manifest_mismatch", [{ plugin: "@acme/csat", file: "schema/note.json", place: "extends" }]],
   ]);
 });
 

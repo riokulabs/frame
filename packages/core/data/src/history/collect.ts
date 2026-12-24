@@ -1,0 +1,64 @@
+// Collects what each part of an action changes, for the history (RFC 24 rules 35 and 36).
+import type { Json, Ref } from "@unpublished/contracts";
+import { type Collection, plainForm } from "@unpublished/schema";
+
+/** Both values in the form in which the column gives them back, so that the entries of a record join up. */
+export interface FieldChange {
+  readonly field: Ref;
+  readonly old: Json;
+  readonly now: Json;
+  /** It counts as changed also with the same value, because somebody may not read it (rule 16). */
+  readonly counts?: boolean;
+}
+
+export interface RecordChange {
+  readonly collection: Pick<Collection, "owner" | "id" | "mode">;
+  readonly id: string;
+  readonly kind: "create" | "update";
+  /** The version that came out. */
+  readonly version: number;
+  /** The place of the part that made it. */
+  readonly part: number;
+  readonly fields: readonly FieldChange[];
+}
+
+export interface Collected {
+  add(change: RecordChange): void;
+  /** The place of the part that changed this record last. */
+  lastPart(id: string): number | undefined;
+  /** One for each run of changes to a record by one part, in order. Each has only the fields that differ in the end. */
+  runs(): readonly RecordChange[];
+}
+
+export function collect(): Collected {
+  const runs: RecordChange[] = [];
+  /** By the ID of a record, which no other record has, the place of its last run. */
+  const last = new Map<string, number>();
+  const runOf = (id: string) => runs[last.get(id) ?? -1];
+  return {
+    lastPart: (id) => runOf(id)?.part,
+    add(change) {
+      const place = last.get(change.id);
+      const before = runOf(change.id);
+      if (place !== undefined && before?.part === change.part) {
+        runs[place] = joined(before, change);
+      } else {
+        last.set(change.id, runs.push(change) - 1);
+      }
+    },
+    runs: () => runs.map((run) => ({ ...run, fields: run.fields.filter(isChanged) })),
+  };
+}
+
+/** From the values before the first change to those after the last. A new record stays one. */
+function joined(before: RecordChange, change: RecordChange): RecordChange {
+  const fields = new Map(before.fields.map((one) => [keyOf(one), one]));
+  for (const one of change.fields) {
+    const first = fields.get(keyOf(one)) ?? one;
+    fields.set(keyOf(one), { ...one, old: first.old, counts: first.counts === true || one.counts === true });
+  }
+  return { ...before, version: change.version, fields: [...fields.values()] };
+}
+
+const isChanged = ({ old, now, counts }: FieldChange) => counts === true || plainForm(old) !== plainForm(now);
+const keyOf = ({ field: { owner, id } }: FieldChange) => `${owner}.${id}`;

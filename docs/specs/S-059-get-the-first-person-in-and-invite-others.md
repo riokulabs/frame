@@ -130,7 +130,8 @@ No difference.
 
 ## Not included
 
-- People who join by themselves, lists of thousands, and members from the directory of a company.
+- People who join by themselves, without being named by anybody (S-089).
+- Lists of thousands, and members from the directory of a company.
 - Getting back in when the only owner lost every way in.
 - Other mail of an app, answers to mails, and the look of the mail.
 - Screens. The first release has the command line and the API.

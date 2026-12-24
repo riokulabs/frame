@@ -8,8 +8,10 @@ import { goodCatalog } from "../support/good-catalog.ts";
 
 const catalogOf = (collections: readonly Collection[]) => goodCatalog(modelOf([...collections]));
 
-test("S-022.1 the catalog of a helpdesk, sorted by name, without actions of the core", () => {
-  const catalog = goodCatalog(model);
+test("S-022.1 the catalog of a helpdesk, sorted by name, without actions for the collections of the core", () => {
+  const [give, take, token, ...catalog] = goodCatalog(model);
+  const ofCore = [give, take, token].map((action) => action?.name);
+  assert.deepEqual(ofCore, ["core.role.give", "core.role.take", "core.token.create"]);
   const isOfCustomer = ({ name }: CatalogAction) => name.startsWith("customer.");
   assert.deepEqual(
     catalog.filter((action) => !isOfCustomer(action)),
@@ -219,7 +221,9 @@ test("the ID of a collection counts together with its owner", () => {
     collection("csat.survey", [{ ...link, target: app("col_ticket") }], { owner: "csat", id: "col_ticket" }),
   ]);
   assert.deepEqual(
-    catalog.filter(({ name }) => name.endsWith(".create")).map(({ input }) => input.a?.settings.collection),
+    catalog
+      .filter(({ source, name }) => source === "collection" && name.endsWith(".create"))
+      .map(({ input }) => input.a?.settings.collection),
     ["ticket", "csat.survey"],
   );
 });

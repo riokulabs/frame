@@ -12,7 +12,7 @@ Everything on this page works today. A test follows it from top to bottom, so it
 - **You cannot install the framework.** Its packages are not published, so this works only inside a clone of this repository. The names that begin with
   `@unpublished/` will change. The first release comes after [the third stage](../roadmap.md).
 - **There is no command line.** A few small files of your own take its place. The plan for it: [project and command line](../branches/13-developer-experience/project-and-command-line.md).
-- **There is no data, no sign-in and no API.** A plugin can offer a service and use one. [The build plan](../roadmap.md#build-plan) says when the rest comes.
+- **The app on this page has no data, no sign-in and no API.** It shows how a plugin offers a service and uses one. [Start the help desk](../../tests/support/first-start/README.md) shows an app that has all three.
 - **There is no license.** You may read the code, but not use it ([README](../../README.md)).
 
 ## Before you begin
@@ -52,7 +52,8 @@ declare module "@unpublished/contracts" {
 export {};
 ```
 
-This file is only for TypeScript, for example in your editor. No command on this page uses it, and Node.js never runs it.
+This file is only for TypeScript, for example in your editor. No command on this page uses it, and Node.js never runs it. It names
+`@unpublished/contracts`, the package behind `@unpublished/sdk`, from which the plugins below import.
 
 ## 2. Write two plugins that offer it
 
@@ -82,7 +83,7 @@ A plugin is a package with a manifest and code. The manifest is plain data, so t
 `plugins/hello-short/index.ts`:
 
 ```ts
-import { definePlugin } from "@unpublished/contracts";
+import { definePlugin } from "@unpublished/sdk";
 
 export default definePlugin({
   key: "hello-short",
@@ -126,7 +127,7 @@ The second plugin differs only in its name and its text.
 `plugins/hello-long/index.ts`:
 
 ```ts
-import { definePlugin } from "@unpublished/contracts";
+import { definePlugin } from "@unpublished/sdk";
 
 export default definePlugin({
   key: "hello-long",
@@ -177,7 +178,7 @@ export default definePlugin({
 `plugins/welcome/index.ts`:
 
 ```ts
-import { definePlugin } from "@unpublished/contracts";
+import { definePlugin } from "@unpublished/sdk";
 
 export default definePlugin({
   key: "welcome",
@@ -226,6 +227,8 @@ The configuration names the plugins, says which one gives the greeting, and hold
 ```
 
 `plugins` and `providers` hold the names of packages, and `settings` holds the `key` of each plugin's manifest. Here both are the same word.
+
+The three plugins are your own. Enable one of somebody else [only if you trust its author](./plugin-rights.md#whom-you-have-to-trust): its code can do all that your app can.
 
 Without the line `providers`, the app would not load: two plugins offer the greeting, and the framework does not choose one for you.
 
@@ -287,6 +290,15 @@ node lock.ts
 
 ```text
 The app is locked.
+```
+
+One file is left, and it says that this is the computer of a developer. Without it, an app counts as one in production, and there it only starts with a key, an
+address and a host of its own. The file belongs to your computer, so keep it out of Git.
+
+`.env`:
+
+```ini
+APP__CORE__ENVIRONMENT=development
 ```
 
 Now start it:
@@ -432,10 +444,15 @@ node run.ts
 ```
 
 ```text
+This app runs in development. It answers only this computer, and only through this link:
+  http://localhost:3000/.try/...
 Good morning, Ana. It is nice to see you.
 my-app is running
 Goodbye!
 ```
+
+The app now listens. Your link has a long secret in place of the dots, and it is another one at each start. Keep it to yourself, because it opens the app. There is nothing to see behind it,
+because this app has no API: every address answers that it does not exist. Is another program using the port 3000? Then write `APP__CORE__PORT=3001` in `.env`.
 
 The app stopped its plugins before it ended. It does the same when a server asks it to end with the signal `SIGTERM`. A plugin has 5 seconds to stop, and all of them together 40. If you
 press Ctrl+C a second time, the app ends at once.
@@ -444,6 +461,8 @@ press Ctrl+C a second time, the app ends at once.
 
 | What                                  | Where                                                       |
 | ------------------------------------- | ----------------------------------------------------------- |
+| The next page: data of your own       | [Describe your data](./describe-your-data.md)               |
+| What a plugin may do in your app      | [Write a plugin and say what it may do](./plugin-rights.md) |
 | Choosing between plugins              | [S-001](../specs/S-001-one-provider-for-each-capability.md) |
 | Loading an app, and what can go wrong | [S-011](../specs/S-011-load-an-app.md)                      |
 | Settings and secrets                  | [S-012](../specs/S-012-settings-and-secrets.md)             |

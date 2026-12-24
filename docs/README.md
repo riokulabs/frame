@@ -11,19 +11,21 @@ Many pages name codes. `FND-21` is a decision, in the [register of decisions](./
 
 ## Where to start
 
-| Page                                                   | Answers                                                                                             |
-| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
-| [A first app with plugins](./guides/first-app.md)      | What works today, and how do I try it?                                                              |
-| [Describe your data](./guides/describe-your-data.md)   | How do I describe my data today, and check it?                                                      |
-| [Say who may do what](./guides/who-may-do-what.md)     | How do I write roles and limits today, and see what they allow?                                     |
-| [Write and run an action](./guides/write-an-action.md) | How do I write the code of an action today, and run it?                                             |
-| [Purpose and principles](./principles.md)              | What is it for, and what decides when goals conflict?                                               |
-| [Stages and exit tests](./roadmap.md)                  | What is built in which order?                                                                       |
-| [RFCs](./rfcs/README.md)                               | What would you write, and what happens then? One small app as the example                           |
-| [Specs](./specs/README.md)                             | What has to hold for each part, so that a test can check it? And which parts still wait for a test? |
-| [Decisions](./decisions/README.md)                     | What was decided, and what is still open?                                                           |
-| [Risks](./risks/README.md)                             | What can go wrong, and which tests are still to run?                                                |
-| [Shared rules](./shared-rules/README.md)               | Which guarantees, limits and budgets hold everywhere?                                               |
-| [Use cases](./use-cases/README.md)                     | Which applications is it measured against?                                                          |
+| Page                                                               | Answers                                                                                             |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| [A first app with plugins](./guides/first-app.md)                  | What works today, and how do I try it?                                                              |
+| [Describe your data](./guides/describe-your-data.md)               | How do I describe my data today, and check it?                                                      |
+| [Say who may do what](./guides/who-may-do-what.md)                 | How do I write roles and limits today, and see what they allow?                                     |
+| [Write and run an action](./guides/write-an-action.md)             | How do I write the code of an action today, and run it?                                             |
+| [Call your app over REST](./guides/call-your-app-over-rest.md)     | How does another program use my app over HTTP?                                                      |
+| [Write a plugin and say what it may do](./guides/plugin-rights.md) | How does a plugin get rights in my app, and what does an update change?                             |
+| [Purpose and principles](./principles.md)                          | What is it for, and what decides when goals conflict?                                               |
+| [Stages and exit tests](./roadmap.md)                              | What is built in which order?                                                                       |
+| [RFCs](./rfcs/README.md)                                           | What would you write, and what happens then? One small app as the example                           |
+| [Specs](./specs/README.md)                                         | What has to hold for each part, so that a test can check it? And which parts still wait for a test? |
+| [Decisions](./decisions/README.md)                                 | What was decided, and what is still open?                                                           |
+| [Risks](./risks/README.md)                                         | What can go wrong, and which tests are still to run?                                                |
+| [Shared rules](./shared-rules/README.md)                           | Which guarantees, limits and budgets hold everywhere?                                               |
+| [Use cases](./use-cases/README.md)                                 | Which applications is it measured against?                                                          |
 
 The pages below `branches/` go into detail, one folder for each area.

@@ -1,2 +1,208 @@
-// Transactions and their statements (RFC 16): what the rest of the package may use from this folder.
+// Transactions and their statements (RFC 16): what the rest of the package may use from this folder. From connect/ it
+// takes only types, because connect/ needs this file: no circle.
+import { AsyncLocalStorage } from "node:async_hooks";
+import { checkValue } from "@unpublished/schema";
+import type { Connection, Engine, Line, Pool } from "../connect/connect.ts";
+import { DatabaseError, readOnly, unavailable } from "./errors.ts";
+import { isConflict, repeat, runOnce, type Transaction, type Work } from "./repeat.ts";
+import { makeSession, type Session } from "./session.ts";
+
 export { forbiddenPart } from "./allowed.ts";
+export { DatabaseError, type Refusal, refused, unavailable } from "./errors.ts";
+export { isConflict, tryAgain, type Work } from "./repeat.ts";
+export type { Row, Shape, Whole } from "./rows.ts";
+export type { Session } from "./session.ts";
+export { checkedStatement } from "./tied.ts";
+export { maximumValues } from "./to-sql.ts";
+export { type ColumnType, fromDriver, fromOther, stored } from "./values.ts";
+
+export interface CallOptions {
+  /** How long each statement may take, in milliseconds. Absent: 5000. */
+  readonly statementMs?: number;
+  /** Aborted before saving began, it undoes all, and the call throws its reason. */
+  readonly signal?: AbortSignal;
+}
+
+/** The two ways to reach records. Both name one workspace (rule 9). */
+export interface Calls {
+  read<T>(workspaceId: string, run: (session: Session) => Promise<T>, options?: CallOptions): Promise<T>;
+  transaction<T>(workspaceId: string, run: (session: Session) => Promise<T>, options?: CallOptions): Promise<T>;
+}
+
+// Each time and not once for a connection, because a program between app and server may share it with others (rule 42).
+// On PostgreSQL they end with the transaction. The schema stands before the function, because the path is not ours yet.
+// The two limits of time are those of rules 27 and 28. MariaDB counts in seconds.
+const settings = {
+  postgres: (statementMs: number) =>
+    "SELECT pg_catalog.set_config('search_path', 'public', true), pg_catalog.set_config('TimeZone', 'UTC', true), " +
+    "pg_catalog.set_config('DateStyle', 'ISO', true), pg_catalog.set_config('extra_float_digits', '1', true), " +
+    "pg_catalog.set_config('client_encoding', 'UTF8', true), pg_catalog.set_config('lock_timeout', '3000', true), " +
+    `pg_catalog.set_config('statement_timeout', '${statementMs}', true)`,
+  mariadb: (statementMs: number) =>
+    "SET NAMES utf8mb4, time_zone = '+00:00', foreign_key_checks = 1, sql_select_limit = 18446744073709551615, " +
+    "sql_mode = 'STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION,NO_ZERO_DATE,NO_ZERO_IN_DATE', " +
+    `innodb_lock_wait_timeout = 3, max_statement_time = ${statementMs / 1000}`,
+};
+
+// READ COMMITTED each time, because MariaDB has another level, and a server can be set to any (rules 14 and 15).
+const access = { read: "READ ONLY", transaction: "READ WRITE" };
+const beginnings = {
+  postgres: (kind: keyof Calls, statementMs: number) => [
+    `BEGIN ISOLATION LEVEL READ COMMITTED ${access[kind]}`,
+    settings.postgres(statementMs),
+  ],
+  mariadb: (kind: keyof Calls, statementMs: number) => [
+    settings.mariadb(statementMs),
+    "SET TRANSACTION ISOLATION LEVEL READ COMMITTED",
+    `START TRANSACTION ${access[kind]}`,
+  ],
+};
+
+/** Its value goes into the text of a statement. Both servers take 0 for "no limit", and PostgreSQL has this highest one. */
+function checkedMs(statementMs: number): number {
+  if (!(Number.isInteger(statementMs) && statementMs > 0 && statementMs < 2 ** 31)) {
+    throw new TypeError("statementMs has to be a whole number of milliseconds, from 1 to 2147483647.");
+  }
+  return statementMs;
+}
+
+export function callsOf(engine: Engine, pool: Pool): Calls {
+  const call =
+    (kind: keyof Calls): Calls["read"] =>
+    (workspaceId, run, options) => {
+      const inSession = (query: Line["query"], work: Work) => run(makeSession(engine, workspaceId, query, work));
+      return inWorkspace(engine, pool, kind, workspaceId, inSession, options);
+    };
+  return { read: call("read"), transaction: call("transaction") };
+}
+
+/**
+ * Each transaction of a workspace begins here. Inside this package only: nothing here looks for the workspace in a
+ * statement, so whoever calls it writes that into each one.
+ */
+export async function inWorkspace<T>(
+  engine: Engine,
+  pool: Pool,
+  kind: keyof Calls,
+  workspaceId: string,
+  run: (query: Line["query"], work: Work) => Promise<T>,
+  options?: CallOptions,
+): Promise<T> {
+  if (!checkValue({ type: "id" }, workspaceId).ok) {
+    throw new DatabaseError(
+      "workspace.missing",
+      "No workspace was named, or not by its ID. Run this code for a request, a job or an event.",
+    );
+  }
+  return inTransaction(engine, pool, kind, run, options);
+}
+
+/** For each pool, what runs inside the function of a call. It outlives the call in whatever the function left behind. */
+const outer = new WeakMap<Pool, AsyncLocalStorage<{ holds: boolean }>>();
+
+/**
+ * One transaction, begun again after a conflict. Inside this package only: nothing here looks for the workspace in a
+ * statement, so whoever calls it does that, or reaches only tables that belong to none.
+ */
+export async function inTransaction<T>(
+  engine: Engine,
+  pool: Pool,
+  kind: keyof Calls,
+  run: (query: Line["query"], work: Work) => Promise<T>,
+  { statementMs = 5000, signal }: CallOptions = {},
+): Promise<T> {
+  const beginning = beginnings[engine](kind, checkedMs(statementMs));
+  const inside = outer.get(pool) ?? new AsyncLocalStorage();
+  outer.set(pool, inside);
+  if (inside.getStore()?.holds) {
+    // It would wait for a second connection while it holds the first (rule 22).
+    throw new TypeError("A call stands inside the function of another one on the same database. Use its session.");
+  }
+  return repeat(async () => {
+    const own = { holds: true };
+    try {
+      return await pool.use(async (connection) => {
+        const transaction = await begin(connection, kind, beginning, statementMs);
+        return runOnce(transaction, (work) => inside.run(own, run, transaction.query, work), signal);
+      });
+    } finally {
+      own.holds = false;
+    }
+  }, signal);
+}
+
+/** A standby of PostgreSQL refuses to begin with this. For every other statement it means "not supported". */
+const standby = "0A000";
+const saveMs = 5000;
+/** The longest that a timer can wait. */
+const longestMs = 2 ** 31 - 1;
+
+async function begin(
+  connection: Connection,
+  kind: keyof Calls,
+  statements: readonly string[],
+  statementMs: number,
+): Promise<Transaction> {
+  let hasEnded = false;
+  // A server that hangs keeps no limit, so the connection is broken off here (rules 47 and 48). Whoever waits for it
+  // then hears `database.unavailable`.
+  const ask = async (text: string, values: readonly unknown[], ms = Math.min(statementMs + 1000, longestMs)) => {
+    const limit = setTimeout(connection.breakOff, ms);
+    try {
+      return await connection.query(text, values);
+    } catch (error) {
+      const cause = error instanceof DatabaseError ? error.cause : undefined;
+      throw kind === "transaction" && cause !== undefined && readOnly.has(cause.code) ? unavailable(cause) : error;
+    } finally {
+      clearTimeout(limit);
+    }
+  };
+  const commit = async () => {
+    hasEnded = true;
+    if (!connection.works()) {
+      throw unavailable(); // It broke before, so nothing was saved (rule 20).
+    }
+    try {
+      await ask("COMMIT", [], saveMs);
+    } catch (error) {
+      // A `read` had nothing to save.
+      throw kind === "read" || isConflict(error) ? error : outcomeUnknown(error);
+    }
+  };
+  try {
+    for (const statement of statements) {
+      await ask(statement, []);
+    }
+  } catch (error) {
+    connection.breakOff();
+    const cause = error instanceof DatabaseError ? error.cause : undefined;
+    throw kind === "transaction" && cause?.code === standby ? unavailable(cause) : error;
+  }
+  return {
+    async query(text, values) {
+      // The connection may belong to the next caller by now.
+      if (hasEnded) {
+        throw new TypeError("This session was used after its function ended. Wait for each statement in the function.");
+      }
+      return ask(text, values);
+    },
+    commit,
+    undo: async () => {
+      hasEnded = true;
+      try {
+        await ask("ROLLBACK", []);
+      } catch {
+        connection.breakOff();
+      }
+    },
+  };
+}
+
+/** Whether it was saved shows only in the database (rule 21). */
+function outcomeUnknown(error: unknown): DatabaseError {
+  return new DatabaseError(
+    "database.outcome_unknown",
+    "Saving did not end as it should, so nobody knows whether this was saved. Look for it before you do it again.",
+    error instanceof DatabaseError ? error.cause : undefined,
+  );
+}

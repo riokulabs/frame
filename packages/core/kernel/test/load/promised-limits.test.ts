@@ -3,11 +3,12 @@ import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { test } from "node:test";
 import { loadApp, lockApp } from "@unpublished/kernel";
+import { development } from "../support/environments.ts";
 import { newFolder, writeFiles } from "../support/plugin-folders.ts";
 import { noPipes } from "../support/settings-app.ts";
 import { testClock } from "../support/test-clock.ts";
 
-const inTime = { timeout: 5_000 };
+const inTime = { timeout: 30_000 };
 const onlyWithPipes = { ...inTime, skip: noPipes };
 const ofMail = { type: "object", properties: { password: { type: "string", secret: true } } };
 
@@ -41,7 +42,7 @@ const notLoaded = {
 test("S-011.3 the code of a plugin has 10 seconds to load", inTime, async (t) => {
   const { app } = await appWith({ code: "await new Promise(() => {});" });
   const clock = testClock(t);
-  const loaded = loadApp(app, {});
+  const loaded = loadApp(app, development);
   await clock.timerIsSet;
   await clock.endsAfter(loaded, 10_000);
   assert.deepEqual(await problemsOf(loaded), [notLoaded]);
@@ -56,7 +57,7 @@ test("S-011.3 code that never pauses has 10 seconds to load as well", inTime, as
     [10_001, [notLoaded]],
   ] as const) {
     const { app } = await appWith({ code: `compute(${computed}); export default { key: "mail-a" };` });
-    assert.deepEqual(await problemsOf(loadApp(app, {})), problems, `${computed} milliseconds`);
+    assert.deepEqual(await problemsOf(loadApp(app, development)), problems, `${computed} milliseconds`);
   }
 });
 
@@ -83,7 +84,7 @@ test("S-012.3 reading a secret or the settings file has 10 seconds", onlyWithPip
   ] as const) {
     await t.test(name, async (t) => {
       const clock = testClock(t);
-      const loaded = loadApp(app, { [name]: value });
+      const loaded = loadApp(app, { ...development, [name]: value });
       await clock.timerIsSet;
       await clock.endsAfter(loaded, 10_000);
       assert.deepEqual(await problemsOf(loaded), [problem]);

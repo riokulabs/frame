@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createStatements, type Engine, keyOf, type Table, tablesOf } from "@unpublished/database";
-import { model, modelOf } from "../fixtures/helpdesk-model.ts";
+import { type Collection, checkModel, type Field } from "@unpublished/schema";
+import { directoryTables } from "../../src/tables/system.ts";
+import { app, model, modelOf } from "../fixtures/helpdesk-model.ts";
+import { realCollection, realModel } from "../fixtures/real-model.ts";
+
+const refusalsOf = (collection: Collection) => {
+  const outcome = checkModel(realModel(collection), []);
+  return outcome.ok ? [] : outcome.problems.map(({ code }) => code);
+};
 
 const tablesIn = (engine: Engine, of = model): readonly Table[] => {
   const built = tablesOf(engine, of);
@@ -11,9 +19,15 @@ const tablesIn = (engine: Engine, of = model): readonly Table[] => {
 const names = [
   ...["sys_record", "sys_counter", "sys_commit", "sys_change", "sys_change_values", "sys_change_large", "sys_made"],
   ...["sys_outbox", "sys_request_key", "sys_trash", "sys_trash_link"],
+  ...["sys_member_role", "sys_access", "sys_token", "sys_token_secret"],
 ];
+const jobs = ["sys_job", "sys_job_name"];
+/** The hash is from another program: SHA-256 of `["fold1","sys_member"]`. */
+const ofMembers = ["sys_member", "sys_fold1_sys_member_6609a5c022"];
+const workspaces = ["sys_directory", "sys_token_key", "sys_workspace"];
+const accounts = ["sys_user", "sys_user_password", "sys_sign_in", "sys_link", "sys_try"];
 
-/** As RFC 23, RFC 24 and RFC 25 print them, for PostgreSQL. The hashes are those of RFC 17 rule 19, worked out apart from this code. */
+/** As RFC 23, RFC 24, RFC 25, RFC 35, RFC 38, RFC 39, RFC 43, RFC 45 and RFC 52 print them, for PostgreSQL. The hashes are those of RFC 17 rule 19, worked out apart from this code. */
 const tables = `CREATE TABLE "sys_record" (
   "workspace_id" uuid NOT NULL,
   "id" uuid NOT NULL,
@@ -119,6 +133,124 @@ CREATE TABLE "sys_trash_link" (
   "version" bigint NOT NULL,
   CONSTRAINT "PK sys_trash_link" PRIMARY KEY ("workspace_id", "deletion", "target", "record", "field")
 )
+CREATE TABLE "sys_member_role" (
+  "workspace_id" uuid NOT NULL,
+  "member_id" uuid NOT NULL,
+  "role" varchar(40) COLLATE "C" NOT NULL,
+  "given_by" uuid,
+  "given_at" timestamptz(3) NOT NULL,
+  CONSTRAINT "PK sys_member_role" PRIMARY KEY ("workspace_id", "member_id", "role")
+)
+CREATE TABLE "sys_access" (
+  "workspace_id" uuid NOT NULL,
+  "version" bigint NOT NULL,
+  CONSTRAINT "PK sys_access" PRIMARY KEY ("workspace_id")
+)
+CREATE TABLE "sys_token" (
+  "workspace_id" uuid NOT NULL,
+  "id" uuid NOT NULL,
+  "version" bigint NOT NULL,
+  "member_id" uuid NOT NULL,
+  "name" varchar(80) COLLATE "C" NOT NULL,
+  "scope" varchar(20) COLLATE "C" NOT NULL,
+  "days" integer NOT NULL,
+  "made_at" timestamptz(3) NOT NULL,
+  "ends_at" timestamptz(3) NOT NULL,
+  "stopped_at" timestamptz(3),
+  "stopped_by" uuid,
+  CONSTRAINT "PK sys_token" PRIMARY KEY ("workspace_id", "id")
+)
+CREATE TABLE "sys_token_secret" (
+  "workspace_id" uuid NOT NULL,
+  "id" uuid NOT NULL,
+  "token_id" uuid NOT NULL,
+  "hash" varchar(71) COLLATE "C" NOT NULL,
+  "first" varchar(12) COLLATE "C" NOT NULL,
+  "made_at" timestamptz(3) NOT NULL,
+  "ends_at" timestamptz(3),
+  "used_at" timestamptz(3),
+  CONSTRAINT "PK sys_token_secret" PRIMARY KEY ("workspace_id", "id")
+)
+CREATE TABLE "sys_user" (
+  "id" uuid NOT NULL,
+  "realm" varchar(40) COLLATE "C" NOT NULL,
+  "address" varchar(254) COLLATE "C" NOT NULL,
+  "made_at" timestamptz(3) NOT NULL,
+  CONSTRAINT "PK sys_user" PRIMARY KEY ("id"),
+  CONSTRAINT "UQ sys_user" UNIQUE ("realm", "address")
+)
+CREATE TABLE "sys_user_password" (
+  "user_id" uuid NOT NULL,
+  "hash" varchar(500) COLLATE "C" NOT NULL,
+  CONSTRAINT "PK sys_user_password" PRIMARY KEY ("user_id")
+)
+CREATE TABLE "sys_sign_in" (
+  "hash" varchar(71) COLLATE "C" NOT NULL,
+  "user_id" uuid NOT NULL,
+  "made_at" timestamptz(3) NOT NULL,
+  "ends_at" timestamptz(3) NOT NULL,
+  CONSTRAINT "PK sys_sign_in" PRIMARY KEY ("hash")
+)
+CREATE TABLE "sys_link" (
+  "realm" varchar(40) COLLATE "C" NOT NULL,
+  "kind" varchar(20) COLLATE "C" NOT NULL,
+  "address" varchar(254) COLLATE "C" NOT NULL,
+  "hash" varchar(71) COLLATE "C" NOT NULL,
+  "ends_at" timestamptz(3) NOT NULL,
+  CONSTRAINT "PK sys_link" PRIMARY KEY ("realm", "kind", "address"),
+  CONSTRAINT "UQ sys_link" UNIQUE ("hash")
+)
+CREATE TABLE "sys_try" (
+  "id" uuid NOT NULL,
+  "about" varchar(43) COLLATE "C" NOT NULL,
+  "ends_at" timestamptz(3) NOT NULL,
+  CONSTRAINT "PK sys_try" PRIMARY KEY ("id")
+)
+CREATE TABLE "sys_job" (
+  "workspace_id" uuid NOT NULL,
+  "id" uuid NOT NULL,
+  "name" varchar(190) COLLATE "C" NOT NULL,
+  "state" varchar(16) COLLATE "C" NOT NULL,
+  "at" timestamptz(3) NOT NULL,
+  "first_due" timestamptz(3) NOT NULL,
+  "input" jsonb NOT NULL,
+  "asker" jsonb NOT NULL,
+  "secret" uuid,
+  "request" varchar(32) COLLATE "C" NOT NULL,
+  "token" uuid,
+  "try" bigint NOT NULL,
+  "lost" bigint NOT NULL,
+  "code" varchar(190) COLLATE "C",
+  "form" bigint NOT NULL,
+  CONSTRAINT "PK sys_job" PRIMARY KEY ("workspace_id", "id")
+)
+CREATE TABLE "sys_job_name" (
+  "name" varchar(190) COLLATE "C" NOT NULL,
+  "known" timestamptz(3) NOT NULL,
+  CONSTRAINT "PK sys_job_name" PRIMARY KEY ("name")
+)
+CREATE TABLE "sys_directory" (
+  "id" uuid NOT NULL,
+  "name" varchar(63) COLLATE "C" NOT NULL,
+  "database" varchar(63) COLLATE "C",
+  "state" varchar(16) COLLATE "C" NOT NULL,
+  "epoch" bigint NOT NULL,
+  "created_at" timestamptz(3) NOT NULL,
+  CONSTRAINT "PK sys_directory" PRIMARY KEY ("id"),
+  CONSTRAINT "UQ sys_directory" UNIQUE ("name")
+)
+CREATE TABLE "sys_token_key" (
+  "one" smallint NOT NULL,
+  "key" varchar(43) COLLATE "C" NOT NULL,
+  CONSTRAINT "PK sys_token_key" PRIMARY KEY ("one")
+)
+CREATE TABLE "sys_workspace" (
+  "workspace_id" uuid NOT NULL,
+  "state" varchar(16) COLLATE "C" NOT NULL,
+  "epoch" bigint NOT NULL,
+  "home" varchar(64) COLLATE "C",
+  CONSTRAINT "PK sys_workspace" PRIMARY KEY ("workspace_id")
+)
 CREATE INDEX "IX sys_record" ON "sys_record" ("workspace_id", "leads_to" NULLS FIRST, "id")
 CREATE INDEX "IX sys_change" ON "sys_change" ("workspace_id", "commit", "record")
 CREATE INDEX "IX sys_change_values" ON "sys_change_values" ("workspace_id", "at", "record")
@@ -127,8 +259,32 @@ CREATE INDEX "IX sys_made" ON "sys_made" ("workspace_id", "at", "record")
 CREATE INDEX "IX sys_request_key" ON "sys_request_key" ("workspace_id", "saved_at")
 CREATE INDEX "IX sys_trash by deletion" ON "sys_trash" ("workspace_id", "deletion", "record")
 CREATE INDEX "IX sys_trash by at" ON "sys_trash" ("workspace_id", "at", "record")
-CREATE INDEX "IX sys_trash_link" ON "sys_trash_link" ("workspace_id", "field", "record")`;
+CREATE INDEX "IX sys_trash_link" ON "sys_trash_link" ("workspace_id", "field", "record")
+CREATE INDEX "IX sys_member_role" ON "sys_member_role" ("workspace_id", "role")
+CREATE INDEX "IX sys_token" ON "sys_token" ("workspace_id", "member_id")
+CREATE INDEX "IX sys_token_secret" ON "sys_token_secret" ("workspace_id", "token_id")
+CREATE INDEX "IX sys_sign_in" ON "sys_sign_in" ("user_id")
+CREATE INDEX "IX sys_try by about" ON "sys_try" ("about", "ends_at")
+CREATE INDEX "IX sys_try by ends_at" ON "sys_try" ("ends_at")
+CREATE INDEX "IX sys_job by workspace" ON "sys_job" ("state", "workspace_id", "at", "id")
+CREATE INDEX "IX sys_job by at" ON "sys_job" ("state", "at")
+ALTER TABLE "sys_member_role" ADD CONSTRAINT "FK sys_member_role" FOREIGN KEY ("workspace_id", "member_id") REFERENCES "sys_member" ("workspace_id", "id") ON DELETE RESTRICT
+ALTER TABLE "sys_token" ADD CONSTRAINT "FK sys_token" FOREIGN KEY ("workspace_id", "member_id") REFERENCES "sys_member" ("workspace_id", "id") ON DELETE RESTRICT
+ALTER TABLE "sys_token_secret" ADD CONSTRAINT "FK sys_token_secret" FOREIGN KEY ("workspace_id", "token_id") REFERENCES "sys_token" ("workspace_id", "id") ON DELETE RESTRICT
+ALTER TABLE "sys_user_password" ADD CONSTRAINT "FK sys_user_password" FOREIGN KEY ("user_id") REFERENCES "sys_user" ("id") ON DELETE RESTRICT
+ALTER TABLE "sys_sign_in" ADD CONSTRAINT "FK sys_sign_in" FOREIGN KEY ("user_id") REFERENCES "sys_user" ("id") ON DELETE RESTRICT`;
+const homeTable = `CREATE TABLE "sys_directory_home" (
+  "one" smallint NOT NULL,
+  "directory" varchar(64) COLLATE "C" NOT NULL,
+  "shared" varchar(64) COLLATE "C" NOT NULL,
+  CONSTRAINT "PK sys_directory_home" PRIMARY KEY ("one")
+)`;
 const hashes: Record<string, string> = {
+  "PK sys_directory": "f523885b9a",
+  "UQ sys_directory": "e0c18b5c61",
+  "PK sys_token_key": "be6f6a590c",
+  "PK sys_workspace": "da8e5b4145",
+  "PK sys_directory_home": "1f81327912",
   "PK sys_record": "c14c4921bb",
   "PK sys_counter": "aefe75fbfa",
   "PK sys_commit": "198a8011b2",
@@ -149,51 +305,102 @@ const hashes: Record<string, string> = {
   "IX sys_trash by deletion": "1bbd52650c",
   "IX sys_trash by at": "74327e3d59",
   "IX sys_trash_link": "85ca698cd7",
+  "PK sys_member_role": "f51109e406",
+  "PK sys_access": "ae27e57457",
+  "IX sys_member_role": "8d2da4bf5c",
+  "FK sys_member_role": "95a91787c5",
+  "PK sys_token": "2af659c1ba",
+  "IX sys_token": "6729ce2504",
+  "FK sys_token": "6eea3ae396",
+  "PK sys_token_secret": "f82893169c",
+  "IX sys_token_secret": "506eb69d11",
+  "FK sys_token_secret": "2f3b05be47",
+  "PK sys_user": "fba4dec570",
+  "UQ sys_user": "6f4717a38d",
+  "PK sys_user_password": "166912d137",
+  "FK sys_user_password": "d96a512026",
+  "PK sys_sign_in": "4b16b9472b",
+  "IX sys_sign_in": "af404fa64c",
+  "FK sys_sign_in": "71fa0ebe2e",
+  "PK sys_link": "15132dbcd1",
+  "UQ sys_link": "6b71024fde",
+  "PK sys_try": "b8f21e89dc",
+  "IX sys_try by about": "a46243bfe5",
+  "IX sys_try by ends_at": "6d777b03ac",
+  "PK sys_job": "10bc859436",
+  "IX sys_job by workspace": "a83f449941",
+  "IX sys_job by at": "10bc115a05",
+  "PK sys_job_name": "165f029751",
 };
-const expected = tables.replace(/"([PI][KX]) (\w+)( by \w+)?"/g, (whole: string, kind: string, table: string) => {
-  return `"sys_${kind.toLowerCase()}_${table}_${hashes[whole.slice(1, -1)]}"`;
-});
-
-test("RFC 23 to 25: the eleven tables on PostgreSQL, with the names of their keys and indexes", () => {
-  assert.equal(createStatements("postgres", tablesIn("postgres", modelOf()).slice(1)).join("\n"), expected);
-});
-
-test("RFC 23 to 25, RFC 17 rules 6, 7 and 26: the eleven tables on MariaDB", () => {
-  const options = " ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin";
-  const onMariadb = expected
+const named = (sql: string) =>
+  sql.replace(/"([PIFU][KXQ]) (\w+)( by \w+)?"/g, (whole: string, kind: string, table: string) => {
+    return `"sys_${kind.toLowerCase()}_${table}_${hashes[whole.slice(1, -1)]}"`;
+  });
+const expected = named(tables);
+const asInMariadb = (sql: string) =>
+  sql
     .replaceAll('COLLATE "C"', "COLLATE utf8mb4_nopad_bin")
     .replaceAll("timestamptz(3)", "datetime(3)")
     .replaceAll("jsonb", "json")
     .replaceAll(" NULLS FIRST", "")
-    .replaceAll("\n)", `\n)${options}`)
+    .replaceAll("\n)", "\n) ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin")
     .replaceAll('"', "`");
-  assert.equal(createStatements("mariadb", tablesIn("mariadb", modelOf()).slice(1)).join("\n"), onMariadb);
+/** All of an app without collections, but for `sys_member` and its folded forms. */
+const ofFramework = (engine: Engine) => tablesIn(engine, modelOf()).filter(({ name }) => !ofMembers.includes(name));
+
+test("RFC 23 to 25, 35, 38, 39, 43, 45 and 52: the 25 tables on PostgreSQL, with the names of their keys and indexes", () => {
+  assert.equal(createStatements("postgres", ofFramework("postgres")).join("\n"), expected);
 });
 
-test("RFC 24: they stand after sys_member, once for all collections", () => {
+test("RFC 23 to 25, 35, 38, 39, 43, 45 and 52, RFC 17 rules 6, 7 and 26: the 25 tables on MariaDB", () => {
+  assert.equal(createStatements("mariadb", ofFramework("mariadb")).join("\n"), asInMariadb(expected));
+});
+
+test("RFC 35 rule 36: the table with the names of both databases exists only with many workspaces", () => {
+  const directory = /^CREATE TABLE "sys_directory" .*?^\)$/ms.exec(expected)?.[0];
+  const tokenKey = /^CREATE TABLE "sys_token_key" .*?^\)$/ms.exec(expected)?.[0];
+  const both = `${directory}\n${named(homeTable)}\n${tokenKey}`;
+  const made = (engine: Engine) => createStatements(engine, directoryTables(engine, "many")).join("\n");
+  assert.deepEqual([made("postgres"), made("mariadb")], [both, asInMariadb(both)]);
+  assert.ok(!tablesIn("postgres").some(({ name }) => name === "sys_directory_home"));
+});
+
+test("RFC 24, 35, 38, 39, 43, 45 and 52: they stand once for all collections, those of the workspaces last", () => {
   assert.deepEqual(
     tablesIn("postgres").map(({ name }) => name),
-    ["csat__survey", "customer", "team", "ticket", "sys_member", ...names],
+    [
+      ...["csat__survey", "customer", "sys_fold1_customer_068e0e66e4", "team", "sys_fold1_team_a505259b9f"],
+      ...["ticket", "sys_fold1_ticket_9d63f9365f", ...ofMembers, ...names, ...accounts, ...jobs, ...workspaces],
+    ],
   );
 });
 
-test("each key and each index of every table begins with the workspace", () => {
-  for (const { name, columns, keys } of tablesIn("postgres")) {
+test("each key and each index begins with the workspace, but in the list of workspaces, the key for tokens, the tables of accounts and the indexes of jobs", () => {
+  const all = tablesIn("postgres");
+  const shared = all.filter(({ columns }) => !columns.some((column) => column.name === "workspace_id"));
+  assert.deepEqual(
+    shared.map(({ name }) => name),
+    [...accounts, "sys_job_name", "sys_directory", "sys_token_key"],
+  );
+  // RFC 43 rule 31: what is due is looked for in all workspaces.
+  const acrossAll = (name: string) => (name === "sys_job" ? ["state workspace_id at id", "state at"] : []);
+  for (const { name, columns, keys } of all.filter((table) => !shared.includes(table))) {
     assert.deepEqual([columns[0]?.name, columns[0]?.required], ["workspace_id", true], name);
     assert.deepEqual(
-      keys.filter((key) => key.columns[0] !== "workspace_id").map((key) => key.name),
-      [],
+      keys.filter((key) => key.columns[0] !== "workspace_id").map((key) => key.columns.join(" ")),
+      acrossAll(name),
     );
     assert.equal(keys.filter(({ kind }) => kind === "pk").length, 1, name);
   }
 });
 
-test("RFC 24 rule 42: they are no collections, so no name in the model leads to one", () => {
+test("(S) RFC 24 rule 42, RFC 35 rule 39, RFC 43 and RFC 45 rule 38: they are no collections, so no name in the model leads to one", () => {
   const inModel = [...model.collections, ...model.core].map(({ owner, id }) => `${owner} ${id}`);
-  const own = tablesIn("postgres").filter(({ name }) => names.includes(name));
+  const ofCore = [...names, ...accounts, ...jobs, ...workspaces];
+  const own = tablesIn("postgres").filter(({ name }) => ofCore.includes(name));
   assert.deepEqual(
     own.map(({ collection }) => collection),
-    names.map((id) => ({ owner: "core", id })),
+    ofCore.map((id) => ({ owner: "core", id })),
   );
   assert.deepEqual(
     own.filter(({ collection: { owner, id } }) => inModel.includes(`${owner} ${id}`)),
@@ -204,4 +411,20 @@ test("RFC 24 rule 42: they are no collections, so no name in the model leads to 
     collection: { owner: "core", id: "sys_record" },
     fields: [],
   });
+});
+
+test("(S) RFC 35 rule 39, RFC 43 and RFC 45 rule 38: no collection has the name of such a table, and no relation points to one", () => {
+  for (const name of [...workspaces, "sys_directory_home", ...accounts, ...jobs]) {
+    const note = realCollection(app("col_note"), "note", []);
+    assert.deepEqual(
+      refusalsOf({ ...note, name, plural: name }),
+      ["schema.reserved_name", "schema.reserved_name"],
+      name,
+    );
+    const toAccount: Field = {
+      ...{ ...app("fld_a"), name: "a", type: "relation", target: { owner: "core", id: name }, global: false },
+      ...{ onDelete: "restrict", required: false, unique: false },
+    };
+    assert.deepEqual(refusalsOf({ ...note, fields: [toAccount] }), ["schema.unknown_collection"], name);
+  }
 });

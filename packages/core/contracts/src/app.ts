@@ -4,6 +4,7 @@ import type { LockProblem } from "./lock.ts";
 import type { PluginCode } from "./plugin.ts";
 import type { Resolution } from "./resolution.ts";
 import type { Settings } from "./settings.ts";
+import type { AppMode } from "./state.ts";
 
 export interface AppPlugins {
   plugins: readonly string[];
@@ -27,6 +28,7 @@ export type LoadCode =
   | "app.config_not_loaded"
   | "app.invalid_config"
   | "app.similar_folder"
+  | "plugin.address_taken"
   | "plugin.duplicate_key"
   | "plugin.invalid_manifest"
   | "plugin.load_failed"
@@ -39,11 +41,14 @@ export type SettingsCode =
   | "settings.missing"
   | "settings.secret_missing";
 
+/** The app would be open to others (RFC 31). */
+export type SafetyCode = "security.unsafe_start";
+
 /** Of the files with the app's own code (RFC 20). */
 export type AppCode = "app.load_failed" | "app.unexpected_file" | "app.unsupported_folder";
 
 export interface LoadProblem {
-  code: LoadCode | SettingsCode | AppCode;
+  code: LoadCode | SettingsCode | SafetyCode | AppCode;
   /** Names of packages. None for a problem of the app itself. */
   plugins: string[];
   message: string;
@@ -55,10 +60,19 @@ export interface LoadedApp {
   config: AppConfig;
   resolution: Resolution;
   /** Those whose code is loaded, in the order in which they start. */
-  plugins: { name: string; key: string; folder: string; code: PluginCode }[];
+  plugins: {
+    name: string;
+    key: string;
+    folder: string;
+    code: PluginCode;
+    /** The addresses in its manifest, if it answers requests (RFC 36 rule 24). */
+    answers?: readonly string[];
+  }[];
   contextOf(plugin: string): PluginContext;
   /** The settings of the framework itself, such as the password of the database. No plugin gets them. */
   core: Settings;
+  /** `because` is the setting that keeps the app from being in development (RFC 31 rule 4). */
+  mode: { readonly mode: AppMode; readonly because?: string };
   /** The same on two servers when their settings are the same. A secret counts only as set or not set. */
   settingsMark: string;
   /** The full real path of the folder of the app. */

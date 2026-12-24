@@ -59,7 +59,11 @@ test("each caller has a name of its own, which tells nothing about them (rule 36
   const { run, data } = appOf({ roles: { "A ana": ["writer"], "A tom": ["writer"] } });
   await run("note.create", { title: "1" });
   await run("note.create", { title: "2" }, { asker: tom });
-  await run("note.create", { title: "3" }, { asker: { kind: "token", token: "t1", member: "ana" } });
+  await run(
+    "note.create",
+    { title: "3" },
+    { asker: { kind: "token", token: "t1", member: "ana", scope: "everything" } },
+  );
   const callers = data.saved.map(({ head }) => head.caller);
   // The SHA-256 of {"kind":"member","member":"ana"}.
   assert.equal(callers[0], "member:cf559f3fb4cb94c6c5dd2d96ba164e08cdeb428251c9288382bc40b2c12f9fab");
@@ -210,12 +214,13 @@ test("RFC 23 rule 17: no runner is made for an app with a wrong hook, with one t
   assert.deepEqual(wrong.ok ? [] : wrong.problems.map(({ where }) => where), [["csat: csat.ask: on"]]);
   const resting = withHook({ on: "legal.hold.create" });
   assert.deepEqual(resting.ok && resting.resting, [{ id: "csat.ask", on: "legal.hold.create" }]);
-  assert.deepEqual(withHook({}), {
+  assert.equal(withHook({}).ok, true);
+  assert.deepEqual(withHook({ at: "inside" }), {
     ok: false,
     problems: [
       {
         code: "action.invalid_hook",
-        message: "csat.ask would have to run, and the framework cannot run a hook yet.",
+        message: 'csat.ask would have to run, and the framework cannot run a hook with "at": "inside" yet.',
         where: ["csat: csat.ask"],
         fix: "take the hook out until it can.",
       },

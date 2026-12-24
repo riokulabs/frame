@@ -69,7 +69,7 @@ error settings.unknown
 3. `properties` names each setting and says what it takes.
 4. A setting's name matches `^[a-z][a-zA-Z0-9]*$` and has at most 40 characters. It is no name that every JavaScript object has, such as `constructor`.
 5. `required` is a list of names from `properties`, none twice.
-6. A setting has a `type`. It may have `description`, a text, and the other words of its line in this table:
+6. A setting has a `type`. It may have `description`, a text, `onlyInConfig` (rule 52), and the other words of its line in this table:
 
    | `type`              | May have                                                                                                    |
    | ------------------- | ----------------------------------------------------------------------------------------------------------- |
@@ -93,10 +93,10 @@ error settings.unknown
 12. The file on the computer is named by the environment variable `APP_SETTINGS_FILE`, with its full path. It holds JSON of the form that `settings` has. Without the variable
     there is none.
 13. A file that is named and cannot be used gives `settings.file_not_loaded`: a path that is not full, content that is no object, or a break of rules 3, 4, 13 or 18 of RFC 9. It is
-    read as rule 29 says, with up to 1 MiB.
+    read as rule 29 says, with up to 1 MiB. `.env` (RFC 26 rule 47) gives this code too, with its path, if it cannot be read. So does a line in it that begins with `APP__` and names no setting, such as one without `=`: with the number of the line, and never its text.
 14. In the environment, a setting is `APP__<KEY>__<NAME>`. In the key, letters become capitals and each hyphen becomes `_`. In the name, each capital gets a `_` before it, and
     then all letters become capitals. So `delayHours` of `survey` is `APP__SURVEY__DELAY_HOURS`. No two settings get the same name.
-15. The plugin gets the value from the first of these that has one: environment, file, configuration, default. A value is taken whole, also a list. For a command (RFC 26), what `.env` in the folder of the app says counts as environment where the environment itself has nothing.
+15. The plugin gets the value from the first of these that has one: environment, file, configuration, default. A value is taken whole, also a list. For a command and at the start (RFC 26 rule 47), what `.env` in the folder of the app says counts as environment where the environment itself has nothing.
 16. Every value is checked, also one that another place overrides.
 17. What a place names and no plugin of the app states gives `settings.unknown`: a key, a setting, or a variable that starts with `APP__`. Names are looked up as RFC 8 rule 49 says.
 18. A name that differs from a known one by one or two letters gets that one as a suggestion, unless that one is given in the same place already. The closest one counts, and of equally close
@@ -168,6 +168,7 @@ error settings.unknown
 49. In a context without a workspace, unless rule 51 holds, `get` throws `plugin.no_workspace` for a setting that its plugin opens to workspaces. Otherwise a plugin that keeps the context of its `start` would use the operator's value for every customer, and nobody would notice. All other settings can be read there.
 50. The mark of rule 38 counts only values of the operator.
 51. The core can start a run for the operator, such as for a mail with which one can sign in (S-048.2). In its contexts, also those of the providers that it calls, `get` gives the operator's value, or else the default, whether or not the operator shares it. Nothing that a workspace set counts there, and rule 47 holds for a required setting without a value. No plugin can start such a run, or turn its own into one.
+52. A setting with `"onlyInConfig": true` gets its value from `app.config.json` or its default. A value from the environment or from the file gives `settings.invalid_value` at its place there, with the fix to move it. `check` reads only `app.config.json`, so it would not see such a value. `false`, any other value, or `onlyInConfig` beside a secret breaks rule 6.
 
 ## Tables and types
 
@@ -283,8 +284,10 @@ Most tests call `readSettings` with plain objects. Files and pipes are in a temp
 
 ## Changes
 
+- 2026-12-23, by RFC 37 rule 6: `onlyInConfig` in rules 6 and 52.
 - 2026-12-23: rules 45 to 51 and rule 37. By S-046.2, a workspace changes a value without a new start. How a plugin opens a setting, and where the values of a workspace are stored, comes with the design of S-046. Until then no setting is open.
 - 2026-12-23, by RFC 20: the framework has settings of its own under the key `core`. Which of them are required is up to the caller of `loadApp`.
 - 2026-12-23, by RFC 23: `PluginContext` has `data`, for a service that an action or a hook calls (rule 53 there).
 - 2026-12-23, the fix of `plugin.undeclared_setting` names what the manifest has.
 - 2026-12-23, by RFC 26: rule 15 names `.env`.
+- 2026-12-23, rule 13: a broken line in `.env`.

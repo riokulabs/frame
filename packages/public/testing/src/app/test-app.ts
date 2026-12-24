@@ -1,0 +1,163 @@
+// Opens an app for a test (RFC 33 rules 3, 5, 7 to 10 and 13).
+import { AsyncResource } from "node:async_hooks";
+import { randomUUIDv7 } from "node:crypto";
+import { existsSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { after } from "node:test";
+import { roleStore } from "@unpublished/data";
+import {
+  type DatabaseOptions,
+  expand,
+  finishMigration,
+  isEmptyDatabase,
+  makeTestDatabase,
+  planMigration,
+  removeOldTestDatabases,
+} from "@unpublished/database";
+import { inWords, warningInWords } from "@unpublished/kernel";
+import { type AppReport, openApp, type PreparedApp, prepareApp, readModel } from "@unpublished/runtime";
+import { closeNetwork } from "../guard/guard.ts";
+import { type TestWorkspace, workspaceIn } from "./client.ts";
+import { chosenSetup } from "./setups.ts";
+
+export interface TestApp {
+  /** A new one. Each test takes its own. */
+  workspace(): Promise<TestWorkspace>;
+  /** Removes the database. It also happens when the tests of the file are over. */
+  close(): Promise<void>;
+}
+
+type Problems = Parameters<typeof inWords>[0][];
+
+function refusal(problems: Readonly<Problems>, warnings: Readonly<Problems> = []): Error {
+  const text = [...problems.map(inWords), ...warnings.map(warningInWords)].join("");
+  return Object.assign(new Error(text), { code: problems[0]?.code });
+}
+
+const looked = new Map<string, Promise<void>>();
+
+/** Once for each setup in a process. */
+function lookAt(setup: DatabaseOptions): Promise<void> {
+  const { engine, host, port, name } = setup;
+  const key = JSON.stringify([engine, host, port, name]);
+  const look = async () => {
+    if (!(await isEmptyDatabase(setup))) {
+      const message =
+        "The database that the setup names is not empty. Name an empty one: tests make their own beside it.";
+      throw Object.assign(new Error(message), { code: "conformance.not_empty" });
+    }
+    await removeOldTestDatabases(setup);
+  };
+  const running = looked.get(key) ?? look();
+  looked.set(key, running);
+  return running;
+}
+
+/**
+ * What stands over the settings of the app. `openApp` gets the real address, so this one is made up: no error can show
+ * it, and no secret of the app has to be there.
+ */
+const settingsFor = (engine: DatabaseOptions["engine"]) => ({
+  ...{ APP__CORE__ENVIRONMENT: "development", APP__CORE__HOST: "127.0.0.1", APP__CORE__APP_KEY: "env:APP_TEST_UNUSED" },
+  ...{ APP__CORE__DATABASE_ENGINE: engine, APP__CORE__DATABASE_HOST: "127.0.0.1", APP__CORE__DATABASE_PORT: "1" },
+  ...{ APP__CORE__DATABASE_NAME: "unused", APP__CORE__DATABASE_USER: "unused", APP__CORE__DATABASE_TLS: "false" },
+  ...{ APP__CORE__DATABASE_PASSWORD: "env:APP_TEST_UNUSED", APP__CORE__DATABASE_CA: "env:APP_TEST_UNUSED" },
+  ...{ APP__CORE__DATABASE_MIGRATION_USER: "unused", APP__CORE__DATABASE_MIGRATION_PASSWORD: "env:APP_TEST_UNUSED" },
+  APP_TEST_UNUSED: "unused",
+});
+
+/** Writes the one migration that makes the tables of this app. For a model with a mistake `prepareApp` says so. */
+async function writeMigration(app: string, folder: string): Promise<void> {
+  const read = await readModel(app);
+  if (!read.ok) {
+    return;
+  }
+  const planned = await planMigration(folder, read.value.model, read.value.packages);
+  if (!planned.ok) {
+    throw refusal(planned.problems);
+  }
+  if (planned.migration !== undefined) {
+    const finished = await finishMigration(folder, { slug: "test" });
+    if (!finished.ok) {
+      throw refusal(finished.problems);
+    }
+  }
+}
+
+async function prepare(folder: string, engine: DatabaseOptions["engine"]): Promise<PreparedApp> {
+  const own = existsSync(join(folder, "migrations"));
+  const migrationsIn = own ? undefined : await mkdtemp(join(tmpdir(), "test-app-"));
+  try {
+    if (migrationsIn !== undefined) {
+      await writeMigration(folder, migrationsIn);
+    }
+    const environment = { ...process.env, ...settingsFor(engine) };
+    const prepared = await prepareApp(folder, environment, { testRole: true, ...(migrationsIn && { migrationsIn }) });
+    if (!prepared.ok) {
+      throw refusal(prepared.problems, prepared.warnings);
+    }
+    return prepared.value;
+  } finally {
+    if (migrationsIn !== undefined) {
+      await rm(migrationsIn, { recursive: true, force: true });
+    }
+  }
+}
+
+/** The error has no text of its own (RFC 30 rule 11), so this says where to look. */
+function report({ action, error }: AppReport): void {
+  const { code = "an error", at } = error;
+  process.stderr.write(`${action} failed: ${code} at ${typeof at === "string" ? at : at.join(", ")}\n`);
+}
+
+async function openIn(app: PreparedApp, setup: DatabaseOptions): Promise<TestApp> {
+  const made = await makeTestDatabase(setup);
+  try {
+    const database = { ...setup, name: made.name };
+    const run = await expand({ database, history: app.history });
+    if (!run.ok) {
+      throw refusal(run.problems);
+    }
+    const open = await openApp(app, { database, principalsOf: roleStore.principalsOf, report });
+    let closed: Promise<void> | undefined;
+    return {
+      async workspace() {
+        if (closed !== undefined) {
+          throw new Error("This app is closed. Open it again with testApp.");
+        }
+        return workspaceIn(randomUUIDv7(), open); // Until `create` of `control-plane` is there (rule 13).
+      },
+      close() {
+        closed ??= open.close().finally(made.remove);
+        return closed;
+      },
+    };
+  } catch (error) {
+    await made.remove();
+    throw error;
+  }
+}
+
+const opened: TestApp[] = [];
+/** Of the whole file. Called in a hook or a test, `after` would close the app at the end of that one. */
+const afterAll = AsyncResource.bind(after);
+
+/**
+ * Opens the app of this folder in a new database, on the server that `APP_TEST_SETUPS_FILE` names. From then on, the whole
+ * process reaches nothing but this server: a try gives `test.outside_call`. Other programs and workers stay possible.
+ */
+export async function testApp(folder: string): Promise<TestApp> {
+  const place = resolve(folder); // Once: the current folder may change between the steps.
+  const setup = chosenSetup(process.env);
+  closeNetwork(setup); // Before any code of the app is loaded.
+  await lookAt(setup);
+  const app = await openIn(await prepare(place, setup.engine), setup);
+  if (opened.push(app) === 1) {
+    afterAll(async () => {
+      await Promise.all(opened.map((one) => one.close()));
+    });
+  }
+  return app;
+}

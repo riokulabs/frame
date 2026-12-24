@@ -1,8 +1,15 @@
-// Every difference between two models as a change (RFC 18 rules 10 to 13, 17, 18, 20 and 21). No database is asked.
+// Every difference between two models as a change (RFC 18 rules 10 to 13, 17, 18, 20 and 21, RFC 49 rules 22 to
+// 25). No database is asked.
 import { isDeepStrictEqual } from "node:util";
 import { type Json, safeValue } from "@unpublished/contracts";
-import type { Collection, Field, IndexPart, Model, Place, Ref, State } from "@unpublished/schema";
+import type { Collection, Field, HiddenField, IndexPart, Model, Ref, State } from "@unpublished/schema";
+import { compareLists } from "./compare-lists.ts";
 import * as work from "./cost.ts";
+import { type Before, fieldsBefore, inOrder, isFromPlugin, type Stored, withoutAdded } from "./hidden-fields.ts";
+import { refusal, refusedRemoval, refusedSetting, type UnsupportedChange } from "./refusals.ts";
+
+export type { Stored } from "./hidden-fields.ts";
+export type { UnsupportedChange } from "./refusals.ts";
 
 export type ChangeKind = "add" | "rename" | "remove" | "require" | "default" | "limit" | "rule" | "hide" | "show";
 
@@ -22,21 +29,14 @@ export interface Change extends ChangeRef, work.Work {
   readonly fill?: Json;
 }
 
-export interface UnsupportedChange {
-  readonly code: "migration.unsupported_change";
-  readonly message: string;
-  readonly where: readonly Place[];
-  readonly fix: string;
-}
-
-/** What the last finished migration left. */
-export interface Stored {
-  readonly model: Pick<Model, "collections">;
-  readonly hidden: readonly Collection[];
-}
-
+/** Without a hidden field, `hiddenFields` is absent. */
 export type Comparison =
-  | { readonly ok: true; readonly changes: readonly Change[]; readonly hidden: readonly Collection[] }
+  | {
+      readonly ok: true;
+      readonly changes: readonly Change[];
+      readonly hidden: readonly Collection[];
+      readonly hiddenFields?: readonly HiddenField[];
+    }
   | { readonly ok: false; readonly problems: readonly UnsupportedChange[] };
 
 type Found = Change | UnsupportedChange;
@@ -49,11 +49,15 @@ const isChange = (one: Found): one is Change => !isRefused(one);
  * the rest of the model.
  */
 export function compareModels(before: Stored, model: Model, enabled: ReadonlySet<string>): Comparison {
-  const stored = new Map([...before.model.collections, ...before.hidden].map((one) => [refText(one), one]));
+  const isDisabled = ({ owner }: Ref) => owner !== "app" && !enabled.has(owner);
+  const stored = new Map(fieldsBefore(before, isDisabled).map((one) => [refText(one.stored), one]));
   const wasHidden = new Set(before.hidden.map(refText));
   const next = new Set(model.collections.map(refText));
-  const gone = [...stored.values()].filter((one) => !next.has(refText(one))).sort(byName);
-  const isDisabled = ({ owner }: Collection) => owner !== "app" && !enabled.has(owner);
+  const gone = [...stored.values()].filter((one) => !next.has(refText(one.stored))).sort(byName);
+  const removed = gone.filter((one) => !isDisabled(one.stored));
+  const left = gone
+    .filter((one) => isDisabled(one.stored))
+    .map((one) => ({ one, after: withoutAdded(one.collection), isNew: !wasHidden.has(refText(one.stored)) }));
 
   const found = [
     ...model.collections.flatMap((after) => {
@@ -64,22 +68,40 @@ export function compareModels(before: Stored, model: Model, enabled: ReadonlySet
         ];
       }
       const shown = change({ collection: refOf(after) }, "show", work.switched(after, true));
-      return [...(wasHidden.has(refText(after)) ? [shown] : []), ...changesOfCollection(old, after)];
+      return [...(wasHidden.has(refText(after)) ? [shown] : []), ...changesWithin(old, after)];
     }),
-    ...gone.filter((one) => !isDisabled(one)).map(removedCollection),
-    ...gone
-      .filter((one) => isDisabled(one) && !wasHidden.has(refText(one)))
-      .map((one) => change({ collection: refOf(one) }, "hide", work.switched(one, false))),
+    ...removed.map(removedCollection),
+    ...left.flatMap(({ one, after, isNew }) => [
+      ...(isNew ? [change({ collection: refOf(after) }, "hide", work.switched(after, false))] : []),
+      ...changesWithin(one, after),
+    ]),
   ];
   const problems = found.filter(isRefused);
-  return problems.length > 0
-    ? { ok: false, problems }
-    : { ok: true, changes: found.filter(isChange), hidden: gone.filter(isDisabled) };
+  if (problems.length > 0) {
+    return { ok: false, problems };
+  }
+  const hiddenFields = inOrder(
+    [...stored.values()].filter((one) => !removed.includes(one)).flatMap((one) => one.hidden),
+  );
+  return {
+    ...{ ok: true, changes: found.filter(isChange), hidden: left.map(({ after }) => after) },
+    ...(hiddenFields.length === 0 ? {} : { hiddenFields }),
+  };
+}
+
+/** A field that comes back is shown first, and then compared with what it is now (RFC 49 rule 24). */
+function changesWithin({ collection, shown, hiding }: Before, after: Collection): Found[] {
+  const at = (field: Field) => ({ collection: refOf(after), field: refOf(field) });
+  return [
+    ...shown.map((field) => change(at(field), "show", work.switchedField(field, true))),
+    ...changesOfCollection(collection, after),
+    ...hiding.map((field) => change(at(field), "hide", work.switchedField(field, false))),
+  ];
 }
 
 const refOf = ({ owner, id }: Ref): Ref => ({ owner, id });
 const refText = ({ owner, id }: Ref) => JSON.stringify([owner, id]);
-const byName = (a: Collection, b: Collection) => (a.name < b.name ? -1 : 1);
+const byName = ({ stored: a }: Before, { stored: b }: Before) => (a.name < b.name ? -1 : 1);
 
 /** As a file holds it, so that a plan and the same plan read again are equal. */
 const plain = (value: unknown): Json => JSON.parse(JSON.stringify(value));
@@ -101,31 +123,13 @@ function change(
 }
 
 const removed = (spot: Spot, from: unknown) => change(spot, "remove", work.removal, { from, loss: true });
-const removedCollection = (one: Collection) => removed({ collection: refOf(one) }, withoutPointers(one));
+/** What disabled plugins left in it goes with it, so the change names that too (RFC 49 rule 25). */
+const removedCollection = ({ stored, left }: Before) =>
+  removed(
+    { collection: refOf(stored) },
+    { ...withoutPointers(stored), ...(left.length === 0 ? {} : { hiddenFields: left }) },
+  );
 const withoutPointers = ({ pointedAtBy: _, ...others }: Collection) => others;
-
-interface ListDifference<T> {
-  readonly added: readonly { readonly at: number; readonly value: T }[];
-  readonly kept: readonly (readonly [T, T])[];
-  readonly gone: readonly T[];
-  readonly isMoved: boolean; // Whether those that stay stand in another order.
-}
-
-function compareLists<T>(before: readonly T[], after: readonly T[], keyOf: (one: T) => string): ListDifference<T> {
-  const old = new Map(before.map((one) => [keyOf(one), one]));
-  const next = new Set(after.map(keyOf));
-  const kept = after.flatMap((one) => {
-    const was = old.get(keyOf(one));
-    return was === undefined ? [] : [[was, one] as const];
-  });
-  const stayed = before.filter((one) => next.has(keyOf(one)));
-  return {
-    added: after.map((value, at) => ({ at, value })).filter(({ value }) => !old.has(keyOf(value))),
-    kept,
-    gone: before.filter((one) => !next.has(keyOf(one))),
-    isMoved: kept.some(([was], index) => was !== stayed[index]),
-  };
-}
 
 const moved = (spot: Spot, part: string, from: readonly unknown[], to: readonly unknown[]) =>
   change({ ...spot, part }, "rule", work.nothing, { from, to });
@@ -143,7 +147,8 @@ const valueAt = (holder: object, key: string): unknown => (holder as Record<stri
 function changesOfCollection(before: Collection, after: Collection): Found[] {
   const spot = { collection: refOf(after) };
   const fields = compareLists(before.fields, after.fields, refText);
-  const indexes = compareLists(before.indexes, after.indexes, indexText);
+  const textOf = (parts: readonly IndexPart[]) => indexText(after, parts);
+  const indexes = compareLists(before.indexes, after.indexes, textOf);
   const settings = differingKeys(before, after)
     .filter((key) => !["fields", "indexes", "pointedAtBy"].includes(key))
     .map((key): Found => {
@@ -160,18 +165,26 @@ function changesOfCollection(before: Collection, after: Collection): Found[] {
     ...fields.added.flatMap((added) => newField(after, added)),
     ...fields.kept.flatMap(([old, field]) => changesOfField(after, old, field)),
     ...(fields.isMoved ? [moved(spot, "fields", before.fields.map(refOf), after.fields.map(refOf))] : []),
-    ...indexes.added.map((to) => change({ ...spot, part: indexText(to.value) }, "add", work.newIndex, { to })),
-    ...(indexes.isMoved ? [moved(spot, "indexes", before.indexes.map(indexText), after.indexes.map(indexText))] : []),
+    ...indexes.added.map((to) => change({ ...spot, part: textOf(to.value) }, "add", work.newIndex, { to })),
+    ...(indexes.isMoved ? [moved(spot, "indexes", before.indexes.map(textOf), after.indexes.map(textOf))] : []),
     ...indexes.gone.map((from) =>
-      change({ ...spot, part: indexText(from) }, "remove", work.removedIndex(from, after), { from }),
+      change({ ...spot, part: textOf(from) }, "remove", work.removedIndex(from, after), { from }),
     ),
     ...fields.gone.map((field) => removed({ ...spot, field: refOf(field) }, field)),
   ];
 }
 
-/** By ID, because a renamed field leaves an index as it was. */
-const indexText = (parts: readonly IndexPart[]) =>
-  parts.map((part) => ("system" in part ? part.system : part.field.id)).join(", ");
+/** By ID, because a renamed field leaves an index as it was. Two plugins can use the same ID, so theirs has its owner. */
+const indexText = (collection: Ref, parts: readonly IndexPart[]) =>
+  parts
+    .map((part) => {
+      if ("system" in part) {
+        return part.system;
+      }
+      const { owner, id } = part.field;
+      return isFromPlugin(part.field, collection) ? `${owner}.${id}` : id;
+    })
+    .join(", ");
 
 /** One that is required or unique is added without that, which is then a change of its own: it is binding only later. */
 function newField(collection: Collection, { at, value: field }: { at: number; value: Field }): Found[] {
@@ -275,29 +288,4 @@ function changesOfStates(place: string, spot: Spot, from: State[], to: State[]):
       : []),
     ...gone.map(({ name }) => refusedRemoval(`${place}: states`, `The state ${name}`)),
   ];
-}
-
-const refusal = (
-  place: string,
-  message: string,
-  fix = "Take this change back, or add a new field instead.",
-): UnsupportedChange => ({
-  code: "migration.unsupported_change",
-  message,
-  where: [{ place }],
-  fix,
-});
-
-const refusedRemoval = (place: string, what: string) =>
-  refusal(
-    place,
-    `${what} cannot be removed or get another text. Records can have it, and nobody has said what they get instead.`,
-  );
-
-function refusedSetting(place: string, key: string, from: unknown, to: unknown) {
-  const [was, wanted] = [from, to].map((value) => (value === undefined ? "nothing" : safeValue(value)));
-  return refusal(
-    `${place}: ${key}`,
-    `This cannot change from ${was} to ${wanted} in a collection that exists. It is the setting ${key} of ${place}.`,
-  );
 }

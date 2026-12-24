@@ -176,3 +176,12 @@ test("RFC 27 rule 1: neither a long list of mistakes nor a large collection make
     assert.equal(readsOf(question(21), 100), reads, `${index}, a large collection`);
   }
 });
+
+test("RFC 28 rule 21: a list can be sorted by a string, in each place and over a relation", () => {
+  for (const name of ["astring", "-astring", "customer.name", "csat_label"]) {
+    for (const place of [0, 1, 2]) {
+      const sort = ["adate", "id"].toSpliced(place, 0, name);
+      assert.deepEqual(faults({ sort }), [], sort.join());
+    }
+  }
+});

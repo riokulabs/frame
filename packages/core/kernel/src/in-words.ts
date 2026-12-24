@@ -1,7 +1,7 @@
 // How a problem is printed for whoever loads, checks or runs an app. It fits every kind of problem that we have.
 
 /** The place in a schema file or a migration. */
-interface FilePlace {
+export interface FilePlace {
   readonly plugin?: string;
   readonly file?: string;
   readonly place?: string;
@@ -22,10 +22,11 @@ const onOneLine = (text: string): string =>
     ),
   );
 
-const placeText = (at: string | FilePlace): string =>
+/** Such as `csat: schema/survey.json: fields[1].name`. */
+export const placeText = (at: string | FilePlace): string =>
   typeof at === "string" ? at : [at.plugin, at.file, at.place].filter(Boolean).join(": ");
 
-function print(kind: "error" | "warning", { code, message, where, fix }: Problem): string {
+function print(kind: "error" | "waiting" | "warning", { code, message, where, fix }: Problem): string {
   const places = where.map(placeText).filter((place) => place !== "");
   const lines = [
     `${kind} ${onOneLine(code)}`,
@@ -37,4 +38,6 @@ function print(kind: "error" | "warning", { code, message, where, fix }: Problem
 }
 
 export const inWords = (problem: Problem): string => print("error", problem);
+/** For what may pass by itself. */
+export const waitingInWords = (problem: Problem): string => print("waiting", problem);
 export const warningInWords = (problem: Problem): string => print("warning", problem);

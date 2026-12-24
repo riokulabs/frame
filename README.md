@@ -1,11 +1,22 @@
 # Rioku Frame
 
-An early-stage TypeScript framework. Parts of the core are written and tested,
-and some packages are still empty. An app made of plugins can start and stop. It cannot save anything yet, nobody can
-sign in, and there is no API.
+An early-stage TypeScript framework. Parts of the core are written and tested, and some packages are still empty.
 
-What works today, step by step: [A first app with plugins](./docs/guides/first-app.md),
-[Describe your data](./docs/guides/describe-your-data.md) and [Say who may do what](./docs/guides/who-may-do-what.md).
+- **An app** starts on your own computer, keeps its records in PostgreSQL or MariaDB, and answers over HTTP.
+- **People** sign up and in with a password. Whoever runs the app makes them members, and roles say what they may do.
+- **Later changes:** a new field gets its place in the database, and the records from before stay.
+- **Not yet:** an app does not listen outside of development, and it has no pages.
+
+**Begin here:** [start the help desk](./tests/support/first-start/README.md), sign up, and open a ticket.
+
+More, step by step:
+
+- [A first app with plugins](./docs/guides/first-app.md)
+- [Describe your data](./docs/guides/describe-your-data.md)
+- [Say who may do what](./docs/guides/who-may-do-what.md)
+- [Write and run an action](./docs/guides/write-an-action.md)
+- [Call your app over REST](./docs/guides/call-your-app-over-rest.md), with the help desk
+- [Write a plugin and say what it may do](./docs/guides/plugin-rights.md)
 
 There is no license yet, so you may read this code but not use it. Issues are welcome. Code from outside cannot be
 accepted until there is a license.
@@ -29,9 +40,10 @@ You need git and Node.js 26.15.1 or a later 26.x. `.node-version` names the exac
 
 ## Layout
 
-- `packages/core/`: the twelve packages of the core. They share one version and are not published.
+- `packages/core/`: the fifteen packages of the core. They share one version and are not published.
 - `packages/public/`, `packages/capabilities/`, `packages/plugins/`: what others install, the services that a plugin can
-  provide, and our own plugins. Nothing is there yet.
+  provide, and our own plugins. So far there are `sdk`, what apps and plugins are written with, `testing`, and two
+  plugins: `edge-rest` answers over REST, and `auth-better` makes and checks passwords.
 - `scripts/check/`: the checks behind `node --run check`.
 - `tests/`: tests that look at all packages together.
 - `identity.json`: the product name, the npm scope and the command. The check fails when a file shows another one.

@@ -1,11 +1,22 @@
 // Checks each collection of a model by itself, as if it stood in a schema file (RFC 13 rules 38, 43 and 75).
 import type { JsonPlace } from "@unpublished/contracts";
-import { type CollectionContent, type CollectionFile, type Found, member, type Target } from "../merge/merge.ts";
+import { type CollectionFile, coreMember, type Found, type Target } from "../merge/merge.ts";
 import type { SchemaProblem } from "../problem.ts";
 import { shownValue } from "../shown.ts";
 import { checkCollection } from "./collection.ts";
 import { FileCheck } from "./file-check.ts";
-import { contentFrom, isObject, isRef, refForm, type TargetName } from "./from-model.ts";
+import {
+  contentFrom,
+  type FieldNames,
+  fieldNamesOf,
+  isObject,
+  isRef,
+  keyOf,
+  noFields,
+  refForm,
+  type TargetName,
+} from "./from-model.ts";
+import { canBeInIndex, checkAdded, fileFrom } from "./model-added.ts";
 import { modelPlace } from "./model-place.ts";
 import { hasForm, isId, isKey } from "./names.ts";
 import { plainCopy } from "./plain-copy.ts";
@@ -29,9 +40,8 @@ export interface EntriesRead {
 
 /** No collection can have such a name, so it never hides one. */
 const nameless = "sys.removed";
-const keyOf = (ref: { readonly owner: unknown; readonly id: unknown }) => JSON.stringify([ref.owner, ref.id]);
 
-type Known = ReadonlyMap<string, { readonly isFurther: boolean; readonly name: unknown }>;
+type Known = ReadonlyMap<string, { readonly isFurther: boolean; readonly name: unknown; readonly fields: FieldNames }>;
 
 /** What a relation in one collection points to, by name. Reports to `check` what no such relation can point to. */
 function targetNames(check: FileCheck, isFurther: boolean, known: Known, missing: Map<string, Target>): TargetName {
@@ -63,18 +73,24 @@ function targetNames(check: FileCheck, isFurther: boolean, known: Known, missing
 /** Checks all of them, and gives them as the files that they could have come from. */
 export function readEntries(entries: readonly Entry[]): EntriesRead {
   const known: Known = new Map([
-    [keyOf(member), { isFurther: false, name: member.name as unknown }],
+    [keyOf(coreMember), { isFurther: false, name: coreMember.name as unknown, fields: noFields }],
     // Backwards, so that one of the model wins over a further one with the same ID, which is refused later.
     ...entries
       .toReversed()
       .flatMap(({ isFurther, value }) =>
         isObject(value)
-          ? [[keyOf({ owner: value.owner, id: value.id }), { isFurther, name: value.name }] as const]
+          ? [
+              [
+                keyOf({ owner: value.owner, id: value.id }),
+                { isFurther, name: value.name, fields: fieldNamesOf(value) },
+              ] as const,
+            ]
           : [],
       ),
   ]);
+  const fieldsAt = (ref: unknown): FieldNames => (isRef(ref) ? known.get(keyOf(ref))?.fields : undefined) ?? noFields;
   const missing = new Map<string, Target>();
-  const files: ReadEntry[] = [];
+  const read: { entry: Entry; owner: string; path: string; value: Content; content: Content }[] = [];
   const problems: SchemaProblem[] = [];
   for (const [index, entry] of entries.entries()) {
     const { value, isFurther } = entry;
@@ -82,11 +98,11 @@ export function readEntries(entries: readonly Entry[]): EntriesRead {
     const path = String(index).padStart(9, "0");
     const check = new FileCheck(path, contentOf(value), modelPlace);
     if (isObject(value)) {
-      const content = contentFrom(check, value, targetNames(check, isFurther, known, missing));
-      checkCollection(check, content);
+      const content = contentFrom(check, value, targetNames(check, isFurther, known, missing), fieldsAt);
+      checkAdded(check, value, content);
+      checkCollection(check, content, canBeInIndex);
       checkOwner(check, value);
-      const owner = value.owner as string;
-      files.push({ entry, file: { owner, path, content: content as unknown as CollectionContent } });
+      read.push({ entry, owner: value.owner as string, path, value, content });
     } else {
       check.refuse("schema.invalid_value", [[]], `${shownValue(value)} is no collection.`, "write an object.");
     }
@@ -94,8 +110,12 @@ export function readEntries(entries: readonly Entry[]): EntriesRead {
       problems.push(placed(problem, entries));
     }
   }
+  // Only what is right by itself has the form of a file.
+  const files = problems.length > 0 ? [] : read.map(({ entry, ...from }) => ({ entry, file: fileFrom(from) }));
   return { files, missing, problems };
 }
+
+type Content = Readonly<Record<string, unknown>>;
 
 function contentOf(value: unknown): ConstructorParameters<typeof FileCheck>[1] {
   const copy = plainCopy(value);
@@ -119,10 +139,11 @@ function checkOwner(check: FileCheck, { owner, name }: Readonly<Record<string, u
   }
 }
 
-/** Names in the app that are the key of a plugin with a collection in the model (rule 43). */
+/** Names in the app that are the key of a plugin with a collection or a field in the model (rule 43). */
 export function takenKeys(files: readonly ReadEntry[]): Found[] {
   const own = files.filter(({ entry }) => !entry.isFurther).map(({ file }) => file);
-  const keys = new Set(own.map(({ owner }) => owner).filter((owner) => owner !== "app"));
+  const owners = own.flatMap(({ owner, added }) => [owner, ...(added?.fields ?? []).map((field) => field.owner)]);
+  const keys = new Set(owners.filter((owner) => owner !== "app"));
   const names = own
     .filter(({ owner }) => owner === "app")
     .flatMap((file) =>

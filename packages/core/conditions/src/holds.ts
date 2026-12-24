@@ -1,6 +1,7 @@
 // Answers a condition for one record in memory (RFC 21 rules 12, 16, 18, 19, 21, 26, 34 and 38).
 import { checkForm, compare, compareAmounts, find, isAmount } from "./compare.ts";
 import { checkedParams, type Item, type Params, type Part, type Way } from "./condition.ts";
+import { fold } from "./fold/fold.ts";
 import { keyOf, needsOf, type Plain, wayKeyOf } from "./plain.ts";
 
 /** A record, or what was loaded of it. */
@@ -91,7 +92,12 @@ function given<T>(what: string, ask: () => T): Exclude<T, undefined> {
 }
 
 /** An empty field and a param without a value pass nothing else (rule 21). */
-function passes({ op, form, value: wanted }: Comparison, value: Item | null, params: Params | undefined): boolean {
+function passes(
+  { op, form, value: wanted, whenEmpty, folded }: Comparison,
+  loaded: Item | null,
+  params: Params | undefined,
+): boolean {
+  const value = folded && typeof loaded === "string" ? fold(loaded) : loaded;
   const isAboutGap = op === "isEmpty" || op === "isPresent";
   checkForm(form, !isAboutGap);
   if (isAboutGap) {
@@ -107,6 +113,9 @@ function passes({ op, form, value: wanted }: Comparison, value: Item | null, par
   }
   if (value === null || other === undefined) {
     return false;
+  }
+  if (isParam && other === "" && whenEmpty !== undefined) {
+    return whenEmpty;
   }
   if (op === "in" || op === "notIn") {
     return listOf(op, other).some((item) => compare(form, value, item) === 0) === (op === "in");

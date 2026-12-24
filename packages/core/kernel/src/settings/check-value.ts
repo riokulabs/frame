@@ -3,7 +3,7 @@ import { safeValue } from "@unpublished/contracts";
 
 /** What a text has to look like. */
 export interface TextForm {
-  readonly pattern: RegExp;
+  readonly pattern: Pick<RegExp, "test">;
   /** What stands after "write" in a problem. */
   readonly described: string;
 }

@@ -1,0 +1,30 @@
+{
+  "name": "@unpublished/cli",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The command: it checks, builds and runs an app.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "fw-dev": "./dist/main.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@unpublished/contracts": "workspace:*",
+    "@unpublished/database": "workspace:*",
+    "@unpublished/kernel": "workspace:*",
+    "@unpublished/runtime": "workspace:*",
+    "@unpublished/schema": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12"
+  }
+}

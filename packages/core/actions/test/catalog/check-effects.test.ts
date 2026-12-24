@@ -206,8 +206,8 @@ test("S-022.3 the text of a problem names the action and the entry, each on its 
       ["ticket.test says that it calls plan.withdraw, which is global, but ticket belongs to a workspace.", takeOut],
       ["ticket.test says that it emits ticket.created, which only the framework emits.", ownEvent],
       [
-        "ticket.test says that it emits csat.survey.sent, which is not a collection of app, a dot and a word.",
-        ownEvent,
+        "ticket.test says that it emits csat.survey.sent, and an event of this app has another form.",
+        'write a collection of this app, a dot and a word of your own, such as "ticket.sent".',
       ],
       ["ticket.test says that it emits plan.raised, which is global, but ticket belongs to a workspace.", ownEvent],
     ],

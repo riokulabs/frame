@@ -1,2 +1,220 @@
 // Running a migration (RFC 19). This is what the rest of the package uses.
+import { randomBytes } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
+import { type DatabaseOptions, type Engine, openPool } from "../connect/connect.ts";
+import { checkGiven, type History, type MigrationProblem, type Outcome } from "../plan/plan.ts";
+import { quoted, tokenKeyTable } from "../tables/tables.ts";
+import { DatabaseError } from "../transaction/transaction.ts";
+import { type Finished, hashOf, makeTable, usualWaits, type Waits } from "./carry-out.ts";
+import { expandLater } from "./change-tables.ts";
+import { createAll, tablesFor } from "./first-run.ts";
+import {
+  isChanging,
+  journalTables,
+  type Line,
+  makeJournal,
+  namesOnServer,
+  onServer,
+  type Query,
+  readJournal,
+} from "./journal.ts";
+import { type Lease, RunStopped, takeLease } from "./lease.ts";
+import { type AppAccount, type Give, rightsFor, rightsIn, wrongAccount } from "./rights.ts";
+
+export { announce, fits, withdraw } from "./fits.ts";
 export { type Fill, type Step, type Steps, stepsOf } from "./steps.ts";
+
+export interface RunOptions {
+  /** With the account that may change tables. */
+  readonly database: Omit<DatabaseOptions, "keyOf" | "max" | "signal">;
+  /** The account of the app, when it is another one. It gets the rights that it needs in each table. */
+  readonly app?: AppAccount;
+  readonly history: History;
+  /** Aborted: the run stops after the step that is running, gives the lease back and throws the reason (rule 30). */
+  readonly signal?: AbortSignal;
+}
+export interface RunResult {
+  readonly done: readonly string[]; // the names of the files
+}
+
+const closeMs = 5000;
+const againMs = 200;
+
+/**
+ * Brings the database to the last finished migration, so that the release before it goes on. A run that was killed goes
+ * on where it stopped (rules 20 and 61). Throws a `DatabaseError` when the server cannot be used, and then it can be started again.
+ */
+export const expand = (options: RunOptions): Promise<Outcome<RunResult>> => expandWithin(options, usualWaits);
+
+/** For tests: `index.ts` does not offer it, so nobody else can change how long a step waits. */
+export async function expandWithin(
+  { database, app, history, signal }: RunOptions,
+  waits: Waits,
+): Promise<Outcome<RunResult>> {
+  const { engine } = database;
+  const given = checkGiven(history);
+  if (!given.ok) {
+    return given;
+  }
+  const wrong = wrongAccount(app);
+  if (wrong !== undefined) {
+    return { ok: false, problems: [wrong] };
+  }
+  const { finished } = given.history;
+  if (finished.length === 0) {
+    return { ok: true, done: [] };
+  }
+  signal?.throwIfAborted();
+  const pool = await openPool({ ...database, max: 2 });
+  try {
+    // Before anything is written: this can be the database of another app.
+    await onServer(pool, engine, async (query) => {
+      if ((await namesOnServer(query, engine)).has("sys_migration")) {
+        refuseUnknown(await readJournal(query), finished);
+      }
+    });
+    await onServer(pool, engine, async (query) => {
+      await tryTables(query, engine);
+      await makeJournal(query, engine);
+    });
+    const lease = await takeLease(pool, engine);
+    try {
+      await untilStill(lease, engine, waits.quietMs, signal);
+      return await expandWith({ lease, engine, give: rightsFor(engine, app), signal, waits }, finished);
+    } finally {
+      await lease.giveBack();
+    }
+  } catch (error) {
+    if (error instanceof RunStopped) {
+      return { ok: false, problems: [error.problem] };
+    }
+    throw error;
+  } finally {
+    await pool.close(AbortSignal.timeout(closeMs));
+  }
+}
+
+/**
+ * Rule 19. The run before may be dead, while the server still does what it asked for. Whoever looked at the tables now
+ * would do the same step a second time. Nobody waits behind this run meanwhile, so it has the time of rule 25.
+ */
+async function untilStill(lease: Lease, engine: Engine, atMostMs: number, signal: AbortSignal | undefined) {
+  const end = performance.now() + atMostMs;
+  while (await lease.hold((query) => isChanging(query, engine))) {
+    signal?.throwIfAborted();
+    if (performance.now() > end) {
+      throw stop({
+        code: "migration.blocked",
+        message: "The run had to wait too long, because the server still works on another change of a table.",
+        where: [{ place: "the database" }],
+        fix: "Wait until that change is done, or end it on the server. It can be of a run that was killed. Then start again.",
+      });
+    }
+    await sleep(againMs);
+  }
+}
+
+const stop = (problem: MigrationProblem) => new RunStopped(problem);
+
+/** Rule 27, for a hash in the journal that no file has. */
+function refuseUnknown(lines: readonly Line[], finished: Finished): void {
+  const known = new Set(finished.map(({ migration }) => hashOf(migration)));
+  if (lines.some(({ migration }) => !known.has(migration))) {
+    throw stop({
+      code: "migration.changed",
+      message: "This database has a migration that is not among the files of the app.",
+      where: [{ file: "migrations" }],
+      fix: "Check that this is the database of this app. If it is, bring the file back from Git.",
+    });
+  }
+}
+
+const newName = () => `sys_try_${randomBytes(5).toString("hex")}`;
+
+/** Finds out if the account may change tables (rule 15). A table that is there is never touched. */
+export async function tryTables(query: Query, engine: Engine, nameOf: () => string = newName): Promise<void> {
+  const names = await namesOnServer(query, engine);
+  let name = nameOf();
+  while (names.has(name)) {
+    name = nameOf();
+  }
+  const table = quoted(engine, name);
+  try {
+    await query(`CREATE TABLE ${table} (a int NOT NULL)`, []);
+    await query(`CREATE INDEX ${quoted(engine, `${name}_ix`)} ON ${table} (a)`, []);
+    await query(`ALTER TABLE ${table} ADD COLUMN b int`, []);
+    await query(`DROP TABLE ${table}`, []);
+  } catch (error) {
+    if (!(error instanceof DatabaseError) || error.code !== "database.failed") {
+      throw error;
+    }
+    throw stop({
+      code: "migration.not_allowed",
+      message: "This account may not make, change and drop tables in this database.",
+      where: [],
+      fix: "Use an account that may change tables.",
+    });
+  }
+}
+
+interface Means {
+  readonly lease: Lease;
+  readonly engine: Engine;
+  readonly give: Give;
+  readonly signal: AbortSignal | undefined;
+  readonly waits: Waits;
+}
+
+async function expandWith(means: Means, finished: Finished): Promise<Outcome<RunResult>> {
+  const { lease, engine, give } = means;
+  const [lines, names] = await lease.hold(async (query) => [
+    await readJournal(query),
+    await namesOnServer(query, engine),
+  ]);
+  refuseUnknown(lines, finished);
+  // Both before the first table, so a table without named rights, or an account that is not there, stops a run that has
+  // changed nothing.
+  const last = finished.at(-1);
+  for (const { name } of last === undefined ? [] : tablesFor(engine, last.migration, finished)) {
+    rightsIn(name);
+  }
+  const ofRun = journalTables(engine).map(({ name }) => name);
+  await lease.hold((query) => give(query, ofRun));
+  const expanded = new Set(lines.filter(({ part, step }) => part === "expand" && step === "end").map(hashIn));
+  // A first run that stopped goes on with the model that it began with, also when there are more files now (rule 61).
+  const begun = lines.find(({ part, step }) => part === "expand" && step === "begin");
+  const at = begun === undefined ? -1 : finished.findIndex(({ migration }) => hashOf(migration) === begun.migration);
+  const isFirst = expanded.size === 0;
+  const past = !isFirst ? [] : begun === undefined ? finished : finished.slice(0, at + 1);
+  if (isFirst) {
+    await createAll({ ...means, lines, names }, past);
+  }
+  const later = finished.filter((one) => !past.includes(one) && !expanded.has(hashOf(one.migration)));
+  await expandLater(means, finished, later);
+  await finish(means, finished);
+  return { ok: true, done: [...past, ...later].map(({ name }) => name) };
+}
+
+/**
+ * What an earlier run could not do: the account of the app can be named later (rule 62), and a database can be older than
+ * the table of the key for tokens.
+ */
+async function finish(means: Means, finished: Finished): Promise<void> {
+  const { lease, engine, give } = means;
+  const last = finished.at(-1);
+  if (last !== undefined) {
+    const made = tablesFor(engine, last.migration, finished);
+    await lease.hold(async (query) => {
+      for (const table of made.filter(({ name }) => name === tokenKeyTable)) {
+        await makeTable(query, means, table);
+      }
+      const names = await namesOnServer(query, engine);
+      await give(
+        query,
+        made.map(({ name }) => name).filter((name) => names.has(name)),
+      );
+    });
+  }
+}
+
+const hashIn = ({ migration }: Line) => migration;

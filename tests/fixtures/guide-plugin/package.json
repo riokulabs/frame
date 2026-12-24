@@ -1,0 +1,8 @@
+{
+  "name": "help-desk",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "reminder": "file:./plugins/reminder"
+  }
+}

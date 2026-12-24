@@ -8,6 +8,12 @@
       "path": "core/actions"
     },
     {
+      "path": "core/calls"
+    },
+    {
+      "path": "core/cli"
+    },
+    {
       "path": "core/conditions"
     },
     {
@@ -32,10 +38,22 @@
       "path": "core/kernel"
     },
     {
+      "path": "core/mail"
+    },
+    {
       "path": "core/runtime"
     },
     {
       "path": "core/schema"
+    },
+    {
+      "path": "plugins/auth-better"
+    },
+    {
+      "path": "plugins/edge-rest"
+    },
+    {
+      "path": "public/sdk"
     },
     {
       "path": "public/testing"

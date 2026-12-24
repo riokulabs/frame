@@ -10,13 +10,6 @@ export interface Model {
   readonly core: readonly CoreCollection[];
 }
 
-export interface CoreCollection extends Ref {
-  readonly owner: "core";
-  readonly name: string;
-  readonly scope: "workspace";
-  readonly pointedAtBy: readonly FieldRef[];
-}
-
 export interface Collection extends Ref {
   readonly name: string;
   readonly plural: string;
@@ -26,7 +19,24 @@ export interface Collection extends Ref {
   readonly title?: Ref;
   readonly fields: readonly Field[];
   readonly indexes: readonly (readonly IndexPart[])[];
+  readonly takes?: readonly Take[]; // absent: nothing is given out
   readonly pointedAtBy: readonly FieldRef[];
+}
+
+/** One of the framework: `core.member`, with the name of a member as its only field (RFC 50 rule 3). */
+export interface CoreCollection extends Collection {
+  readonly owner: "core";
+}
+
+/** Something that each record takes, so that nobody else gets it (RFC 40). */
+export interface Take {
+  readonly id: string;
+  readonly thing: Ref;
+  readonly during?: Ref;
+  readonly after?: number; // minutes
+  readonly of?: Ref; // a field of the thing
+  readonly amount?: Ref;
+  readonly value?: Ref;
 }
 
 export type IndexPart = { readonly field: Ref } | { readonly system: SystemField };

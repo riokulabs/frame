@@ -1,16 +1,36 @@
 // Turns a collection of a model back into what its schema file would hold, so that the checks of a file hold for it too
 // (RFC 13 rule 75). Each value keeps its place. What only a model has is compared later, in model.ts.
 import type { JsonPlace } from "@unpublished/contracts";
-import { isSystemField } from "../merge/merge.ts";
+import { isSystemField, partsOfAdded } from "../merge/merge.ts";
 import { listOf, shownValue } from "../shown.ts";
 import { fieldTypes } from "./field-types.ts";
 import type { FileCheck, Keys } from "./file-check.ts";
-import { hasForm } from "./names.ts";
+import { hasForm, isKey } from "./names.ts";
 
 type Content = Readonly<Record<string, unknown>>;
-type Names = ReadonlyMap<unknown, unknown>;
+export type Names = ReadonlyMap<unknown, unknown>;
 /** The name of the collection with this reference. Reports one that cannot stand there. */
 export type TargetName = (place: JsonPlace, ref: unknown, isGlobal: boolean) => string;
+/** The names of the fields of the collection with this reference, by their IDs. */
+export type FieldsAt = (ref: unknown) => FieldNames;
+/**
+ * The names of fields as the model has them. An ID counts together with its owner, because a plugin can have added one
+ * with the same ID. By the ID alone, a field is found whose owner is wrong: that is reported later, in model.ts.
+ */
+export interface FieldNames {
+  readonly byRef: Names;
+  readonly byId: Names;
+}
+export const noFields: FieldNames = { byRef: new Map(), byId: new Map() };
+export const keyOf = (ref: { readonly owner: unknown; readonly id: unknown }) => JSON.stringify([ref.owner, ref.id]);
+const nameOf = ({ byRef, byId }: FieldNames, ref: { readonly owner: string; readonly id: string }) =>
+  byRef.get(keyOf(ref)) ?? byId.get(ref.id);
+
+/** The name of a field that a plugin added: its key, an underscore and the name in its file (RFC 49 rule 8). */
+export function isAddedName(name: unknown): name is string {
+  const parts = typeof name === "string" ? partsOfAdded(name) : undefined;
+  return parts !== undefined && isKey(parts.key) && hasForm("field", parts.own);
+}
 
 const flag = "true or false";
 const ownerForm = '"app" or the key of a plugin';
@@ -29,7 +49,7 @@ const ofCollection = keysWith(
     indexes: "a list of indexes",
     pointedAtBy: "a list of the relations that point to the collection",
   },
-  ["id", "name", "plural", "scope", "title", "fields"],
+  ["id", "name", "plural", "scope", "title", "fields", "takes"],
 );
 const ofState = keysWith({ effects: "a list of effects" }, ["id", "name", "category"]);
 const ofTransition = keysWith({ require: "a list of fields" }, ["action", "from", "to", "event"]);
@@ -81,20 +101,35 @@ const namesIn = (list: unknown, nameOf: (entry: Content, index: number) => unkno
     (Array.isArray(list) ? list : []).flatMap((entry, at) => (isObject(entry) ? [[entry.id, nameOf(entry, at)]] : [])),
   );
 
+/** A wrong name is reported where it stands, and not where something points to it. */
+export function fieldNamesOf({ fields }: Content): FieldNames {
+  const named = (Array.isArray(fields) ? fields : []).filter(isObject).map(({ owner, id, name }, index) => ({
+    ...{ owner, id, name: hasForm("field", name) || isAddedName(name) ? name : `unnamed${index}` },
+  }));
+  return {
+    byRef: new Map(named.map((one) => [keyOf(one), one.name])),
+    // Backwards, so that a field of the owner wins: those stand first.
+    byId: new Map(named.toReversed().map(({ id, name }) => [id, name])),
+  };
+}
+
 /** What the file would hold. It reports to `file` what no file could show. */
-export function contentFrom(file: FileCheck, value: Content, targetName: TargetName): Content {
+export function contentFrom(file: FileCheck, value: Content, targetName: TargetName, fieldsAt: FieldsAt): Content {
   const { owner, pointedAtBy: _, ...content } = known(file, [], value, ofCollection);
   if (owner !== undefined && typeof owner !== "string") {
     refuseForm(file, ["owner"], owner, ownerForm);
   }
-  // A wrong name is reported where it stands, and not where something points to it.
-  const names = namesIn(content.fields, ({ name }, index) => (hasForm("field", name) ? name : `unnamed${index}`));
+  const names = fieldNamesOf(content);
   const nameAt = (place: JsonPlace) => (ref: unknown) => fieldName(file, place, ref, names);
   const parts = (place: JsonPlace) => each((part, at) => partName(file, [...place, at], part, names));
   return [
     ["title", nameAt(["title"])] as const,
-    ["fields", each((field, at) => fieldFrom(file, ["fields", at], field, { names, targetName }))] as const,
+    [
+      "fields",
+      each((field, at) => fieldFrom(file, ["fields", at], field, { owner: ownerOf(value), names, targetName })),
+    ] as const,
     ["indexes", each((index, at) => parts(["indexes", at])(index))] as const,
+    ["takes", each(takeFrom(content.fields, names, fieldsAt))] as const,
   ].reduce((all: Content, [key, change]) => withChange(all, key, change), { format: 1, ...content });
 }
 
@@ -104,13 +139,15 @@ function refuseForm(file: FileCheck, place: JsonPlace, value: unknown, allowed: 
 }
 
 /** After a problem, a text that stands nowhere else: the place is not checked again, but its list is. */
-function fieldName(file: FileCheck, place: JsonPlace, ref: unknown, names: Names): unknown {
+function fieldName(file: FileCheck, place: JsonPlace, ref: unknown, names: FieldNames): unknown {
+  const name = isRef(ref) ? nameOf(names, ref) : undefined;
   if (!isRef(ref)) {
     refuseForm(file, place, ref, refForm);
-  } else if (names.has(ref.id)) {
-    return names.get(ref.id);
+  } else if (name !== undefined) {
+    return name;
   } else {
-    const there = names.size === 0 ? "It has none" : `These are its fields: ${listOf([...names.keys()])}`;
+    const ids = [...names.byId.keys()].reverse();
+    const there = ids.length === 0 ? "It has none" : `These are its fields: ${listOf(ids)}`;
     const message = `${shownValue(ref.id)} is no field of this collection. ${there}.`;
     file.refuse("schema.unknown_field", [place], message, "write the ID of a field.");
   }
@@ -118,7 +155,7 @@ function fieldName(file: FileCheck, place: JsonPlace, ref: unknown, names: Names
 }
 
 /** One entry of an index: a field, or one that every record has. */
-function partName(file: FileCheck, place: JsonPlace, part: unknown, names: Names): unknown {
+function partName(file: FileCheck, place: JsonPlace, part: unknown, names: FieldNames): unknown {
   if (isObject(part) && typeof part.system === "string" && isSystemField(part.system)) {
     return part.system;
   }
@@ -134,12 +171,28 @@ function partName(file: FileCheck, place: JsonPlace, part: unknown, names: Names
   return JSON.stringify(place);
 }
 
+/** What points to no field stays as it is, and is then no name of one. */
+function takeFrom(fields: unknown, names: FieldNames, fieldsAt: FieldsAt): (take: unknown) => unknown {
+  const targets = namesIn(fields, ({ target }) => target);
+  const nameIn = (all: FieldNames) => (ref: unknown) => (isRef(ref) ? (nameOf(all, ref) ?? ref) : ref);
+  return (take) => {
+    if (!isObject(take)) {
+      return take;
+    }
+    const thing = isRef(take.thing) ? targets.get(take.thing.id) : undefined;
+    const own = ["thing", "during", "amount", "value"].reduce((all, key) => withChange(all, key, nameIn(names)), take);
+    return withChange(own, "of", nameIn(fieldsAt(thing)));
+  };
+}
+
 interface Around {
-  readonly names: Names;
+  /** That of the collection. */
+  readonly owner: string | undefined;
+  readonly names: FieldNames;
   readonly targetName: TargetName;
 }
 
-function fieldFrom(file: FileCheck, place: JsonPlace, value: unknown, { names, targetName }: Around): unknown {
+function fieldFrom(file: FileCheck, place: JsonPlace, value: unknown, around: Around): unknown {
   if (!isObject(value)) {
     return value;
   }
@@ -147,7 +200,9 @@ function fieldFrom(file: FileCheck, place: JsonPlace, value: unknown, { names, t
   if (!isState && !fieldTypes.has(value.type)) {
     return value; // Of a wrong type, nothing else is checked (rule 16).
   }
-  const { owner: _, global, ...content } = known(file, place, value, isState ? ofStateField : keysOfField(value));
+  const { owner: _, global, ...read } = known(file, place, value, isState ? ofStateField : keysOfField(value));
+  const { names, targetName } = around;
+  const content = isAdded(value, around.owner) ? withOwnName(file, place, value, read) : read;
   if (isState) {
     return stateFieldFrom(file, place, content, names);
   }
@@ -159,7 +214,37 @@ function fieldFrom(file: FileCheck, place: JsonPlace, value: unknown, { names, t
   );
 }
 
-function stateFieldFrom(file: FileCheck, place: JsonPlace, content: Content, fields: Names): Content {
+/** The owner, if the name of the collection says the same (rule 38). Otherwise nobody knows whose its fields are. */
+export function ownerOf({ owner, name }: Content): string | undefined {
+  const dot = typeof name === "string" ? name.indexOf(".") : -1;
+  const said = typeof name === "string" && dot !== -1 ? name.slice(0, dot) : "app";
+  return owner === said && owner !== "core" && owner !== "sys" ? said : undefined;
+}
+
+/** Whether a plugin added this field to a collection of `owner`. One without an owner is reported as that. */
+export const isAdded = (field: Content, owner: string | undefined): boolean =>
+  typeof field.owner === "string" && owner !== undefined && field.owner !== owner;
+
+/** Of an added field, the name as it stood in the file of its plugin. */
+function withOwnName(file: FileCheck, place: JsonPlace, { owner, name }: Content, content: Content): Content {
+  const parts = typeof name === "string" ? partsOfAdded(name) : undefined;
+  const isOfPlugin = typeof owner === "string" && isKey(owner) && !["app", "core", "sys"].includes(owner);
+  if (isOfPlugin && parts?.key === owner) {
+    return { ...content, name: parts.own };
+  }
+  const message = isOfPlugin
+    ? `${shownValue(name)} cannot be a field that ${shownValue(owner)} added: such a name begins with ${shownValue(`${owner}_`)}.`
+    : `${shownValue(owner)} cannot add a field to the collection of somebody else.`;
+  file.refuse(
+    "schema.invalid_value",
+    [[...place, "owner"]],
+    message,
+    "write the owner of the collection or of the name.",
+  );
+  return parts === undefined ? content : { ...content, name: parts.own };
+}
+
+function stateFieldFrom(file: FileCheck, place: JsonPlace, content: Content, fields: FieldNames): Content {
   const states = namesIn(content.states, ({ name }) => name);
   // One that is unknown stays as it is, and is then no name of a state.
   const stateName = (ref: unknown) => (isRef(ref) && states.has(ref.id) ? states.get(ref.id) : ref);

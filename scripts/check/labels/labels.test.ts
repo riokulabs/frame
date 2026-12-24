@@ -87,6 +87,10 @@ const titles: [title: string, labels: string[]][] = [
   ["docs(specs): a thing", ["docs"]],
   ["feat!: a thing", ["breaking", "feature"]],
   ["fix(data)!: a thing", ["area:core", "breaking", "bug"]],
+  ["feat(sdk): a thing", ["feature"]],
+  ["fix(edge-rest): a thing", ["bug"]],
+  ["feat(auth-better): a thing", ["feature"]],
+  ["docs(cli): a thing", ["area:core", "docs"]],
   [`fix: $(touch a) \`touch b\` "c" 'd' \${{ e }}\n::error::f`, ["bug"]],
 ];
 
@@ -110,13 +114,23 @@ test("a title that the format check refuses changes nothing", async (context) =>
   }
 });
 
+const listIn = (name: string) => {
+  const [, list = ""] = new RegExp(`const ${name} = \\[([^\\]]*)\\]`, "u").exec(script) ?? [];
+  return [...list.matchAll(/"([^"]+)"/gu)].map(([, entry = ""]) => entry).sort();
+};
+
 test("knows every type, scope and package that the format check knows", async (context) => {
-  const core = packagesOnDisk(root).filter(({ group }) => group === "core");
+  const onDisk = packagesOnDisk(root).filter(({ group }) => group === "core");
+  const core = new Set(onDisk.map(({ name }) => name));
+  const scopes = new Set(scopesOf(root));
+  // Each list of the script as a whole, so that a name too many is noticed too.
+  assert.deepEqual(listIn("corePackages"), [...core].sort());
+  assert.deepEqual(listIn("otherScopes"), [...scopes].filter((scope) => !core.has(scope)).sort());
   for (const type of types) {
     assert.equal((await run(context, `${type}: a`)).labels.length, 1, type);
   }
-  for (const scope of scopesOf(root)) {
-    const expected = core.some(({ name }) => name === scope) ? ["area:core", "bug"] : ["bug"];
+  for (const scope of scopes) {
+    const expected = core.has(scope) ? ["area:core", "bug"] : ["bug"];
     assert.deepEqual((await run(context, `fix(${scope}): a`)).labels, expected, scope);
   }
 });

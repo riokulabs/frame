@@ -1,8 +1,11 @@
 // What a running app writes: its problems, and that it is running (RFC 11 rules 31 and 35).
 import { writeSync } from "node:fs";
-import type { RunProblem } from "@unpublished/contracts";
-import { inWords } from "@unpublished/kernel";
-import type { AppProblem } from "../prepare/prepare.ts";
+import { type LoadProblem, type RunProblem, safeText } from "@unpublished/contracts";
+import { inWords, waitingInWords, warningInWords } from "@unpublished/kernel";
+import type { AppProblem, PreparedApp } from "../prepare/prepare.ts";
+import type { KeyWarning } from "./app-key.ts";
+import type { OpenProblem } from "./open.ts";
+import type { ServeProblem } from "./serve.ts";
 
 type Output = 1 | 2;
 const longestPause = 1_000; // Milliseconds. A reader that takes nothing for so long does not hold up the end.
@@ -26,5 +29,34 @@ export function write(output: Output, text: string): void {
   }
 }
 
-export const report = (problems: readonly (AppProblem | RunProblem)[]): void =>
-  write(2, problems.map(inWords).join(""));
+/** What to do about a problem, in place of its own `fix`. */
+export type FixOf = (problem: { readonly code: string; readonly fix: string }) => string;
+
+const ownFix: FixOf = ({ fix }) => fix;
+
+/** The warnings stand last, beside the problems that one of them may explain. */
+export const report = (
+  problems: readonly (AppProblem | OpenProblem | RunProblem | ServeProblem)[],
+  warnings: readonly (LoadProblem | KeyWarning)[] = [],
+  fixOf: FixOf = ownFix,
+): void =>
+  write(
+    2,
+    [...problems.map((problem) => inWords({ ...problem, fix: fixOf(problem) })), ...warnings.map(warningInWords)].join(
+      "",
+    ),
+  );
+
+/** Why the app waits (RFC 20 rule 40). */
+export const sayWaiting = (problem: Parameters<typeof waitingInWords>[0], fixOf: FixOf = ownFix): void =>
+  write(2, waitingInWords({ ...problem, fix: fixOf(problem) }));
+
+export function sayResting(hooks: PreparedApp["resting"]): void {
+  for (const { id, on } of hooks) {
+    const why =
+      on === undefined
+        ? "rests, because the app does not have the plugin that it is about"
+        : `on ${safeText(on)} rests, because the app has no plugin ${safeText(on.split(".", 1).join())}`;
+    write(2, `The hook ${id} ${why}.\n`);
+  }
+}

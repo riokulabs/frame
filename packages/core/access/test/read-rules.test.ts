@@ -59,7 +59,7 @@ const wrong = {
 test("RFC 22 rules 1 to 3, 8, 9 and 23: every mistake of all files in one run, each with its place", () => {
   const grant = (at: string) => `access/a.ts: agent: grants[${at}`;
   const unknown = (right: string) => `No collection and no action gives the right "${right}".`;
-  const field = 'correct the name. One that a plugin added has the key of the plugin in front, such as "csat.skip".';
+  const field = 'correct the name. One that a plugin added begins with the key of the plugin, such as "csat_skip".';
   const only =
     "export only what `defineRole`, `defineRestriction` or `defineAttribute` gives. What several files share stands outside access/.";
   const expected = [
@@ -169,19 +169,22 @@ test("RFC 22 rule 8: which fields a grant covers, before and after the owner and
   const more = (owner: string) => {
     const [first] = ticketFields;
     assert.ok(first !== undefined);
-    return modelWith([...ticketFields, { ...first, owner, id: "fld_new", name: "new" }]);
+    return modelWith([
+      ...ticketFields,
+      { ...first, owner, id: "fld_new", name: owner === "app" ? "new" : `${owner}_new` },
+    ]);
   };
   const own = ["app.fld_billingNotes", "app.fld_lead", "app.fld_team", "app.fld_title"];
   const cases: [fields: unknown, now: string[], withOwners: string[]][] = [
     [
-      ["title", "csat.skip", "id"],
+      ["title", "csat_skip", "id"],
       ["app.fld_title", "csat.fld_skip"],
       ["app.fld_title", "csat.fld_skip"],
     ],
     [undefined, own, ["app.fld_billingNotes", "app.fld_lead", "app.fld_new", "app.fld_team", "app.fld_title"]],
     [except("billingNotes"), own.slice(1), ["app.fld_lead", "app.fld_new", "app.fld_team", "app.fld_title"]],
     [
-      except("csat.skip"),
+      except("csat_skip"),
       own,
       ["app.fld_billingNotes", "app.fld_lead", "app.fld_new", "app.fld_team", "app.fld_title"],
     ],
@@ -195,8 +198,8 @@ test("RFC 22 rule 8: which fields a grant covers, before and after the owner and
   assert.deepEqual(covered("ticket.update", except("billingNotes")), own.slice(1));
   // The app has added a field to the collection of a plugin.
   assert.deepEqual(covered("csat.survey.read", undefined), ["csat.fld_answer"]);
-  assert.deepEqual(covered("csat.survey.read", ["app.note"]), ["app.fld_note"]);
-  assert.deepEqual(covered("core.member.read", undefined), []);
+  assert.deepEqual(covered("csat.survey.read", ["app_note"]), ["app.fld_note"]);
+  assert.deepEqual(covered("core.member.read", undefined), ["core.fld_name"]);
 });
 
 test("RFC 22 rule 8: a collection that has the name of a right is found by its whole name", () => {

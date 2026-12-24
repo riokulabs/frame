@@ -1,0 +1,6 @@
+{
+  "app": "help-desk",
+  "plugins": ["reminder"],
+  "mayWrite": { "reminder": ["ticket"] },
+  "mayUse": { "reminder": ["ticket.read"] }
+}

@@ -35,6 +35,9 @@ export async function filesIn(folder: string): Promise<Record<string, string>> {
   return Object.fromEntries(await Promise.all(files));
 }
 
+/** The page leaves out what only the linter of this repository needs. */
+export const withoutLintNotes = (code: string) => code.replaceAll(/^\/\/ biome-ignore .*\n/gmu, "");
+
 /** What a reader does before the first file. It needs the network, so it is compared and not run. */
 export async function preparationOf(app: string): Promise<Block> {
   const { packageManager } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));

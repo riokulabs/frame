@@ -5,7 +5,7 @@ import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { type PreparedApp, type PrepareOptions, prepareApp } from "@unpublished/runtime";
-import { appWith, example } from "../support/example-app.ts";
+import { address, appWith, example, migrated, noServer, stopWhenItWaits } from "../support/example-app.ts";
 
 const contracts = join(import.meta.dirname, "../../../contracts");
 const imports = 'import { allow, defineRestriction, defineRole } from "@unpublished/contracts";\n';
@@ -19,7 +19,7 @@ async function app(files: Readonly<Record<string, unknown>> = {}): Promise<strin
   return folder;
 }
 async function prepared(folder: string, options?: PrepareOptions, environment = {}): Promise<PreparedApp> {
-  const outcome = await prepareApp(folder, environment, options);
+  const outcome = await prepareApp(await migrated(folder), { ...address, ...environment }, options);
   assert.ok(outcome.ok, JSON.stringify(outcome));
   return outcome.value;
 }
@@ -70,6 +70,15 @@ test("RFC 33 rule 14: a forbidden action stays forbidden, and the catalog is the
   assert.deepEqual(kit.actions.catalog, usual.actions.catalog);
 });
 
+test("(S) RFC 33 rule 14: a prepared app names the roles of its files, and never test.all", async () => {
+  const code = `${imports} export const lead = defineRole("lead", { grants: [] });
+    export const agent = defineRole("agent", { grants: [allow("ticket.read")] });
+    export const named = defineRestriction("ticket.create", { must: ({ record }) => record.name.ne("x"), message: "x" });`;
+  const [folder, none] = [await app({ "access/a.js": code }), await app()];
+  assert.deepEqual((await prepared(folder, { testRole: true })).roles.toSorted(), ["agent", "lead"]);
+  assert.deepEqual((await prepared(none, { testRole: true })).roles, []);
+});
+
 test("without the argument test.all is unknown, for whoever holds the name and whatever the environment says", async () => {
   const folder = await app();
   const environment = { testRole: "true", TEST_ROLE: "true", NODE_ENV: "test" };
@@ -89,7 +98,7 @@ test("no file of an app can make test.all, ask for it or run an action as it, al
   for (const [file, content, code] of files) {
     const folder = await app({ [file]: content });
     for (const options of [undefined, { testRole: true } as const]) {
-      const outcome = await prepareApp(folder, {}, options);
+      const outcome = await prepareApp(folder, {}, { ...options, outside: false });
       assert.deepEqual(outcome.ok ? [] : outcome.problems.map((problem) => problem.code), [code], file);
     }
   }
@@ -97,27 +106,35 @@ test("no file of an app can make test.all, ask for it or run an action as it, al
 
 test("runApp never makes test.all, whatever it is given and whatever the environment says", async () => {
   // Nothing tells from outside which roles a running app has. So this watches whether the role is made.
-  const script = `const { set } = Map.prototype;
+  const script = `${stopWhenItWaits} const { set } = Map.prototype;
     Map.prototype.set = function (key, value) {
       if (key === "test.all") { console.log("made"); }
       return set.call(this, key, value);
     };
     const { prepareApp, runApp } = await import("@unpublished/runtime");
     const [, how, folder] = process.argv;
-    await (how === "kit" ? prepareApp(folder, {}, { testRole: true }) : runApp(folder, { testRole: true }, { testRole: true }));`;
-  const folder = await app({
+    await (how === "kit" ? prepareApp(folder, {}, { testRole: true, outside: false }) : runApp(folder, { testRole: true }, { testRole: true }));`;
+  const files = {
     "app.config.json": { app: "helpdesk", plugins: ["survey"] },
     "node_modules/survey/package.json": { type: "module" },
     "node_modules/survey/plugin.manifest.json": { format: 1, key: "survey", module: "./index.js" },
-    // It fails, so that the process ends without a signal.
+    // It would say so if it was started.
     "node_modules/survey/index.js":
       'export default { key: "survey", start() { console.log("started"); throw new Error("enough"); } };',
-  });
-  const env = { ...process.env, testRole: "true", TEST_ROLE: "true", NODE_ENV: "test" };
-  const outputOf = (how: string) =>
-    spawnSync(process.execPath, ["--input-type=module", "--eval", script, how, folder, "--testRole"], {
-      ...{ cwd: import.meta.dirname, encoding: "utf8", timeout: 10_000, env },
-    }).stdout;
-  assert.equal(outputOf("kit"), "made\n");
-  assert.equal(outputOf("run"), "started\n");
+  };
+  const folder = await migrated(await app(files));
+  const env = { ...process.env, ...noServer, testRole: "true", TEST_ROLE: "true", NODE_ENV: "test" };
+  const outputOf = (how: string) => {
+    const { stdout, stderr } = spawnSync(
+      process.execPath,
+      ["--input-type=module", "--eval", script, how, folder, "--testRole"],
+      {
+        ...{ cwd: import.meta.dirname, encoding: "utf8", timeout: 10_000, env },
+      },
+    );
+    return [stdout, ...stderr.split("\n", 1)];
+  };
+  assert.deepEqual(outputOf("kit"), ["made\n", ""]);
+  // So it was prepared, and only then found no server.
+  assert.deepEqual(outputOf("run"), ["", "waiting database.unavailable"]);
 });

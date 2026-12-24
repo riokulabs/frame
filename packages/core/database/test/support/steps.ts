@@ -1,6 +1,6 @@
 // Models of a ticket for the steps of a migration, and the text of each step on both engines.
 import assert from "node:assert/strict";
-import type { Collection, Field, IndexPart } from "@unpublished/schema";
+import type { Collection, Field, HiddenField, IndexPart } from "@unpublished/schema";
 import { compareModels, type Migration, storedNames } from "../../src/plan/plan.ts";
 import { type Step, stepsOf } from "../../src/run/steps.ts";
 import { app, collection, csat, modelOf } from "../fixtures/helpdesk-model.ts";
@@ -9,6 +9,7 @@ export type Engine = "postgres" | "mariadb";
 export interface State {
   readonly model: Collection[];
   readonly hidden?: Collection[];
+  readonly hiddenFields?: HiddenField[];
 }
 export interface Expected {
   readonly expand?: string[][];
@@ -37,22 +38,27 @@ export const having = (...fields: Field[]): State => ({ model: [team, ticket(fie
 export const byCode = [{ field: app("fld_code") }];
 export const byTeamAndCode = [{ field: app("fld_team") }, { field: app("fld_code") }];
 
+const storedOf = ({ model, hidden = [], hiddenFields = [] }: State) => ({
+  ...{ model: modelOf(...model), hidden, hiddenFields },
+});
+
 /** As planning writes it. `fill` stands where a person would write it. */
 export function migrationOf(before: State, after: State, fill?: unknown): Migration {
-  const enabled = new Set(after.hidden === undefined ? ["csat"] : []);
+  const isOff = after.hidden !== undefined || after.hiddenFields !== undefined;
+  const enabled = new Set(isOff ? [] : ["csat"]);
   const model = modelOf(...after.model);
-  const compared = compareModels({ model: modelOf(...before.model), hidden: before.hidden ?? [] }, model, enabled);
+  const compared = compareModels(storedOf(before), model, enabled);
   assert.ok(compared.ok, JSON.stringify(compared));
   const changes = compared.changes.map((one) =>
     fill !== undefined && one.change === "require" ? ({ ...one, fill } as Migration["changes"][number]) : one,
   );
-  return { format: 1, after: null, changes, adopted: [], packages: {}, model, hidden: compared.hidden };
+  const { hidden, hiddenFields = [] } = compared;
+  return { format: 1, after: null, changes, adopted: [], packages: {}, model, hidden, hiddenFields };
 }
 
 export function stepsFor(engine: Engine, before: State, migration: Migration, past: Migration[] = []) {
-  const stored = { model: modelOf(...before.model), hidden: before.hidden ?? [] };
   const names = storedNames({ finished: [...past, migration].map((one) => ({ migration: one })) });
-  const steps = stepsOf(engine, stored, migration, names);
+  const steps = stepsOf(engine, storedOf(before), migration, names);
   assert.ok(steps.ok, JSON.stringify(steps));
   return steps;
 }

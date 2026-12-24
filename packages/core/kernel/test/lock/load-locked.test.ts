@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { LockDifference } from "@unpublished/contracts";
 import { loadApp, lockApp } from "@unpublished/kernel";
+import { development } from "../support/environments.ts";
 import {
   appWith,
   helpdesk,
@@ -20,7 +21,7 @@ import { writeFiles } from "../support/plugin-folders.ts";
 
 /** Its plugins have no code that fits their manifests, so one that passes the lock file fails at the next step. */
 async function problemsOf(app: string) {
-  const result = await loadApp(app);
+  const result = await loadApp(app, development);
   assert.deepEqual(Object.keys(result), ["ok", "problems"]);
   return result.ok ? [] : result.problems;
 }

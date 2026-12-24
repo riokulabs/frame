@@ -8,12 +8,13 @@ import {
   type Found,
   type HoldsSecret,
   inside,
-  oneOf,
   toProblems,
   withoutSecret,
 } from "../catalog/catalog.ts";
+import { isOfCore } from "../core-actions.ts";
 import { freeze } from "../freeze.ts";
-import { type At, type Effects, type GivenHook, type HookDraft, keyOf, readHook } from "./read-hook.ts";
+import { checkOn, collectionOf, namesOf } from "./check-on.ts";
+import { type At, type Effects, type GivenHook, type HookDraft, readHook } from "./read-hook.ts";
 
 export interface HookProblem {
   readonly code: "action.invalid_hook";
@@ -47,7 +48,7 @@ export interface Hooks {
   /** Those on something of a plugin that is not enabled, by ID. They never run. */
   readonly resting: readonly RestingHook[];
   /** All others, each with the place where it was written. */
-  readonly running: readonly { /** For a message. */ readonly id: string; readonly place: string }[];
+  readonly running: readonly { /** For a message. */ readonly id: string; readonly place: string; readonly at?: At }[];
 }
 export interface HookWorld {
   readonly model: Model;
@@ -103,7 +104,7 @@ export function orderHooks(
   return {
     ok: true,
     hooks: Object.freeze<Hooks>({
-      running: freeze(running.map(({ shown, place }) => ({ id: shown.id, place: place.head }))),
+      running: freeze(running.map(({ shown, place, at }) => ({ id: shown.id, place: place.head, ...(at && { at }) }))),
       of: (at, on) => lists.get(keyFor({ at, on })) ?? [],
       resting: freeze(resting.map(({ shown }) => shown).sort((a, b) => (a.id < b.id ? -1 : 1))),
     }),
@@ -111,25 +112,26 @@ export function orderHooks(
 }
 
 /**
- * For the start: every mistake of all hooks, or the hooks that rest. One that would have to run is refused for now, because
- * it can be there to refuse something.
+ * For the start: every mistake of all hooks, or all hooks in their order. Only a before hook can run yet. Another one is
+ * refused, because it can be there to refuse something.
  */
 export function checkHooks(
   world: HookWorld,
 ):
-  | { readonly ok: true; readonly resting: readonly RestingHook[] }
+  | { readonly ok: true; readonly resting: readonly RestingHook[]; readonly hooks: Hooks }
   | { readonly ok: false; readonly problems: readonly HookProblem[] } {
   const ordered = orderHooks(world);
   if (!ordered.ok) {
     return ordered;
   }
-  const { running, resting } = ordered.hooks;
-  return running.length === 0 ? { ok: true, resting } : { ok: false, problems: running.map(notYet) };
+  const { hooks } = ordered;
+  const problems = hooks.running.filter(({ at }) => at !== "before").map(notYet);
+  return problems.length === 0 ? { ok: true, resting: hooks.resting, hooks } : { ok: false, problems };
 }
 
-const notYet = ({ id, place }: Hooks["running"][number]): HookProblem => ({
+const notYet = ({ id, place, at }: Hooks["running"][number]): HookProblem => ({
   code: "action.invalid_hook",
-  message: `${id} would have to run, and the framework cannot run a hook yet.`,
+  message: `${id} would have to run, and the framework cannot run a hook with "at": "${at}" yet.`,
   where: [place],
   fix: "take the hook out until it can.",
 });
@@ -139,60 +141,23 @@ const toHookProblem = ({ message, where, fix }: ActionProblem): HookProblem => (
   ...{ code: "action.invalid_hook", message, where, fix },
 });
 
-/** Its key, its collection, and an action or a field. What belongs to the app has only one dot. */
-const isOfPlugin = /^[a-z][a-z0-9-]*\.[^.]+\.[^.]/;
-
-/** Rule 17: what `on` names has to be there. Gives the hooks on something of a plugin that is not enabled. */
-function checkOn({ model, actions, plugins }: HookWorld, drafts: readonly HookDraft[]): HookDraft[] {
-  const names = new Set(actions.catalog.map(({ name }) => name));
-  const fields = new Set(
-    model.collections.flatMap(({ owner, name, fields }) =>
-      // A field that a plugin adds to a collection of others has the key of the plugin in front.
-      fields.map((field) => [name, ...(field.owner === owner ? [] : [field.owner]), field.name].join(".")),
-    ),
-  );
-  const collections = namesOf(model);
-  return drafts.filter(({ report, place, at, on }) => {
-    if (at === undefined || on === undefined) {
-      return false;
-    }
-    const known = at === "change" ? fields : names;
-    if (known.has(on)) {
-      return false;
-    }
-    if (isOfPlugin.test(on) && !["app", "core", "sys", ...plugins, ...collections].includes(keyOf(on))) {
-      return true;
-    }
-    const own = collectionOf(on, collections);
-    const near = own === undefined ? [] : [...known].filter((name) => name.startsWith(`${own}.`));
-    const what = `is ${safeText(on)}, and the app has no such ${at === "change" ? "field" : "action"}`;
-    const fix = near.length > 0 ? oneOf(near) : "correct the name, or take the hook out";
-    report.refuse(inside(place, "on", ["id", "on"]), what, fix);
-    return false;
-  });
-}
-
-const namesOf = ({ collections, core }: Model) => [...collections, ...core].map(({ name }) => name);
-
-/** The collection that `on` is about. At most one fits, because none of the app has the name of a plugin. */
-const collectionOf = (on: string, collections: readonly string[]) =>
-  collections.find((name) => on.startsWith(`${name}.`));
-
 /**
  * Rule 52: in the form of an action, so what is wrong there is wrong here. The collection in `on` decides
  * what it may touch (RFC 14 rule 24), also when it belongs to others.
  */
 function checkHookEffects({ model, actions }: HookWorld, drafts: readonly HookDraft[]): void {
   const collections = namesOf(model);
+  // No hook calls one of the framework, and none is named as what could be meant.
+  const catalog = actions.catalog.filter((action) => !isOfCore(action));
   const nothing = { summary: "", input: new Map(), output: new Map(), risk: "low" } as const;
   const asActions = drafts.map(({ given, report, place, on = "", effects }, index) => {
     // The names of all actions come from the definitions of the authors. Once is enough.
-    const author: Author = { ...given, definitions: index === 0 ? actions.catalog : [] };
+    const author: Author = { ...given, definitions: index === 0 ? catalog : [] };
     const about = collectionOf(on, collections);
     return { author, report, place, ...(about === undefined ? {} : { about }), ...nothing, ...effects };
   });
-  checkEffects(model, asActions, { calls: actions.catalog.map(({ name }) => name) });
-  checkAllowed(model, [], asActions, actions.catalog);
+  checkEffects(model, asActions, { calls: catalog.map(({ name }) => name) });
+  checkAllowed(model, [], asActions, catalog);
 }
 
 /** One problem for each ID that several hooks have. */

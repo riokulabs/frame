@@ -54,16 +54,16 @@ async run(ctx, input) {
 
    Where the definition of the action declares the collection or field under `writes`, only the grant to write is left out (`declared` in RFC 22). Each bearer still has to be allowed to read a record that is changed, otherwise it is `data.not_found`. Every restriction holds, before and after.
 6. The parts of a condition about the record itself are answered in memory. Each part that asks about related records (`has` in RFC 21) is one statement for all records of the call at once. It ties them to the value that the relation has before, or will have after.
-7. For a new record, no other record points to it yet. So `some` from the other side is false without a statement. Only a record that has an ID of its own and points to itself is looked at in memory.
-8. At the end of the action, the restrictions are tested once more on the final state of each record that was changed. So a second change in the same action cannot get around one. This gives `access.restricted`.
-9. The fields that are tested are those that were given, also where the value stays the same. Otherwise the answer would tell the value.
+7. For a new record, no other record points to it yet. So `some` from the other side is false without a statement. Only a record that has an ID of its own and points to itself is looked at in memory. This is about the relations of the new record itself. One relation further in, the new record counts like any other (rule 5): for "the customer has no urgent ticket", a new urgent ticket is one of the tickets of that customer.
+8. At the end of the action, the restrictions are tested once more on the final state of each record that was changed. So a second change in the same action cannot get around one. This gives `access.restricted`. Right after that, RFC 40 rule 14 gives out what the changed records take, or refuses it. The history is written after both.
+9. The fields that are tested are those that were given, also where the value stays the same. Otherwise the answer would tell the value. On a new record, a value that equals the default counts as not given, because the default is filled in before `data` sees the input. Whoever leaves the field out gets the same record. For a transition, no field is tested: its right covers those in `require` (RFC 22 rule 6), and `move` refuses every other one with `input.invalid`.
 
 ### Versions
 
 10. A **replacing** change gives a field a value, `null` included, or is a transition. It needs `version` or `expectedEditVersion`, whatever the record holds. Without one, it gives `data.version_required`.
 11. Not replacing are: a new record, `add`, and single links of S-054.2. A version that is sent with them counts all the same. A whole list of links needs `version` itself.
 12. `version` has to be equal to that of the record. `expectedEditVersion` has to be at least its `edit_version` and at most its `version`. Otherwise the change gives `data.version_conflict`.
-13. That error has the version of the record, and the names of the fields that changed since, as far as each bearer may read them. They come from the history. An entry that is not kept any more is missing from the list.
+13. That error has the version of the record, and the names of the fields that changed since, as far as each bearer may read them. They come from the history. An entry that is not kept any more is missing from the list. What a member's history has besides fields, such as `core.roles` and `core.tokens`, is named only to those who may see it there.
 14. In code, `update` and `ctx.run` need no version for a record that this action had locked before the code last read it: one of rule 1, or one that `get` read with `lock: true`. Step 9 counts as reading: code that never reads its target replaces values in it without a version, and that is meant. For any other record, the code gives the version that `get` returned.
 
     An action of the model that the request itself named, such as `ticket.update`, is no such code. Whoever asked saw the record earlier, so the version has to be in the input, although step 9 has locked the record. Without it, rule 10 gives `data.version_required`.
@@ -170,6 +170,7 @@ CREATE TABLE "sys_record" (
   "collection"   varchar(190) COLLATE "C"  NOT NULL, -- owner and ID
   "state"        varchar(16)  COLLATE "C"  NOT NULL, -- 'live', 'deleted', 'merged' or 'gone'
   "leads_to"     uuid,                               -- after a merge (S-068)
+  "turn"         bigint                    NOT NULL DEFAULT 0, -- RFC 40 rule 17
   PRIMARY KEY ("workspace_id", "id")
 );
 CREATE INDEX ON "sys_record" ("workspace_id", "leads_to" NULLS FIRST, "id");
@@ -294,7 +295,7 @@ export interface Save {
   // one try of one action
   part(part: ChangePart, bearers: readonly Principal[]): PartAccess;
   load(named: readonly (Named & { readonly seen?: Seen; readonly action?: AskedAction })[]): Promise<void>; // step 9. All at once, because of rule 2
-  changed(readers: readonly Principal[]): readonly Change[]; // only the records and fields that each of them may read, and never a secret
+  changed(readers: readonly Principal[]): Promise<readonly Change[]>; // only the records and fields that each of them may read, and never a secret. The right may go by a related record, so it can ask the database
   end(events: readonly Emitted[]): Promise<void>; // step 11: rules 8 and 33 to 43
 }
 export interface Named {
@@ -347,6 +348,7 @@ export function makeRecordStore(options: {
   readonly database: Database;
   readonly model: Model;
   readonly tables: readonly Table[];
+  readonly actions: Actions; // the catalog of RFC 14, for rule 1
   readonly access: Access;
   readonly migrations: History["finished"]; // RFC 18, for RFC 25 rule 27
 }): RecordStore;
@@ -448,7 +450,20 @@ All of it on both databases, except where a rule speaks only of memory.
 - Rule 31: 1,000 pairs. Each left one record and one row. The slowest answer took 14 milliseconds on PostgreSQL and 20 on MariaDB.
 - Rule 30: 1,000 tickets, each number once and in the order in which they were saved, about 300 in a second on both. Without the lock, 250 tickets had only 27 and 37 different numbers.
 
-**Not tried:** removing a month. Until it is, nobody builds the job that removes old rows. The marks were written before the first run:
+**Removing a month missed its mark,** as it was written, on both databases. So nobody builds the job that removes old rows yet.
+
+| 1,000,000 of 3,000,000, in steps of 1,000              | PostgreSQL 16              | MariaDB 11.8                |
+| ------------------------------------------------------ | -------------------------- | --------------------------- |
+| Time for each of two months (at most 1 hour)           | 28 s and 34 s, met         | 249 s and 257 s, met        |
+| The slowest step (at most 200 ms)                      | 142 and 212 ms, **missed** | 254 and 295 ms, **missed**  |
+| 95th percentile of saving, alone and in the two months | 7.5, then 8.8 and 9.1, met | 9.4, then 7.2 and 12.6, met |
+| The tables have grown by (at most 10 percent)          | 30 percent, **missed**     | 0, met                      |
+
+All other rows were right afterwards. Each was one run, in which PostgreSQL had 70 seconds between the two months to clean up.
+
+With steps of 300, PostgreSQL met all four, in one run: 57 and 59 s, the slowest step 190 and 78 ms, 5 percent. That size was chosen after the first result, and other programs used the computer, so it is a hint and no pass. MariaDB was not finished with it. Next is a run with steps of 300 on both, on a quiet computer, with the same marks. If that misses too, the last column below counts.
+
+The marks were written before the first run:
 
 | Trial                                                                                                                         | Passed when                                                                                                                                                                                                                            | If not                                                                                               |
 | ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -458,6 +473,7 @@ All of it on both databases, except where a rule speaks only of memory.
 
 ## Changes
 
+- 2026-12-23, rule 9: what holds for a transition. A grant for one cannot name fields, so testing them would refuse each transition that requires a field.
 - 2026-12-23, rule 24: a sum that does not fit gives `action.failed`, as S-017.2 has it.
 - 2026-12-23, rule 52: the row of a job has no end of 24 hours, as in RFC 23.
 - 2026-12-23, `sys_counter.field` is longer, because it holds two owners and two IDs. `Values` is `RecordValues`, because RFC 14 has the first name. `makeRecordStore` gets the migrations.
@@ -468,3 +484,9 @@ All of it on both databases, except where a rule speaks only of memory.
 - 2026-12-23, rule 37: an example.
 - 2026-12-23, `ctx.data("ticket")` in place of `ctx.data.ticket`, before the first app is written. See "What we did not choose".
 - 2026-12-23, rules 37 and 49: each value says what kind it is. A value that looked like the name of a large one had the same hash as that one. Rule 42: what code may do with `core.member`.
+- 2026-12-23, by RFC 40: rule 8, and `turn` in `sys_record`. RFC 40 has the table `sys_taken`.
+- 2026-12-23, by RFC 38 and 39, rule 13: roles and tokens in the history of a member are not named to everybody.
+- 2026-12-23, rule 7: a new record counts one relation further in. "Tables and types": `changed` gives a `Promise`. Without it, a record was left out whose right to read goes by another record.
+- 2026-12-23, "How to test it": removing a month was tried, and missed its mark with steps of 1,000.
+- 2026-12-23, "Tables and types": `makeRecordStore` gets the catalog. Rule 1 asks it what an action changes.
+- 2026-12-23, rule 9: a value on a new record that equals the default.

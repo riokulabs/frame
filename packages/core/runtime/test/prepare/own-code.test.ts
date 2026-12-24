@@ -3,7 +3,7 @@ import { readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { prepareApp } from "@unpublished/runtime";
-import { appWith, example } from "../support/example-app.ts";
+import { address, appWith, example, migrated } from "../support/example-app.ts";
 
 const esModule = { "package.json": { type: "module" } };
 /** The code of a definition without a mistake. `more` stands behind its other entries, so it wins. */
@@ -20,12 +20,16 @@ test("S-022.1 the app's own actions stand in the catalog, each with its function
       "actions/reply.js": `export default ${action("ticket.reply")};`,
     }),
     {},
+    { outside: false },
   );
   assert.ok(prepared.ok, JSON.stringify(prepared));
   const { actions, run } = prepared.value;
   assert.deepEqual(
     actions.catalog.filter(({ source }) => source === "code").map(({ name, owner }) => [name, owner]),
     [
+      ["core.role.give", "core"],
+      ["core.role.take", "core"],
+      ["core.token.create", "core"],
       ["team.rename", "app"],
       ["ticket.merge", "app"],
       ["ticket.reply", "app"],
@@ -55,7 +59,7 @@ test("RFC 20 rules 11 and 17: the files are loaded by their path, after the plug
   });
   process.env.ORDER_LOG = join(app, "log");
   try {
-    const prepared = await prepareApp(app, {});
+    const prepared = await prepareApp(app, {}, { outside: false });
     assert.ok(prepared.ok, JSON.stringify(prepared));
   } finally {
     delete process.env.ORDER_LOG;
@@ -68,7 +72,7 @@ test("RFC 20 rules 11 and 17: the files are loaded by their path, after the plug
 
 test("RFC 20 rules 15 and 25: a problem of a definition names its file", async () => {
   const outcome = async (files: Record<string, string>) => {
-    const prepared = await prepareApp(await appWith({ ...example, ...esModule, ...files }), {});
+    const prepared = await prepareApp(await appWith({ ...example, ...esModule, ...files }), {}, { outside: false });
     return prepared.ok ? [] : prepared.problems.map(({ code, where }) => [code, ...where]);
   };
   assert.deepEqual(
@@ -88,7 +92,7 @@ test("RFC 20 rule 14: a folder actions that is a link or a file is refused, and 
   const linked = await appWith({ ...example, ...esModule });
   symlinkSync(other, join(linked, "actions"));
   for (const app of [linked, await appWith({ ...example, ...esModule, actions: "" })]) {
-    const prepared = await prepareApp(app, {});
+    const prepared = await prepareApp(app, {}, { outside: false });
     assert.deepEqual(prepared.ok ? [] : prepared.problems.map(({ code, where }) => [code, ...where]), [
       ["app.unexpected_file", "actions"],
     ]);
@@ -109,7 +113,7 @@ test("S-057.4 an error of the app's own code that contains a secret is not shown
     "actions/reply.js": 'throw new Error("login with hunter2 failed");',
     "actions/send.js": 'throw new Error("no such server");',
   });
-  const prepared = await prepareApp(app, { MAIL_PASSWORD: "hunter2" });
+  const prepared = await prepareApp(await migrated(app), { ...address, MAIL_PASSWORD: "hunter2" });
   assert.deepEqual(prepared.ok ? [] : prepared.problems.map(({ message, where }) => [message, where[0]]), [
     ["The text of the error is left out, because it contains a secret.", "actions/reply.js"],
     ["the error says: no such server", "actions/send.js"],
@@ -132,7 +136,7 @@ test("S-057.4 a name with a secret that a plugin takes back after it was compare
   });
   const hook = { id: "mail.hunter2", on: "ticket.close", at: "before" };
   for (const app of [later("actions", "ticket.hunter2", { name: "ticket.hunter2" }), later("hooks", hook, hook)]) {
-    const prepared = await prepareApp(await appWith(app), { MAIL_PASSWORD: "hunter2" });
+    const prepared = await prepareApp(await migrated(await appWith(app)), { ...address, MAIL_PASSWORD: "hunter2" });
     assert.deepEqual(
       prepared.ok ? [] : prepared.problems.map(({ code, message, where }) => [code, message, ...where]),
       [["plugin.manifest_mismatch", "The text of the problem is left out, because it contains a secret.", "mail"]],

@@ -28,7 +28,7 @@ test("RFC 20 rules 53 and 54: a folder that nobody reads, with a name close to o
     where: ["schemas/"],
     fix: 'if you mean "schema", move the files there. Otherwise choose a name that is less close.',
   };
-  const prepared = await prepareApp(app, {});
+  const prepared = await prepareApp(app, {}, { outside: false });
   assert.ok(prepared.ok, JSON.stringify(prepared));
   assert.deepEqual(prepared.value.warnings.slice(1), [expected]);
 });
@@ -65,9 +65,9 @@ test("RFC 20 rule 54: a folder that differs from ours only in capital letters is
   const app = await appWith({ ...example, ...files });
   const problems = wrong.map((name) => otherCapitals(name, name.toLowerCase()));
   assert.deepEqual(await readModel(app), { ok: false, problems, notRun: ["schema"] });
-  assert.deepEqual(await prepareApp(app, {}), {
+  assert.deepEqual(await prepareApp(app, {}, { outside: false }), {
     ...{ ok: false, problems },
-    notRun: ["schema", "plugins", "code", "actions", "access"],
+    notRun: ["schema", "migrations", "plugins", "code", "tables", "actions", "access"],
   });
 });
 
@@ -75,12 +75,16 @@ test("RFC 20 rules 2 and 54: beside a wrong configuration both are named, and no
   const code = 'import { writeFileSync } from "node:fs"; writeFileSync(new URL("ran", import.meta.url), "");';
   const files = { "package.json": { type: "module" }, "Hooks/a.js": code, "actions/a.js": code };
   const app = await appWith({ ...example, ...files });
-  await prepareApp(app, {});
+  await prepareApp(app, {}, { outside: false });
   assert.deepEqual(
     ["Hooks/ran", "actions/ran"].map((file) => existsSync(join(app, file))),
     [false, false],
   );
-  const wrong = await prepareApp(await appWith({ ...example, "app.config.json": {}, "Hooks/a.js": "" }), {});
+  const wrong = await prepareApp(
+    await appWith({ ...example, "app.config.json": {}, "Hooks/a.js": "" }),
+    {},
+    { outside: false },
+  );
   const codes = wrong.ok ? [] : wrong.problems.map(({ code }) => code);
   assert.deepEqual([...new Set(codes)], ["app.invalid_config", "app.similar_folder"]);
 });
@@ -101,4 +105,23 @@ test("a folder that is read under our name too is none to warn about", async () 
   symlinkSync(join(app, "Hooks"), join(app, "hooks"));
   const read = await readModel(app);
   assert.deepEqual(read.ok ? read.value.warnings : read.problems, []);
+});
+
+test("a refused app has the folders that nobody reads beside its problems, whichever step found them", async () => {
+  const warned = async (files: object, read: typeof readModel | typeof prepareApp) => {
+    const outcome = await read(await appWith({ ...example, ...files }), {});
+    assert.ok(!outcome.ok);
+    return outcome.warnings?.map(({ where }) => where.join());
+  };
+  const inSchema = { "schema/late.json": "{" };
+  const inAction = { "package.json": { type: "module" }, "actions/a.js": "export default 5;" };
+  const similar = { "hook/a.js": "", "shema/a.json": "" };
+  for (const [files, read] of [
+    [inSchema, readModel],
+    [inSchema, prepareApp],
+    [inAction, prepareApp],
+  ] as const) {
+    assert.deepEqual(await warned({ ...files, ...similar }, read), ["hook/", "shema/"]);
+    assert.equal(await warned(files, read), undefined);
+  }
 });

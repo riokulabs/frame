@@ -16,9 +16,16 @@
   ],
   "dependencies": {
     "@unpublished/contracts": "workspace:*",
-    "@unpublished/kernel": "workspace:*"
+    "@unpublished/control-plane": "workspace:*",
+    "@unpublished/data": "workspace:*",
+    "@unpublished/database": "workspace:*",
+    "@unpublished/kernel": "workspace:*",
+    "@unpublished/runtime": "workspace:*",
+    "@unpublished/schema": "workspace:*",
+    "semver": "7.8.6"
   },
   "devDependencies": {
-    "@types/node": "26.6.12"
+    "@types/node": "26.6.12",
+    "@types/semver": "7.8.0"
   }
 }

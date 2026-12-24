@@ -1,0 +1,66 @@
+// Writes the folded forms of the texts of a record, by which a search finds it (RFC 28 rules 9 to 16).
+import { fold, foldNumber } from "@unpublished/conditions";
+import type { Session, Table } from "@unpublished/database";
+import type { Collection } from "@unpublished/schema";
+import { columnsOf } from "./columns.ts";
+import type { Filled } from "./content.ts";
+import { tableIn } from "./places.ts";
+
+type Text = Pick<Filled, "field" | "value">;
+interface OfRecord {
+  readonly collection: Collection;
+  readonly id: string;
+  readonly filled: readonly Text[];
+}
+
+/** `filled` has every field. The row is there also if all texts are empty (rule 14). */
+export async function addFolds(session: Session, tables: readonly Table[], { collection, id, filled }: OfRecord) {
+  const folds = foldsOf(tables, collection);
+  if (folds !== undefined) {
+    const own = { workspace_id: session.workspaceId, id, ...columnsOf(folds, filled.flatMap(folded)) };
+    await session.run(session.build.insertInto(folds.name).values(own));
+  }
+}
+
+/** The lock of the record covers this row too. If no short text changes, nothing is sent (rule 13). */
+export async function changeFolds(session: Session, tables: readonly Table[], { collection, id, filled }: OfRecord) {
+  const folds = foldsOf(tables, collection);
+  const values = folds && columnsOf(folds, filled.flatMap(folded));
+  if (folds === undefined || values === undefined || Object.keys(values).length === 0) {
+    return;
+  }
+  const { build, workspaceId } = session;
+  const change = build.updateTable(folds.name).set(values).where("workspace_id", "=", workspaceId).where("id", "=", id);
+  if ((await session.run(change)) > 0) {
+    return;
+  }
+  // An older release made the record, and the migration has not come to it yet (rule 15).
+  const all = await textsOf(session, tables, { collection, id });
+  await addFolds(session, tables, { collection, id, filled: all });
+}
+
+/** Every short text of a record as it is saved by now. */
+async function textsOf(
+  { build, rows, workspaceId }: Session,
+  tables: readonly Table[],
+  { collection, id }: Omit<OfRecord, "filled">,
+): Promise<Text[]> {
+  const table = tableIn(tables, collection);
+  const texts = collection.fields.flatMap((field) => {
+    const column = table.columns.find((one) => one.field?.owner === field.owner && one.field.id === field.id);
+    return field.type === "string" && column !== undefined ? [{ field, column: column.name }] : [];
+  });
+  const shape = Object.fromEntries(texts.map(({ column }): [string, "text"] => [column, "text"]));
+  const query = build.selectFrom(table.name).select(Object.keys(shape));
+  const [row] = await rows(query.where("workspace_id", "=", workspaceId).where("id", "=", id), shape);
+  return texts.map(({ field, column }) => ({ field, value: row?.[column] ?? null }));
+}
+
+const foldsOf = (tables: readonly Table[], collection: Collection) =>
+  tables.find((one) => one.folds === foldNumber && isOf(one, collection));
+const isOf = ({ collection: { owner, id } }: Table, collection: Collection) =>
+  owner === collection.owner && id === collection.id;
+
+/** Only a short text has a folded form (RFC 28 rule 9). */
+const folded = (one: Text): Text[] =>
+  one.field.type === "string" ? [{ ...one, value: one.value === null ? null : fold(String(one.value)) }] : [];

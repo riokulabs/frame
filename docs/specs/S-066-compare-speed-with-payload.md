@@ -92,7 +92,7 @@ Acceptance criteria:
   names, paths or passwords in a result. `compare.database_not_supported` comes before all others.
 - **Many at once:** each step runs 60 seconds after warming up, five times for each app, in turns. The interval comes from these five. The program that asks has processors of its own.
   60 seconds, five, 1, 10, 50 and 1 in 1,000 are first values, to be corrected after the first run.
-- **The version of Payload** is the newest stable one, and stands fixed in the comparison. It is raised before each release that shows a result, never to a beta.
+- **The version of Payload** is the newest stable one whose packages were checked, and stands fixed in the comparison. It is raised before each release that shows a result, never to a beta.
 - **Before a result is shown to anybody outside,** somebody who works with Payload and did not write the comparison looks for a faster way.
 - **Tokens** are made for the run and end with it.
 - **1.5** is the number of S-047.2, taken as the price of history and safety. Nobody has measured it. The aim is not changed because a result misses it.

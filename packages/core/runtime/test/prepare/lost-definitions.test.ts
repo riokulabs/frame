@@ -4,7 +4,7 @@ import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { prepareApp } from "@unpublished/runtime";
-import { appWith, example } from "../support/example-app.ts";
+import { address, appWith, example, migrated } from "../support/example-app.ts";
 
 const contracts = join(import.meta.dirname, "../../../contracts");
 const imports = 'import { defineAction, defineHook } from "@unpublished/contracts";';
@@ -20,7 +20,7 @@ async function problemsOf(files: Readonly<Record<string, string>>, environment =
   });
   mkdirSync(join(folder, "node_modules/@unpublished"), { recursive: true });
   symlinkSync(contracts, join(folder, "node_modules/@unpublished/contracts"));
-  const outcome = await prepareApp(folder, environment);
+  const outcome = await prepareApp(await migrated(folder), { ...address, ...environment });
   return outcome.ok ? [] : outcome.problems;
 }
 const lost = (file: string, kind: "action" | "hook", name?: string) => ({
@@ -97,4 +97,18 @@ test("S-057.4 the name of a lost hook is not shown if it holds a secret", async 
   };
   const files = { "hooks/a.ts": `export const ask = ${hook("app.ask")}; ${hook("app.xyzzy")};` };
   assert.deepEqual(await problemsOf(files, { MAIL_PASSWORD: "xyzzy" }, more), [lost("hooks/a.ts", "hook")]);
+});
+
+test("RFC 20 rule 1: with a lost definition the access rules are not read", async () => {
+  const files = { "actions/a.ts": `export const reply = ${action("ticket.reply")}; ${action("ticket.late")};` };
+  const needsYes = {
+    "app.config.json": { app: "helpdesk", plugins: ["mail"] },
+    "node_modules/mail/package.json": { type: "module" },
+    "node_modules/mail/plugin.manifest.json": {
+      ...{ format: 1, key: "mail", module: "./index.js" },
+      runsAs: { role: "mail.system", grants: ["ticket.read"] },
+    },
+    "node_modules/mail/index.js": 'export default { key: "mail" };',
+  };
+  assert.deepEqual(await problemsOf(files, {}, needsYes), [lost("actions/a.ts", "action", "ticket.late")]);
 });

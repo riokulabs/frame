@@ -1,5 +1,5 @@
 // Whether an action may write, call and emit what it says (RFC 14 rules 10, 18, 19, 22 to 25 and 27).
-import { type ActionCodeName, safeText } from "@unpublished/contracts";
+import { type ActionCodeName, safeText, safeValue } from "@unpublished/contracts";
 import type { Collection, CoreCollection, Model } from "@unpublished/schema";
 import { oneOf } from "./check-names.ts";
 import { isFieldName } from "./fields.ts";
@@ -59,7 +59,7 @@ export function checkEffects(model: Model, drafts: readonly Draft[], { holdsSecr
       for (const [index, text] of draft[entry].entries()) {
         const mistake = text === undefined ? undefined : mistakeIn(text);
         if (text !== undefined && mistake !== undefined) {
-          const subject = draft.name === undefined ? "The definition" : safeText(draft.name);
+          const subject = draft.name === undefined ? draft.report.subject : safeText(draft.name);
           draft.report.found.push({
             code: mistake.code,
             actions: draft.name === undefined ? [] : [draft.name],
@@ -93,8 +93,8 @@ const noneToCall = "there is no other action that it may call, so define it firs
 /** What the author could have meant: the fields of the collection in `text`, or else every collection. */
 function writable(text: string, { author }: Draft, collections: Collections, own: Named | undefined): string[] {
   const allowed = [...collections.values()].filter(
-    (collection): collection is Collection =>
-      "fields" in collection &&
+    (collection) =>
+      collection.owner !== "core" &&
       (author.owner === "app" || collection.owner === author.owner || author.mayWrite?.includes(collection.name)) ===
         true &&
       crosses(own, collection) === undefined,
@@ -161,7 +161,8 @@ function mistakeInWrite(text: string, collections: Collections, own: Named | und
   const { collection: name, own: fieldName } = splitName(text);
   const collection = whole ?? collections.get(name);
   const forbidden = (what: string, fix = takeOut): Mistake => ({ code: "action.forbidden_write", what, fix });
-  if (collection !== undefined && !("fields" in collection)) {
+  // The actions of the core are part of the framework and are not checked here, so whoever asks is somebody else.
+  if (collection?.owner === "core") {
     return forbidden("which only the framework writes");
   }
   if (collection !== undefined && whole === undefined) {
@@ -218,7 +219,13 @@ function mistakeInEvent(
   const collection = collections.get(name);
   const wrong = (what: string): Mistake => ({ code: "action.invalid_event", what, fix: ownEvent });
   if (collection?.owner !== author || !isFieldName(event)) {
-    return wrong(`which is not a collection of ${safeText(author)}, a dot and a word`);
+    const whose = author === "app" ? "this app" : safeText(author);
+    const example =
+      own === undefined ? "" : `, such as ${safeValue(`${own.name}.${isFieldName(event) ? event : "done"}`)}`;
+    return {
+      ...{ code: "action.invalid_event", what: `and an event of ${whose} has another form` },
+      fix: `write a collection of ${whose}, a dot and a word of your own${example}`,
+    };
   }
   if (eventsOfFramework.includes(event)) {
     return wrong("which only the framework emits");

@@ -1,9 +1,11 @@
 // A plugin as its author writes it: the code and the manifest (RFC 8, 9, 11, 20 and 37).
 
 import type { HookDefinition, HookEffects } from "./actions/actions.ts";
+import type { AuthProvider } from "./auth-provider.ts";
 import type { Capabilities, CapabilityName, PluginContext, Service } from "./capabilities.ts";
 import type { ActionDefinition } from "./define-action.ts";
 import type { Described, Description } from "./described.ts";
+import type { EdgeAnswer, EdgeContext, EdgeRequest } from "./edge.ts";
 import type { JsonMistake } from "./json-text.ts";
 
 declare global {
@@ -19,10 +21,12 @@ export interface PluginCode {
   requires?: Record<string, string>;
   actions?: readonly ActionDefinition[];
   hooks?: readonly HookDefinition[];
-  services?: { [N in CapabilityName]?: Service<Capabilities[N]> };
+  services?: { [N in CapabilityName]?: Service<Capabilities[N]> } & { "core.auth"?: AuthProvider };
   /** The plugin is ready when this has finished. The signal is aborted when nobody waits any more. */
   start?(ctx: PluginContext, signal: AbortSignal): unknown;
   stop?(ctx: PluginContext): unknown;
+  /** For an edge: answers one request to an address in `answers` of the manifest (RFC 36 rule 25). */
+  answer?(ctx: EdgeContext, request: EdgeRequest): Promise<EdgeAnswer>;
   /** For an edge: what it offers, and the documents about it. It is called once, at the start (RFC 37 rule 27). */
   describe?(about: Described): Description;
 }
@@ -41,6 +45,8 @@ export interface PluginManifest {
   hooks?: readonly ManifestHook[];
   /** The role of the plugin, with its grants. It is checked with the access rules of the app (RFC 22 rules 17 to 19). */
   runsAs?: unknown;
+  /** For an edge: the addresses that it answers, such as "/api/ping" (RFC 36 rule 24). */
+  answers?: readonly string[];
   /** What the plugin takes. It is checked before the values are (RFC 10). */
   settings?: unknown;
 }

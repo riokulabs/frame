@@ -2,12 +2,13 @@
 import type { JsonPlace } from "@unpublished/contracts";
 import { columnNames } from "../names/names.ts";
 import { listOf, shownPath, shownValue } from "../shown.ts";
-import { type CollectionFile, fixIn } from "./collection-file.ts";
-import type { At, Found } from "./found.ts";
+import { addedAsWritten } from "./added.ts";
+import { type CollectionFile, type FieldContent, fixIn, type Source } from "./collection-file.ts";
+import { type At, compareFiles, type Found } from "./found.ts";
 
 /** A collection, a field or a state, and the place where it stands. */
 interface Part extends At {
-  readonly file: CollectionFile;
+  readonly owner: string;
   readonly id: string;
   readonly name: string;
 }
@@ -22,26 +23,53 @@ export const findClashes = (files: readonly CollectionFile[]): Found[] => [
     (count, plural) => `${count} collections have the plural ${plural}.`,
   ),
   ...files.flatMap((file) => [
-    ...sameNames(fieldsIn(file), "name", (count, name) => `${count} fields of this collection have the name ${name}.`),
+    ...sameNames(
+      [...fieldsIn(file), ...addedIn(file)],
+      "name",
+      (count, name) => `${count} fields of this collection have the name ${name}.`,
+    ),
     ...sameColumns(file),
   ]),
 ];
 
-const partOf = (file: CollectionFile): Part => ({ file, place: [], id: file.content.id, name: file.content.name });
+const partOf = (file: CollectionFile): Part => ({
+  ...{ owner: file.owner, file, place: [], id: file.content.id, name: file.content.name },
+});
 
-const fieldsIn = (file: CollectionFile): Part[] =>
-  file.content.fields.map(({ id, name }, index) => ({ file, place: ["fields", index], id, name }));
+/** `stored` is the field with its name in the model. */
+interface FieldPart extends Part {
+  readonly stored: FieldContent;
+}
+
+const fieldsIn = (file: CollectionFile): FieldPart[] =>
+  file.content.fields.map((stored, index) => ({
+    ...{ owner: file.owner, file, place: ["fields", index], id: stored.id, name: stored.name, stored },
+  }));
+
+/** With the names from the files of the plugins. */
+const addedIn = (file: CollectionFile): FieldPart[] =>
+  addedAsWritten(file).map(({ owner, file: from, place, name, content }) => ({
+    ...{ owner, file: from, place, id: content.id, name: content.name, stored: { ...content, name } },
+  }));
 
 const statesIn = (file: CollectionFile): Part[] =>
   file.content.fields.flatMap((field, index) =>
     field.type === "state"
-      ? field.states.map(({ id, name }, at) => ({ file, place: ["fields", index, "states", at], id, name }))
+      ? field.states.map(({ id, name }, at) => ({
+          ...{ owner: file.owner, file, place: ["fields", index, "states", at], id, name },
+        }))
       : [],
   );
 
+/** An entry has no name, so the field that it takes stands for it. */
+const takesIn = (file: CollectionFile): Part[] =>
+  (file.content.takes ?? []).map(({ id, thing }, index) => ({
+    ...{ owner: file.owner, file, place: ["takes", index], id, name: thing },
+  }));
+
 /** The parts with the same text at `key`, for each text and owner. */
 const groupsBy = <P extends Part>(parts: readonly P[], textOf: (part: P) => string): P[][] => [
-  ...Map.groupBy(parts, (part) => JSON.stringify([part.file.owner, textOf(part)])).values(),
+  ...Map.groupBy(parts, (part) => JSON.stringify([part.owner, textOf(part)])).values(),
 ];
 
 /** The place of `key` in each of them, or undefined if there is only one. */
@@ -50,14 +78,20 @@ function placesOf(parts: readonly Part[], key: string): Found["where"] | undefin
   return first === undefined || others.length === 0 ? undefined : [first, ...others];
 }
 
+/** The ID of the collection. A file that only adds fields has none, and its copy adds to the same collection. */
+const whatItIs = ({ content }: Source) => ("extends" in content ? content.extends : "id" in content && content.id);
+
 /** In a file and its copies, only the ID of the collection is reported, not what else they share (rule 40). */
 function isInCopies(parts: readonly Part[]): boolean {
   const files = new Set(parts.map(({ file }) => file));
-  return files.size > 1 && new Set([...files].map(({ content }) => content.id)).size === 1;
+  return files.size > 1 && new Set([...files].map(whatItIs)).size === 1;
 }
 
 function sameIds(files: readonly CollectionFile[]): Found[] {
-  const inFiles = files.flatMap((file) => [...fieldsIn(file), ...statesIn(file)]);
+  const inFiles = files
+    .flatMap((file) => [...fieldsIn(file), ...addedIn(file), ...statesIn(file), ...takesIn(file)])
+    // What a plugin adds stands with the collection that takes it.
+    .sort((a, b) => compareFiles(a.file, b.file));
   return [
     ...groupsBy(files.map(partOf), ({ id }) => id),
     ...groupsBy(inFiles, ({ id }) => id).filter((parts) => !isInCopies(parts)),
@@ -103,16 +137,16 @@ const sameNames = (
 
 /** Two fields that differ in ID and name, but not in the name of a column. The others are reported already. */
 function sameColumns(file: CollectionFile): Found[] {
-  const columns = file.content.fields.flatMap((field, index) =>
-    columnNames(field).map((column) => ({
-      ...{ file, place: ["fields", index], id: field.id, name: field.name },
-      column,
-    })),
+  const columns = [...fieldsIn(file), ...addedIn(file)].flatMap((part) =>
+    columnNames(part.stored).map((column) => ({ ...part, column })),
   );
-  return groupsBy(columns, ({ column }) => column).flatMap((same) => {
+  return [...Map.groupBy(columns, ({ column }) => column).values()].flatMap((some) => {
+    const same = some.toSorted((a, b) => compareFiles(a.file, b.file));
     const where = placesOf(same, "name");
     // With more than one of each, some two differ in both.
-    const isNew = [same.map(({ id }) => id), same.map(({ name }) => name)].every((all) => new Set(all).size > 1);
+    const isNew = [same.map(({ owner, id }) => `${owner} ${id}`), same.map(({ stored }) => stored.name)].every(
+      (all) => new Set(all).size > 1,
+    );
     if (where === undefined || !isNew) {
       return [];
     }
