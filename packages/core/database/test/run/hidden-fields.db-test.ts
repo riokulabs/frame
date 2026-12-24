@@ -24,22 +24,19 @@ const toTeam: Field = {
 const own = [subject, toTeam];
 const cost: Field = { ...csat("fld_cs_cst"), name: "csat_cost", type: "money", required: false };
 const span: Field = { ...csat("fld_cs_spn"), name: "csat_span", type: "period", required: false };
-const token: Field = {
-  ...csat("fld_cs_tok"),
-  name: "csat_token",
-  type: "string",
-  max: 40,
-  required: false,
-  unique: true,
-};
+const token = (unique: boolean): Field => ({
+  ...{ ...csat("fld_cs_tok"), name: "csat_token", type: "string", max: 40, required: false, unique },
+});
 // In the order of a model.
-const withDefault = [agent, cost, skip, span, token];
+const withDefault = [agent, cost, skip, span, token(false)];
 const { default: _, ...skipAlone } = skip as Extract<Field, { type: "boolean" }>;
-const withoutDefault = [agent, cost, skipAlone, span, token];
+const withoutDefault = [agent, cost, skipAlone, span, token(false)];
 
 const tickets = (fields: Field[], ...indexes: IndexPart[][]): Collection[] => [team, ticket(fields, indexes, own)];
 const enabled: Plan = [tickets(withDefault, bySkip), byExample];
 const without: Plan = [tickets([]), {}];
+/** From the first migration on, because a unique index that comes later is made while contracting. */
+const unique: Plan = [tickets([token(true)]), byExample];
 /** The plugin comes, goes and comes back. */
 const plans: readonly Plan[] = [without, enabled, without, enabled];
 const upTo = ({ finished }: History, count: number): History => ({ finished: finished.slice(0, count) });
@@ -128,25 +125,28 @@ for (const engine of engines) {
 
   test(`${engine}: RFC 49 rule 27: an older release goes on writing the field while it is hidden, and it stays unique`, async (t) => {
     const database = await emptyDatabase(t, engine);
-    const history = await historyOf(t, ...plans);
-    await step(database, history, 1);
-    await step(database, history, 2);
+    const history = await historyOf(t, unique, without, unique);
+    const same = await step(database, history, 1);
+    assert.deepEqual(same, await wanted(t, engine, [token(true)], []));
     const { add, change } = recordsOf(database);
-    await add("sys_member", acme, 1, person);
-    await add("ticket", acme, 1, ofCsat(1));
     const isShared = { code: "database.unique" };
-    await assert.rejects(add("ticket", acme, 2, ofCsat(1)), isShared);
-    await step(database, history, 3);
-    await assert.rejects(add("ticket", acme, 2, ofCsat(1)), isShared);
-    await add("ticket", acme, 2, { ...ofCsat(1), csat_token: "T2" });
+    await add("ticket", acme, 1, { csat_token: "T1" });
+    await assert.rejects(add("ticket", acme, 2, { csat_token: "T1" }), isShared);
+    assert.deepEqual(await step(database, history, 2), same);
+    await assert.rejects(add("ticket", acme, 2, { csat_token: "T1" }), isShared);
+    await add("ticket", acme, 2, { csat_token: "T2" });
     await add("ticket", birch, 1, { csat_token: "T1" });
     await assert.rejects(change("ticket", acme, 2, { csat_token: "T1" }), isShared);
     await change("ticket", acme, 1, { csat_token: "T3" });
+    // Two of the release without the plugin have no value, and so not the same one.
     await add("ticket", acme, 3);
-    await step(database, history, 4);
+    await add("ticket", acme, 4);
+    assert.deepEqual(await step(database, history, 3), same);
+    await assert.rejects(add("ticket", acme, 5, { csat_token: "T3" }), isShared);
+    const rows = await recordsOf(database).all("ticket");
     assert.deepEqual(
-      (await seen(database)).map((row) => row.at(-1)),
-      ["T3", "T2", null, "T1"],
+      rows.map((row) => row.csat_token),
+      ["T3", "T2", null, null, "T1"],
     );
   });
 
