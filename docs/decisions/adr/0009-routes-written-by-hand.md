@@ -24,7 +24,7 @@ CON-01 is Agreed, so the owner of the project decided it.
 
 **CON-01:** protocols are optional edge packages that can only run actions and ask questions. An app may also have routes written by hand. They reach records only with the rights of whoever asks or of a named role, and each change of records in them is an action.
 
-BEH-01 (every change is an action) stays as it is: a route that changes something is an action with an address. [RFC 59](../../rfcs/0059-routes.md) has the rules.
+BEH-01 (every change is an action) stays as it is: a route that changes something is an action with an address. [RFC 58](../../rfcs/0058-routes.md) has the rules.
 
 ## What this affects
 
@@ -38,7 +38,7 @@ Directly, and each still holds:
 
 Further away, **CON-03** (unknown input is refused) holds for our own types. Where a developer uses a schema of another library, or says `unchecked`, they decide that for this one route.
 
-**RFC 6** says that nobody designs routes by hand. RFC 59 replaces this sentence.
+**RFC 6** says that nobody designs routes by hand. RFC 58 replaces this sentence.
 
 ## What would change our mind
 

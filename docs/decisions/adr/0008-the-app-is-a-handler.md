@@ -24,7 +24,7 @@ FND-01 is Agreed, so the owner of the project decided it.
 
 ## Decision
 
-**FND-01:** TypeScript on Node.js. An app is a handler: a request in, an answer out. Our server is one way to run it. [RFC 58](../../rfcs/0058-the-core-as-a-handler.md) has the rules.
+**FND-01:** TypeScript on Node.js. An app is a handler: a request in, an answer out. Our server is one way to run it. [RFC 58](../../rfcs/0058-routes.md) has the rules.
 
 ## What this affects
 
@@ -32,7 +32,7 @@ Directly, and each still holds:
 
 - **DAT-39** (Temporal types) and **EVO-09** (the oldest versions that we support) rest on Node.js, not on Fastify.
 - **FND-02** (one image, three roles): the role `web` runs our server. Inside another program, there is no image of ours.
-- **FND-17** (ES modules, and plugins import only the SDK): `openApp` has a package of its own for this reason.
+- **FND-17** (ES modules, and plugins import only the SDK): `createApp` has a package of its own for this reason.
 
 The goal in the budgets for speed that compares us with code written by hand on Fastify stays: it is something to compare with, and nothing that we use.
 
