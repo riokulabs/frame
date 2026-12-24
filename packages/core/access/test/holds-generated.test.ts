@@ -75,6 +75,15 @@ function grantFrom(pick: Pick): Grant {
   };
 }
 
+/** Who changes every message, and reads each level by one grant, often not every record of it. */
+const changerFrom = (pick: Pick): readonly Grant[] => [
+  { level: "message", isUpdate: true, where: undefined, check: undefined, fields: namesIn("message") },
+  ...levels.map((level): Grant => {
+    const where = pick([true, false]) ? askedFrom(pick, level) : undefined;
+    return { level, isUpdate: false, where, check: undefined, fields: namesIn(level) };
+  }),
+];
+
 /** Mostly a narrower one, so that it is often held, and at times a wider one, joined with "or". */
 function givenFrom(pick: Pick, own: readonly Grant[]): Grant {
   const from = pick(own);
@@ -186,23 +195,46 @@ function withHiddenChange(pick: Pick, world: World, known: ReadonlySet<string>):
   return { ...world, [level]: rows.map((one) => (one === row ? other : one)) };
 }
 
+/** The rules of an app may look at other records in 50 places at most, and a random app can have more. */
+function accessOrNone(files: Parameters<typeof accessIn>[0]): Access | undefined {
+  try {
+    return accessIn(files);
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("and 50 are allowed.")) {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
+/** Those at the end once found what the first one did not. */
+const seeds = [20_261_223, 77, 27_001, 37_001, 47_001];
+const appsOfEach = 80;
+
 test("RFC 38 rules 18 to 21: 400 random roles, and none that is held gives more than the giver has", () => {
-  const seed = 20_261_223;
-  const pick = pickFrom(seed);
   const seen = {
     held: 0,
     "held, and something allowed": 0,
     "held with a condition of its own": 0,
     "not held": 0,
     hidden: 0,
+    "too large": 0,
   };
   let couldMore = 0;
-  for (let index = 0; index < 400; index += 1) {
-    const roles = [0, 1].map(() => Array.from({ length: pick([1, 2, 3]) }, () => grantFrom(pick)));
-    const given = Array.from({ length: pick([1, 1, 2]) }, () => givenFrom(pick, roles.flat()));
+  const picks = new Map(seeds.map((seed) => [seed, pickFrom(seed)] as const));
+  for (const [seed, pick, index] of [...picks].flatMap(([seed, pick]) =>
+    Array.from({ length: appsOfEach }, (_, at) => [seed, pick, at] as const),
+  )) {
+    // Every fourth giver can change what they cannot read.
+    const isChanger = index % 4 === 0;
+    const roles = isChanger
+      ? [changerFrom(pick), []]
+      : [0, 1].map(() => Array.from({ length: pick([1, 2, 3]) }, () => grantFrom(pick)));
+    const from = isChanger ? roles.flat().slice(0, 1) : roles.flat();
+    const given = Array.from({ length: pick([1, 1, 2]) }, () => givenFrom(pick, from));
     const level = pick(levels);
     const must = askedFrom(pick, level);
-    const access = accessIn({
+    const access = accessOrNone({
       ...Object.fromEntries(
         [...roles, given].map((grants, at) => {
           const name = ["one", "other", "given"][at] ?? "";
@@ -213,6 +245,10 @@ test("RFC 38 rules 18 to 21: 400 random roles, and none that is held gives more 
         ? { "b.ts must": defineRestriction(`${level}.read`, { must: asks(must, level) as never, message: "no" }) }
         : {}),
     });
+    if (access === undefined) {
+      seen["too large"] += 1;
+      continue;
+    }
     const giver = ["one", "other"];
     const isHeld = access.missingFor(giver, "given")?.length === 0;
     seen[isHeld ? "held" : "not held"] += 1;
@@ -239,8 +275,9 @@ test("RFC 38 rules 18 to 21: 400 random roles, and none that is held gives more 
     couldMore += !isHeld && more.length > 0 ? 1 : 0;
   }
   // Otherwise the test would show nothing.
+  const { "too large": tooLarge, ...counts } = { ...seen, couldMore };
   assert.ok(
-    Object.values({ ...seen, couldMore }).every((count) => count >= 20),
+    tooLarge < 20 && Object.values(counts).every((count) => count >= 20),
     JSON.stringify({ ...seen, couldMore }),
   );
 });

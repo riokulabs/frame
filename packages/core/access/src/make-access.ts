@@ -152,11 +152,11 @@ export function makeAccess(options: AccessOptions): AccessRead {
     ...named.flatMap(({ grants }) => grants.flatMap(aboutRecord)),
     ...restrictions.map(({ collection, must }) => ({ collection, condition: must })),
   ]);
-  const everywhere = everywhereIn(model, ruleOf);
-  const missingFor = missingIn({ roles, shown, everywhere });
+  const reads = { everywhere: everywhereIn(model, ruleOf), wholly: whollyIn(ruleOf) };
+  const missingFor = missingIn({ roles, shown, readingOf, ...reads });
   return {
     ...{ ok: true, warnings },
-    access: { ruleOf, everywhere, uses, wholly: whollyIn(ruleOf), missingFor },
+    access: { ruleOf, uses, ...reads, missingFor },
   };
 }
 

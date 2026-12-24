@@ -1,9 +1,16 @@
 // Whether whoever hands out a role holds it themselves (RFC 38 rules 18 to 21).
-import { type CheckedCondition, type Part as FieldPart, type Plain, plainOf } from "@unpublished/conditions";
+import {
+  type CheckedCondition,
+  type Part as FieldPart,
+  loadedPart,
+  type Plain,
+  plainOf,
+} from "@unpublished/conditions";
 import type { Ref } from "@unpublished/contracts";
 import type { Everywhere } from "./everywhere.ts";
 import { hasTurnedReadable } from "./expand.ts";
 import type { ReadGrant } from "./read-rules.ts";
+import type { Wholly } from "./uses.ts";
 
 /** A grant that somebody lacks. It says nothing of its condition. */
 export interface MissingGrant {
@@ -23,15 +30,19 @@ interface Held {
   readonly roles: ReadonlyMap<string, readonly ReadGrant[]>;
   readonly shown: (collection: Ref) => Plain;
   readonly everywhere: Everywhere;
+  /** The right to read the records of this collection. */
+  readonly readingOf: (collection: Ref) => string;
+  readonly wholly: Wholly;
 }
-/** Of one collection. */
 interface UsedField {
   readonly collection: Ref;
   readonly field: FieldPart;
+  /** Of the record that the grant is about, and not of a related one, which can be of the same collection. */
+  readonly isOwn: boolean;
 }
 type Reads = (used: UsedField) => boolean;
 
-export function missingIn({ roles, shown, everywhere }: Held): MissingFor {
+export function missingIn({ roles, shown, everywhere, readingOf, wholly }: Held): MissingFor {
   const keyOf = (condition: CheckedCondition) => JSON.stringify(plainOf({ kind: "access", condition }, shown));
 
   /** Whether everything that fits `narrow` fits `wide` too, as far as their parts show it (rule 20). */
@@ -63,9 +74,18 @@ export function missingIn({ roles, shown, everywhere }: Held): MissingFor {
     // Nobody else holds what an owner has, also not with the same rights (rule 18).
     const isOnlyForOwners = role === "owner" && !giver.includes(role);
     const own = isOnlyForOwners ? [] : giver.flatMap((name) => roles.get(name) ?? []);
-    // What can be read everywhere does not depend on who the member is.
-    const reads: Reads = ({ collection, field }) => everywhere([{ kind: "service", roles: giver }], collection, field);
+    const who = [{ kind: "service", roles: giver }] as const;
+    /** On every record. Each grant for reading covers the system fields. */
+    const readsAll = ({ collection, field }: UsedField) => {
+      const part = loadedPart(field);
+      return wholly(who, readingOf(collection), "system" in part ? undefined : part);
+    };
     return roles.get(role)?.flatMap((wanted) => {
+      const isReading = wanted.collection !== undefined && wanted.right === readingOf(wanted.collection);
+      // `everywhere` is about the records that the giver can read. That is enough only for a grant that shows no others.
+      // It does not depend on who the member is.
+      const reads: Reads = (used) =>
+        readsAll(used) || (isReading && used.isOwn && everywhere(who, used.collection, used.field));
       const lacking = own.flatMap((one) => {
         const fields = lackingIn(one, wanted, reads);
         return fields === undefined ? [] : [fields];
@@ -89,23 +109,23 @@ function partsOf(condition: CheckedCondition, isNot = false): readonly CheckedCo
 }
 
 /** Every field that it asks for, of this record and of related ones. Without a record, there is no condition. */
-function fieldsIn(condition: CheckedCondition, collection: Ref | undefined): readonly UsedField[] {
+function fieldsIn(condition: CheckedCondition, collection: Ref | undefined, isOwn = true): readonly UsedField[] {
   if (collection === undefined) {
     return [];
   }
   if ("and" in condition || "or" in condition) {
-    return ("and" in condition ? condition.and : condition.or).flatMap((one) => fieldsIn(one, collection));
+    return ("and" in condition ? condition.and : condition.or).flatMap((one) => fieldsIn(one, collection, isOwn));
   }
   if ("not" in condition) {
-    return fieldsIn(condition.not, collection);
+    return fieldsIn(condition.not, collection, isOwn);
   }
   if ("relation" in condition) {
     const { relation } = condition;
     const inner = "some" in condition ? condition.some : "every" in condition ? condition.every : condition.none;
-    const link = "to" in relation ? { collection, field: relation.to } : relation.from;
-    return [link, ...fieldsIn(inner, condition.collection)];
+    const link = "to" in relation ? { collection, field: relation.to, isOwn } : { ...relation.from, isOwn: false };
+    return [link, ...fieldsIn(inner, condition.collection, false)];
   }
-  return [{ collection, field: condition.field }];
+  return [{ collection, field: condition.field, isOwn }];
 }
 
 /** No ID of a field has a dot. */
