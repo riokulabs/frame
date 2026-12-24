@@ -7,6 +7,7 @@ import {
   carryOut,
   type Finished,
   hashOf,
+  type LongTask,
   lineOf,
   makeTable,
   type Run,
@@ -15,6 +16,7 @@ import {
   type Task,
   writeAs,
 } from "./carry-out.ts";
+import { fillRecords, type RecordWork } from "./fill.ts";
 import { addKey } from "./foreign-key.ts";
 import { hasKey, isInvalid, namesOnServer, type Query, readJournal } from "./journal.ts";
 import { RunStopped } from "./lease.ts";
@@ -24,16 +26,17 @@ const stop = (problem: MigrationProblem) => new RunStopped(problem);
 
 /** `later` are those of `finished` that were not expanded to the end. */
 export async function expandLater(
-  { lease, engine, give, signal, waits }: Pick<Run, "lease" | "engine" | "give" | "signal" | "waits">,
+  means: Omit<Run, "lines" | "names"> & { readonly work: RecordWork | undefined },
   finished: Finished,
   later: Finished,
 ): Promise<void> {
+  const { lease, engine, give, signal, waits, work } = means;
   const read = () =>
     lease.hold(async (query) => ({ lines: await readJournal(query), names: await namesOnServer(query, engine) }));
   const { lines } = await read();
   // Both look at all of them, before the first step of the first one.
   refuseTooLarge(finished, later, lines);
-  const all = later.map((one) => ({ one, steps: stepsFor(engine, finished, one) }));
+  const all = later.map((one) => ({ one, steps: stepsFor(engine, finished, one, work !== undefined) }));
   for (const { one, steps } of all) {
     signal?.throwIfAborted();
     const run: Run = { lease, engine, give, signal, waits, ...(await read()) };
@@ -43,7 +46,7 @@ export async function expandLater(
       run,
       one,
       "expand",
-      steps.map((step) => taskOf(run, step)),
+      steps.map((step) => taskOf(run, step, work)),
     );
     await writeAs(run, [lineOf(one, "expand", "end")]);
   }
@@ -71,7 +74,7 @@ function refuseTooLarge(finished: Finished, later: Finished, lines: Run["lines"]
   }
 }
 
-function stepsFor(engine: Engine, finished: Finished, one: Finished[number]): readonly SqlStep[] {
+function stepsFor(engine: Engine, finished: Finished, one: Finished[number], canFill: boolean): readonly ExpandStep[] {
   const file = `migrations/${one.name}.json`;
   const before = finished[finished.indexOf(one) - 1];
   if (before === undefined) {
@@ -91,7 +94,7 @@ function stepsFor(engine: Engine, finished: Finished, one: Finished[number]): re
     });
   }
   return steps.expand.map((step) => {
-    if (step.kind === "sql") {
+    if (step.kind === "sql" || (step.kind === "fill" && canFill)) {
       return step;
     }
     throw stop({
@@ -104,16 +107,21 @@ function stepsFor(engine: Engine, finished: Finished, one: Finished[number]): re
 }
 
 type SqlStep = Extract<Step, { kind: "sql" }>;
+type ExpandStep = Extract<Step, { kind: "sql" | "fill" }>;
 
 /**
  * The tables and columns that a step would add, that are there, and that no run began (rule 23). An index only if it is
  * invalid: ours would be dropped, and one that somebody else is building is not ours.
  */
-async function madeByOthers({ lease, engine, lines, names }: Run, one: Finished[number], steps: readonly SqlStep[]) {
+async function madeByOthers({ lease, engine, lines, names }: Run, one: Finished[number], steps: readonly ExpandStep[]) {
   const started = startedIn(lines, one.migration, "expand");
   return lease.hold(async (query) => {
     const made: string[] = [];
-    for (const { name, about } of steps.filter((step) => !started.has(step.name))) {
+    for (const step of steps.filter(({ name }) => !started.has(name))) {
+      if (step.kind === "fill") {
+        continue;
+      }
+      const { name, about } = step;
       if (about?.does === "make-table" && names.has(about.table.name)) {
         made.push(`table ${about.table.name}`);
       }
@@ -128,7 +136,17 @@ async function madeByOthers({ lease, engine, lines, names }: Run, one: Finished[
   });
 }
 
-const taskOf = ({ engine, give }: Run, { name, sql, about }: SqlStep): Task => ({
+function taskOf(run: Run, step: ExpandStep, work: RecordWork | undefined): Task | LongTask {
+  if (step.kind === "sql") {
+    return changeOf(run, step);
+  }
+  if (work === undefined) {
+    throw new Error("A run without `work` refuses a fill value before its first step.");
+  }
+  return { name: step.name, walk: fillRecords(run.engine, step, work) };
+}
+
+const changeOf = ({ engine, give }: Run, { name, sql, about }: SqlStep): Task => ({
   name,
   // PostgreSQL builds and drops an index while others write. Only its constraint takes the table for itself.
   isQuiet:

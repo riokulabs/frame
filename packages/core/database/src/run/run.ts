@@ -7,6 +7,7 @@ import { quoted, tokenKeyTable } from "../tables/tables.ts";
 import { DatabaseError } from "../transaction/transaction.ts";
 import { type Finished, hashOf, makeTable, usualWaits, type Waits } from "./carry-out.ts";
 import { expandLater } from "./change-tables.ts";
+import type { RecordWork } from "./fill.ts";
 import { createAll, tablesFor } from "./first-run.ts";
 import {
   isChanging,
@@ -21,6 +22,7 @@ import {
 import { type Lease, RunStopped, takeLease } from "./lease.ts";
 import { type AppAccount, type Give, rightsFor, rightsIn, wrongAccount } from "./rights.ts";
 
+export type { FillTask, RecordWork } from "./fill.ts";
 export { announce, fits, withdraw } from "./fits.ts";
 export { type Fill, type Step, type Steps, stepsOf } from "./steps.ts";
 
@@ -30,7 +32,12 @@ export interface RunOptions {
   /** The account of the app, when it is another one. It gets the rights that it needs in each table. */
   readonly app?: AppAccount;
   readonly history: History;
-  /** Aborted: the run stops after the step that is running, gives the lease back and throws the reason (rule 30). */
+  /** Without it, a migration that has a fill value is refused before the first step. */
+  readonly work?: RecordWork;
+  /**
+   * Aborted: the run stops after the step, or the batch of filling, that is running, gives the lease back and throws the
+   * reason (rule 30).
+   */
   readonly signal?: AbortSignal;
 }
 export interface RunResult {
@@ -48,7 +55,7 @@ export const expand = (options: RunOptions): Promise<Outcome<RunResult>> => expa
 
 /** For tests: `index.ts` does not offer it, so nobody else can change how long a step waits. */
 export async function expandWithin(
-  { database, app, history, signal }: RunOptions,
+  { database, app, history, work, signal }: RunOptions,
   waits: Waits,
 ): Promise<Outcome<RunResult>> {
   const { engine } = database;
@@ -80,7 +87,7 @@ export async function expandWithin(
     const lease = await takeLease(pool, engine);
     try {
       await untilStill(lease, engine, waits.quietMs, signal);
-      return await expandWith({ lease, engine, give: rightsFor(engine, app), signal, waits }, finished);
+      return await expandWith({ lease, engine, give: rightsFor(engine, app), signal, waits, work }, finished);
     } finally {
       await lease.giveBack();
     }
@@ -163,6 +170,7 @@ interface Means {
   readonly give: Give;
   readonly signal: AbortSignal | undefined;
   readonly waits: Waits;
+  readonly work: RecordWork | undefined;
 }
 
 async function expandWith(means: Means, finished: Finished): Promise<Outcome<RunResult>> {
