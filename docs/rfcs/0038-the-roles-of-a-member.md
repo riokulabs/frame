@@ -96,7 +96,7 @@ member:0197f0c2-0000-7000-8000-00000000000b
 
 ### What is written down
 
-22. A change raises the `version` of the member, and is one entry in the history of this member (RFC 24): the action, who did it, and the field `core.roles` with the names that were added or removed (RFC 24 rule 39).
+22. Whoever becomes a member gets one entry of the kind `create`, with `version` 1 and all their roles in it. Each later change raises the `version` of the member, and is one entry in the history of this member (RFC 24): the action, who did it, and the field `core.roles` with the names that were added or removed (RFC 24 rule 39).
 23. `history` shows these entries only to somebody with the right `core.role.list`, and to the member themselves. For everybody else they are missing, and nothing says so. The versions of the member then have a gap. That can have other reasons too, and tells neither the role nor that it was about roles.
 24. The right `core.role.list` is for a question, as `core.state.read` is (RFC 30 rule 42), and not for an action that changes something. It has the optional input `member`, and gives the roles of one or of all members, 200 at a time, with who gave them and when. Without this right, a member can ask for themselves alone. For another one, the answer is that for an ID that nobody has.
 
@@ -142,7 +142,7 @@ export interface RoleChange {
   readonly kind: "give" | "take";
   readonly member: string;
   readonly role: string;
-  readonly by?: Asker; // absent only for `member add`
+  readonly by?: Asker; // absent for `member add` and for whoever signs up (RFC 45 rule 47)
 }
 export interface RolePage {
   readonly roles: readonly { readonly member: string; readonly role: string; readonly givenBy?: string; readonly givenAt: string }[];

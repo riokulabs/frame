@@ -287,7 +287,7 @@ In `data`:
 ```ts
 export interface ChangePart {
   readonly name: string; // of an action or a hook
-  readonly by: Asker; // RFC 23
+  readonly by?: Asker; // RFC 23. Absent: nobody asked (rule 34)
   readonly causedBy?: number;
   readonly asked?: true; // an action of the model that the request itself named: rules 14 and 28
 }
