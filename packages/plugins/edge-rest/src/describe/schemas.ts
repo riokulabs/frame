@@ -31,6 +31,9 @@ const day = "[1-9][0-9]{3}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])";
 const clock = "(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]";
 const existingDay = "The day has to exist.";
 const asWhole = "It is replaced as a whole, so send all its parts.";
+const chosenId =
+  "The ID of the new record, if you choose it yourself: of version 7. If the request is sent twice with it, one record is " +
+  "saved.";
 const clean = "No zero character, no half of a character, and at most 30 combining marks in a row.";
 
 /** From here on, two characters can become one in the form NFC, and only then is the length counted. */
@@ -84,10 +87,10 @@ const inputs: Readonly<Record<Kind, (settings: Settings) => Schema>> = {
   date: () => ({ type: "string", format: "date", pattern: `^${day}$`, description: existingDay }),
   time: () => ({ type: "string", pattern: `^${clock}$` }),
   datetime: () => datetime,
-  id: ({ collection }) => ({
+  id: ({ collection, new: isNew }) => ({
     ...{ type: "string", format: "uuid" },
     pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
-    description: `The ID of a record of ${collection}.`,
+    description: isNew === true ? chosenId : `The ID of a record of ${collection}.`,
   }),
   file: () => ({ ...inputs.id({}), description: "The ID of a file that was sent before." }),
   money: () => ({
