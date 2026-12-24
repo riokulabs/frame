@@ -55,6 +55,9 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
    | ------------------------------------------------- | --------------------------------------------------------- | ----------------- |
    | `check [--all]`                                   | Rules 17 to 25                                            | RFC 20            |
    | `resolve`                                         | Chooses the plugins and writes the lock file. Rule 51     | `lockApp`, RFC 15 |
+   | `status [--database]`                             | What the app has, and how it stands                       | RFC 56            |
+   | `collection add`, `field add`                     | Write schema files                                        | RFC 56            |
+   | `plugin add`, `plugin remove`                     | Change the configuration and the lock file                | RFC 56            |
    | `types`                                           | Rule 52                                                   | RFC 46            |
    | `migrate plan [--answers <file>]`                 | Writes `next.json`. The file holds the `Answers`. Rule 51 | RFC 18            |
    | `migrate finish --name <slug>`                    | Closes it                                                 | RFC 18            |
@@ -74,7 +77,7 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
 3. The app is the nearest folder with an `app.config.json`, from the present one upwards. `--app <folder>` names another one. Without such a file anywhere, the answer is `cli.no_app`, which names the folder where the search began, and nothing is loaded. If `--app` names a folder without it, the answer is `app.config_not_loaded` (RFC 9 rule 3).
 
    Unless `--app` named the folder, the owners are looked at before the file is read. Each of these has to belong to whoever runs the command: the file, its folder, and every folder above it. If a link leads to the file, the link and the folders of its target count too. A folder above, and a link, may also belong to root. The file and its folder may too, if neither its group nor others can write there, as in an image. If one of them belongs to somebody else, or nobody can say to whom, the answer is `cli.foreign_folder`, and nothing further up is taken. Otherwise somebody could put an app into `/tmp`, and `check` in a folder below would run their code. What is loaded is the path without links that was looked at. Windows has no such owners, so nothing is looked at there.
-4. Options are read with `parseArgs` of Node.js, in strict mode. An option that is given twice is wrong.
+4. Options are read with `parseArgs` of Node.js, in strict mode. An option that is given twice is wrong, unless its help says that it can stand several times (RFC 56).
 5. An unknown command or option gives `cli.unknown_command` or `cli.unknown_option`, before anything of the app is read. It suggests the nearest known name, if at most 2 letters have to be changed, added, removed or swapped.
 
 ### Answers
@@ -82,7 +85,7 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
 6. The exit code is 0 for success, 1 for problems, 2 for wrong use, and 3 for a missing yes or value. The table under "Errors" says which code has which.
 7. If several hold, only the first of these is given: wrong use, `cli.production_target`, a missing yes or value, a wrong target, `cli.busy`.
 8. `migration.confirm_loss` and `migration.confirm_package` are a missing yes: 3.
-9. With `--json`, standard output is one JSON object and a line feed, written at the end: `ok`, `result` and `problems`. `result` is `null` if there is none.
+9. With `--json`, standard output is one JSON object and a line feed, written at the end: `ok`, `result`, `problems` and `next`, the command that comes next (RFC 56 rule 1). `result` is `null` if there is none.
 10. Each problem has `code`, `where`, `message` and `fix`. `where` is a list of texts. A place of RFC 13, 17 and 18 becomes one text, such as `csat: schema/survey.json: fields[1].name`, as in the report of `runApp`.
 11. Without `--json`, the same goes to standard output as text. What goes on in between, and each question, goes to standard error.
 12. A person is there if standard input and standard error are terminals, and `--json` is not given. Only then a question is asked.
@@ -305,3 +308,4 @@ All problems of the RFCs that a command rests on: 1, except rule 8.
 - 2026-12-24, rules 20, 42, 46, 51 and 52: `notFollowed` in the example, owners on Windows, and how to test the new rules.
 - 2026-12-24, by S-089, rules 44 and 45: whoever signs up in a new app can use it at once, and one command makes them its owner.
 - 2026-12-24, by RFC 54, rule 2: `start --json`.
+- 2026-12-24, by RFC 56, rules 1, 4 and 9: commands for an app that exists, and `next`.
