@@ -2,12 +2,11 @@
 // Its people are made up, and live in these tests alone: a real app has no way yet to say who asks.
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { ana, failureIn, forAll, freePort, type Sent, sender, tom } from "./support/help-desk/client.ts";
+import { ana, atFreePort, failureIn, forAll, type Sent, sender, tom } from "./support/help-desk/client.ts";
 import { mia, personOf, toms } from "./support/help-desk/help-desk.ts";
 import { startHelpDesk } from "./support/help-desk/start.ts";
 
-const port = await freePort();
-const helpDesk = await startHelpDesk(port);
+const { port, started: helpDesk } = await atFreePort((free) => startHelpDesk(free));
 after(() => helpDesk.stop());
 const send = sender(port);
 const ticket = { subject: "Die Tür schließt nicht 🚪", priority: "high", requester: mia };
@@ -102,8 +101,7 @@ test("a page of another website opens no ticket, also with the token of a person
 });
 
 test("S-043: each person reads over REST what they may read, and hears nothing of the rest", async (t) => {
-  const own = await freePort();
-  const desk = await startHelpDesk(own);
+  const { port: own, started: desk } = await atFreePort((free) => startHelpDesk(free));
   t.after(() => desk.stop());
   const sendThere = sender(own);
   const opened = await sendThere({ body: { ...ticket, priority: "low" }, headers: ana });
@@ -177,7 +175,7 @@ test("S-043: each person reads over REST what they may read, and hears nothing o
 });
 
 test("after its stop, nothing is open", async () => {
-  const other = await startHelpDesk(await freePort());
+  const { started: other } = await atFreePort((free) => startHelpDesk(free));
   await other.stop();
   const address = /http:\/\/localhost:\d+/.exec(other.window)?.[0] ?? assert.fail();
   await assert.rejects(fetch(address), { message: "fetch failed" });
