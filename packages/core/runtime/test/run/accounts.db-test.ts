@@ -28,6 +28,9 @@ const service = {
     const found = await store.userByAddress(address);
     return found?.passwordHash === hashOf(password) ? enter(store, found.id) : undefined;
   },
+  async hash(ctx, { password }) {
+    return hashOf(password);
+  },
 };
 async function answer(ctx) {
   const outcome = await ctx.run("ticket.create", { name: "Door" });
@@ -214,11 +217,47 @@ test("(S) an address that is taken gets the same answer, and the window shows no
   );
 });
 
+test("(S) whoever forgot the password chooses a new one with the code from the window, and is signed out elsewhere", async (t) => {
+  const place = await placeFor(t, await appOf());
+  const app = await started(t, place);
+  const [browser, elsewhere] = [await browserAt(place.port, app), await browserAt(place.port, app)];
+  const user = await signedUp(elsewhere, app, ana, ofAna);
+  const from = app.output.stderr.length;
+  // The first is unknown and gets no mail, or it would stand before the one of Ana.
+  for (const address of [ben, ana]) {
+    assert.deepEqual(await browser.post("/.auth/new-password", { address }), [200, { sent: true }]);
+  }
+  const mail = await shown(app, from, "as it is.\n");
+  const [, link = assert.fail(mail)] = /^ {2}Your code: ([A-Za-z0-9_-]{43})$/m.exec(mail) ?? [];
+  assert.equal(
+    mail,
+    `Mail to ${ana}: Choose a new password for helpdesk\n  Your code: ${link}\n` +
+      "  It counts once, for 1 hour. If you did not ask for it, do nothing. Your password stays as it is.\n",
+  );
+  assert.deepEqual(await elsewhere.post(door), known);
+
+  const before = app.output.stderr.length;
+  const [newer, usual] = ["the newer password of Ana", "/.auth/sign-in"];
+  assert.deepEqual(await browser.post("/.auth/link", { link }), [200, { for: "new-password", address: ana }]);
+  assert.deepEqual(await browser.post("/.auth/finish", { link, password: newer }), [200, { user }]);
+  assert.deepEqual([await browser.post(door), await elsewhere.post(door)], [known, unknown]);
+  assert.equal(
+    await shown(app, before, "password now.\n"),
+    `Mail to ${ana}: Your password for helpdesk was changed\n` +
+      "  Whoever was signed in with the old one is signed out. If it was not you, ask for a new password now.\n",
+  );
+  assert.deepEqual(await elsewhere.post(usual, { address: ana, password: ofAna }), [401, "auth.failed"]);
+  assert.deepEqual(await elsewhere.post(usual, { address: ana, password: newer }), [200, { user }]);
+  for (const secret of [ofAna, newer]) {
+    assert.equal((app.output.stdout + app.output.stderr).includes(secret), false);
+  }
+});
+
 test("without a provider the app starts, and has no address for signing in", async (t) => {
   const place = await placeFor(t, await appOf({ app: "helpdesk", plugins: [] }));
   const app = await started(t, place);
   const { post } = await browserAt(place.port, app);
-  for (const address of ["sign-up", "link", "finish", "sign-in", "sign-out"]) {
+  for (const address of ["sign-up", "new-password", "link", "finish", "sign-in", "sign-out"]) {
     assert.deepEqual(await post(`/.auth/${address}`), [404, "request.unknown_address"], address);
   }
 });
