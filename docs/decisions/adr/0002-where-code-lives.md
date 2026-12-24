@@ -127,8 +127,12 @@ Where an accepted RFC writes a type or a signature, the RFC wins, to the letter,
 27. Fields of exported types, and lists that a function receives, are `readonly`, unless changing them is their purpose. (review)
 28. No `any`, no `!`, no `enum`. A cast with `as` stands only where data enters, right after the check that proves it. `as const` and `satisfies` are free. (lint, and review for casts)
 29. A function with more than three parameters takes an object. (review)
-30. A file has at most 300 lines and a function at most 60, tests included. (lint)
-31. A comment says why, not what. Where a rule of an RFC decides, it names it: `// RFC 8, rule 25`. (review)
+30. A function has a complexity of at most 15, as Biome counts it, tests included. A file of more than 300 lines or a function of more than 60 gives a hint and is accepted: code is split by meaning, and not to fit a number. No comment switches these limits off. (check)
+31. A comment says why, not what, in words that hold without any other document. No comment and no title of a test has the number of a rule, of one of our RFCs or of a story. The RFCs of the internet may be named. The README of a package links to its design. (check, and review for the reason)
+32. A name uses the words of the trade: handler, route, middleware, limit, principal, transaction, record, location, context, options, result. The words that `check` refuses stand in `scripts/check/readable-code/read-code.ts`. (check)
+33. An exported name says what it is without its folder, and is there once in the repository. A type and the value with the same name in one file count as one. (check)
+34. No spread of an object or a list that is written out in the same place, such as `...{ a, b }`. (check)
+35. `scripts/check/readable-code/unfinished.ts` lists for each package which of the rules 30, 31 and 39 to 41 it does not follow yet. The list only gets shorter: a new package is not on it, and an entry that is no longer needed is refused. (check)
 
 ### Everything else
 
@@ -156,6 +160,10 @@ The RFCs name packages and not folders, so none of them changes.
 
 **The move has to change with it,** in one pull request: the workspace list, the references in `tsconfig.json`, the build, the checks of imports, copies, test files, names and package age, and the scopes of commit
 subjects. `.tsbuildinfo` moves out of `dist`, which is what gets published. A scope stays the name of a package, in whatever group it is. Otherwise every older commit with `(schema)` would fail.
+
+## Changes
+
+- 2026-12-24, rules 30, 31 and 39 to 42: three readers who did not know the code found it hard to read. The limits of 300 and 60 lines had led to files and functions that were cut to fit, and to spreads that only save lines. Rule 31 had asked for the numbers of rules, so nobody could read the code without the RFCs.
 
 ## What would change our mind
 

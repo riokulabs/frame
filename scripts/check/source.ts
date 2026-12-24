@@ -1,4 +1,5 @@
-// Reads what code files import, with the parser of the compiler, so comments and strings cannot mislead it.
+// Reads code files with the parser of the compiler, so comments and strings cannot mislead it. Most of it is about what
+// they import.
 import { type ModuleExportName, type Node, type SourceFile, SyntaxKind } from "typescript/unstable/ast";
 import {
   isAwaitExpression,
@@ -169,7 +170,10 @@ export function relativeTarget(file: string, from: string): string | undefined {
 }
 
 /** Parses every code file in `files`, and collects what `read` finds in each. */
-function readCode<Found>(files: Record<string, string>, read: (file: string, source: SourceFile) => Found[]): Found[] {
+export function readCode<Found>(
+  files: Record<string, string>,
+  read: (file: string, source: SourceFile) => Found[],
+): Found[] {
   const names = Object.keys(files).filter(isCode);
   if (names.length === 0) {
     return [];
@@ -190,7 +194,7 @@ function readCode<Found>(files: Record<string, string>, read: (file: string, sou
     return names.flatMap((name) => {
       const source = program?.getSourceFile(`${root}/${name}`);
       if (source === undefined) {
-        throw new Error(`${name}: the compiler cannot read this file, so its imports are unknown.`);
+        throw new Error(`${name}: the compiler cannot read this file, so nothing in it can be checked.`);
       }
       return read(name, source);
     });
