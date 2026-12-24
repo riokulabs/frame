@@ -25,7 +25,7 @@ The names of files are those that Tom would choose. The designs decide how the c
 | `schema/invoice.json`       | Number, project, note, day when it is due, total, status, and to whom it went | all     | 1    |
 | `schema/invoice-line.json`  | Invoice, text, quantity, price of one                                         | S-108.2 | 1    |
 | `schema/payment.json`       | Invoice, amount, the ID at the payment service. Append-only                   | S-108.3 | 1    |
-| `access/roles.ts`           | `accountant`, `worker`, and `payments`, which is for the payment service only | all     | 1    |
+| `access/roles.ts`           | `accountant` and `worker` for people, `payments` and `customer-page` for routes | all     | 1    |
 | `routes/project-summary.ts` | What is still unpaid in a project                                             | S-108.1 | 1    |
 | `routes/send-invoice.ts`    | Sending an invoice                                                            | S-108.2 | 1    |
 | `routes/pay.ts`             | The page that a customer opens                                                | S-108.3 | 1    |
@@ -41,7 +41,7 @@ The names of files are those that Tom would choose. The designs decide how the c
 
 The status of an invoice goes from `draft` to `open` to `paid`. A draft or an open one can become `void`. There is no other way.
 
-**Who may what:** `accountant` reads and changes customers, projects, invoices and lines. `worker` reads projects and the names of customers, and may change the name of a project, and nothing else. Nobody but `payments` writes a payment.
+**Who may what:** `accountant` reads and changes customers, projects, invoices and lines. `worker` reads projects and the names of customers, and may change the name of a project, and nothing else. Two roles are for no person: `payments`, for the message of the payment service, is the only one that writes a payment. `customer-page`, for the page that Mia opens, reads invoices and lines and changes nothing.
 
 ## Stories
 
