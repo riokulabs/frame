@@ -43,9 +43,6 @@
       "path": "../http"
     },
     {
-      "path": "../routes"
-    },
-    {
       "path": "../calls"
     },
     {

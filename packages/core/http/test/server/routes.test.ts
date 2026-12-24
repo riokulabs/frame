@@ -112,3 +112,14 @@ test("in development, whoever has neither the link nor a sign-in learns of no ro
   assert.deepEqual(events, []);
   assert.equal((await ask("GET /hello", ["Cookie: s=ada"])).body, "ok");
 });
+
+test("a request that is broken off is closed at once, also while the code of its route still runs", async (t) => {
+  const code = Promise.withResolvers<void>();
+  const { ask, events } = await withRoutes(t, { limits: { answer: 50 } }, async () => {
+    await code.promise;
+    return text("too late");
+  });
+  assert.equal(failure(await ask("GET /hello")).body.code, "system.busy");
+  assert.deepEqual(events, ["answer", "end"]);
+  code.resolve();
+});

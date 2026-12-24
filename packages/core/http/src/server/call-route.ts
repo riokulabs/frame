@@ -15,6 +15,12 @@ export async function callRoute<Asker>(
   report: (entry: RouteFault) => void,
 ): Promise<void> {
   const { number, exchange } = running;
+  if (exchange.signal.aborted) {
+    call.end();
+    return; // Whoever asked is gone already.
+  }
+  // Also when nobody waits for the answer any more: the code of the route may go on, but it gets no more records.
+  exchange.signal.addEventListener("abort", () => call.end(), { once: true });
   let outcome: RouteOutcome;
   try {
     outcome = await call.answer(member);
