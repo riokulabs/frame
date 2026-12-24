@@ -74,6 +74,18 @@ test("(S) S-053.1: a secret that was changed or cut before it came here is found
   assert.equal(messageOf([nfc], { says: `at ${nfc.normalize("NFC")}.` }), "at [secret].");
 });
 
+test("(S) S-053.1: in an address, a secret is found with small hexadecimal digits, and with + for a space", () => {
+  const secret = "Xk4\u00e9 / Qp9!";
+  for (const form of [
+    ...["Xk4%c3%a9%20%2f%20Qp9!", "Xk4%C3%a9%20%2F%20Qp9!", "Xk4%C3%A9+%2F+Qp9!", "Xk4%c3%a9+%2f+Qp9%21"],
+    ...["Xk4%C3%A9+%2F+Qp9%21"],
+  ]) {
+    assert.equal(messageOf([secret], { says: `at ${form}/x` }), "at [secret]/x", form);
+  }
+  // One that itself ends in the middle of such a sign.
+  assert.equal(messageOf(["Xk4%c"], { says: "at Xk4%c3" }), "at [secret]3");
+});
+
 test("(S) S-053.1: of secrets that lie in each other or overlap, no part is left", () => {
   assert.equal(messageOf(["abcdef", "cd"], { says: "1 abcdef 2" }), "1 [secret] 2");
   assert.equal(messageOf(["cde", "abcdef"], { says: "1 abcdef 2 cde" }), "1 [secret] 2 [secret]");

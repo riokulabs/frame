@@ -18,7 +18,17 @@ export function startGuarded(file: string, environment: NodeJS.ProcessEnv) {
   });
   const calls: OutsideCall[] = [];
   const lines = createInterface({ input: child.stdio[3] as Readable });
-  lines.on("line", (line) => calls.push(JSON.parse(line)));
+  lines.on("line", (line) => calls.push(...callIn(line)));
   const outsideCalls: Promise<readonly OutsideCall[]> = once(lines, "close").then(() => calls);
   return { child, outsideCalls };
+}
+
+/** The code under test can write there too, so a line may be anything. */
+function callIn(line: string): readonly OutsideCall[] {
+  try {
+    const { what, place }: Partial<OutsideCall> = JSON.parse(line) ?? {};
+    return typeof what === "string" && typeof place === "string" ? [{ what, place }] : [];
+  } catch {
+    return [];
+  }
 }

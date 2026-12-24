@@ -96,3 +96,17 @@ test("RFC 33 rule 19: files stay open, and asking what is permitted is no try", 
     rmSync(file);`);
   assert.deepEqual([status, output, calls], [0, "written false false\n", []]);
 });
+
+test("(S) RFC 33 rule 19: what a plugin writes in the place of the calls ends nothing, and hides no call", async () => {
+  const { status, calls } = await run(`
+    import { spawn } from "node:child_process";
+    import { writeSync } from "node:fs";
+    for (const line of ["no JSON\\n", "\\n", "null\\n", "5\\n", "{}\\n", "[1]\\n", "without an end"]) writeSync(3, line);
+    try { spawn("ls"); } catch {}
+    writeSync(3, '{"what":');`);
+  assert.equal(status, 0);
+  assert.deepEqual(
+    calls.map(({ what }) => what),
+    ["program"],
+  );
+});

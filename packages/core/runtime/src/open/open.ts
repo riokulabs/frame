@@ -23,7 +23,7 @@ export interface AppReport extends Omit<ActionReport, "error"> {
 export interface OpenOptions {
   readonly database: Omit<DatabaseOptions, "keyOf" | "max">;
   readonly now?: () => Date;
-  /** Called once for each request. What it gives makes every ID of this request. */
+  /** Called once for each request, and for each member that is added. What it gives makes every ID of this request. */
   readonly newIds?: (workspaceId: string) => () => string;
   /** Whoever asks, with the roles that they have now. */
   readonly principalsOf: (at: At, asker: Asker) => Promise<readonly Principal[]>;
@@ -57,7 +57,7 @@ export async function openApp(app: PreparedApp, options: OpenOptions): Promise<O
     ...(app.database?.max !== undefined && { max: app.database.max }),
   });
   try {
-    return closing(partsOn(database, app, tables, options).runner, database, app.roles);
+    return closing(partsOn(database, app, tables, options).runner, database, app.roles, options);
   } catch (error) {
     await database.close();
     throw error;
@@ -123,7 +123,12 @@ function contextsOf({ plugins, contextOf }: PreparedApp["app"]): PreparedApp["ap
 }
 
 /** A request asks the database several times, so the database has to stay open until the request ends. */
-function closing(runner: Runner, database: Database, known: readonly string[]): OpenApp {
+function closing(
+  runner: Runner,
+  database: Database,
+  known: readonly string[],
+  { now, newIds }: Pick<OpenOptions, "now" | "newIds">,
+): OpenApp {
   const running = new Set<Promise<unknown>>();
   let closed: Promise<void> | undefined;
   async function run<T>(begin: () => Promise<T>): Promise<T> {
@@ -139,8 +144,16 @@ function closing(runner: Runner, database: Database, known: readonly string[]): 
       runAction: (request) => run(() => runner.runAction(request)),
       dryRun: (request) => run(() => runner.dryRun(request)),
     }),
+    // Whoever calls this chooses neither the ID nor the time: only the options of `openApp` do.
     addMember: (workspaceId, { roles, name }) =>
-      run(() => addMember(database, workspaceId, { roles, known, ...(name === undefined ? {} : { name }) })),
+      run(() =>
+        addMember(database, workspaceId, {
+          ...{ roles, known },
+          ...(name !== undefined && { name }),
+          ...(now && { now: now() }),
+          ...(newIds && { id: newIds(workspaceId)() }),
+        }),
+      ),
     close() {
       closed ??= Promise.allSettled(running).then(() => database.close());
       return closed;

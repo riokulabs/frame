@@ -1,6 +1,5 @@
-// Opens an app for a test (RFC 33 rules 3, 5, 7 to 10 and 13).
+// Opens an app for a test (RFC 33 rules 3, 5 and 7 to 13).
 import { AsyncResource } from "node:async_hooks";
-import { randomUUIDv7 } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -20,9 +19,13 @@ import { inWords, warningInWords } from "@unpublished/kernel";
 import { type AppReport, openApp, type PreparedApp, prepareApp, readModel } from "@unpublished/runtime";
 import { closeNetwork } from "../guard/guard.ts";
 import { type TestWorkspace, workspaceIn } from "./client.ts";
+import { type TestClock, testClock } from "./clock.ts";
+import { testIds } from "./ids.ts";
 import { chosenSetup } from "./setups.ts";
 
 export interface TestApp {
+  /** It gives every time that the framework saves, and a part of each ID. So two runs give the same ones. */
+  readonly clock: TestClock;
   /** A new one. Each test takes its own. */
   workspace(): Promise<TestWorkspace>;
   /** Removes the database. It also happens when the tests of the file are over. */
@@ -120,14 +123,20 @@ async function openIn(app: PreparedApp, setup: DatabaseOptions): Promise<TestApp
     if (!run.ok) {
       throw refusal(run.problems);
     }
-    const open = await openApp(app, { database, principalsOf: roleStore.principalsOf, report });
+    const clock = testClock();
+    const ids = testIds(clock);
+    const open = await openApp(app, {
+      ...{ database, principalsOf: roleStore.principalsOf, report },
+      ...{ now: () => new Date(clock.now), newIds: ids.newIds },
+    });
     let closed: Promise<void> | undefined;
     return {
+      clock,
       async workspace() {
         if (closed !== undefined) {
           throw new Error("This app is closed. Open it again with testApp.");
         }
-        return workspaceIn(randomUUIDv7(), open); // Until `create` of `control-plane` is there (rule 13).
+        return workspaceIn(ids.workspace(), open); // Until `create` of `control-plane` is there (rule 13).
       },
       close() {
         closed ??= open.close().finally(made.remove);

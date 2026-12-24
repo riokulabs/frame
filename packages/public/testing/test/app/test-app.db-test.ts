@@ -124,7 +124,11 @@ test("RFC 33 rules 8 and 9: with migrations or without, each call has its own da
       return { system, id: (await system.run("rental.create", { name: "Zoé", due: "2020-01-05" })).id };
     }),
   );
-  assert.equal((await second?.system.tryRun("rental.check", { rental: first?.id }))?.ok, false);
+  // Both made the same ID (rule 12), so only one more record shows that they do not share a database.
+  assert.equal(first?.id, second?.id);
+  const { id: more } = (await first?.system.run("rental.create", { name: "Ben", due: "2020-01-05" })) ?? {};
+  assert.equal((await first?.system.tryRun("rental.check", { rental: more }))?.ok, true);
+  assert.equal((await second?.system.tryRun("rental.check", { rental: more }))?.ok, false);
   await Promise.all(apps.map((app) => app.close()));
   assert.deepEqual(await databasesOfTheKit(), known);
   assert.deepEqual(all.map(contentOf), before);
