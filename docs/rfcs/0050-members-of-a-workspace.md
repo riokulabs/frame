@@ -87,7 +87,7 @@ The same for Tom gives `data.not_found` or `access.denied`, as for a ticket that
     | `PATCH /core/members/{id}/.try`                             | A dry run of it      |
 
 15. All rules of RFC 37 for a collection hold: the description, `off`, `api.json` and what breaks other programs. `off` can name `core.member.read` and `core.member.update`.
-16. The name is personal, so `filter[name]` gives `request.invalid` (RFC 37 rule 21). A field to search in, such as "type a name", asks with `.query` and `icontains`.
+16. The name is personal, so `filter[name]` gives `request.invalid` (RFC 37 rule 21). A field to search in, such as "type a name", asks with `.query` and `icontains`. It needs no other comparison beside it (RFC 27 rule 41): "mul" has to find Tom Müller, and a workspace has few members beside its records. The 5 seconds of RFC 27 rule 42 hold.
 17. No other collection of the core has an address.
 
 ## Tables and types
@@ -162,3 +162,4 @@ RFC 13 rule 69, RFC 14 rule 13, RFC 17 rule 1, RFC 26 (`member add`), RFC 28 rul
 ## Changes
 
 - 2026-12-24, by S-089: `addMember` gives the state too (RFC 35 rule 32).
+- 2026-12-24, rule 16: `icontains` alone. RFC 27 rule 41 refused it.

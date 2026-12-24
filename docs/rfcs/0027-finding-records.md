@@ -141,7 +141,7 @@ A related record is reached in three ways, one for each part of the question:
 
 ### Limits and time
 
-41. `contains` is allowed only beside another comparison that narrows the list by an index. That is `eq`, `in`, `startsWith` or one of `lt` to `gte` with a field that comes first in an index, `ieq` or `istartsWith` with a field that has an index by RFC 28 rule 8, or `eq` and `in` with an ID or a relation. It has to stand under `and` alone, from the top. Otherwise it is `data.query_too_large`, which says so. The access rules do not count for that.
+41. `contains` is allowed only beside another comparison that narrows the list by an index. That is `eq`, `in`, `startsWith` or one of `lt` to `gte` with a field that comes first in an index, `ieq` or `istartsWith` with a field that has an index by RFC 28 rule 8, or `eq` and `in` with an ID or a relation. It has to stand under `and` alone, from the top. Otherwise it is `data.query_too_large`, which says so. The access rules do not count for that. In the `where` of an included relation, `contains` needs nothing beside it: the relation narrows that list by its index. The members (`core.member`) are an exception too (RFC 50 rule 16).
 42. A question has 5 seconds in the database for all its statements, and 60 in a job. Each statement gets what is left as `statementMs`. After that, it is `data.query_too_slow`.
 43. All statements of a question run in one `read` (RFC 16), or in the transaction of the action that asks. `strong` is that of RFC 16 rule 29.
 44. If a statement would have more than 60,000 values, RFC 22 rule 39 says what happens.
@@ -349,3 +349,4 @@ The form of rule 21 is from Q-DAT-10. What was asked, each with 100,000 tickets 
 - 2026-12-23, rule 11: `sort`, `groupBy` and `totals` are named as well.
 - 2026-12-23, by RFC 28, rules 17, 24 and 41: a list can be sorted by a `string`.
 - 2026-12-24, rule 49: what `certain` changes in a condition, and what not.
+- 2026-12-24, rule 41: `contains` in an included list, and for members. Read to the letter, it refused both, although the relation narrows the one and RFC 50 needs the other.
