@@ -60,6 +60,7 @@ There, every query has to name the company. Forget it once, and one customer rea
 ```ts
 export const send = route("POST /invoices/:invoice/send", {
   action: "invoice.send",
+  runsAs: "billing",
   writes: ["invoice"],
   params: { invoice: target("invoice") },
   body: { note: string({ max: 500 }) },
@@ -71,7 +72,7 @@ export const send = route("POST /invoices/:invoice/send", {
 });
 ```
 
-`issue` is a step of the schema, from `draft` to `open`. A status changes only by its steps, and a step refuses when the invoice is not where it begins. So sending twice, also at the same moment, needs no line here. `refuse` is imported from the SDK, like `route`.
+`issue` is a step of the schema, from `draft` to `open`. A status changes only by its steps, and a step refuses when the invoice is not where it begins. So sending twice, also at the same moment, needs no line here. Only the role `billing` may take this step, and accountants may call this route. So nobody opens an invoice past it, and the history still names Ana. `refuse` is imported from the SDK, like `route`.
 
 **A webhook.** The signature, the company, the repeat and the rights are one line each:
 
@@ -79,6 +80,7 @@ export const send = route("POST /invoices/:invoice/send", {
 export const paid = route("POST /webhooks/stripe", {
   from: signed(stripe, { secret: "env:STRIPE_SECRET" }),
   body: unchecked<StripeEvent>(),
+  ignore: ({ body }) => body.type !== "invoice.paid", // answered with 204, and nothing runs
   workspace: ({ body }) => body.data.object.metadata.workspace,
   once: ({ body }) => body.id,
   runsAs: "payments",
@@ -147,14 +149,14 @@ server.use(app.listener); // or Express
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Who may call a route?                         | Without `from`, members only. `roles: ["accountant"]` narrows that. With `writes`: nobody, until a role allows the action. Any other method than `GET` without `writes` has to state `roles`, because it may do something outside. `check` lists every route that all members can call      |
 | What may an open or signed route do?          | What the role in `runsAs` may do. Without one, it reads no records. 60 requests a minute for each sender, if it is open                                                                                                                                                                     |
-| Who is signed in, on an open page?            | Ignored, unless a `GET` route says `who: "optional"`. Then `who` has the member of this company, or nothing. It gives no rights: the records still follow `runsAs`. An ended sign-in counts as none                                                                                         |
-| Validation                                    | Our field types, or any library with Standard Schema, such as Zod. Unknown input is refused                                                                                                                                                                                                 |
+| Who is signed in, on an open page?            | Ignored, unless a `GET` route says `who: "optional"`. Then `who` has their ID, and their name if they are a member of this company. It gives no rights: the records still follow `runsAs`. A token, or a sign-in that has ended, counts as nobody. No cache may keep the answer             |
+| Validation                                    | Our field types, or any library with Standard Schema, such as Zod. Unknown input is refused. A route can say that other values behind the `?` are ignored, because mail programs add some                                                                                                   |
 | What can a handler return?                    | A value (JSON), a text, nothing (204), `reply(value, { status })`, `redirect(path)`, or a `Response`, also a stream. With `writes`, no `Response`. A page is written with `html`, which escapes every value. HTML may run no script unless the route sets its own `Content-Security-Policy` |
 | Why does a change have a name?                | Roles and history use it. So an address can move without taking rights away. It runs only at its address, with the rules around it, until the app opens another way, such as the command line                                                                                               |
 | Why `/api/v1/invoices` and not `/invoices`?   | You write the address that you call. One setting can put a prefix before your own routes                                                                                                                                                                                                    |
-| Calls to other servers in a changing route    | Not there: it runs in a transaction, for 5 seconds at most, and may run again. A `POST` without `writes` can call out first and then `run` an action                                                                                                                                        |
+| Calls to other servers in a changing route    | Not there: it runs in a transaction, for 5 seconds at most, and may run again. A `POST` without `writes` can call out first and then `run` an action. A `GET` can never change anything, also not through a service                                                                         |
 | `after` on a route that changes something     | Runs in the same transaction. If it fails, nothing is saved                                                                                                                                                                                                                                 |
-| What does `remove` close?                     | The address alone. `check` says in which other ways the action can still run. To close those, take the right away                                                                                                                                                                           |
+| What does `remove` close?                     | The address for this method: 405, or 404 if no method is left. The action stays, and `check` says in which other ways it can run. To close those, take the right away                                                                                                                       |
 | The same webhook twice, also at the same time | One change, and the same answer. Remembered for 30 days, for this route and this company. If the signature covers no time, it is never forgotten                                                                                                                                            |
 | How long may an answer take?                  | 30 seconds until it begins, or as the route says. Then as long as it needs                                                                                                                                                                                                                  |
 | May a plugin open a route to everybody?       | Only after the app names the address in its configuration                                                                                                                                                                                                                                   |
@@ -163,7 +165,6 @@ server.use(app.listener); // or Express
 
 - A role may read more than the caller. What such a route returns is the responsibility of its author.
 - An app can call other servers and write files. No right protects that.
-- `issue` can also be run without the route, by whoever has the right to it. Where the route must be the only way, it gets `runsAs`, and only that role may issue.
 
 ## Order of building
 
