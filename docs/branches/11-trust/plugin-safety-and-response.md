@@ -40,7 +40,7 @@ npm 12 changed the defaults in our favor. [Lifecycle scripts, implicit native bu
 
 ## Publishing our packages
 
-1. CI builds from the protected branch of the release (EVO-14) and proves its identity to npm with trusted publishing. No long-lived token exists.
+1. CI builds from the protected branch of the release, and an experimental one from `main` or a pull request (EVO-14). It proves its identity to npm with trusted publishing. No long-lived token exists.
 2. CI can only stage a version. [Staged publishing](https://github.blog/changelog/2026-05-22-staged-publishing-and-new-install-time-controls-for-npm) keeps it uninstallable until a maintainer approves it with two-factor authentication. From the first beta on, experimental releases go out without this approval, and never under the tag `latest` (TRU-10).
 3. The release carries provenance, a changelog and a software bill of materials (SBOM).
 
