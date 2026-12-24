@@ -24,7 +24,7 @@ const names = [
 const jobs = ["sys_job", "sys_job_name"];
 /** The hash is from another program: SHA-256 of `["fold1","sys_member"]`. */
 const ofMembers = ["sys_member", "sys_fold1_sys_member_6609a5c022"];
-const workspaces = ["sys_directory", "sys_workspace"];
+const workspaces = ["sys_directory", "sys_token_key", "sys_workspace"];
 const accounts = ["sys_user", "sys_user_password", "sys_sign_in", "sys_link", "sys_try"];
 
 /** As RFC 23, RFC 24, RFC 25, RFC 35, RFC 38, RFC 39, RFC 43, RFC 45 and RFC 52 print them, for PostgreSQL. The hashes are those of RFC 17 rule 19, worked out apart from this code. */
@@ -239,6 +239,11 @@ CREATE TABLE "sys_directory" (
   CONSTRAINT "PK sys_directory" PRIMARY KEY ("id"),
   CONSTRAINT "UQ sys_directory" UNIQUE ("name")
 )
+CREATE TABLE "sys_token_key" (
+  "one" smallint NOT NULL,
+  "key" varchar(43) COLLATE "C" NOT NULL,
+  CONSTRAINT "PK sys_token_key" PRIMARY KEY ("one")
+)
 CREATE TABLE "sys_workspace" (
   "workspace_id" uuid NOT NULL,
   "state" varchar(16) COLLATE "C" NOT NULL,
@@ -277,6 +282,7 @@ const homeTable = `CREATE TABLE "sys_directory_home" (
 const hashes: Record<string, string> = {
   "PK sys_directory": "f523885b9a",
   "UQ sys_directory": "e0c18b5c61",
+  "PK sys_token_key": "be6f6a590c",
   "PK sys_workspace": "da8e5b4145",
   "PK sys_directory_home": "1f81327912",
   "PK sys_record": "c14c4921bb",
@@ -342,17 +348,18 @@ const asInMariadb = (sql: string) =>
 /** All of an app without collections, but for `sys_member` and its folded forms. */
 const ofFramework = (engine: Engine) => tablesIn(engine, modelOf()).filter(({ name }) => !ofMembers.includes(name));
 
-test("RFC 23 to 25, 35, 38, 39, 43, 45 and 52: the 24 tables on PostgreSQL, with the names of their keys and indexes", () => {
+test("RFC 23 to 25, 35, 38, 39, 43, 45 and 52: the 25 tables on PostgreSQL, with the names of their keys and indexes", () => {
   assert.equal(createStatements("postgres", ofFramework("postgres")).join("\n"), expected);
 });
 
-test("RFC 23 to 25, 35, 38, 39, 43, 45 and 52, RFC 17 rules 6, 7 and 26: the 24 tables on MariaDB", () => {
+test("RFC 23 to 25, 35, 38, 39, 43, 45 and 52, RFC 17 rules 6, 7 and 26: the 25 tables on MariaDB", () => {
   assert.equal(createStatements("mariadb", ofFramework("mariadb")).join("\n"), asInMariadb(expected));
 });
 
 test("RFC 35 rule 36: the table with the names of both databases exists only with many workspaces", () => {
   const directory = /^CREATE TABLE "sys_directory" .*?^\)$/ms.exec(expected)?.[0];
-  const both = `${directory}\n${named(homeTable)}`;
+  const tokenKey = /^CREATE TABLE "sys_token_key" .*?^\)$/ms.exec(expected)?.[0];
+  const both = `${directory}\n${named(homeTable)}\n${tokenKey}`;
   const made = (engine: Engine) => createStatements(engine, directoryTables(engine, "many")).join("\n");
   assert.deepEqual([made("postgres"), made("mariadb")], [both, asInMariadb(both)]);
   assert.ok(!tablesIn("postgres").some(({ name }) => name === "sys_directory_home"));
@@ -368,12 +375,12 @@ test("RFC 24, 35, 38, 39, 43, 45 and 52: they stand once for all collections, th
   );
 });
 
-test("each key and each index begins with the workspace, but in the list of workspaces, the tables of accounts and the indexes of jobs", () => {
+test("each key and each index begins with the workspace, but in the list of workspaces, the key for tokens, the tables of accounts and the indexes of jobs", () => {
   const all = tablesIn("postgres");
   const shared = all.filter(({ columns }) => !columns.some((column) => column.name === "workspace_id"));
   assert.deepEqual(
     shared.map(({ name }) => name),
-    [...accounts, "sys_job_name", "sys_directory"],
+    [...accounts, "sys_job_name", "sys_directory", "sys_token_key"],
   );
   // RFC 43 rule 31: what is due is looked for in all workspaces.
   const acrossAll = (name: string) => (name === "sys_job" ? ["state workspace_id at id", "state at"] : []);

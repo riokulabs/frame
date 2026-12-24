@@ -1,0 +1,61 @@
+#!/usr/bin/env node
+// The program: it reads what was typed, runs the command and writes the answer (RFC 26).
+import { resolve } from "node:path";
+import type { Json } from "@unpublished/contracts";
+import { asJson, asText, type CliAnswer, type CliProblem, exitCodeOf, failed } from "./answer.ts";
+import { commands } from "./commands/commands.ts";
+import { helpLines } from "./help.ts";
+import { nearestApp } from "./nearest.ts";
+import { type Command, readCall, wantsJson } from "./options.ts";
+import { askFor } from "./person.ts";
+
+type Answered = Promise<{ answer: CliAnswer; lines: readonly string[] }>;
+
+const refused = async (problem: CliProblem): Answered => ({ answer: failed([problem]), lines: [] });
+
+/** Everything that is wrong with the call comes before a missing value (rule 7), and both before the app is read. */
+async function answerTo(args: readonly string[], known: readonly Command[]): Answered {
+  const read = readCall(args, known);
+  if (!read.ok) {
+    return refused(read.problem);
+  }
+  const { command, options } = read;
+  if (command === undefined || options.help === true) {
+    const lines = helpLines(command, known);
+    return { answer: { ok: true, result: { help: lines.join("\n") }, problems: [] }, lines };
+  }
+  const here = process.cwd();
+  // Whoever names a folder has looked whose it is.
+  const app =
+    typeof options.app === "string"
+      ? { ok: true as const, folder: resolve(here, options.app) }
+      : await nearestApp(here);
+  if (!app.ok) {
+    return refused(app.problem);
+  }
+  const given = { ...options };
+  for (const [name, { needed, help }] of Object.entries(command.options)) {
+    if (needed && given[name] === undefined) {
+      const asked = await askFor(name, help, wantsJson(args, known));
+      if (!asked.ok) {
+        return refused(asked.problem);
+      }
+      given[name] = asked.value;
+    }
+  }
+  const answer = await command.run({ folder: app.folder, options: given });
+  const { result }: { result: Json } = answer;
+  return { answer, lines: result === null ? [] : command.inWords(result) };
+}
+
+/** Gives the exit code. Only tests know other commands. */
+export async function main(args: readonly string[], known: readonly Command[] = commands): Promise<number> {
+  const { answer, lines } = await answerTo(args, known);
+  process.stdout.write(wantsJson(args, known) ? asJson(answer) : asText(answer, lines));
+  return exitCodeOf(answer);
+}
+
+if (import.meta.main) {
+  // Not process.exit: it could cut off an answer that goes into a pipe.
+  process.exitCode = await main(process.argv.slice(2));
+}

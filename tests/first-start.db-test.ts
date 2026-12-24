@@ -68,6 +68,17 @@ async function between(t: TestContext) {
   return { seen, allClosed, port: (line.address() as AddressInfo).port };
 }
 
+async function freePort(): Promise<number> {
+  const taken = createServer().listen(0, "127.0.0.1");
+  await once(taken, "listening");
+  const free = (taken.address() as AddressInfo).port;
+  await promisify(taken.close.bind(taken))();
+  return free;
+}
+
+/** Each start has another link, and this test another port than the page. */
+const withoutLink = (text = "") => text.replace(/http:\/\/localhost:\d+\/\.try\/[\w-]{43}\n/u, "LINK\n");
+
 /** Until the app says that it runs. Then it gets what Ctrl+C does. */
 async function runApp(app: string): Promise<{ output: string; exitCode: number }> {
   const listener = `process.stdin.once("data", () => process.emit("SIGINT"));`;
@@ -141,7 +152,7 @@ test(`${engine}: each command of the page gives what the page shows, and the rec
   const line = await between(t);
   Object.assign(process.env, variablesOfPage(), {
     ...{ APP__CORE__DATABASE_PORT: String(line.port), APP__CORE__DATABASE_NAME: name },
-    ...{ APP__CORE__DATABASE_USER: user, DB_PASSWORD: password },
+    ...{ APP__CORE__DATABASE_USER: user, DB_PASSWORD: password, APP__CORE__PORT: String(await freePort()) },
   });
 
   /** The time in the name of each file, on the page and here. */
@@ -160,7 +171,7 @@ test(`${engine}: each command of the page gives what the page shows, and the rec
         times.set(there, here);
       }
       const expected = shown?.content.replace(/\d{14}/u, (time) => times.get(time) ?? time);
-      assert.deepEqual({ language: shown?.language, output }, { language: "text", output: expected });
+      assert.deepEqual([shown?.language, withoutLink(output)], ["text", withoutLink(expected)]);
       await line.allClosed();
       assert.equal(line.seen.goodbyes, line.seen.opened, content);
       ends.push(`${content.trim()}: ${exitCode} ${output.split("\n")[0]?.replace(/\d{14}/u, "TIME")}`);
@@ -174,14 +185,14 @@ test(`${engine}: each command of the page gives what the page shows, and the rec
     "node finish.ts first: 0 Finished: migrations/TIME-first.json",
     "node run.ts: 1 error migration.not_applied",
     "node expand.ts: 0 The database is ready.",
-    "node run.ts: 0 help-desk is running",
-    "node run.ts: 0 help-desk is running",
+    "node run.ts: 0 This app runs in development. It answers only this computer, and only through this link:",
+    "node run.ts: 0 This app runs in development. It answers only this computer, and only through this link:",
     "node run.ts: 1 error migration.missing",
     "node plan.ts: 0 Planned in migrations/next.json. Changes: 1",
     "node finish.ts phone: 0 Finished: migrations/TIME-phone.json",
     "node run.ts: 1 error migration.not_applied",
     "node expand.ts: 0 The database is ready.",
-    "node run.ts: 0 help-desk is running",
+    "node run.ts: 0 This app runs in development. It answers only this computer, and only through this link:",
   ]);
   assert.partialDeepStrictEqual(before, [{ name: "Mia", email: "mia@example.com" }]);
   assert.deepEqual(

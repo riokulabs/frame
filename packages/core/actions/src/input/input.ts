@@ -13,6 +13,8 @@ import { checkValue, type ValueShape } from "@unpublished/schema";
 import { isPlain } from "../plain-object.ts";
 import { checkSeveral, holdsSeveral } from "./several.ts";
 
+export { UnknownName, withNames } from "./names.ts";
+
 const mostFaults = 20;
 const mostOptions = 20;
 const longestName = 100;

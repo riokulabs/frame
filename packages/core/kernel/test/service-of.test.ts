@@ -33,6 +33,7 @@ const appWith = (contextOf: LoadedApp["contextOf"]): LoadedApp => ({
   plugins: [],
   contextOf,
   core: noSettings("core"),
+  mode: { mode: "development" },
   settingsMark: "",
   folder: "/app",
   holdsSecret: () => false,

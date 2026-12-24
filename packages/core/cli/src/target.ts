@@ -1,0 +1,106 @@
+// The database that a command uses, and its one name (RFC 26 rules 26 to 28).
+import { isIP } from "node:net";
+import { join } from "node:path";
+import { type LoadProblem, type Settings, safeText, safeValue } from "@unpublished/contracts";
+import { type Environment, type Mode, readCore } from "@unpublished/kernel";
+
+export interface Target {
+  /** Such as `desk@localhost:5432`, always with the port. A name with letters that look like others is shown escaped. */
+  readonly name: string;
+  readonly engine: Engine;
+  readonly host: string;
+  readonly port: number;
+  readonly database: string;
+  /** In production too if the word "development" does not speak of this database. `because` says why. */
+  readonly mode: Mode;
+  /**
+   * The settings of the framework with the password, for the connection. Everything but the secret itself is what was read
+   * for this target, so nothing can be hit that was not shown.
+   */
+  readonly connect: () => Promise<Connection>;
+}
+
+export type Connection =
+  { readonly ok: true; readonly core: Settings } | { readonly ok: false; readonly problems: readonly LoadProblem[] };
+
+type Engine = "postgres" | "mariadb";
+export type TargetRead =
+  { readonly ok: true; readonly target: Target } | { readonly ok: false; readonly problems: readonly LoadProblem[] };
+
+/** Those that the packages for the two databases use when no port is set. */
+const defaultPorts: Readonly<Record<Engine, number>> = { postgres: 5432, mariadb: 3306 };
+
+const mostBytes = 63;
+/** With one of these, the shown name could get so long that it is cut, and two of them would look the same. */
+const control = /\p{Cc}/u;
+const secrets = ["databasePassword", "databaseMigrationPassword", "databaseCa"];
+const hostName = /^[A-Za-z0-9_](?:[A-Za-z0-9_.-]{0,251}[A-Za-z0-9_])?$/;
+
+const invalid = (setting: string, message: string, fix: string): LoadProblem => ({
+  code: "settings.invalid_value",
+  plugins: [],
+  message: `"${setting}" of core ${message}`,
+  where: [`settings["core"]["${setting}"]`],
+  fix,
+});
+
+/** With a quotation mark or a backslash always escaped, or a name could look like the escaped form of another one. */
+const shown = (database: string) => (/["\\]/.test(database) ? safeValue(database) : safeText(database));
+
+/** Nothing of a wrong value is shown: somebody may have written a password in front of the host. */
+function problemsOf(host: string, database: string): LoadProblem[] {
+  const isHost = isIP(host) !== 0 || hostName.test(host);
+  return [
+    ...(isHost
+      ? []
+      : [
+          invalid(
+            "databaseHost",
+            "is no name of a host and no IP address, so the database has no clear name.",
+            'write the host alone, such as "db.example.com" or "::1". The port, the user and the password have settings of their own.',
+          ),
+        ]),
+    ...(Buffer.byteLength(database) <= mostBytes && !control.test(database)
+      ? []
+      : [
+          invalid(
+            "databaseName",
+            `has more than ${mostBytes} bytes, or a character that cannot be shown.`,
+            "write the name of the database as its server has it.",
+          ),
+        ]),
+  ];
+}
+
+/**
+ * `settings` is what `app.config.json` in `folder` has, and `variables` are those of the environment. No plugin is looked at
+ * and no secret is followed before `connect`. `forMigrations`: with the account for migrations, if there is one.
+ */
+export async function targetOf(
+  {
+    folder,
+    settings = {},
+    forMigrations = false,
+  }: {
+    readonly folder: string;
+    readonly settings?: Readonly<Record<string, unknown>>;
+    readonly forMigrations?: boolean;
+  },
+  variables: Environment,
+): Promise<TargetRead> {
+  const required = ["databaseEngine", "databaseHost", "databaseName"];
+  const read = await readCore({ settings, forMigrations, required, envFile: join(folder, ".env") }, variables);
+  if (!read.ok) {
+    return read;
+  }
+  const { core, mode, follow } = read;
+  const [host, database] = [core.get<string>("databaseHost"), core.get<string>("databaseName")];
+  const problems = problemsOf(host, database);
+  if (problems.length > 0) {
+    return { ok: false, problems };
+  }
+  const engine = core.get<Engine>("databaseEngine");
+  const port = core.get<number | undefined>("databasePort") ?? defaultPorts[engine];
+  const name = `${shown(database)}@${isIP(host) === 6 ? `[${host}]` : host}:${port}`;
+  return { ok: true, target: { name, engine, host, port, database, mode, connect: () => follow(secrets) } };
+}

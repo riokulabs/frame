@@ -8,7 +8,7 @@ A test follows this page from top to bottom on PostgreSQL and on MariaDB, so it 
 
 ## What does not work yet
 
-- **There is nothing to use in it yet.** The help desk starts, checks its database and waits. It saves no ticket and answers no request. To try that, there is
+- **There is nothing to use in it yet.** The help desk starts, checks its database and listens. It has no page and saves no ticket. To try that, there is
   [a help desk that keeps its records in memory](../help-desk/README.md).
 - **There is no command line.** Four small files take its place: `plan.ts`, `finish.ts`, `expand.ts` and `run.ts`.
 
@@ -141,16 +141,23 @@ node run.ts
 ```
 
 ```text
+This app runs in development. It answers only this computer, and only through this link:
+  http://localhost:3000/.try/your-link-ends-with-other-letters-each-time
 help-desk is running
 ```
 
-It runs until you press Ctrl+C. Do that now: it closes the database and ends, and prints nothing more. Then start it a second time. It needs no other step:
+The link is another one after each start. There is nothing to see behind it yet. If port 3000 is taken on your computer, choose another one with
+`export APP__CORE__PORT=3001`.
+
+The app runs until you press Ctrl+C. Do that now: it closes the database and ends, and prints nothing more. Then start it a second time. It needs no other step:
 
 ```sh
 node run.ts
 ```
 
 ```text
+This app runs in development. It answers only this computer, and only through this link:
+  http://localhost:3000/.try/your-link-ends-with-other-letters-each-time
 help-desk is running
 ```
 
@@ -235,6 +242,8 @@ node run.ts
 ```
 
 ```text
+This app runs in development. It answers only this computer, and only through this link:
+  http://localhost:3000/.try/your-link-ends-with-other-letters-each-time
 help-desk is running
 ```
 

@@ -17,10 +17,10 @@ import { accessTables, accountTables, directoryTables, jobTables, savingTables, 
 
 export type { Column, StoredNames } from "./columns.ts";
 export { addForeignKey, columnText, createIndex, createStatements, listed, literal, quoted } from "./create.ts";
-export { foldTableName } from "./folds.ts";
+export { foldTableName, isFoldTableName } from "./folds.ts";
 export { type Key, keyOf, systemNames, type Table } from "./keys.ts";
 export { keyName } from "./names.ts";
-export { jobIndexes } from "./system.ts";
+export { jobIndexes, tokenKeyTable } from "./system.ts";
 
 export interface DatabaseProblem {
   readonly code: "database.unsupported_collection" | "database.too_many_indexes" | "database.row_too_large";

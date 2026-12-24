@@ -16,13 +16,17 @@ import {
 } from "./carry-out.ts";
 import { addKey } from "./foreign-key.ts";
 import { hasKey, namesOnServer, type Query, readJournal } from "./journal.ts";
-import { type Lease, RunStopped } from "./lease.ts";
+import { RunStopped } from "./lease.ts";
 import { type About, type Step, stepsOf } from "./steps.ts";
 
 const stop = (problem: MigrationProblem) => new RunStopped(problem);
 
 /** `later` are those of `finished` that were not expanded to the end. */
-export async function expandLater(lease: Lease, engine: Engine, finished: Finished, later: Finished): Promise<void> {
+export async function expandLater(
+  { lease, engine, give }: Pick<Run, "lease" | "engine" | "give">,
+  finished: Finished,
+  later: Finished,
+): Promise<void> {
   const read = () =>
     lease.hold(async (query) => ({ lines: await readJournal(query), names: await namesOnServer(query, engine) }));
   const { lines } = await read();
@@ -30,14 +34,14 @@ export async function expandLater(lease: Lease, engine: Engine, finished: Finish
   refuseTooLarge(finished, later, lines);
   const all = later.map((one) => ({ one, steps: stepsFor(engine, finished, one) }));
   for (const { one, steps } of all) {
-    const run: Run = { lease, engine, ...(await read()) };
+    const run: Run = { lease, engine, give, ...(await read()) };
     refuseMade(await madeByOthers(run, one, steps));
     await writeAs(run, [lineOf(one, "expand", "begin")]);
     await carryOut(
       run,
       one,
       "expand",
-      steps.map((step) => taskOf(engine, step)),
+      steps.map((step) => taskOf(run, step)),
     );
     await writeAs(run, [lineOf(one, "expand", "end")]);
   }
@@ -116,12 +120,12 @@ async function madeByOthers({ lease, engine, lines, names }: Run, one: Finished[
   });
 }
 
-const taskOf = (engine: Engine, { name, sql, about }: SqlStep): Task => ({
+const taskOf = ({ engine, give }: Run, { name, sql, about }: SqlStep): Task => ({
   name,
   async run(query, closeAfter) {
     try {
       if (about?.does === "make-table") {
-        await makeTable(query, engine, about.table);
+        await makeTable(query, { engine, give }, about.table);
       } else if (about?.does === "add-foreign-key") {
         await addKey({ query, closeAfter }, engine, about, sql);
       } else if (about === undefined || (await isMissing(query, engine, about))) {

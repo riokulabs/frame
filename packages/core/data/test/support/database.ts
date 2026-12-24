@@ -33,10 +33,10 @@ export async function databaseFor(t: TestContext, model: Model, { foreignKeys = 
     ...table,
     keys: table.keys.filter(({ kind }) => foreignKeys || kind !== "fk"),
   }));
-  const { name, remove } = await makeTestDatabase(options, tables);
+  const { name, remove, ...asked } = await makeTestDatabase(options, tables);
   t.after(remove);
   const own: DatabaseOptions = { ...options, name, max: 2, keyOf: keyOf(built.tables) };
   const database = await openDatabase(own);
   t.after(() => database.close(AbortSignal.timeout(2000)));
-  return { database, tables: built.tables, options: own };
+  return { database, tables: built.tables, options: own, ...asked };
 }

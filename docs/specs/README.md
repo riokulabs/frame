@@ -84,6 +84,7 @@ The parts of a spec that come in another stage stand [at the end](#parts-that-co
 | [S-091](./S-091-look-without-signing-in.md)                   | Visitors see chosen collections and fields without signing in              | Closed in production until requests of visitors are limited (S-056)                   |
 | [S-092](./S-092-try-the-api-in-the-browser.md)                | A page to read and try the API while an app is built                       |                                                                                       |
 | [S-093](./S-093-open-a-workspace-of-my-own.md)                | Customers open their own workspace, within limits                          | Closed until the operator allows it, and in production until sign-ups are limited     |
+| [S-094](./S-094-begin-with-sample-records.md)                 | Invented records and people for whoever builds an app                      |                                                                                       |
 | [S-095](./S-095-sign-in-with-google-or-github.md)             | Signing in with an account at Google or GitHub                             | Opens together with the other ways to sign in (S-033)                                 |
 | [S-099](./S-099-begin-with-an-app-that-works.md)              | A new app begins empty or as a help desk                                   | Waits for sample data in a new app                                                    |
 
@@ -97,6 +98,7 @@ The parts of a spec that come in another stage stand [at the end](#parts-that-co
 | [S-063](./S-063-change-many-records-in-one-go.md)      | Changing many records in one go                        |                                                                                              |
 | [S-064](./S-064-put-a-page-together.md)                | A page made of parts                                   |                                                                                              |
 | [S-065](./S-065-a-fork-takes-over-from-a-plugin.md)    | A changed copy of a plugin takes over its data         |                                                                                              |
+| [S-101](./S-101-start-a-plugin-with-one-command.md)    | A new plugin with a small app to try it in             |                                                                                              |
 
 ## Not here yet
 

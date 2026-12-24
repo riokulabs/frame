@@ -1,10 +1,12 @@
 // Does the steps of a run one after another, and writes each into the journal (RFC 19 rules 18, 20, 21 and 23).
 import type { Engine } from "../connect/connect.ts";
 import type { History, Migration } from "../plan/plan.ts";
-import { createIndex, createStatements, type Table } from "../tables/tables.ts";
+import { createIndex, createStatements, type Table, tokenKeyTable } from "../tables/tables.ts";
+import { makeTokenKey } from "../tokens/tokens.ts";
 import { DatabaseError } from "../transaction/transaction.ts";
 import { finishLine, hasKey, type Line, namesOnServer, type Query, type readJournal, writeLines } from "./journal.ts";
 import { type Lease, RunStopped } from "./lease.ts";
+import type { Give } from "./rights.ts";
 
 export type Finished = History["finished"];
 type Part = Line["part"];
@@ -12,6 +14,8 @@ type Part = Line["part"];
 export interface Run {
   readonly lease: Lease;
   readonly engine: Engine;
+  /** What the app may do in each table. */
+  readonly give: Give;
   /** What stood in the journal, and which names were taken, when this was read. */
   readonly lines: Awaited<ReturnType<typeof readJournal>>;
   readonly names: ReadonlySet<string>;
@@ -72,8 +76,8 @@ export function refuseMade(made: readonly string[]): void {
   }
 }
 
-/** With its ordinary indexes. Its foreign keys come after all tables. */
-export async function makeTable(query: Query, engine: Engine, table: Table): Promise<void> {
+/** With its ordinary indexes, the rights of the app and the key for tokens. Its foreign keys come after all tables. */
+export async function makeTable(query: Query, { engine, give }: Pick<Run, "engine" | "give">, table: Table) {
   const alone = { ...table, keys: table.keys.filter(({ kind }) => kind === "pk" || kind === "uq") };
   if (!(await namesOnServer(query, engine)).has(table.name)) {
     for (const statement of createStatements(engine, [alone])) {
@@ -85,4 +89,8 @@ export async function makeTable(query: Query, engine: Engine, table: Table): Pro
       await query(createIndex(engine, table, key), []);
     }
   }
+  if (table.name === tokenKeyTable) {
+    await makeTokenKey(query, engine);
+  }
+  await give(query, [table.name]);
 }
