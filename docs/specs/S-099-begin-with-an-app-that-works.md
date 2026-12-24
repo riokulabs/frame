@@ -2,6 +2,8 @@
 
 Status: accepted
 
+**One part waits:** the starter "help desk" becomes the product of [S-108](./S-108-send-invoices-for-many-companies.md). Nobody builds that starter before this page says so in full. "Empty" does not wait.
+
 Decisions used: DEV-01 (Agreed); DEV-03, UCS-01 (Recommended)
 
 ## Purpose

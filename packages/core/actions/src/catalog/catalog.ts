@@ -15,10 +15,11 @@ import { definitionPlace, type Found, type Place, toProblems } from "./place.ts"
 
 export { allowedFor, checkAllowed } from "./check-allowed.ts";
 export { checkEffects } from "./check-effects.ts";
-export { oneOf } from "./check-names.ts";
+export { checkFields, checkRole, oneOf } from "./check-names.ts";
+export { readFields } from "./fields.ts";
 export { type Author, splitName } from "./from-code.ts";
 export { recordFields } from "./from-schema.ts";
-export { type Found, inside, type Place, toProblems } from "./place.ts";
+export { definitionPlace, type Found, inside, type Place, toProblems } from "./place.ts";
 export { entriesOf, type Form, type Forms, nothing, Report, readList, readObject } from "./read-object.ts";
 
 export type HoldsSecret = (text: string) => boolean;
@@ -31,13 +32,15 @@ export function makeCatalog(
   model: Model,
   authors: readonly Author[],
   holdsSecret: HoldsSecret = () => false,
+  /** The owner of each job, by the name of the job. Nobody may enqueue a job of somebody else. */
+  jobs: ReadonlyMap<string, string> = new Map(),
 ):
   | { readonly ok: true; readonly actions: Actions }
   | { readonly ok: false; readonly problems: readonly ActionProblem[] } {
   refuseSameOwner(authors);
   const drafts = authors.flatMap((author) => author.definitions.map((_, index) => readDefinition(author, index)));
   checkNames(model, drafts);
-  checkEffects(model, drafts, { holdsSecret });
+  checkEffects(model, drafts, { holdsSecret, jobs });
   const fromSchema = actionsFromSchema(model);
   const found = checkAllowed(model, authors, drafts, [...fromSchema, ...drafts.flatMap(callableFrom)]);
   const problems = toProblems([...found, ...drafts.flatMap((draft) => foundIn(draft, holdsSecret))]);

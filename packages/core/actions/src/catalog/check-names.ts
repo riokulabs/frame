@@ -13,20 +13,23 @@ const mostNames = 20;
 
 /** Adds what is wrong to the report of each draft. */
 export function checkNames(model: Model, drafts: readonly Draft[]): void {
-  const collections: Collections = new Map([...model.collections, ...model.core].map((entry) => [entry.name, entry]));
+  const collections = collectionsOf(model);
   for (const draft of drafts) {
     if (hasOwnCollection(draft, collections)) {
       checkTarget(draft, collections);
     }
-    checkFields(draft, collections);
-    checkRole(draft);
+    checkFields(draft, model);
+    checkRole(draft, entryPlace(draft, "runsAs"));
   }
   checkSources(new Set(actionsFromSchema(model).map(({ name }) => name)), drafts);
 }
 
+const collectionsOf = (model: Model): Collections =>
+  new Map([...model.collections, ...model.core].map((entry) => [entry.name, entry]));
+
 /** A collection or a role without a dot belongs to the app, one with a dot to the plugin before it. */
 const ownerOf = (name: string) => (name.includes(".") ? name.slice(0, name.indexOf(".")) : "app");
-const belongs = (name: string, { author }: Draft) =>
+const belongs = (name: string, { author }: Pick<Draft, "author">) =>
   `belongs to ${safeText(ownerOf(name))} and not to ${safeText(author.owner)}`;
 
 /** Says so if the name of the action begins with a collection of others, or with none. */
@@ -81,7 +84,8 @@ const idSettings = ["collection", "target", "asRole"];
 const collectionPlace = (place: Place) => inside(place, "collection", idSettings);
 
 /** The collections of IDs, and the state fields of an output (rule 8). */
-function checkFields({ input, output, report }: Draft, collections: Collections): void {
+export function checkFields({ input, output, report }: Pick<Draft, "input" | "output" | "report">, model: Model): void {
+  const collections = collectionsOf(model);
   const known = oneOf([...collections.keys()]);
   for (const { place, field } of [...input.values(), ...output.values()]) {
     const { collection, field: stateField } = field.settings;
@@ -104,8 +108,8 @@ function checkFields({ input, output, report }: Draft, collections: Collections)
   }
 }
 
-/** Rule 11, and rule 13 of RFC 23. */
-function checkRole(draft: Draft): void {
+/** `asRole` needs a role to look a record up with, and nobody may use a role of somebody else. `at` is where `runsAs` stands. */
+export function checkRole(draft: Pick<Draft, "author" | "input" | "report" | "runsAs">, at: Place): void {
   const { runsAs, author, report, input } = draft;
   if (runsAs === undefined) {
     for (const { place } of [...input.values()].filter(({ field }) => field.settings.asRole === true)) {
@@ -114,7 +118,6 @@ function checkRole(draft: Draft): void {
     }
     return;
   }
-  const at = entryPlace(draft, "runsAs");
   const dot = runsAs.indexOf(".");
   if (runsAs === "" || dot === 0 || (dot > 0 && !isWord(runsAs.slice(dot + 1)))) {
     report.refuse(at, "has a wrong form", "write the name of a role. That of a plugin is its key, a dot and a word");

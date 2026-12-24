@@ -23,6 +23,8 @@ export interface ActionCode<I extends Shapes, O extends Shapes> {
   readonly writes?: readonly string[];
   readonly calls?: readonly string[];
   readonly emits?: readonly string[];
+  /** The jobs that it may enqueue with `ctx.later`. */
+  readonly later?: readonly string[];
   readonly runsAs?: string;
   readonly risk: Level | ((of: { readonly input: Values<I> }) => Level);
   run(ctx: ActionContext, input: Values<I>): Promise<Values<O>>;
@@ -42,8 +44,8 @@ export function defineAction<const I extends Shapes, const O extends Shapes>(
   return noteDefinition("action", name, copyWith(code, { name }) as unknown as ActionDefinition);
 }
 
-/** Copies the entries of `given` without running a getter, which `makeCatalog` then refuses. `own` wins. */
-function copyWith(given: unknown, own: object): Record<string, unknown> {
+/** Copies the entries of `given` without running a getter, which whoever checks it then refuses. `own` wins. */
+export function copyWith(given: unknown, own: object): Record<string, unknown> {
   const entries = typeof given === "object" && given !== null ? Object.getOwnPropertyDescriptors(given) : {};
   return Object.defineProperties({}, { ...entries, ...Object.getOwnPropertyDescriptors(own) });
 }

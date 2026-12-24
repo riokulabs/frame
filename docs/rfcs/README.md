@@ -64,6 +64,8 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 55](./0055-develop.md): An app that follows its files                               | How does somebody see each change at once?                                           |
 | [RFC 58](./0058-routes.md): Routes, and an app that runs in any server                   | How does a developer write an address of their own, and run the app where they want? |
 | [RFC 59](./0059-services-and-the-registry.md): Services, and one registry for everything | How does an app share its own code, and where does something new plug in?            |
+| [RFC 60](./0060-around.md): One rule around many routes                                  | How does an app check, limit or measure many routes at once?                         |
+| [RFC 61](./0061-count-and-sum.md): Counting and adding up in code                        | How does code get one number about many records?                                     |
 
 ## The example app
 
@@ -87,7 +89,7 @@ You write four schema files, one role file, one action and one configuration fil
 }
 ```
 
-`@scope` and `fw` stand in for the final package and command names. What the examples import from `@scope/sdk`, such as `defineAction`, is in `@unpublished/sdk`. What already works, step by step: [A first app with plugins](../guides/first-app.md), [Describe your data](../guides/describe-your-data.md), [Say who may do what](../guides/who-may-do-what.md), [Write and run an action](../guides/write-an-action.md) and [Write a plugin and say what it may do](../guides/plugin-rights.md).
+`@scope` and `fw` stand in for the names of the packages and the command. The names are decided ([ADR 10](../decisions/adr/0010-one-package-to-install.md)): `@scope/sdk` stands for `@riokulabs/frame`, `@scope/testing` for `@riokulabs/frame/testing`, `@scope/auth-better` for `@riokulabs/frame-auth-better` and `@scope/edge-rest` for `@riokulabs/frame-rest`. Nothing is renamed yet: today, `defineAction` is in `@unpublished/sdk`. What already works, step by step: [A first app with plugins](../guides/first-app.md), [Describe your data](../guides/describe-your-data.md), [Say who may do what](../guides/who-may-do-what.md), [Write and run an action](../guides/write-an-action.md) and [Write a plugin and say what it may do](../guides/plugin-rights.md).
 
 ## What was tested
 
