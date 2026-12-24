@@ -75,7 +75,7 @@ function grantFrom(pick: Pick): Grant {
   };
 }
 
-/** Mostly a narrower one, so that it is often held. */
+/** Mostly a narrower one, so that it is often held, and at times a wider one, joined with "or". */
 function givenFrom(pick: Pick, own: readonly Grant[]): Grant {
   const from = pick(own);
   if (pick([true, false, false, false])) {
@@ -83,7 +83,11 @@ function givenFrom(pick: Pick, own: readonly Grant[]): Grant {
   }
   const narrower = (asked: Asked | undefined) => {
     const more = askedFrom(pick, from.level);
-    return pick([asked, asked === undefined ? more : { both: [more, asked] }]);
+    if (asked === undefined) {
+      return pick([asked, more]);
+    }
+    const wider = { either: typeof asked === "object" && "both" in asked ? asked.both : [more, asked] };
+    return pick([asked, { both: [more, asked] }, { both: [more, asked] }, wider]);
   };
   const check = from.isUpdate ? narrower(from.check ?? from.where) : undefined;
   return { ...from, where: narrower(from.where), check, fields: from.fields.filter(() => pick([true, true, false])) };
@@ -123,10 +127,7 @@ const grantOf = ({ level, isUpdate, where, check, fields }: Grant) =>
     ...(check && { check: asks(check, level) }),
   } as never);
 
-/**
- * A restriction with `isReadable()` below a `not` refuses whoever reads more, and rules 18 to 21 look at grants alone. So
- * the test has none with a `not`.
- */
+/** A restriction with `isReadable()` turned around is refused, so the test has none with a `not`. */
 const hasNot = (asked: Asked): boolean => JSON.stringify(asked).includes('"not"');
 
 const id = (number: number) => `0197f0c2-0000-7000-8000-${String(number).padStart(12, "0")}`;
@@ -171,9 +172,30 @@ function allowedTo(access: Access, roles: readonly string[], world: World): Read
   return allowed;
 }
 
+/** The same world, but one title or lead that is not in `known` has another value. Undefined if this one is known. */
+function withHiddenChange(pick: Pick, world: World, known: ReadonlySet<string>): World | undefined {
+  const level = pick(levels);
+  const rows = world[level] ?? [];
+  const row = pick(rows);
+  const field = pick(["title", "lead"]);
+  if (known.has(`read ${row["id"]} fld_${field}`)) {
+    return undefined;
+  }
+  const values = field === "title" ? ["a", "b"] : [ids.ana, ids.ben];
+  const other = { ...row, [field]: values.find((value) => value !== row[field]) };
+  return { ...world, [level]: rows.map((one) => (one === row ? other : one)) };
+}
+
 test("RFC 38 rules 18 to 21: 400 random roles, and none that is held gives more than the giver has", () => {
-  const pick = pickFrom(20_261_223);
-  const seen = { held: 0, "held, and something allowed": 0, "held with a condition of its own": 0, "not held": 0 };
+  const seed = 20_261_223;
+  const pick = pickFrom(seed);
+  const seen = {
+    held: 0,
+    "held, and something allowed": 0,
+    "held with a condition of its own": 0,
+    "not held": 0,
+    hidden: 0,
+  };
   let couldMore = 0;
   for (let index = 0; index < 400; index += 1) {
     const roles = [0, 1].map(() => Array.from({ length: pick([1, 2, 3]) }, () => grantFrom(pick)));
@@ -198,7 +220,19 @@ test("RFC 38 rules 18 to 21: 400 random roles, and none that is held gives more 
     const [theirs, own] = [allowedTo(access, ["given"], world), allowedTo(access, giver, world)];
     const more = [...theirs].filter((one) => !own.has(one));
     if (isHeld) {
-      assert.deepEqual(more, [], JSON.stringify({ roles, given, must, level, world }));
+      assert.deepEqual(more, [], JSON.stringify({ seed, index, roles, given, must, level, world }));
+      // What the role shows may not tell the value of a field that the giver cannot read (rule 20). With two grants for one
+      // right, the other one can hide that the giver sees the difference too.
+      const rights = roles.flat().map((one) => `${one.level} ${one.isUpdate}`);
+      for (let time = 0; time < 6 && new Set(rights).size === rights.length; time += 1) {
+        const next = withHiddenChange(pick, world, own);
+        const nextOwn = next && allowedTo(access, giver, next);
+        if (next !== undefined && nextOwn !== undefined && nextOwn.symmetricDifference(own).size === 0) {
+          const told = JSON.stringify({ seed, index, roles, given, must, level, world, next });
+          assert.deepEqual(allowedTo(access, ["given"], next), theirs, told);
+          seen.hidden += 1;
+        }
+      }
       seen["held, and something allowed"] += theirs.size > 0 ? 1 : 0;
       seen["held with a condition of its own"] += given.some(({ where }) => where !== undefined) ? 1 : 0;
     }

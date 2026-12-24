@@ -9,7 +9,16 @@ import { checkTogether, type Written } from "./limits.ts";
 import { type AskingPlugin, checkActionRoles, readPluginRole, roleOf } from "./plugin-roles.ts";
 import type { ReadCondition } from "./read-function.ts";
 import { type ReadRestriction, readAttribute, readRestriction } from "./read-restriction.ts";
-import { type Around, coreRights, entriesOf, type ReadGrant, readGrants, readRuleOf, rightOf } from "./read-rules.ts";
+import {
+  type Around,
+  coreRights,
+  entriesOf,
+  findRight,
+  type ReadGrant,
+  readGrants,
+  readRuleOf,
+  rightOf,
+} from "./read-rules.ts";
 import { type Report, reporting, secretText, toAuthor, withoutSecret } from "./report.ts";
 import { type RuleOf, rulesOf } from "./rule-of.ts";
 import { type AboutRecord, type Uses, usesIn, type Wholly, whollyIn } from "./uses.ts";
@@ -71,6 +80,12 @@ const names = {
   },
 };
 
+/** What an owner may do, and nothing else: it opens no record of the app (RFC 38 rule 9, RFC 39 rule 30). */
+const rightsOfOwner = [
+  ...["core.member.read", "core.role.give", "core.role.take", "core.role.list"],
+  ...["core.token.create", "core.token.list", "core.token.stop"],
+];
+
 /** No file can give a role this name, because of its dot. */
 const testRoleName = "test.all";
 
@@ -120,7 +135,9 @@ export function makeAccess(options: AccessOptions): AccessRead {
     const isOfPlugin = where.every((at) => ofPlugins.has(at));
     problems.push({ code: "access.invalid_rule", message: text, where, fix: isOfPlugin ? toAuthor(fix) : fix });
   });
-  // After the check of the actions: one that runs as this role is refused in a test as it is anywhere else.
+  // Both roles come after the check of the actions. None may run as an owner: otherwise code could hand out roles.
+  const ofOwner = reporting(problems, "owner", { file: "owner", holdsSecret });
+  roles.set("owner", grantsOfOwner({ model, catalog, attributes: undefined, report: ofOwner }));
   if (testRole === true) {
     const report = reporting(problems, testRoleName, { file: testRoleName, holdsSecret });
     roles.set(testRoleName, everyGrant({ model, catalog, attributes: undefined, report }));
@@ -152,6 +169,13 @@ const writtenIn = (at: string, right: string, conditions: readonly (ReadConditio
   [...new Set(conditions)].flatMap((one) =>
     one === undefined ? [] : [{ right, size: one.size, at: `${at}: ${one.place}` }],
   );
+
+/** Also for an action that the catalog does not have yet. */
+const grantsOfOwner = (around: Around): readonly ReadGrant[] =>
+  rightsOfOwner.flatMap((name) => {
+    const right = findRight(name, around) ?? { name, owners: ["core"], keys: [] };
+    return readRuleOf(new Map(), right, name, around) ?? [];
+  });
 
 /** One for each right, without a condition. Each names all fields: without a list, those of plugins are left out (rule 8). */
 function everyGrant(around: Around): readonly ReadGrant[] {

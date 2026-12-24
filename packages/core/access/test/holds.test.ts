@@ -59,7 +59,14 @@ test("RFC 38 rule 19: a grant is held with the same right, every field and the s
   const titleAndTeam = allow("ticket.read", { fields: ["title", "team"] } as never);
   const onlyTitle = allow("ticket.read", { fields: ["title"] } as never);
   assert.deepEqual(missing([titleAndTeam], [onlyTitle]), []);
-  assert.deepEqual(missing([onlyTitle], [titleAndTeam]), [{ right: "ticket.read", fields: refs("title", "team") }]);
+  assert.deepEqual(missing([onlyTitle], [titleAndTeam]), [{ right: "ticket.read", fields: refs("team") }]);
+  // Without a list, a grant covers each field of today.
+  const listed = allow("ticket.read", { fields: ticketFields } as never);
+  assert.deepEqual(missing([everyField("ticket")], [listed]), []);
+  assert.deepEqual(missing([listed], [everyField("ticket")]), []);
+  const withoutNotes = allow("ticket.read", { fields: except("billingNotes") } as never);
+  assert.deepEqual(missing([listed], [withoutNotes]), []);
+  assert.deepEqual(missing([withoutNotes], [listed]), [{ right: "ticket.read", fields: refs("billingNotes") }]);
   assert.deepEqual(missing([allow("report.send")], [allow("report.send")]), []);
   assert.deepEqual(missing([], [allow("report.send")]), [{ right: "report.send" }]);
   assert.deepEqual(missing([], []), []);
@@ -76,7 +83,10 @@ test("RFC 38 rule 20: with one more part it is narrower, with one less or with a
     ["the same through a double not", reading(isOpen), not(not(isOpen)), true],
     ["a not of an or", wide(not(isOpen)), not(either(isOpen, isMine)), true],
     ["one part less", wide(inBoth), isOpen, false],
+    ["an and in an and, and a part twice", wide(isOpen), both(isMine, both(isOpen, inBoth)), true],
     ["an or", wide(isOpen), either(isOpen, isMine), false],
+    ["an or in place of the and", wide(inBoth), either(isOpen, isMine), false],
+    ["an or with one part more", wide(either(isOpen, isMine)), either(either(isOpen, isMine), isBilled), false],
     ["the opposite", wide(isOpen), not(isOpen), false],
     ["another value", wide(isOpen), ({ record }) => record.title.eq("closed"), false],
     ["another person", wide(isMine), ({ record }) => record.lead.eq(ids.ana), false],
@@ -160,7 +170,8 @@ test("RFC 38 rule 21: two grants that only together cover it do not hold it", ()
   const readers = everyField("ticket");
   const update = (written: object) => allow("ticket.update", written as never);
   const wanted = update({ fields: ["title", "team"] });
-  const notHeld = [{ right: "ticket.update", fields: refs("title", "team") }];
+  // One of them is named, the one that lacks least. Here both lack one field.
+  const notHeld = [{ right: "ticket.update", fields: refs("team") }];
   assert.deepEqual(missing([update({ fields: ["title"] }), update({ fields: ["team"] }), readers], [wanted]), notHeld);
   assert.deepEqual(
     missing({ one: [update({ fields: ["title"] }), readers], other: [update({ fields: ["team"] })] }, [wanted]),
@@ -241,13 +252,19 @@ test("RFC 38 rule 18: who has a role holds it, but not a grant with isReadable()
 });
 
 test("RFC 38 rules 9 and 18: only an owner holds owner, also if a role has rights of the owner", () => {
-  const { missingFor } = accessOf({ boss: [allow("core.member.read")] });
-  const four = ["core.member.read", "core.role.give", "core.role.take", "core.role.list"].map((right) => ({ right }));
-  assert.deepEqual(missingFor(["boss"], "owner"), four);
-  assert.deepEqual(missingFor([], "owner"), four);
+  const boss = [allow("core.member.read"), allow("core.role.list"), allow("core.token.list")];
+  const { missingFor } = accessOf({ boss, support: [reading(isOpen)] });
+  const ofOwner = [
+    { right: "core.member.read", fields: [{ owner: "core", id: "fld_name" }] },
+    ...["core.role.give", "core.role.take", "core.role.list"].map((right) => ({ right })),
+    ...["core.token.create", "core.token.list", "core.token.stop"].map((right) => ({ right })),
+  ];
+  assert.deepEqual(missingFor(["boss"], "owner"), ofOwner);
+  assert.deepEqual(missingFor([], "owner"), ofOwner);
   assert.deepEqual(missingFor(["boss", "owner"], "owner"), []);
-  // An owner may give each role without holding it. Whoever asks looks at that first (rule 15).
-  assert.deepEqual(missingFor(["owner"], "boss"), [{ right: "core.member.read" }]);
+  assert.deepEqual(missingFor(["owner"], "boss"), []);
+  // An owner opens nothing. They may give this role all the same, and whoever asks looks at that first (rule 15).
+  assert.deepEqual(missingFor(["owner"], "support"), [title]);
 });
 
 test("RFC 38 rule 15: a role that is gone is held by nobody, not even by whoever has it", () => {
