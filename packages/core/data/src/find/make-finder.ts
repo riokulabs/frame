@@ -7,7 +7,7 @@ import { DataError } from "../error.ts";
 import { listOf } from "./include.ts";
 import { type MarkFor, type MarkKey, readMark, writeMark } from "./mark.ts";
 import { orderMark } from "./order.ts";
-import { type Included, type QuestionRead, type ReadQuestion, readQuestion } from "./read-question.ts";
+import { type QuestionRead, type ReadQuestion, readQuestion } from "./read-question.ts";
 import { unreadableOf } from "./readable.ts";
 
 export interface Asking {
@@ -86,18 +86,14 @@ function faultsOf({ code, faults }: Extract<QuestionRead, { ok: false }>): DataE
 
 /** Leaving one out without a word would answer another question. */
 function supported(question: ReadQuestion): ReadQuestion {
-  const { include, count, strong } = question;
-  const asked = { include: include.some(isFromOtherSide) || undefined, count, strong: strong || undefined };
+  const { count, strong } = question;
+  const asked = { count, strong: strong || undefined };
   const missing = Object.entries(asked).flatMap(([name, value]) => (value === undefined ? [] : [name]));
   if (missing.length > 0) {
     throw new Error(`A question cannot have this yet: ${missing.join(", ")}.`);
   }
   return question;
 }
-
-/** Several records for each one of the page, at any level. */
-const isFromOtherSide = ({ isSingle, question }: Included): boolean =>
-  !isSingle || question.include.some(isFromOtherSide);
 
 const failures = {
   "database.unavailable": ["workspace.unavailable", "The workspace cannot be reached. Try again later."],
