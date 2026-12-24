@@ -14,13 +14,16 @@ export function standIn() {
   const pulls = new Map<number, Pull>();
   const comments = new Map<number, Comment & { issue: number }>();
   const labels = new Map<string, { name: string; color: string; description: string | null }>();
+  /** Who has set which label, in the order in which it happened. */
+  const events: { issue: number; event: string; label: { name: string }; actor: { login: string } }[] = [];
   const files: string[] = ["packages/core/http/package.json", "README.md"];
   const changes: string[] = [];
   const world = {
-    ...{ issues, pulls, comments, labels, files, changes },
+    ...{ issues, pulls, comments, labels, events, files, changes },
     issue(number: number, { labels: given, ...rest }: Labelled<Issue> = {}) {
       const usual = { state: "open", body: "", comments: 0, user: mia, author_association: "NONE" } as const;
-      issues.set(number, { number, ...usual, ...rest, labels: named(given) });
+      const assignees: Issue["assignees"] = [];
+      issues.set(number, { number, ...usual, assignees, ...rest, labels: named(given) });
     },
     pull(number: number, { labels: given, ...rest }: Labelled<Pull> = {}) {
       const head = { ref: "patch", sha: "a".repeat(40), repo: { full_name: "mia/frame" } };
@@ -110,8 +113,13 @@ function ofIssue(world: World, { method, body }: Request, number: number, rest: 
     }
     return [200, world.commentsOf(number)];
   }
+  if (rest === "events") {
+    return [200, world.events.filter((one) => one.issue === number)];
+  }
   if (rest === "labels") {
-    issue.labels.push(...named(body["labels"] as string[]));
+    const added = named(body["labels"] as string[]);
+    issue.labels.push(...added);
+    world.events.push(...added.map((label) => ({ issue: number, event: "labeled", label, actor: bot })));
   } else if (rest.startsWith("labels/")) {
     const at = issue.labels.findIndex(({ name }) => name === rest.slice("labels/".length));
     return at === -1 ? undefined : [200, issue.labels.splice(at, 1)];
