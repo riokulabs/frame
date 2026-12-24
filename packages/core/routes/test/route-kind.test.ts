@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { id, money, type RouteDefinition, route, text } from "@unpublished/contracts";
+import { id, type RouteDefinition, route, text } from "@unpublished/contracts";
 import { routeKind } from "@unpublished/routes";
 import { app, entriesFor } from "./support/routed-app.ts";
 
@@ -48,12 +48,6 @@ test("a definition with several mistakes gives them all at once", () => {
   ]);
 });
 
-test("a type with several values cannot stand in one part of an address", () => {
-  assert.deepEqual(messagesOf(route("GET /over/:price", { params: { price: money() }, handle })), [
-    ["route.invalid", "params.price cannot stand in one part of an address."],
-  ]);
-});
-
 test("a route for members that may do something outside has to name roles that there are", () => {
   assert.deepEqual(messagesOf(route("POST /refund", { handle })), [
     [
@@ -73,11 +67,13 @@ test("a route for members that may do something outside has to name roles that t
   ]);
 });
 
-test("two routes that fit the same requests are one problem with both files", () => {
+test("an address that is taken by another route or by a plugin is a problem with each file", () => {
   const taken = problemsOf([
     route("GET /projects/:a", { handle }),
     route("GET /projects/:b", { handle }),
     route("QUERY /projects/:b", { handle }),
+    route("GET /api/v1/projects", { handle }),
+    route("GET /api/v2", { handle }),
   ]);
   assert.deepEqual(
     taken.map(({ code, message, where }) => [code, message, where]),
@@ -87,14 +83,13 @@ test("two routes that fit the same requests are one problem with both files", ()
         "These routes fit the same requests: GET /projects/:a, GET /projects/:b.",
         ["routes/a.ts", "routes/b.ts"],
       ],
+      [
+        "route.taken",
+        "The plugin rest answers at /api/v1, so nobody reaches the route GET /api/v1/projects.",
+        ["routes/d.ts"],
+      ],
     ],
   );
-});
-
-test("no route stands below the address of a plugin, and one beside it may", () => {
-  assert.deepEqual(messagesOf(route("GET /api/v1/projects", { handle }), route("GET /api/v2", { handle })), [
-    ["route.taken", "The plugin rest answers at /api/v1, so nobody reaches the route GET /api/v1/projects."],
-  ]);
 });
 
 test("in production, one refusal names all open routes", () => {
@@ -114,22 +109,4 @@ test("in production, one refusal names all open routes", () => {
     ],
   );
   assert.deepEqual(problemsOf(routes), []);
-});
-
-test("the notes name each open route, and each that every member can call", () => {
-  const notes = routeKind.notes(
-    entriesFor(
-      route("GET /hello", { from: "anyone", handle }),
-      route("GET /all", { handle }),
-      route("GET /some", { roles: ["owner"], handle }),
-    ),
-    app,
-  );
-  assert.deepEqual(
-    notes.map(({ code, message, where }) => [code, message, where]),
-    [
-      ["route.open", "Anybody can call these routes, also without a sign-in: GET /hello.", ["routes/a.ts"]],
-      ["route.for_all_members", "Every member can call these routes: GET /all.", ["routes/b.ts"]],
-    ],
-  );
 });

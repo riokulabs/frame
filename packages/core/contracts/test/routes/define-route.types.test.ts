@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { id, integer, route } from "@unpublished/contracts";
 
-test("the parts of an address have the types of their fields, and others are texts", () => {
+test("the compiler knows the parts of an address, and refuses what a route cannot state", () => {
   const lines = route("GET /projects/:project/lines/:line/:word", {
     params: { project: id("project"), line: integer() },
     handle({ params, data }) {
@@ -17,9 +17,6 @@ test("the parts of an address have the types of their fields, and others are tex
   assert.equal(lines.name, "GET /projects/:project/lines/:line/:word");
   // @ts-expect-error: a field that is no part of the address.
   route("GET /projects", { params: { project: id("project") }, handle: () => "" });
-});
-
-test("an open route has no records and no roles", () => {
   route("GET /hello", {
     from: "anyone",
     handle({ data }) {

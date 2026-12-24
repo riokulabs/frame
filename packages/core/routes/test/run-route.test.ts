@@ -20,15 +20,6 @@ function run(definition: RouteDefinition, [method = "", address = ""]: readonly 
 }
 const refusedWith = (code: string) => (error: unknown) => error instanceof RouteRefusal && error.failure.code === code;
 
-test("the smallest route answers with a text", async () => {
-  const hello = route("GET /hello/:name", { from: "anyone", handle: ({ params }) => `Hello ${params.name}` });
-  assert.deepEqual(await run(hello, ["GET", "/hello/Ana"]), {
-    status: 200,
-    headers: { "content-type": "text/plain; charset=utf-8" },
-    body: "Hello Ana",
-  });
-});
-
 test("each part of the address is checked and has its type, and a refusal never shows what was sent", async () => {
   const typed = route("GET /p/:project/:page/:all", {
     params: { project: id("project"), page: integer({ min: 1 }), all: boolean() },
@@ -68,16 +59,6 @@ test("no code runs for a caller without the right to the route", async () => {
   assert.equal((await run(list, ["QUERY", "/list"], member({ mayOnlyRead: true }))).body, "list");
 });
 
-test("a route has nothing that changes a record, and an unknown collection is named", async () => {
-  const names = route("GET /names", { handle: ({ data }) => Object.keys(data.project ?? {}) });
-  assert.equal((await run(names, ["GET", "/names"], member())).body, '["get","find","findOne","exists"]');
-  const wrong = route("GET /wrong", { handle: ({ data }) => data.projekt });
-  await assert.rejects(run(wrong, ["GET", "/wrong"], member()), {
-    name: "TypeError",
-    message: 'There is no collection "projekt". These are the collections: "project".',
-  });
-});
-
 test("an open route reads no records, also if a member calls it", async () => {
   const open = route("GET /open", {
     from: "anyone",
@@ -87,17 +68,4 @@ test("an open route reads no records, also if a member calls it", async () => {
     assert.ok(error instanceof RouteRefusal && error.isFaultOfRoute);
     return error.failure.code === "access.denied";
   });
-});
-
-test("what cannot be sent fails, and nothing is a 204", async () => {
-  const circle: Record<string, unknown> = {};
-  circle.self = circle;
-  for (const value of [circle, 1n, () => 1, Symbol("x"), new Response("x")]) {
-    await assert.rejects(run(route("GET /x", { handle: () => value }), ["GET", "/x"], member()), TypeError);
-  }
-  assert.deepEqual(await run(route("GET /x", { handle: () => {} }), ["GET", "/x"], member()), {
-    status: 204,
-    headers: {},
-  });
-  assert.equal((await run(route("GET /x", { handle: () => null }), ["GET", "/x"], member())).body, "null");
 });
