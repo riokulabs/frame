@@ -10,7 +10,8 @@ Tom has finished the first guide and wants something that it did not show. Today
 the framework itself, and wants to know how it works inside.
 
 They get two kinds of page. A page **by hand** teaches or explains. A **generated** page is made from the code, so that everything can
-be looked up. An **entry** is what a generated page says about one name.
+be looked up. An **entry** is what a generated page says about one name. A **public package** is one whose names EVO-02 promises to keep:
+`sdk`, `testing` and, once it is there, `client`. Every other package is not, also one of our own plugins.
 
 - **By hand:** one start page; the six guides that are there; and five pages on how it works: a request's way, saving, access, migrations
   and plugins.
@@ -28,13 +29,15 @@ Acceptance criteria:
 - Given the start page, when I follow links, then I reach each page of both kinds in at most two steps
 - Given a name that a package offers, when I open the page of that package, then its entry shows the name, how it is written in code, and its
   sentence: what it is for
-- Given a package that is not meant for apps and plugins, when I open its page, then the first lines say that it can change at any time.
-  The start page lists these pages apart from the others
+- Given a package that is not public, when I open its page, then the first lines say that it can change at any time, also where a guide
+  still uses it. The start page lists these pages apart from the others
 - Given a command, when I read its entry, then it has the same options and texts as the command's own help
 - Given a setting, when I read its entry, then I see its type, its default, its limits, whether it is needed, whether it is a secret, and the
-  name of its variable in the environment, or that it cannot come from there
-- Given a log event, when I read its entry, then I see its level and its values with their types
-- Given an old name without a sentence (S-105.3), when I read its entry, then it says "Not described yet"
+  name of its variable in the environment, or that it cannot come from there, and its sentence
+- Given a setting whose default, limits or need depend on something, such as development or production, when I read its entry, then it gives
+  each case. So `core.host` has a default in development, and is needed in production
+- Given a log event, when I read its entry, then I see its level, its values with their types, and its sentence: what happened
+- Given any name that may be without a sentence (S-105.3) and is, when I read its entry, then it says "Not described yet"
 
 ### S-105.2: Know what to do about an error
 
@@ -60,8 +63,8 @@ Acceptance criteria:
 - Given a generated page that was edited by hand, is missing, or belongs to nothing any more, when the check runs, then it fails in the same way
 - Given that command was stopped halfway, when it runs again, then the pages are as if it had not been stopped. It never
   changes a page by hand, and the check changes no page at all
-- Given a new or renamed name without a sentence, when the check runs, then it fails and names it. This holds for the packages meant for apps and
-  plugins, and for all commands, options, settings, error codes and log events
+- Given a new or renamed name without a sentence, when the check runs, then it fails and names it. This holds for the public
+  packages, and for all commands, options, settings, error codes and log events
 - Given an old name, which had no sentence when this began, when the check runs, then it passes. An old name that got its sentence and
   loses it again counts as new
 
@@ -74,7 +77,7 @@ Acceptance criteria:
 - Given one of the five pages on how it works, when I read it, then it says only what the code does today. What is not built stands under a
   heading of its own
 - Given a code block on a page by hand, when no test follows it, then the check fails
-- Given a page that names something with an entry, when I follow its first mention, then I come to that entry
+- Given the start page or one of the five, when it names something with an entry and I follow the first mention, then I come to that entry
 - Given a link from any of these pages to a page or heading of this repository that is not there, when the check runs, then it fails, and
   names the page and the link
 - Given my running app with REST, when I do what the guide on REST says, then I get the description of my own collections and actions
@@ -112,9 +115,10 @@ The same pages. An entry that holds for one of the two only says so.
 
 - A website, its address and its search. Until there is one, an error does not link to its entry.
 - Pages inside the packages (DEV-10): they come with the first release, made from the same files.
+- Links from the six guides to entries. A guide gets them when it is changed for another reason. All other criteria hold for the guides too.
 - Pages about an app's own code and about plugins of others.
 - A short text for AI assistants (AIN-13), and pages in other languages.
-- Sentences for all old names at once. They come step by step, those meant for apps and plugins first.
+- Sentences for all old names at once. They come step by step, those of the public packages first.
 
 ## Open questions
 
