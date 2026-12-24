@@ -6,7 +6,7 @@ const mark = "<!-- frame:triage -->";
 /** The writer answered below, in place of filling in the form. From then on, nobody asks again. */
 export const answered = "<!-- frame:answered -->";
 /** The workflows write with this account. Anybody else could write the mark too. */
-const writer = "github-actions[bot]";
+export const writer = "github-actions[bot]";
 
 export interface Comment {
   id: number;
