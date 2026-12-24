@@ -1,9 +1,17 @@
 // Runs one file with tests of an author on one setup, in processes of its own (RFC 33 rules 27 and 34).
+import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { extname } from "node:path";
 import { type OutsideCall, startGuarded } from "../guard/guard.ts";
 import type { Told } from "./told.ts";
 
+/** Where a file runs. */
+export interface Setup {
+  /** Names the setup for `testApp`. */
+  readonly environment: NodeJS.ProcessEnv;
+  /** Removes what a process with this mark left on the server. */
+  readonly clean: (mark: string) => Promise<void>;
+}
 export interface Limits {
   /** For the process. */
   readonly fileMs: number;
@@ -23,6 +31,8 @@ export interface FileRun {
   readonly lost: readonly Lost[];
   readonly calls: number;
   readonly outside: readonly OutsideCall[];
+  /** How the names begin of databases that may be left, because the server did not remove them. */
+  readonly left: readonly string[];
 }
 
 const besides = (name: string) => new URL(`${name}${extname(import.meta.url)}`, import.meta.url).href;
@@ -142,18 +152,23 @@ function lostIn({ heard, lost, code, errors }: Once): readonly Lost[] {
 }
 
 /** Runs the file again without a test that did not end. The tests and calls of the last run count. */
-export async function runFile(file: string, environment: NodeJS.ProcessEnv, limits: Limits): Promise<FileRun> {
+export async function runFile(file: string, { environment, clean }: Setup, limits: Limits): Promise<FileRun> {
   const lost: Lost[] = [];
   const outside: OutsideCall[] = [];
+  const left: string[] = [];
   const skipped = new Set<string>();
   for (;;) {
-    const once = await runOnce(file, environment, [...skipped], limits);
+    const mark = randomBytes(4).toString("hex");
+    const once = await runOnce(file, { ...environment, APP_TEST_RUN: mark }, [...skipped], limits);
     outside.push(...once.outside);
     const now = lostIn(once);
     lost.push(...now);
+    if (now.length > 0) {
+      await clean(mark).catch(() => left.push(`check_${mark}`)); // The result of the tests stays what it is.
+    }
     const more = now.flatMap(({ test }) => (test === undefined || skipped.has(test) ? [] : [test]));
     if (more.length === 0) {
-      return { lost, outside, tests: once.heard.tests, calls: once.heard.count };
+      return { lost, outside, left, tests: once.heard.tests, calls: once.heard.count };
     }
     for (const test of more) {
       skipped.add(test);

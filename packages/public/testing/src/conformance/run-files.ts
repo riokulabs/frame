@@ -3,20 +3,20 @@ import { globSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { OutsideCall } from "../guard/guard.ts";
 import type { Difference, TestReport } from "../run-report/run-report.ts";
-import { type FileRun, type Limits, type Lost, runFile } from "./run-file.ts";
+import { type FileRun, type Limits, type Lost, runFile, type Setup } from "./run-file.ts";
 
 /** A setup that is tried. */
-export interface Place {
+export interface Place extends Setup {
   readonly name: string;
   readonly version: string;
-  /** Names the setup for `testApp`. */
-  readonly environment: NodeJS.ProcessEnv;
 }
 export interface AuthorTests {
   readonly found: readonly Difference[];
   readonly untested: TestReport["untested"];
   /** The most that one setup had. */
   readonly requests: number;
+  /** How the names begin of databases that may be left there. */
+  readonly left: ReadonlyMap<Place, readonly string[]>;
 }
 
 const thing = "The author's tests";
@@ -141,7 +141,13 @@ function together(facts: ReadonlyMap<Place, readonly Fact[]>): readonly (readonl
 export async function runAuthorTests(folder: string, places: readonly Place[], limits: Limits): Promise<AuthorTests> {
   const files = globSync("**/*.test.{ts,js}", { cwd: folder, exclude: (name) => name === "node_modules" }).sort(byText);
   const owner = "app";
-  const nothing = (why: string) => ({ found: [], untested: [{ owner, name: "the author's tests", why }], requests: 0 });
+  const left = new Map<Place, readonly string[]>();
+  const nothing = (why: string) => ({
+    found: [],
+    untested: [{ owner, name: "the author's tests", why }],
+    requests: 0,
+    left,
+  });
   if (files.length === 0) {
     return nothing("there is no file that ends in .test.ts or .test.js");
   }
@@ -151,9 +157,12 @@ export async function runAuthorTests(folder: string, places: readonly Place[], l
       const facts: Fact[] = [];
       let count = 0;
       for (const file of files) {
-        const run = await runFile(join(folder, file), place.environment, limits);
+        const run = await runFile(join(folder, file), place, limits);
         facts.push(...factsOf(file, run, folder, limits));
         count += run.calls;
+        if (run.left.length > 0) {
+          left.set(place, [...(left.get(place) ?? []), ...run.left]);
+        }
       }
       calls.push(count);
       return [place, facts] as const;
@@ -167,5 +176,5 @@ export async function runAuthorTests(folder: string, places: readonly Place[], l
   });
   const requests = Math.max(...calls);
   const isSilent = requests === 0 && found.length === 0 && untested.length === 0;
-  return isSilent ? nothing("none of them asks the app for anything") : { found, untested, requests };
+  return isSilent ? nothing("none of them asks the app for anything") : { found, untested, requests, left };
 }

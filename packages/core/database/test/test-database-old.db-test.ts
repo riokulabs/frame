@@ -1,64 +1,11 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { type TestContext, test } from "node:test";
+import { test } from "node:test";
 import { inspect } from "node:util";
-import { type DatabaseOptions, openPool } from "../src/connect/connect.ts";
+import { openPool } from "../src/connect/connect.ts";
 import { isEmptyDatabase, makeTestDatabase, removeOldTestDatabases } from "../src/test-database.ts";
 import { emptyDatabase, engines } from "./support/empty-database.ts";
-
-type Name = DatabaseOptions["engine"];
-
-async function send(options: DatabaseOptions, ...texts: string[]) {
-  const pool = await openPool({ ...options, max: 1 });
-  try {
-    return await pool.use(async ({ query }) => {
-      let rows: readonly Readonly<Record<string, unknown>>[] = [];
-      for (const text of texts) {
-        ({ rows } = await query(text, []));
-      }
-      return rows;
-    });
-  } finally {
-    await pool.close();
-  }
-}
-
-const quoted = (engine: Name, name: string) => (engine === "postgres" ? `"${name}"` : `\`${name}\``);
-
-/** By the clock of the server. */
-const before = (engine: Name, minutes: number) =>
-  engine === "postgres" ? `now() - interval '${minutes} minutes'` : `UTC_TIMESTAMP(3) - INTERVAL ${minutes} MINUTE`;
-
-const namesOn = async (setup: DatabaseOptions) => {
-  const from = { postgres: "SELECT datname AS name FROM pg_database", mariadb: "SHOW DATABASES" };
-  const rows = await send(setup, from[setup.engine]);
-  return rows.map((row) => String(Object.values(row)[0])).filter((name) => name.includes("check"));
-};
-
-/** An empty database. What a test makes beside it is removed after the test, and not by the code under test. */
-async function prepare(t: TestContext, engine: Name) {
-  const names: string[] = [];
-  const setup: DatabaseOptions = await emptyDatabase(t, engine);
-  t.after(async () => {
-    // The setup is gone already, so another database has to be asked.
-    const main = { ...setup, name: { postgres: "postgres", mariadb: "mysql" }[engine] };
-    await send(main, ...names.map((name) => `DROP DATABASE IF EXISTS ${quoted(engine, name)}`));
-  });
-  /** As a killed run leaves it, so many minutes later. */
-  const killed = async (minutes: number) => {
-    const { name } = await makeTestDatabase(setup);
-    names.push(name);
-    await send({ ...setup, name }, `UPDATE sys_test SET made_at = ${before(engine, minutes)}`);
-    return name;
-  };
-  const strange = async (name: string, ...texts: string[]) => {
-    names.push(name);
-    await send(setup, `CREATE DATABASE ${quoted(engine, name)}`);
-    await send({ ...setup, name }, ...texts);
-    return name;
-  };
-  return { setup, killed, strange };
-}
+import { before, namesOn, prepare, send } from "./support/left-behind.ts";
 
 const hour = 60;
 const table = "CREATE TABLE sys_test (made_at timestamp NULL)";
