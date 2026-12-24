@@ -169,7 +169,7 @@ function finish({ plugin, chosen, missing, unused }: Settled, followed: Readonly
 /**
  * Reads the settings of every plugin in `manifests`, whose keys are checked already, and those of the framework if they
  * are asked for. `envFile` is the path of `.env`, if it may be read. With `outside: false` only `settings` counts, and what
- * has no value there is no problem (RFC 26 rule 18).
+ * has no value there is no problem (RFC 26 rule 18). `onMode` gets the mode, if it is known, also when there is a problem.
  */
 export async function readSettings(
   {
@@ -177,7 +177,14 @@ export async function readSettings(
     core,
     outside = true,
     envFile,
-  }: { settings?: Readonly<Record<string, unknown>>; core?: CoreRequest; outside?: boolean; envFile?: string },
+    onMode,
+  }: {
+    settings?: Readonly<Record<string, unknown>>;
+    core?: CoreRequest;
+    outside?: boolean;
+    envFile?: string;
+    onMode?: ((mode: Mode) => void) | undefined;
+  },
   manifests: ReadonlyMap<string, PluginManifest>,
   given: Environment,
   milliseconds = longestWait,
@@ -212,6 +219,11 @@ export async function readSettings(
     // For the same reason nothing is called missing then (rule 26).
     ...(isFileBroken ? [] : [...last, ...risks]),
   ];
+  // Without the settings of the framework, nobody said "development".
+  const mode = chosen.find(({ plugin }) => plugin === framework)?.mode ?? modeOf({}, {});
+  if (!isFileBroken) {
+    onMode?.(mode); // A broken file might have named another database.
+  }
   if (found.length > 0) {
     return { ok: false, problems: found.map(withoutCore) };
   }
@@ -224,8 +236,7 @@ export async function readSettings(
     ),
     core: createSettings({ ...framework, name: framework.key }, ofFramework),
     notFollowed: finished.flatMap((one) => one.notFollowed),
-    // Without the settings of the framework, nobody said "development".
-    mode: chosen.find(({ plugin }) => plugin === framework)?.mode ?? modeOf({}, {}),
+    mode,
     mark: markOf(finished.map(({ plugin: { key }, counted }) => ({ key, values: counted }))),
   };
 }

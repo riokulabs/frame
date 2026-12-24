@@ -299,7 +299,7 @@ if (!outcome.ok) {
 console.log(outcome.value.written ? "The types are new." : "The types were up to date.");
 ```
 
-`writeTypes` reads the files in `schema/` and writes your collections and their fields to `.types/app.d.ts`. It runs none of your code, and Git leaves the folder out. Run it again after each change in `schema/`:
+`writeTypes` reads the files in `schema/` and writes your collections and their fields to `.types/app.d.ts`. It runs none of your code, and Git leaves the folder out. In development, `runApp` does the same at each start of the app, also when an action has a mistake. While the app is not started, run it again after each change in `schema/`:
 
 ```sh
 node types.ts
