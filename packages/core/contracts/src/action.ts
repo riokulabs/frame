@@ -57,7 +57,7 @@ export interface CatalogAction {
   readonly restores: readonly string[];
   readonly calls: readonly string[];
   readonly emits: readonly string[];
-  /** The action's own name, then those that it calls (rule 33). */
+  /** The action's own name, then those that it calls (rule 33). Empty if there is no right for it (RFC 39 rule 29). */
   readonly permissions: readonly string[];
   readonly risk: Level | "by input";
 }

@@ -49,6 +49,7 @@ export {
 } from "./plan/plan.ts";
 export {
   announce,
+  contract,
   expand,
   type FillTask,
   fits,
@@ -75,6 +76,7 @@ export {
   removeOldTestDatabases,
   type TestDatabase,
 } from "./test-database.ts";
+export { type TestServer, testServerOf } from "./test-server.ts";
 export { type FoundToken, findToken, tokenKeyOf } from "./tokens/tokens.ts";
 export {
   type CallOptions,
@@ -88,4 +90,4 @@ export {
   tryAgain,
   type Whole,
 } from "./transaction/transaction.ts";
-export { type Directory, type DirectoryRow, openDirectory, writeMember } from "./workspaces/workspaces.ts";
+export { type Directory, type DirectoryRow, openDirectory, raiseAccess, writeMember } from "./workspaces/workspaces.ts";

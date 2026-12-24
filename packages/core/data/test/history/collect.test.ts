@@ -65,3 +65,11 @@ test("RFC 24 rules 35 and 37: a new record that the same part changes is still a
     { id: "t", kind: "create", version: 2, part: 0, fields: { priority: [null, "high"], team: [null, "a"] } },
   ]);
 });
+
+test("RFC 25 rule 19: a deletion is an entry of its own, also after a change by the same part", () => {
+  const deleted: RecordChange = { ...change(0, 3, {}), kind: "delete" };
+  assert.deepEqual(runsOf(change(0, 2, { priority: ["low", "high"] }), deleted), [
+    { id: "t", kind: "update", version: 2, part: 0, fields: { priority: ["low", "high"] } },
+    { id: "t", kind: "delete", version: 3, part: 0, fields: {} },
+  ]);
+});

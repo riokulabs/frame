@@ -86,6 +86,11 @@ function statementsOf(engine: Engine) {
   };
 }
 
+/** Whether a run has the lease now, whichever it is. */
+export const isLeased = async (query: Query, engine: Engine): Promise<boolean> =>
+  (await query(`SELECT 1 FROM sys_migration_lease WHERE id = 1 AND expires_at > ${dialects[engine].now}`, [])).count >
+  0;
+
 /**
  * Takes the lease, or throws `RunStopped` when another run has it. It is renewed until it is given back. The pool needs
  * two connections, because one is for renewing while a long step runs.

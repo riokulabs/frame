@@ -58,7 +58,7 @@ Acceptance criteria:
   link. Such a mail comes once an hour at most, and never counts against the mails that I ask for myself
 - Given Ben signed up with my address, when he tries to sign in with any password, then it fails with `auth.failed`, as for an address
   without an account. When I open the link and choose a password, then mine is the only one, and Ben is signed in nowhere
-- Given a new password that is too short, or on the list of common and leaked ones, when it is sent, then it fails with `input.invalid`,
+- Given a new password that is too short, or on the list of common ones, when it is sent, then it fails with `input.invalid`,
   which says why and does not repeat it. At least 15 characters are needed, or 8 where a second proof is required (S-034)
 - Given ten failures for one account within 15 minutes, when somebody tries again with a password, then it
   fails with `limit.exceeded` until fewer than ten lie within the last 15 minutes. The same happens for an address without an
@@ -110,7 +110,7 @@ Acceptance criteria:
 ## Limits
 
 - **Only in development at first.** Nobody but the developer reaches signing in until failures and mails are counted, real mail is sent, and the list of
-  common and leaked passwords is there (all in S-033.2). In production its addresses do not exist before.
+  common passwords is there (all in S-033.2). In production its addresses do not exist before.
 - **A password, a link or a proof** is never stored in readable form, and never stands in an error or a log. The text of an error from
   another company's service is not passed on.
 - **Two addresses are the same** if they differ only in capitals. An accent makes another address, and one is never taken for the other. As long as the
@@ -131,6 +131,7 @@ The answers are the same.
 - How long somebody stays signed in, and where (S-034). What members may do (S-025, S-042).
 - The accounts of a company (S-045), and those that people have at Google or GitHub (S-095). Getting back in after losing a second proof.
 - Programs and assistants that act for a person, inviting people, and the screens.
+- Refusing passwords that are known from leaks. The list has common ones that we wrote ourselves, and leaked ones can be added later without a change to an app.
 
 ## Open questions
 

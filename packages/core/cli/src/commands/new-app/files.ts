@@ -29,6 +29,7 @@ export function plainName(folder: string): string {
 
 const packageFile = (name: string) => ({
   name,
+  version: "0.1.0", // Without one, the log in production cannot say which release runs.
   private: true,
   type: "module",
   dependencies: Object.fromEntries(

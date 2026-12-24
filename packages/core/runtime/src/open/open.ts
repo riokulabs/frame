@@ -3,7 +3,7 @@ import type { Asker, Principal } from "@unpublished/access";
 import { type ActionReport, makeRunner, type Runner } from "@unpublished/actions";
 import type { Page } from "@unpublished/contracts";
 import { type AddMember, addMember } from "@unpublished/control-plane";
-import { type At, type Finder, makeFinder, makeRecordStore } from "@unpublished/data";
+import { type At, changeRoleWith, type Finder, makeFinder, makeRecordStore } from "@unpublished/data";
 import {
   type Database,
   type DatabaseOptions,
@@ -103,6 +103,7 @@ function runnerOf(app: PreparedApp, options: Omit<OpenOptions, "database">, data
     ...{ actions: app.actions, model: app.model, run: app.run, hooks: app.hooks, access: app, data, principalsOf },
     plugins: app.app.plugins.map(({ key }) => key),
     contextOf: contextsOf(app.app),
+    roles: { change: changeRoleWith(app.missingFor), isKnown: (role) => app.missingFor([], role) !== undefined },
     report: (entry) => report({ ...entry, error: show(entry.error) }),
     ...(now && { now }),
     ...(newIds && { newIds }),
@@ -152,14 +153,15 @@ function closing(
     }),
     // Whoever calls this chooses neither the ID nor the time: only the options of `openApp` do.
     addMember: (workspaceId, { roles, name }) =>
-      run(() =>
-        addMember(database, workspaceId, {
+      run(() => {
+        const newId = newIds?.(workspaceId);
+        return addMember(database, workspaceId, {
           ...{ roles, known },
           ...(name !== undefined && { name }),
           ...(now && { now: now() }),
-          ...(newIds && { id: newIds(workspaceId)() }),
-        }),
-      ),
+          ...(newId && { id: newId(), commit: newId() }),
+        });
+      }),
     find: ({ workspaceId, asker, question }) =>
       run(async () => {
         const at = (now?.() ?? new Date()).toISOString();

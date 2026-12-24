@@ -12,12 +12,13 @@ import {
   PostgresIntrospector,
   PostgresQueryCompiler,
 } from "kysely";
-import type { Answer, Engine, Line } from "../connect/connect.ts";
+import type { Answer, Engine } from "../connect/connect.ts";
 import { type Claimed, claimWith } from "./claim.ts";
 import { lockStatement } from "./lock.ts";
 import { refuse } from "./refuse.ts";
 import type { Work } from "./repeat.ts";
 import { type Row, rowsOf, type Shape, type Whole, wholeOf } from "./rows.ts";
+import { type Ask, sharing } from "./sharing.ts";
 import { checkedStatement } from "./tied.ts";
 
 export interface Session {
@@ -41,6 +42,11 @@ export interface Session {
    * one. After "there" and "busy" the transaction can only end, and nothing of it is saved (rule 70).
    */
   claim(table: string, row: Readonly<Record<string, unknown>>): Promise<Claimed>;
+  /**
+   * The same session, but all statements that are sent with this one share a time. After that the next one fails with
+   * `database.too_slow`, as one that the server ended. None of them may take longer than the call allows (RFC 27 rule 42).
+   */
+  within(allMs: number): Session;
   /** By the clock of the database, which is one for all servers of the app. It goes on inside a transaction. */
   now(): Promise<string>;
   /**
@@ -56,7 +62,7 @@ const clocks: Readonly<Record<Engine, string>> = {
 };
 
 /** `query` has to be that of a transaction, and `work` sees whatever fails here (rule 16). */
-export function makeSession(engine: Engine, workspaceId: string, query: Line["query"], work: Work): Session {
+export function makeSession(engine: Engine, workspaceId: string, query: Ask, work: Work): Session {
   // The check stands outside `work` and throws at once. What is refused there never reached the server, so it is no failed
   // statement: whoever catches it can go on, and when nobody does, the function throws and all is undone.
   const send = <A>({ sql, parameters }: ReturnType<typeof checkedStatement>, take: (answer: Answer) => A) =>
@@ -82,6 +88,7 @@ export function makeSession(engine: Engine, workspaceId: string, query: Line["qu
       const statement = checked(own.build.insertInto(table).values(row));
       return work(() => claimWith(engine, query, statement));
     },
+    within: (allMs) => makeSession(engine, workspaceId, sharing(query, allMs), work),
     now: () =>
       send({ sql: clocks[engine], parameters: [] }, (answer) =>
         String(rowsOf(answer, { moment: "datetime" })[0]?.moment),

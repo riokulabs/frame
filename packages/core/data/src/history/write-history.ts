@@ -9,17 +9,20 @@ import { hashOfChange, type Kept } from "./hash.ts";
 /** How `parts`, `fields` and `values` are written. Another way of writing them needs the next number (rule 59). */
 const form = 1;
 
+/** What of it stands in the history. */
+type WrittenHead = Pick<CommitHead, "id" | "now" | "action" | "cause" | "member">;
+
 /** `runs` has everything that the action changed. */
 export async function writeHistory(
   session: Session,
-  head: CommitHead,
+  head: WrittenHead,
   parts: readonly ChangePart[],
   runs: readonly RecordChange[],
 ): Promise<void> {
   await writeCommit(session, head, parts);
-  // A new record is in the history also when all its fields are empty.
+  // A new record is in the history also when all its fields are empty, and a deleted one has none.
   const entries = runs
-    .filter(({ kind, fields }) => kind === "create" || fields.length > 0)
+    .filter(({ kind, fields }) => kind !== "update" || fields.length > 0)
     .map((run) => ({ run, ...writtenAs(run) }));
   if (entries.length === 0) {
     return;
@@ -44,11 +47,11 @@ export async function writeHistory(
   }
 }
 
-async function writeCommit(session: Session, head: CommitHead, parts: readonly ChangePart[]): Promise<void> {
+async function writeCommit(session: Session, head: WrittenHead, parts: readonly ChangePart[]): Promise<void> {
   const { id, now, action, cause, member = null } = head;
   const written = parts.map(({ name, by, causedBy }) => ({
     name,
-    by,
+    ...(by === undefined ? {} : { by }),
     ...(causedBy === undefined ? {} : { causedBy }),
   }));
   await session.run(
@@ -61,10 +64,16 @@ async function writeCommit(session: Session, head: CommitHead, parts: readonly C
 
 type Written = Record<string, Json>;
 
-function writtenAs({ collection, fields }: RecordChange): { readonly fields: Written; readonly values?: Written } {
+function writtenAs({ collection, kind, fields }: RecordChange): {
+  readonly fields: Written;
+  readonly values?: Written;
+} {
   if (collection.mode === "append-only") {
     // It never changes, so it is its own proof (rule 40).
     return { fields: Object.fromEntries(fields.map((one) => [keyOf(one), null])) };
+  }
+  if (kind === "delete") {
+    return { fields: {} }; // Its values are in the trash (RFC 25 rule 19).
   }
   const changed = fields.map((one) => ({ key: keyOf(one), ...provenAs(one) }));
   return {

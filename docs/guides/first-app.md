@@ -11,7 +11,7 @@ Everything on this page works today. A test follows it from top to bottom, so it
 
 - **You cannot install the framework.** Its packages are not published, so this works only inside a clone of this repository. The names that begin with
   `@unpublished/` will change. The first release comes after [the third stage](../roadmap.md).
-- **There is no command line.** A few small files of your own take its place. The plan for it: [project and command line](../branches/13-developer-experience/project-and-command-line.md).
+- **The command line is young.** This page uses a few small files of your own instead, which show what happens. Inside the clone, `npx fw-dev resolve` locks an app as `lock.ts` does, and `npx fw-dev --help` names the other commands. The plan for it: [project and command line](../branches/13-developer-experience/project-and-command-line.md).
 - **The app on this page has no data, no sign-in and no API.** It shows how a plugin offers a service and uses one. [Start the help desk](../../tests/support/first-start/README.md) shows an app that has all three.
 - **There is no license.** You may read the code, but not use it ([README](../../README.md)).
 
@@ -232,7 +232,7 @@ The three plugins are your own. Enable one of somebody else [only if you trust i
 
 Without the line `providers`, the app would not load: two plugins offer the greeting, and the framework does not choose one for you.
 
-Two files stand in for the command line. `inWords` gives a problem as a text: its code, what is wrong, its place and a way to fix it.
+Two small files lock the app and start it. `inWords` gives a problem as a text: its code, what is wrong, its place and a way to fix it.
 
 `lock.ts`:
 

@@ -56,7 +56,7 @@ test("RFC 26 rule 44: create writes these files, and nothing is left of .creatin
   const { devDependencies, version } = JSON.parse(readFileSync(join(repository, "package.json"), "utf8"));
   const { "@types/node": node, typescript } = devDependencies;
   assert.deepEqual(JSON.parse(files["package.json"] ?? ""), {
-    ...{ name: "desk", private: true, type: "module" },
+    ...{ name: "desk", version: "0.1.0", private: true, type: "module" },
     dependencies: {
       ...{ "@unpublished/auth-better": version, "@unpublished/cli": version },
       ...{ "@unpublished/edge-rest": version, "@unpublished/sdk": version },

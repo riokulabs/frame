@@ -15,6 +15,7 @@ import { checkHooks, type HookProblem, type RestingHook } from "./hook-order.ts"
 import type { ActionRequest } from "./perform.ts";
 import type { GivenHook } from "./read-hook.ts";
 import { dryRun, runAction } from "./run-action.ts";
+import type { TokenActions } from "./token-actions.ts";
 
 /** For whom and where the code of a plugin runs. */
 export interface PluginRun {
@@ -62,6 +63,8 @@ export interface RunnerOptions {
   readonly contextOf: (plugin: string, run: PluginRun) => PluginContext;
   /** Without it, nobody can give or take a role: `action.unknown`. */
   readonly roles?: RoleActions;
+  /** What is not here stays closed: `action.unknown`. */
+  readonly tokens?: TokenActions;
   readonly report: (entry: ActionReport) => void;
   /** For tests, like `newIds`. Without it, the clock of the computer. */
   readonly now?: () => Date;

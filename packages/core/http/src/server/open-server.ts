@@ -1,4 +1,5 @@
 // The server of an app: listens, checks each request, and hands on what passed (RFC 36 rules 1 to 6, 12 and 36).
+import type { IncomingMessage } from "node:http";
 import type { Socket } from "node:net";
 import { type AccountMail, type Accounts, makeSigningIn } from "../accounts/accounts.ts";
 import { problemOf, transmit } from "../answer/answer.ts";
@@ -11,6 +12,7 @@ import {
   type WorkspaceMismatch,
   type WorkspaceWays,
 } from "../checks/checks.ts";
+import { isProxy, proxiesOf } from "../request/request.ts";
 import { makeIsStranger, makeLink, ownNames, startPage, withPort } from "../try-out/try-out.ts";
 import { type Answered, type CallOptions, type Edge, type EdgeFault, makeCallEdge } from "./call-edge.ts";
 import { type ListenProblem, listen } from "./listen.ts";
@@ -23,6 +25,8 @@ export type HttpReport =
   | Answered
   | EdgeFault
   | BrokenOff
+  /** A program in front of the app that `core.proxies` does not have. Once for each server. */
+  | { readonly event: "server.unknown_proxy" }
   /** Nobody caught it. Without `request`, it is the server's own, such as a connection that the system could not accept. */
   | { readonly event: "system.unexpected"; readonly request?: string; readonly error: unknown };
 
@@ -46,6 +50,8 @@ export interface ServerSettings {
   readonly publicUrl?: string;
   readonly workspaceHost?: string;
   readonly workspaceHeader: boolean;
+  /** The programs in front of the app, as `core.proxies` has them. Without it, none. */
+  readonly proxies?: readonly string[];
   /** In bytes. */
   readonly bodyLimit: number;
   /** Whether anybody may sign up. Without it, nobody. */
@@ -84,7 +90,10 @@ function entranceOf<Asker>(options: ServerOptions<Asker>, body: CallOptions<Aske
   const link = inDevelopment ? makeLink(core.port, core.allowOrigins) : undefined;
   const signingIn =
     inDevelopment && options.signingIn
-      ? makeSigningIn({ ...options.signingIn, port: core.port, signUp: core.signUp ?? false, body, report })
+      ? makeSigningIn({
+          ...{ ...options.signingIn, mode: "development", port: core.port },
+          ...{ signUp: core.signUp ?? false, body, report },
+        })
       : undefined;
   const signInCookies = [...options.signInCookies, ...(signingIn ? [signingIn.cookie] : [])];
   const check = makeFirstChecks({
@@ -108,6 +117,25 @@ function entranceOf<Asker>(options: ServerOptions<Asker>, body: CallOptions<Aske
   return { link, signingIn, signInCookies, check };
 }
 
+/**
+ * Says once that a proxy is there which nobody named (RFC 47 rule 9). Until somebody does, everybody behind it has one
+ * address, and a stranger with many wrong passwords would lock out all.
+ */
+function watchProxies({ core, report }: Pick<ServerOptions<unknown>, "core" | "report">) {
+  const proxies = proxiesOf(core.proxies ?? []);
+  let isSaid = false;
+  return ({ headers, socket }: IncomingMessage): void => {
+    const { remoteAddress } = socket;
+    if (isSaid || headers["x-forwarded-for"] === undefined || remoteAddress === undefined) {
+      return;
+    }
+    if (!isProxy(remoteAddress, proxies)) {
+      isSaid = true;
+      report({ event: "server.unknown_proxy" });
+    }
+  };
+}
+
 export async function openServer<Asker>(options: ServerOptions<Asker>): Promise<OpenedServer> {
   const { core, inDevelopment, report } = options;
   const limits = { ...defaults, ...options.limits };
@@ -118,6 +146,7 @@ export async function openServer<Asker>(options: ServerOptions<Asker>): Promise<
   const callEdge = makeCallEdge<Asker>({ ...options, signInCookies, body });
   const requests = new RunningRequests(limits, report);
   const sockets = new Set<Socket>();
+  const seeProxy = watchProxies(options);
 
   async function respond(running: RunningRequest): Promise<void> {
     const { number, exchange } = running;
@@ -141,7 +170,10 @@ export async function openServer<Asker>(options: ServerOptions<Asker>): Promise<
   }
   const listening = await listen({
     ...{ host: core.host, port: core.port, inDevelopment },
-    answer: (incoming, response) => requests.begin(incoming, response, respond),
+    answer(incoming, response) {
+      seeProxy(incoming);
+      requests.begin(incoming, response, respond);
+    },
     onConnection: (socket) => sockets.add(socket.once("close", () => sockets.delete(socket))),
     onError: (error) => report({ event: "system.unexpected", error }),
   });

@@ -22,6 +22,27 @@ export async function freePort(): Promise<number> {
   return port;
 }
 
+/**
+ * Starts something at a port that `choose` gives. Until it listens, another program can take that port: then, and only
+ * then, it starts again with another one.
+ */
+export async function atFreePort<Started>(
+  start: (port: number) => Promise<Started>,
+  choose: () => Promise<number> = freePort,
+): Promise<{ readonly port: number; readonly started: Started }> {
+  for (let attempt = 1; ; attempt += 1) {
+    const port = await choose();
+    try {
+      return { port, started: await start(port) };
+    } catch (error) {
+      const isTaken = error instanceof Error && error.message.includes(`, port ${port}: EADDRINUSE.`);
+      if (!isTaken || attempt === 5) {
+        throw error;
+      }
+    }
+  }
+}
+
 export interface Sent {
   readonly method?: string;
   readonly path?: string;

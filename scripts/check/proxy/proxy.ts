@@ -1,7 +1,7 @@
 // A real proxy with https in front of an app, for the tests that `test:db` runs. It stands in a container of its own.
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { type AddressInfo, createServer } from "node:net";
+import { createServer } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import { call, indent } from "../containers/containers.ts";
 
@@ -85,10 +85,18 @@ const containerOptions = (name: string, settings: string, port: number, secondsT
   ...["-c", command, "proxy-test", ownSettings(port), `"listen":["127.0.0.1:${port}"]`],
 ];
 
+/** Below the ports that the system gives out by itself. One of those could go to another program before the proxy has it. */
 async function freePort(): Promise<number> {
-  const server = createServer().listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const { port } = server.address() as AddressInfo;
+  const port = randomInt(20_000, 32_000);
+  const server = createServer();
+  try {
+    await once(server.listen(port, "127.0.0.1"), "listening");
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "EADDRINUSE") {
+      return freePort();
+    }
+    throw error;
+  }
   server.close();
   await once(server, "close");
   return port;

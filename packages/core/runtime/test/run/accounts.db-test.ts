@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { addMember } from "@unpublished/control-plane";
 import { openDatabase } from "@unpublished/database";
-import { appWith, example, migrated, notListening, production } from "../support/example-app.ts";
-import { addressFor, connected, development, freePort, get, run } from "../support/started-app.ts";
+import { appWith, example, listening, migrated, production } from "../support/example-app.ts";
+import { addressFor, development, freePort, get, run } from "../support/started-app.ts";
 import { setup } from "../support/watched-server.ts";
 
 const people = (start = "") => `import { createHash, randomBytes } from "node:crypto";
@@ -45,7 +45,7 @@ async function appOf(config: object = chosen, start?: string) {
   const app = await appWith({
     ...example,
     "app.config.json": config,
-    "package.json": { type: "module" },
+    "package.json": { type: "module", version: "2027.1.3" },
     "access/roles.ts": roles,
     "node_modules/people/package.json": { type: "module", version: "1.0.0" },
     "node_modules/people/plugin.manifest.json": {
@@ -315,11 +315,18 @@ test("while the provider still starts, nobody can sign in", async (t) => {
   assert.deepEqual(await post("/.auth/sign-in", { address: ana, password: ofAna }), [401, "auth.failed"]);
 });
 
-test("(S) an app that does not say where it runs is in production, so nobody can reach the addresses", async (t) => {
+test("(S) RFC 47 rule 12: an app that does not say where it runs is in production: no address for signing in, and no link", async (t) => {
   const { app, port, variables } = await placeFor(t, await appOf());
   const { said, tell, ended } = run(t, app, port, { ...production, ...variables, ...signUpOn }, script);
   await said("helpdesk is running\n");
-  assert.equal(await connected("127.0.0.1", port), "ECONNREFUSED");
+  const body = JSON.stringify({ address: ana, password: ofAna });
+  const headers = { "Content-Type": "application/json", Origin: "https://desk.example.com" };
+  const all = ["sign-up", "new-password", "link", "finish", "sign-in", "sign-out"].map((name) => `/.auth/${name}`);
+  for (const path of [...all, "/", "/.try", `/.try/${"a".repeat(43)}`]) {
+    const answer = await (all.includes(path) ? get(port, path, headers, "POST", body) : get(port, path));
+    assert.deepEqual([answer.status, JSON.parse(answer.body).code], [404, "request.unknown_address"], path);
+  }
   tell("SIGTERM");
-  assert.deepEqual(await ended, { status: 0, stdout: "helpdesk is running\n", stderr: notListening });
+  const { status, stdout, stderr } = await ended;
+  assert.deepEqual([status, listening(stdout).rest, stderr], [0, "helpdesk is running\n", ""]);
 });
