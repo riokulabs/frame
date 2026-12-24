@@ -77,11 +77,11 @@ Problem: 1 of 4 parts
 
 ### The log
 
-5. An entry is one line of JSON on standard output, made by `JSON.stringify`. A line break in a value is `\n` there.
+5. An entry is one line of JSON on standard output, made by `JSON.stringify`. In development it goes to the window, as RFC 54 says. A line break in a value is `\n` there.
 6. The characters that RFC 8 rule 38 shows as a code are written as `\u` with 4 digits. So a terminal cannot be made to show something else.
 7. An entry has `time` in UTC, `level` (`error`, `warn` or `info`), `event` and `release`, and, if there is one, `request`, `run`, `workspace`, `caller`, `action`, `job`, `plugin`, `error`, `values` and `leftOut`. `caller` is the kind and the ID. For a person or an agent of theirs it is an ID of a member or agent, never a name or an address. A system role has no ID, so there it is `system` alone. `action`, `job` and `plugin` are names from the catalog, and `workspace` is an ID that the app has looked up. If somebody asks for one that does not exist, the field is absent: what they typed may be an address.
 8. Each request that fails gives one entry, with its code as `event`. Its level is `error` if the fault is ours, and otherwise `info`. Ours are `action.failed`, `action.hook_failed`, `action.undeclared`, `action.too_deep`, `action.too_slow`, `system.busy`, `system.unexpected`, `workspace.unavailable`, `system.outcome_unknown`, each code of `database.`, and every code that is not in the list of codes. Such a code is not written: `event` is then `code.unknown`.
-9. A request that succeeds gives no entry of its own. The numbers count it. What went wrong inside it still gives an entry, with the level `warn`, the number of the request and the name of the action or hook:
+9. A request that succeeds gives no entry of its own. In development, the window has a line for each request, which is no entry (RFC 54 rule 27). The numbers count it. What went wrong inside it still gives an entry, with the level `warn`, the number of the request and the name of the action or hook:
 
    | Event                  | When                                                                |
    | ---------------------- | ------------------------------------------------------------------- |
@@ -100,7 +100,7 @@ Problem: 1 of 4 parts
 ### What a plugin records
 
 13. `logs` in the manifest names each event: a word of lowercase letters, digits and `-`, with `level` and `values`. At most 50 events with 20 values each. A wrong one gives `plugin.invalid_manifest`.
-14. A value has one of these types: `integer`, `number`, `boolean`, `id` (a UUID), or a list of 1 to 50 words of at most 64 characters each. There is none for text. An entry of the framework can also have a name from a list that is fixed at the start, such as that of a server (RFC 48). The log compares it with the list, and leaves out any other. `logs` in a manifest cannot have this type. The guide for plugins says that numbers are for counts and times: a phone number fits the type too.
+14. A value has one of these types: `integer`, `number`, `boolean`, `id` (a UUID), or a list of 1 to 50 words of at most 64 characters each. There is none for text. An entry of the framework can also have a name from a list that is fixed at the start, such as that of a server (RFC 48). The log compares it with the list, and leaves out any other. So can it have a version (RFC 54 rule 17). `logs` in a manifest can have neither type. The guide for plugins says that numbers are for counts and times: a phone number fits the type too.
 15. `ctx.log(event, values)` is in every context of a plugin, and in `ctx` of the app's own code, whose events stand in `app.config.json` under `logs`. The event in the entry is `<key>.<event>`, for the app `app.<event>`. The entry of a plugin always has `plugin`, and one of the framework about no plugin never has it. So `job.failed` of a plugin with the key `job` can be told from ours.
 16. A value whose name was not stated, or that does not fit its type, is left out. The entry has the number of these values as `leftOut`, and not their names: a name can be made of what somebody typed. An event that was not stated gives the entry `log.unknown_event`, with the plugin.
 17. In development, both throw `log.not_stated`, with the name and not the value.
@@ -298,3 +298,4 @@ No other package writes to standard output or knows OpenTelemetry. `actions`, `d
 - 2026-12-23, by RFC 23 rule 42: `action.output_cut` is gone, because a further field makes the action fail.
 - 2026-12-23, by RFC 48, rule 14: a name from a list that is fixed at the start.
 - 2026-12-23, by RFC 51: the part `mail`, in rule 32.
+- 2026-12-24, by RFC 54, rules 5, 9 and 14: the window in development, and versions in an entry.
