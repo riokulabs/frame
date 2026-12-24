@@ -85,10 +85,12 @@ export const paid = route("POST /webhooks/stripe", {
   once: ({ body }) => body.id,
   runsAs: "payments",
   action: "invoice.receivePayment",
-  writes: ["invoice"],
+  writes: ["invoice", "payment"],
   async handle({ body, data }) {
     const invoice = await data.invoice.get(body.data.object.metadata.invoice, { lock: true });
-    if (invoice.status === "open") await data.invoice.pay(invoice.id);
+    const amount = amountOf(body); // yours: Stripe counts in cents
+    await data.payment.create({ invoice: invoice.id, amount, reference: body.id });
+    if (invoice.status === "open" && invoice.total.equals(amount)) await data.invoice.pay(invoice.id);
   },
 });
 ```
@@ -120,13 +122,18 @@ const hello = route("GET /hello/:name", { from: "anyone", handle: ({ params }) =
 const app = await createApp({ routes: [hello] });
 
 await app.listen(); // our server
-server.all("/*", (c) => app.fetch(c.req.raw)); // or Hono. Next.js is the same
 server.use(app.listener); // or Express
+server.all("/*", (c) => app.fetch(c.req.raw, { address: getConnInfo(c).remote.address })); // or Hono
+
+// or Next.js, which does not know the address of the sender: name the header that your proxy sets
+export const GET = (request: Request) => app.fetch(request, { address: request.headers.get("x-real-ip") });
 ```
 
 ## How it works
 
-**One `App` object.** `createApp` loads the folder, opens the database and starts the plugins. The app has `fetch(request)`, `listener`, `listen()` and `close()`. It leaves the process alone: only `listen` handles signals. The command `start` uses the same object. Inside, our server does not build a `Request` and a `Response`: the two cost about 17 µs, as much as a whole small request in Fastify.
+**One `App` object.** `createApp` loads the folder, opens the database and starts the plugins. The app has `fetch(request, { address })`, `listener`, `listen()` and `close()`. It leaves the process alone: only `listen` handles signals. The command `start` uses the same object. Inside, our server does not build a `Request` and a `Response`: the two cost about 17 µs, as much as a whole small request in Fastify.
+
+**The address of the sender** is needed to count: tries to sign in, and requests to open routes. Our server and `listener` take it from the connection. `fetch` cannot, so TypeScript asks for it. In production, a request without a usable address fails wherever something is counted for each sender, with `system.unexpected`, and the log says `server.sender_unknown` and how to repair it. So nobody shares a limit with the whole world, and nobody gets around one. Routes for members go on. In development, such a request counts as one from this computer.
 
 **The life of a request.** Every way in takes the same steps, and the first that fails answers:
 
@@ -166,6 +173,7 @@ Looking up a cookie or a token is one statement more. So is each further questio
 | Question                                      | Answer                                                                                                                                                                                                                                                                                                                                         |
 | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Who may call a route?                         | Without `from`, members only. `roles: ["accountant"]` narrows that. With `writes`: nobody, until a role allows the action. Any other method than `GET` without `writes` has to state `roles`, because it may do something outside. `check` lists every route that all members can call                                                         |
+| What may a token with the scope `read` do?    | Call `GET` and `QUERY`. Every other method gives `auth.missing_scope` before any code runs, also without `writes`: the route may do something outside of the app                                                                                                                                                                               |
 | What may an open or signed route do?          | What the role in `runsAs` may do. Without one, it reads no records. 60 requests a minute for each sender, if it is open                                                                                                                                                                                                                        |
 | Who is signed in, on an open page?            | Ignored, unless a `GET` route says `who: "optional"`. Then `who` has the ID and the name of the member of this company, never the ID of the account. Somebody of another company counts as nobody. It gives no rights: the records still follow `runsAs`. A token, or a sign-in that has ended, counts as nobody. No cache may keep the answer |
 | Validation                                    | Our field types, or any library with Standard Schema, such as Zod. Unknown input is refused. A route can say that other values behind the `?` are ignored, because mail programs add some                                                                                                                                                      |
