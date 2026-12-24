@@ -1,0 +1,180 @@
+# RFC 59: Services, and one registry for everything
+
+Status: accepted
+
+Stories: S-109.6
+
+Decisions used: FND-04, FND-05, FND-09, FND-10, BEH-01
+
+## What a developer writes
+
+**A service.** The price of an invoice, in one place:
+
+```ts
+// services/pricing.ts
+export const pricing = service("pricing", ({ data }) => ({
+  async totalOf(invoice: string) {
+    const { project } = await data.invoice.get(invoice);
+    const { customer } = await data.project.get(project);
+    const { plan } = await data.customer.get(customer);
+    const sum = await data.line.sum("total", { invoice });
+    return plan === "partner" ? sum?.times("0.8") : sum;
+  },
+}));
+```
+
+```ts
+const total = await use(pricing).totalOf(params.invoice); // in a route, an action, a hook or another service
+```
+
+The same in NestJS, from its documentation and not run:
+
+```ts
+@Injectable()
+export class PricingService {
+  constructor(@InjectDrizzle() private readonly db: NodePgDatabase) {}
+
+  async totalOf(orgId: string, invoiceId: string) {
+    /* four queries, each with orgId, and with the transaction passed in if there is one */
+  }
+}
+
+@Module({ providers: [PricingService], exports: [PricingService] })
+export class PricingModule {}
+
+@Module({ imports: [PricingModule], controllers: [InvoicesController] })
+export class InvoicesModule {}
+```
+
+Here there is no module to wire up. The service works with the rights and the company of whoever calls it. In a route that changes something, it is inside the same transaction, without a word. Whoever saves the result says how to round it, as an action does today ([RFC 34](./0034-exact-amounts-in-code.md)).
+
+**Something that is made once** for the whole app, such as a client for another program:
+
+```ts
+export const search = singleton("search", {
+  secrets: { url: "env:SEARCH_URL" },
+  create: ({ url }) => new SearchClient(url.reveal()),
+  close: (client) => client.close(),
+});
+```
+
+**A service that a plugin offers.** Its package exports the name and the type, and any plugin or the app can provide it:
+
+```ts
+// @example/notify-contract
+export const notify = capability<Notify>("notify", "1.0.0");
+// in the plugin, or in services/ of the app
+export const byMail = provide(notify, ({ log }) => ({
+  async send(input) {
+    /* … */
+  },
+}));
+// whoever uses it
+await use(notify).send({ to: "ana@example.com" });
+```
+
+**A stand-in in a test,** one line for each. It is called `fake`, because `replace` is for routes ([RFC 58](./0058-routes.md)):
+
+```ts
+const app = await testApp({ fakes: [fake(pricing, { totalOf: async () => money("8.02", "EUR") })] });
+```
+
+**Where the files are is up to the developer.** By kind, or by topic:
+
+```
+routes/send-invoice.ts          features/invoices/routes.ts
+services/pricing.ts             features/invoices/pricing.ts
+access/roles.ts                 features/invoices/roles.ts
+```
+
+## How services work
+
+- **An object belongs to one set of rights, one transaction and one set of limits on writing.** It is made for the piece of code that calls `use`, and nobody else gets it. Such a piece is a route, an action, a hook, a job, each new try of one, and also a **provider**. If a route runs an action with `runsAs`, and both use `pricing`, there are two objects: that of the action has the rights of its role, and the route never gets it. Two requests never share one either.
+- **A provider is a piece of its own for each caller.** It has the rights of whoever called it, cut down by those of its plugin, and passes exactly these on to all that it uses. So if the route and the provider of plugin A both use `notify` of plugin B, there are two objects, and A reads no mail that it may not read itself. A private service that a provider of A uses is cut down by the rights of A too.
+- **`use` gives it at once, and it is made at the first call of a method.** What the function returns has methods and nothing else. TypeScript refuses other values, and so does the first call. So two services can use each other, and nobody arranges an order. TypeScript then asks both to state what their methods return.
+- **Rights.** A service has the rights of the piece of code that uses it, and no others. In a route that only reads, it can only read. A provider in a plugin needs each right twice: for the caller, and for the role of the plugin, as today. One in the app has the rights of its caller. The same holds for a route that a plugin brings. Actions and hooks of a plugin keep the rights that they have today ([RFC 23](./0023-running-an-action.md) rules 2 and 3).
+- **`singleton` gets no caller and no records:** only the log and its `secrets`. Those are references, as in the configuration, so what stands in `.env` is found, and one that is missing stops the start. Each comes as a `Secret`, which shows its text only with `reveal()` ([RFC 10](./0010-settings-and-secrets.md) rule 32). **Only the app can write `secrets`.** The `singleton` of a plugin gets the `settings` of its plugin instead, so which secret it gets still stands in the configuration of the app. With `secrets` in it, the app does not start. Two apps in one process have one each, also in tests, and a `fake` holds for its own app alone. The secrets of something that is faked are not asked for. It is made at its first use, once also when two ask at the same time. If that fails, the next use tries again. At the stop it is closed after everything that could use it, the last one made first, with 5 seconds for each, like the `stop` of a plugin.
+- **A plugin offers only what it `provide`s.** Its own `service` and `singleton` are private: `use` from the app or from another plugin throws `service.not_offered`, also for somebody who imported the thing. So a service gives a plugin no right that its own routes, actions and hooks do not have.
+- **Capabilities stay as they are:** a version, and exactly one provider, which is settled from data before any code runs. What changes is how they are written: the thing itself in place of a text and `declare module`.
+- **The app as a provider stands in the configuration:** `"providers": { "notify": "app" }`, and the lock file shows it. A `provide` in the app without this line is a problem that names it, and so is the line without a `provide`. So nobody takes over a capability, such as `core.auth`, without a change that a review sees.
+
+## The registry
+
+Today the loader, the comparison with the manifest, the search for lost definitions and the step that prepares an app each know actions, hooks, roles and services by name. Something new, such as a route, would change all of them in four packages.
+
+**From now on, everything that code brings is an entry:**
+
+```ts
+interface Entry<Definition> {
+  readonly kind: string; // "route", "action", "hook", "role", "service" ...
+  readonly name: string;
+  readonly owner: string; // "app", or the key of a plugin
+  readonly file: string;
+  readonly definition: Definition;
+}
+```
+
+**And each kind is one module,** in the package that runs it:
+
+```ts
+export const routes = defineKind<RouteDefinition, Router>({
+  kind: "route",
+  fromPlugins: true, // a plugin may bring it
+  derive: (entry) => [], // more entries: a route with `writes` brings an action
+  manifest: (entry) => ({}), // what a plugin has to state, so that a review sees it
+  check: (entries, app) => [], // every problem at once: a wrong form, two of one name
+  prepare: (entries, app) => router, // what the running app uses
+});
+```
+
+An app starts in these steps:
+
+1. Read the configuration, the lock file and the schema. That is data, needs no code, and is **not** in the registry.
+2. Load the code of the plugins and the app. Each `define` function marks what it returns with its kind.
+3. Collect the entries: what a plugin lists under `contributes`, and what the files of the app export. Something that was defined and not exported is a problem, for every kind.
+4. `derive`: a route with `writes` becomes a route and an action.
+5. Compare all entries of each plugin with its manifest, also those that were derived. So an update that adds `writes` to a route shows in the manifest, in the lock file and in the review.
+6. `check` for all kinds. Any problem stops the start, and all are shown together.
+7. `prepare` each kind.
+
+Steps 2 and 3 know no kind by name. From step 4 on, each kind does its own part through the module above.
+
+**What a plugin may bring:** routes, actions, hooks, services, singletons and providers. Everything else stops the start: roles, restrictions and attributes, and `extend`, `replace`, `remove` and `around`. Those say who may do what in the app, and come from the app alone. The one role of a plugin itself stands in its manifest, as today.
+
+```ts
+export default definePlugin({ contributes: [closeTicket, onHold, surveyRoute, byMail] });
+```
+
+## What we decided
+
+| Question                                        | Answer                                                                                                                                                       |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Classes and injection by the constructor?       | No. A function and `use` need no module, no decorator and no order, and the types come by themselves                                                         |
+| Why `use(pricing)` and not `pricing.totalOf()`? | The service has to know the caller. A plain call could only get that from hidden state, and a forgotten one would run without rights                         |
+| Two services with one name?                     | The app does not start. The name stands in the log and in tests                                                                                              |
+| Which folders are loaded?                       | `routes`, `actions`, `hooks`, `access`, `services` and `features`. Each may hold every kind. A code file elsewhere is only loaded if one of these imports it |
+| What if a file there exports something else?    | A problem, as today. Shared code stands outside, such as in `lib/`. So a guard in the wrong place is never silently missing                                  |
+| Can a plugin add a kind of its own?             | Not in version 1. It would become a promise to everybody, and we do not know yet which plugins need it                                                       |
+| Is the manifest still written by hand?          | A command writes it from the code. It stays a file that is reviewed and that nobody has to run code to read                                                  |
+| What becomes of `ctx.use("text.greeting")`?     | It goes away, together with `Capabilities` and `declare module`. Nothing is released yet                                                                     |
+
+## What it costs
+
+- Moving actions, hooks and roles touches `kernel`, `actions`, `access` and `runtime`. Nothing that a user sees changes in that step, and the tests of today prove it.
+- A mistake in the registry hits every kind. In return there is one place to test instead of one for each.
+- An app can call a singleton for something that no right protects. That holds for every library.
+
+## Order of building
+
+|     | Slice                                                                                                    | Needs |
+| --- | -------------------------------------------------------------------------------------------------------- | ----- |
+| 1   | The registry, with reading routes as its first kind (slice 2 of [RFC 58](./0058-routes.md))              |       |
+| 2   | Actions and hooks move over, then roles. The old lists in `PluginCode` go away, `contributes` takes over | 1     |
+| 3   | `service`, `use`, and `fake` in tests                                                                    | 1     |
+| 4   | `singleton`                                                                                              | 3     |
+| 5   | `capability` and `provide` in place of the texts                                                         | 2, 3  |
+| 6   | The folder `features`, and a command that writes the manifest                                            | 2     |
+
+**Tried:** the types of `service`, `singleton`, `fake` and `capability` with TypeScript 7, also two services that use each other. **Not tried:** the registry, and how long a start takes with it.
+
+Rules around many routes (S-109.7) are the next design. They become one more kind.

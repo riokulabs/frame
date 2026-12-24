@@ -1,30 +1,40 @@
 name: Docs
-description: A page is wrong, unclear or missing
+description: A page is wrong, unclear or missing, or you have a question that no page answers
 labels: [docs]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        **You have a question?** You are in the right place. If the guides did not answer it, a page is missing something.
   - type: input
     id: page
     attributes:
       label: Which page
-      description: Its path or link. For a missing page, where you looked for it.
-      placeholder: docs/guides/first-app.md
+      description: |
+        A link to it. If a page is missing: where did you look for it?
+      placeholder: "https://github.com/riokulabs/frame/blob/main/docs/guides/first-app.md"
     validations:
       required: true
   - type: textarea
     id: problem
     attributes:
       label: What is wrong or missing
+      description: |
+        Copy the sentence or the code that is wrong, or write down your question. If you followed the page: what did you see in place of what it says?
     validations:
       required: true
   - type: textarea
     id: afterwards
     attributes:
       label: What a reader should know afterwards
-    validations:
-      required: true
-  - type: input
-    id: waits-for
+      description: |
+        If you have an idea already.
+  - type: checkboxes
+    id: before-sending
     attributes:
-      label: Waits for
-      description: Issues that have to be finished first.
-      placeholder: "#12, #34"
+      label: Before you send it
+      options:
+        - label: "I looked through the [open and closed issues](https://github.com/riokulabs/frame/issues?q=is%3Aissue), and nobody has written this yet."
+          required: true
+        - label: "There are no passwords, keys or data of real people in this issue. Everybody can read it."
+          required: true

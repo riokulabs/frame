@@ -14,7 +14,7 @@ function linkIn(outcome: Outcome<{ readonly mail?: AccountMail }>): string {
   assert.ok(outcome.ok && outcome.mail?.mail === "new-password", JSON.stringify(outcome));
   return outcome.mail.link;
 }
-const linkFor = async ({ askForNewPassword }: Pick<Accounts, "askForNewPassword">, address = ana) =>
+const linkFor = async ({ askForNewPassword }: Pick<Desk, "askForNewPassword">, address = ana) =>
   linkIn(await askForNewPassword(address));
 async function signedIn({ signIn }: Pick<Desk, "signIn">, address: string, password: string): Promise<string> {
   const outcome = await signIn(address, password);
@@ -75,7 +75,7 @@ test(`${engine}: (S) a link to sign up changes no password, and one for a passwo
   const accounts = await people(t);
   const { askToSignUp, finish, tables, userOf, signIn } = accounts;
   const asked = await askToSignUp(eve);
-  assert.ok(asked.ok && asked.mail.mail === "sign-up");
+  assert.ok(asked.ok && asked.mail?.mail === "sign-up");
   const eveId = await tables.addUser(eve);
   await tables.setPassword(eveId, "the hash of Eve");
   assert.deepEqual(await finish(asked.mail.link, next), failed);
@@ -172,13 +172,13 @@ test(`${engine}: (S) rule 18: a password that was replaced after it was tested s
 
 test(`${engine}: (S) rule 18: at the same moment on two servers, only the new sign-in is left, 100 times`, async (t) => {
   const accounts = await people(t);
-  // More of them fail here than the limits of RFC 52 allow.
+  // More of them fail and ask here than the limits of RFC 52 allow.
   const other = await accounts.open(undefined, {
     triesBetween: (tries) => ({ ...tries, countTries: async () => 0 }),
   });
   let password = ofAna;
   for (let round = 0; round < 100; round += 1) {
-    const link = await linkFor(accounts);
+    const link = await linkFor(other);
     const following = `password number ${round} of Ana`;
     const [old, changed] = await Promise.all([other.signIn(ana, password), accounts.finish(link, following)]);
     assert.ok(changed.ok);
@@ -194,9 +194,12 @@ test(`${engine}: (S) rule 18: at the same moment on two servers, only the new si
 
 test(`${engine}: (S) rule 17: of one link twice at the same moment, one counts, and the password is its own`, async (t) => {
   const accounts = await people(t);
-  const other = await accounts.open();
+  // It asks more often than the limits of RFC 52 allow.
+  const other = await accounts.open(undefined, {
+    triesBetween: (tries) => ({ ...tries, countTries: async () => 0 }),
+  });
   for (let round = 0; round < 25; round += 1) {
-    const link = await linkFor(accounts);
+    const link = await linkFor(other);
     const passwords = [`the first of round ${round}`, `the second of round ${round}`];
     const outcomes = await Promise.all(
       [accounts, other].map(({ finish }, index) => finish(link, passwords[index] ?? assert.fail())),

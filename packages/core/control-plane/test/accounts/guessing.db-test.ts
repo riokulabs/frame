@@ -2,7 +2,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
-import type { Tries } from "@unpublished/database";
 import { hashOf } from "@unpublished/schema";
 import { type From, removeEndedTries } from "../../src/accounts/accounts.ts";
 import { newKnown } from "../../src/accounts/known.ts";
@@ -20,6 +19,7 @@ import {
   people,
   wayThatCanBeCut,
 } from "./support/people.ts";
+import { passing } from "./support/time.ts";
 
 const [failed, limited] = [
   { ok: false, code: "auth.failed" },
@@ -40,34 +40,6 @@ async function knownOf({ signIn }: Signing, address = ana, password = ofAna): Pr
   return { ...home, known: outcome.known };
 }
 const at = (known: string | undefined): From => ({ ...home, ...(known !== undefined && { known }) });
-
-/** Lets the time of all tries pass, by the clock of the database. */
-function passing() {
-  const rows = new Map<string, string>();
-  const lengths = new Set<number>();
-  let own: Tries | undefined;
-  return {
-    lengths,
-    between: (tries: Tries): Tries => {
-      own = tries;
-      return {
-        ...tries,
-        addTry: async (about, seconds) => {
-          const id = await tries.addTry(about, seconds);
-          rows.set(id, about);
-          lengths.add(seconds);
-          return id;
-        },
-      };
-    },
-    async pass() {
-      for (const [id, about] of rows) {
-        await own?.removeTry(id);
-        await own?.addTry(about, -1);
-      }
-    },
-  };
-}
 
 test(`${engine}: (S) rule 8: the tenth failure for an address is heard, the eleventh try is refused, with and without an account, and again after 15 minutes`, async (t) => {
   const { open } = await people(t);
@@ -219,7 +191,7 @@ test(`${engine}: rule 10: whoever signed up is known, and so is somebody whose h
   });
   const [eve, ofEve] = ["eve@example.com", "the password of Eve"];
   const asked = await desk.askToSignUp(eve);
-  assert.ok(asked.ok && asked.mail.mail === "sign-up");
+  assert.ok(asked.ok && asked.mail?.mail === "sign-up");
   const signedUp = await desk.finish(asked.mail.link, ofEve);
   assert.ok(signedUp.ok);
   await fails(desk, 10, eve);

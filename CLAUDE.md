@@ -34,7 +34,16 @@ rules, and says how to fix it.
   name, never with `export *`. That of a plugin is the plugin itself: its imports and `export default definePlugin()`.
 - Tests stand in `test/`, in the same folders as the code in `src/`, with `fixtures/` for files that a test reads and
   `support/` for code that tests share. A test of several packages goes in `tests/`.
-- File names in kebab-case, named exports only, no `any`, no `!`. At most 300 lines in a file and 60 in a function.
+- File names in kebab-case, named exports only, no `any`, no `!`. A function may have a complexity of 15 at most, as the
+  linter counts it. More than 300 lines in a file or 60 in a function give a hint: split by meaning, never to fit a number.
+- Somebody who has only the code can read it. `check` refuses these, but for what `unfinished.ts` in
+  `scripts/check/readable-code/` still lists for a package. That list only gets shorter, and has the number of functions
+  that are too complicated.
+  - Private words in a name, such as `door`, `told` or `cut`. Use those of the trade: handler, route, middleware, limit,
+    principal, transaction, record, location, context, options, result.
+  - An exported name that another file exports too. It says what it is without its folder: `RecordLocation`, not `Place`.
+  - The number of a rule, one of our RFCs or a story in a comment or the title of a test. Give the reason in words.
+  - `...{ a, b }` and `...[a, b]`, which do nothing.
 - A new package has `package.json`, `tsconfig.json`, `src/index.ts`, tests with its first code, and outside `core` a
   `README.md`. It holds nothing else but its manifest and, in a plugin, `schema/`. Any other file is refused, so keep
   helper scripts and notes outside the repository.

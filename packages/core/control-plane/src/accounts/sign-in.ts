@@ -3,7 +3,7 @@ import type { webcrypto } from "node:crypto";
 import type { PasswordCheck } from "@unpublished/contracts";
 import type { AccountRows, Accounts as AccountTables, Tries } from "@unpublished/database";
 import { browserIn, newKnown } from "./known.ts";
-import { aboutOf, type Limit, networkOf, tryOnce } from "./limits.ts";
+import { type Limit, limitOf, networkOf, tryOnce } from "./limits.ts";
 import { addressOf, busy, failed, limited, longestPassword, type Outcome, wrongAddress } from "./outcome.ts";
 import type { Places } from "./places.ts";
 import { askProvider, endingOlder, type SignedIn } from "./store.ts";
@@ -20,6 +20,8 @@ export interface AccountOptions {
   readonly keys: { readonly tries: webcrypto.CryptoKey; readonly known: webcrypto.CryptoKey };
   /** `core.failuresPerNetwork`. */
   readonly failuresPerNetwork: number;
+  /** `core.signUpsPerNetwork`. */
+  readonly signUpsPerNetwork: number;
 }
 /** With what all calls in a process share. */
 export interface AccountParts extends AccountOptions {
@@ -33,8 +35,6 @@ export interface From {
   readonly known?: string;
 }
 
-/** In seconds. */
-const quarterOfAnHour = 900;
 const mostFailures = 10;
 
 /** A known browser has a count of its own, so nobody can keep the owner of an account out with wrong passwords. */
@@ -43,17 +43,17 @@ async function limitsFor(
   address: string,
   { sender, known }: From,
 ): Promise<readonly Limit[]> {
-  const limit = async (count: string, value: string, most: number): Promise<Limit> => ({
-    ...{ about: await aboutOf(keys.tries, count, value), seconds: quarterOfAnHour, most },
-  });
   if (known !== undefined) {
     const user = await tables.userByAddress(address);
     const browser = await browserIn(keys.known, known, address, user?.passwordHash);
     if (browser !== undefined) {
-      return [await limit("browser", browser, mostFailures)];
+      return [await limitOf(keys.tries, "browser", browser, mostFailures)];
     }
   }
-  return [await limit("account", address, mostFailures), await limit("network", networkOf(sender), failuresPerNetwork)];
+  return [
+    await limitOf(keys.tries, "account", address, mostFailures),
+    await limitOf(keys.tries, "network", networkOf(sender), failuresPerNetwork),
+  ];
 }
 
 /** Thrown to save nothing: the password that was tested is not that of the user any more. */

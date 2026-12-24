@@ -22,6 +22,7 @@ export function signingInOf({ app }: PreparedApp, open: OpenApp | undefined): Si
   const { userOf: _, ...accounts } = makeAccounts({
     ...{ tables: accountsOf(open.database), tries, keys: open.accountKeys, check, app: app.config.app },
     failuresPerNetwork: app.core.get<number>("failuresPerNetwork"),
+    signUpsPerNetwork: app.core.get<number>("signUpsPerNetwork"),
   });
   removeEndedTries(tries);
   return {

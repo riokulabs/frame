@@ -32,7 +32,7 @@ Directly, and each still holds:
 
 - **DAT-39** (Temporal types) and **EVO-09** (the oldest versions that we support) rest on Node.js, not on Fastify.
 - **FND-02** (one image, three roles): the role `web` runs our server. Inside another program, there is no image of ours.
-- **FND-17** (ES modules, and plugins import only the SDK): `createApp` has a package of its own for this reason.
+- **FND-17** (ES modules, and plugins import only the SDK): `createApp` has a package of its own for this reason. For whoever installs it, that is the address `@riokulabs/frame/app` ([ADR 10](./0010-one-package-to-install.md)).
 
 Three pages in `branches/01-foundation` still name Fastify when this is merged: `README.md`, `core-packages.md` and `architecture-and-packages.md`. They get the new words in a change of their own.
 
