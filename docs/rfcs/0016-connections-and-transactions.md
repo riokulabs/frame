@@ -66,7 +66,7 @@ not repeated.
 3. The connection is encrypted and the certificate checked, unless `tls` is `false`.
 4. A pool holds at most `max` connections, 10 if it is absent.
 5. A call that gets no connection within 2 seconds gives `database.busy` if the server answers, and `database.unavailable` if it does not. A full pool says nothing about that: a server that hangs fills it too. So once a call has waited 1 second, the pool asks
-   the server over one more connection than `max`, one question for all who wait. An answer counts for 1 second. No answer by the end of the 2 seconds means that the server does not answer. Here, "too many connections" is an answer. This connection stays open for the next question. So a process has at most `max` and one more.
+   the server over one more connection than `max`, one question for all who wait. An answer counts for 1 second. No answer by the end of the 2 seconds means that the server does not answer. Here, "too many connections" is an answer. This connection stays open for the next question. It does not belong to the pool: it takes no place, and rule 79 does not close it. So a process has at most `max` and one more.
 6. A connection that breaks before its transaction began is replaced by another one, within the 2 seconds of rule 5. The caller does not notice.
 7. After `close` was called, each new call gives `database.unavailable`.
 8. `close` waits for the calls that run. When its `signal` is aborted, it breaks their connections instead.
@@ -155,13 +155,15 @@ not repeated.
 74. After a try that failed, whatever the reason, the pool begins the next one only after a pause. The pause is random between half and all of a limit, which begins at 100 milliseconds, doubles each time, and is 5 seconds at most. It counts from the beginning of the last try, also when that one still waits for an answer. A connection that opens ends all this.
 75. The pool tries only while somebody waits. If the pause has passed already, the first caller begins a try at once.
 76. While tries fail, the question of rule 5 is not asked: what the last try said is the answer. A password or a database that is refused is given to each caller at once, without a try for each.
-77. A process that has no connection any more, because the server was away or full, begins with one. For 5 seconds after that one opened, it opens no second one. Then it may have 2, a second later 4, then 8, until `max`. A start in normal times opens as many as it needs at once.
-78. Making a connection ready for the next caller has 5 seconds. The caller has the answer before that, and the place is free after it. If it takes longer, the connection is closed.
+77. While a process has no connection, because the server was away or full, at most two tries wait at once, and they take one place. Before a third one begins, the older one is given up. When one of the two opens, the other is given up. So a server that took over is found within 5 seconds, and nothing piles up that opens all at once.
+
+    The process then has one connection. For 5 seconds after that one opened, it opens no second one. Then it may have 2, a second later 4, then 8, until `max`. A start in normal times opens as many as it needs at once.
+78. Making a connection ready for the next caller has 5 seconds. The caller has the answer before that. Nobody gets the place until the connection is ready, or is closed because that failed or took longer.
 79. A connection that nobody used for 30 seconds is closed, also the last one of the pool. The one that was used last is given out first, so those that are not needed grow old.
 80. The server ends a transaction in which nothing was sent for 10 seconds: `idle_in_transaction_session_timeout` on PostgreSQL, `idle_transaction_timeout` on MariaDB. Both are set for each transaction, with those of rule 42. So a process that stands still lets go of its locks.
-81. If the settings do not name `core.databaseConnections`, `max` is the smaller of 10 and the share of this process: nine tenths of what the server allows the account, divided by the processes that live, less the one of rule 5, and at least 1. A connection above that is closed when its caller gives it back. A number in the settings counts as it stands.
+81. If the settings do not name `core.databaseConnections`, `max` is the smaller of 10 and the share of this process: nine tenths of what the server allows the account, divided by the processes that live, rounded down, less the one of rule 5, and at least 1. It is worked out again each time the process says that it lives (RFC 19 rule 37). A connection above it is closed when its caller gives it back. A number in the settings counts as it stands. This is the pool of the shared database. Those of isolated workspaces keep the limit of RFC 35 rule 26.
 82. For rule 81, a process counts as living until it was silent for 60 seconds while the database answered. Otherwise the first one after an outage would take the share of all.
-83. At the start, the app warns if all processes that live, with the most that each may open, need more connections than the server allows the account. The warning has the numbers and no address or account. If the account may not ask for the limit, there is no warning, and rule 81 takes 10.
+83. At the start, the app warns if all processes that live, with the most that each may open, need more connections than the server allows the account. Until each says its own number, all are counted like this one. The warning has the numbers and no address or account. If the account may not ask for the limit, there is no warning, and rule 81 takes 10.
 
 ### No statement without its workspace
 
@@ -390,4 +392,4 @@ connection, a server that hangs, rules 50 and 51, `strong` and rule 49 on a clus
 - 2026-12-23, rule 63: a half in brackets of its own is allowed.
 - 2026-12-24, rule 70: what `claim` says about other indexes and relations, and what is left after it. `Session` has `now`, for times that several servers compare.
 - 2026-12-24, by RFC 58, rule 15: `read` sees one moment. A request asks for the rights once in a transaction and no longer with each question. At READ COMMITTED, somebody could then get a record that was written after their right had ended. Tried on PostgreSQL 16 and MariaDB 11.8.
-- 2026-12-24, rules 73 to 83, and the connection of rule 5 stays open. A slow server made every try to connect fail, and after an outage each waiting caller tried ten times a second. Not tried yet: the numbers in rules 74 and 77. The slice that builds them does, with 20 processes and room for 60 connections.
+- 2026-12-24, rules 73 to 83, and the connection of rule 5 stays open. RFC 20 rule 28: `databaseConnections` has no default any more. A slow server made every try to connect fail, and after an outage each waiting caller tried ten times a second. Not tried yet: the numbers in rules 74 and 77. The slice that builds them does, with 20 processes and room for 60 connections.

@@ -124,7 +124,7 @@ Once it was applied, the app starts by itself.
     | `databasePassword`          | `string`, a secret                                      |                                                                                                                  |
     | `databaseTls`               | `boolean`, by default `true`                            | Whether the connection is encrypted (RFC 26 rule 27)                                                             |
     | `databaseCa`                | `string`, a secret                                      | A reference to the certificate of the authority. Read like a secret, so a file works                             |
-    | `databaseConnections`       | `integer`, 1 to 1000, by default 10                     | `max` of RFC 16                                                                                                  |
+    | `databaseConnections`       | `integer`, 1 to 1000                                    | `max` of RFC 16. Absent: 10, or less if many processes share the server (RFC 16 rule 81)                         |
     | `databaseMigrationUser`     | `string`                                                | For migrations under another account (RFC 26 rule 48). Absent: that of the app                                   |
     | `databaseMigrationPassword` | `string`, a secret                                      | The same                                                                                                         |
     | `databaseAppHost`           | `string`                                                | The host of the app's account for RFC 19 rule 52, only on MariaDB                                                |
@@ -364,3 +364,4 @@ The times of rules 37, 41 and 43 are arguments of an inner function, so tests do
 - 2026-12-23, rule 47: the warning about a connection without encryption names the place of the `false`, and a new one says that a `false` did not count. Otherwise somebody looks for the fault in the certificate.
 - 2026-12-24, by RFC 54, rule 40: the reason comes again after 60 seconds.
 - 2026-12-24, rule 30: `migrationsIn`. Rule 47: rights through a role, and the warning for a release that is not known.
+- 2026-12-24, by RFC 16 rule 81: `core.databaseConnections` has no default. Otherwise nobody can tell whether it was chosen.
