@@ -2,10 +2,11 @@
 
 ## You found something
 
-Please do not write any details into an issue, a pull request or a comment: everybody can read them.
+Please tell us in private, and not in an issue, a pull request or a comment: everybody can read those.
 
-1. Open the [Security tab](https://github.com/riokulabs/frame/security). If it shows **Report a vulnerability**, use that. Only the maintainers can read what you send.
-2. If that button is not there, send [this short form](https://github.com/riokulabs/frame/issues/new?template=security.yml). It says only that you found a security problem, and has no field for details. We then agree with you on a private way.
+**[Report a security problem](https://github.com/riokulabs/frame/security/advisories/new)**
+
+You need a GitHub account. Only you and the maintainers can read what you send, and we answer in the same place.
 
 What helps us most: the version or commit, the shortest way to see the problem, and what somebody could do with it.
 
@@ -29,4 +30,4 @@ There is no release yet, and nobody should run an app for real people with this 
 | A password, key or token in an answer, a log or an error   | Anything that needs the password of the database or access to the server |
 | One request that makes the app stop answering others       | An app in development that you opened to a network yourself              |
 
-You are not sure? Then tell us in the private way.
+You are not sure? Then [report it in private](https://github.com/riokulabs/frame/security/advisories/new) all the same.

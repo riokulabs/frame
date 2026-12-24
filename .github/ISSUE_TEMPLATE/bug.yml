@@ -7,7 +7,7 @@ body:
       value: |
         Thank you for taking the time. The more exactly we can see what you see, the sooner it is repaired.
 
-        **Is it a security problem?** Then please do not write it here. [This page](https://github.com/riokulabs/frame/security/policy) says what to do.
+        **Is it a security problem?** Then please do not write it here, but [report it in private](https://github.com/riokulabs/frame/security/advisories/new).
   - type: textarea
     id: happens
     attributes:
