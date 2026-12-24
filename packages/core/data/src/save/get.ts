@@ -2,8 +2,8 @@
 import type { Principal } from "@unpublished/access";
 import { type Got, type ReadCollection, safeText } from "@unpublished/contracts";
 import type { Collection } from "@unpublished/schema";
-import { DataError, notFound } from "../error.ts";
-import { namesIn, pageOf, readableBy, readRows } from "../find/find.ts";
+import { notFound } from "../error.ts";
+import { hidden, namesIn, pageOf, readableBy, readRows, withHidden } from "../find/find.ts";
 import type { Place } from "./lock.ts";
 import { isId, tableIn } from "./places.ts";
 
@@ -52,20 +52,4 @@ function partsOf(collection: Collection, select: readonly string[]) {
     }
     return named.part;
   });
-}
-
-const hidden = (fields: readonly string[]) =>
-  new DataError("access.field_denied", "Somebody for whom this runs may not read this field.", fields);
-
-/** Code that reads one by its name would take a missing value for an empty one. A copy and `JSON.stringify` leave it out. */
-function withHidden(record: Got, fields: readonly string[]): Got {
-  for (const field of fields) {
-    Object.defineProperty(record, field, {
-      enumerable: false,
-      get() {
-        throw hidden([field]);
-      },
-    });
-  }
-  return record;
 }

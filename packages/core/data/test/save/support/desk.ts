@@ -195,6 +195,7 @@ const roles = {
   ],
   ...claimRoles,
   reader: [allow("ticket.read", { fields: every })],
+  "note-reader": [allow("note.read", { fields: ["label"] })],
   "reader-of-support": [allow("ticket.read", { fields: ["title", "team"], where: ofSupport })],
   worker: [...["ticket.close", "ticket.watch", "ticket.escalate", "ticket.pass"].map((name) => allow(name)), ...reads],
   "closer-of-support": [allow("ticket.close", { where: ofSupport }), ...reads],
@@ -211,6 +212,10 @@ const notBlocked = defineRestriction("task.create", {
 });
 const staysOpen = defineRestriction("task.update", {
   ...{ must: ({ record }) => record.customer.name.ne("blocked"), message: "The tasks of this customer stay." },
+});
+/** Every note that a test makes fits it. */
+const notGone = defineRestriction("note.read", {
+  ...{ must: ({ record }) => record.label.ne("gone"), message: "Nobody reads a note that is called gone." },
 });
 const creates = (collection: string): CatalogAction => ({
   ...{ name: `${collection}.create`, owner: "app", source: "collection", version: 1, summary: "Makes one", input: {} },
@@ -256,6 +261,7 @@ function accessOf(): Access {
       { file: "access/open.ts", name: "open", value: onlyOpen },
       { file: "access/blocked.ts", name: "blocked", value: notBlocked },
       { file: "access/claims.ts", name: "claims", value: claimsStay },
+      { file: "access/gone.ts", name: "gone", value: notGone },
       { file: "access/stays.ts", name: "stays", value: staysOpen },
     ],
   });
