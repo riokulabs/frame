@@ -30,7 +30,10 @@ export interface DatabaseOptions {
   readonly max?: number;
   /** Finds what a constraint is about, for an error (rule 45). `keyOf` of the tables gives it. */
   readonly keyOf?: (constraint: string, table: string) => KeyUse | undefined;
-  /** Called once when the server no longer works, and once when it works again, with the code of the server (rule 51). */
+  /**
+   * Called once when the server no longer works, and once when it works again, with the code of the server (rule 51). What
+   * it throws is ignored.
+   */
   readonly onState?: (state: { readonly works: boolean; readonly code?: string }) => void;
   readonly signal?: AbortSignal;
 }
@@ -206,8 +209,11 @@ async function connect(options: DatabaseOptions, signal: AbortSignal | undefined
   }
 }
 
-/** Connects once before it answers. Inside this package only: `index.ts` does not offer it. */
-export async function openPool(options: DatabaseOptions): Promise<Pool> {
+/**
+ * Connects once before it answers. Inside this package only: `index.ts` does not offer it. `triesAgain` is false for whoever
+ * has rules of its own for a server that is away.
+ */
+export async function openPool(options: DatabaseOptions & { readonly triesAgain?: boolean }): Promise<Pool> {
   const first = await connect(options, options.signal);
   return poolOver((signal) => connect(options, signal), first, options);
 }

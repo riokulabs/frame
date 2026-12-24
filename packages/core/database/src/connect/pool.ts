@@ -5,6 +5,7 @@ import {
   DatabaseError,
   isAway,
   isFull,
+  leavePool,
   type ServerCause,
   unavailable,
 } from "../transaction/transaction.ts";
@@ -24,8 +25,12 @@ const mayPass = (error: DatabaseError) =>
 function stateOf(onState: DatabaseOptions["onState"]) {
   let works = true;
   let answers = 0;
-  // Not at once: whatever it throws must not look like an error of the call, which may have saved something.
-  const say = (state: Parameters<NonNullable<typeof onState>>[0]) => queueMicrotask(() => onState?.(state));
+  // Not at once, and its error goes nowhere: it must not look like one of the call, which may have saved something, and it
+  // must not end the process.
+  const say = (state: Parameters<NonNullable<typeof onState>>[0]) =>
+    void Promise.resolve()
+      .then(() => onState?.(state))
+      .catch(() => {});
   return {
     answers: () => answers,
     answered() {
@@ -54,6 +59,7 @@ interface Held {
   readonly calls: Set<Promise<unknown>>;
   /** Aborted when the calls are broken off. Its reason is what they throw. */
   readonly stop: AbortController;
+  readonly triesAgain: boolean;
 }
 
 /** Waits for the calls that run, or breaks them off when `signal` is aborted (rule 8). */
@@ -98,14 +104,14 @@ async function giveBack({ state, idle, used }: Held, connection: Connection): Pr
 }
 
 /** Connects, also when it takes several tries. `before` is what `answers` gave when the call began. */
-async function connected({ connect, state, used }: Held, turn: Turn, before: number): Promise<Connection> {
+async function connected({ connect, state, used, triesAgain }: Held, turn: Turn, before: number): Promise<Connection> {
   for (;;) {
     turn.signal.throwIfAborted();
     try {
       return await connect(turn.signal);
     } catch (error) {
       turn.signal.throwIfAborted();
-      if (!(error instanceof DatabaseError && mayPass(error) && turn.retry(error))) {
+      if (!(error instanceof DatabaseError && mayPass(error) && triesAgain && turn.retry(error))) {
         // While others still work, only this one was refused.
         if (error instanceof DatabaseError && used.size === 0) {
           state.failed(before, error.cause);
@@ -153,14 +159,14 @@ async function withOne<T>(
   }
 }
 
-/** `first` is a connection that works already. */
+/** `first` is a connection that works already. Without `triesAgain`, a call that cannot connect fails at once. */
 export function poolOver(
   connect: Connect,
   first: Connection,
-  { max = 10, onState }: Pick<DatabaseOptions, "max" | "onState">,
+  { max = 10, onState, triesAgain = true }: Pick<DatabaseOptions, "max" | "onState"> & { triesAgain?: boolean },
 ): Pool {
   const [state, calls, stop] = [stateOf(onState), new Set<Promise<unknown>>(), new AbortController()];
-  const held: Held = { connect, state, idle: [first], used: new Set(), calls, stop };
+  const held: Held = { connect, state, idle: [first], used: new Set(), calls, stop, triesAgain };
   // Whoever has a place may have one connection. So there are never more of them than places.
   const places = placesFor(max);
   const question = questionOver(connect);
@@ -177,6 +183,7 @@ export function poolOver(
         places.give();
       }
     } catch (error) {
+      leavePool(error);
       // Its time was over, and nobody stopped it.
       const isGivenUp = turn.signal.aborted && !stop.signal.aborted && !signal?.aborted;
       if (isGivenUp && error === turn.signal.reason && error instanceof DatabaseError) {

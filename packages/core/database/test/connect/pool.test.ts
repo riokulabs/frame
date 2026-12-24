@@ -1,72 +1,13 @@
-// RFC 16 rules 5, 6 and 51 with connections that are made here, so that no test waits.
+// RFC 16 rules 5 and 6 with connections that are made here, so that no test waits.
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
-import { type TestContext, test } from "node:test";
+import { test } from "node:test";
 import type { Connection } from "../../src/connect/connect.ts";
-import { poolOver } from "../../src/connect/pool.ts";
 import { turnOf } from "../../src/connect/turn.ts";
 import { notBegun, unavailable } from "../../src/transaction/errors.ts";
+import { isGone, world } from "../support/pool-world.ts";
 
-const isGone = { name: "DatabaseError", code: "database.unavailable" };
 const isBusy = { name: "DatabaseError", code: "database.busy" };
-type Behaviour = "answers" | "hangs" | { readonly code: string | number } | "refuses";
-
-/** A server whose behaviour a test changes. It counts the connections that are open. */
-function world(t: TestContext, max = 2) {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const open = new Set<Connection>();
-  const reports: unknown[] = [];
-  const seen = { made: 0 };
-  let now: Behaviour = "answers";
-  const make = (): Connection => {
-    let works = true;
-    const breakOff = () => {
-      works = false;
-      open.delete(connection);
-    };
-    const connection: Connection = {
-      ...{ breakOff, works: () => works, clean: async () => {}, end: async () => breakOff() },
-      query: async () => ({ rows: [], columns: [], types: [], count: 0 }),
-    };
-    open.add(connection);
-    return connection;
-  };
-  const connect = async (signal?: AbortSignal): Promise<Connection> => {
-    seen.made += 1;
-    if (now === "hangs") {
-      const { promise, reject } = Promise.withResolvers<never>();
-      const connection = make();
-      signal?.addEventListener("abort", () => {
-        connection.breakOff();
-        reject(signal.reason);
-      });
-      return promise;
-    }
-    if (now === "answers") {
-      return make();
-    }
-    throw unavailable(now === "refuses" ? undefined : now);
-  };
-  const pool = poolOver(connect, make(), { max, onState: (state) => reports.push(state) });
-  /** Lets `ms` pass in small steps, so that what waits for a promise goes on in between. */
-  const pass = async (ms: number) => {
-    for (let left = ms; left > 0; left -= 50) {
-      await new Promise(setImmediate);
-      t.mock.timers.tick(50);
-    }
-    await new Promise(setImmediate);
-  };
-  const end = Promise.withResolvers<void>();
-  /** Takes every connection, and keeps it until `end`. */
-  const fill = () => Array.from({ length: max }, () => pool.use(() => end.promise));
-  const nothing = async () => {};
-  return {
-    ...{ pool, open, reports, seen, pass, fill, nothing, end: end.resolve },
-    set: (next: Behaviour) => {
-      now = next;
-    },
-  };
-}
 
 test("RFC 16 rule 5: a full pool is busy when the server answers, after one question for all", async (t) => {
   const { pool, open, reports, seen, pass, fill, nothing, end } = world(t);
@@ -259,25 +200,4 @@ test("RFC 16 rule 6: a password that is refused is not tried again", async (t) =
   );
   await pass(500);
   assert.equal(seen.made, made + 1);
-});
-
-test("RFC 16 rule 51: away under many calls gives two reports, with the code of the server", async (t) => {
-  const { pool, pass, set, reports, nothing } = world(t);
-  await pool.use(async (connection) => connection.breakOff());
-  set({ code: "57P03" });
-  const calls = () => Array.from({ length: 50 }, () => pool.use(nothing).catch(() => {}));
-  const away = [...calls()];
-  await pass(700);
-  away.push(...calls());
-  await pass(4000);
-  await Promise.all(away);
-  assert.deepEqual(reports, [{ works: false, code: "57P03" }]);
-  // Some of these began before it was back.
-  const back = calls();
-  await pass(1000);
-  set("answers");
-  back.push(...calls());
-  await pass(3000);
-  await Promise.all(back);
-  assert.deepEqual(reports, [{ works: false, code: "57P03" }, { works: true }]);
 });

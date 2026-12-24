@@ -89,6 +89,13 @@ export function notBegun(error: DatabaseError, how: Beginning): DatabaseError {
 export const beginningOf = (error: unknown): Beginning | undefined =>
   error instanceof DatabaseError ? beginnings.get(error) : undefined;
 
+/** Only the pool of the connection may read the mark. A call inside that of another database would show it to that one too. */
+export function leavePool(error: unknown): void {
+  if (error instanceof DatabaseError) {
+    beginnings.delete(error);
+  }
+}
+
 /** The error for a statement that the server refused. `refusal` is absent when it was the driver. */
 export function refused(
   refusal: Refusal | undefined,

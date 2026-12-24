@@ -14,6 +14,7 @@ export {
   DatabaseError,
   isAway,
   isFull,
+  leavePool,
   type Refusal,
   refused,
   type ServerCause,
