@@ -301,6 +301,9 @@ importers:
       '@unpublished/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@unpublished/control-plane':
+        specifier: workspace:*
+        version: link:../control-plane
       '@unpublished/database':
         specifier: workspace:*
         version: link:../database
