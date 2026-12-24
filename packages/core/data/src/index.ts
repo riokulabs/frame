@@ -2,8 +2,10 @@
 export { type Asking, type Finder, makeFinder, readQuestion, sortPart } from "./find/find.ts";
 export {
   type ChangeRole,
+  changeRoleWith,
   type ListRoles,
   listRolesWith,
+  mayLeave,
   type RoleChange,
   type RoleChangeAnswer,
   type RolePage,

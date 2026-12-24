@@ -30,6 +30,8 @@ test("S-022.1 the app's own actions stand in the catalog, each with its function
       ["core.role.give", "core"],
       ["core.role.take", "core"],
       ["core.token.create", "core"],
+      ["core.token.replace", "core"],
+      ["core.token.stop", "core"],
       ["team.rename", "app"],
       ["ticket.merge", "app"],
       ["ticket.reply", "app"],
