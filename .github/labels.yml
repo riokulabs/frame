@@ -80,6 +80,9 @@
 - name: "needs rebase"
   color: "f9d0c4"
   description: "Conflicts with main"
+- name: "stale"
+  color: "ededed"
+  description: "Waits for an answer, and closes without one"
 
 # Priority. Only a person sets these
 - name: "priority:urgent"
