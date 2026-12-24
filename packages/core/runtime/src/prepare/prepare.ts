@@ -35,6 +35,11 @@ export interface PreparedApp extends Omit<AppModel, "warnings">, Catalog, Access
 export interface PrepareOptions {
   /** Adds the role `test.all`. Only `testing` gives this, for an app that a test runs (RFC 33 rule 14). */
   readonly testRole?: true;
+  /**
+   * The folder whose `migrations/` count, in place of those of the app. Only `testing` gives this, for an app that has none
+   * (RFC 33 rule 8), and never for a start.
+   */
+  readonly migrationsIn?: string;
   /** With `false`, nothing from outside the app is read, and nothing is missing. For a check, never for a start. */
   readonly outside?: boolean;
   /** The database is opened with the account for migrations, if there is one. Never for an app that starts. */
@@ -53,9 +58,10 @@ export interface PrepareOptions {
 export async function prepareApp(
   appFolder: string,
   environment?: Environment,
-  { testRole, outside = true, forMigrations = false, onStep, onLoad }: PrepareOptions = {},
+  { testRole, migrationsIn, outside = true, forMigrations = false, onStep, onLoad }: PrepareOptions = {},
 ): Promise<Prepared<PreparedApp>> {
   const folder = resolve(appFolder); // Once: the current folder may change between the steps.
+  const withMigrations = migrationsIn === undefined ? folder : resolve(migrationsIn);
   const ran = stepsFor(onStep);
   const read = await ran("app", () => configOf(folder));
   if (!read.ok) {
@@ -63,7 +69,7 @@ export async function prepareApp(
     return { ok: false, problems: read.problems, notRun };
   }
   const model = await ran("schema", () => modelOf(folder, read.app, read.warnings));
-  const past = model.ok ? await ran("migrations", () => historyOf(folder, model.value, outside)) : undefined;
+  const past = model.ok ? await ran("migrations", () => historyOf(withMigrations, model.value, outside)) : undefined;
   const required = model.ok ? requiredFor(model.value.model) : [];
   const options = { read: read.app, required, outside, forMigrations, ...(onLoad && { onLoad }) };
   const loaded = await ran("plugins", () => loadApp(folder, environment, options));

@@ -52,6 +52,8 @@ export interface MemoryOptions {
   readonly refuse?: (bearers: readonly Principal[], values: RecordValues) => Error | undefined;
   /** Gives the error for the target of an action from code, whose right does not hold for this record. */
   readonly refuseOn?: (id: string, action: NonNullable<NamedRecord["action"]>) => DataError | undefined;
+  /** Gives the error for how the records are at the end. */
+  readonly refuseEnd?: () => DataError | undefined;
   /** Whether these may read the record, as it is now. */
   readonly shows?: (readers: readonly Principal[], values: RecordValues) => boolean;
   /** Whether these may read this field of it. */
@@ -174,7 +176,12 @@ function saveIn(
       }
     },
     changed,
-    end: async () => {},
+    async end() {
+      const refusal = options.refuseEnd?.();
+      if (refusal !== undefined) {
+        throw refusal;
+      }
+    },
   };
 }
 
