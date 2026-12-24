@@ -7,6 +7,7 @@ import {
   type Amount,
   type CheckedCondition,
   checkedParams,
+  type ExactOperator,
   holds,
   type Item,
   type Kind,
@@ -211,7 +212,7 @@ function compared(one: Case, { field, form, op, value, isAmount }: Comparison, s
   const characters = [...`${own}`];
   const wanted = [...`${other}`];
   const standsAt = (at: number) => wanted.every((character, index) => characters[at + index] === character);
-  const all: Record<Exclude<Operator, "isEmpty">, () => boolean> = {
+  const all: Record<Exclude<ExactOperator, "isEmpty">, () => boolean> = {
     eq: () => a === b,
     in: () => (other as readonly Item[]).some((item) => placeOf(form, item) === a),
     lt: () => a < b,
@@ -221,7 +222,8 @@ function compared(one: Case, { field, form, op, value, isAmount }: Comparison, s
     contains: () => [...characters, ""].some((_, at) => standsAt(at)),
     startsWith: () => standsAt(0),
   };
-  return all[op]();
+  // Those without capital letters and accents have a test of their own.
+  return all[op as keyof typeof all]();
 }
 
 function operatorsIn(plain: Plain): string[] {

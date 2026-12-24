@@ -1,6 +1,15 @@
 // Checks a condition from outside against the model, and gives it with owners and IDs (RFC 21 rules 1 to 11,
 // 32, 33 and 36).
-import type { Checked, CheckedCondition, Condition, Item, Kind, Operator, Param } from "@unpublished/conditions";
+import {
+  type Checked,
+  type CheckedCondition,
+  type Condition,
+  fold,
+  type Item,
+  type Kind,
+  type Operator,
+  type Param,
+} from "@unpublished/conditions";
 import type { Ref } from "@unpublished/contracts";
 import type { Model } from "../model.ts";
 import { listOf, shownValue } from "../shown.ts";
@@ -206,7 +215,7 @@ class Reading {
     if (!this.#hasOneMeaning(compared, placeIn(place, "field"), around)) {
       return undefined;
     }
-    const operators = operatorsOf(compared);
+    const operators = operatorsOf(compared, this.#options.kind);
     const op = operators.find((one) => one === given.get("op"));
     if (op === undefined) {
       const hint = this.#isFilter ? ` ${opposite}` : "";
@@ -247,7 +256,10 @@ class Reading {
       return "item" in outcome ? outcome.item : this.#refuse(at, outcome.expected);
     };
     if (op !== "in") {
-      return itemAt(given, place);
+      const item = itemAt(given, place);
+      // It would stand in every text (RFC 28 rule 20).
+      const isAnywhere = (op === "icontains" || op === "istartsWith") && fold(`${item}`) === "";
+      return isAnywhere ? this.#refuse(place, "Expected: a text with more than accents.") : item;
     }
     const items = itemsOf(given);
     if (items === undefined) {

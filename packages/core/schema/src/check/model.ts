@@ -1,4 +1,4 @@
-// Checks a model that was kept in a file, such as in a migration (RFC 13 rules 74 to 76).
+// Checks a model that was kept in a file, such as in a migration (RFC 13 rules 74 to 76, RFC 49 rule 21).
 import type { Json, JsonPlace } from "@unpublished/contracts";
 import { buildModel, findBetween, problemsFrom, type Target, targetsIn } from "../merge/merge.ts";
 import type { Collection, Model } from "../model.ts";
@@ -7,12 +7,18 @@ import { shownValue } from "../shown.ts";
 import { frozen } from "../version.ts";
 import { type Difference, differences } from "./differences.ts";
 import { isObject } from "./from-model.ts";
+import { checkHiddenFields, type HiddenField } from "./hidden-fields.ts";
 import { type Entry, placed, readEntries, takenKeys } from "./model-collections.ts";
 import { modelPlace } from "./model-place.ts";
 import { plainCopy } from "./plain-copy.ts";
 
 export type CheckOutcome =
-  | { readonly ok: true; readonly model: Model; readonly further: readonly Collection[] }
+  | {
+      readonly ok: true;
+      readonly model: Model;
+      readonly further: readonly Collection[];
+      readonly hiddenFields: readonly HiddenField[];
+    }
   | { readonly ok: false; readonly problems: readonly SchemaProblem[] };
 
 const refused = (problems: readonly SchemaProblem[]): CheckOutcome => ({ ok: false, problems });
@@ -22,16 +28,17 @@ function problem({ code, place, message, fix }: Difference): SchemaProblem {
 }
 
 /**
- * Gives copies of both that nobody can change, or what is wrong. Each step needs that the one before found nothing: the
- * outer form, each collection by itself, what stands between them, and what follows from them.
+ * Gives copies of all that nobody can change, or what is wrong. Each step needs that the one before found nothing: the
+ * outer form, each collection by itself, what stands between them, what follows from them, and the hidden fields.
  */
-export function checkModel(model: unknown, further: unknown): CheckOutcome {
-  const [ofModel, ofFurther] = [plainCopy(model), plainCopy(further)];
+export function checkModel(model: unknown, further: unknown, hiddenFields: unknown = []): CheckOutcome {
+  const [ofModel, ofFurther, ofHidden] = [plainCopy(model), plainCopy(further), plainCopy(hiddenFields)];
   const outer = [
     ...outerProblems("The model", ofModel, checkOuter),
-    ...outerProblems("The list", ofFurther, checkList),
+    ...outerProblems("The list", ofFurther, checkList("further collections")),
+    ...outerProblems("The list of hidden fields", ofHidden, checkList("hidden fields")),
   ];
-  if (outer.length > 0 || "refused" in ofModel || "refused" in ofFurther) {
+  if (outer.length > 0 || "refused" in ofModel || "refused" in ofFurther || "refused" in ofHidden) {
     return refused(outer.map(problem));
   }
   const whole = ofModel.value as unknown as Model;
@@ -55,7 +62,17 @@ export function checkModel(model: unknown, further: unknown): CheckOutcome {
   const ownNames = new Set(own.map(({ content }) => content.name));
   const built = buildModel(all, targets).collections.filter(({ name }) => !ownNames.has(name));
   const wrong = [...compareModel(buildModel(own, targets), whole), ...compareCollections(built, more, [])];
-  return wrong.length > 0 ? refused(wrong.map(problem)) : { ok: true, model: frozen(whole), further: frozen(more) };
+  if (wrong.length > 0) {
+    return refused(wrong.map(problem));
+  }
+  const hidden = ofHidden.value as readonly Json[];
+  const ofFields = hidden.length === 0 ? [] : checkHiddenFields(hidden, entries);
+  return ofFields.length > 0
+    ? refused(ofFields)
+    : {
+        ...{ ok: true, model: frozen(whole), further: frozen(more) },
+        hiddenFields: frozen(hidden as unknown as readonly HiddenField[]),
+      };
 }
 
 const invalid = (place: JsonPlace, message: string, fix: string): Difference => ({
@@ -93,10 +110,12 @@ function checkOuter(model: Json): Difference[] {
       ];
 }
 
-const checkList = (further: Json): Difference[] =>
-  Array.isArray(further)
-    ? []
-    : [invalid([], `The further collections are ${shownValue(further)}. They have to be a list.`, "give a list.")];
+const checkList =
+  (what: string) =>
+  (list: Json): Difference[] =>
+    Array.isArray(list)
+      ? []
+      : [invalid([], `The ${what} are ${shownValue(list)}. They have to be a list.`, "give a list.")];
 
 type Collections = readonly Collection[];
 

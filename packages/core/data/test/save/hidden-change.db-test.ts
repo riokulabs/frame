@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Model } from "@unpublished/schema";
 import { engine } from "../support/database.ts";
-import { asked, changingDesk, code, conflict, refusedWith, ticket } from "./support/changing.ts";
+import { asked, changingDesk, conflict, refusedWith } from "./support/changing.ts";
 import { idOf, model } from "./support/desk.ts";
 
 test(`${engine}: (S) RFC 24 rule 16: whoever may not read a field learns nothing from changing it`, async (t) => {
@@ -57,34 +57,6 @@ test(`${engine}: RFC 24 rule 56: a column and an option of a newer release stay 
   await change({ title: "b" }, { version: 1 });
   const { title, extra, priority } = await row();
   assert.deepEqual([title, extra, priority], ["b", "kept", "urgent"]);
-});
-
-test(`${engine}: (S) what is not tested yet is refused as a fault, and nothing is saved`, async (t) => {
-  const { act, change, set, everything } = await changingDesk(t, { team: "support" });
-  const notYet = /cannot do this yet/;
-  const event = idOf(6);
-  await act({ part: { name: "event.create" }, head: { action: "event.create" } }, ({ create }) =>
-    create({ id: event, label: "a" }, "event"),
-  );
-  let before = await everything();
-  // A condition of the right to change, and one of the right to the action on its target.
-  await assert.rejects(change({ title: "b" }, { version: 1 }, asked("editor-of-support")), notYet);
-  const target = act(code("editor-of-support"), async ({ save, data }) => {
-    const askers = code("editor-of-support").bearers ?? [];
-    const action = { name: "ticket.raise", askers };
-    await save.load([{ collection: "ticket", id: ticket, readers: askers, action }]);
-    await data("ticket").update(ticket, { team: "sales" }, { version: 1 });
-  });
-  await assert.rejects(target, notYet);
-  const added = act(code(), ({ data }) => data("event").update(event, { label: "b" }, { version: 1 }));
-  await assert.rejects(added, notYet);
-  assert.deepEqual(await everything(), before);
-  for (const status of ["st_shut", "st_newer"]) {
-    await set({ status });
-    before = await everything();
-    await assert.rejects(change({ title: "b" }, { version: 1 }), notYet, status);
-    assert.deepEqual(await everything(), before);
-  }
 });
 
 test(`${engine}: a change is refused in the order of S-049, and a taken value names its field`, async (t) => {

@@ -1,5 +1,5 @@
 // Asks the provider about a password, and gives it what it needs of the tables for this one call (RFC 45 rules 20, 32 and 33).
-import { type AccountStore, safeText } from "@unpublished/contracts";
+import { type AccountStore, type PasswordCheck, safeText } from "@unpublished/contracts";
 import type { AccountRows } from "@unpublished/database";
 
 export interface SignedIn {
@@ -33,8 +33,7 @@ export async function askProvider(
   }
   await call.end();
   if (thrown !== undefined) {
-    // Without the error itself: its text could hold an address or the password.
-    throw new Error(`The provider of core.auth failed with ${nameOf(thrown.error)}.`);
+    throw failedWith(thrown.error);
   }
   if (secret === undefined) {
     return undefined;
@@ -45,6 +44,23 @@ export async function askProvider(
   }
   return { user, secret };
 }
+
+/** The hash of a new password, from the provider (RFC 51 rule 19). */
+export async function newHash({ hash }: PasswordCheck, password: string): Promise<string> {
+  let made: unknown;
+  try {
+    made = await hash({ password });
+  } catch (error) {
+    throw failedWith(error);
+  }
+  if (typeof made !== "string" || made === "" || made === password) {
+    throw new Error("The provider of core.auth gave no hash for a new password.");
+  }
+  return made;
+}
+
+/** Without the error itself: its text could hold an address or the password. */
+const failedWith = (error: unknown) => new Error(`The provider of core.auth failed with ${nameOf(error)}.`);
 
 const nameOf = (error: unknown) => (error instanceof Error ? safeText(error.name) : `a ${typeof error}`);
 

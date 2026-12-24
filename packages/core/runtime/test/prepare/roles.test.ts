@@ -70,6 +70,15 @@ test("RFC 33 rule 14: a forbidden action stays forbidden, and the catalog is the
   assert.deepEqual(kit.actions.catalog, usual.actions.catalog);
 });
 
+test("(S) RFC 33 rule 14: a prepared app names the roles of its files, and never test.all", async () => {
+  const code = `${imports} export const lead = defineRole("lead", { grants: [] });
+    export const agent = defineRole("agent", { grants: [allow("ticket.read")] });
+    export const named = defineRestriction("ticket.create", { must: ({ record }) => record.name.ne("x"), message: "x" });`;
+  const [folder, none] = [await app({ "access/a.js": code }), await app()];
+  assert.deepEqual((await prepared(folder, { testRole: true })).roles.toSorted(), ["agent", "lead"]);
+  assert.deepEqual((await prepared(none, { testRole: true })).roles, []);
+});
+
 test("without the argument test.all is unknown, for whoever holds the name and whatever the environment says", async () => {
   const folder = await app();
   const environment = { testRole: "true", TEST_ROLE: "true", NODE_ENV: "test" };

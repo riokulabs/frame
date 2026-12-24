@@ -7,6 +7,12 @@ export interface AuthProvider {
   signUp(ctx: PluginContext, call: PasswordCall): Promise<string | undefined>;
   /** `undefined`: wrong password or unknown address. */
   signIn(ctx: PluginContext, call: PasswordCall): Promise<string | undefined>;
+  /** Makes the hash of a new password, which `signIn` can test later. It gets no store and no address (RFC 51 rule 19). */
+  hash(ctx: PluginContext, call: NewPassword): Promise<string>;
+}
+
+export interface NewPassword {
+  readonly password: string;
 }
 
 /** The one input of a call. */
@@ -29,4 +35,5 @@ export interface AccountStore {
 export interface PasswordCheck {
   signUp(call: PasswordCall): Promise<string | undefined>;
   signIn(call: PasswordCall): Promise<string | undefined>;
+  hash(call: NewPassword): Promise<string>;
 }

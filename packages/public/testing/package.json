@@ -16,7 +16,11 @@
   ],
   "dependencies": {
     "@unpublished/contracts": "workspace:*",
+    "@unpublished/control-plane": "workspace:*",
+    "@unpublished/data": "workspace:*",
+    "@unpublished/database": "workspace:*",
     "@unpublished/kernel": "workspace:*",
+    "@unpublished/runtime": "workspace:*",
     "semver": "7.8.6"
   },
   "devDependencies": {

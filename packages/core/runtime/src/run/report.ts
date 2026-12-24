@@ -29,14 +29,27 @@ export function write(output: Output, text: string): void {
   }
 }
 
+/** What to do about a problem, in place of its own `fix`. */
+export type FixOf = (problem: { readonly code: string; readonly fix: string }) => string;
+
+const ownFix: FixOf = ({ fix }) => fix;
+
 /** The warnings stand last, beside the problems that one of them may explain. */
 export const report = (
   problems: readonly (AppProblem | OpenProblem | RunProblem | ServeProblem)[],
   warnings: readonly (LoadProblem | KeyWarning)[] = [],
-): void => write(2, [...problems.map(inWords), ...warnings.map(warningInWords)].join(""));
+  fixOf: FixOf = ownFix,
+): void =>
+  write(
+    2,
+    [...problems.map((problem) => inWords({ ...problem, fix: fixOf(problem) })), ...warnings.map(warningInWords)].join(
+      "",
+    ),
+  );
 
 /** Why the app waits (RFC 20 rule 40). */
-export const sayWaiting = (problem: Parameters<typeof waitingInWords>[0]): void => write(2, waitingInWords(problem));
+export const sayWaiting = (problem: Parameters<typeof waitingInWords>[0], fixOf: FixOf = ownFix): void =>
+  write(2, waitingInWords({ ...problem, fix: fixOf(problem) }));
 
 export function sayResting(hooks: PreparedApp["resting"]): void {
   for (const { id, on } of hooks) {
