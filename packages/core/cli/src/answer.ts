@@ -47,15 +47,20 @@ const exitCodes: Partial<Record<string, number>> = {
 const nextCommands: Partial<Record<string, string>> = {
   "app.lock_missing": "resolve",
   "app.lock_mismatch": "resolve",
+  "migration.missing": "migrate plan",
+  "migration.unfinished": "migrate finish",
+  "migration.not_applied": "migrate expand",
 };
+
+export function fixOf({ code, fix }: Pick<CliProblem, "code" | "fix">): string {
+  const next = nextCommands[code];
+  return next === undefined ? fix : `${fix} The command: "${program} ${next}".`;
+}
 
 export const failed = (problems: readonly CliProblem[]): CliAnswer<never> => ({
   ok: false,
   result: null,
-  problems: problems.map(({ code, where, message, fix }) => {
-    const next = nextCommands[code];
-    return { code, where, message, fix: next === undefined ? fix : `${fix} The command: "${program} ${next}".` };
-  }),
+  problems: problems.map(({ code, where, message, fix }) => ({ code, where, message, fix: fixOf({ code, fix }) })),
 });
 
 export const exitCodeOf = ({ ok, problems }: CliAnswer): number => (ok ? 0 : (exitCodes[problems[0]?.code ?? ""] ?? 1));

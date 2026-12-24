@@ -300,10 +300,16 @@ importers:
       '@unpublished/kernel':
         specifier: workspace:*
         version: link:../kernel
+      '@unpublished/runtime':
+        specifier: workspace:*
+        version: link:../runtime
     devDependencies:
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
+      '@unpublished/database':
+        specifier: workspace:*
+        version: link:../database
 
   packages/core/conditions:
     dependencies:
