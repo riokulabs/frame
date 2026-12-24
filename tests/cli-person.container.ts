@@ -3,15 +3,22 @@ import "../scripts/check/containers/in-container.ts";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, statSync, symlinkSync } from "node:fs";
+import { mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
 const cli = join(import.meta.dirname, "../packages/core/cli");
 
+/** Without an app, no command does anything. */
+function appFolder(): string {
+  const folder = mkdtempSync(join(tmpdir(), "cli-"));
+  writeFileSync(join(folder, "app.config.json"), "{}");
+  return folder;
+}
+
 /** `script` gives the program a terminal. Standard output goes into a file, so what is left are the questions. */
-async function atTerminal(program: string, keys: string, folder = mkdtempSync(join(tmpdir(), "cli-"))) {
+async function atTerminal(program: string, keys: string, folder = appFolder()) {
   const output = join(mkdtempSync(join(tmpdir(), "out-")), "stdout");
   const command = `${process.execPath} ${join(cli, program)} > ${output}`;
   const child = spawn("script", ["--quiet", "--return", "--command", command, "/dev/null"], { cwd: folder });

@@ -14,6 +14,7 @@ export type CliCode =
   | "cli.busy"
   | "cli.table_in_use"
   | "cli.folder_not_empty"
+  | "cli.no_app"
   | "cli.foreign_folder"
   | "cli.internal_error";
 
@@ -36,6 +37,7 @@ const exitCodes: Partial<Record<string, number>> = {
   "cli.unknown_option": 2,
   "cli.invalid_value": 2,
   "cli.wrong_target": 2,
+  "cli.no_app": 2,
   "cli.foreign_folder": 2,
   "cli.missing_value": 3,
   "cli.sign_in_required": 3,
