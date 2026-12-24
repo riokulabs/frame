@@ -16,8 +16,12 @@ export const summary = route("GET /projects/:project/summary", {
   params: { project: id("project") },
   async handle({ params, data }) {
     const project = await data.project.get(params.project);
-    const { records } = await data.invoice.find({ where: { project: project.id, status: "open" } });
-    return { name: project.name, unpaid: records };
+    const open = { project: project.id, status: "open" };
+    return {
+      name: project.name,
+      unpaid: await data.invoice.count(open),
+      sum: await data.invoice.sum("total", open),
+    };
   },
 });
 ```
@@ -37,11 +41,11 @@ export class ProjectsController {
       .from(projects)
       .where(and(eq(projects.id, id), eq(projects.orgId, orgId)));
     if (!project) throw new NotFoundException();
-    const unpaid = await this.db
-      .select()
+    const [open] = await this.db
+      .select({ unpaid: count(), sum: sum(invoices.total) })
       .from(invoices)
       .where(and(eq(invoices.projectId, id), eq(invoices.orgId, orgId), eq(invoices.status, "open")));
-    return { name: project.name, unpaid };
+    return { name: project.name, ...open };
   }
 }
 
@@ -49,7 +53,7 @@ export class ProjectsController {
 export class ProjectsModule {}
 ```
 
-There, every query has to name the company. Forget it once, and one customer reads the invoices of another. Here, `data` holds only what the caller may see. Eve of another company gets 404. Ben, who may not read invoices, gets 403 and never an empty list.
+There, every query has to name the company. Forget it once, and one customer reads the invoices of another. Here, `data` holds only what the caller may see. Eve of another company gets 404. Ben, who may not read invoices, gets 403 and never 0.
 
 **A change.** All of it is saved or nothing, and the history says who did it:
 
@@ -59,14 +63,15 @@ export const send = route("POST /invoices/:invoice/send", {
   writes: ["invoice"],
   params: { invoice: target("invoice") },
   body: { note: string({ max: 500 }) },
-  async handle({ params, body, data, emit, refuse }) {
-    const invoice = await data.invoice.get(params.invoice);
-    if (invoice.status !== "draft") throw refuse("This invoice was sent already.");
-    await data.invoice.issue(invoice.id, { note: body.note }); // a transition of the schema: draft to open
-    emit("invoice.sent", invoice.id);
+  async handle({ params, body, data, emit }) {
+    if ((await data.line.count({ invoice: params.invoice })) === 0) refuse("An invoice needs a line.");
+    await data.invoice.issue(params.invoice, { note: body.note });
+    emit("invoice.sent", params.invoice);
   },
 });
 ```
+
+`issue` is a step of the schema, from `draft` to `open`. A status changes only by its steps, and a step refuses when the invoice is not where it begins. So sending twice, also at the same moment, needs no line here. `refuse` is imported from the SDK, like `route`.
 
 **A webhook.** The signature, the company, the repeat and the rights are one line each:
 
@@ -83,6 +88,16 @@ export const paid = route("POST /webhooks/stripe", {
     const invoice = await data.invoice.get(body.data.object.metadata.invoice, { lock: true });
     if (invoice.status === "open") await data.invoice.pay(invoice.id);
   },
+});
+```
+
+**An open page** that greets whoever is signed in:
+
+```ts
+export const home = route("GET /", {
+  from: "anyone",
+  who: "optional",
+  handle: ({ who }) => html`<h1>Hello ${who?.name ?? "there"}</h1>`,
 });
 ```
 
@@ -113,9 +128,9 @@ server.use(app.listener); // or Express
 
 **The life of a request.** Every way in takes the same steps, and the first that fails answers:
 
-1. Read the method, the address and the headers. Find the route.
+1. Read the method, the address and the headers. Find the route. A fixed word wins over a parameter, whatever the order of files. Two routes for one address stop the start.
 2. Authenticate the caller, or check the signature on the raw body.
-3. Find the workspace, and check that the caller is a member.
+3. Find the workspace, and check that the caller is a member. On an open page, an unknown workspace answers like a record that is not there.
 4. Run the rules around the route (middleware, the next design).
 5. Check the right to the route.
 6. Read and validate `params`, `query` and `body`.
@@ -131,17 +146,18 @@ server.use(app.listener); // or Express
 | Question                                      | Answer                                                                                                                                                                                                                                                                                      |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Who may call a route?                         | Without `from`, members only. `roles: ["accountant"]` narrows that. With `writes`: nobody, until a role allows the action. Any other method than `GET` without `writes` has to state `roles`, because it may do something outside. `check` lists every route that all members can call      |
-| What may an open or signed route do?          | What the role in `runsAs` may do. Without one, it reads no records. A sign-in that comes along is ignored. 60 requests a minute for each sender, if it is open                                                                                                                              |
+| What may an open or signed route do?          | What the role in `runsAs` may do. Without one, it reads no records. 60 requests a minute for each sender, if it is open                                                                                                                                                                     |
+| Who is signed in, on an open page?            | Ignored, unless a `GET` route says `who: "optional"`. Then `who` has the member of this company, or nothing. It gives no rights: the records still follow `runsAs`. An ended sign-in counts as none                                                                                         |
 | Validation                                    | Our field types, or any library with Standard Schema, such as Zod. Unknown input is refused                                                                                                                                                                                                 |
 | What can a handler return?                    | A value (JSON), a text, nothing (204), `reply(value, { status })`, `redirect(path)`, or a `Response`, also a stream. With `writes`, no `Response`. A page is written with `html`, which escapes every value. HTML may run no script unless the route sets its own `Content-Security-Policy` |
-| Why does a change have a name?                | Roles and history use it. So an address can move without taking rights away                                                                                                                                                                                                                 |
+| Why does a change have a name?                | Roles and history use it. So an address can move without taking rights away. It runs only at its address, with the rules around it, until the app opens another way, such as the command line                                                                                               |
 | Why `/api/v1/invoices` and not `/invoices`?   | You write the address that you call. One setting can put a prefix before your own routes                                                                                                                                                                                                    |
 | Calls to other servers in a changing route    | Not there: it runs in a transaction, for 5 seconds at most, and may run again. A `POST` without `writes` can call out first and then `run` an action                                                                                                                                        |
 | `after` on a route that changes something     | Runs in the same transaction. If it fails, nothing is saved                                                                                                                                                                                                                                 |
-| The same webhook twice, also at the same time | One change, and the same answer. Remembered for 30 days, for this route and this company                                                                                                                                                                                                    |
+| What does `remove` close?                     | The address alone. `check` says in which other ways the action can still run. To close those, take the right away                                                                                                                                                                           |
+| The same webhook twice, also at the same time | One change, and the same answer. Remembered for 30 days, for this route and this company. If the signature covers no time, it is never forgotten                                                                                                                                            |
 | How long may an answer take?                  | 30 seconds until it begins, or as the route says. Then as long as it needs                                                                                                                                                                                                                  |
 | May a plugin open a route to everybody?       | Only after the app names the address in its configuration                                                                                                                                                                                                                                   |
-| Why `throw refuse(...)`?                      | `refuse` throws by itself. With `throw`, TypeScript knows that nothing goes on                                                                                                                                                                                                              |
 
 ## What it costs
 
