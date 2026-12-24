@@ -1,11 +1,11 @@
 // One try of one action, inside its transaction (RFC 24 rules 26, 32 to 34 and 42).
 import type { Access, Principal } from "@unpublished/access";
-import type { CatalogAction, Json, Collection as Records, RecordValues } from "@unpublished/contracts";
+import type { CatalogAction, Json, Collection as Records, RecordValues, Seen } from "@unpublished/contracts";
 import type { Session, Table } from "@unpublished/database";
 import type { Collection, Model } from "@unpublished/schema";
 import { notYet } from "../error.ts";
 import { collect, type RecordChange, writeHistory } from "../history/history.ts";
-import { type Changing, update } from "./apply.ts";
+import { type About, type Changing, update } from "./apply.ts";
 import { create } from "./create.ts";
 import { finalsOf } from "./finals.ts";
 import { get } from "./get.ts";
@@ -13,6 +13,7 @@ import { loadNamed, locksOf } from "./lock.ts";
 import { collectionIn } from "./places.ts";
 import { type NewRecord, readableOf } from "./rights.ts";
 import type { Change, ChangePart, CommitHead, PartAccess, Save } from "./save.ts";
+import { moveOf } from "./transition.ts";
 import { type PartOf, sightings } from "./versions.ts";
 
 interface Options {
@@ -48,7 +49,14 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
         const about = { name: part.name, place: parts.push(part) - 1, asked: part.asked === true };
         seen.began(about);
         const data = (name: string) => recordsOf(own, collectionIn(model, name), about, bearers);
-        return { data, repeated: false, move: async () => notYet("a transition") };
+        return {
+          ...{ data, repeated: false },
+          async move(name, id, transition, values, given = {}) {
+            const collection = collectionIn(model, name);
+            const move = moveOf(collection, transition);
+            return changed(own, { collection, part: about, bearers, id, move }, values, given);
+          },
+        };
       },
       async load(named) {
         const since = seen.now();
@@ -109,13 +117,7 @@ function recordsOf(own: Try, collection: Collection, part: PartOf, bearers: read
       seen.read(part, id);
       return record;
     },
-    update: (id, values, given = {}) =>
-      during(async () => {
-        const version = await update(own, { collection, part, bearers, id }, values, given);
-        // Whoever asks for it with `get` has the answer for what it is now.
-        made.delete(id);
-        return { version };
-      }),
+    update: (id, values, given = {}) => changed(own, { collection, part, bearers, id }, values, given),
     add: async () => notYet("add"),
     create: (values) =>
       during(async () => {
@@ -126,6 +128,14 @@ function recordsOf(own: Try, collection: Collection, part: PartOf, bearers: read
       }),
   };
 }
+
+const changed = (own: Try, about: About, values: RecordValues, seen: Seen) =>
+  own.during(async () => {
+    const version = await update(own, about, values, seen);
+    // Whoever asks for it with `get` has the answer for what it is now.
+    own.made.delete(about.id);
+    return { version };
+  });
 
 const entryOf = ({ collection, id, filled }: NewRecord, part: number): RecordChange => ({
   ...{ collection, id, kind: "create", version: 1, part },
