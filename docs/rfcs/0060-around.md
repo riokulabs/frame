@@ -98,10 +98,14 @@ export const perInvoice = around("/invoices/:invoice/*", { limit: "60 per hour",
 
 - **Companies never share a count.** The company is part of every key, whatever `by` gives. If `by` gives nothing, the request counts for its caller, as without `by`.
 - **All routes of a rule share its count.** A route can have a `limit` of its own beside it, and both hold.
-- **An open route has 60 per minute for each sender,** each route by itself, unless the route has a `limit` of its own. A limit in a rule comes on top and never takes its place. This one is looked at before all rules, so one stranger cannot use up what a rule gives to a whole company. A signed route has none, but messages with a wrong signature count, 60 per minute for each sender.
+- **An open route has 60 per minute for each sender,** each route by itself, unless the route has a `limit` of its own. A limit in a rule comes on top and never takes its place. This one is looked at before all rules, so one stranger cannot use up what a rule gives to a whole company. A signed route has none, but messages with a wrong signature count, 60 per minute for each sender and route.
 - **Over the limit:** `limit.exceeded` with 429, and `Retry-After` says when the next request can succeed.
-- **What counts.** A request that some limit refuses counts at none. One that is refused for another reason, such as a missing right, counts for its caller, but not in a count that `by` shares. So Ben, who may not export, uses up nothing of his company.
-- **How it counts.** In the memory of each server, in a window that slides, by the time of the database. Once a second, each server that counted something sends two small statements: one adds what is new, one reads the counts of the callers that it saw in this window. So a request costs no statement, and what reaches several servers within the same second can pass the limit.
+- **What counts.** A request takes its place in each count at once, when the limit is looked at. So of 50 exports that arrive together at one server, 10 pass "10 per hour". It gives the place back in two cases only:
+  - Another limit refuses it. Then it counts nowhere.
+  - The caller has no right to the route, or not one of the `roles` of a rule. Then it still counts for its caller, but not in a count that `by` shares. So Ben, who may not export, uses up nothing of his company.
+
+  Everything else counts, also input that is not valid, a record that is not found, and a `refuse` in a rule, in `load` or in the handler. So a limit by invoice also stops somebody who tries codes for it.
+- **How it counts.** In the memory of each server, in a window that slides, by the time of the database. Once a second, each server that counted something sends two small statements: one adds what is new, one reads all counts that changed since it last looked, also those of callers that it has not seen. So a request costs no statement, and what reaches several servers within the same second can pass the limit.
 - **Limits per hour or longer** ask the database once when a server sees a caller for the first time in a window, before it decides. Otherwise ten exports on one server and ten on the next would pass "10 per hour". So a restart gives nobody a new limit either.
 - **If the database does not answer,** or the app has none, each server counts for itself. A limit never stops a request because counting failed.
 - **Passwords do not count this way.** Their tries stay exact ([RFC 52](./0052-counting-tries.md)).
