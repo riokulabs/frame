@@ -1,12 +1,12 @@
 // RFC 24 rules 26, 27, 32, 33, 47 and 58 on a server: a new record is there with its history, or nothing is.
 import assert from "node:assert/strict";
-import { connect, createServer, type Socket } from "node:net";
 import { type TestContext, test } from "node:test";
 import { inspect } from "node:util";
 import type { Principal } from "@unpublished/access";
 import { openDatabase, type Session, tryAgain } from "@unpublished/database";
 import { DataError } from "../../src/save/save.ts";
 import { databaseFor, engine } from "../support/database.ts";
+import { lineTo } from "./support/cut-line.ts";
 import {
   type Acting,
   acme,
@@ -22,6 +22,7 @@ import {
   system,
 } from "./support/desk.ts";
 import { everythingIn } from "./support/everything.ts";
+import { provenIn } from "./support/proven.ts";
 
 async function desk(t: TestContext) {
   const { database, tables, options } = await databaseFor(t, model);
@@ -55,6 +56,12 @@ const ticketRow = {
 const recordRow = {
   ...{ workspace_id: acme, id: idOf(100), collection: "app.col_ticket", state: "live", leads_to: null, marks: null },
 };
+/** Only what has a value stands in the history, with nothing before it. */
+const changed = {
+  ...{ workspace_id: acme, record: idOf(100), version: 1, commit: commitId, part: 0, collection: "app.col_ticket" },
+  ...{ kind: "create", at: now },
+  values: { "app.fld_title": [null, "Help"], "app.fld_priority": [null, "normal"], "app.fld_status": [null, "st_new"] },
+};
 const commitRow = {
   ...{ workspace_id: acme, id: commitId, at: now, action: "ticket.create", cause: "request", member: anaId },
   ...{ parts: [{ name: "ticket.create", by: ana }], form: 1 },
@@ -63,7 +70,9 @@ const commitRow = {
 test(`${engine}: a new record is there with its row in sys_record and its action in sys_commit`, async (t) => {
   const { make, everything } = await desk(t);
   assert.deepEqual(await make({ title: "Help" }), { id: idOf(100), version: 1 });
-  assert.deepEqual(await everything(), { ticket: [ticketRow], sys_record: [recordRow], sys_commit: [commitRow] });
+  assert.deepEqual(provenIn(await everything()), {
+    ...{ ticket: [ticketRow], sys_record: [recordRow], sys_commit: [commitRow], changes: [changed] },
+  });
 });
 
 test(`${engine}: RFC 17 rule 9: a text that is left out has its default, though no column has one`, async (t) => {
@@ -85,7 +94,7 @@ test(`${engine}: a value of each type is saved as it was given, and a text in th
   };
   await act(({ create }) => create(sample, "sample"), { part: { name: "sample.create" } });
   await act(({ create }) => create({}, "sample"), { head: { id: idOf(1) }, from: 200 });
-  const { sample: [saved, empty] = [] } = await everything();
+  const { sample: [saved, empty] = [], changes } = provenIn(await everything());
   const own = { workspace_id: acme, version: 1, edit_version: 1, created_at: now, updated_at: now, ...author };
   assert.deepEqual(saved, {
     ...{ ...own, id: idOf(100), body: `${odd} \u00e9`, count: -7, large: "9007199254740993", rate: "12.50" },
@@ -93,6 +102,18 @@ test(`${engine}: a value of each type is saved as it was given, and a text in th
     ...{ fee_amount: "10.5000", fee_currency: "EUR", shift_start: "2026-12-23T10:00:00.000Z", shift_end: null },
     ...{ visit_local: "2026-07-01T09:00:00", visit_zone: "Europe/Berlin", visit_utc: "2026-07-01T07:00:00.000Z" },
   });
+  // As the columns give them back, so that the next entry begins with the same values.
+  const values = {
+    ...{ body: `${odd} \u00e9`, count: -7, large: "9007199254740993", rate: "12.50", share: 0.1, urgent: false },
+    ...{ day: "2026-02-28", clock: "23:59:59", due: "2026-12-23T10:00:00.000Z" },
+    ...{ fee: { amount: "10.5000", currency: "EUR" }, shift: { start: "2026-12-23T10:00:00.000Z", end: null } },
+    visit: { local: "2026-07-01T09:00:00", zone: "Europe/Berlin" },
+  };
+  const entries = Object.entries(values).map(([name, value]) => [`app.fld_${name}`, [null, value]]);
+  assert.deepEqual(
+    changes?.map((one) => one.values),
+    [Object.fromEntries(entries), {}],
+  );
   const columns = Object.keys(saved as object).filter((name) => !(name in own) && name !== "id");
   assert.deepEqual(empty, { ...own, id: idOf(200), ...Object.fromEntries(columns.map((name) => [name, null])) });
 });
@@ -186,7 +207,9 @@ test(`${engine}: another try has the same IDs, and one record is saved`, async (
     }
   });
   assert.deepEqual(ids, [idOf(100), idOf(100)]);
-  assert.deepEqual(await everything(), { ticket: [ticketRow], sys_record: [recordRow], sys_commit: [commitRow] });
+  assert.deepEqual(provenIn(await everything()), {
+    ...{ ticket: [ticketRow], sys_record: [recordRow], sys_commit: [commitRow], changes: [changed] },
+  });
 });
 
 test(`${engine}: who asks hears of the new record as far as each of them may read it`, async (t) => {
@@ -212,37 +235,6 @@ test(`${engine}: an action that changes nothing leaves no row in the history`, a
   await act(async () => {});
   assert.deepEqual(await everything(), {});
 });
-
-/** Stands between the app and the server, so that a test can cut every connection. */
-async function lineTo(t: TestContext, host: string, port: number) {
-  const open = new Set<Socket>();
-  const cut = () => {
-    for (const socket of open) {
-      socket.destroy();
-    }
-    open.clear();
-  };
-  const server = createServer((near) => {
-    const far = connect(port, host);
-    for (const socket of [near, far]) {
-      open.add(socket);
-      socket.on("error", () => {});
-      socket.on("close", () => {
-        near.destroy();
-        far.destroy();
-      });
-    }
-    near.pipe(far).pipe(near);
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  t.after(() => {
-    cut();
-    server.close();
-  });
-  const address = server.address();
-  assert.ok(typeof address === "object" && address !== null);
-  return { cut, port: address.port };
-}
 
 test(`${engine}: (S) when the connection breaks after any of the statements, nothing is saved`, async (t) => {
   const { tables, options, everything } = await desk(t);
@@ -272,12 +264,14 @@ test(`${engine}: (S) when the connection breaks after any of the statements, not
       sent,
     ];
   };
-  for (const after of [1, 2, 3]) {
+  for (const after of [1, 2, 3, 4, 5]) {
     const [code, sent] = await makeAndCut(after);
     assert.match(String(code), /^database\.(?:unavailable|outcome_unknown)$/, `after statement ${after}`);
     assert.equal(sent, after);
     assert.deepEqual(await everything(), {}, `after statement ${after}`);
   }
-  assert.deepEqual(await makeAndCut(4), ["saved", 3]);
-  assert.deepEqual(await everything(), { ticket: [ticketRow], sys_record: [recordRow], sys_commit: [commitRow] });
+  assert.deepEqual(await makeAndCut(6), ["saved", 5]);
+  assert.deepEqual(provenIn(await everything()), {
+    ...{ ticket: [ticketRow], sys_record: [recordRow], sys_commit: [commitRow], changes: [changed] },
+  });
 });
