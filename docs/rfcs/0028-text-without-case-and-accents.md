@@ -70,7 +70,7 @@ Sorted by `name`, the list is `Äpfel`, `apple`, `Zebra`: `f` comes before the s
 22. `lt`, `lte`, `gt` and `gte` go by the exact characters, as before.
 23. Groups stay as RFC 27 rule 34 has them: by the exact text, and in its order.
 24. The mark of a page holds the folded form of the last record. The number of rule 3 is part of the order's number (RFC 27 rule 23).
-25. `ieq` and `istartsWith` narrow a list for `contains` and `icontains` if rule 8 gives the field an index. `icontains` needs that as `contains` does (RFC 27 rule 41).
+25. `ieq` and `istartsWith` narrow a list for `contains` and `icontains` if rule 8 gives the field an index. `icontains` needs that as `contains` does (RFC 27 rule 41), with the same two exceptions.
 26. A statement reads folded forms only by a join to the record, on `workspace_id` and `id`. The rights stand on the record, so they hold here as well.
 27. No answer has a folded form, and no code of an app or a plugin gets at one.
 
@@ -168,3 +168,4 @@ Without `nulls first`, which RFC 27 rule 22 asks for, PostgreSQL did not read th
 - 2026-12-24, rules 4, 14 and 15: when the table goes after the last `string`.
 - 2026-12-24, rule 16: where missing rows are looked for. On MariaDB, looking took 490 ms with 100,000 records, and grows with them.
 - 2026-12-24, by RFC 50 rule 5: the name of a member has a folded form too, and it is empty for a member without a name.
+- 2026-12-24, rule 25: the exceptions of RFC 27 rule 41.

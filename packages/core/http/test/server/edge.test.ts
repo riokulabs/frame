@@ -193,7 +193,8 @@ test("RFC 36 rules 21, 29 and 36: what an edge says is joined with what http say
   };
   const { ask, port } = await running(t, { edges: [always({ status: 200, headers })] });
   assert.deepEqual((await ask(line, [ada, "Origin: https://page.example"])).headers, {
-    ...{ vary: "Accept, Origin", "cache-control": "private", "x-content-type-options": "nosniff", "set-cookie": "S=2" },
+    ...{ vary: "Accept, Origin", "cache-control": "private", "x-content-type-options": "nosniff" },
+    "set-cookie": "a=1\nS=2",
     ...{ "access-control-allow-origin": "https://page.example", "access-control-allow-credentials": "true" },
   });
   const raw = await send(port, `${line} HTTP/1.1\r\nHost: a\r\n${ada}\r\nConnection: close\r\n\r\n`);

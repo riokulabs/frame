@@ -73,7 +73,7 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
    | `mail test <address>`                             | RFC 51 rule 22                                            | RFC 51            |
    | `start`                                           | `runApp`. Rules 9 to 16 do not hold for it                | RFC 11, RFC 20    |
 
-2. Every command takes `--help`, and every one but `start` takes `--json`: `start` goes on, and writes its log. Those that delete for good, and `action run`, take `--try`.
+2. Every command takes `--help` and `--json`. `start` goes on, so with `--json` it writes one object for each event (RFC 54), and rule 9 holds for it only as RFC 54 rule 14 says. Those that delete for good, and `action run`, take `--try`.
 3. The app is the nearest folder with an `app.config.json`, from the present one upwards. `--app <folder>` names another one. Without such a file anywhere, the answer is `cli.no_app`, which names the folder where the search began, and nothing is loaded. If `--app` names a folder without it, the answer is `app.config_not_loaded` (RFC 9 rule 3).
 
    Unless `--app` named the folder, the owners are looked at before the file is read. Each of these has to belong to whoever runs the command: the file, its folder, and every folder above it. If a link leads to the file, the link and the folders of its target count too. A folder above, and a link, may also belong to root. The file and its folder may too, if neither its group nor others can write there, as in an image. If one of them belongs to somebody else, or nobody can say to whom, the answer is `cli.foreign_folder`, and nothing further up is taken. Otherwise somebody could put an app into `/tmp`, and `check` in a folder below would run their code. What is loaded is the path without links that was looked at. Windows has no such owners, so nothing is looked at there.
@@ -307,4 +307,5 @@ All problems of the RFCs that a command rests on: 1, except rule 8.
 - 2026-12-24, rules 42 and 46: a new app in or below a folder of somebody else, and two apps with the same name.
 - 2026-12-24, rules 20, 42, 46, 51 and 52: `notFollowed` in the example, owners on Windows, and how to test the new rules.
 - 2026-12-24, by S-089, rules 44 and 45: whoever signs up in a new app can use it at once, and one command makes them its owner.
+- 2026-12-24, by RFC 54, rule 2: `start --json`.
 - 2026-12-24, by RFC 56, rules 1, 4 and 9: commands for an app that exists, and `next`.

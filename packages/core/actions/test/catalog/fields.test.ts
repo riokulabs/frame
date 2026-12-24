@@ -90,11 +90,12 @@ const wrong: [what: string, changes: object, ...places: string[]][] = [
   [
     "settings that belong elsewhere",
     {
-      input: { a: text({ unique: true } as object), b: id("ticket", { default: "x" } as object) },
+      input: { a: text({ unique: true } as object), b: id("ticket", { default: "x", new: true } as object) },
       output: { c: text({ default: "x" }), d: target("ticket") },
     },
     "input.a.unique",
     "input.b.default",
+    "input.b.new",
     "output.c.default",
     "output.d.target",
   ],

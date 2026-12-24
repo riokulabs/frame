@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { inspect } from "node:util";
 import { hashOf } from "@unpublished/schema";
 import type { AccountMail, Accounts, Outcome } from "../../src/accounts/accounts.ts";
-import { ana, ben, engine, newSecret, ofAna, ofBen, people, watched } from "./support/people.ts";
+import { ana, ben, type Desk, engine, newSecret, ofAna, ofBen, people, watched } from "./support/people.ts";
 
 const failed = { ok: false, code: "auth.failed" };
 const next = "the next password of Ana";
@@ -16,7 +16,7 @@ function linkIn(outcome: Outcome<{ readonly mail?: AccountMail }>): string {
 }
 const linkFor = async ({ askForNewPassword }: Pick<Accounts, "askForNewPassword">, address = ana) =>
   linkIn(await askForNewPassword(address));
-async function signedIn({ signIn }: Pick<Accounts, "signIn">, address: string, password: string): Promise<string> {
+async function signedIn({ signIn }: Pick<Desk, "signIn">, address: string, password: string): Promise<string> {
   const outcome = await signIn(address, password);
   assert.ok(outcome.ok, JSON.stringify(outcome));
   return outcome.secret;
@@ -33,7 +33,8 @@ test(`${engine}: S-033.2: a link gives a new password, and ends every other sign
 
   const done = await finish(link, next);
   assert.ok(done.ok);
-  const { secret, ...told } = done;
+  const { secret, known, ...told } = done;
+  assert.match(known, /^[A-Za-z0-9_-]{75}$/);
   assert.deepEqual(told, { ok: true, user: anaId, mail: { mail: "password-changed", to: ana } });
   assert.deepEqual(await whoAsks(secret), { user: anaId });
   assert.deepEqual(await Promise.all(olds.map(whoAsks)), [undefined, undefined]);
@@ -171,7 +172,10 @@ test(`${engine}: (S) rule 18: a password that was replaced after it was tested s
 
 test(`${engine}: (S) rule 18: at the same moment on two servers, only the new sign-in is left, 100 times`, async (t) => {
   const accounts = await people(t);
-  const other = await accounts.open();
+  // More of them fail here than the limits of RFC 52 allow.
+  const other = await accounts.open(undefined, {
+    triesBetween: (tries) => ({ ...tries, countTries: async () => 0 }),
+  });
   let password = ofAna;
   for (let round = 0; round < 100; round += 1) {
     const link = await linkFor(accounts);

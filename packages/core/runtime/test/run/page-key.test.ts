@@ -1,10 +1,11 @@
 // The keys that come from `core.appKey` (RFC 27 rule 25). The expected values were worked out with OpenSSL and Python.
 import assert from "node:assert/strict";
+import { createHmac, hkdfSync } from "node:crypto";
 import { test } from "node:test";
 import { inspect } from "node:util";
 import type { Secret } from "@unpublished/contracts";
 import { loadApp } from "@unpublished/kernel";
-import { keysFor, type PurposeKey } from "../../src/run/page-key.ts";
+import { appKeysOf, keysFor, type PurposeKey } from "../../src/run/page-key.ts";
 import { appWith } from "../support/example-app.ts";
 
 const newer = "the newer key of this app, 32 bytes and more";
@@ -101,4 +102,21 @@ test("RFC 27 rule 25: nothing shows core.appKey or a key that was made from it",
     );
   }
   await assert.rejects(crypto.subtle.exportKey("raw", made.key), { name: /^(InvalidAccessError|NotSupportedError)$/ });
+});
+
+test("(S) RFC 52 rules 5 and 10: tries and known browsers have a key for HMAC each, made with these purposes", async () => {
+  const folder = await appWith({});
+  const config = { app: "helpdesk", plugins: [], settings: { core: { appKey: "env:APP_KEY" } } };
+  const loaded = await loadApp(folder, { APP__CORE__ENVIRONMENT: "development", APP_KEY: newer }, { config });
+  assert.ok(loaded.ok);
+  const { accountKeys } = (await appKeysOf(folder, loaded.app)).keys;
+  for (const [key, purpose] of [
+    [accountKeys.tries, "tries"],
+    [accountKeys.known, "known-browser"],
+  ] as const) {
+    const signed = Buffer.from(await crypto.subtle.sign("HMAC", key, Buffer.from("text")));
+    const own = new Uint8Array(hkdfSync("sha256", newer, "", purpose, 32));
+    assert.equal(signed.toString("hex"), createHmac("sha256", own).update("text").digest("hex"));
+    assert.equal(key.extractable, false);
+  }
 });

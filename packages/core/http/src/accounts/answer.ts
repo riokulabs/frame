@@ -1,15 +1,24 @@
-// Answers the six addresses under `/.auth/` (RFC 45 rules 4, 11 to 16 and 19 to 21, RFC 51 rules 16 and 17). None of them is an action.
+// Answers the six addresses under `/.auth/` (RFC 45 rules 4, 11 to 16 and 19 to 21, RFC 51 rules 16 and 17, RFC 52 rules 8 to 11). None of them is an action.
+import type { IncomingMessage } from "node:http";
 import type { Failure } from "@unpublished/contracts";
 import { type Exchange, headersOfAll, problemOf, transmit } from "../answer/answer.ts";
 import { type SigningIn, twice } from "../checks/checks.ts";
 import { BodyError, type BodyLimits, bodyOf } from "../request/request.ts";
-import type { SignInCookie } from "./cookie.ts";
+import type { KnownCookie, SignInCookie } from "./cookie.ts";
 import { textsIn } from "./texts.ts";
 
 export type Outcome<T> = ({ readonly ok: true } & T) | ({ readonly ok: false } & Failure);
 export interface SignedIn {
   readonly user: string;
   readonly secret: string;
+  /** For the cookie of a known browser. */
+  readonly known: string;
+}
+/** From where somebody asks (RFC 52 rules 4 and 10). */
+export interface From {
+  readonly sender: string;
+  /** The value of the cookie of a known browser, if there is exactly one. */
+  readonly known?: string;
 }
 /** What a person is told by mail (RFC 51 rule 8). */
 export type AccountMail =
@@ -22,8 +31,13 @@ export interface Accounts {
   askForNewPassword(address: string): Promise<Outcome<{ readonly mail?: AccountMail }>>;
   lookAt(link: string): Promise<Outcome<{ readonly for: "sign-up" | "new-password"; readonly address: string }>>;
   /** `older` is the secret that the browser had until now. It ends with this. */
-  finish(link: string, password: string, older?: string): Promise<Outcome<SignedIn & { readonly mail?: AccountMail }>>;
-  signIn(address: string, password: string, older?: string): Promise<Outcome<SignedIn>>;
+  finish(
+    link: string,
+    password: string,
+    from: From,
+    older?: string,
+  ): Promise<Outcome<SignedIn & { readonly mail?: AccountMail }>>;
+  signIn(address: string, password: string, from: From, older?: string): Promise<Outcome<SignedIn>>;
   signOut(secret: string): Promise<void>;
   whoAsks(secret: string): Promise<{ readonly user: string } | undefined>;
 }
@@ -34,6 +48,9 @@ export interface AnswerOptions {
   /** `core.signUp`. */
   readonly signUp: boolean;
   readonly cookie: SignInCookie;
+  readonly known: KnownCookie;
+  /** The address of the sender (RFC 47 rule 6). */
+  readonly senderOf: (incoming: IncomingMessage) => string;
   readonly body: BodyLimits;
   readonly report: (entry: {
     readonly event: "system.unexpected";
@@ -42,9 +59,9 @@ export interface AnswerOptions {
   }) => void;
 }
 
-type Done = Outcome<{ readonly data: object; readonly cookie?: string; readonly mail?: AccountMail }>;
+type Done = Outcome<{ readonly data: object; readonly cookies?: string[]; readonly mail?: AccountMail }>;
 /** Reads the body when it is needed, and not before. */
-type Way = (body: () => Promise<unknown>, older: readonly string[]) => Promise<Done>;
+type Way = (body: () => Promise<unknown>, older: readonly string[], from: From) => Promise<Done>;
 
 export const addresses = ["sign-up", "new-password", "link", "finish", "sign-in", "sign-out"] as const;
 
@@ -68,7 +85,7 @@ const mostCookies: Readonly<Record<(typeof addresses)[number], number>> = {
   ...{ "sign-up": 1, "new-password": 1, link: 1, finish: 5, "sign-in": 5, "sign-out": 5 },
 };
 
-function waysOf({ accounts, signUp, cookie }: AnswerOptions): Readonly<Record<(typeof addresses)[number], Way>> {
+function waysOf({ accounts, signUp, cookie, known }: AnswerOptions): Readonly<Record<(typeof addresses)[number], Way>> {
   const signOutAll = async (secrets: readonly string[]) => {
     for (const secret of secrets) {
       await accounts.signOut(secret);
@@ -93,7 +110,8 @@ function waysOf({ accounts, signUp, cookie }: AnswerOptions): Readonly<Record<(t
     }
     await signOutAll(others);
     const { user, secret, mail } = outcome;
-    return { ok: true, data: { user }, cookie: cookie.with(secret), ...(mail && { mail }) };
+    const cookies = [cookie.with(secret), known.with(outcome.known)];
+    return { ok: true, data: { user }, cookies, ...(mail && { mail }) };
   };
   return {
     "sign-up": async (body) => (signUp ? sent(await body(), accounts.askToSignUp) : closed),
@@ -106,14 +124,14 @@ function waysOf({ accounts, signUp, cookie }: AnswerOptions): Readonly<Record<(t
         ? { ok: true, data: { for: outcome.for, address: outcome.address } }
         : withText(outcome, failedTexts.link);
     },
-    finish: async (body, older) => {
+    finish: async (body, older, from) => {
       const read = textsIn(await body(), ["link", "password"]);
-      const outcome = read.ok ? await accounts.finish(read.texts.link, read.texts.password, older[0]) : read;
+      const outcome = read.ok ? await accounts.finish(read.texts.link, read.texts.password, from, older[0]) : read;
       return withText(await signedIn(outcome, older), failedTexts.link);
     },
-    "sign-in": async (body, older) => {
+    "sign-in": async (body, older, from) => {
       const read = textsIn(await body(), ["address", "password"]);
-      const outcome = read.ok ? await accounts.signIn(read.texts.address, read.texts.password, older[0]) : read;
+      const outcome = read.ok ? await accounts.signIn(read.texts.address, read.texts.password, from, older[0]) : read;
       return withText(await signedIn(outcome, older), failedTexts.password);
     },
     "sign-out": async (body, older) => {
@@ -122,13 +140,13 @@ function waysOf({ accounts, signUp, cookie }: AnswerOptions): Readonly<Record<(t
         return read;
       }
       await signOutAll(older);
-      return { ok: true, data: { signedOut: true }, cookie: cookie.gone };
+      return { ok: true, data: { signedOut: true }, cookies: [cookie.gone] };
     },
   };
 }
 
 export function makeAnswer(options: AnswerOptions) {
-  const { cookie, body: limits, report } = options;
+  const { cookie, known, senderOf, body: limits, report } = options;
   const ways = waysOf(options);
 
   return async ({ address, request, headers }: SigningIn, exchange: Exchange, number: string): Promise<void> => {
@@ -151,9 +169,11 @@ export function makeAnswer(options: AnswerOptions) {
         return { ok: false, code: "request.wrong_method" };
       }
       const secrets = cookie.secretsIn(request);
+      const browser = known.valueIn(request);
+      const from = { sender: senderOf(incoming), ...(browser !== undefined && { known: browser }) };
       return secrets.length > mostCookies[way]
         ? { ok: false, code: "auth.required", message: twice }
-        : ways[way](read, [...new Set(secrets)]);
+        : ways[way](read, [...new Set(secrets)], from);
     };
     const done = await answered().catch((error: unknown): Done => {
       const known = failureOf(error);
@@ -179,11 +199,11 @@ export function makeAnswer(options: AnswerOptions) {
 
 type Headers = Readonly<Record<string, string>>;
 
-const success = ({ data, cookie }: { readonly data: object; readonly cookie?: string }, headers: Headers) => ({
+const success = ({ data, cookies }: { readonly data: object; readonly cookies?: string[] }, headers: Headers) => ({
   status: 200,
   headers: {
     ...{ ...headersOfAll, ...headers, "content-type": "application/json" },
-    ...(cookie === undefined ? {} : { "set-cookie": cookie }),
+    ...(cookies && { "set-cookie": cookies }),
   },
   body: JSON.stringify({ data }),
 });
