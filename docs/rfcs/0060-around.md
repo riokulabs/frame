@@ -81,6 +81,7 @@ There, whoever adds a controller has to think of these lines. NestJS also has mi
 - **What it does not cover.** The addresses of the framework: `/.ready`, `/.auth/` and the link in development.
 - **What it gets.** What a reading route gets, but not the body: `who`, `workspace`, `data` with the rights of the caller, `log`, `now`, `use`, and `route` with the address, the method and the action. On an open route there is no `data`.
 - **What it can do.** Refuse, answer in place of the route by returning something, or call `next`. The answer has `status`, `headers`, which it can change, and `value` if it is JSON. It cannot change what was sent: for that, `replace` the route.
+- **`next` never throws.** If the route refuses or fails, or the request is broken off, it gives that answer like any other, with its `status` and `code`, such as `access.denied`. So `timing` above writes a line for each request without a `try`. The rule does not get the error itself: that stands in the log with the number of the request.
 - **`load`** runs right before the handler, when what was sent is valid, in the order of the list. In a route that changes something, it is inside the transaction. Its result is in the object of the handler under its name.
 
 ## Limits
@@ -106,7 +107,7 @@ export const perCompany = around("/exports/*", { limit: "10 per hour", by: ({ wo
 | A rule throws before the route ran?               | `system.unexpected`, and nothing has changed                                                                                                                                    |
 | A rule throws after a change was saved?           | `system.outcome_unknown`, so that nobody takes it for "nothing happened". With the same repeat key, a second try gives the first answer                                         |
 | Why not inside the transaction?                   | A change can run three times after a collision. A rule runs once, and nobody holds a lock while it works. What has to be saved together stands in the route, a hook or `extend` |
-| A rule forgets `next`, or calls it twice?         | Without `next`, a refusal or an answer, it is `system.unexpected`: a request must not end in silence. The second call throws                                                    |
+| A rule forgets `next`, or calls it twice?         | Without `next`, a refusal or an answer, it is `system.unexpected`: a request must not end in silence. A second call of `next` throws a `TypeError`, the one exception           |
 | `roles` around an open route?                     | A problem in the check: nobody could ever pass                                                                                                                                  |
 | A rule that fits no route?                        | A warning in the check. It is often a typing mistake                                                                                                                            |
 | An action that can be run in another way as well? | The rule does not hold there. The check names the action, the other way and the rule. A route of the app runs only at its address by default                                    |
