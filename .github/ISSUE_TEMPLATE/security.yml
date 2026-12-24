@@ -1,0 +1,20 @@
+name: Security problem, without details
+description: Only says that you found one. We then agree with you on a private way
+title: "A security problem, without details"
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Everybody can read this issue,** so please write nothing about the problem: not what it is, not which part it is in, and not how to see it. Leave the title as it is too.
+
+        Does the [Security tab](https://github.com/riokulabs/frame/security) show **Report a vulnerability**? Then use that instead of this form. Only the maintainers can read it.
+  - type: checkboxes
+    id: no-details
+    attributes:
+      label: Without details
+      description: |
+        There is nothing else to fill in. We answer here and tell you how to send the details.
+      options:
+        - label: "I found a security problem, and I have written nothing about it here"
+          required: true

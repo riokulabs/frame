@@ -126,7 +126,7 @@ body:
     attributes:
       label: Where the app runs
       description: |
-        If you use the command `start`, it is the first one.
+        If you use the command `start`, it is the first one. Running inside another server is planned, and does not work yet.
       options:
         - "Its own server"
         - "Inside Hono"

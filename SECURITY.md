@@ -5,7 +5,7 @@
 Please do not write any details into an issue, a pull request or a comment: everybody can read them.
 
 1. Open the [Security tab](https://github.com/riokulabs/frame/security). If it shows **Report a vulnerability**, use that. Only the maintainers can read what you send.
-2. If that button is not there, open an [issue](https://github.com/riokulabs/frame/issues/new/choose) that says only that you found a security problem. No details, and not which part it is in. We then agree with you on a private way.
+2. If that button is not there, send [this short form](https://github.com/riokulabs/frame/issues/new?template=security.yml). It says only that you found a security problem, and has no field for details. We then agree with you on a private way.
 
 What helps us most: the version or commit, the shortest way to see the problem, and what somebody could do with it.
 

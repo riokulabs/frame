@@ -4,7 +4,7 @@
 
 ## Issue
 
-<!-- "Closes #12" if this finishes it, "Part of #12" if more is to come. No issue yet? Please open one first, so that nobody builds something twice. -->
+<!-- Write "Closes" and the number of the issue with a # if this finishes it, or "Part of" and the number if more is to come. No issue yet? Please open one first, so that nobody builds something twice. -->
 
 ## How it was tested
 
