@@ -1,7 +1,8 @@
 // A release knows if the database is right for it, and says that it is in use (RFC 19 rules 36 to 41).
 import { type Database, type Engine, poolOf } from "../connect/connect.ts";
 import type { History, MigrationProblem } from "../plan/plan.ts";
-import { namesOnServer, onServer, type Query, readJournal } from "./journal.ts";
+import { isOnlyChecking, namesOnServer, onServer, type Query, readJournal } from "./journal.ts";
+import { isLeased } from "./lease.ts";
 
 /** The hash of its last migration (rule 36). An app without one has no name that `contract` could know. */
 const releaseOf = ({ finished }: History): string => finished.at(-1)?.migration.hash ?? "";
@@ -9,11 +10,17 @@ const releaseOf = ({ finished }: History): string => finished.at(-1)?.migration.
 /** What keeps this release from using the database now, or nothing. It changes nothing (rule 41). */
 export function fits(database: Database, { finished }: History): Promise<MigrationProblem | undefined> {
   return onServer(poolOf(database), database.engine, async (query) => {
-    const isThere = (await namesOnServer(query, database.engine)).has("sys_migration");
+    const names = await namesOnServer(query, database.engine);
+    const isThere = names.has("sys_migration");
+    // Before the journal: a run that takes the lease after this looks for this process once it has written its beginning.
+    const isRunning = names.has("sys_migration_lease") && (await isLeased(query, database.engine));
     const lines = isThere ? await readJournal(query) : [];
     const known = new Set(finished.map(({ migration }) => migration.hash));
     // First, because waiting helps against the other one, and not against this.
-    const newer = lines.find(({ part, migration }) => part === "contract" && !known.has(migration));
+    // The beginning of a run that was killed took nothing away yet (rule 45).
+    const newer = lines.find(
+      (line) => line.part === "contract" && !known.has(line.migration) && (isRunning || !isOnlyChecking(line)),
+    );
     if (newer !== undefined) {
       return {
         code: "migration.release_too_old",

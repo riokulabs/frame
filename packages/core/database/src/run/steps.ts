@@ -18,7 +18,7 @@ import { isSame, storedTables } from "./stored-tables.ts";
 /** The journal keeps `name`, so it stays the same in every version of the framework. */
 export type Step = { readonly name: string } & (
   | { readonly kind: "sql"; readonly sql: sql.Sql; readonly about?: About; readonly removal?: Change }
-  | { readonly kind: "find"; readonly sql: string } // the workspace and ID of each record that breaks a rule
+  | { readonly kind: "find"; readonly column: string; readonly sql: string } // workspace and ID of who breaks a rule
   | { readonly kind: "fill"; readonly table: string; readonly column: string; readonly task: Fill }
   | { readonly kind: "forget"; readonly collection: Ref; readonly field?: Ref }
 );
@@ -62,7 +62,8 @@ export function stepsOf(engine: Engine, before: Stored, migration: Migration, na
 const of = (table: Table, { name }: Pick<Column, "name">) => `${table.name}.${name}`;
 const step = (name: string, text: sql.Sql, about?: About) =>
   ({ name, kind: "sql", sql: text, ...(about === undefined ? {} : { about }) }) as const;
-const find = (name: string, text: string): Step => ({ name, kind: "find", sql: text });
+const find = (name: string, on: Table, column = "", text = "") =>
+  ({ name, kind: "find", column: `${on.name}.${column}`, sql: text }) as const;
 const added = ({ old, next }: Pair, ...kinds: Key["kind"][]): Key[] =>
   (next?.keys ?? []).filter(({ name, kind }) => kinds.includes(kind) && !old?.keys.some((key) => key.name === name));
 const gone = ({ old, next }: Pair, ...kinds: Key["kind"][]): Key[] =>
@@ -183,10 +184,10 @@ const stricter = ({ old, next }: Pair): Column[] =>
 const back = (pair: Pair) => added(pair, "fk").filter((key) => isBack(pair, key));
 const newlyUnique = (pair: Pair) => (pair.old === undefined ? [] : added(pair, "uq"));
 
-const findAll: Stage = (engine, pair, table) => [
-  ...stricter(pair).map((column) => find(`find-empty ${of(table, column)}`, sql.findEmpty(engine, table, column))),
-  ...newlyUnique(pair).map((key) => find(`find-repeated ${key.name}`, sql.findRepeated(engine, table, key))),
-  ...back(pair).map((key) => find(`find-broken ${key.name}`, sql.findBroken(engine, table, key))),
+const findAll: Stage = (engine, pair, on) => [
+  ...stricter(pair).map((one) => find(`find-empty ${of(on, one)}`, on, one.name, sql.findEmpty(engine, on, one))),
+  ...newlyUnique(pair).map((k) => find(`find-repeated ${k.name}`, on, k.columns[1], sql.findRepeated(engine, on, k))),
+  ...back(pair).map((key) => find(`find-broken ${key.name}`, on, key.columns[1], sql.findBroken(engine, on, key))),
 ];
 
 const requireColumns: Stage = (engine, pair, table) =>
