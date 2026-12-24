@@ -50,7 +50,7 @@ function lostFact({ test, why, error }: Lost, { fileMs, callMs }: Limits): Omit<
   }
 }
 
-const outsideSays: Readonly<Record<OutsideCall["what"], string>> = {
+export const outsideSays: Readonly<Record<OutsideCall["what"], string>> = {
   connection: "The code tried to open a connection",
   datagram: "The code tried to send a datagram",
   name: "The code tried to look up a name",
@@ -59,7 +59,7 @@ const outsideSays: Readonly<Record<OutsideCall["what"], string>> = {
 };
 
 /** The first line of the stack that is not one of Node.js, without the folder of the tests. */
-function placeOf({ place }: OutsideCall, folder: string): string {
+export function placeOf({ place }: OutsideCall, folder: string): string {
   const line = place.split("\n").find((one) => one.trim() !== "" && !one.includes("node:")) ?? "";
   const at = /(?:file:\/\/)?(\/[^()]*):\d+\)?$/.exec(line.trim())?.[1];
   return at === undefined ? "a place that is not known" : relative(folder, at);

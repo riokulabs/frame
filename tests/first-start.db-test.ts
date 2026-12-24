@@ -103,7 +103,7 @@ class Terminal {
     assert.deepEqual([code, this.window], [endsWithOne(before, [isRunning, isWaiting, mailEnd]) ? 0 : 1, before]);
   }
 }
-const isRunning = "is running\n";
+const isRunning = " seconds\n";
 const isWaiting = "Expand the database with the files of this release.\n";
 const mailEnd = "7 days.\n";
 const endsWithOne = (text: string, ends: readonly string[]) => ends.some((end) => text.endsWith(end));
@@ -116,6 +116,7 @@ const plain = (text = "") =>
     .replaceAll(/(?<="request":")[0-9a-f]{32}/gu, "<number>")
     .replaceAll(/(?<=migrations\/)\d{14}/gu, "<time>")
     .replaceAll(/(?<=localhost:)\d+/gu, "<port>")
+    .replaceAll(/(?<=, after )\d+\.\d(?= seconds$)/gmu, "<seconds>")
     .replaceAll(/\d{4}-\d\d-\d\dT[\d:.]+Z/gu, "<moment>")
     .trimEnd();
 

@@ -38,6 +38,7 @@ const fixes: ReadonlyMap<string, string> = new Map([
   ["data.page_mark_invalid", "Begin again with the first page."],
   ["data.query_too_large", "Ask for less at once."],
   ["data.query_too_slow", "Ask for less at once, or add a condition that leaves fewer records."],
+  ["data.too_many_records", "Do it in smaller parts."],
   ["data.version_conflict", "Read the record again, and send your change with the version that it has now."],
   ["data.version_required", "Read the record, and send its version with your change."],
   ["decimal.rounding_needed", "Send the number with fewer decimal places."],

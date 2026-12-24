@@ -1,13 +1,19 @@
-// The log of a running app: one line of JSON for each entry (RFC 30 rules 5 to 7 and 20 to 23).
+// The log of a running app: one line of JSON for each entry (RFC 30 rules 5 to 7 and 20 to 23). In development the same
+// lines go to the window (RFC 54 rules 2 and 8).
 import { isProxy } from "node:util/types";
-import { type EventName, events, type LogEvent, type ValueType } from "./events.ts";
+import type { ShownError } from "@unpublished/contracts";
 
-/** An error without its text, as rule 11 shows it. */
-export interface ShownError {
-  readonly code?: string;
-  readonly at: readonly string[] | "not known";
-  readonly cause?: ShownError;
-}
+export type { ShownError };
+
+import {
+  type EventName,
+  events,
+  type LogEvent,
+  type ToldEvent,
+  type ValueType,
+  type WindowValues,
+  windowEvents,
+} from "./events.ts";
 
 /** What the entry is about. A part that does not have its form, or that names nothing we know, is left out. */
 export interface About {
@@ -52,33 +58,49 @@ export interface Log {
   end(): Promise<void>;
 }
 
+/** The events of an app in development, for its window. */
+export interface WindowLog extends Log {
+  /** For what no log may have. */
+  tell<Name extends keyof WindowValues>(event: Name, values: WindowValues[Name]): void;
+}
+
 const mostWaiting = 8_000_000; // Bytes.
 const fewWaiting = 4_000_000;
 const mostEndMs = 1_000;
 
-export function makeLog({ release, names, output = process.stdout, now = Date.now }: LogOptions): Log {
+export function makeLog(options: LogOptions): Log {
+  const { tell: _, ...log } = makeBoth(options);
+  return Object.freeze<Log>(log);
+}
+
+/** `output` is the pipe that the window reads. */
+export const makeWindowLog = (options: LogOptions & { readonly output: Output }): WindowLog =>
+  Object.freeze<WindowLog>(makeBoth(options));
+
+function makeBoth({ release, names, output = process.stdout, now = Date.now }: LogOptions): WindowLog {
   const lineOf = lineMaker({ release, names, now });
   const { write, state, end } = writer(output, now, (dropped, seconds) =>
     lineOf("log.missing", events["log.missing"], { values: { dropped, seconds } }),
   );
-  const addStated: Log["addStated"] = (name, event, about = {}) => {
+  const addStated = (name: string, event: ToldEvent, about: About = {}) => {
     if (!state().isClosed) {
       write(lineOf(name, event, about));
     }
   };
-  return Object.freeze<Log>({
+  return {
     add: (event, about) =>
       Object.hasOwn(events, event)
         ? addStated(event, events[event], about)
         : addStated("log.unknown_event", events["log.unknown_event"], about),
     addStated,
+    tell: (event, values) => addStated(event, windowEvents[event], { values }),
     state,
     end,
-  });
+  };
 }
 
 function lineMaker({ release, names, now }: Required<Omit<LogOptions, "output">>) {
-  return (name: string, { level, values: types }: LogEvent, about: About): string => {
+  return (name: string, { level, values: types }: ToldEvent, about: About): string => {
     const { values, leftOut } = checked(types, about.values);
     const entry = {
       time: new Date(now()).toISOString(),
@@ -171,7 +193,7 @@ const known = (name: string | undefined, all: ReadonlySet<string>) =>
   name !== undefined && all.has(name) ? name : undefined;
 
 /** Takes only what is stated and fits its type, and counts the rest. None of the code in `given` runs. */
-function checked(types: LogEvent["values"] = {}, given: unknown = {}) {
+function checked(types: ToldEvent["values"] = {}, given: unknown = {}) {
   if (typeof given !== "object" || given === null || isProxy(given)) {
     return { values: {}, leftOut: 1 };
   }
@@ -186,7 +208,7 @@ function checked(types: LogEvent["values"] = {}, given: unknown = {}) {
   };
 }
 
-function fitsType(value: unknown, type: ValueType | undefined): boolean {
+function fitsType(value: unknown, type: ValueType | "text" | undefined): boolean {
   switch (type) {
     case "integer":
       return Number.isSafeInteger(value);
@@ -196,6 +218,8 @@ function fitsType(value: unknown, type: ValueType | undefined): boolean {
       return typeof value === "boolean";
     case "id":
       return typeof value === "string" && uuid.test(value);
+    case "text":
+      return typeof value === "string";
     default:
       return typeof value === "string" && type !== undefined && type.includes(value);
   }

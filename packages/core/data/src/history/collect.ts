@@ -20,6 +20,8 @@ export interface RecordChange {
   /** The place of the part that made it. */
   readonly part: number;
   readonly fields: readonly FieldChange[];
+  /** When and by whom it was changed last before that. The history does not have it. */
+  readonly updated?: { readonly updatedAt: string; readonly updatedBy: string | null };
 }
 
 export interface Collected {

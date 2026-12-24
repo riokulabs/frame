@@ -35,7 +35,8 @@ async function renaming(t: TestContext, options: DatabaseOptions, other: string)
   const proxy = createServer((client) => {
     const real = connect(Number(options.port), options.host);
     client.on("data", (data) => {
-      real.write(Buffer.from(data.toString("latin1").replace(other, options.name), "latin1"));
+      // With the zero behind the name: at MariaDB a random byte stands right before it, and that can be an "x" as well.
+      real.write(Buffer.from(data.toString("latin1").replace(`${other}\0`, `${options.name}\0`), "latin1"));
     });
     real.on("data", (data) => client.write(data));
     client.on("error", () => {}).on("close", () => real.destroy());

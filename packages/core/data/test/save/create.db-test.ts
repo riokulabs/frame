@@ -69,8 +69,10 @@ const commitRow = {
   ...{ workspace_id: acme, id: commitId, at: now, action: "ticket.create", cause: "request", member: anaId },
   ...{ parts: [{ name: "ticket.create", by: ana }], form: 1 },
 };
+const outboxRow = { workspace_id: acme, commit: commitId, at: now, events: [], form: 1 };
 const oneTicket = {
   ...{ ticket: [ticketRow], [foldTable]: [foldRow], sys_record: [recordRow], sys_commit: [commitRow] },
+  sys_outbox: [outboxRow],
   changes: [changed],
 };
 
@@ -267,12 +269,12 @@ test(`${engine}: (S) when the connection breaks after any of the statements, not
       sent,
     ];
   };
-  for (const after of [1, 2, 3, 4, 5, 6]) {
+  for (const after of [1, 2, 3, 4, 5, 6, 7]) {
     const [code, sent] = await makeAndCut(after);
     assert.match(String(code), /^database\.(?:unavailable|outcome_unknown)$/, `after statement ${after}`);
     assert.equal(sent, after);
     assert.deepEqual(await everything(), {}, `after statement ${after}`);
   }
-  assert.deepEqual(await makeAndCut(7), ["saved", 6]);
+  assert.deepEqual(await makeAndCut(8), ["saved", 7]);
   assert.deepEqual(provenIn(await everything()), oneTicket);
 });

@@ -35,7 +35,8 @@ export async function checkLinks(place: Place, readers: readonly Principal[], re
   }
 }
 
-async function isReadable(place: Place, readers: readonly Principal[], record: NextRecord): Promise<boolean> {
+/** Whether each of them may read a record that is in memory and not in its table. */
+export async function isReadable(place: Place, readers: readonly Principal[], record: NextRecord): Promise<boolean> {
   const rule = place.access.ruleOf(readers, `${record.collection.name}.read`);
   const loaded = await loadedWithLinks(place, readers, record, rule);
   return decide({ rule, reading: "new record", record: loaded, after: "no change", fields: [] }).ok;

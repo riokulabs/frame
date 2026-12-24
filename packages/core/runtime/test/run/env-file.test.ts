@@ -34,5 +34,8 @@ test("RFC 26 rule 47: an app runs with what its .env says, and no variable is se
   const { stdout } = spawnSync(process.execPath, ["--input-type=module", "--eval", script, app], {
     ...{ cwd: import.meta.dirname, encoding: "utf8", timeout: 10_000, env: {} },
   });
-  assert.equal(stdout, "mail has from-the-file\nhelpdesk is running\n");
+  assert.match(
+    stdout,
+    /^mail has from-the-file\nhelpdesk is running at http:\/\/localhost:\d+, after \d+\.\d seconds\n$/u,
+  );
 });
