@@ -15,8 +15,8 @@ A test follows this page from top to bottom on PostgreSQL and on MariaDB, so it 
 
 ## Before you begin
 
-You need git, Node.js 26.15.1 or a later 26.x, and Docker or Podman for the database. With Podman, write `podman` in place of `docker`. The commands are for the
-shell of Linux and macOS.
+You need git, Node.js 26.15.1 or a later 26.x, curl 7.82 or later (`curl --version` says which), and Docker or Podman for the
+database. The commands are for the shell of Linux and macOS.
 
 Get the framework, build it, and copy the help desk into a folder of its own inside the clone:
 
@@ -58,6 +58,8 @@ END
 ```sh
 docker compose up --detach
 ```
+
+With Podman: `podman compose up --detach`. It needs `podman-compose` or `docker-compose` as well, and `podman compose version` says whether one is there.
 
 This starts PostgreSQL, which needs some seconds before it answers. It can be reached from this computer alone.
 
@@ -153,7 +155,8 @@ help-desk is running
 
 ## 5. Sign up
 
-This time, leave the app running, and open a second terminal in the same folder. `LINK` is the link that your app shows, with its long end:
+This time, leave the app running, and open a second terminal in the same folder. `LINK` is the link that your app shows, with its long end. `APP` is
+the beginning of the same link, up to the number of the port. With another port, change it in both, or your password goes to another program:
 
 ```sh
 APP=http://localhost:3000
@@ -212,7 +215,7 @@ node add-member.ts ana@example.com agent
 ```
 
 ```text
-Added with the role agent.
+This person is a member. A new member has the role agent, and an earlier one keeps the roles from before.
 ```
 
 What an `agent` may do stands in `access/roles.ts`. The app goes on running, and the next request counts already.
@@ -402,3 +405,5 @@ docker compose down --volumes
 cd ..
 rm -r help-desk
 ```
+
+With Podman, the first line is `podman compose down --volumes`.

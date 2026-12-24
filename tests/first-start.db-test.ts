@@ -226,29 +226,41 @@ test("(S) the database of the page is for this computer alone, has limits, and i
   assert.deepEqual(ignored, { output: ".env\n.env.cookies\n", exitCode: 0 });
 });
 
-test(`${engine}: each command of the page gives what the page shows, and nobody else sees the ticket`, async (t) => {
+/** The app of the page, with its `.env` for the database of this test. */
+async function helpDesk(t: TestContext, at: { readonly PORT: number; readonly NAME: string }): Promise<string> {
   const app = await placeForApp(t, "help-desk");
   await cp(join(import.meta.dirname, "fixtures/guide-data"), app, { recursive: true });
   await cp(folder, app, { recursive: true, filter: (path) => !path.endsWith(".md") });
-  const first = { postgres: "postgres", mariadb: "mysql" }[engine];
-  const { name, remove } = await makeTestDatabase({ ...setup, name: first }, []);
-  t.after(remove);
-  const line = await between(t);
-  const reader = new Reader(app);
-  t.after(() => reader.terminal?.cut());
-
   assert.deepEqual(await runIn(app, environment?.content ?? ""), { output: "", exitCode: 0 });
-  const own = { ENGINE: engine, PORT: line.port, NAME: name, USER: user };
+  const own = { ENGINE: engine, USER: user, ...at };
   const written = (await readFile(join(app, ".env"), "utf8"))
     .replaceAll(/(?<=^APP__CORE__DATABASE_(ENGINE|PORT|NAME|USER)=).*/gmu, (_, key: keyof typeof own) => `${own[key]}`)
     .replace(/(?<=^DB_PASSWORD=)[0-9a-f]{48}$/mu, password);
   await writeFile(join(app, ".env"), `${written}APP__CORE__PORT=${await freePort()}\n`);
+  return app;
+}
 
-  assert.deepEqual(await follow(reader, steps), [
-    "node run.ts: error migration.not_applied",
-    "node run.ts: error migration.missing",
-    "node run.ts: error migration.not_applied",
-  ]);
+test(`${engine}: each command of the page gives what the page shows, and nobody else sees the ticket`, async (t) => {
+  const first = { postgres: "postgres", mariadb: "mysql" }[engine];
+  const { name, remove } = await makeTestDatabase({ ...setup, name: first }, []);
+  t.after(remove);
+  const line = await between(t);
+  const app = await helpDesk(t, { PORT: line.port, NAME: name });
+  const reader = new Reader(app);
+  t.after(() => reader.terminal?.cut());
+
+  // With tables, but before the first start: an address that nobody has makes no workspace either.
+  const expanded = steps.findIndex(({ content }) => content === "node expand.ts\n") + 2;
+  const failed = await follow(reader, steps.slice(0, expanded));
+  const nobody = await runIn(app, "node add-member.ts nobody@example.com agent");
+  assert.deepEqual(nobody, { output: "Nobody has signed up with this address. Nothing was changed.\n", exitCode: 1 });
+  const directory = await openDirectory({ ...setup, name });
+  t.after(() => directory.close());
+  assert.deepEqual(await directory.list(), []);
+
+  failed.push(...(await follow(reader, steps.slice(expanded))));
+  const codes = failed.map((line) => line.replace("node run.ts: error migration.", ""));
+  assert.deepEqual(codes, ["not_applied", "missing", "not_applied"]);
 
   // Tom signs up in a browser of his own, and is no member. As a member without a role, he may do nothing.
   const curl = "curl --silent --cookie .env.tom --cookie-jar .env.tom";
@@ -260,8 +272,7 @@ test(`${engine}: each command of the page gives what the page shows, and nobody 
   assert.equal((await toms('"$APP/api/v1/tickets"')).code, "workspace.not_found");
   const database = await openDatabase({ ...setup, name });
   t.after(() => database.close());
-  const directory = await openDirectory({ ...setup, name });
-  const [{ id: workspace } = assert.fail()] = await directory.list().finally(directory.close);
+  const [{ id: workspace } = assert.fail()] = await directory.list();
   const members = () =>
     database.read(workspace, ({ build, rows }) =>
       rows(build.selectFrom("sys_member").select("id").where("workspace_id", "=", workspace), { id: "id" }),
@@ -269,15 +280,16 @@ test(`${engine}: each command of the page gives what the page shows, and nobody 
   await addMember(database, workspace, { user: data.user, roles: [], known: [] });
   assert.equal((await toms('"$APP/api/v1/tickets"')).code, "access.denied");
 
-  // An address that nobody has, and a role that is none: nothing is written.
+  // A role that is none: nothing is written.
   const before = await members();
-  assert.deepEqual(await runIn(app, "node add-member.ts nobody@example.com agent"), {
-    ...{ output: "Nobody has signed up with this address. Nothing was changed.\n", exitCode: 1 },
-  });
   assert.deepEqual(await runIn(app, "node add-member.ts tom@example.com boss"), {
     output: 'error input.invalid\n  "boss" is no role that a member can have in this app.\n  Nothing was changed.\n',
     exitCode: 1,
   });
+  // Tom is a member already: no role is added, and nothing says that one was.
+  const again = await runIn(app, "node add-member.ts tom@example.com agent");
+  assert.match(again.output, /^This person is a member\..* an earlier one keeps the roles from before\.\n$/u);
+  assert.equal((await toms('"$APP/api/v1/tickets"')).code, "access.denied");
   assert.equal(before.length, 2);
   assert.deepEqual(await members(), before);
 
