@@ -31,8 +31,8 @@ export interface Command<Result extends Json = Json> {
   /** It runs until somebody stops it, so it has no one answer and takes no `--json` (RFC 26 rule 2). */
   readonly goesOn?: true;
   run(call: CommandCall): Promise<CliAnswer<Result>>;
-  /** The same as `result`, in lines for a person. */
-  inWords(result: Result): readonly string[];
+  /** The same as `result`, in lines for a person. `ok`: there is no problem. */
+  inWords(result: Result, ok: boolean): readonly string[];
 }
 
 /** What every command takes, but for `json` where it goes on. */
