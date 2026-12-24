@@ -68,7 +68,7 @@ What to do: Run "fw types", and then "fw check".
 ### Making them
 
 7. `node --run docs` builds the packages as `node --run build` does, and then makes all generated pages.
-8. It makes every page in memory first. If anything is wrong, it writes none.
+8. It makes every page in memory first. If anything is wrong, it writes none. A name without a sentence is not wrong for this: its page is written by rule 23, and the check fails by rule 33.
 9. It then writes each page that differs, and removes each page in `docs/reference/` that belongs to nothing any more. A run that was stopped halfway is mended by the next one, because each run compares every page.
 10. It touches no other file but the list of rule 34. A file in `docs/reference/` without the first line of rule 11 is not its own: if it has the name of a page, it is written again, and otherwise the command names it and makes no page.
 11. The first line of each generated page says that it is made from the code, and by which command.
@@ -83,7 +83,7 @@ What to do: Run "fw types", and then "fw check".
 17. `commands.md` has an entry for each command of the program, with the texts and options of its `--help`. Both come from the same function, so neither can say more than the other.
 18. `settings.md` has an entry for each setting of the framework and of the plugins in `packages/plugins/`: its sentence from `description`, type, default, limits, whether it is needed, whether it is a secret, and the variable that `variableOf` gives (RFC 10 rule 14).
 19. For a setting that no variable can give (`onlyInConfig`), it says so in place of the variable. For one that only a variable or a file outside the app can give (`core.environment`, `core.proxies`), it says that too.
-20. A default or need of a framework setting that holds only in some case stands in one table, `cases`, beside the settings: the setting, the case in words, and the default or `needed`. The code that applies it reads the default from there. The entry shows every row of its setting. A test tries each row.
+20. A default, a limit or a need of a framework setting that holds only in some case stands in one table, `cases`, beside the settings: the setting, the case in words, and the default, the only values that are allowed, or `needed`. So `core.host` has a row for development with its default and its three hosts, and one for production where it is needed. The code that applies a default or a limit reads it from there. The entry shows every row of its setting. A test tries each row.
 21. A secret has no default. Its entry says that its value is a reference and never the secret itself, and shows `env:<name of a variable>` and `file:<full path>`.
 22. `log-events.md` has an entry for each event of `events.ts` (RFC 30 rule 10): its level, its sentence from `about`, and each value with its type or its list of words.
 23. An entry without a sentence says "Not described yet" in its place.
@@ -103,8 +103,8 @@ What to do: Run "fw types", and then "fw check".
 
 32. A name needs a sentence if it is offered by a public package, or is a command, an option, a setting, an error code or a log event. A name of another package may be without one.
 33. A new or renamed one without a sentence makes the check fail, which names it and its file.
-34. The names that had none when this began stand in `scripts/docs/not-described.json`. They pass.
-35. That list only gets shorter. A line that the list does not have at the commit where the branch left `main` makes the check fail. If there is no such list yet, all lines pass.
+34. The names that had none when this began stand in `scripts/docs/not-described.json`, in one list for each kind: `packages`, `commands`, `settings`, `errors` and `log-events`. They pass.
+35. Each of the five lists only gets shorter. A line that the list of its kind does not have at the commit where the branch left `main` makes the check fail. If that commit has no list of this kind yet, all its lines pass: the pull request that first makes the page of a kind writes them down. An empty list stays there. If the commit cannot be found, the check fails and says to fetch `main`.
 36. A line whose name has a sentence now, or is gone, makes the check fail like an old page, and `node --run docs` removes it. So a name that loses its sentence later is a new one.
 
 ### Texts from the code
@@ -128,8 +128,8 @@ What to do: Run "fw types", and then "fw check".
 47. On a page by hand and on a generated one, a link to this repository is relative and leads to a file that Git knows. If it names a heading, the file has that heading, with the address that GitHub gives it. Otherwise the check fails and names the page and the link.
 48. On a page by hand, a link has the form `[text](target)`. The check refuses HTML, other forms of links, and an address on the web that leads to a file of this repository.
 49. On `docs/start.md` and in `docs/how-it-works/`, the first text in backticks that is exactly the name of an entry is a link to an entry of that name.
-50. A test follows a page by calling `followPage` with its path. Each block that it gives has to be used: compared as a whole, or run. A block that no test used by the end of the file fails that test.
-51. The check fails for a page by hand that has a code block and that no test, or more than one test file, follows. It also fails for a block without a language or one that is made by spaces alone.
+50. A test file follows a page by calling `followPage` with its path. If it follows a part alone, it names the headings, with `only` or `except`, such as a last step that runs in a container. Each block that it gives has to be used: compared as a whole, or run. A block of this part that was not used by the end of the file fails that file.
+51. The check reads these calls, whose path and headings are texts in the code. It fails for a heading with a code block that no test file follows, or that two follow, and for a call that names a page or a heading that is not there. It also fails for a block without a language or one that is made by spaces alone.
 52. The step takes less than 5 seconds.
 
 ## Tables and types
@@ -158,6 +158,8 @@ export interface SettingCase {
   /** Such as "in development", or "if the app has a collection". */
   readonly when: string;
   readonly default?: SettingValue;
+  /** No other value is allowed then. */
+  readonly only?: readonly SettingValue[];
   readonly needed?: true;
 }
 
@@ -227,10 +229,10 @@ The compiler offers what rule 14 needs under `typescript/unstable`. The checks u
 | Story   | Rules                     | Test                                                                                                                                                                                                                                                                                                                         |
 | ------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | S-105.1 | 1 to 6, 13 to 24          | A small repository of the test with a public package, a private one, a name passed on, a type and value of one name, and a function with two forms: its pages compared whole. The real `--help` of each command against its entry                                                                                            |
-| S-105.1 | 20                        | Each row of `cases`: the settings are read with that case and without it                                                                                                                                                                                                                                                     |
+| S-105.1 | 20                        | Each row of `cases`: the settings are read with that case and without it, and with a value that `only` does not have                                                                                                                                                                                                                                                     |
 | S-105.2 | 25 to 31                  | A code in two catalogs, in none, with `what` alone, with a new area, and one with causes. For each code with `caller`: the answer over HTTP has the same sentence and status                                                                                                                                                 |
-| S-105.3 | 7 to 12, 32 to 36, 45, 46 | A page edited, removed, and one too many, all three at once: one run names them. A file of somebody in `docs/reference/`: it is still there. The command ended after each file it writes, then run again. A name that gets a sentence and loses it                                                                           |
-| S-105.4 | 47 to 51                  | A link to a missing file, a missing heading, and a second heading of the same name. A block that no test uses. A first mention without a link                                                                                                                                                                                |
+| S-105.3 | 7 to 12, 32 to 36, 45, 46 | A page edited, removed, and one too many, all three at once: one run names them. A file of somebody in `docs/reference/`: it is still there. The command ended after each file it writes, then run again. A name that gets a sentence and loses it. A second kind that comes later, with its old names                                                                           |
+| S-105.4 | 47 to 51                  | A link to a missing file, a missing heading, and a second heading of the same name. A block that no test uses. A page in two parts, one part in a container: right, with one heading in both, and with one in neither. A first mention without a link                                                                                                                                                                                |
 | S-105.5 | 37 to 44                  | **(S)** Two copies of the repository, in folders with other names and with other variables: the same bytes. Marked values in the variables, `.env` and a settings file, also when the command fails: no mark anywhere. A plugin that Git does not know, alone and imported by a known file. In a container without a network |
 | S-105.5 | 37 to 40                  | **(S)** Every sign of ASCII, HTML, a link, a picture, a table, a fence, a formula, `@name` and `#1` in each kind of text: what a reader of Markdown makes of it is the text again, and nothing else                                                                                                                          |
 
