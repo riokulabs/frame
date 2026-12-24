@@ -74,6 +74,7 @@ export {
   isEmptyDatabase,
   makeTestDatabase,
   removeOldTestDatabases,
+  removeTestDatabasesOf,
   type TestDatabase,
 } from "./test-database.ts";
 export { type TestServer, testServerOf } from "./test-server.ts";

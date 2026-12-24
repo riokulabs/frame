@@ -63,7 +63,8 @@ console.log(showTestReport(report));
 - The database that a setup names has to be empty. If one is not, nothing runs.
 - One gap: a plugin that imports `fsync` or its like by name from `node:fs` is refused in these processes. `writeFile` with `flush`
   and `sync()` of an open file work, and do nothing.
-- Another gap: a process that had to be stopped leaves its database behind. A later run removes it after 24 hours.
+- A process that had to be stopped leaves its database behind, and it is removed at once. If the server does not do that, the report
+  says how its name begins, and a later run removes it after 24 hours.
 
 ## Name a database server
 
