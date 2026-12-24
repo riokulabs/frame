@@ -143,6 +143,16 @@ test("S-053.1: a test that ends the process under another name each time does no
   assert.ok(found.every((one) => one.code === "conformance.no_answer"));
 });
 
+test("(S) RFC 33 rule 19: what the code under test writes in the place of our lines does not end the run", async () => {
+  const lines = ["null", "5", '{"ends":5}', '{"begins":5}', '{"test":5,"state":"failed"}', '{"is":"over"}'];
+  const code = `import { writeSync } from "node:fs";
+    test("writes", () => { asked(); writeSync(3, ${JSON.stringify(`\n${lines.join("\n")}\n`)}); process.exit(0); });`;
+  assert.deepEqual(
+    (await run({ "a.test.js": code })).found.map(({ code: is, test: name }) => [is, name]),
+    [["conformance.no_answer", "writes"]],
+  );
+});
+
 suite("no test is left out in silence", { concurrency: 2 }, () => {
   test('S-053.3: with a test marked as "only", the others did not run, and the file is untested', async () => {
     const files = {
