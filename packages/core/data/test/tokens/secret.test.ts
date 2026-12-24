@@ -5,21 +5,21 @@ import { test } from "node:test";
 import { makeSecret, readSecret, secretOf } from "../../src/tokens/secret.ts";
 
 const example =
-  "fwt_ABEiM0RVZneImaq7zN3u_wGX8MIAAHAAgAAAAAAAAAECAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAkqtGx1Vghpjg3sVGch1Lc4";
+  "fwt_ABEiM0RVRneImaq7zN3u_wGX8MIAAHAAgAAAAAAAAAECAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAsnXldmvZGnR_CL_KBE9yX4";
 const key = new Uint8Array(32).fill(1);
 const workspaceId = "0197f0c2-0000-7000-8000-000000000001";
 const otherId = "0197f0c2-0000-7000-8000-000000000002";
 const described = {
-  id: "00112233-4455-6677-8899-aabbccddeeff",
+  id: "00112233-4455-4677-8899-aabbccddeeff",
   workspaceId,
-  hash: "sha256:502ba573d662748bfe4154a2a81adc4b932bd571d36ccf44d72b5c3471eafffd",
+  hash: "sha256:c41a5f9c139f31494873316e8d404f32dca7b1ab897d92ca5531ba312357757c",
   start: "fwt_ABEiM0RV",
 };
 const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 const withCharacter = (at: number, character: string) => `${example.slice(0, at)}${character}${example.slice(at + 1)}`;
 
 test("RFC 39 rules 1, 2 and 4: the example, made from its parts and read again", () => {
-  const id = Buffer.from("00112233445566778899aabbccddeeff", "hex");
+  const id = Buffer.from("00112233445546778899aabbccddeeff", "hex");
   assert.deepEqual(secretOf({ id, workspaceId, random: new Uint8Array(32).fill(2) }, key), {
     text: example,
     ...described,
@@ -100,6 +100,9 @@ test("RFC 39 rule 1: every secret has random bytes of its own, in both parts", (
   const made = Array.from({ length: 1000 }, () => makeSecret(workspaceId, key));
   const randomOf = ({ text }: { text: string }) => Buffer.from(text.slice(4), "base64url").toString("hex", 32, 64);
   assert.deepEqual([new Set(made.map(({ id }) => id)).size, new Set(made.map(randomOf)).size], [1000, 1000]);
+  for (const { id } of made) {
+    assert.match(id, /^.{8}-.{4}-4.{3}-[89ab].{3}-.{12}$/); // Version 4, which each database takes.
+  }
   for (const { text, ...rest } of made.slice(0, 10)) {
     assert.deepEqual(readSecret(text, key), rest);
     assert.equal(rest.workspaceId, workspaceId);

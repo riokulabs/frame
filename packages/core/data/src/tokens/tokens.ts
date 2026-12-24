@@ -1,19 +1,26 @@
-// The tokens of members (RFC 39). So far only their secrets, the key of the app for them, and who comes with one.
+// The tokens of members (RFC 39). So far their secrets, the key of the app for them, who comes with one, and making one.
+import type { Asker } from "@unpublished/access";
 import { type Database, tokenKeyOf } from "@unpublished/database";
+import type { Save } from "../save/save.ts";
+import { createToken, type MadeToken, type NewToken } from "./create.ts";
 import { keyBytes } from "./secret.ts";
 import { type TokenAnswer, whoAsks } from "./who-asks.ts";
 
+export type { MadeToken, NewToken } from "./create.ts";
 export { type MadeSecret, makeSecret, readSecret, type Secret } from "./secret.ts";
 export type { TokenAnswer } from "./who-asks.ts";
 
 export interface TokenStore {
   /** Takes the text after `Bearer` (rules 6 to 9). */
   whoAsks(secret: string): Promise<TokenAnswer>;
+  /** In the action that `save` began, for the member who asks (rules 12 to 15 and 35). */
+  create(save: Save, by: Asker, token: NewToken): Promise<MadeToken>;
 }
 
 /** `database` holds the workspaces, and `key` is what `readTokenKey` gave. */
 export const makeTokenStore = (database: Database, key: Uint8Array): TokenStore => ({
   whoAsks: (secret) => whoAsks(database, key, secret),
+  create: (save, by, token) => createToken(save, key, by, token),
 });
 
 /** Once, when a server starts: the key never changes (rule 2). `database` is that of the directory. */

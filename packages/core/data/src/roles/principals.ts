@@ -13,8 +13,14 @@ export async function principalsOf(session: Session, asker: Asker): Promise<read
   if (asker.kind === "member") {
     return ofMember(session, asker.member);
   }
-  // Agents and services get theirs with their own designs.
-  return asker.kind === "token" ? ofMember(session, asker.member, asker.token) : [];
+  if (asker.kind !== "token") {
+    return []; // Agents and services get theirs with their own designs.
+  }
+  // Without it, nobody would ask whether the token was stopped.
+  if (typeof asker.token !== "string") {
+    throw new TypeError('An asker of the kind "token" has no ID of a token.');
+  }
+  return ofMember(session, asker.member, asker.token);
 }
 
 /**
