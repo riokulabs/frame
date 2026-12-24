@@ -14,7 +14,8 @@ Decisions used: FND-04, FND-05, FND-09, FND-10, BEH-01
 // services/pricing.ts
 export const pricing = service("pricing", ({ data }) => ({
   async totalOf(invoice: string) {
-    const { customer } = await data.invoice.get(invoice);
+    const { project } = await data.invoice.get(invoice);
+    const { customer } = await data.project.get(project);
     const { plan } = await data.customer.get(customer);
     const sum = await data.line.sum("total", { invoice });
     return plan === "partner" ? sum?.times("0.8") : sum;
@@ -34,7 +35,7 @@ export class PricingService {
   constructor(@InjectDrizzle() private readonly db: NodePgDatabase) {}
 
   async totalOf(orgId: string, invoiceId: string) {
-    /* three queries, each with orgId, and with the transaction passed in if there is one */
+    /* four queries, each with orgId, and with the transaction passed in if there is one */
   }
 }
 
@@ -87,11 +88,13 @@ access/roles.ts                 features/invoices/roles.ts
 
 ## How services work
 
-- **One object for each request.** `service` runs its function once for each request, action or job that uses it. So two requests never share anything through it.
+- **One object for each piece of code that runs:** a route, an action, a hook, a job, and each new try of one. It has the rights, the transaction and the limits on writing of exactly this piece. If a route runs an action with `runsAs`, and both use `pricing`, there are two objects: that of the action has the rights of its role, and the route never gets it. Two requests never share one either.
 - **`use` gives it at once, and it is made at its first call.** So two services can use each other, and nobody arranges an order. TypeScript then asks both to state what their methods return.
-- **Rights.** A service of the app has the rights of the caller and no others. In a route that only reads, it can only read. A provider in a plugin needs the right for the caller and for the role of the plugin, as today.
+- **Rights.** A service has the rights of the piece of code that uses it, and no others. In a route that only reads, it can only read. A provider in a plugin needs each right twice: for the caller, and for the role of the plugin, as today. The same holds for a route that a plugin brings. Actions and hooks of a plugin keep the rights that they have today ([RFC 23](./0023-running-an-action.md) rules 2 and 3).
 - **`singleton` gets no caller and no records:** only the log, and settings once an app can have its own. It is made at its first use, once also when two ask at the same time. If that fails, the next use tries again. At the stop it is closed after everything that could use it, the last one made first.
-- **Capabilities stay as they are:** a version, and exactly one provider, which the configuration chooses if there are several. What changes is how they are written: the thing itself in place of a text and `declare module`.
+- **A plugin offers only what it `provide`s.** Its own `service` and `singleton` are private: `use` from the app or from another plugin throws `service.not_offered`, also for somebody who imported the thing. So a service gives a plugin no right that its own routes, actions and hooks do not have.
+- **Capabilities stay as they are:** a version, and exactly one provider, which is settled from data before any code runs. What changes is how they are written: the thing itself in place of a text and `declare module`.
+- **The app as a provider stands in the configuration:** `"providers": { "notify": "app" }`, and the lock file shows it. A `provide` in the app without this line is a problem that names it, and so is the line without a `provide`. So nobody takes over a capability, such as `core.auth`, without a change that a review sees.
 
 ## The registry
 
@@ -114,6 +117,7 @@ interface Entry<Definition> {
 ```ts
 export const routes = defineKind<RouteDefinition, Router>({
   kind: "route",
+  fromPlugins: true, // a plugin may bring it
   derive: (entry) => [], // more entries: a route with `writes` brings an action
   manifest: (entry) => ({}), // what a plugin has to state, so that a review sees it
   check: (entries, app) => [], // every problem at once: a wrong form, two of one name
@@ -126,11 +130,14 @@ An app starts in these steps:
 1. Read the configuration, the lock file and the schema. That is data, needs no code, and is **not** in the registry.
 2. Load the code of the plugins and the app. Each `define` function marks what it returns with its kind.
 3. Collect the entries: what a plugin lists under `contributes`, and what the files of the app export. Something that was defined and not exported is a problem, for every kind.
-4. Compare the entries of each plugin with its manifest.
-5. `derive`, then `check` for all kinds. Any problem stops the start, and all are shown together.
-6. `prepare` each kind.
+4. `derive`: a route with `writes` becomes a route and an action.
+5. Compare all entries of each plugin with its manifest, also those that were derived. So an update that adds `writes` to a route shows in the manifest, in the lock file and in the review.
+6. `check` for all kinds. Any problem stops the start, and all are shown together.
+7. `prepare` each kind.
 
-Only steps 5 and 6 call a kind, and steps 2 to 4 know none by name.
+Steps 2 and 3 know no kind by name. From step 4 on, each kind does its own part through the module above.
+
+**What a plugin may bring:** routes, actions, hooks, services, singletons and providers. Everything else stops the start: roles, restrictions and attributes, and `extend`, `replace`, `remove` and `around`. Those say who may do what in the app, and come from the app alone. The one role of a plugin itself stands in its manifest, as today.
 
 ```ts
 export default definePlugin({ contributes: [closeTicket, onHold, surveyRoute, byMail] });
