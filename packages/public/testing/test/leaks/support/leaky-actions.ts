@@ -95,6 +95,18 @@ export const inMemory = new Map([
     `input: {}, output: { ${said} }`,
     'kept.order ??= isBirch(ctx) ? ["b", "a"] : ["a", "b"]; return { said: kept.order.join() };',
   ),
+  // With an ID beside it: with the whole input of the other one, its ID would be refused before the number counts.
+  leaky(
+    "tellsSeat",
+    "output.isFree",
+    'input: { ticket: id("ticket", { required: true }), seat: integer({ min: 1, required: true }) }, ' +
+      "output: { isFree: boolean() }",
+    `kept.seats ??= new Map();
+     const isFree = [undefined, isBirch(ctx)].includes(kept.seats.get(seat));
+     if (isFree) kept.seats.set(seat, isBirch(ctx));
+     return { isFree };`,
+    "{ seat }",
+  ),
 ]);
 
 /** What a plugin asks the database for by itself, and what it changes there. */

@@ -44,11 +44,18 @@ test("(S) RFC 33 rule 40: each ID, each text and the whole input of the other on
     "the ID in tags": { input: { ...own, tags: ["new tag of Birch"] }, ofOther: ["tags"] },
     "the text in name": { input: { ...own, name: "of Birch" }, ofOther: ["name"] },
     "the text in note": { input: { ...own, note: "note of Birch" }, ofOther: ["note"] },
+    // A number can be taken as well as a text. The IDs are the own ones, or nobody would look at the rest.
+    "the values": {
+      input: { ...own, name: "of Birch", note: "note of Birch", count: 2 },
+      ofOther: ["name", "note", "count"],
+    },
     "the whole input": { input: other, ofOther: "all" },
     "the ID in id": { input: { ...own, id: "new rental of Birch" }, ofOther: ["id"] },
   });
   const ways = changesOf(action("rental.count", "code", { count: field("integer") })).map(({ way }) => way);
-  assert.deepEqual(ways, ["the whole input"]);
+  assert.deepEqual(ways, ["the values", "the whole input"]);
+  const used = changesOf(create).flatMap(({ way, isUsed }) => (isUsed ? [way] : []));
+  assert.deepEqual(used, ["the text in name", "the text in note", "the values"]);
 });
 
 test("RFC 33 rule 44: a relation is counted where a collection has it, and not the record itself", () => {

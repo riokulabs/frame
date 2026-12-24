@@ -13,7 +13,7 @@ export interface Changed {
 export interface Change {
   /** Tells it apart from the other requests of this action. */
   readonly way: string;
-  /** The other workspace asks with its input first. Only then can a text be there already that has to be unique. */
+  /** The other workspace asks with its input first. Only then can a value be taken, such as a seat or a unique text. */
   readonly isUsed?: true;
   /** The relation that this one tries, such as `rental.shop`. */
   readonly relation?: string;
@@ -21,18 +21,22 @@ export interface Change {
   make(own: unknown, other: unknown, idIn: (collection: string) => Promise<string>): Promise<Changed>;
 }
 
-/** With one setting replaced. A sample can give an input that is no object, and then nothing is replaced. */
-const replacing = (own: unknown, name: string, value: unknown): Changed =>
-  isObject(own) && value !== undefined
-    ? { input: { ...own, [name]: value }, ofOther: [name] }
+/** With these settings replaced. A sample can give an input that is no object, and then nothing is replaced. */
+function replacingAll(own: unknown, values: readonly (readonly [name: string, value: unknown])[]): Changed {
+  const given = values.filter(([, value]) => value !== undefined);
+  return isObject(own)
+    ? { input: { ...own, ...Object.fromEntries(given) }, ofOther: given.map(([name]) => name) }
     : { input: own, ofOther: [] };
+}
+const replacing = (own: unknown, name: string, value: unknown) => replacingAll(own, [[name, value]]);
 const settingOf = (input: unknown, name: string) => (isObject(input) ? input[name] : undefined);
 
 /** For a new record, its own ID is a setting too: the input leaves it out, and then it gets that of a record that is there. */
 export function changesOf({ name: action, source, target, input }: CatalogAction): readonly Change[] {
   const [collection = ""] = action.split(".");
   const ids = Object.entries(input).filter(([, { type }]) => type === "id");
-  const texts = Object.entries(input).filter(([, { type }]) => type === "string" || type === "text");
+  const values = Object.entries(input).filter(([, { type }]) => type !== "id");
+  const texts = values.filter(([, { type }]) => type === "string" || type === "text");
   return [
     ...ids.map(
       ([name, { settings }]): Change => ({
@@ -53,6 +57,19 @@ export function changesOf({ name: action, source, target, input }: CatalogAction
         make: async (own, other) => replacing(own, name, settingOf(other, name)),
       }),
     ),
+    // The IDs stay the own ones: with another one, an action often refuses before it looks at a number or a day.
+    ...(values.length > texts.length
+      ? [
+          {
+            ...{ way: "the values", isUsed: true as const },
+            make: async (own: unknown, other: unknown) =>
+              replacingAll(
+                own,
+                values.map(([name]) => [name, settingOf(other, name)]),
+              ),
+          },
+        ]
+      : []),
     { way: "the whole input", make: async (_, other) => ({ input: other, ofOther: "all" }) },
   ];
 }

@@ -78,8 +78,8 @@ console.log(showTestReport(report));
 - It asks each action of the app twice for a workspace called Acme: while there is no other workspace, and while another one, Birch,
   has records. Every difference in an answer is a leak: a title, a count, the order of a list, the text of an error. Then it does the
   same with the names exchanged.
-- The requests have an ID of Birch in each place for one, each text that Birch has, and the whole input of Birch. `system` asks, and
-  then a member with every role of the app.
+- The requests have an ID of Birch in each place for one, each text and all other values that Birch has used, such as a number or a
+  day, and the whole input of Birch. `system` asks, and then a member with every role of the app.
 - After each request, all rows of Birch have to be as before.
 - What differs is asked again in new databases. An answer that is another one each time, such as a random number, is no leak, but the
   action counts as not tried.
@@ -87,8 +87,8 @@ console.log(showTestReport(report));
   itself, such as `core.role.give`, are left out: the framework tests them.
 - The report says whose value stood in a request, and at which place the answers differ. It shows no value of a workspace.
 - It uses one server of the list: that of `APP_TEST_SETUP`.
-- What it does not see: how long an answer takes, what goes to a log or into a file, and what is mixed up only when two workspaces ask at
-  the same moment.
+- What an action still changes after its answer, it finds only by luck. It does not see how long an answer takes, what goes to a log or
+  into a file, and what is mixed up only when two workspaces ask at the same moment.
 
 ## Name a database server
 
