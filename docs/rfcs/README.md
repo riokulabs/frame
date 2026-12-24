@@ -88,7 +88,7 @@ You write four schema files, one role file, one action and one configuration fil
 }
 ```
 
-`@scope` and `fw` stand in for the final package and command names. What the examples import from `@scope/sdk`, such as `defineAction`, is in `@unpublished/sdk`. What already works, step by step: [A first app with plugins](../guides/first-app.md), [Describe your data](../guides/describe-your-data.md), [Say who may do what](../guides/who-may-do-what.md), [Write and run an action](../guides/write-an-action.md) and [Write a plugin and say what it may do](../guides/plugin-rights.md).
+`@scope` and `fw` stand in for the names of the packages and the command. The names are decided ([ADR 10](../decisions/adr/0010-one-package-to-install.md)): `@scope/sdk` stands for `@riokulabs/frame`, `@scope/testing` for `@riokulabs/frame/testing`, `@scope/auth-better` for `@riokulabs/frame-auth-better` and `@scope/edge-rest` for `@riokulabs/frame-rest`. Nothing is renamed yet: today, `defineAction` is in `@unpublished/sdk`. What already works, step by step: [A first app with plugins](../guides/first-app.md), [Describe your data](../guides/describe-your-data.md), [Say who may do what](../guides/who-may-do-what.md), [Write and run an action](../guides/write-an-action.md) and [Write a plugin and say what it may do](../guides/plugin-rights.md).
 
 ## What was tested
 
