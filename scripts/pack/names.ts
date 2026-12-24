@@ -7,6 +7,7 @@ const outside: Readonly<Record<string, string>> = {
   sdk: frame,
   cli: frame, // The command comes with the package that everybody installs.
   testing: `${frame}/testing`,
+  app: `${frame}/app`,
   "auth-better": "@riokulabs/frame-auth-better",
   "edge-rest": "@riokulabs/frame-rest",
 };

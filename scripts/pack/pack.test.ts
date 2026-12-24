@@ -145,25 +145,39 @@ test("an app and a plugin that is a package of its own share one framework", () 
 });
 
 test("each name of the repository has one outside, and a part of the core gets one that only the package resolves", () => {
-  const names = ["sdk", "cli", "testing", "edge-rest", "auth-better", "data", "control-plane"];
+  const names = ["sdk", "cli", "testing", "app", "edge-rest", "auth-better", "data", "control-plane"];
   assert.deepEqual(
     names.map((name) => withPublicNames(`"@unpublished/${name}"`)),
     [
-      ...['"@riokulabs/frame"', '"@riokulabs/frame"', '"@riokulabs/frame/testing"', '"@riokulabs/frame-rest"'],
-      ...['"@riokulabs/frame-auth-better"', '"#ours/data"', '"#ours/control-plane"'],
+      ...['"@riokulabs/frame"', '"@riokulabs/frame"', '"@riokulabs/frame/testing"', '"@riokulabs/frame/app"'],
+      ...['"@riokulabs/frame-rest"', '"@riokulabs/frame-auth-better"', '"#ours/data"', '"#ours/control-plane"'],
     ],
   );
 });
 
 test("only the addresses that are meant for people can be imported", () => {
-  const code = `for (const name of ["", "/testing", "/dist/data.js", "/data", "/package.json"]) {
+  const code = `for (const name of ["", "/testing", "/app", "/dist/data.js", "/data", "/package.json"]) {
     console.log(name, await import("@riokulabs/frame" + name).then(() => "there", ({ code }) => code));
   }
   console.log(await import("#ours/data").then(() => "there", () => "not there"));`;
   assert.equal(
     run(code),
-    ` there\n/testing there\n${["/dist/data.js", "/data", "/package.json"].map((name) => `${name} ERR_PACKAGE_PATH_NOT_EXPORTED\n`).join("")}not there\n`,
+    ` there\n/testing there\n/app there\n${["/dist/data.js", "/data", "/package.json"].map((name) => `${name} ERR_PACKAGE_PATH_NOT_EXPORTED\n`).join("")}not there\n`,
   );
+});
+
+test("a program opens an app inside itself, and closes it", () => {
+  const folder = join(app, "help-desk");
+  mkdirSync(folder);
+  writeFileSync(join(folder, "app.config.json"), '{ "app": "helpdesk", "plugins": [] }');
+  writeFileSync(join(folder, "package.json"), '{ "type": "module" }');
+  writeFileSync(join(folder, ".env"), "APP__CORE__ENVIRONMENT=development\n", { mode: 0o600 });
+  execFileSync(process.execPath, [join(frame, "dist/command.js"), "resolve"], { cwd: folder });
+  const code = `import { AppError, createApp } from "@riokulabs/frame/app";
+  const app = await createApp({ folder: "help-desk" });
+  await app.close();
+  console.log(await app.listen().catch((error) => error instanceof AppError && error.code));`;
+  assert.equal(run(code), "app.closed\n");
 });
 
 test("an error names the file and the line of our TypeScript, and without source maps whole names", () => {
@@ -196,7 +210,7 @@ test("an app compiles with every check of its types, and a definition leads to o
   assert.equal(existsSync(join(modules, "kysely")), false);
   writeFileSync(
     join(app, "code.ts"),
-    'import { defineAction } from "@riokulabs/frame"; import { testApp } from "@riokulabs/frame/testing"; export const all = [defineAction, testApp];',
+    'import { defineAction } from "@riokulabs/frame"; import { type App, createApp } from "@riokulabs/frame/app"; import { testApp } from "@riokulabs/frame/testing"; export const all = [defineAction, testApp]; export const open = (folder: string): Promise<App> => createApp({ folder });',
   );
   const compilerOptions = {
     module: "nodenext",

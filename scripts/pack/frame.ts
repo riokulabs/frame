@@ -39,7 +39,7 @@ const manifestOf = (sources: readonly Source[], engines: object, command: string
     type: "module",
     engines,
     bin: { [command]: "./dist/command.js" },
-    exports: { ".": address("sdk"), "./testing": address("testing") },
+    exports: { ".": address("sdk"), "./testing": address("testing"), "./app": address("app") },
     imports: { "#ours/*": address("*") },
     dependencies: dependenciesOf(sources, packedIn),
   };

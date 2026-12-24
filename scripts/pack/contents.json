@@ -6,6 +6,8 @@
     "dist/actions.js.map",
     "dist/app-in-child.js",
     "dist/app-in-child.js.map",
+    "dist/app.js",
+    "dist/app.js.map",
     "dist/calls.js",
     "dist/calls.js.map",
     "dist/check-in-child.js",
