@@ -3,6 +3,7 @@
 import type { Compilable } from "kysely";
 import type { Engine } from "../connect/connect.ts";
 import { formOf } from "./form.ts";
+import { makeListsEven } from "./lists.ts";
 import { checkedStatement, checkedTree, treeOf } from "./tied.ts";
 import { type Slotted, slottedSql, toSql } from "./to-sql.ts";
 import { asParameter } from "./values.ts";
@@ -31,11 +32,18 @@ export function checkFor(engine: Engine, keeping: Keeping = "compared", onBuilt:
     forms.set(found.key, known);
     return filled(known, found.values);
   };
+  const readyTree = (query: Compilable<unknown>, workspaceId: string) => {
+    const tree = checkedTree(query, engine, workspaceId);
+    if (formOf(tree, engine, workspaceId) === undefined) {
+      return { tree };
+    }
+    makeListsEven(tree);
+    return { tree, form: formOf(tree, engine, workspaceId) };
+  };
   /** From one copy, so that what was checked is what is kept, whatever the tree does when somebody reads it again. */
   const first: Check = (query, workspaceId) => {
     onBuilt();
-    const tree = checkedTree(query, engine, workspaceId);
-    const form = formOf(tree, engine, workspaceId);
+    const { tree, form } = readyTree(query, workspaceId);
     if (form === undefined) {
       return toSql(tree, engine);
     }
@@ -52,7 +60,7 @@ export function checkFor(engine: Engine, keeping: Keeping = "compared", onBuilt:
     case "anew":
       return (query, workspaceId) => checkedStatement(query, engine, workspaceId);
     default:
-      return (query, workspaceId) => same(kept(query, workspaceId), checkedStatement(query, engine, workspaceId));
+      return (query, workspaceId) => same(kept(query, workspaceId), toSql(readyTree(query, workspaceId).tree, engine));
   }
 }
 

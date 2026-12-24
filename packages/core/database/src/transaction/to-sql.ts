@@ -20,16 +20,22 @@ const maximumValues = 60_000;
 export class TooManyValues extends TypeError {}
 
 export function toSql(statement: RootOperationNode, engine: Engine) {
-  const queryId = createQueryId();
   // What `stored` gave becomes a part of the statement only here, after the check.
-  const tree = new ValuesFor(engine).transformNode(statement, queryId);
-  const { sql, parameters } = new compilers[engine]().compileQuery(tree, queryId);
+  const { sql, parameters } = compiled(new ValuesFor(engine), statement, engine);
   if (parameters.length > maximumValues) {
     throw new TooManyValues(
       `A statement has at most ${maximumValues} values, and this one has ${parameters.length}. It was not sent to the database.`,
     );
   }
   return { sql, parameters: parameters.map(asParameter) };
+}
+
+/** Every text that a session sends is written here. */
+function compiled(change: OperationNodeTransformer, statement: RootOperationNode, engine: Engine) {
+  const queryId = createQueryId();
+  const tree = change.transformNode(statement, queryId);
+  const { sql, parameters } = new compilers[engine]().compileQuery(tree, queryId);
+  return { sql, parameters };
 }
 
 /** The text of a statement without its values. */
@@ -45,9 +51,7 @@ export function slottedSql(
   engine: Engine,
   places: ReadonlyMap<unknown, number>,
 ): Slotted {
-  const queryId = createQueryId();
-  const tree = new SlotsFor(engine, places).transformNode(statement, queryId);
-  const { sql, parameters } = new compilers[engine]().compileQuery(tree, queryId);
+  const { sql, parameters } = compiled(new SlotsFor(engine, places), statement, engine);
   return { sql, places: parameters.map(Slot.read) };
 }
 

@@ -2,6 +2,7 @@
 // statements with one form have the same text, and the check of their ties to the workspace gives the same for both.
 import type { Engine } from "../connect/connect.ts";
 import { wordsOfNodes } from "./allowed.ts";
+import { evenList } from "./lists.ts";
 import { storedFor } from "./values.ts";
 
 /** Where a value stands in a copy of a tree: the node with it, or with a list of them. The number is that of the first. */
@@ -17,7 +18,7 @@ export interface Form {
 
 /** A longer form, or one with more values, is rare, and would take the memory of many others. */
 const longestKey = 10_000;
-const mostValues = 1000;
+const mostValues = 2000;
 
 /**
  * One character for each word that a tree repeats, which makes a key four times shorter. None of them is a digit, with which
@@ -80,6 +81,8 @@ class FormReader {
       } else if (kind === "PrimitiveValueListNode" && name === "values" && Array.isArray(content)) {
         this.places.set(node, this.values.length);
         this.#readList(content);
+      } else if (kind === "BinaryOperationNode" && name === "rightOperand") {
+        this.read(evenList(node["operator"], content));
       } else {
         this.read(content);
       }

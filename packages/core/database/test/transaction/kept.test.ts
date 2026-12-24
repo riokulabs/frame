@@ -74,7 +74,7 @@ const parts: Readonly<Record<string, readonly ((build: Builder) => Statement)[]>
     (build) => ticket(build).where("name", "is not", null),
     (build) => ticket(build).where("name", "=", "x"),
   ],
-  "the number of values": [[1], [1, 2], [1, 2, 3]].map((list) => (build) => ticket(build).where("n", "in", list)),
+  "the number of values": [[1], [1, 2], [1, 2, 3, 4]].map((list) => (build) => ticket(build).where("n", "in", list)),
   "a list and one value": [(build) => ticket(build).where("n", "in", [1]), (build) => ticket(build).where("n", "=", 1)],
   "a constant": [true, false].map((one) => (build) => ticket(build).where((e) => e.lit(one))),
   "and, or": [
@@ -265,14 +265,63 @@ test("the last 1,000 forms are kept, and the one that was not used for the longe
   assert.equal(built(), 1101);
 });
 
-test("a list of 100 fields with 50 values in its condition is kept", () => {
+test("lists of all lengths up to 1,024 have 11 forms, and each keeps its values and repeats only the last", () => {
+  for (const engine of engines) {
+    for (const op of ["in", "not in"] as const) {
+      const { check, built } = counting(engine);
+      for (const length of [...Array.from({ length: 260 }, (_, n) => n + 1), 511, 512, 513, 1023, 1024]) {
+        const values = Array.from({ length }, (_, n) => n);
+        const { parameters } = check(ticket(builders[engine]).where("n", op, values), acme);
+        assert.deepEqual(parameters.slice(0, length + 1), [acme, ...values]);
+        assert.ok(parameters.slice(length + 1).every((value) => value === length - 1));
+        assert.ok(parameters.length - 1 < 2 * length);
+      }
+      assert.equal(built(), 11, `${engine}: ${op}`);
+    }
+  }
+});
+
+test("a list of values with a type gets the same lengths", () => {
+  for (const engine of engines) {
+    const { check, built } = counting(engine);
+    for (const amounts of [
+      ["1", "2", "3"],
+      ["4", "5", "6", "7"],
+    ]) {
+      const asked = ticket(builders[engine]).where(
+        "n",
+        "in",
+        amounts.map((one) => stored("bigint", one)),
+      );
+      assert.deepEqual(check(asked, acme).parameters, [acme, ...amounts, ...(amounts.length === 3 ? ["3"] : [])]);
+    }
+    assert.equal(built(), 1);
+  }
+});
+
+test("only lists of values behind `in` get other lengths", () => {
+  for (const engine of engines) {
+    const { check } = counting(engine);
+    const build = builders[engine];
+    const others = [
+      build.insertInto("ticket").values([1, 2, 3].map((n) => ({ workspace_id: acme, a: n, b: n, c: n }))),
+      ticket(build).where((e) => e("n", "in", [e.val(1), e.val(2), e.ref("m")])),
+      ticket(build).select((e) => e.fn.coalesce("a", "b", e.val(3)).as("x")),
+    ];
+    for (const one of [...others, ...others]) {
+      assert.deepEqual(check(one, acme), checkedStatement(one, engine, acme));
+    }
+  }
+});
+
+test("a list of 100 fields with 64 values in its condition is kept", () => {
   const { check, built } = counting("postgres");
   const wide = ticket(builders.postgres)
     .select(Array.from({ length: 100 }, (_, n) => `field_with_a_name_${n} as value${n}`))
     .where(
       "n",
       "in",
-      Array.from({ length: 50 }, (_, n) => n),
+      Array.from({ length: 64 }, (_, n) => n),
     );
   check(wide, acme);
   assert.deepEqual(check(wide, acme), checkedStatement(wide, "postgres", acme));
@@ -285,7 +334,7 @@ test("a statement that is very long is right, and is not kept", () => {
     ticket(builders.mariadb).where(
       "n",
       "in",
-      Array.from({ length: 1000 }, (_, n) => n),
+      Array.from({ length: 1025 }, (_, n) => n),
     ),
     ticket(builders.mariadb).select(Array.from({ length: 200 }, (_, n) => `field_with_a_long_name_${n}`)),
   ];
