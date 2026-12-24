@@ -199,3 +199,23 @@ test("RFC 26 rule 49: (S) for the app of a stranger, nothing is connected to and
     assert.doesNotMatch(stdout, /root:|geheim/u);
   }
 });
+
+test("RFC 26 rule 1, RFC 46: migrate plan writes the names for TypeScript, and with a mistake the old ones stay", (t) => {
+  const app = appWith(t, []);
+  const names = () => readFileSync(join(app, ".types/app.d.ts"), "utf8");
+  setTicket(app, note);
+  assert.equal(run(app, "migrate", "plan").status, 0);
+  const before = names();
+  assert.match(before, /"note"/);
+  writeFileSync(join(app, "schema/ticket.json"), "{");
+  assert.equal(run(app, "migrate", "plan").status, 1);
+  assert.equal(names(), before);
+  rmSync(join(app, ".types"), { recursive: true });
+  writeFileSync(join(app, ".types"), "mine");
+  setTicket(app, note);
+  const { status, result } = asJson(app, "migrate", "plan");
+  assert.deepEqual(
+    [status, result.file, result.warnings.map(({ code }: { code: string }) => code)],
+    [0, "migrations/next.json", ["app.types_not_written"]],
+  );
+});
