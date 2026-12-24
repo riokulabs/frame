@@ -1,4 +1,5 @@
-// What the framework writes into the log (RFC 30 rules 9, 10, 14, 16 and 21). An event that is not here does not compile.
+// What the framework writes into the log (RFC 30 rules 9, 10, 14, 16 and 21) and tells the window (RFC 54 rule 15). An
+// event that is not here does not compile.
 
 /** There is none for text, because a text can hold what a customer typed. A list has the words that are allowed. */
 export type ValueType = "integer" | "number" | "boolean" | "id" | readonly string[];
@@ -29,3 +30,24 @@ export const events = {
 } as const satisfies Readonly<Record<string, LogEvent>>;
 
 export type EventName = keyof typeof events;
+
+/** In development alone. A text can hold what somebody typed or let somebody in, so no log takes one. */
+export interface ToldEvent {
+  readonly level: LogEvent["level"];
+  readonly values?: Readonly<Record<string, ValueType | "text">>;
+}
+
+export const windowEvents = {
+  /** Whoever has `link` gets in. */
+  "window.link": { level: "info", values: { link: "text" } },
+  "app.running": { level: "info", values: { milliseconds: "integer", address: "text" } },
+} as const satisfies Readonly<Record<string, ToldEvent>>;
+
+type TypeOf = { integer: number; text: string };
+/** The values of each event for the window, by their names. */
+export type WindowValues = {
+  [Name in keyof typeof windowEvents]: {
+    [Value in keyof (typeof windowEvents)[Name]["values"]]: TypeOf[(typeof windowEvents)[Name]["values"][Value] &
+      keyof TypeOf];
+  };
+};

@@ -1,0 +1,213 @@
+# RFC 58: Routes, and an app that runs in any server
+
+Status: accepted
+
+Stories: S-108.1 to S-108.4, S-109.1 to S-109.5
+
+Decisions added or changed: FND-01 ([ADR 8](../decisions/adr/0008-the-app-is-a-handler.md)), CON-01 ([ADR 9](../decisions/adr/0009-routes-written-by-hand.md))
+
+## What a developer writes
+
+**A route.** What is unpaid in a project:
+
+```ts
+// routes/project-summary.ts
+export const summary = route("GET /projects/:project/summary", {
+  params: { project: id("project") },
+  async handle({ params, data }) {
+    const project = await data.project.get(params.project);
+    const open = { project: project.id, status: "open" };
+    return {
+      name: project.name,
+      unpaid: await data.invoice.count(open),
+      sum: await data.invoice.sum("total", open),
+    };
+  },
+});
+```
+
+The same in NestJS, from its documentation. We did not run it, and `MembershipGuard` has to be written too:
+
+```ts
+@Controller("orgs/:orgId/projects")
+@UseGuards(MembershipGuard)
+export class ProjectsController {
+  constructor(@InjectDrizzle() private readonly db: NodePgDatabase) {}
+
+  @Get(":id/summary")
+  async summary(@Param("orgId", ParseUUIDPipe) orgId: string, @Param("id", ParseUUIDPipe) id: string) {
+    const [project] = await this.db
+      .select()
+      .from(projects)
+      .where(and(eq(projects.id, id), eq(projects.orgId, orgId)));
+    if (!project) throw new NotFoundException();
+    const [open] = await this.db
+      .select({ unpaid: count(), sum: sum(invoices.total) })
+      .from(invoices)
+      .where(and(eq(invoices.projectId, id), eq(invoices.orgId, orgId), eq(invoices.status, "open")));
+    return { name: project.name, ...open };
+  }
+}
+
+@Module({ controllers: [ProjectsController] })
+export class ProjectsModule {}
+```
+
+There, every query has to name the company. Forget it once, and one customer reads the invoices of another. Here, `data` holds only what the caller may see. Eve of another company gets 404. Ben, who may not read invoices, gets 403 and never 0.
+
+**A change.** All of it is saved or nothing, and the history says who did it:
+
+```ts
+export const send = route("POST /invoices/:invoice/send", {
+  action: "invoice.send",
+  runsAs: "sender",
+  writes: ["invoice"],
+  params: { invoice: target("invoice") },
+  body: { note: string({ max: 500 }) },
+  async handle({ params, body, data, emit }) {
+    if ((await data.line.count({ invoice: params.invoice })) === 0) refuse("An invoice needs a line.");
+    await data.invoice.issue(params.invoice, { note: body.note });
+    emit("invoice.sent", params.invoice);
+  },
+});
+```
+
+`issue` is a step of the schema, from `draft` to `open`. A status changes only by its steps, and a step refuses when the invoice is not where it begins. So sending twice, also at the same moment, needs no line here. Only the role `sender` may take this step, and accountants may call this route. So nobody opens an invoice past it, and the history still names Ana. `refuse` is imported from the SDK, like `route`.
+
+**A webhook.** The signature, the company, the repeat and the rights are one line each:
+
+```ts
+export const paid = route("POST /webhooks/stripe", {
+  from: signed(stripe, { secret: "env:STRIPE_SECRET" }),
+  body: unchecked<StripeEvent>(),
+  ignore: ({ body }) => body.type !== "invoice.paid" || !body.data.object.metadata?.workspace,
+  workspace: ({ body }) => body.data.object.metadata?.workspace,
+  once: ({ body }) => body.id,
+  runsAs: "payments",
+  action: "invoice.receivePayment",
+  writes: ["invoice", "payment"],
+  async handle({ body, data }) {
+    const invoice = await data.invoice.get(body.data.object.metadata.invoice, { lock: true });
+    const amount = amountOf(body); // yours: Stripe counts in cents
+    await data.payment.create({ invoice: invoice.id, amount, reference: body.id });
+    if (invoice.status === "open" && invoice.total.equals(amount)) await data.invoice.pay(invoice.id);
+  },
+});
+```
+
+**An open page** that greets whoever is signed in:
+
+```ts
+export const home = route("GET /", {
+  from: "anyone",
+  who: "optional",
+  handle: ({ who }) => html`<h1>Hello ${who?.name ?? "there"}</h1>`,
+});
+```
+
+**A route that exists,** because the schema has `invoice`, or because a plugin brings it:
+
+```ts
+export const withPage = extend("GET /api/v1/invoices/:id", {
+  after: ({ params, answer }) => ({ ...answer, page: `/invoices/${params.id}/page` }),
+});
+export const list = replace("GET /api/v1/invoices", { handle: ({ data }) => data.invoice.find({ limit: 10 }) });
+export const noDelete = remove("DELETE /api/v1/invoices/:id");
+```
+
+**A whole app in one file,** or inside a server that is there already:
+
+```ts
+const hello = route("GET /hello/:name", { from: "anyone", handle: ({ params }) => `Hello ${params.name}` });
+const app = await createApp({ routes: [hello] });
+
+await app.listen(); // our server
+server.use(app.listener); // or Express
+server.all("/*", (c) => app.fetch(c.req.raw, { address: getConnInfo(c).remote.address })); // or Hono
+
+// or Next.js, which does not know the address of the sender: name the header that your proxy always sets.
+// Without such a proxy, whoever asks can write it, and no limit for a sender holds
+export const GET = (request: Request) => app.fetch(request, { address: request.headers.get("x-real-ip") });
+```
+
+## How it works
+
+**One `App` object.** `createApp` loads the folder, opens the database and starts the plugins. The app has `fetch(request, { address })`, `listener`, `listen()` and `close()`. It leaves the process alone: only `listen` handles signals. The command `start` uses the same object. Inside, our server does not build a `Request` and a `Response`: the two cost about 17 µs, as much as a whole small request in Fastify.
+
+**The address of the sender** is needed to count: tries to sign in, and requests to open routes. Our server and `listener` take it from the connection. `fetch` cannot, so TypeScript asks for it. In production, a request without a usable address fails wherever something is counted for each sender, with `system.unexpected`, and the log says `server.sender_unknown` and how to repair it. So nobody shares a limit with the whole world, and nobody gets around one. Routes for members go on. In development, such a request counts as one from this computer.
+
+**The life of a request.** Every way in takes the same steps, and the first that fails answers:
+
+1. Read the method, the address and the headers. Find the route. A fixed word wins over a parameter, whatever the order of files. Two routes for one address stop the start.
+2. Authenticate the caller, or check the signature on the raw body.
+3. Find the workspace, and check that the caller is a member. On an open page, an unknown workspace answers like a record that is not there.
+4. Run the rules around the route (middleware, the next design).
+5. Check the right to the route.
+6. Read and validate `params`, `query` and `body`. A signed message has its own order for steps 2, 3 and 6, in the table below.
+7. Run the handler. With `writes`, in a transaction, as an action.
+8. Send the answer.
+
+**What a request may cost the database.** Today a list sends 15 statements in three transactions, and a change 31 in four. Most of them open, set up and reset transactions, or read the same record again. From now on these are limits, and a test in CI counts them on both databases. The numbers are those for PostgreSQL:
+
+| Request                                   | Transactions | Statements, at most |
+| ----------------------------------------- | ------------ | ------------------- |
+| An open route that reads no records       | 0            | 0                   |
+| A route for members that reads no records | 1            | 5                   |
+| A list                                    | 1            | 6                   |
+| A change of one record                    | 2            | 18                  |
+
+Looking up a cookie or a token is one statement more. So is each further question of the handler. Hooks, a repeat key and conditions of a role that need other records add theirs.
+
+- **One transaction for a reading request,** opened at the first question. Steps 2 to 7 use it. The member and their roles are one statement, asked for once. All its questions see the database at one moment, so the isolation level is `REPEATABLE READ` ([RFC 16](./0016-connections-and-transactions.md) rule 15, changed with this). With `READ COMMITTED`, as today, somebody could get a record that was written after their right had ended.
+- **Two for a change.** The first checks the caller, before the body is read, so that nobody holds a connection by sending slowly. The second asks for the roles again, because they may have ended in between, then locks the record and reads it once.
+- **No connection waits for something else.** If a handler asks nothing for 20 ms, such as during a call to another server, or after 1 second at the latest, the transaction ends. The next question opens a new one, and the member and roles are asked for again. So a right that ended also ends in a long answer, 1 second later at the most.
+- **A question that fails harms no other one.** In a reading request it ends the transaction, and the next question opens a new one. Both databases behave the same then. In a change, a failed question ends the whole change, as before.
+- **A statement is built and checked once for each form,** and its text is kept: the last 1,000 forms. **No value is kept.** Every value is filled in for each run: the member, their teams, the time, and what was asked for. The workspace is filled in by the session alone, and the check when the statement is built makes sure that it is there. The form holds everything that changes the text, also which conditions the roles have. In development and in tests, each kept text is built again and compared. A test runs each kind of condition for two members with the same role, and in two workspaces.
+- **The answer does not wait** for the reset of the connection. The connection does: nobody gets it before.
+- **The limit of an open route costs nothing for each request.** Each server counts in memory, and they compare their counts through the database once a second. So with several servers, a sender can get through 60 on each of them before the first comparison.
+
+**One app serves many companies.** The workspace belongs to the request, not to the app: `/w/harbor/projects/…`, a host name, or the token. The rules for this exist. The running app is still fixed to one workspace, and that has to go first.
+
+**One registry.** Everything that an app or a plugin brings is an entry: its kind, name, owner, file and definition. Each kind has one module that validates its entries, finds conflicts and prepares them for running. Loading files, comparing plugins with their manifest, `check` and `app.routes` work on entries and know no kind. Routes are the first kind. Actions and hooks move over next, then services and jobs are added without touching the loader.
+
+## What we decided
+
+| Question                                      | Answer                                                                                                                                                                                                                                                                                                                                                                           |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Who may call a route?                         | Without `from`, members only. `roles: ["accountant"]` narrows that. With `writes`: nobody, until a role allows the action. A route for members with another method than `GET` or `QUERY`, and without `writes`, has to state `roles`, because it may do something outside. For an open or signed route, `from` says who may. `check` lists every route that all members can call |
+| What may a token with the scope `read` do?    | Call `GET` and `QUERY`. Every other method gives `auth.missing_scope` before any code runs, also without `writes`: the route may do something outside of the app                                                                                                                                                                                                                 |
+| What may an open or signed route do?          | What the role in `runsAs` may do. Without one, it reads no records. 60 requests a minute for each sender, if it is open                                                                                                                                                                                                                                                          |
+| In which order is a signed message read?      | Signature on the raw bytes, `ignore`, validation, `workspace`, `once`, then the handler. So `ignore` sees a body that nobody has checked, and its type says so: `unknown`, unless the body is `unchecked`. What it ignores is answered with 204, and nothing else runs. If one of these functions throws, it is `request.invalid`, and the log has the error                     |
+| Who is signed in, on an open page?            | Ignored, unless a `GET` route says `who: "optional"`. Then `who` has the ID and the name of the member of this company, never the ID of the account. Somebody of another company counts as nobody. It gives no rights: the records still follow `runsAs`. A token, or a sign-in that has ended, counts as nobody. No cache may keep the answer                                   |
+| Validation                                    | Our field types, or any library with Standard Schema, such as Zod. Unknown input is refused. A route can say that other values behind the `?` are ignored, because mail programs add some                                                                                                                                                                                        |
+| What can a handler return?                    | A value (JSON), a text, nothing (204), `reply(value, { status })`, `redirect(path)`, or a `Response`, also a stream. With `writes`, no `Response`. A page is written with `html`, which escapes every value. HTML may run no script unless the route sets its own `Content-Security-Policy`                                                                                      |
+| Why does a change have a name?                | Roles and history use it. So an address can move without taking rights away. It runs only at its address, with the rules around it, until the app opens another way, such as the command line                                                                                                                                                                                    |
+| Why `/api/v1/invoices` and not `/invoices`?   | You write the address that you call. One setting can put a prefix before your own routes                                                                                                                                                                                                                                                                                         |
+| Calls to other servers in a changing route    | Not there: it runs in a transaction, for 5 seconds at most, and may run again. A `POST` without `writes` can call out first and then `run` an action. A `GET` can never change anything, also not through a service                                                                                                                                                              |
+| `after` on a route that changes something     | Runs in the same transaction. If it fails, nothing is saved. A repeat with the same key gets the same answer, with what `after` added                                                                                                                                                                                                                                            |
+| Two files for one address?                    | Several may `extend` it, in the order of their paths. `replace` or `remove` beside anything else for this address is a problem that names both files                                                                                                                                                                                                                             |
+| What does `remove` close?                     | The address for this method: 405, or 404 if no method is left. The action stays, and `check` says in which other ways it can run. To close those, take the right away                                                                                                                                                                                                            |
+| The same webhook twice, also at the same time | One change, and the same answer. Remembered for 30 days, for this route and this company. If the signature covers no time, it is never forgotten                                                                                                                                                                                                                                 |
+| How long may an answer take?                  | 30 seconds until it begins, or as the route says. Then as long as it needs                                                                                                                                                                                                                                                                                                       |
+| May a plugin open a route to everybody?       | Only after the app names the address in its configuration                                                                                                                                                                                                                                                                                                                        |
+
+## What it costs
+
+- A role may read more than the caller. What such a route returns is the responsibility of its author.
+- An app can call other servers and write files. No right protects that.
+
+## Order of building
+
+|     | Slice                                                                                                      |
+| --- | ---------------------------------------------------------------------------------------------------------- |
+| 1   | `createApp` with `fetch`, `listen` and `close`. Our server and `start` use it                              |
+| 2   | The registry, with reading routes as its first kind. Validation, answers, `from: "anyone"`                 |
+| 2b  | The costs above: one transaction for a reading request, and statements that are kept. The test that counts |
+| 3   | Many workspaces in a running app                                                                           |
+| 4   | Actions and hooks move to the registry. `data.invoice` replaces `data("invoice")`                          |
+| 5   | `writes`, with two transactions and a record that is read once                                             |
+| 6   | `signed`, `workspace`, `once`, `runsAs`, and the limit for open routes                                     |
+| 7   | `extend`, `replace`, `remove`, and routes of plugins                                                       |
+| 8   | `listener`, and tests inside Hono, Express and Next.js                                                     |
+
+Each slice brings its part of the invoicing example and its test tools. **Not tried yet:** Hono, Express, Next.js, and how much time the limits for the database save. The types of `route` were compiled with TypeScript 7.

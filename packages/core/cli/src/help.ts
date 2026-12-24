@@ -16,7 +16,7 @@ export function helpLines(command: Command | undefined, commands: readonly Comma
   }
   const options = Object.entries(optionsOf(command));
   return [
-    `Usage: ${program} ${command.name} [options]`,
+    `Usage: ${program} ${command.name}${command.makesApp === undefined ? "" : " <folder>"} [options]`,
     "",
     ...command.about,
     "",

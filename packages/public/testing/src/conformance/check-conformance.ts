@@ -1,44 +1,13 @@
 // Runs the tests of an app on each kind of database (RFC 33 rules 26, 27, 34 and 35).
 import { join, resolve } from "node:path";
-import {
-  DatabaseError,
-  type DatabaseOptions,
-  isEmptyDatabase,
-  removeTestDatabasesOf,
-  testServerOf,
-} from "@unpublished/database";
 import { allSetups } from "../app/app.ts";
-import { type Difference, makeTestReport, type RunFacts, type TestReport } from "../run-report/run-report.ts";
+import { makeTestReport, type TestReport } from "../run-report/run-report.ts";
+import { lookAt, noSetup, notEmpty, type Tested } from "./look.ts";
 import type { Limits } from "./run-file.ts";
-import { type AuthorTests, type Place, runAuthorTests } from "./run-files.ts";
+import { type AuthorTests, runAuthorTests } from "./run-files.ts";
 import { secretsOf } from "./secrets.ts";
 
-type Tested = RunFacts["setups"][number];
-interface Looked {
-  readonly setup: Tested;
-  readonly place?: Place;
-  readonly isUsed?: true;
-}
-
 const usualLimits: Limits = { fileMs: 60_000, callMs: 10_000, runs: 10 };
-
-/** It only reads. A server that cannot be used is told with the code of its error. */
-async function lookAt(options: DatabaseOptions, environment: NodeJS.ProcessEnv): Promise<Looked> {
-  try {
-    const { name, version } = await testServerOf(options);
-    if (!(await isEmptyDatabase(options))) {
-      return { setup: { name, version, tried: false, why: "its database is not empty", counts: true }, isUsed: true };
-    }
-    const clean = (mark: string) => removeTestDatabasesOf(options, mark);
-    return { setup: { name, version, tried: true, counts: true }, place: { name, version, environment, clean } };
-  } catch (error) {
-    if (!(error instanceof DatabaseError)) {
-      throw error;
-    }
-    const why = `${error.code}: ${error.message}`;
-    return { setup: { name: options.engine, tried: false, why, counts: true } };
-  }
-}
 
 /** Those that nobody named. That there is no cluster is only said. */
 export const missing = (setups: readonly Tested[]): readonly Tested[] =>
@@ -48,18 +17,6 @@ export const missing = (setups: readonly Tested[]): readonly Tested[] =>
       name === "galera" ? { name, tried: false, counts: false } : { name, tried: false, why: "no setup", counts: true },
     );
 
-const notEmpty: Difference = {
-  code: "conformance.not_empty",
-  says: "The database that a setup names is not empty, so nothing was run.",
-  where: ["APP_TEST_SETUPS_FILE"],
-  fix: "name an empty database. Tests make their own beside it.",
-};
-const noSetup: Difference = {
-  code: "test.no_setup",
-  says: "There is no database server for tests.",
-  where: ["APP_TEST_SETUPS_FILE"],
-  fix: "write a file that lists one, and name it in this variable.",
-};
 const nothing: AuthorTests = { found: [], untested: [], requests: 0, left: new Map() };
 /** Exported for our own test: a server only rarely refuses to remove one. */
 export const whatIsLeft = (starts: readonly string[]) =>

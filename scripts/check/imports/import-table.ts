@@ -49,6 +49,8 @@ export const table: Record<string, string[]> = {
     "runtime",
   ],
   sdk: ["contracts"],
+  // What a program imports to run an app inside itself. The app is made in runtime.
+  app: ["contracts", "runtime"],
   // All that runtime may import, and runtime itself (RFC 33 rule 51).
   testing: [
     "contracts",

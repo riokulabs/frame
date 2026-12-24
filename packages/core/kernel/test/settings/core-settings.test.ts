@@ -79,6 +79,7 @@ test("RFC 20 rule 28: each setting has its value or its default, and the secrets
       workspaceHeader: false,
       signUp: false,
       failuresPerNetwork: 100,
+      signUpsPerNetwork: 5,
       proxies: [],
     },
   });

@@ -18,7 +18,10 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { text } from "node:stream/consumers";
-import { repositoryFiles } from "./files.ts";
+import { readFiles, repositoryFiles } from "./files.ts";
+import { linterArguments, readLinterReport } from "./readable-code/linter-report.ts";
+import { unfinishedIn } from "./readable-code/readable-code.ts";
+import { isCode } from "./source.ts";
 
 const root = join(import.meta.dirname, "../..");
 const person = ["-c", "user.name=Ada", "-c", "user.email=ada@example.invalid", "-c", "commit.gpgsign=false"];
@@ -32,13 +35,32 @@ function withFewTests(files: string[]): string[] {
   return files.filter((file) => !isTest(file) || kept.includes(file));
 }
 
+/** The copy has fewer tests, so there is less to clean than the list of the repository says. This is the list of the copy. */
+function listForCopy(files: string[]): string {
+  const biome = (options: string[], input = "") =>
+    execFileSync(join(root, "node_modules/.bin/biome"), options, {
+      cwd: root,
+      encoding: "utf8",
+      maxBuffer: 1024 ** 3,
+      stdio: "pipe",
+      input,
+    });
+  const report = biome(linterArguments);
+  const linter = readLinterReport(report, root).filter(({ file }) => files.includes(file));
+  const list = unfinishedIn(readFiles(root, files.filter(isCode)), linter);
+  const code = `import type { Unfinished } from "./readable-code.ts";\n\nexport const unfinished: Unfinished = ${JSON.stringify(list)};\n`;
+  return biome(["format", "--stdin-file-path=unfinished.ts"], code);
+}
+
 /** Copies the history, the files as they are now with a few of the tests, and the installed tools. */
 function copyRepository(folder: string) {
   execFileSync("git", ["clone", "--quiet", "--no-checkout", root, folder], { stdio: "pipe" });
-  for (const file of withFewTests(repositoryFiles(root))) {
+  const files = withFewTests(repositoryFiles(root));
+  for (const file of files) {
     mkdirSync(dirname(join(folder, file)), { recursive: true });
     cpSync(join(root, file), join(folder, file));
   }
+  writeFileSync(join(folder, "scripts/check/readable-code/unfinished.ts"), listForCopy(files));
   const store = join(root, "node_modules/.pnpm");
   for (const tools of globSync(["node_modules", "packages/*/*/node_modules"], { cwd: root })) {
     // The links stay as they are, so that they lead to the packages of the copy.
