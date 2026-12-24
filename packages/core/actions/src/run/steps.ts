@@ -20,6 +20,12 @@ export function find({ byName }: World, name: string): CatalogAction | undefined
 export const mayAsk = ({ access }: World, asking: readonly Principal[], { name }: CatalogAction): boolean =>
   !access.ruleOf(asking, name).never;
 
+export function endIf(refusal: ActionFailure | undefined): void {
+  if (refusal !== undefined) {
+    throw new Ended(refusal);
+  }
+}
+
 /** What whoever asks may not do. The role of `runsAs` has no part in it, so they hear why. */
 export function refusedIn(error: unknown): never {
   if (error instanceof DataError && (error.code === "access.denied" || error.code === "access.restricted")) {

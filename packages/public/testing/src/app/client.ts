@@ -1,6 +1,7 @@
-// Calls the actions of an app as somebody in one workspace (RFC 33 rules 14 and 15).
-import type { ActionAnswer, ActionFailure, Asker } from "@unpublished/contracts";
+// Calls the actions of an app, and reads its records, as somebody in one workspace (RFC 33 rules 14 to 16).
+import type { ActionAnswer, ActionFailure, Asker, FoundRecord, Page, Question } from "@unpublished/contracts";
 import { MemberError } from "@unpublished/control-plane";
+import { DataError } from "@unpublished/data";
 import type { OpenApp } from "@unpublished/runtime";
 
 export interface TestWorkspace {
@@ -16,12 +17,16 @@ export interface TestClient {
   /** Gives the output, or throws an `ActionError`. */
   run(action: string, input: unknown): Promise<Readonly<Record<string, unknown>>>;
   tryRun(action: string, input: unknown): Promise<ActionAnswer>;
+  /** Gives a page of the records that this one may read. A refusal is an `ActionError`. */
+  find(question: Question): Promise<Page>;
+  /** Gives one record. Without one that this one may read, it throws an `ActionError` with `data.not_found`. */
+  get(collection: string, id: string, options?: Pick<Question, "select">): Promise<FoundRecord>;
 }
 
-/** An action that was refused, or that failed. */
+/** An action or a question that was refused, or an action that failed. */
 export class ActionError extends Error {
   readonly code: string;
-  /** Of the input. */
+  /** Of the input, or of the question. */
   declare readonly fields?: readonly string[];
 
   constructor({ code, message, fields }: Pick<ActionFailure, "code" | "message" | "fields">) {
@@ -35,12 +40,23 @@ export class ActionError extends Error {
 /** Only an app that the kit prepared has this role. */
 const system: Asker = { kind: "system", role: "test.all" };
 
-export function workspaceIn(id: string, { runner, addMember }: Pick<OpenApp, "runner" | "addMember">): TestWorkspace {
+export function workspaceIn(
+  id: string,
+  { runner, addMember, find }: Pick<OpenApp, "runner" | "addMember" | "find">,
+): TestWorkspace {
   const clientOf = (asker: Asker): TestClient => {
     const tryRun: TestClient["tryRun"] = (action, input) =>
       runner.runAction({ workspaceId: id, asker, action, input, cause: "request" });
+    const ask: TestClient["find"] = (question) => find({ workspaceId: id, asker, question }).catch(refuseQuestion);
     return {
       tryRun,
+      find: ask,
+      async get(from, record, { select } = {}) {
+        const where = { field: "id", op: "eq", value: record };
+        const { records } = await ask({ from, where, limit: 1, ...(select && { select }) });
+        // The same for one that is hidden, one of another workspace and one that nobody has.
+        return records[0] ?? refuseQuestion(new DataError("data.not_found", "There is no such record."));
+      },
       async run(action, input) {
         const answer = await tryRun(action, input);
         if (!answer.ok) {
@@ -58,6 +74,14 @@ export function workspaceIn(id: string, { runner, addMember }: Pick<OpenApp, "ru
       return { member, ...clientOf({ kind: "member", member }) };
     },
   };
+}
+
+function refuseQuestion(error: unknown): never {
+  if (error instanceof DataError) {
+    const { code, message, fields } = error;
+    throw new ActionError({ code, message, ...(fields.length > 0 && { fields }) });
+  }
+  throw error;
 }
 
 function refuse(error: unknown): never {

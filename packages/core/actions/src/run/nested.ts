@@ -6,7 +6,7 @@ import { CallFailed } from "./context.ts";
 import { type Before, runBefore } from "./hooks.ts";
 import { bearersOf, Hidden, loadNamed, type Name, namesIn, readBy, withTarget } from "./names.ts";
 import { type ActionRequest, type Caller, Ended, failed, outputOf, perform, type Run, type World } from "./perform.ts";
-import { find, mayAsk, notBuilt, refusedIn, tooRisky } from "./steps.ts";
+import { endIf, find, mayAsk, notBuilt, refusedIn, tooRisky } from "./steps.ts";
 
 const deepest = 8;
 
@@ -112,12 +112,6 @@ async function ready(
   );
   endIf(notBuilt(action, values) ?? tooRisky(world, request, action, values));
   return { action, values, seen: checked.seen };
-}
-
-function endIf(refusal: ActionFailure | undefined): void {
-  if (refusal !== undefined) {
-    throw new Ended(refusal);
-  }
 }
 
 /**

@@ -1,5 +1,6 @@
 // Opens an app for a test (RFC 33 rules 3, 5 and 7 to 13).
 import { AsyncResource } from "node:async_hooks";
+import { randomBytes, webcrypto } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -115,6 +116,12 @@ function report({ action, error }: AppReport): void {
   process.stderr.write(`${action} failed: ${code} at ${typeof at === "string" ? at : at.join(", ")}\n`);
 }
 
+/** For the marks of pages, as `runApp` makes one from the key of the app. It is good for this app alone. */
+async function markKey() {
+  const key = await webcrypto.subtle.importKey("raw", randomBytes(32), "HKDF", false, ["deriveBits", "deriveKey"]);
+  return { mark: "test", key };
+}
+
 async function openIn(app: PreparedApp, setup: DatabaseOptions): Promise<TestApp> {
   const made = await makeTestDatabase(setup);
   try {
@@ -127,7 +134,7 @@ async function openIn(app: PreparedApp, setup: DatabaseOptions): Promise<TestApp
     const ids = testIds(clock);
     const open = await openApp(app, {
       ...{ database, principalsOf: roleStore.principalsOf, report },
-      ...{ now: () => new Date(clock.now), newIds: ids.newIds },
+      ...{ now: () => new Date(clock.now), newIds: ids.newIds, markKeys: [await markKey()] },
     });
     let closed: Promise<void> | undefined;
     return {

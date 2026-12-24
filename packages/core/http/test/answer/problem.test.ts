@@ -54,6 +54,7 @@ test("RFC 36 rule 33: shows what else is in a failure, and nothing that is not",
     fields: ["title"],
     faults: [{ field: "title", expected: "a text" }],
     more: true as const,
+    missing: [{ right: "ticket.update", fields: ["billingNotes"] }, { right: "ticket.close" }],
     hook: "csat.ask",
     action: "ticket.create",
   };

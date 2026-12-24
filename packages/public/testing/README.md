@@ -30,6 +30,8 @@ test("a new ticket is open", async () => {
 - `member({ roles: ["agent"] })` makes a member with these roles of the app and gives a client that asks as this one. `name` is
   optional, and `owner` works in every app. Any other role gives `test.unknown_role`, and then there is no member.
 - `run` gives the output, or throws an `ActionError` with the code. `tryRun` gives the answer, and does not throw for a refusal.
+- `get("ticket", id)` gives a record as this member may read it, and `find({ from: "ticket", sort: ["title"] })` a page of them. The
+  answers are those of the REST API. A record that they may not see gives `data.not_found`, like one that is not there.
 - From `testApp` on, the test reaches nothing but its database: a connection, a datagram or looking up a name gives
   `test.outside_call`, also in the test file itself and for a server on the same computer. Put a plugin in the place of the real
   one that gives the answer without a network. This stops mistakes, and no code that wants to get out. It does not stop other
@@ -58,3 +60,22 @@ certificate as text.
 
 The database settings of the app are never used. The `.env` of the app is not read: a plugin that needs a setting gets it from the
 variables of the test.
+
+## Give a sample for an action
+
+A test that tries every action by itself makes an input from the definition of each. That is not enough for an action that needs
+something special, such as a rental that is late. Give a sample for it in `samples.ts`, in the folder of your tests:
+
+```ts
+import { defineSamples } from "@unpublished/testing";
+
+export default defineSamples({
+  async "overdue.remind"(workspace) {
+    const rental = await workspace.system.run("rental.create", { name: "Zoé", due: "2026-01-04" });
+    return { input: { rental: rental.id } };
+  },
+});
+```
+
+Each sample gets a new workspace. `system` asks, unless the sample also gives a member as `as`. A name that no action has gives
+`test.invalid_samples`.

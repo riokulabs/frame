@@ -17,7 +17,8 @@ import { type Brought, failedToReach, type Input, recordsOf, rememberHooks, runB
 import { bearersOf, Hidden, loadNamed, missingFrom, type Name, namesIn, readBy, withTarget } from "./names.ts";
 import { callerIn } from "./nested.ts";
 import { type ActionRequest, type Call, Ended, failed, outputOf, perform, type World, within } from "./perform.ts";
-import { find, mayAsk, notBuilt, refusedAtEnd, refusedIn, tooRisky } from "./steps.ts";
+import { changeRole, findOfRole, isOfRole, noSuchRole, notInPerson, notProven } from "./role-actions.ts";
+import { endIf, find, mayAsk, notBuilt, refusedAtEnd, refusedIn, tooRisky } from "./steps.ts";
 
 /** For steps 5 to 11, all tries together (rule 10). */
 const mostMs = 5_000;
@@ -31,7 +32,7 @@ const ownCopy = <R extends Omit<ActionRequest, "key">>(given: R): R => ({
 export async function runAction(world: World, given: ActionRequest): Promise<ActionAnswer> {
   const request = ownCopy(given);
   const makeId = world.newIds?.(request.workspaceId) ?? (() => randomUUIDv7());
-  const action = find(world, request.action);
+  const action = find(world, request.action) ?? findOfRole(world, request.action);
   if (action === undefined) {
     return failure("action.unknown");
   }
@@ -108,7 +109,7 @@ async function hiddenLater({ world, request, action, names, brought }: Ready, { 
 /** Refuses, but first says what is wrong with the request, like `runAction`. */
 export async function dryRun(world: World, given: Omit<ActionRequest, "key">): Promise<ActionFailure> {
   const request = ownCopy(given);
-  const action = find(world, request.action);
+  const action = find(world, request.action) ?? findOfRole(world, request.action);
   if (action === undefined) {
     return failure("action.unknown");
   }
@@ -122,14 +123,14 @@ export async function dryRun(world: World, given: Omit<ActionRequest, "key">): P
 
 /** Steps 2 and 3: the right, and then the input. */
 async function checkedFor(world: World, request: ActionRequest, action: CatalogAction) {
+  endIf(notInPerson(action, request));
   const asking = await world.data.at(request.workspaceId, (at) => world.principalsOf(at, request.asker));
-  if (!mayAsk(world, asking, action)) {
-    throw new Ended(failure("access.denied"));
-  }
+  endIf(mayAsk(world, asking, action) ? notProven(action, request) : failure("access.denied"));
   const checked = world.actions.checkInput(action.name, request.input);
   if (!checked.ok) {
     throw new Ended(failure("input.invalid", checked.code === "input.invalid" ? wrongIn(checked) : {}));
   }
+  endIf(noSuchRole(world, action, checked.values));
   return { asking, values: checked.values, seen: checked.seen };
 }
 
@@ -172,10 +173,12 @@ function tries(call: Ready, signal: AbortSignal): (attempt: Attempt) => Promise<
     const bearers = bearersOf(action, asking);
     const asked = action.source === "code" ? {} : ({ asked: true } as const);
     const part = save.part({ name: action.name, by: asker, ...asked }, bearers);
-    const checked = await perform({ world, request, action, seen, values: structuredClone(values) }, part, {
-      ...{ bearers, now, newId, signal, level: 1 },
-      call: callerIn({ world, request, save, now, newId, once: nextTry() }),
-    });
+    const checked = isOfRole(action)
+      ? await changeRole(world, request, { action, values, save, signal })
+      : await perform({ world, request, action, seen, values: structuredClone(values) }, part, {
+          ...{ bearers, now, newId, signal, level: 1 },
+          call: callerIn({ world, request, save, now, newId, once: nextTry() }),
+        });
     const output = outputOf(world, action, checked);
     if (!part.repeated) {
       await save.end([]).catch((error: unknown) => refusedAtEnd(error, action));
