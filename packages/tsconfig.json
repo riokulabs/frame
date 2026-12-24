@@ -53,6 +53,9 @@
       "path": "plugins/edge-rest"
     },
     {
+      "path": "public/app"
+    },
+    {
       "path": "public/sdk"
     },
     {

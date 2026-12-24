@@ -1,5 +1,5 @@
 // The path of a request (RFC 23 rule 7). The first step that fails is the answer.
-import { randomUUIDv7 } from "node:crypto";
+import { randomBytes, randomUUIDv7 } from "node:crypto";
 import type { Principal } from "@unpublished/access";
 import type { CatalogAction, Json, Refusal } from "@unpublished/contracts";
 import type { Attempt } from "@unpublished/data";
@@ -14,6 +14,7 @@ import {
   sightOf,
 } from "./answer.ts";
 import { type Brought, failedToReach, type Input, recordsOf, rememberHooks, runBefore } from "./hooks.ts";
+import { enqueuedBy } from "./later.ts";
 import { bearersOf, Hidden, loadNamed, missingFrom, type Name, namesIn, readBy, withTarget } from "./names.ts";
 import { callerIn } from "./nested.ts";
 import { type ActionRequest, type Call, Ended, failed, outputOf, perform, type World, within } from "./perform.ts";
@@ -169,6 +170,7 @@ function tries(call: Ready, signal: AbortSignal): (attempt: Attempt) => Promise<
   const { world, request, action, names, brought, values, seen, makeId, now } = call;
   const { asker, cause } = request;
   const id = makeId();
+  const number = randomBytes(16).toString("hex");
   const ids: string[] = [];
   const nextTry = rememberHooks();
   const caller = `${asker.kind}:${hashOf(plainForm(asker as unknown as Json)).replace("sha256:", "")}`;
@@ -192,16 +194,17 @@ function tries(call: Ready, signal: AbortSignal): (attempt: Attempt) => Promise<
     const asked = action.source === "code" ? {} : ({ asked: true } as const);
     const about = { name: action.name, by: asker, ...asked };
     const part = save.part(about, bearers);
+    const { later, jobs } = enqueuedBy(world.checkJob, asker, number);
     const change = isOfRole(action) ? changeRole : isOfToken(action) ? changeToken : undefined;
     const checked = change
       ? await change(world, request, { action, values, seen, save, signal })
       : await perform({ world, request, action, seen, values: structuredClone(values) }, part, {
-          ...{ bearers, now, newId, signal, level: 1 },
-          call: callerIn({ world, request, save, now, newId, once: nextTry() }),
+          ...{ bearers, now, newId, later, signal, level: 1 },
+          call: callerIn({ world, request, save, now, newId, later, once: nextTry() }),
         });
     const output = outputOf(world, action, checked);
     if (!part.repeated) {
-      await save.end([]).catch((error: unknown) => refusedAtEnd(error, action));
+      await save.end([], jobs).catch((error: unknown) => refusedAtEnd(error, action));
     }
     // Always with the rights of who asks: the role of `runsAs` may know more.
     const sight = sightOf(save, about, asking);

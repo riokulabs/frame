@@ -46,8 +46,7 @@ export const orderExists = defineHook("app.order-exists", {
 A job in `jobs/` tells the shop to give the money back:
 
 ```ts
-export const refund = defineJob({
-  name: "ticket.refund",
+export const refund = defineJob("ticket.refund", {
   summary: "Give the money back",
   input: { order: { type: "string", required: true } },
   servers: ["shop"],

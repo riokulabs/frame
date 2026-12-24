@@ -1,0 +1,202 @@
+// One app, from its folder until nothing of it is left. It knows nothing of the process that it runs in: whoever has it
+// decides about signals, about the end of the process, and about what is written.
+import type { AppRun, RunProblem } from "@unpublished/contracts";
+import type { HttpServer, ListenProblem } from "@unpublished/http";
+import { endedProcess, startApp } from "@unpublished/kernel";
+import { type PreparedApp, prepareApp } from "../prepare/prepare.ts";
+import { attemptsToOpen, leaveSoon, type Opened, type OpenedDatabase, StopTime } from "./open.ts";
+import { appKeysOf } from "./page-key.ts";
+import type { LifeProblem, Warning } from "./report.ts";
+import type { Reporter } from "./reporter.ts";
+import { type AppServer, serve, type WhoAsks } from "./serve.ts";
+import { writeTypesAtStart } from "./types-at-start.ts";
+import { waitUntilOpen } from "./wait.ts";
+
+export interface LifeOptions {
+  readonly reporterFor: (prepared: PreparedApp) => Reporter | Promise<Reporter>;
+  /** Then the app answers that it is not ready while its plugins start. Otherwise nobody reaches it before `listen`. */
+  readonly listensFirst: boolean;
+  /** Only for tests: who asks without the cookie of a sign-in. */
+  readonly whoAsks?: WhoAsks | undefined;
+}
+
+export type StartOutcome =
+  | { readonly state: "running" }
+  /** Somebody asked for a stop before it was running, and nothing is left of it. */
+  | { readonly state: "stopped" }
+  | { readonly state: "failed"; readonly problems: readonly LifeProblem[]; readonly warnings: readonly Warning[] };
+
+const failed = (problems: readonly LifeProblem[], warnings: readonly Warning[] = []): StartOutcome => ({
+  state: "failed",
+  problems,
+  warnings,
+});
+
+let lastLoading: Promise<unknown> = Promise.resolve();
+/**
+ * The loader finds out whose code threw by what is loading at that moment, and it can do that for one app at a time only.
+ */
+function loadInTurn(folder: string): ReturnType<typeof prepareApp> {
+  const loading = lastLoading.then(() => prepareApp(folder));
+  lastLoading = loading.catch(() => undefined);
+  return loading;
+}
+
+export class AppLife {
+  readonly #folder: string;
+  readonly #options: LifeOptions;
+  readonly #stopTime = new StopTime();
+  /** Aborted by a stop that comes before the first plugin starts. */
+  readonly #noStart = new AbortController();
+  #usesDatabase = false;
+  #reporter: Reporter | undefined;
+  #database: OpenedDatabase | undefined;
+  #server: AppServer | undefined;
+  #run: AppRun | undefined;
+  #finished: Promise<readonly RunProblem[]> | undefined;
+
+  constructor(folder: string, options: LifeOptions) {
+    this.#folder = folder;
+    this.#options = options;
+  }
+
+  /** Call it once. Whatever it gives but "running", and also when it throws, nothing is open any more. */
+  async start(): Promise<StartOutcome> {
+    try {
+      return await this.#startAll();
+    } catch (error) {
+      await this.#leave();
+      throw error;
+    }
+  }
+
+  async #startAll(): Promise<StartOutcome> {
+    const prepared = await loadInTurn(this.#folder);
+    const warnings = await writeTypesAtStart(this.#folder, prepared.ok ? prepared.value.app.mode : prepared.mode);
+    if (!prepared.ok) {
+      return failed(prepared.problems, [...(prepared.warnings ?? []), ...warnings]);
+    }
+    const reporter = await this.#options.reporterFor(prepared.value);
+    this.#reporter = reporter;
+    reporter.warnings(warnings);
+    reporter.restingHooks(prepared.value.resting);
+    const opened = await this.#openDatabase(prepared.value, reporter);
+    if (opened?.ok === false) {
+      return failed([opened.problem]);
+    }
+    this.#database = opened?.open;
+    if (!this.#isStopped) {
+      const problem = await this.#serve(prepared.value, reporter);
+      if (problem !== undefined) {
+        this.#stopTime.begin();
+        await this.#leave();
+        return failed([problem]);
+      }
+    }
+    if (this.#isStopped) {
+      await Promise.all([this.#database && leaveSoon(this.#database), reporter.end()]);
+      this.#server?.end();
+      return { state: "stopped" };
+    }
+    return this.#startPlugins(prepared.value, reporter);
+  }
+
+  get #isStopped(): boolean {
+    return this.#noStart.signal.aborted;
+  }
+
+  /** Waits until the database is ready. Gives nothing for an app that has none, and after a stop. */
+  async #openDatabase({ app, database, history }: PreparedApp, reporter: Reporter): Promise<Opened | undefined> {
+    if (database === undefined) {
+      return undefined;
+    }
+    this.#usesDatabase = true;
+    // Once, before the app waits: a key that cannot be kept would be another one, with another warning, at each attempt.
+    const { keys, warning } = await appKeysOf(this.#folder, app);
+    reporter.warnings(warning === undefined ? [] : [warning]);
+    const attempts = attemptsToOpen(database, history, keys);
+    return waitUntilOpen(attempts, (problem) => reporter.waiting(problem), this.#noStart.signal);
+  }
+
+  async #serve(prepared: PreparedApp, reporter: Reporter): Promise<ListenProblem | undefined> {
+    await reporter.openLog();
+    this.#server = serve(prepared, this.#database, reporter, this.#options.whoAsks);
+    return this.#options.listensFirst ? this.listen() : undefined;
+  }
+
+  async #startPlugins({ app }: PreparedApp, reporter: Reporter): Promise<StartOutcome> {
+    const { server } = this.#started();
+    this.#run = startApp(app, {}, (how) => server.stop(how));
+    if (await this.#run.running) {
+      server.running();
+      reporter.running(server);
+      return { state: "running" };
+    }
+    this.#stopTime.begin();
+    const problems = await this.finish();
+    return problems.length === 0 ? { state: "stopped" } : failed(problems);
+  }
+
+  #started(): { readonly server: HttpServer; readonly reporter: Reporter } {
+    if (this.#server === undefined || this.#reporter === undefined) {
+      throw new TypeError("The app has no server before it is started.");
+    }
+    return { server: this.#server.server, reporter: this.#reporter };
+  }
+
+  /** Gives the problem if it cannot. */
+  async listen(): Promise<ListenProblem | undefined> {
+    const { server, reporter } = this.#started();
+    const problem = await server.listen();
+    if (problem === undefined) {
+      reporter.listening(server);
+    }
+    return problem;
+  }
+
+  /**
+   * Asks for a stop. Each further call makes it faster. `false`: nothing was begun that has to be stopped, or somebody asked
+   * before while the app waited for its database.
+   */
+  stop(): boolean {
+    if (this.#run !== undefined) {
+      this.#run.stop();
+      this.#stopTime.ask();
+      return true;
+    }
+    const isFirst = !this.#isStopped;
+    this.#noStart.abort();
+    return isFirst && this.#usesDatabase;
+  }
+
+  /** After an error that nobody caught. `false`: no plugin was started yet, so there is nothing that could stop. */
+  fail(error: unknown): boolean {
+    this.#run?.fail(error);
+    if (this.#run !== undefined) {
+      this.#stopTime.fail();
+    }
+    return this.#run !== undefined;
+  }
+
+  /** What to say when something else ended the process. */
+  endedFromOutside(): readonly RunProblem[] {
+    return this.#run === undefined ? [endedProcess()] : this.#run.endedFromOutside();
+  }
+
+  /** Waits until somebody has asked for a stop and everything is closed. Gives what went wrong. */
+  finish(): Promise<readonly RunProblem[]> {
+    this.#finished ??= (async () => {
+      const problems = (await this.#run?.ended) ?? [];
+      await this.#leave();
+      return problems;
+    })();
+    return this.#finished;
+  }
+
+  async #leave(): Promise<void> {
+    this.#server?.end();
+    await (this.#database && this.#stopTime.close(this.#database));
+    this.#stopTime.finish();
+    await this.#reporter?.end();
+  }
+}

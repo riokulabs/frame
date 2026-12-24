@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { formatProblems, scopesOf, types } from "../commit-format/commit-format.ts";
+import { table } from "../imports/import-table.ts";
 import { packagesOnDisk } from "../packages.ts";
 
 const root = join(import.meta.dirname, "../../..");
@@ -122,7 +123,8 @@ const listIn = (name: string) => {
 test("knows every type, scope and package that the format check knows", async (context) => {
   const onDisk = packagesOnDisk(root).filter(({ group }) => group === "core");
   const core = new Set(onDisk.map(({ name }) => name));
-  const scopes = new Set(scopesOf(root));
+  // A package that is coming stands in the import table first, and its pull request needs its scope already.
+  const scopes = new Set([...scopesOf(root), ...Object.keys(table)]);
   // Each list of the script as a whole, so that a name too many is noticed too.
   assert.deepEqual(listIn("corePackages"), [...core].sort());
   assert.deepEqual(listIn("otherScopes"), [...scopes].filter((scope) => !core.has(scope)).sort());

@@ -20,7 +20,9 @@ export async function waitUntilOpen(
   { attempt, giveUp }: Attempts,
   say: (problem: Problem) => void,
   stop: AbortSignal,
-  pause: (milliseconds: number) => Promise<unknown> = setTimeout,
+  // A stop also ends the pause. Otherwise its timer would keep the process alive.
+  pause: (milliseconds: number) => Promise<unknown> = (milliseconds) =>
+    setTimeout(milliseconds, undefined, { signal: stop }).catch(() => undefined),
 ): Promise<Opened | undefined> {
   const stopped = new Promise<undefined>((resolve) => {
     stop.addEventListener("abort", () => resolve(undefined));

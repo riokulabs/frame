@@ -181,10 +181,6 @@ function readEntries(model: Model, author: Author, { definition, name, report, a
   for (const { place: field } of [...input.values()].filter((one) => one.field.settings["target"] === true)) {
     report.refuse(field, "is a target, and a job has none", "write id(…) in place of target(…)");
   }
-  if (input.has("expectedEditVersion")) {
-    const field = inside(at("input"), "expectedEditVersion", [...input.keys()]);
-    report.refuse(field, "is what a caller has seen of a record, and nobody calls a job", "take it out");
-  }
   if (tries !== undefined && seconds !== undefined) {
     report.refuse(at("tryFor"), 'stands beside "tries"', "keep one of them");
   }

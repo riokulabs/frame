@@ -15,4 +15,9 @@ export interface ActionContext {
   run(action: string, input: unknown): Promise<Readonly<Record<string, unknown>>>;
   /** `record` is the ID of the record that the event is about. */
   emit(event: string, record: string): void;
+  /**
+   * Enqueues a job, which runs once this action is saved. Without `after`, a number of seconds, it is due at once. If the
+   * action fails, there is no job.
+   */
+  later(job: string, input: unknown, options?: { readonly after?: number }): void;
 }

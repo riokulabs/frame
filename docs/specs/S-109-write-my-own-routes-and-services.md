@@ -2,9 +2,7 @@
 
 Status: accepted
 
-Decisions used: BEH-01, TEN-01, AUT-01, AUT-02, CON-02, CON-03, CON-16, DEV-01, FND-05 (Agreed); CON-07 (Recommended)
-
-**What it rests on:** nobody builds this page before CON-01 in the register allows routes that an app developer writes by hand.
+Decisions used: BEH-01, TEN-01, AUT-01, AUT-02, CON-01, CON-02, CON-03, CON-16, DEV-01, FND-05 (Agreed); CON-07 (Recommended)
 
 ## Purpose
 
