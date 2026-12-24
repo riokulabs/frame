@@ -12,6 +12,7 @@ type Manifest = Partial<Record<string, Record<string, string>>>;
 const outsideTable: Record<string, string[]> = {
   database: ["kysely", "mariadb", "pg"],
   kernel: ["semver"],
+  mail: ["nodemailer"],
   testing: ["semver"],
 };
 const tablePlace = "The table is in scripts/check/outside-packages/outside-packages.ts.";
