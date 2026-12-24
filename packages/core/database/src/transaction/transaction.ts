@@ -10,10 +10,11 @@ import { makeSession, type Session } from "./session.ts";
 export { forbiddenPart } from "./allowed.ts";
 export { DatabaseError, type Refusal, refused, unavailable } from "./errors.ts";
 export { isConflict, tryAgain, type Work } from "./repeat.ts";
-export type { Row, Session, Shape } from "./session.ts";
+export type { Row, Shape, Whole } from "./rows.ts";
+export type { Session } from "./session.ts";
 export { checkedStatement } from "./tied.ts";
 export { maximumValues } from "./to-sql.ts";
-export { fromDriver, stored } from "./values.ts";
+export { type ColumnType, fromDriver, fromOther, stored } from "./values.ts";
 
 export interface CallOptions {
   /** How long each statement may take, in milliseconds. Absent: 5000. */

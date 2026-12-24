@@ -2,7 +2,7 @@
 import type { Socket } from "node:net";
 import { getCACertificates } from "node:tls";
 import { type ConnectionConfig, createConnection, type FieldInfo, SqlError, type UpsertResult } from "mariadb";
-import type { Refusal } from "../transaction/transaction.ts";
+import type { ColumnType, Refusal } from "../transaction/transaction.ts";
 import type { DatabaseOptions, Line } from "./connect.ts";
 
 /** What the driver is told. A test looks at it, because no result shows whether `pipelining` is off. */
@@ -30,6 +30,33 @@ export function settingsOf(options: DatabaseOptions, socket: Socket) {
     stream: (use: (error: undefined, stream: Socket) => void) =>
       use(undefined, socket.setNoDelay(true).connect(port, host)),
   } satisfies ConnectionConfig;
+}
+
+const types: Readonly<Partial<Record<FieldInfo["type"], ColumnType>>> = {
+  ...{ BIGINT: "bigint", NEWDECIMAL: "decimal", DOUBLE: "float", DATE: "date", TIME: "time", DATETIME: "moment" },
+  // The server names a `text` and a `mediumtext` like this too.
+  ...{ BLOB: "text", MEDIUM_BLOB: "text", LONG_BLOB: "text", VAR_STRING: "text", STRING: "text" },
+};
+
+/** The number of the collation that the server gives to bytes. */
+const bytes = 63;
+/** The flags of an `enum` and a `set`. */
+const chosen = (1 << 8) | (1 << 11);
+
+function typeOf(column: FieldInfo): ColumnType | undefined {
+  if (column.dataTypeName !== undefined) {
+    return column.dataTypeName === "uuid" ? "id" : undefined;
+  }
+  if (column.isDataTypeFormatJson()) {
+    return "json";
+  }
+  if (column.type === "TINY") {
+    return column.columnLength === 1 ? "boolean" : undefined;
+  }
+  const type = types[column.type];
+  // These have the same types as texts.
+  const isOther = column.collation.index === bytes || (column.flags & chosen) !== 0;
+  return type === "text" && isOther ? undefined : type;
 }
 
 /** The driver puts what it knows of the columns beside the rows. */
@@ -66,8 +93,13 @@ export async function openMariadb(options: DatabaseOptions, socket: Socket): Pro
     async query(text, values) {
       const answer = await connection.execute<Rows | UpsertResult>(text, [...values]);
       return Array.isArray(answer)
-        ? { rows: answer, columns: answer.meta.map((column) => column.name()), count: answer.length }
-        : { rows: [], columns: [], count: answer.affectedRows };
+        ? {
+            rows: answer,
+            columns: answer.meta.map((column) => column.name()),
+            types: answer.meta.map(typeOf),
+            count: answer.length,
+          }
+        : { rows: [], columns: [], types: [], count: answer.affectedRows };
     },
     clean: () => connection.reset(),
     end: () => connection.end(),

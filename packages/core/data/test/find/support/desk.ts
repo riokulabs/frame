@@ -1,11 +1,11 @@
 // A helpdesk whose tickets have a field of each kind, with the roles of a test and a short way to save and to ask.
 import assert from "node:assert/strict";
 import type { TestContext } from "node:test";
-import { makeAccess, type Principal } from "@unpublished/access";
+import { type Asker, makeAccess, type Principal } from "@unpublished/access";
 import { allow, defineRole, type FoundRecord, type Ref } from "@unpublished/contracts";
 import { type Asking, makeFinder } from "@unpublished/data";
 import { type Database, type Session, stored } from "@unpublished/database";
-import type { Collection, Field, Model } from "@unpublished/schema";
+import { type Collection, coreMember, type Field, type Model } from "@unpublished/schema";
 import { databaseFor } from "../../support/database.ts";
 
 export const app = (id: string) => ({ owner: "app", id });
@@ -23,7 +23,7 @@ const relation = (name: string, target: Ref = app("col_customer")): Field => ({
   ...{ ...app(`fld_${name}`), name, type: "relation", ...free },
   ...{ target, global: false, onDelete: "restrict" },
 });
-const coreMember = { owner: "core", id: "col_member" } as const;
+const memberRef = { owner: "core", id: "col_member" } as const;
 export const model: Model = {
   ...{ format: 1, hash: `sha256:${"0".repeat(64)}` },
   collections: [
@@ -36,11 +36,11 @@ export const model: Model = {
       ...[status, relation("customer")],
     ]),
     {
-      ...collection("customer", [text("name"), text("note"), relation("parent"), relation("keeper", coreMember)]),
+      ...collection("customer", [text("name"), text("note"), relation("parent"), relation("keeper", memberRef)]),
       pointedAtBy: [{ collection: app("col_ticket"), field: app("fld_customer") }],
     },
   ],
-  core: [{ ...coreMember, name: "core.member", scope: "workspace", pointedAtBy: [] }],
+  core: [coreMember],
 };
 
 const uuid = (last: string) => `019b0000-0000-7000-8000-${last.padStart(12, "0")}`;
@@ -79,12 +79,27 @@ export function accessFor(roles: Grants, of: Model = model) {
   return outcome.access;
 }
 
-export async function desk(t: TestContext, roles: Grants, given: { foreignKeys?: boolean; model?: Model } = {}) {
+type MarkKeys = NonNullable<Parameters<typeof makeFinder>[0]["markKeys"]>;
+interface Given {
+  readonly foreignKeys?: boolean;
+  readonly model?: Model;
+  readonly markKeys?: MarkKeys;
+}
+/** Who asks, and where. With another model or other keys, it is another release of the app. */
+interface From extends Omit<Given, "foreignKeys"> {
+  readonly at?: Database | Session;
+  readonly workspace?: string;
+  readonly asker?: Asker;
+}
+
+export async function desk(t: TestContext, roles: Grants, given: Given = {}) {
   const { model: own = model, foreignKeys = true } = given;
   const { database, tables, options, renewStatistics, planOf } = await databaseFor(t, own, { foreignKeys });
-  const finder = makeFinder({ model: own, tables, access: accessFor(roles, own) });
-  const asking = (bearers: readonly Principal[]): Asking => ({
-    ...{ asker: { kind: "member", member: ana }, bearers, now: "2026-12-23T10:00:00.000Z", zone: "UTC" },
+  const finderFor = (of: Model, markKeys: Given["markKeys"] = []) =>
+    makeFinder({ model: of, tables, access: accessFor(roles, of), markKeys });
+  const usual = finderFor(own, given.markKeys);
+  const asking = (bearers: readonly Principal[], asker: Asker = { kind: "member", member: ana }): Asking => ({
+    ...{ asker, bearers, now: "2026-12-23T10:00:00.000Z", zone: "UTC" },
   });
   /** By their numbers, in the order in which they stand. The columns are those of the table. */
   const save = async (session: Session, rows: Rows, table = "ticket") => {
@@ -102,8 +117,12 @@ export async function desk(t: TestContext, roles: Grants, given: { foreignKeys?:
     find: (
       bearers: readonly Principal[],
       question: object = {},
-      { at = database, workspace = acme }: { at?: Database | Session; workspace?: string } = {},
-    ) => finder.find(at, workspace, { from: "ticket", ...question }, asking(bearers)),
+      { at = database, workspace = acme, asker, ...other }: From = {},
+    ) => {
+      const isUsual = other.model === undefined && other.markKeys === undefined;
+      const finder = isUsual ? usual : finderFor(other.model ?? own, other.markKeys ?? given.markKeys);
+      return finder.find(at, workspace, { from: "ticket", ...question }, asking(bearers, asker));
+    },
   };
 }
 export const numbersOf = (records: readonly FoundRecord[]) => records.map(({ id }) => Number(id.slice(-12)));

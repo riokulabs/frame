@@ -129,7 +129,7 @@ const ticketFields: Field[] = [
 export const exampleModel: Model = {
   format: 1,
   // Calculated once with another program from the rest of this model, by rules 32 and 70.
-  hash: "sha256:b12359008e3c6eda2e5742019adc992b159db0bc1417e26dfa3981c5a7e7b730",
+  hash: "sha256:e0518d77b3d333faeef9aef944a4dc1f9c9f22b37ba70c8ff89a09bc4b959cc0",
   collections: [
     {
       ...{ ...app("col_customer"), name: "customer", plural: "customers", scope: "workspace" },
@@ -179,6 +179,19 @@ export const exampleModel: Model = {
   core: [
     {
       ...{ owner: "core", id: "col_member", name: "core.member", scope: "workspace" },
+      ...{
+        plural: "members",
+        mode: "normal",
+        extendable: false,
+        title: { owner: "core", id: "fld_name" },
+        indexes: [],
+      },
+      fields: [
+        {
+          ...{ owner: "core", id: "fld_name", name: "name", type: "string", max: 512 },
+          ...{ required: false, unique: false, personal: true },
+        },
+      ],
       pointedAtBy: [from("col_ticket01", "fld_tk_asg")],
     },
   ],

@@ -25,6 +25,7 @@ export {
   relationsOf,
 } from "./conditions/conditions.ts";
 export {
+  coreMember,
   fieldsWeight,
   type MergeOutcome,
   mergeSchema,

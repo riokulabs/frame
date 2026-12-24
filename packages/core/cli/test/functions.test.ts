@@ -65,3 +65,13 @@ test("RFC 26 rules 4 and 5: a command of two words, and an option with a value",
     ]);
   }
 });
+
+test("RFC 26 rule 9: (S) a code that is a name of every object ends with 1 too", () => {
+  for (const code of ["__proto__", "constructor", "toString"]) {
+    assert.equal(
+      exitCodeOf({ ok: false, result: null, problems: [{ code, where: [], message: "", fix: "" }] }),
+      1,
+      code,
+    );
+  }
+});

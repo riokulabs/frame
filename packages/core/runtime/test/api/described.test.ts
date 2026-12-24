@@ -126,9 +126,9 @@ const link = (collection: string, rest: object = {}) => ({
 });
 const name = {
   ...{ type: "string", settings: { max: 512 }, ...always, ...plain },
-  compares: [...ordered, "contains", "startsWith"],
   // Not until its form without capitals is there (RFC 27 rule 17).
   sorts: false,
+  compares: [...ordered, "contains", "startsWith", "ieq", "icontains", "istartsWith"],
 };
 
 test("RFC 37 rules 21 and 27, RFC 13 rule 65: a collection with each field, and what a question can do with it", () => {
@@ -184,7 +184,7 @@ test("RFC 21 rule 4, RFC 27 rule 8: a question takes just the comparisons and th
   );
   for (const { from, field, compares, sorts } of fields) {
     assert.equal(readQuestion(model, { from, sort: [field] }).ok, sorts, field);
-    for (const op of [...ordered, "contains", "startsWith", "ne"]) {
+    for (const op of [...name.compares, "ne"]) {
       const outcome = readQuestion(model, { from, where: { field, op, ...(op === "isEmpty" ? {} : { value: {} }) } });
       const isRefused =
         !outcome.ok && outcome.faults.some(({ field: at }) => at === "where.op" || at === "where.field");

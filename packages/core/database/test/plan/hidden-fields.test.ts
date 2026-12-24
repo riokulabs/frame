@@ -255,5 +255,5 @@ test("the index of a field that no plugin added keeps its text, and the migratio
   const { changes, hash } = await finished(folder, [ticket([], [[...byDue]], [subject, due])], {});
   assert.deepEqual(inShort({ changes }), ["add app col_ticket fld_due, createdAt"]);
   // What a version before this text had an owner in it wrote.
-  assert.equal(hash, "sha256:7253dae48719189f8f517f0b656a1c76587a4c2bcf8c8c1c2ce92996123b87bd");
+  assert.equal(hash, "sha256:89e81a8043ce4fbfda5150b103344996a3d57ab281b70b05d2906040b6354c99");
 });

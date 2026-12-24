@@ -287,6 +287,10 @@ importers:
         version: 26.6.12
 
   packages/core/calls:
+    dependencies:
+      '@unpublished/contracts':
+        specifier: workspace:*
+        version: link:../contracts
     devDependencies:
       '@types/node':
         specifier: 26.6.12
@@ -297,12 +301,18 @@ importers:
       '@unpublished/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@unpublished/database':
+        specifier: workspace:*
+        version: link:../database
       '@unpublished/kernel':
         specifier: workspace:*
         version: link:../kernel
       '@unpublished/runtime':
         specifier: workspace:*
         version: link:../runtime
+      '@unpublished/schema':
+        specifier: workspace:*
+        version: link:../schema
     devDependencies:
       '@types/node':
         specifier: 26.6.12

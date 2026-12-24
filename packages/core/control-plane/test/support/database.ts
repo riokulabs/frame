@@ -9,7 +9,7 @@ import {
   openDatabase,
   tablesOf,
 } from "@unpublished/database";
-import type { Model } from "@unpublished/schema";
+import { coreMember, type Model } from "@unpublished/schema";
 
 const { TEST_DATABASE: text } = process.env;
 if (text === undefined) {
@@ -20,7 +20,7 @@ export const { engine } = server;
 
 const model: Model = {
   ...{ format: 1, hash: `sha256:${"0".repeat(64)}`, collections: [] },
-  core: [{ owner: "core", id: "col_member", name: "core.member", scope: "workspace", pointedAtBy: [] }],
+  core: [coreMember],
 };
 
 /** Closed and removed after the test. `closing` takes what has to be closed before the database goes. */
