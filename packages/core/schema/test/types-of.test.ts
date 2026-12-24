@@ -66,11 +66,19 @@ test("RFC 46 rules 6, 7 and 15 to 21: the text of an app with every type of fiel
     "schema/entry.json": collection("entry", [field("amount", "integer")], { mode: "append-only" }),
   };
   const text = `// Written from the schema files. Do not edit it: the next start writes it again.
-import type { Decimal, Kinds, Money, RecordValues, Unavailable } from "@unpublished/sdk";
+import type { Decimal, Kinds, Money, Unavailable } from "@unpublished/sdk";
 declare module "@unpublished/sdk" {
   interface Registry {
     "core.member": {
-      record: RecordValues;
+      record: {
+        readonly "id": Kinds["id"];
+        readonly "version": Kinds["integer"];
+        readonly "createdAt": Kinds["datetime"];
+        readonly "createdBy": Kinds["id"] | null;
+        readonly "updatedAt": Kinds["datetime"];
+        readonly "updatedBy": Kinds["id"] | null;
+        readonly "name": Kinds["string"] | null;
+      };
       create: never;
       update: never;
       numbers: never;

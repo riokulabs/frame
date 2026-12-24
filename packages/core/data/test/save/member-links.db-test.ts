@@ -34,7 +34,45 @@ test(`${engine}: a ticket is assigned to a member, and a list, one ticket and wh
   assert.partialDeepStrictEqual(await find({}), [shown]);
   const [found] = await find({ select: ["title"], include: { assignee: {} } });
   const everyRecord = { createdAt: now, createdBy: null, updatedAt: now, updatedBy: null };
-  assert.deepEqual(found, { ...shown, assignee: { id: tom, version: 1, ...everyRecord } });
+  assert.deepEqual(found, { ...shown, assignee: { id: tom, version: 1, ...everyRecord, name: "Tom" } });
+});
+
+test(`${engine}: RFC 50 rules 6 and 7: who may read members sees their names, and null for one without`, async (t) => {
+  const { find } = await memberDesk(t);
+  const names = async (...asked: Parameters<typeof find>) =>
+    (await find({ from: "core.member", ...asked[0] }, asked[1])).map(({ id, name }) => [id, name]);
+  const isTom = { field: "name", op: "eq", value: "Tom" };
+  const all = [
+    [anaId, "Ana"],
+    [tom, "Tom"],
+    [ben, null],
+  ].sort();
+  assert.deepEqual((await names({})).sort(), all);
+  assert.deepEqual(await names({ where: isTom }), [[tom, "Tom"]]);
+  assert.deepEqual(await names({ where: { field: "name", op: "isEmpty" } }), [[ben, null]]);
+  // (S) With a condition: only the own one, and neither a filter nor its opposite tells of others.
+  assert.deepEqual(await names({}, by("only-self")), [[anaId, "Ana"]]);
+  assert.deepEqual(await names({ where: isTom }, by("only-self")), []);
+  assert.deepEqual(await names({ where: { not: isTom } }, by("only-self")), [[anaId, "Ana"]]);
+});
+
+test(`${engine}: (S) RFC 50 rule 7: without the right to the name, no answer has it and no question can use it`, async (t) => {
+  const { make, find } = await memberDesk(t);
+  await make({ title: "Printer", assignee: tom });
+  const bearers = by("without-names");
+  const isTom = { field: "name", op: "eq", value: "Tom" };
+  const answers = [await find({ from: "core.member" }, bearers), await find({ include: { assignee: {} } }, bearers)];
+  assert.equal(answers[0]?.length, 3);
+  assert.doesNotMatch(inspect(answers, { depth: null, showHidden: true }), /Tom|Ana\b/);
+  // RFC 27 rule 13: refused, so the number of answers tells nothing either.
+  const questions = [isTom, { not: isTom }].flatMap((where) => [
+    { from: "core.member", where },
+    { where: { relation: "assignee", some: where } },
+  ]);
+  for (const question of questions) {
+    await assert.rejects(find(question, bearers), { code: "access.field_not_readable" }, JSON.stringify(question));
+  }
+  await assert.rejects(find({ from: "core.member" }, by("without-members")), { code: "access.denied" });
 });
 
 test(`${engine}: (S) nothing that is given or refused has the user, the kind or the state of a member`, async (t) => {

@@ -76,18 +76,22 @@ const entry = (parts: Readonly<Record<Part | "numbers", string>>): string =>
     .map(([name, type]) => `      ${name}: ${type};\n`)
     .join("")}    }`;
 
-/** Its fields are not in the model. */
-const ofCore = entry({ record: "RecordValues", create: "never", update: "never", numbers: "never" });
+/** Only an action of the core changes one (RFC 50 rule 13). */
+const entryOfCore = ({ fields }: Collection): string =>
+  entry({
+    record: block([...kept, ...fields.map((field) => lineOf(field, "record"))]),
+    ...{ create: "never", update: "never", numbers: "never" },
+  });
 
 /** The text of `.types/app.d.ts`. It depends on the model alone, and not on the order of its files. */
 export function typesOf({ collections, core }: Model): string {
   const entries = new Map([
     ...collections.map((one) => [one.name, entryOf(one)] as const),
-    ...core.map(({ name }) => [name, ofCore] as const),
+    ...core.map((one) => [one.name, entryOfCore(one)] as const),
   ]);
   return [
     "// Written from the schema files. Do not edit it: the next start writes it again.",
-    'import type { Decimal, Kinds, Money, RecordValues, Unavailable } from "@unpublished/sdk";',
+    'import type { Decimal, Kinds, Money, Unavailable } from "@unpublished/sdk";',
     'declare module "@unpublished/sdk" {',
     "  interface Registry {",
     ...[...entries.keys()].sort().map((name) => `    ${literal(name)}: ${entries.get(name)};`),

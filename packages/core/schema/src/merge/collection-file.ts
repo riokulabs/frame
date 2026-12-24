@@ -1,6 +1,6 @@
 // What stands in a schema file that was checked, and what a relation may point to (RFC 13 rules 37, 46 and 69).
 import type { JsonPlace } from "@unpublished/contracts";
-import type { Collection, Field, Ref, State } from "../model.ts";
+import type { Collection, CoreCollection, Field, Ref, State } from "../model.ts";
 import type { SchemaVersion } from "../version.ts";
 
 interface TransitionContent {
@@ -122,10 +122,37 @@ export interface Target {
 }
 export type Targets = ReadonlyMap<string, Target>;
 
-export const member = { owner: "core", id: "col_member", name: "core.member", scope: "workspace" } as const;
+/**
+ * The members of a workspace (RFC 50 rules 1 and 3). The user, the kind and the state of one are no fields, so nobody can
+ * ask for them (rule 8). In the model of an app stands also what points to it.
+ */
+export const coreMember = {
+  owner: "core",
+  id: "col_member",
+  name: "core.member",
+  plural: "members",
+  scope: "workspace",
+  mode: "normal",
+  extendable: false,
+  title: { owner: "core", id: "fld_name" },
+  fields: [
+    {
+      owner: "core",
+      id: "fld_name",
+      name: "name",
+      type: "string",
+      max: 512,
+      required: false,
+      unique: false,
+      personal: true,
+    },
+  ],
+  indexes: [],
+  pointedAtBy: [],
+} as const satisfies CoreCollection;
 
 export const targetsIn = (files: readonly CollectionFile[]): Targets =>
   new Map<string, Target>([
-    [member.name, { ref: { owner: member.owner, id: member.id }, scope: member.scope }],
+    [coreMember.name, { ref: { owner: coreMember.owner, id: coreMember.id }, scope: coreMember.scope }],
     ...files.map(({ owner, content: { id, name, scope } }) => [name, { ref: { owner, id }, scope }] as const),
   ]);

@@ -107,6 +107,7 @@ test("RFC 17: sys_member on PostgreSQL, with the names that the RFC prints", () 
   "user_id" uuid,
   "kind" varchar(16) COLLATE "C" NOT NULL,
   "state" varchar(16) COLLATE "C" NOT NULL,
+  "name" varchar(512) COLLATE "C",
   CONSTRAINT "sys_pk_sys_member_c4af15e185" PRIMARY KEY ("workspace_id", "id"),
   CONSTRAINT "sys_uq_sys_member_d5ec8e19d4" UNIQUE ("workspace_id", "user_id")
 )`,
@@ -127,6 +128,7 @@ test("RFC 17 rules 7 and 26: sys_member on MariaDB", () => {
   \`user_id\` uuid,
   \`kind\` varchar(16) COLLATE utf8mb4_nopad_bin NOT NULL,
   \`state\` varchar(16) COLLATE utf8mb4_nopad_bin NOT NULL,
+  \`name\` varchar(512) COLLATE utf8mb4_nopad_bin,
   CONSTRAINT \`sys_pk_sys_member\` PRIMARY KEY (\`workspace_id\`, \`id\`),
   CONSTRAINT \`sys_uq_sys_member\` UNIQUE (\`workspace_id\`, \`user_id\`)
 ) ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin`,
@@ -173,11 +175,20 @@ test("RFC 17 rule 21: every table stands before the first foreign key, also when
     assert.deepEqual(
       kinds.map((text) => text.replace(/_[0-9a-f]{10}$/, "")),
       [
-        ...["CREATE TABLE post", "CREATE TABLE thread", "CREATE TABLE sys_member"],
+        ...["CREATE TABLE post", "CREATE TABLE thread", "CREATE TABLE sys_member", "CREATE TABLE sys_fold1_sys_member"],
         ...ofFramework.map((name) => `CREATE TABLE ${name}`),
-        ...["CREATE INDEX sys_ix_post", "CREATE INDEX sys_ix_thread"],
+        ...[
+          "CREATE INDEX sys_ix_post",
+          "CREATE INDEX sys_ix_thread",
+          "CREATE INDEX sys_ix_sys_fold1_sys_member_6609a5c022",
+        ],
         ...withIndex.map((name) => `CREATE INDEX sys_ix_${name}`),
-        ...["ALTER TABLE post", "ALTER TABLE thread", "ALTER TABLE sys_member_role"],
+        ...[
+          "ALTER TABLE post",
+          "ALTER TABLE thread",
+          "ALTER TABLE sys_fold1_sys_member",
+          "ALTER TABLE sys_member_role",
+        ],
         ...["ALTER TABLE sys_token", "ALTER TABLE sys_token_secret"],
         ...["ALTER TABLE sys_user_password", "ALTER TABLE sys_sign_in"],
       ],

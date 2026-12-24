@@ -1,5 +1,5 @@
 // A model with a field of every type, relations in both directions and a field that a plugin added.
-import type { Collection, Field, Model } from "@unpublished/schema";
+import { type Collection, coreMember, type Field, type Model } from "@unpublished/schema";
 
 export const ref = (id: string) => ({ owner: "app", id });
 const field = (name: string, type: string, rest: object = {}) =>
@@ -39,5 +39,5 @@ export const model: Model = {
     ),
     collection("message", [link("ticket", "ticket"), field("sent", "datetime")]),
   ],
-  core: [{ owner: "core", id: "col_member", name: "core.member", scope: "workspace", pointedAtBy: [] }],
+  core: [coreMember],
 };

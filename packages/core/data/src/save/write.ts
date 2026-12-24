@@ -1,10 +1,11 @@
-/// <reference lib="esnext.temporal" />
-// Writes the rows of a new record (RFC 24 rules 26, 27, 32, 47 and 48).
-import type { Forms } from "@unpublished/contracts";
-import { DatabaseError, type Session, stored, systemNames, type Table } from "@unpublished/database";
-import type { SystemField } from "@unpublished/schema";
+// Writes the rows of a new record, and what changes in one (RFC 24 rules 26, 27, 32, 47, 48 and 56), with the folded
+// forms of its texts (RFC 28).
+import { DatabaseError, type Session, type Table } from "@unpublished/database";
+import type { Collection } from "@unpublished/schema";
 import { DataError, notFound } from "../error.ts";
+import { columnsOf, systemColumns } from "./columns.ts";
 import type { Filled } from "./content.ts";
+import { addFolds, changeFolds } from "./folds.ts";
 import { tableIn } from "./places.ts";
 import type { NewRecord } from "./rights.ts";
 
@@ -26,6 +27,38 @@ export async function writeNew(session: Session, tables: readonly Table[], recor
   await session.run(session.build.insertInto(table.name).values(row)).catch((error: unknown) => {
     throw refusedRow(error, filled);
   });
+  await addFolds(session, tables, record);
+}
+
+export interface Written {
+  readonly collection: Collection;
+  readonly id: string;
+  readonly editVersion: number;
+  readonly system: { readonly version: number; readonly updatedAt: string; readonly updatedBy: string | null };
+  /** Only those that change: the row can hold more than this release knows. */
+  readonly filled: readonly Filled[];
+}
+
+export async function writeChange(session: Session, tables: readonly Table[], change: Written): Promise<void> {
+  const { collection, id, system, editVersion, filled } = change;
+  const table = tableIn(tables, collection);
+  const own = systemColumns(table, system);
+  const values = { edit_version: editVersion, ...own, ...columnsOf(table, filled) };
+  const count = await session
+    .run(
+      session.build
+        .updateTable(table.name)
+        .set(values)
+        .where("workspace_id", "=", session.workspaceId)
+        .where("id", "=", id),
+    )
+    .catch((error: unknown) => {
+      throw refusedRow(error, filled);
+    });
+  if (count !== 1) {
+    throw new TypeError("A record that is locked was not there when it was written.");
+  }
+  await changeFolds(session, tables, change);
 }
 
 /** Rules 47 and 48. A target that is not there was deleted after this action had read it. */
@@ -47,54 +80,3 @@ function namesOf({ fields = [] }: DatabaseError, filled: readonly Filled[]): str
   const isOne = ({ field }: Filled) => fields.some(({ owner, id }) => owner === field.owner && id === field.id);
   return filled.filter(isOne).map(({ name }) => name);
 }
-
-function systemColumns({ columns }: Table, system: NewRecord["system"]) {
-  return Object.fromEntries(
-    (Object.entries(systemNames) as [SystemField, string][]).map(([name, own]) => {
-      const form = columns.find((column) => column.name === own)?.form ?? "text";
-      return [own, sent(form, system[name] ?? null)];
-    }),
-  );
-}
-
-/** Every column gets a value, because the default of a column is only a net for an older release (RFC 17 rule 9). */
-function columnsOf({ columns }: Table, filled: readonly Filled[]) {
-  return Object.fromEntries(
-    filled.flatMap(({ field, value }) => {
-      const own = columns.filter((column) => column.field?.owner === field.owner && column.field.id === field.id);
-      const parts = partsOf(field.type, value);
-      return own.map(({ name, form }, index) => [name, sent(form, parts[index] ?? null)]);
-    }),
-  );
-}
-
-/** One for each column, in the order of `columnNames`. */
-function partsOf(type: Filled["field"]["type"], value: unknown): readonly unknown[] {
-  if (value === null) {
-    return [];
-  }
-  switch (type) {
-    case "money": {
-      const { amount, currency } = value as { amount: string; currency: string };
-      return [amount, currency];
-    }
-    case "period": {
-      const { start, end } = value as { start: string; end: string | null };
-      return [start, end];
-    }
-    case "zonedDatetime": {
-      const { local, zone } = value as { local: string; zone: string };
-      return [local, zone, momentIn(local, zone)];
-    }
-    default:
-      return [value];
-  }
-}
-
-/** Of a time that the clocks skip or have twice, the one that calendars take: later by the gap, or the first. */
-const momentIn = (local: string, zone: string) =>
-  new Date(Temporal.PlainDateTime.from(local).toZonedDateTime(zone).epochMilliseconds).toISOString();
-
-const cast: readonly (keyof Forms)[] = ["datetime", "localDatetime", "bigint", "decimal", "json"];
-const sent = (form: keyof Forms, value: unknown) =>
-  cast.includes(form) ? stored(form, value as Forms[typeof form] | null) : value;

@@ -17,7 +17,7 @@ test("RFC 16 rules 15 and 20: a server that allows only reading, and a read that
         if (/^BEGIN|^START/.test(text)) {
           throw new DatabaseError("database.failed", "The database refused a statement.", { code });
         }
-        return { rows: [], columns: [], count: 0 };
+        return { rows: [], columns: [], types: [], count: 0 };
       },
       ...{ works: () => true, breakOff: () => {}, clean: async () => {}, end: async () => {} },
     };
@@ -40,7 +40,7 @@ test("RFC 16 rule 20: a statement that PostgreSQL does not support is no server 
       if (text.startsWith("select")) {
         throw new DatabaseError("database.failed", "The database refused a statement.", { code: "0A000" });
       }
-      return { rows: [], columns: [], count: 0 };
+      return { rows: [], columns: [], types: [], count: 0 };
     },
     ...{ works: () => true, breakOff: () => {}, clean: async () => {}, end: async () => {} },
   };

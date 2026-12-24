@@ -1,7 +1,8 @@
-// Adds a member to a workspace (RFC 35 rules 32 and 33). Only the operator's own code and the kit for tests call it.
+// Adds a member to a workspace (RFC 35 rules 32 and 33, RFC 50 rule 5). Only the operator's own code and the kit for
+// tests call it.
 import { randomUUIDv7 } from "node:crypto";
 import { type Database, writeMember } from "@unpublished/database";
-import { checkValue } from "@unpublished/schema";
+import { checkValue, coreMember } from "@unpublished/schema";
 
 export interface AddMember {
   readonly roles: readonly string[];
@@ -9,6 +10,8 @@ export interface AddMember {
   readonly known: readonly string[];
   /** The ID of a user. Absent: a member with whom nobody signs in. */
   readonly user?: string;
+  /** How they are called in this workspace. Absent: a member without a name. */
+  readonly name?: string;
 }
 
 export class MemberError extends Error {
@@ -25,6 +28,8 @@ export class MemberError extends Error {
   }
 }
 
+const [nameField] = coreMember.fields;
+
 /**
  * All at once or not at all. It gives the ID of the member. When the user is a member already, it is the ID of that one,
  * and nothing changes: no role is added by this.
@@ -32,7 +37,7 @@ export class MemberError extends Error {
 export async function addMember(
   database: Database,
   workspaceId: string,
-  { roles, known, user }: AddMember,
+  { roles, known, user, name }: AddMember,
 ): Promise<string> {
   // First, and also for somebody who is a member already: a mistyped role never looks like success.
   const wrong = roles.find((role) => !isRole(role, known));
@@ -43,9 +48,15 @@ export async function addMember(
     // The value itself stays out: it may be the address of a person.
     throw new MemberError("Expected as the user: the ID of one, in small letters.");
   }
+  const fits = name === undefined ? undefined : checkValue(nameField, name);
+  if (fits?.ok === false) {
+    // Not the name itself, because it is personal.
+    throw new MemberError(`Expected as the name: ${fits.faults[0]}.`);
+  }
   const member = {
     ...{ id: randomUUIDv7(), roles: [...new Set(roles)], now: new Date().toISOString() },
     ...(user === undefined ? {} : { user }),
+    ...(name === undefined ? {} : { name }),
   };
   return database.transaction(workspaceId, (session) => writeMember(session, member));
 }

@@ -1,9 +1,9 @@
-// Whether somebody may make or read a new record (RFC 24 rules 5 to 7 and 9).
+// Whether somebody may make, change or read a record (RFC 24 rules 5 to 7 and 9).
 import { type Access, type Decision, decide, type Principal, type Rule } from "@unpublished/access";
 import { holds, type Loaded, type Plain, type Way } from "@unpublished/conditions";
 import type { Ref } from "@unpublished/contracts";
 import type { Collection } from "@unpublished/schema";
-import { DataError } from "../error.ts";
+import { DataError, notYet } from "../error.ts";
 import type { Filled } from "./content.ts";
 import { askedOf, relatedIn, wholeOf } from "./loaded.ts";
 
@@ -27,9 +27,8 @@ export interface Creating {
   readonly declared: boolean;
 }
 
-/** Comes before anything else, so that whoever may never create hears nothing of what they sent. */
-export function creatingBy(access: Rules, bearers: readonly Principal[], collection: string, part: string): Creating {
-  const right = `${collection}.create`;
+/** Comes before anything else, so that whoever may never do it hears nothing of what they sent. */
+export function rightBy(access: Rules, bearers: readonly Principal[], right: string, part: string): Creating {
   const rule = access.ruleOf(bearers, right);
   const declared = part !== right;
   if (rule.sides.length === 0 || (rule.never && !declared)) {
@@ -44,11 +43,41 @@ export function checkCreate({ rule, declared }: Creating, record: NewRecord, loa
     ...{ rule, reading: "new record", record: loaded, after: "no change", fields: given, declared },
   });
   if (!decision.ok) {
-    throw refusalOf(decision, record);
+    throw refusalOf(decision, record.filled);
   }
 }
 
-function refusalOf({ code, message, fields = [] }: Extract<Decision, { ok: false }>, { filled }: NewRecord): DataError {
+/**
+ * Whether these fields may be changed. A right with a condition is refused as a fault of the framework, and never passed
+ * over: the record after the change is not tested yet.
+ */
+export function checkChange({ rule, declared }: Creating, given: readonly Filled[]): void {
+  if (hasCondition(rule, declared)) {
+    notYet("a change of a record for which a right or a restriction has a condition");
+  }
+  if (declared) {
+    return; // Only the restrictions would count, and there are none.
+  }
+  const fields = given.map(({ field }) => field);
+  const decision = decide({ rule, reading: "new record", record: unasked, after: "no change", fields });
+  if (!decision.ok) {
+    throw refusalOf(decision, given);
+  }
+}
+
+/** A declared right takes the place of the grants, so only the restrictions count. */
+export const hasCondition = ({ sides, must }: Rule, declared = false): boolean =>
+  must.length > 0 ||
+  (!declared &&
+    sides.some(({ parts }) => parts.some(({ before, after = before }) => !isAlways(before) || !isAlways(after))));
+const isAlways = (plain: Plain) => "and" in plain && plain.and.length === 0;
+
+const neverAsked = () => {
+  throw new TypeError("A right without a condition asks nothing of the record.");
+};
+const unasked: Loaded = { value: neverAsked, has: neverAsked };
+
+function refusalOf({ code, message, fields = [] }: Extract<Decision, { ok: false }>, filled: readonly Filled[]) {
   if (code !== "access.field_denied") {
     return code === "access.restricted" ? new DataError(code, message ?? "You may not do this.") : denied();
   }

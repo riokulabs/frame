@@ -1,5 +1,5 @@
 // The records of a page as whoever asked may see them (RFC 27 rules 14, 15 and 19).
-import type { FoundRecord, Page } from "@unpublished/contracts";
+import type { FoundRecord, Json, Page } from "@unpublished/contracts";
 import type { Field } from "@unpublished/schema";
 import type { Values, Wanted } from "./statement.ts";
 
@@ -27,6 +27,16 @@ function valueIn({ field, columns, target }: Wanted, row: Values) {
       return isLinkShown(field, first, target === undefined ? null : row[target]) ? first : { unavailable: true };
     case "state":
       return stateOf(field, first);
+    default:
+      return valueFrom(field?.type, first, second);
+  }
+}
+
+type Saved = Values[string];
+
+/** What the columns of a field say together. A state and a relation are the ID that stands there. */
+export function valueFrom(type: Field["type"] | undefined, first: Saved = null, second: Saved = null): Json {
+  switch (type) {
     case "money":
       return first === null ? null : { amount: first, currency: second };
     case "period":

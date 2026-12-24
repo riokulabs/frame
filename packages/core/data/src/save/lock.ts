@@ -17,13 +17,16 @@ export interface Place {
   readonly catalog: readonly CatalogAction[];
   readonly session: Session;
 }
-/** The records of one try that are locked. */
-export type Locks = (wanted: readonly { readonly collection: AnyCollection; readonly id: string }[]) => Promise<void>;
+/** Gives the IDs of those that it has locked now. The others were locked before in this try. */
+export type Locks = (
+  wanted: readonly { readonly collection: AnyCollection; readonly id: string }[],
+) => Promise<readonly string[]>;
 
 /** By the name of the collection and then by ID, so that two actions with the same records do not block each other. */
 export function locksOf({ tables, session }: Pick<Place, "tables" | "session">): Locks {
   const held = new Set<string>();
   return async (wanted) => {
+    const locked: string[] = [];
     const byName = Map.groupBy(wanted, ({ collection }) => collection.name);
     for (const [name, records] of [...byName].toSorted(([a], [b]) => (a < b ? -1 : 1))) {
       // A text that is no ID would end the transaction on PostgreSQL. Nobody has it, so there is nothing to lock.
@@ -34,17 +37,21 @@ export function locksOf({ tables, session }: Pick<Place, "tables" | "session">):
         ids.forEach((id) => {
           held.add(`${name} ${id}`);
         });
+        locked.push(...ids);
       }
     }
+    return locked;
   };
 }
 
 type Named = Parameters<Save["load"]>[0];
 
-export async function loadNamed(place: Place, locks: Locks, action: string, named: Named): Promise<void> {
+/** Gives the IDs of those that are locked, because the action changes them. */
+export async function loadNamed(place: Place, locks: Locks, action: string, named: Named): Promise<readonly string[]> {
   const records = named.map((one) => ({ ...one, collection: readableIn(place.model, one.collection) }));
   const changes = changedBy(place.catalog, action);
-  await locks(records.filter(({ collection }) => changes(collection.name)));
+  const changed = records.filter(({ collection }) => changes(collection.name));
+  await locks(changed);
   // Only now, with statements that begin after the lock: what somebody saved while this waited counts.
   if ((await outOfReach(place.session, place, named)).length > 0) {
     throw notFound(); // It does not say which one, nor why.
@@ -54,6 +61,7 @@ export async function loadNamed(place: Place, locks: Locks, action: string, name
       await checkAsked(place, { collection, id, asked });
     }
   }
+  return changed.map(({ id }) => id);
 }
 
 /**
