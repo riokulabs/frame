@@ -4,7 +4,15 @@ import { sessionOf } from "../run/run.ts";
 import type { At } from "../save/save.ts";
 import { memberOf, principalsOf } from "./principals.ts";
 
-export { type ChangeRole, changeRoleWith, mayLeave, type RoleChange, type RoleChangeAnswer } from "./change.ts";
+export {
+  type ChangeRole,
+  changeRoleWith,
+  foundIn,
+  holdsAll,
+  mayLeave,
+  type RoleChange,
+  type RoleChangeAnswer,
+} from "./change.ts";
 
 /** An error of the database stays as it is, and is never an empty answer. */
 export interface RoleStore {

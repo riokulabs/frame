@@ -1,4 +1,5 @@
-// The tokens of members (RFC 39). So far their secrets, the key of the app for them, who comes with one, and making one.
+// The tokens of members (RFC 39). So far their secrets, the key of the app for them, who comes with one, making one and
+// stopping one.
 import type { Asker } from "@unpublished/access";
 import { type Database, tokenKeyOf } from "@unpublished/database";
 import type { Save } from "../save/save.ts";
@@ -8,6 +9,7 @@ import { type TokenAnswer, whoAsks } from "./who-asks.ts";
 
 export type { MadeToken, NewToken } from "./create.ts";
 export { type MadeSecret, makeSecret, readSecret, type Secret } from "./secret.ts";
+export { type StopToken, stopTokenWith } from "./stop.ts";
 export type { TokenAnswer } from "./who-asks.ts";
 
 export interface TokenStore {

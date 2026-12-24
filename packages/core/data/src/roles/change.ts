@@ -110,19 +110,20 @@ function refusedBy(
   if (!giver.isActive) {
     return { ok: false, code: "access.not_held" };
   }
-  // Undefined for a role that is gone: it could come back, so nobody but an owner touches it.
-  const lacking = (one: string) => missingFor(giver.roles, one);
-  const holds = (one: string) => lacking(one)?.length === 0;
-  if ((kind === "take" || holds(role)) && target.roles.every(holds)) {
+  if (holdsAll(missingFor, giver.roles, kind === "take" ? target.roles : [role, ...target.roles])) {
     return undefined;
   }
   // Of the role that was asked for, and not of others that this member has: whoever asks may not see those.
-  const missing = lacking(role) ?? [];
+  const missing = missingFor(giver.roles, role) ?? [];
   return { ok: false, code: "access.not_held", ...(missing.length === 0 ? {} : { missing }) };
 }
 
+/** For whoever is no owner. A role that is gone could come back, so nobody but an owner touches it. */
+export const holdsAll = (missingFor: MissingFor, own: readonly string[], roles: readonly string[]): boolean =>
+  roles.every((role) => missingFor(own, role)?.length === 0);
+
 /** Without a lock of their row: no role changes while this transaction holds the number of the workspace. */
-async function foundIn({ build, workspaceId, rows }: Session, member: string): Promise<Found> {
+export async function foundIn({ build, workspaceId, rows }: Session, member: string): Promise<Found> {
   const query = build
     .selectFrom("sys_member as m")
     .leftJoin("sys_member_role as r", (join) =>

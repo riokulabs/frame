@@ -29,6 +29,8 @@ export {
   makeTokenStore,
   type NewToken,
   readTokenKey,
+  type StopToken,
+  stopTokenWith,
   type TokenAnswer,
   type TokenStore,
 } from "./tokens/tokens.ts";
