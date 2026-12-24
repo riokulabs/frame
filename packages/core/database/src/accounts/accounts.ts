@@ -7,6 +7,7 @@ import { addSignIn, removeSignIn, removeSignInsOf, userOfSignIn } from "./sign-i
 import { addUser, type FoundUser, lockPassword, setPassword, userByAddress } from "./users.ts";
 
 export type { FoundLink, LinkKind } from "./links.ts";
+export { onBoth, sendTo } from "./send.ts";
 export { type Tries, triesOf } from "./tries.ts";
 export type { FoundUser } from "./users.ts";
 

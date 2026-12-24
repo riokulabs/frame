@@ -1,4 +1,5 @@
-// The order of a list, and in which parts it is read (RFC 27 rules 16 to 18, 21 and 22, RFC 17 rule 16).
+// The order of a list, and in which parts it is read (RFC 27 rules 16 to 18, 21 and 22, RFC 28 rules 16, 21 and 26, RFC 17
+// rule 16).
 import { foldNumber } from "@unpublished/conditions";
 import type { Ref } from "@unpublished/contracts";
 import type { Table } from "@unpublished/database";
@@ -9,13 +10,14 @@ import type { LastRecord } from "./mark.ts";
 import type { SortPart } from "./names.ts";
 import type { ReadQuestion } from "./read-question.ts";
 
-/** The table of a relation that the order goes over. */
+/** A table that the order needs besides: that of a relation, or the folded forms of a record (RFC 28 rule 26). */
 export interface Joined {
   /** Its name in the statement. */
   readonly name: string;
   readonly table: Table;
-  readonly relation: Ref;
-  /** The column that points to it. */
+  /** Absent for folded forms. Those of a record that was not joined are not there either. */
+  readonly relation?: Ref;
+  /** The column that has its ID. */
   readonly from: string;
 }
 /** One statement of a page. */
@@ -46,6 +48,9 @@ export interface Sorted {
 interface Found extends Step {
   /** No two records have the same value. */
   readonly isUnique: boolean;
+  readonly isFolded: boolean;
+  /** The folded forms of the records themselves, whose index has this order. */
+  readonly folds?: string;
 }
 
 /** The number of the order of texts by their characters (RFC 21 rule 18). Another order gets another number. */
@@ -64,7 +69,8 @@ export const orderMark = (model: Model, { collection, sort }: Pick<ReadQuestion,
 const plainNames = ["id", "createdAt", "updatedAt"];
 
 export function orderOf(sorted: Sorted): Order {
-  const joined = joinedIn(sorted);
+  const links = linksIn(sorted);
+  const joined = [...links, ...foldsIn(sorted, links)];
   const found = sorted.sort.map((part) => foundOf(sorted, joined, part));
   const at = found.findIndex(({ column }) => column === "t.id");
   const descending = found.at(-1)?.descending ?? false;
@@ -76,7 +82,7 @@ export function orderOf(sorted: Sorted): Order {
 
 function halvesOf({ isFirst, after }: Sorted, steps: readonly Step[], first: Found | undefined): readonly Half[] {
   // The index of a unique key ends with it, and has the order of the server.
-  const own = first?.isUnique ? [{ ...first, saysEmpty: false }] : steps;
+  const own = first?.isUnique ? [{ ...first, saysEmpty: false }] : steps.map((step) => byFolds(step, first?.folds));
   const values = after && [...after.values, after.id];
   if (!first?.mayBeEmpty) {
     return [{ steps: own, ...(values && { behind: behind(own, values) }) }];
@@ -84,8 +90,9 @@ function halvesOf({ isFirst, after }: Sorted, steps: readonly Step[], first: Fou
   if (!isFirst) {
     return [{ steps }];
   }
-  const { column, descending, isUnique } = first;
-  const empty: Half = { steps: isUnique ? steps.slice(1) : steps, only: { column, isEmpty: true } };
+  const { column, descending, isUnique, isFolded } = first;
+  // A record without its row of folded forms is empty too, and no index knows that. So these go by the next field.
+  const empty: Half = { steps: isUnique || isFolded ? steps.slice(1) : steps, only: { column, isEmpty: true } };
   const others: Half = { steps: own, only: { column, isEmpty: false } };
   if (values === undefined) {
     return descending ? [others, empty] : [empty, others];
@@ -100,10 +107,14 @@ function halvesOf({ isFirst, after }: Sorted, steps: readonly Step[], first: Fou
   return descending ? [rest, empty] : [rest];
 }
 
+/** The same ID, from the table whose index ends with it. With the other one, MariaDB sorts the whole list. */
+const byFolds = (step: Step, folds: string | undefined): Step =>
+  folds !== undefined && step.column === "t.id" ? { ...step, column: `${folds}.id` } : step;
+
 const keyOf = ({ owner, id }: Ref) => `${owner}.${id}`;
 
 /** Each relation once, however many fields go over it. */
-function joinedIn({ tables, collection, sort }: Sorted): Joined[] {
+function linksIn({ tables, collection, sort }: Sorted): Joined[] {
   const relations = new Map(sort.flatMap(({ over }) => (over === undefined ? [] : [[keyOf(over.relation), over]])));
   return [...relations.values()].map(({ relation, collection: related }, index) => ({
     ...{ name: `sort${index}`, table: tableOf(tables, related), relation },
@@ -111,27 +122,46 @@ function joinedIn({ tables, collection, sort }: Sorted): Joined[] {
   }));
 }
 
+/** Those of the records themselves, and of each related one whose text is asked for. */
+function foldsIn({ tables, collection, sort }: Sorted, links: readonly Joined[]): Joined[] {
+  const texts = sort.filter(isText);
+  const owners = new Map(texts.map(({ over }) => [linkOf(links, over)?.name ?? "t", over?.collection ?? collection]));
+  return [...owners].map(([owner, of]) => ({
+    ...{ name: `${owner}_folds`, table: tableOf(tables, of, foldNumber), from: `${owner}.id` },
+  }));
+}
+
+/** It goes by its folded form (rule 17). */
+const isText = ({ type }: SortPart) => type === "string";
+
+const linkOf = (links: readonly Joined[], over: SortPart["over"]) =>
+  over && links.find(({ relation }) => relation !== undefined && keyOf(relation) === keyOf(over.relation));
+
 function foundOf({ model, tables, collection, sort }: Sorted, joined: readonly Joined[], part: SortPart): Found {
   const { field, over, descending } = part;
   const own = over === undefined ? collection : collectionIn(model, over.collection);
-  const table = tableOf(tables, own);
+  const isFolded = isText(part);
+  const table = tableOf(tables, own, isFolded ? foldNumber : undefined);
   // A moment with its zone goes by the moment, which is its last column.
   const column = columnsOf(table, field).at(-1);
   if (column === undefined) {
     throw new TypeError(`Nobody knows what stands in the field ${part.name}.`);
   }
-  const link = over && joined.find(({ relation }) => keyOf(relation) === keyOf(over.relation));
+  const name = linkOf(joined, over)?.name ?? "t";
   const ranks = ranksOf(own, field);
   const isPlain = over === undefined && "system" in field && plainNames.includes(field.system);
   return {
     ...{
-      column: `${link?.name ?? "t"}.${column.name}`,
+      column: `${name}${isFolded ? "_folds" : ""}.${column.name}`,
       form: column.form,
       descending,
       saysEmpty: !isPlain,
       ...(ranks === undefined ? {} : { ranks }),
     },
     mayBeEmpty: over !== undefined || !column.required,
+    isFolded,
+    ...(isFolded && over === undefined && sort[0] === part ? { folds: "t_folds" } : {}),
+    // The table of folded forms has no unique key: X1 and x1 are two values with one folded form (RFC 28 rule 21).
     isUnique:
       sort[0] === part &&
       over === undefined &&
@@ -152,8 +182,9 @@ function ranksOf(collection: AnyCollection, part: SortPart["field"]): readonly s
       : undefined;
 }
 
-function tableOf(tables: readonly Table[], collection: Ref): Table {
-  const table = tables.find((one) => keyOf(one.collection) === keyOf(collection));
+/** That with the records, or with their folded forms. */
+function tableOf(tables: readonly Table[], collection: Ref, folds?: number): Table {
+  const table = tables.find((one) => one.folds === folds && keyOf(one.collection) === keyOf(collection));
   if (table === undefined) {
     throw new TypeError("The model and the tables are not of the same app.");
   }

@@ -39,29 +39,37 @@ const wholeStop = 40_000; // Milliseconds, as for the plugins (RFC 11 rules 18 a
 const afterError = 5_000;
 const longestFarewell = 1_000;
 
-/** Opens the database, and says that this release uses it. Gives it only if it is right for this release (rule 36). */
-export async function open(options: AppDatabase, history: History, markKeys: OpenApp["markKeys"]): Promise<Opened> {
-  let opened: Pick<OpenApp, "database" | "processId"> | undefined;
-  try {
-    opened = { database: await openDatabase(options), processId: randomUUID() };
-    await announce(opened.database, history, opened.processId);
-    const problem = await fits(opened.database, history);
-    if (problem === undefined) {
-      return { ok: true, open: { ...opened, workspaceId: await makeWorkspace(options), markKeys } };
-    }
-    await leave(opened, AbortSignal.timeout(longestFarewell));
-    return { ok: false, problem };
-  } catch (error) {
-    await (opened === undefined ? undefined : leave(opened, AbortSignal.timeout(longestFarewell)));
-    if (error instanceof ListElsewhereError) {
-      const fix = 'do that, or name the database of another app in "databaseName".';
-      return { ok: false, problem: { code: error.code, message: error.message, where: ['settings["core"]'], fix } };
-    }
-    if (!(error instanceof DatabaseError)) {
-      throw error;
-    }
-    return { ok: false, problem: problemOf(error) };
-  }
+export interface Attempts {
+  /** Gives the database only if it is right for this release (rule 36). Once open, it stays open for the next attempt. */
+  attempt(): Promise<Opened>;
+  /** For when no attempt follows. It takes back what the attempts wrote, and closes the database. */
+  giveUp(): Promise<void>;
+}
+
+/** To open the database, and to say that this release uses it. */
+export function attemptsToOpen(options: AppDatabase, history: History, markKeys: OpenApp["markKeys"]): Attempts {
+  const processId = randomUUID();
+  let database: Database | undefined;
+  return {
+    async attempt() {
+      try {
+        database ??= await openDatabase(options);
+        await announce(database, history, processId);
+        const problem = await fits(database, history);
+        if (problem !== undefined) {
+          return { ok: false, problem };
+        }
+        return { ok: true, open: { database, processId, workspaceId: await makeWorkspace(options), markKeys } };
+      } catch (error) {
+        return { ok: false, problem: problemOf(error) };
+      }
+    },
+    async giveUp() {
+      if (database !== undefined) {
+        await leave({ database, processId }, AbortSignal.timeout(longestFarewell));
+      }
+    },
+  };
 }
 
 /** The one of an app with a single customer is there from the first start (RFC 35 rule 6). No setting says "many" yet. */
@@ -95,15 +103,23 @@ async function leave(
   await Promise.race([isDone, isOver]);
 }
 
-function problemOf({ code, message }: DatabaseError): OpenProblem {
+function problemOf(error: unknown): OpenProblem {
   const where = ['settings["core"]'];
+  if (error instanceof ListElsewhereError) {
+    const fix = 'do that, or name the database of another app in "databaseName".';
+    return { code: error.code, message: error.message, where, fix };
+  }
+  if (!(error instanceof DatabaseError)) {
+    throw error;
+  }
+  const { code, message, cause } = error;
   if (code === "database.unsupported_server") {
     return { code, message, where, fix: 'do that, or name another server in "databaseHost" and "databasePort".' };
   }
   const settings = ["databaseHost", "databasePort", "databaseName", "databaseUser", "databasePassword"];
   return {
     code,
-    message: "The database cannot be used now, so no plugin was started.",
+    message: `The database cannot be used now, so no plugin was started.${cause === undefined ? "" : ` The reason has the code ${cause.code}.`}`,
     where,
     fix: `check that it runs, and that ${settings.map((name) => `"${name}"`).join(", ")} and "databaseTls" are right.`,
   };

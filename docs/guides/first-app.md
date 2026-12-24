@@ -12,7 +12,7 @@ Everything on this page works today. A test follows it from top to bottom, so it
 - **You cannot install the framework.** Its packages are not published, so this works only inside a clone of this repository. The names that begin with
   `@unpublished/` will change. The first release comes after [the third stage](../roadmap.md).
 - **There is no command line.** A few small files of your own take its place. The plan for it: [project and command line](../branches/13-developer-experience/project-and-command-line.md).
-- **There is no data, no sign-in and no API.** A plugin can offer a service and use one. [The build plan](../roadmap.md#build-plan) says when the rest comes.
+- **The app on this page has no data, no sign-in and no API.** It shows how a plugin offers a service and uses one. [Start the help desk](../../tests/support/first-start/README.md) shows an app that has all three.
 - **There is no license.** You may read the code, but not use it ([README](../../README.md)).
 
 ## Before you begin
@@ -451,8 +451,8 @@ my-app is running
 Goodbye!
 ```
 
-The app now listens. Your link has a long secret in place of the dots, and it is another one at each start. Keep it to yourself, because it opens the app. There is nothing to see behind it
-yet: every address answers that it does not exist. Is another program using the port 3000? Then write `APP__CORE__PORT=3001` in `.env`.
+The app now listens. Your link has a long secret in place of the dots, and it is another one at each start. Keep it to yourself, because it opens the app. There is nothing to see behind it,
+because this app has no API: every address answers that it does not exist. Is another program using the port 3000? Then write `APP__CORE__PORT=3001` in `.env`.
 
 The app stopped its plugins before it ended. It does the same when a server asks it to end with the signal `SIGTERM`. A plugin has 5 seconds to stop, and all of them together 40. If you
 press Ctrl+C a second time, the app ends at once.

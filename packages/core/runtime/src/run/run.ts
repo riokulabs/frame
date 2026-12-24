@@ -1,11 +1,12 @@
 // Runs an app as the whole program of a process (RFC 11 rules 31 to 38, RFC 20 rules 35 to 45).
 import { type AppRun, safeText } from "@unpublished/contracts";
 import { endedProcess, isLoadingCode, startApp, uncaughtError } from "@unpublished/kernel";
-import { prepareApp } from "../prepare/prepare.ts";
-import { open, StopTime } from "./open.ts";
+import { type PreparedApp, prepareApp } from "../prepare/prepare.ts";
+import { attemptsToOpen, type Opened, StopTime } from "./open.ts";
 import { markKeysOf } from "./page-key.ts";
-import { type FixOf, report, sayResting, write } from "./report.ts";
+import { type FixOf, report, sayResting, sayWaiting, write } from "./report.ts";
 import { nobody, serve, type WhoAsks } from "./serve.ts";
+import { waitUntilOpen } from "./wait.ts";
 
 export interface RunOptions {
   /** For whoever knows more about the way out of a problem before the start, such as the command that comes next. */
@@ -60,11 +61,9 @@ export async function runFor(appFolder: string, whoAsks: WhoAsks, fixOf?: FixOf)
     report(prepared.problems, prepared.warnings, fixOf);
     return end(1);
   }
-  const { app, database, history, resting } = prepared.value;
+  const { app, resting } = prepared.value;
   sayResting(resting);
-  const keys = database === undefined ? undefined : await markKeysOf(appFolder, app);
-  report([], keys?.warning ? [keys.warning] : []);
-  const opened = database && keys && (await open(database, history, keys.markKeys));
+  const opened = await openedFor(appFolder, prepared.value, fixOf);
   if (opened?.ok === false) {
     report([opened.problem], [], fixOf);
     return end(1);
@@ -88,4 +87,19 @@ export async function runFor(appFolder: string, whoAsks: WhoAsks, fixOf?: FixOf)
   await (opened === undefined ? undefined : stopTime.close(opened.open));
   report(problems);
   return end(problems.length === 0 ? 0 : 1);
+}
+
+/** Waits until the database is ready. Gives nothing for an app that has none. */
+async function openedFor(
+  appFolder: string,
+  { app, database, history }: PreparedApp,
+  fixOf: FixOf | undefined,
+): Promise<Opened | undefined> {
+  if (database === undefined) {
+    return undefined;
+  }
+  // Once, before the app waits: a key that cannot be kept would be another one, with another warning, at each attempt.
+  const { markKeys, warning } = await markKeysOf(appFolder, app);
+  report([], warning === undefined ? [] : [warning]);
+  return waitUntilOpen(attemptsToOpen(database, history, markKeys), (problem) => sayWaiting(problem, fixOf));
 }

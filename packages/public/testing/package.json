@@ -21,6 +21,7 @@
     "@unpublished/database": "workspace:*",
     "@unpublished/kernel": "workspace:*",
     "@unpublished/runtime": "workspace:*",
+    "@unpublished/schema": "workspace:*",
     "semver": "7.8.6"
   },
   "devDependencies": {

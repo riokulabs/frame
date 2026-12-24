@@ -70,7 +70,7 @@ test("RFC 27 rule 24: a mark of another person, agent, workspace, question or or
     { workspaceId: "018f2f6e-0000-7000-8000-00000000000b" },
     { asker: { kind: "member", member: "ben" } },
     { asker: { kind: "agent", agents: ["helper"], member: "anna" } },
-    { asker: { kind: "token", token: "t1", member: "anna" } },
+    { asker: { kind: "token", token: "t1", member: "anna", scope: "read" } },
     { question: { ...question, from: "customer" } },
     { question: { ...question, sort: ["dueAt"] } },
     { question: { ...question, where: { dueAt: { before: "2026-12-24T09:00:00.000Z" } } } },
