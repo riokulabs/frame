@@ -252,4 +252,5 @@ packages/core/control-plane/src/       who-is-there.ts
 | S-103.4 | 17, 40 to 43 | A mark in a record, a filter, a password, an address without an edge and a header: in no line but the four events. The password of the database and the key: in none. A line break in the names of the app and a plugin                                              |
 
 **Tried so far** with Node.js 26.15.1 on Linux. An app that writes to a paused terminal stopped at once. With a thread it went on, and did not end. As a child process it went on and ended. It noticed within half a second that its window was killed. A debugger that was asked for in the window found the app. A replaced `write` missed `writeSync` and the output of another program. `clientError` came for bytes that are no HTTP, with 7 bytes read, and for a connection without a byte, with 0. Not tried on macOS and Windows.
+
 - 2026-12-24, rules 21 and 22: the step stays until somebody is the owner. Where signing up makes members, it would have ended after the first person signed up.
