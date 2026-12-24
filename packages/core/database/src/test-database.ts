@@ -1,5 +1,5 @@
 // Makes and removes a database for a test (RFC 33 rules 4 and 5). It stands here because only this package may use a
-// driver. Nothing takes the name of a database to remove, so no other one can be meant by mistake. It also looks whether
+// driver. Nothing takes the name of a database to remove, only a mark, so no other one can be meant by mistake. It also looks whether
 // the database of a setup is empty, and removes what a killed run left behind (rules 3 and 5).
 import { randomBytes } from "node:crypto";
 import type { Compilable } from "kysely";
@@ -90,10 +90,14 @@ const removers = {
   },
 };
 
-async function removeDatabase(options: DatabaseOptions, name: string): Promise<void> {
+/** Says whether a transaction in it was still open. */
+async function dropDatabase(options: DatabaseOptions, name: string): Promise<boolean> {
   const pool = await openPool({ ...options, max: 1 });
-  const wasOpen = await pool.use(({ query }) => removers[options.engine](query, name)).finally(() => pool.close());
-  if (wasOpen) {
+  return await pool.use(({ query }) => removers[options.engine](query, name)).finally(() => pool.close());
+}
+
+async function removeDatabase(options: DatabaseOptions, name: string): Promise<void> {
+  if (await dropDatabase(options, name)) {
     throw new Error("This test left a transaction open. Wait for it, or end it, before the test ends.");
   }
 }
@@ -102,12 +106,27 @@ const mayNotCreate = "This account may not create a database. Give it this right
 const isNotAllowed = (error: unknown): error is DatabaseError =>
   error instanceof DatabaseError && (error.cause?.code === "42501" || error.cause?.code === 1044);
 
-/** `options` name the database of the setup, where nothing is written. The new one stands beside it. */
-export async function makeTestDatabase(options: DatabaseOptions, tables: readonly Table[] = []): Promise<TestDatabase> {
-  const name = `check_${randomBytes(8).toString("hex")}`;
+/** Nothing is sent before this, and the text that was given is not shown. */
+function checkedMark(mark: string): string {
+  if (!/^[0-9a-f]{8}$/.test(mark)) {
+    throw new TypeError("The mark of a test process has to be 8 digits from 0 to 9 and a to f.");
+  }
+  return mark;
+}
+
+/**
+ * `options` name the database of the setup, where nothing is written. The new one stands beside it. `mark` is that of
+ * this process, for `removeTestDatabasesOf`.
+ */
+export async function makeTestDatabase(
+  options: DatabaseOptions,
+  tables: readonly Table[] = [],
+  mark?: string,
+): Promise<TestDatabase> {
+  const name = `check_${mark === undefined ? "" : checkedMark(mark)}${randomBytes(mark === undefined ? 8 : 4).toString("hex")}`;
   const { engine } = options;
   const own = { ...options, name };
-  const { make, mark, renew } = statements[engine];
+  const { make, mark: made, renew } = statements[engine];
   let last = Promise.resolve();
   // One after another, so that a second one finds nothing left to do.
   const removeIt = () => {
@@ -119,7 +138,7 @@ export async function makeTestDatabase(options: DatabaseOptions, tables: readonl
   });
   try {
     // The mark is first: without it, a later run does not know what a killed one left behind.
-    await run(own, [...mark, ...createStatements(engine, tables)]);
+    await run(own, [...made, ...createStatements(engine, tables)]);
   } catch (error) {
     // The first error says what is wrong. What cannot be removed now, a later run removes by its mark.
     await removeIt().catch(() => {});
@@ -189,5 +208,35 @@ export async function removeOldTestDatabases(options: DatabaseOptions): Promise<
     } catch {
       // It has no mark, somebody holds it, or another run removes it now. A later run looks at it again.
     }
+  }
+}
+
+const isOfRun = {
+  postgres: "SELECT 1 AS found FROM pg_catalog.pg_tables WHERE schemaname = 'public' AND tablename = 'sys_test'",
+  mariadb:
+    "SELECT 1 AS found FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_test'",
+};
+
+/**
+ * Removes at once what a process with this mark left behind, also when a transaction in it is still open. Call it when
+ * the process has ended. If one cannot be removed, it goes on with the others and then fails.
+ */
+export async function removeTestDatabasesOf(options: DatabaseOptions, mark: string): Promise<void> {
+  const start = `check_${checkedMark(mark)}`;
+  const failures: unknown[] = [];
+  for (const { name } of await run(options, [old[options.engine].names])) {
+    if (typeof name !== "string" || !name.startsWith(start) || !nameOfRun.test(name) || name === options.name) {
+      continue;
+    }
+    try {
+      if ((await run({ ...options, name }, [isOfRun[options.engine]])).length === 1) {
+        await dropDatabase(options, name);
+      }
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length > 0) {
+    throw failures[0];
   }
 }

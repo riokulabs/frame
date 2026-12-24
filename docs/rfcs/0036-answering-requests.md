@@ -132,7 +132,7 @@ WWW-Authenticate: Bearer
 24. `answers` in the manifest lists 1 to 10 addresses, each of 1 to 4 parts of `a-z`, `0-9` and `-`. A wrong one, or one whose first part is `w`, gives `plugin.invalid_manifest`. If the address of one plugin is that of another, or begins with all its parts, both give `plugin.address_taken`, which names the two. Whole parts are compared: `/webhooks` is allowed, and `/api/pinger` stands beside `/api/ping`. A check finds this too.
 25. A plugin with `answers` has the function `answer`, and one without has none. One without has no `describe` either. Otherwise it is `plugin.manifest_mismatch`.
 26. `answer` gets a context for this request alone. `run`, `dryRun` and the questions of RFC 27 work for the asker and the workspace of steps 6 and 7, with the cause `request`. The edge learns neither from the context. There is no way to name another.
-27. `request.path` has the parts after the address of the edge, each decoded. `request.query` is the list of names and values in their order, so one that stands twice is seen. `request.headers` has neither `cookie` nor `authorization` nor `x-workspace`.
+27. `request.path` has the parts after the address of the edge, each decoded. `request.query` is the list of names and values in their order, so one that stands twice is seen. `request.headers` has neither `cookie` nor `authorization` nor `x-workspace`. It also has none of `x-forwarded-for`, `forwarded` and `x-real-ip`, whether `core.proxies` names a proxy or not, because each can hold the address of the sender (RFC 47 rule 8). Headers that only one provider sends, such as `cf-connecting-ip`, stay. So this prevents a mistake and is no wall.
 28. `request.signal` is aborted when the other side is gone, or by rule 38. An action that runs then is not stopped: it ends within its 5 seconds.
 29. The edge gives a status from 200 to 599, headers and a body: a text, bytes, or pieces that come one after another. A wrong status or header counts as in rule 30. So does one of these headers, which belong to `http` alone, whatever their value:
     - `Content-Length`, `Transfer-Encoding`, `Connection`, `Keep-Alive`, `Trailer` and `Upgrade`. `http` works out the length in bytes. With a wrong one, the rest of an answer would be read as the beginning of the next, which may be for somebody else;
@@ -141,7 +141,7 @@ WWW-Authenticate: Bearer
 
     A `Vary` of the edge is kept, and that of rule 21 is added. For `HEAD`, 204 and 304, `http` sends no body, also if the edge gives one.
 30. If `answer` throws, or gives nothing usable, the answer is `system.unexpected`, with the number of the request. The log has the error as RFC 30 rule 11 says. All other requests go on.
-31. If there is no answer after 30 seconds, the request is broken off as in rule 38.
+31. If the last byte of the answer was not sent after 30 seconds, the request is broken off as in rule 38.
 32. `describe`, a function of the edge, gets the actions and collections at the start (RFC 37 rules 27 and 28). It gives the patterns of its addresses, what it offers, and its documents, which `http` answers itself. An answer can name one as `route`. The numbers of RFC 30 have that one, and `other` for any that was not given at the start.
 
 ### The form of a failure
@@ -170,6 +170,7 @@ WWW-Authenticate: Bearer
     | `request.key_reused`, any with `input.`, `money.` or `decimal.`, `data.query_too_large`, `data.query_too_slow`, `data.page_mark_invalid` | 422    |
     | `request.in_progress`, `request.replay_unavailable`                                                                                      | 409    |
     | Any other with `request.`                                                                                                                | 400    |
+    | `migration.unknown_state`, `migration.release_too_old`                                                                                   | 409    |
     | `data.version_conflict`                                                                                                                  | 412    |
     | `data.version_required`                                                                                                                  | 428    |
     | Any with `limit.`                                                                                                                        | 429    |
@@ -369,3 +370,4 @@ A server on a free port, with an edge and functions made up in the test. No data
 - 2026-12-23, rule 4: a new connection without a request. Node.js counts it as a late one, and building showed it.
 - 2026-12-23, rules 37 and 39: the kernel waits 1 second longer than the server. With the same time for both, the app could end while the last answers were on their way, and report a fault that was none.
 - 2026-12-24, by RFC 54, rule 8: a line in the window.
+- 2026-12-24, rules 27, 31 and 35: headers with the address of the sender, what the 30 seconds cover, and the status of two codes of a migration. They were 500, although the app has no fault.

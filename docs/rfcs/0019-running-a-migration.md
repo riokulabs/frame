@@ -95,7 +95,7 @@ On PostgreSQL, this is what runs:
 16. A run has the only lease of the database. It ends 60 seconds after it was last renewed, and is renewed every 15 seconds on a connection of its own. If that connection breaks, it is opened again until the 60 seconds are over. Giving the lease back ends its time and keeps the row, so that `holder` never counts from the beginning again.
 17. While another run has the lease, a run gives `migration.running`.
 18. Before each step, and before each batch of filling, the run checks that it still has the lease, for at least 30 more seconds. Without it, it stops. It asks this on the connection that then does the step, and the server closes that connection once it was idle for 20 seconds (`idle_session_timeout` and `idle_in_transaction_session_timeout` on PostgreSQL, `wait_timeout` on MariaDB). So a run that slept between the question and the step can no longer do the step when another one has the lease. After a pause, it opens a new connection and asks again.
-19. After it took over a lease that had run out, a run waits until the server shows no change of a table that the old one began.
+19. After it took over a lease that had run out, a run waits until the server shows no change of a table that the old one began. After 4 minutes it ends with `migration.blocked`.
 20. For each step: write that it started, look what is there, do what is missing, write that it finished. No engine can do all of this at once.
 21. A finished step does not run again.
 22. An index that PostgreSQL left behind as invalid is dropped before it is built again.
@@ -106,7 +106,7 @@ On PostgreSQL, this is what runs:
 27. A run gives `migration.changed` or `migration.wrong_start` before its first step, as in RFC 18 rules 8 and 9. That also holds when the hash in the journal is in no file, while a file has not run yet.
 28. `expand` gives `migration.too_large` before its first step when columns or indexes of earlier migrations, not contracted yet, are what makes it too large.
 29. In a database without a journal, with one that has no line, or with one whose first run did not end (rule 61), `expand` creates all tables that `tablesOf` gives for the last model, also those of the framework, such as `sys_member`, and those of its `hidden` collections, these without foreign keys. It writes every migration down as expanded and contracted.
-30. A `signal` that is aborted stops the run after the step that is running, and gives back the lease.
+30. A `signal` that is aborted stops the run after the step that is running, and gives back the lease. While records are filled, that is after the batch that is running.
 
 ### Filling
 
@@ -216,7 +216,7 @@ export interface RunOptions {
   readonly database: Omit<DatabaseOptions, "keyOf" | "max" | "signal">; // with the account that may change tables
   readonly app?: { readonly user: string; readonly host?: string }; // `host` only on MariaDB, `%` if it is absent
   readonly history: History;
-  readonly work: RecordWork;
+  readonly work?: RecordWork; // without it, a run that has records to fill is refused before its first step
   readonly signal?: AbortSignal;
 }
 export interface RunResult {
@@ -247,22 +247,22 @@ packages/core/database/src/
 
 ## Errors
 
-| Code                        | When                    | What the person can do                                                                |
-| --------------------------- | ----------------------- | ------------------------------------------------------------------------------------- |
-| `migration.too_large`       | Rule 28, RFC 18 rule 22 | Contract first. Or remove now, and add in a later migration                           |
-| `migration.wrong_start`     | Rule 27, RFC 18 rule 8  | Take one of the two files away and plan again                                         |
-| `migration.changed`         | Rule 27, RFC 18 rule 9  | Bring the file back from Git, or plan and finish again                                |
-| `migration.not_allowed`     | Rules 15, 55 and 63     | Use an account that may change tables                                                 |
-| `migration.running`         | Rule 17                 | Wait for the other run                                                                |
-| `migration.lost_lease`      | Rule 18                 | Start again. It goes on where it stopped                                              |
-| `migration.unknown_table`   | Rule 23                 | Rename that table, or the collection                                                  |
-| `migration.too_slow`        | Rules 9 and 11          | On a cluster: wait for a version that can do it. Otherwise report it: a fault in ours |
-| `migration.blocked`         | Rules 24 and 25         | Find the long transaction, and start again                                            |
-| `migration.not_applied`     | Rule 38                 | Expand                                                                                |
-| `migration.release_too_old` | Rule 38                 | Start a newer release, or go back to a backup                                         |
-| `migration.still_in_use`    | Rule 43                 | Stop the processes of the release that it names                                       |
-| `migration.too_early`       | Rule 43                 | Wait until the time that it names                                                     |
-| `migration.records_left`    | Rules 12, 43 and 48     | Correct these records. It gives their number, and workspace and ID of 20 at most      |
+| Code                        | When                    | What the person can do                                                                         |
+| --------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------- |
+| `migration.too_large`       | Rule 28, RFC 18 rule 22 | Contract first. Or remove now, and add in a later migration                                    |
+| `migration.wrong_start`     | Rule 27, RFC 18 rule 8  | Take one of the two files away and plan again                                                  |
+| `migration.changed`         | Rule 27, RFC 18 rule 9  | Bring the file back from Git, or plan and finish again                                         |
+| `migration.not_allowed`     | Rules 15, 55 and 63     | Use an account that may change tables                                                          |
+| `migration.running`         | Rule 17                 | Wait for the other run                                                                         |
+| `migration.lost_lease`      | Rule 18                 | Start again. It goes on where it stopped                                                       |
+| `migration.unknown_table`   | Rule 23                 | Rename that table, or the collection                                                           |
+| `migration.too_slow`        | Rules 9 and 11          | On a cluster: wait for a version that can do it. Otherwise report it: a fault in ours          |
+| `migration.blocked`         | Rules 19, 24 and 25     | Find the long transaction, or wait until the change of an older run has ended, and start again |
+| `migration.not_applied`     | Rule 38                 | Expand                                                                                         |
+| `migration.release_too_old` | Rule 38                 | Start a newer release, or go back to a backup                                                  |
+| `migration.still_in_use`    | Rule 43                 | Stop the processes of the release that it names                                                |
+| `migration.too_early`       | Rule 43                 | Wait until the time that it names                                                              |
+| `migration.records_left`    | Rules 12, 43 and 48     | Correct these records. It gives their number, and workspace and ID of 20 at most               |
 
 A lost connection gives the error of RFC 16. After it, the run can be started again.
 
@@ -330,3 +330,4 @@ On PostgreSQL 16 and MariaDB 11.8, rule 18: a run that slept for 21 to 45 second
 - 2026-12-23, rule 18 was tried on both servers.
 - 2026-12-23, by RFC 40: entries of `takes`, in rule 2.
 - 2026-12-23, by RFC 28, `fold` in `RecordWork`.
+- 2026-12-24, rules 19 and 30: how long a run waits, and where filling stops.

@@ -90,7 +90,7 @@ APP__CORE__ALLOW_INSIDE=["erp.internal:8443"]
     | `allowOpenDescription` | The description of the app can be read without a sign-in                     | `true`                                |
 
 21. An entry in a wrong form, an address in `allowOrigins` that does not begin with `https://` (in development, `http://` with one of the three hosts of rule 11 and a port is taken too), or a collection that is not there, gives `settings.invalid_value`. Whether a collection is there is looked at once the model is made, so not in the same run as rule 5.
-22. The design of each of these features asks `isAllowed(name, entry)`, and refuses when it says no. There is no second way to turn one on.
+22. The design of each of these features asks `isAllowed(name, entry)`, and refuses when it says no. There is no second way to turn one on. In development it says yes to `allowOpenCollections` for each collection, and to no other name without its setting: there the app answers this computer alone, and only with the link of rule 13.
 23. The app sends nothing about itself to anybody. So there is no setting for it. A feature that would do so brings its own, off by default.
 24. A call that is led on, by an answer of the other side or by a name that leads elsewhere, is a new call for rule 20. The design of calls to the outside applies it to the address that is really used.
 25. Each setting of rule 20 that is not off gives the entry `security.allowed` at each start, with its name and the number of entries, and stands in the state as `allowed`, with the entries. The state is for operators alone (RFC 30 rule 42).
@@ -189,3 +189,4 @@ packages/core/http/src/try-out/    link.ts  is-stranger.ts
 - 2026-12-23, rule 12: the key for development is a text. As raw bytes, it would have lost much of itself when it is read as UTF-8.
 - 2026-12-23, rule 14: `/` says that the app runs. Whoever opened the link saw an error, although everything was right.
 - 2026-12-24, by RFC 54, rule 13: the link in the output for programs.
+- 2026-12-24, rule 22: `isAllowed` in development.

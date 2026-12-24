@@ -123,7 +123,7 @@ async function markKey() {
 }
 
 async function openIn(app: PreparedApp, setup: DatabaseOptions): Promise<TestApp> {
-  const made = await makeTestDatabase(setup);
+  const made = await makeTestDatabase(setup, [], process.env["APP_TEST_RUN"]);
   try {
     const database = { ...setup, name: made.name };
     const run = await expand({ database, history: app.history });

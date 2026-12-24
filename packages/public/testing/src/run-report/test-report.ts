@@ -21,6 +21,7 @@ export interface TestedSetup {
   readonly name: string;
   readonly version?: string;
   readonly tried: boolean;
+  /** Why it was not tried, or what is left on it. */
   readonly why?: string;
 }
 

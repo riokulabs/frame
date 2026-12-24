@@ -96,3 +96,31 @@ test("(S) S-053.3: nothing runs when the database of a setup is not empty", asyn
   );
   assert.ok(told.every((one) => !one.tried));
 });
+
+test("(S) RFC 33 rule 5: one process ends halfway: its database is gone, and that of another one stays", async (t) => {
+  const file = join(temporary, "twice.json");
+  writeFileSync(file, JSON.stringify([setup, setup]));
+  process.env["APP_TEST_SETUPS_FILE"] = file;
+  t.after(() => {
+    process.env["APP_TEST_SETUPS_FILE"] = setups;
+  });
+  const before = line.made.size;
+  // The second one goes on while what the first one left is removed.
+  const code = `test("asks", async () => {
+    const { system } = await app.workspace();
+    for (let count = 0; count < 20; count += 1) {
+      await system.run("ticket.create", { title: "Door" });
+      if (process.env.APP_TEST_SETUP === "1") process.exit(0);
+      await new Promise((done) => setTimeout(done, 100));
+    }
+  });`;
+  const { problems, setups: told, tried } = await checkConformance(await appWith(code));
+  assert.deepEqual(
+    problems.map(({ code: found }) => found),
+    ["conformance.no_answer"],
+  );
+  assert.equal(tried.requests, 20);
+  assert.ok(told.every(({ tried: isTried, why }) => !isTried || why === undefined));
+  assert.ok(line.made.size >= before + 2);
+  assert.deepEqual(await databasesOfTheKit(), []);
+});

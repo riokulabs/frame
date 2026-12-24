@@ -1,6 +1,12 @@
 // Runs the tests of an app on each kind of database (RFC 33 rules 26, 27, 34 and 35).
 import { join, resolve } from "node:path";
-import { DatabaseError, type DatabaseOptions, isEmptyDatabase, testServerOf } from "@unpublished/database";
+import {
+  DatabaseError,
+  type DatabaseOptions,
+  isEmptyDatabase,
+  removeTestDatabasesOf,
+  testServerOf,
+} from "@unpublished/database";
 import { allSetups } from "../app/app.ts";
 import { type Difference, makeTestReport, type RunFacts, type TestReport } from "../run-report/run-report.ts";
 import type { Limits } from "./run-file.ts";
@@ -23,7 +29,8 @@ async function lookAt(options: DatabaseOptions, environment: NodeJS.ProcessEnv):
     if (!(await isEmptyDatabase(options))) {
       return { setup: { name, version, tried: false, why: "its database is not empty", counts: true }, isUsed: true };
     }
-    return { setup: { name, version, tried: true, counts: true }, place: { name, version, environment } };
+    const clean = (mark: string) => removeTestDatabasesOf(options, mark);
+    return { setup: { name, version, tried: true, counts: true }, place: { name, version, environment, clean } };
   } catch (error) {
     if (!(error instanceof DatabaseError)) {
       throw error;
@@ -53,7 +60,10 @@ const noSetup: Difference = {
   where: ["APP_TEST_SETUPS_FILE"],
   fix: "write a file that lists one, and name it in this variable.",
 };
-const nothing: AuthorTests = { found: [], untested: [], requests: 0 };
+const nothing: AuthorTests = { found: [], untested: [], requests: 0, left: new Map() };
+/** Exported for our own test: a server only rarely refuses to remove one. */
+export const whatIsLeft = (starts: readonly string[]) =>
+  `a process was stopped, and its database may be left. Its name begins with ${starts.join(" or ")}`;
 
 /** With other limits only in our own tests. */
 export async function checkWithin(app: string, tests: string, limits: Limits): Promise<TestReport> {
@@ -62,9 +72,13 @@ export async function checkWithin(app: string, tests: string, limits: Limits): P
     options.map((one, index) => lookAt(one, { ...process.env, APP_TEST_SETUP: String(index + 1) })),
   );
   const isUsed = looked.some((one) => one.isUsed);
-  const setups = looked.map(({ setup }) => (isUsed ? { ...setup, tried: false } : setup));
   const places = isUsed ? [] : looked.flatMap(({ place }) => (place === undefined ? [] : [place]));
-  const { found, untested, requests } = places.length === 0 ? nothing : await runAuthorTests(tests, places, limits);
+  const { found, untested, requests, left } =
+    places.length === 0 ? nothing : await runAuthorTests(tests, places, limits);
+  const setups = looked.map(({ setup, place }) => {
+    const starts = place && left.get(place);
+    return { ...setup, ...(isUsed && { tried: false }), ...(starts && { why: whatIsLeft(starts) }) };
+  });
   return makeTestReport({
     test: "conformance",
     tried: { collections: 0, relations: 0, actions: 0, requests },
