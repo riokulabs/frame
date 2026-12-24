@@ -1,0 +1,24 @@
+// Runs a file in a process that reaches nothing but its database, and starts no other program (RFC 33 rules 17 to 19).
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { extname } from "node:path";
+import { createInterface } from "node:readline";
+import type { Readable } from "node:stream";
+import type { OutsideCall } from "./network.ts";
+
+/** A plugin may need files and native add-ons, and the database needs the network, which `preload` closes. */
+const permitted = ["--permission", "--allow-net", "--allow-fs-read=*", "--allow-fs-write=*", "--allow-addons"];
+const preload = new URL(`preload${extname(import.meta.url)}`, import.meta.url).href;
+
+/** `outsideCalls` are complete when the process has ended. The environment names the setup, as for `testApp`. */
+export function startGuarded(file: string, environment: NodeJS.ProcessEnv) {
+  const { NODE_OPTIONS: _, ...env } = environment; // It could permit what is refused here.
+  const child = spawn(process.execPath, [...permitted, "--import", preload, file], {
+    ...{ env, stdio: ["ignore", "pipe", "pipe", "pipe"] },
+  });
+  const calls: OutsideCall[] = [];
+  const lines = createInterface({ input: child.stdio[3] as Readable });
+  lines.on("line", (line) => calls.push(JSON.parse(line)));
+  const outsideCalls: Promise<readonly OutsideCall[]> = once(lines, "close").then(() => calls);
+  return { child, outsideCalls };
+}

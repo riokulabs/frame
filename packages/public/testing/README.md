@@ -27,6 +27,14 @@ test("a new ticket is open", async () => {
 - `member({ roles: ["agent"] })` makes a member with these roles of the app and gives a client that asks as this one. `name` is
   optional, and `owner` works in every app. Any other role gives `test.unknown_role`, and then there is no member.
 - `run` gives the output, or throws an `ActionError` with the code. `tryRun` gives the answer, and does not throw for a refusal.
+- From `testApp` on, the test reaches nothing but its database: a connection, a datagram or looking up a name gives
+  `test.outside_call`, also in the test file itself and for a server on the same computer. Put a plugin in the place of the real
+  one that gives the answer without a network. This stops mistakes, and no code that wants to get out. It does not stop other
+  programs and workers that the app starts.
+- One gap: `lookup`, `lookupService`, `reverse` and each `resolve` of `node:dns` still work for whoever imports them by their
+  name, as in `import { lookup } from "node:dns"`, before `testApp` and after it. The same goes for `node:dns/promises` if
+  something imported it before `testApp`. The connection that follows is refused, but the name itself can carry data out, to a
+  name server.
 - The database is removed when the tests of the file are over. A script without tests has to call `close()`.
 
 ## Name a database server
