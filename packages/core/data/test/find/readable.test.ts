@@ -109,7 +109,7 @@ test("RFC 27 rule 15: include from the other side needs the relation field of th
   const include = { "message.ticket": {} };
   assert.deepEqual(refused([member("agent")], { include }), []);
   assert.deepEqual(refused([member("no-link")], { include }), ["include: message.ticket"]);
-  const deep = { customer: { include: { "ticket.customer": { include } } } };
+  const deep = { customer: { include: { "ticket.customer": { limit: 5, include } } } };
   assert.deepEqual(refused([member("agent")], { include: deep }), []);
   assert.deepEqual(refused([member("no-link")], { include: deep }), [
     "include.customer.include: ticket.customer",

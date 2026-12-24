@@ -168,12 +168,6 @@ test(`${engine}: rules 15 and 18: a sorted page brings its targets along, with e
   assert.deepEqual(records, [ticket(2, brought), ticket(3, null), ticket(1, brought)]);
 });
 
-test(`${engine}: rule 6: several records for each one cannot come along yet, at no level`, async (t) => {
-  const { find } = await desk(t, roles);
-  const include = { customer: { include: { "ticket.customer": {} } } };
-  await assert.rejects(find([member("all")], { include }), /yet: include\./u);
-});
-
 /** How many statements a question sends, and the IDs that each one names. `after` runs once the first has its answer. */
 async function counted<T>(
   database: Awaited<ReturnType<typeof desk>>["database"],

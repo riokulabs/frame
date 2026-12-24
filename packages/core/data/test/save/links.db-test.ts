@@ -2,12 +2,13 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { inspect } from "node:util";
-import { openDatabase, type Session } from "@unpublished/database";
+import type { Session } from "@unpublished/database";
 import { DataError } from "../../src/save/save.ts";
 import { databaseFor, engine } from "../support/database.ts";
 import { type Acting, acme, begun, birch, idOf, member, model } from "./support/desk.ts";
 import { everythingIn } from "./support/everything.ts";
 import { provenIn } from "./support/proven.ts";
+import { somebodyElse } from "./support/somebody-else.ts";
 
 const [kim, lee, blocked, deleted, unknown, theirs] = [1, 2, 3, 4, 5, 6].map(idOf) as [
   ...[string, string, string],
@@ -19,23 +20,6 @@ const nowhere = idOf(7);
 const foldTable = "sys_fold1_task_6da6a892ca";
 const by = (...roles: string[]): Acting => ({ bearers: roles.map((role) => member(role)) });
 const fromCode: Acting = { part: { name: "task.import" } };
-
-/** Changes a customer while an action runs. A call inside the function of another one needs a database of its own. */
-async function somebodyElse(t: TestContext, options: Parameters<typeof openDatabase>[0]) {
-  const elsewhere = await openDatabase(options);
-  t.after(() => elsewhere.close(AbortSignal.timeout(2000)));
-  const remove = (id: string) =>
-    elsewhere.transaction(acme, async ({ build, run }) => {
-      await run(build.deleteFrom("customer").where("workspace_id", "=", acme).where("id", "=", id));
-      const gone = build.updateTable("sys_record").set({ state: "deleted" });
-      await run(gone.where("workspace_id", "=", acme).where("id", "=", id));
-    });
-  const move = (id: string, region: string) =>
-    elsewhere.transaction(acme, ({ build, run }) =>
-      run(build.updateTable("customer").set({ region }).where("workspace_id", "=", acme).where("id", "=", id)),
-    );
-  return { remove, move };
-}
 
 /** Kim in the north, Lee in the south. `sent` has every statement of the actions. */
 async function desk(t: TestContext) {
