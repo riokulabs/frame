@@ -1,6 +1,6 @@
 // Finds the records whose field is empty, and passes them on to be filled (RFC 19 rules 18, 31 and 32).
 import type { Json } from "@unpublished/contracts";
-import type { Ref } from "@unpublished/schema";
+import type { Model, Ref } from "@unpublished/schema";
 import type { Engine } from "../connect/connect.ts";
 import { quoted } from "../tables/tables.ts";
 import type { Walk } from "./carry-out.ts";
@@ -16,8 +16,11 @@ export interface FillTask {
 }
 /** What a run cannot do itself, because it changes records. */
 export interface RecordWork {
-  /** In one transaction, and only those that are still empty then. */
-  fill(task: FillTask): Promise<void>;
+  /**
+   * In one transaction, and only those that are still empty then. `model` is that of the migration that runs: a later one
+   * can have more columns, or miss this field.
+   */
+  fill(task: FillTask, model: Model): Promise<void>;
 }
 
 const mostAtOnce = 1000;
@@ -38,6 +41,7 @@ export function fillRecords(
   engine: Engine,
   { table, column, task }: Extract<Step, { kind: "fill" }>,
   work: RecordWork,
+  model: Model,
 ): Walk {
   const { text, values } = behind[engine];
   const empty = `SELECT workspace_id, id FROM ${quoted(engine, table)} WHERE ${quoted(engine, column)} IS NULL`;
@@ -53,7 +57,7 @@ export function fillRecords(
         signal?.throwIfAborted();
         // Reading a large table takes long, so this asks for the lease once more.
         await turn(async () => {});
-        await work.fill({ workspaceId, ...task, ids: some.map(([, id]) => id) });
+        await work.fill({ workspaceId, ...task, ids: some.map(([, id]) => id) }, model);
       }
       last = found.at(-1);
       isEnd = found.length < mostAtOnce;

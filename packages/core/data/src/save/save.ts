@@ -4,6 +4,7 @@ import type { DataAccess, Json, ReadAccess, RecordValues, Ref, Seen } from "@unp
 
 export { DataError, notYet } from "../error.ts";
 export { savesOf } from "./begin.ts";
+export { type FillPlace, fillRecords } from "./fill.ts";
 export { get } from "./get.ts";
 export { changeMember, lockMember, ofCore } from "./of-core.ts";
 export { collectionIn } from "./places.ts";
@@ -17,7 +18,8 @@ export interface At {
 /** The action or a hook, as the history names it (rule 34). */
 export interface ChangePart {
   readonly name: string;
-  readonly by: Asker;
+  /** Absent for a migration: nobody asked for it. */
+  readonly by?: Asker;
   /** The place of the part that caused this one. */
   readonly causedBy?: number;
   /** An action of the model that the request itself named (rules 14 and 28). */

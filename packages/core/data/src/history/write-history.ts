@@ -48,7 +48,7 @@ async function writeCommit(session: Session, head: CommitHead, parts: readonly C
   const { id, now, action, cause, member = null } = head;
   const written = parts.map(({ name, by, causedBy }) => ({
     name,
-    by,
+    ...(by === undefined ? {} : { by }),
     ...(causedBy === undefined ? {} : { causedBy }),
   }));
   await session.run(

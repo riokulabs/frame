@@ -4,7 +4,6 @@ import type { Settings } from "@unpublished/contracts";
 import {
   type Answers,
   checkHistory,
-  expand,
   findOpen,
   finishMigration,
   type History,
@@ -13,7 +12,7 @@ import {
   readHistory,
 } from "@unpublished/database";
 import { readApp, warningInWords } from "@unpublished/kernel";
-import { addressOf, readModel } from "@unpublished/runtime";
+import { addressOf, expandApp, readModel } from "@unpublished/runtime";
 import { asProblem, type CliProblem, failed } from "../answer.ts";
 import { changeInWords, withoutFill } from "../changes.ts";
 import { databaseProblem } from "../database-problem.ts";
@@ -167,7 +166,7 @@ async function expandAt(core: Settings, history: History) {
   }
   const isOwn = ["databaseMigrationUser", "databaseMigrationPassword"].some((name) => core.get(name) !== undefined);
   try {
-    return await expand({ database, history, ...appAccount(core, database) });
+    return await expandApp({ database, history, ...appAccount(core, database) });
   } catch (error) {
     return { ok: false as const, problems: [databaseProblem(error, isOwn ? "databaseMigration" : "database")] };
   }
