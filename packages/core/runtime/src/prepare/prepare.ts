@@ -73,7 +73,11 @@ export async function prepareApp(
   const model = await ran("schema", () => modelOf(folder, read.app, read.warnings));
   const past = model.ok ? await ran("migrations", () => historyOf(withMigrations, model.value, outside)) : undefined;
   const required = model.ok ? requiredFor(model.value.model) : [];
-  const options = { read: read.app, required, outside, forMigrations, ...(onLoad && { onLoad }) };
+  let mode: LoadedApp["mode"] | undefined;
+  const onMode = (found: LoadedApp["mode"]) => {
+    mode = found;
+  };
+  const options = { read: read.app, required, outside, forMigrations, onMode, ...(onLoad && { onLoad }) };
   const loaded = await ran("plugins", () => loadApp(folder, environment, options));
   const own = await ran("code", () => readOwnCode(folder, onLoad));
   const stored =
@@ -90,6 +94,7 @@ export async function prepareApp(
       problems: steps.flatMap(problemsIn),
       notRun: [...missed, ...notRun],
       ...similarOf(read),
+      ...(mode && { mode }),
     };
   };
   if (!model.ok || !loaded.ok || !own.ok) {
