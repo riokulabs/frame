@@ -261,6 +261,7 @@ test(`${engine}: each command of the page gives what the page shows, and nobody 
   failed.push(...(await follow(reader, steps.slice(expanded))));
   const codes = failed.map((line) => line.replace("node run.ts: error migration.", ""));
   assert.deepEqual(codes, ["not_applied", "missing", "not_applied"]);
+  assert.equal((await runIn(app, "ls -l .env .env.cookies | cut -c 1-10")).output, "-rw-------\n".repeat(2));
 
   // Tom signs up in a browser of his own, and is no member. As a member without a role, he may do nothing.
   const curl = "curl --silent --cookie .env.tom --cookie-jar .env.tom";

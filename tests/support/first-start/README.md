@@ -37,6 +37,7 @@ The build prints nothing when it worked. Stay in this folder and in this termina
 Everything that the app must know of this computer stands in one file, `.env`. This writes it, with a password that nobody knows:
 
 ```sh
+umask 077
 cat > .env <<END
 APP__CORE__ENVIRONMENT=development
 APP__CORE__SIGN_UP=true
@@ -52,6 +53,7 @@ END
 ```
 
 - `env:DB_PASSWORD` says that the password stands in the variable `DB_PASSWORD`. The database gets it from the same line.
+- `umask 077` keeps what you write in this terminal from the other accounts of the computer.
 - Git ignores this file, so the password is never committed. Keep it that way in an app of your own.
 - `development` counts only if it stands in the same place as the address of the database. So a file that was left behind never opens an app in production.
 
@@ -161,6 +163,7 @@ the beginning of the same link, up to the number of the port. With another port,
 ```sh
 APP=http://localhost:3000
 LINK=http://localhost:3000/.try/your-link-ends-with-other-letters-each-time
+umask 077
 curl --silent --output /dev/null --cookie-jar .env.cookies "$LINK"
 ```
 
