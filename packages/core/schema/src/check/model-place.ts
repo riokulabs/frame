@@ -3,7 +3,7 @@ import { type JsonPlace, safeText } from "@unpublished/contracts";
 
 const known: readonly unknown[] = [
   ...["format", "hash", "collections", "core", "owner", "id", "name", "plural", "scope", "mode", "extendable", "title"],
-  ...["fields", "indexes", "pointedAtBy", "collection", "field", "system"],
+  ...["hiddenFields", "fields", "indexes", "pointedAtBy", "collection", "field", "system"],
   ...["type", "required", "personal", "default", "unique", "min", "max", "precision", "scale", "options"],
   ...["target", "many", "global", "onDelete", "initial", "states", "transitions", "category", "effects"],
   ...["takes", "thing", "during", "after", "of", "amount", "value"],

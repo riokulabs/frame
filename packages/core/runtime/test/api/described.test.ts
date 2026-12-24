@@ -132,7 +132,7 @@ const name = {
 test("RFC 37 rules 21 and 27, RFC 13 rule 65: a collection with each field, and what a question can do with it", () => {
   assert.deepEqual(
     described.collections.map((one) => one.name),
-    model.collections.map((one) => one.name).sort(),
+    ["core.member", "csat.survey", "customer", "kind", "message", "team", "ticket"],
   );
   assert.deepEqual(collectionNamed("ticket"), {
     ...{ name: "ticket", owner: "app", plural: "tickets" },
@@ -176,8 +176,18 @@ test("RFC 37 rules 21 and 27, RFC 13 rule 65: a collection with each field, and 
   assert.equal(collectionNamed("message")?.fields["ticket"]?.personal, true);
 });
 
+test("RFC 50 rules 14 to 17: of the core, only the members are described, and their name is personal", () => {
+  assert.deepEqual(collectionNamed("core.member"), {
+    ...{ name: "core.member", owner: "core", plural: "members" },
+    fields: { ...system("core.member"), name: { ...name, ...perhaps, personal: true } },
+    relations: {},
+  });
+  const more = { ...model, core: [...model.core, { ...model.core[0], id: "col_other", name: "core.other" }] } as Model;
+  assert.deepEqual(describedOf(more, actions).collections, described.collections);
+});
+
 test("RFC 21 rule 4, RFC 27 rule 8: a question takes just the comparisons and the orders that are described", () => {
-  const fields = ["ticket", "kind"].flatMap((from) =>
+  const fields = ["ticket", "kind", "core.member"].flatMap((from) =>
     Object.entries(collectionNamed(from)?.fields ?? {}).map(([field, about]) => ({ from, field, ...about })),
   );
   for (const { from, field, compares, sorts } of fields) {
