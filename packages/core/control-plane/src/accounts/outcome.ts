@@ -13,6 +13,11 @@ export type Refusal = Extract<Outcome<object>, { readonly ok: false }>;
 /** The same for each reason, so that nobody learns which one it was. */
 export const failed: Refusal = { ok: false, code: "auth.failed" };
 
+/** It does not say which limit (RFC 52 rule 8). */
+export const limited: Refusal = { ok: false, code: "limit.exceeded" };
+/** No place was left to compute a hash (RFC 52 rule 18). */
+export const busy: Refusal = { ok: false, code: "system.busy" };
+
 /** The value itself stands nowhere in it. */
 export const wrongAddress: Refusal = {
   ...{ ok: false, code: "input.invalid", message: "This address cannot be used here.", fields: ["address"] },

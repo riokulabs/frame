@@ -12,7 +12,7 @@ import {
   type WorkspaceMismatch,
   type WorkspaceWays,
 } from "../checks/checks.ts";
-import { isProxy, proxiesOf } from "../request/request.ts";
+import { isProxy, proxiesOf, senderOf } from "../request/request.ts";
 import { makeIsStranger, makeLink, ownNames, startPage, withPort } from "../try-out/try-out.ts";
 import { type Answered, type CallOptions, type Edge, type EdgeFault, makeCallEdge } from "./call-edge.ts";
 import { type ListenProblem, listen } from "./listen.ts";
@@ -88,11 +88,15 @@ export type OpenedServer =
 function entranceOf<Asker>(options: ServerOptions<Asker>, body: CallOptions<Asker>["body"]) {
   const { core, inDevelopment, report } = options;
   const link = inDevelopment ? makeLink(core.port, core.allowOrigins) : undefined;
+  const proxies = proxiesOf(core.proxies ?? []);
   const signingIn =
     inDevelopment && options.signingIn
       ? makeSigningIn({
           ...{ ...options.signingIn, mode: "development", port: core.port },
           ...{ signUp: core.signUp ?? false, body, report },
+          // Without an address, the connection is gone. All of those count as one sender.
+          senderOf: ({ headers, socket }) =>
+            senderOf(socket.remoteAddress ?? "", headers["x-forwarded-for"]?.toString(), proxies),
         })
       : undefined;
   const signInCookies = [...options.signInCookies, ...(signingIn ? [signingIn.cookie] : [])];

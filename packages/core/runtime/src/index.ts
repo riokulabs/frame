@@ -8,6 +8,7 @@ export {
   type AppModel,
   type AppProblem,
   addressOf,
+  expandApp,
   lockChecked,
   type Prepared,
   type PreparedApp,

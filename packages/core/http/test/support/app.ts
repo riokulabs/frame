@@ -21,7 +21,7 @@ const ran = { ok: true, hidden: false, repeated: false } as const;
 
 export interface Heard {
   readonly status: number;
-  /** Without those of Node.js. */
+  /** Without those of Node.js. Of one that stands more than once, each value on a line of its own. */
   readonly headers: Readonly<Record<string, string>>;
   readonly body: string;
 }
@@ -93,7 +93,11 @@ function heardIn(text: string): Heard {
   });
   return {
     status: Number(first.split(" ")[1]),
-    headers: Object.fromEntries(headers.filter(([name]) => !ofNode.includes(name))),
+    headers: Object.fromEntries(
+      headers
+        .filter(([name]) => !ofNode.includes(name))
+        .map(([name]) => [name, headers.flatMap(([other, value]) => (other === name ? [value] : [])).join("\n")]),
+    ),
     body: text.slice(end + 4),
   };
 }

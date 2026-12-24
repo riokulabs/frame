@@ -4,8 +4,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { checkConformance } from "@unpublished/testing";
-import { missing } from "../../src/conformance/check-conformance.ts";
+import { checkConformance, showTestReport } from "@unpublished/testing";
+import { missing, whatIsLeft } from "../../src/conformance/check-conformance.ts";
 import { makeTestReport } from "../../src/run-report/run-report.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "check-conformance-"));
@@ -38,6 +38,30 @@ test("(S) S-053.3: a server that does not answer is untested with the reason, an
   assert.equal(postgres?.tried, false);
   assert.match(postgres?.why ?? "", /^database\.unavailable: /);
   assert.ok(!JSON.stringify(report).includes("its password"));
+});
+
+test("RFC 33 rule 5: a database that may be left is named beside its setup, and the result stays", () => {
+  const setups = [
+    {
+      name: "postgres",
+      version: "16.15",
+      tried: true,
+      counts: true,
+      why: whatIsLeft(["check_0a1b2c3d", "check_0a1b2c3e"]),
+    },
+    { name: "mariadb", version: "11.8.10", tried: true, counts: true },
+  ];
+  const report = makeTestReport({
+    ...{ test: "conformance", tried: { collections: 0, relations: 0, actions: 0, requests: 1 } },
+    ...{ untested: [], setups, found: [], secrets: [] },
+  });
+  assert.equal(
+    showTestReport(report),
+    `conformance: passed
+  postgres 16.15    tried: a process was stopped, and its database may be left. Its name begins with check_0a1b2c3d or check_0a1b2c3e
+  mariadb 11.8.10   tried
+`,
+  );
 });
 
 test("S-053.3: PostgreSQL and MariaDB are enough to pass, and it says that there was no Galera", () => {

@@ -10,7 +10,7 @@ import { goodCatalog, least } from "./support/good-catalog.ts";
 import { ana, appOf, tom } from "./support/runner.ts";
 
 const both = ["core.role.give", "core.role.take"];
-const all = [...both, "core.token.create", "core.token.replace", "core.token.stop"];
+const all = [...both, "core.token.create", "core.token.replace", "core.token.stop", "core.member.update"];
 const always = { required: true, nullable: false, notEmpty: false };
 const nothing = { writes: [], creates: [], changes: [], deletes: [], restores: [], calls: [], emits: [] };
 const ofRole = {
@@ -21,6 +21,22 @@ const ofRole = {
   },
   output: { changed: { type: "boolean", settings: {}, ...always } },
   ...{ takesVersion: false, systemWorkspaceOnly: false, ...nothing, risk: "low" },
+};
+
+/** RFC 50 rule 10: in the form of the one for a collection. */
+const updateMember = {
+  ...{ name: "core.member.update", owner: "core", source: "collection", version: 1 },
+  summary: "Change a record of core.member",
+  input: {
+    id: { type: "id", settings: { collection: "core.member", target: true }, ...always },
+    name: { type: "string", settings: { max: 512 }, required: false, nullable: true, notEmpty: false },
+  },
+  output: {
+    id: { type: "id", settings: { collection: "core.member" }, ...always },
+    version: { type: "integer", settings: {}, ...always },
+  },
+  ...{ target: "id", takesVersion: true, systemWorkspaceOnly: false, ...nothing, risk: "low" },
+  ...{ writes: ["core.member.name"], changes: ["core.member.name"], permissions: ["core.member.update"] },
 };
 
 const byApp = (...changes: object[]): Author => ({
@@ -77,6 +93,7 @@ const stopToken = {
 
 test("RFC 38 rule 11, RFC 39 rule 13: each app has the actions of the framework, also one without a collection", () => {
   assert.deepEqual(goodCatalog(modelOf([])), [
+    updateMember,
     { ...ofRole, name: "core.role.give", summary: "Give a role to a member", permissions: ["core.role.give"] },
     { ...ofRole, name: "core.role.take", summary: "Take a role from a member", permissions: ["core.role.take"] },
     ...[makeToken, replaceToken, stopToken],
@@ -128,7 +145,7 @@ test("RFC 38 rule 11: no action calls one of them, and none is named as what cou
 });
 
 test("RFC 14 rule 4: nobody else defines an action of the framework, also none that is not there", () => {
-  const names = [...all, "core.role.drop", "core.member.export"].map((name) => ({ name }));
+  const names = [...all, "core.role.drop", "core.member.create", "core.member.delete"].map((name) => ({ name }));
   const wrong = (author: Author) => problemsIn(author).map(({ code, actions }) => [code, ...actions]);
   const refused = names.map(({ name }) => ["action.wrong_owner", name]);
   for (const author of [byApp(...names), byPlugin("csat", ...names), byPlugin("core", ...names)]) {
@@ -144,25 +161,29 @@ test("RFC 23 rule 17: a hook on one of them, or that calls one, is refused, also
     return outcome.ok ? [] : outcome.problems.map(({ code, message, fix }) => [code, message, fix]);
   };
   const run = async () => {};
+  const ofHooks = [...both, "core.member.update"];
   for (const owner of ["app", "csat"]) {
     const given = (hook: object): GivenHook => ({ owner, hook: { run, ...hook }, mayWrite: ["ticket", "core.member"] });
-    const on = both.flatMap((name) => [
-      given({ id: `${owner}.a-${name.slice(10)}`, on: name, at: "before", optional: true }),
-      given({ id: `${owner}.b-${name.slice(10)}`, on: name, at: "inside" }),
+    const on = ofHooks.flatMap((name) => [
+      given({ id: `${owner}.a-${name.slice(12)}`, on: name, at: "before", optional: true }),
+      given({ id: `${owner}.b-${name.slice(12)}`, on: name, at: "inside" }),
     ]);
     const says = (name: string) => [
       "action.invalid_hook",
       `on is ${name}, and no hook takes part in an action of the framework.`,
       "take the hook out.",
     ];
-    assert.deepEqual(wrong(on), [says(both[0] ?? ""), says(both[0] ?? ""), says(both[1] ?? ""), says(both[1] ?? "")]);
+    assert.deepEqual(
+      wrong(on),
+      ofHooks.flatMap((name) => [says(name), says(name)]),
+    );
   }
   const calling = wrong([
-    { owner: "csat", hook: { id: "csat.c", on: "ticket.create", at: "inside", calls: both, run } },
+    { owner: "csat", hook: { id: "csat.c", on: "ticket.create", at: "inside", calls: ofHooks, run } },
   ]);
   assert.deepEqual(
     calling.map(([code, message]) => [code, message]),
-    both.map((name) => ["action.invalid_hook", `The hook says that it calls ${name}, which does not exist.`]),
+    ofHooks.map((name) => ["action.invalid_hook", `The hook says that it calls ${name}, which does not exist.`]),
   );
   const twice = { id: "csat.d", on: "core.role.give", at: "inside", calls: ["core.role.give"], run };
   assert.deepEqual(
@@ -176,10 +197,11 @@ test("RFC 23 rule 17: a hook on one of them, or that calls one, is refused, also
 });
 
 test("RFC 23 rule 49: an app starts with them, and without their parts nobody can run one", async () => {
-  const app = appOf({ rights: all.filter((name) => name !== "core.token.replace") });
+  const withParts = all.filter((name) => name !== "core.member.update");
+  const app = appOf({ rights: withParts.filter((name) => name !== "core.token.replace") });
   const unknown = { ok: false, code: "action.unknown", message: "There is no such action." };
   const input = { member: "0197f0c2-0000-7000-8000-0000000000a1", role: "owner" };
-  for (const name of all) {
+  for (const name of withParts) {
     for (const asker of [ana, tom]) {
       assert.deepEqual(await app.run(name, input, { asker }), unknown);
       const asked = { workspaceId: "A", asker, cause: "command", action: name, input } as const;

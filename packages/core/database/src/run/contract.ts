@@ -68,7 +68,7 @@ function openOf({ engine, work }: Means, finished: Finished, one: One): Open {
     if (work === undefined) {
       throw cannotFill(one, step);
     }
-    return [{ name: step.name, walk: fillRecords(engine, step, work) }];
+    return [{ name: step.name, walk: fillRecords(engine, step, work, one.migration.model) }];
   });
   const first = steps.find(({ kind }) => kind === "sql" || kind === "forget");
   return {

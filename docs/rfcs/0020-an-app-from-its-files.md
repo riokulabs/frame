@@ -136,7 +136,7 @@ Once it was applied, the app starts by itself.
     Each `string` here has `minLength: 1`. The drivers take an empty text for none, and would then use a value from the environment, such as `PGDATABASE`, or their own default.
 
 29. An app whose model has a collection needs `databaseEngine`, `databaseHost`, `databaseName` and `databaseUser`. One that is absent gives `settings.missing`, but not with `outside: false` (RFC 26 rule 18). `loadApp` gets these names as `required`, because `kernel` does not know the model.
-30. An app without a collection uses no database. Its settings for one are checked and have no effect. It needs no migration, as long as it has none: `checkHistory` compares a folder without a finished migration with a model without collections. With `outside: false`, an app that has collections and no finished migration yet is no problem either, and neither is one that was only begun: the step `migrations` compares nothing, and the answer names `migrations` under `notChecked` (RFC 26 rule 20). As soon as there is one finished migration, everything is compared, also there.
+30. An app without a collection uses no database. Its settings for one are checked and have no effect. It needs no migration, as long as it has none: `checkHistory` compares a folder without a finished migration with a model without collections. With `outside: false`, an app that has collections and no finished migration yet is no problem either, and neither is one that was only begun: the step `migrations` compares nothing, and the answer names `migrations` under `notChecked` (RFC 26 rule 20). As soon as there is one finished migration, everything is compared, also there. With the option `migrationsIn`, `prepareApp` reads the migrations from that folder instead of the app. Only the kit for tests gives it (RFC 33 rule 8).
 31. If the step `schema` has a problem, no name is required.
 32. No plugin gets these settings: `ctx.settings` holds those of the plugin alone. `LoadedApp.core` has them.
 33. With `only` (RFC 12), no reference under `core` is followed, so an absent secret there is no problem. A check of a plugin needs no password.
@@ -167,8 +167,9 @@ Once it was applied, the app starts by itself.
     - `database.tls_kept`: a `databaseTls: false` did not count (RFC 26 rule 27). It names the place of the `false` and that of the host. This one is written before the database is opened. So if the server has no encryption and the connection fails, the reason stands right above.
     - `database.certificate_unused`: `databaseTls` is `false`, and there is a `databaseCa`. It has no effect.
     - `database.account_too_strong`: the account may change tables, or do things outside its database.
-      - On PostgreSQL it may create something in the schema, owns a table there, also through a role, is a superuser, or is a member of `pg_read_server_files`, `pg_write_server_files` or `pg_execute_server_program`.
-      - On MariaDB it has `ALTER`, `CREATE` or `DROP` for the database or one of its tables, or `SUPER` or `FILE`.
+      - On PostgreSQL it may create something in the schema, owns a table there, also through a role, is a superuser, or is a member of `pg_read_server_files`, `pg_write_server_files` or `pg_execute_server_program`. Each of these counts through a role too, because the account can take the role on with `SET ROLE`.
+      - On MariaDB it has `ALTER`, `CREATE` or `DROP` for the database or one of its tables, or `SUPER` or `FILE`. Rights that come through a role or through `PUBLIC` are not seen.
+    - `app.release_missing`: in production, the release of the app is not known (RFC 30 rule 7).
 
 48. If the question for `database.account_too_strong` fails, there is none. An app that runs its migrations with the account that it runs with gets this warning at each start: that is what S-057.6 asks for.
 
@@ -280,6 +281,7 @@ packages/core/runtime/src/
 | `app.unexpected_file`         | Rule 13                                  | The file                           | Move it out of `actions/`                                                              |
 | `app.unsupported_folder`      | Rule 18                                  | The folder                         | This version of the framework does not read it. Take it out                            |
 | `app.similar_folder`          | Rule 53, a warning. A problem by rule 54 | `<folder>/`                        | Rename it, or choose a name that is not so close                                       |
+| `app.release_missing`         | Rule 47, a warning                       | `package.json`                     | Give it a `version` that fits RFC 30 rule 7                                            |
 | `database.not_encrypted`      | Rule 47, a warning                       | `settings["core"]["databaseTls"]`  | Take `databaseTls` away, or connect on the same computer                               |
 | `database.tls_kept`           | Rule 47, a warning                       | `settings["core"]["databaseTls"]`  | Set `databaseTls` in the same place as the host, or take it away                       |
 | `database.certificate_unused` | Rule 47, a warning                       | `settings["core"]["databaseCa"]`   | Take `databaseTls` away, so that the certificate is checked, or take `databaseCa` away |
@@ -360,3 +362,4 @@ The times of rules 37, 41 and 43 are arguments of an inner function, so tests do
 - 2026-12-23, rules 20 and 21: the manifest says what an action writes and calls outside its plugin. A new version could write one more field of the app, and the lock file showed only the new version number.
 - 2026-12-23, rules 29 and 30: an app can be checked before it has a database and a first migration. Only its start needs them. Without that, the first steps of the guides failed.
 - 2026-12-23, rule 47: the warning about a connection without encryption names the place of the `false`, and a new one says that a `false` did not count. Otherwise somebody looks for the fault in the certificate.
+- 2026-12-24, rule 30: `migrationsIn`. Rule 47: rights through a role, and the warning for a release that is not known.
