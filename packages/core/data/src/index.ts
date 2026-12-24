@@ -3,9 +3,12 @@ export { type Asking, type Finder, makeFinder, readQuestion, sortPart } from "./
 export {
   type ChangeRole,
   changeRoleWith,
+  type ListRoles,
+  listRolesWith,
   mayLeave,
   type RoleChange,
   type RoleChangeAnswer,
+  type RolePage,
   type RoleStore,
   roleStore,
 } from "./roles/roles.ts";
