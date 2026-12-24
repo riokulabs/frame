@@ -17,6 +17,8 @@ export interface ActionFailure {
    * changed since the one that was sent, as far as the caller may read them.
    */
   readonly current?: { readonly version: number; readonly changed: readonly string[] };
+  /** With `access.not_held`: what the caller lacks to hand out this role, with the names of the fields. No condition. */
+  readonly missing?: readonly { readonly right: string; readonly fields?: readonly string[] }[];
   readonly hook?: string;
   readonly action?: string;
   /** The report has the same one. */
