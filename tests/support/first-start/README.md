@@ -190,7 +190,7 @@ Mail to ana@example.com: Sign up for help-desk
 
 ```sh
 CODE=your-code-has-other-letters-than-this-one-x
-curl --silent --cookie .env.cookies --cookie-jar .env.cookies "$APP/.auth/finish" --json "{ \"link\": \"$CODE\", \"password\": \"correct horse battery staple\" }"
+curl --silent --cookie .env.cookies --cookie-jar .env.cookies "$APP/.auth/finish" --json "{ \"link\": \"$CODE\", \"password\": \"choose-your-own-password-here\" }"
 ```
 
 ```json

@@ -109,7 +109,7 @@ export async function people(t: TestContext) {
       writes += 1;
       return tables.transaction((rows) => run(between(rows)));
     };
-    const accounts = makeAccounts({ tables: { ...tables, transaction }, check });
+    const accounts = makeAccounts({ tables: { ...tables, transaction }, check, app: "Orchestra" });
     /** `calls` of the provider and what it got to hash, and how many transactions there were. */
     return { ...accounts, tables, calls, hashed, writes: () => writes };
   };
