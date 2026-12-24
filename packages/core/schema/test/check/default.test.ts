@@ -38,7 +38,11 @@ const defaults: [field: object, right: unknown[], wrong: unknown[]][] = [
   [{ type: "date" }, ["2028-02-29"], ["2027-02-29"]],
   [{ type: "time" }, ["23:59:59"], ["24:00:00"]],
   [{ type: "datetime" }, [start], ["2027-01-31T10:00:00"]],
-  [{ type: "zonedDatetime" }, [berlin], [{ ...berlin, zone: "+02:00" }, start]],
+  [
+    { type: "zonedDatetime" },
+    [berlin],
+    [{ ...berlin, zone: "PST" }, { ...berlin, local: "9999-12-31T00:00:00" }, start],
+  ],
   [
     { type: "money" },
     [euro],

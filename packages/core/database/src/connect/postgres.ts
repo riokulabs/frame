@@ -3,12 +3,30 @@
 import type { Socket } from "node:net";
 import { getCACertificates } from "node:tls";
 import pg from "pg";
-import type { Refusal } from "../transaction/transaction.ts";
+import type { ColumnType, Refusal } from "../transaction/transaction.ts";
 import type { DatabaseOptions, Line } from "./connect.ts";
 
 // json, jsonb, date, time, timestamp and timestamptz. values.ts reads them. As a Date, a date and a timestamp would be read
 // in the time zone of the computer.
 const texts = new Set([114, 3802, 1082, 1083, 1114, 1184]);
+
+/** The numbers of the types that a table of the framework has. */
+const types = new Map<number, ColumnType>([
+  [2950, "id"],
+  [25, "text"],
+  [1042, "text"], // char
+  [1043, "text"], // varchar
+  [20, "bigint"],
+  [1700, "decimal"],
+  [701, "float"],
+  [16, "boolean"],
+  [1082, "date"],
+  [1083, "time"],
+  [1114, "moment"],
+  [1184, "moment"],
+  [114, "json"],
+  [3802, "json"],
+]);
 
 /** What the server said, without its text. Nothing when the error is of the driver. */
 export function refusalInPostgres(error: unknown): Refusal | undefined {
@@ -41,7 +59,8 @@ export async function openPostgres(options: DatabaseOptions, socket: Socket): Pr
   return {
     async query(text, values) {
       const { rows, rowCount, fields } = await client.query(text, [...values]);
-      return { rows, columns: fields.map(({ name }) => name), count: rowCount ?? 0 };
+      const columns = fields.map(({ name }) => name);
+      return { rows, columns, types: fields.map(({ dataTypeID }) => types.get(dataTypeID)), count: rowCount ?? 0 };
     },
     async clean() {
       await client.query("DISCARD ALL");

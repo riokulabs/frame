@@ -1,16 +1,20 @@
 // One try of one action, inside its transaction (RFC 24 rules 26, 32 to 34 and 42).
 import type { Access, Principal } from "@unpublished/access";
-import type { CatalogAction, Json, Collection as Records, RecordValues } from "@unpublished/contracts";
+import type { CatalogAction, Json, Collection as Records, RecordValues, Seen } from "@unpublished/contracts";
 import type { Session, Table } from "@unpublished/database";
 import type { Collection, Model } from "@unpublished/schema";
 import { notYet } from "../error.ts";
 import { collect, type RecordChange, writeHistory } from "../history/history.ts";
+import { type About, type Changing, update } from "./apply.ts";
 import { create } from "./create.ts";
+import { finalsOf } from "./finals.ts";
 import { get } from "./get.ts";
 import { loadNamed, locksOf } from "./lock.ts";
 import { collectionIn } from "./places.ts";
 import { type NewRecord, readableOf } from "./rights.ts";
 import type { Change, ChangePart, CommitHead, PartAccess, Save } from "./save.ts";
+import { moveOf } from "./transition.ts";
+import { type PartOf, sightings } from "./versions.ts";
 
 interface Options {
   readonly model: Model;
@@ -20,66 +24,53 @@ interface Options {
   readonly catalog: readonly CatalogAction[];
 }
 
-interface PartOf {
-  readonly name: string;
-  /** Its place in the list of the history. */
-  readonly place: number;
+/** What one try has done so far, in memory. */
+interface Try extends Changing {
+  /** By ID. One that was changed since is not here. */
+  readonly made: Map<string, NewRecord>;
+  /** Everything that changes something goes through here, so that the history has all of it. */
+  readonly during: <T>(work: () => Promise<T>) => Promise<T>;
 }
 
 /** Begins each try with nothing in memory. `session` has to be that of a transaction. */
 export function savesOf(options: Options): (session: Session, head: CommitHead) => Save {
-  const { model, tables, access } = options;
+  const { model, access } = options;
   return (session, head) => {
     const place = { ...options, session };
-    const locks = locksOf(place);
-    const parts: ChangePart[] = [];
-    const made: NewRecord[] = [];
+    const seen = sightings();
     const history = collect();
-    let hasEnded = false;
-    let running = 0;
-    const recordsOf = (collection: Collection, part: PartOf, bearers: readonly Principal[]): Records => ({
-      async get(id, { lock = false, ...asked } = {}) {
-        if (lock) {
-          await locks([{ collection, id }]);
-        }
-        return get(place, { collection, bearers, id }, asked);
-      },
-      update: async () => notYet("update"),
-      add: async () => notYet("add"),
-      async create(values) {
-        if (hasEnded) {
-          throw new TypeError("This action has ended, and its history is written. It can change nothing more.");
-        }
-        running += 1;
-        try {
-          const about = { model, access, tables, session, head, part: part.name, bearers, collection };
-          const record = await create(about, values);
-          made.push(record);
-          history.add(entryOf(record, part.place));
-          return { id: record.id, version: 1 };
-        } finally {
-          running -= 1;
-        }
-      },
-    });
+    const finals = finalsOf(place);
+    const made: Try["made"] = new Map();
+    const parts: ChangePart[] = [];
+    const { during, end } = untilEnd();
+    const own: Try = { ...place, head, history, locks: seen.noting(locksOf(place)), seen, finals, made, during };
     return {
       part(part, bearers): PartAccess {
-        const own = { name: part.name, place: parts.push(part) - 1 };
-        const data = (name: string) => recordsOf(collectionIn(model, name), own, bearers);
-        return { data, repeated: false, move: async () => notYet("a transition") };
+        const about = { name: part.name, place: parts.push(part) - 1, asked: part.asked === true };
+        seen.began(about);
+        const data = (name: string) => recordsOf(own, collectionIn(model, name), about, bearers);
+        return {
+          ...{ data, repeated: false },
+          async move(name, id, transition, values, given = {}) {
+            const collection = collectionIn(model, name);
+            const move = moveOf(collection, transition);
+            return changed(own, { collection, part: about, bearers, id, move }, values, given);
+          },
+        };
       },
-      load: (named) => loadNamed(place, locks, head.action, named),
-      changed: (readers) => made.flatMap((record) => changeFor(access, readers, record)),
+      async load(named) {
+        const since = seen.now();
+        const { locked, asked } = await loadNamed(place, own.locks, head.action, named);
+        seen.loaded(locked, since);
+        asked.forEach(finals.asked);
+      },
+      changed: (readers) => [...made.values()].flatMap((record) => changeFor(access, readers, record)),
       async end(events) {
-        hasEnded = true;
-        if (running > 0) {
-          throw new TypeError(
-            "A record is still being made, so the history would not have it. Write await before each call.",
-          );
-        }
+        end();
         if (events.length > 0) {
           notYet("an event");
         }
+        await finals.check();
         const runs = history.runs();
         if (runs.length > 0) {
           await writeHistory(session, head, parts, runs);
@@ -88,6 +79,63 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
     };
   };
 }
+
+function untilEnd(): Pick<Try, "during"> & { readonly end: () => void } {
+  let hasEnded = false;
+  let running = 0;
+  return {
+    async during(work) {
+      if (hasEnded) {
+        throw new TypeError("This action has ended, and its history is written. It can change nothing more.");
+      }
+      running += 1;
+      try {
+        return await work();
+      } finally {
+        running -= 1;
+      }
+    },
+    end() {
+      hasEnded = true;
+      if (running > 0) {
+        throw new TypeError(
+          "A record is still being saved, so the history would not have it. Write await before each call.",
+        );
+      }
+    },
+  };
+}
+
+function recordsOf(own: Try, collection: Collection, part: PartOf, bearers: readonly Principal[]): Records {
+  const { during, history, locks, made, seen } = own;
+  return {
+    async get(id, { lock = false, ...asked } = {}) {
+      if (lock) {
+        await locks([{ collection, id }]);
+      }
+      const record = await get(own, { collection, bearers, id }, asked);
+      seen.read(part, id);
+      return record;
+    },
+    update: (id, values, given = {}) => changed(own, { collection, part, bearers, id }, values, given),
+    add: async () => notYet("add"),
+    create: (values) =>
+      during(async () => {
+        const record = await create({ ...own, part: part.name, bearers, collection }, values);
+        made.set(record.id, record);
+        history.add(entryOf(record, part.place));
+        return { id: record.id, version: 1 };
+      }),
+  };
+}
+
+const changed = (own: Try, about: About, values: RecordValues, seen: Seen) =>
+  own.during(async () => {
+    const version = await update(own, about, values, seen);
+    // Whoever asks for it with `get` has the answer for what it is now.
+    own.made.delete(about.id);
+    return { version };
+  });
 
 const entryOf = ({ collection, id, filled }: NewRecord, part: number): RecordChange => ({
   ...{ collection, id, kind: "create", version: 1, part },

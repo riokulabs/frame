@@ -3,8 +3,8 @@ import { type Database, poolOf } from "../connect/connect.ts";
 import { type Calls, inTransaction } from "../transaction/transaction.ts";
 import { type FoundLink, findLink, putLink, useLink } from "./links.ts";
 import { type Send, sendTo } from "./send.ts";
-import { addSignIn, removeSignIn, userOfSignIn } from "./sign-ins.ts";
-import { addUser, type FoundUser, setPassword, userByAddress } from "./users.ts";
+import { addSignIn, removeSignIn, removeSignInsOf, userOfSignIn } from "./sign-ins.ts";
+import { addUser, type FoundUser, lockPassword, setPassword, userByAddress } from "./users.ts";
 
 export type { FoundLink, LinkKind } from "./links.ts";
 export { type Tries, triesOf } from "./tries.ts";
@@ -27,10 +27,13 @@ export interface AccountRows {
   /** The ID of the user. `undefined`: unknown, closed or ended. */
   userOfSignIn(secret: string): Promise<string | undefined>;
   removeSignIn(secret: string): Promise<void>;
+  removeSignInsOf(user: string): Promise<void>;
+  /** The hash as it is now. Nobody else changes it before the transaction ends (RFC 51 rule 18). */
+  lockPassword(user: string): Promise<string | undefined>;
 }
 
-/** Called here, each one takes a connection for itself and gives it back. */
-export interface Accounts extends AccountRows {
+/** Called here, each one takes a connection for itself and gives it back. A lock would be gone at once, so it is not here. */
+export interface Accounts extends Omit<AccountRows, "lockPassword"> {
   /** All of it or nothing. After a conflict, `run` is called again (RFC 16 rule 18). */
   transaction<T>(run: (rows: AccountRows) => Promise<T>): Promise<T>;
 }
@@ -45,6 +48,8 @@ const rowsOn = (send: Send): AccountRows => ({
   addSignIn: (user, secret) => addSignIn(send, user, secret),
   userOfSignIn: (secret) => userOfSignIn(send, secret),
   removeSignIn: (secret) => removeSignIn(send, secret),
+  removeSignInsOf: (user) => removeSignInsOf(send, user),
+  lockPassword: (user) => lockPassword(send, user),
 });
 
 /** `database` is that of the directory (RFC 35 rule 2). */
@@ -64,5 +69,6 @@ export function accountsOf(database: Database): Accounts {
     addSignIn: (user, secret) => within("transaction", (rows) => rows.addSignIn(user, secret)),
     userOfSignIn: (secret) => within("read", (rows) => rows.userOfSignIn(secret)),
     removeSignIn: (secret) => within("transaction", (rows) => rows.removeSignIn(secret)),
+    removeSignInsOf: (user) => within("transaction", (rows) => rows.removeSignInsOf(user)),
   };
 }

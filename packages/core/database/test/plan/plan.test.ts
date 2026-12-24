@@ -131,15 +131,35 @@ test("the file, whole, and planned ten times it is still one", async (t) => {
     ],
     "core": [
       {
+        "extendable": false,
+        "fields": [
+          {
+            "id": "fld_name",
+            "max": 512,
+            "name": "name",
+            "owner": "core",
+            "personal": true,
+            "required": false,
+            "type": "string",
+            "unique": false
+          }
+        ],
         "id": "col_member",
+        "indexes": [],
+        "mode": "normal",
         "name": "core.member",
         "owner": "core",
+        "plural": "members",
         "pointedAtBy": [],
-        "scope": "workspace"
+        "scope": "workspace",
+        "title": {
+          "id": "fld_name",
+          "owner": "core"
+        }
       }
     ],
     "format": 1,
-    "hash": "sha256:86985776e047979c3106626e0402f670ee530fb3b9ed40e33c2df82f29a87ed0"
+    "hash": "sha256:35f0ab22ddda8622de933191c0ea91d7c945cccbd28e36f66b3e3adc5902870b"
   },
   "hidden": []
 }

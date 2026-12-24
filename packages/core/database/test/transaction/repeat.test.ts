@@ -19,7 +19,7 @@ function serverWith(failures: Readonly<Record<string, readonly Error[]>> = {}) {
     if (error !== undefined) {
       throw error;
     }
-    return { rows: [], columns: [], count: 1 };
+    return { rows: [], columns: [], types: [], count: 1 };
   };
   const transaction = {
     query: answer,

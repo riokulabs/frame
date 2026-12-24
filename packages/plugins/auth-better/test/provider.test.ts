@@ -42,6 +42,15 @@ test("RFC 45: node:crypto alone can test the hash, with N 16384, r 16 and p 1", 
   assert.equal(hash, hashOf(password, hash.slice(0, 32)));
 });
 
+test("RFC 51 rule 19: a new hash is of the same form, with a salt of its own, and signIn takes it", async () => {
+  const [hash, other] = [await provider.hash(ctx, { password }), await provider.hash(ctx, { password })];
+  assert.equal(hash, hashOf(password, hash.slice(0, 32)));
+  assert.notEqual(hash, other);
+  const { store } = signedUp(hash);
+  assert.equal(typeof (await provider.signIn(ctx, { store, address, password })), "string");
+  assert.equal(await provider.signIn(ctx, { store, address, password: `${password}!` }), undefined);
+});
+
 test("an address that has a user gets no second one", async () => {
   const { store, calls } = signedUp();
   assert.equal(await provider.signUp(ctx, { store, address, password }), undefined);

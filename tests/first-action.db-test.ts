@@ -1,120 +1,17 @@
 // One action saves one record in one workspace, and only for whoever may: from the request to the rows on the server,
 // through `actions`, `access`, `data` and `database` together.
 import assert from "node:assert/strict";
-import { type TestContext, test } from "node:test";
-import { type Asker, makeAccess, type Principal } from "@unpublished/access";
-import { type ActionReport, type ActionRequest, makeCatalog, makeRunner } from "@unpublished/actions";
-import { makeRecordStore } from "@unpublished/data";
-import { type CallOptions, type Database, stored } from "@unpublished/database";
-import type { Model } from "@unpublished/schema";
-import { allow, defineAction, defineRole, text } from "@unpublished/sdk";
-import { openFor } from "./support/database.ts";
-
-const uuid = (last: number | string) => `019b0000-0000-7000-8000-${String(last).padStart(12, "0")}`;
-const [acme, birch, anaId, evaId, tomId] = [uuid("aa"), uuid("bb"), uuid("a1"), uuid("e1"), uuid("f1")];
-const [ana, eva, tom] = [anaId, evaId, tomId].map((member) => ({ kind: "member", member }) as const) as [
-  Asker,
-  Asker,
-  Asker,
-];
-const now = "2026-12-23T10:00:00.123Z";
-
-const own = (name: string) => ({ owner: "app", id: `fld_${name}`, name });
-const [open, closed] = [
-  { id: "st_open", name: "open", category: "active", effects: [] },
-  { id: "st_closed", name: "closed", category: "done", effects: [] },
-] as const;
-const stateOf = ({ id }: { id: string }) => ({ owner: "app", id });
-const model: Model = {
-  ...{ format: 1, hash: `sha256:${"0".repeat(64)}`, core: [] },
-  collections: [
-    {
-      ...{ owner: "app", id: "col_ticket", name: "ticket", plural: "tickets", scope: "workspace", mode: "normal" },
-      ...{ extendable: true, indexes: [], pointedAtBy: [] },
-      fields: [
-        { ...own("title"), type: "string", max: 20, required: true, unique: false },
-        { ...own("priority"), type: "enum", options: ["low", "normal", "high"], required: false, unique: false },
-        {
-          ...{ ...own("status"), type: "state", states: [open, closed], initial: stateOf(open) },
-          transitions: [
-            {
-              ...stateOf({ id: "tr_close" }),
-              action: "close",
-              from: [stateOf(open)],
-              to: stateOf(closed),
-              require: [],
-            },
-          ],
-        },
-      ],
-    },
-  ],
-};
-
-const phone = defineAction("ticket.phone", {
-  ...{ summary: "Open a ticket for somebody who called", output: {}, writes: ["ticket"], risk: "low" },
-  input: { title: text({ required: true }), priority: text(), chosen: text() },
-  async run(ctx, { title, priority, chosen: id }) {
-    await ctx.data("ticket").create({ title, ...(priority && { priority }), ...(id && { id }) });
-    return {};
-  },
-});
-const agent = defineRole("agent", {
-  grants: [
-    allow("ticket.create", { where: ({ record }) => record.priority.ne("high") }),
-    ...["ticket.read", "ticket.update", "ticket.close", "ticket.phone"].map((right) => allow(right)),
-  ],
-});
-
-/** Ana and Eva have the role `agent` in Acme, and nobody has one in Birch. */
-async function deskOf(t: TestContext, limits: CallOptions = {}) {
-  const { database: own, tables, rowsIn } = await openFor(t, model);
-  const database: Database = {
-    ...own,
-    transaction: (workspace, run, more) => own.transaction(workspace, run, { ...more, ...limits }),
-  };
-  const made = makeCatalog(model, [{ owner: "app", definitions: [phone] }]);
-  assert.ok(made.ok, JSON.stringify(made));
-  const { actions } = made;
-  const read = makeAccess({
-    ...{ model, catalog: actions.catalog, plugins: [], shown: () => ({ and: [] }), holdsSecret: () => false },
-    own: [{ file: "access/agent.ts", name: "agent", value: agent }],
-  });
-  assert.ok(read.ok, JSON.stringify(read));
-  const { access } = read;
-  const roles = new Set([`${acme} ${anaId}`, `${acme} ${evaId}`]);
-  const principalsOf = async ({ workspaceId }: { workspaceId: string }, asker: Asker): Promise<Principal[]> => {
-    const member = "member" in asker ? asker.member : undefined;
-    if (member === undefined || !roles.has(`${workspaceId} ${member}`)) {
-      return [];
-    }
-    const person = { member, roles: ["agent"] };
-    return asker.kind === "agent"
-      ? [{ kind: "agent", chain: [{ roles: ["agent"] }], actsFor: person }]
-      : [{ kind: "member", ...person }];
-  };
-  const reports: ActionReport[] = [];
-  let next = 100;
-  const outcome = makeRunner({
-    ...{ actions, model, access, principalsOf, plugins: [], hooks: [] },
-    run: new Map([[phone.name, phone.run]]),
-    data: makeRecordStore(database, { model, tables, access, catalog: actions.catalog }),
-    contextOf: () => ({ settings: { get: () => assert.fail() }, use: () => assert.fail() }),
-    report: (entry) => reports.push(entry),
-    ...{ now: () => new Date(now), newIds: () => () => uuid(next++) },
-  });
-  assert.ok(outcome.ok, JSON.stringify(outcome));
-  const { runner } = outcome;
-  const ask = (action: string, input: object, more: Partial<ActionRequest> = {}) =>
-    runner.runAction({ workspaceId: acme, asker: ana, cause: "request", action, input, ...more });
-  const everything = async () => ({ acme: await rowsIn(acme), birch: await rowsIn(birch) });
-  return { ask, everything, reports, roles, database: own };
-}
+import { test } from "node:test";
+import type { ActionRequest } from "@unpublished/actions";
+import { stored } from "@unpublished/database";
+import { acme, ana, anaId, birch, deskOf, eva, evaId, now, tom, uuid } from "./support/first-action.ts";
 
 const ticketRow = {
   ...{ workspace_id: acme, version: 1, edit_version: 1, created_at: now, updated_at: now },
   ...{ created_by: anaId, updated_by: anaId, status: "st_open" },
 };
+/** The folded forms of a title. RFC 28 rule 5 makes the name. */
+const foldTable = "sys_fold1_ticket_9d63f9365f";
 const recordRow = { workspace_id: acme, collection: "app.col_ticket", state: "live", leads_to: null, marks: null };
 const commitRow = { workspace_id: acme, at: now, cause: "request", member: anaId, form: 1 };
 
@@ -142,6 +39,7 @@ test("a person opens a ticket, and the server has it with its author and its his
   assert.deepEqual(answer, { ok: true, output: { id, version: 1 }, hidden: false, repeated: false });
   const acmeHas = {
     ticket: [{ ...ticketRow, id, title: "Help", priority: "low" }],
+    [foldTable]: [{ workspace_id: acme, id, title: "help" }],
     sys_record: [{ ...recordRow, id }],
     sys_commit: [{ ...commitRow, id: commit, action: "ticket.create", parts: [{ name: "ticket.create", by: ana }] }],
     history: [newTicket(id, commit, "low")],
@@ -159,6 +57,7 @@ test("RFC 23 rule 6: an action from code saves a ticket too, under its own name"
   const [commit, id] = [uuid(100), uuid(101)];
   const acmeHas = {
     ticket: [{ ...ticketRow, id, title: "Help", priority: "high" }],
+    [foldTable]: [{ workspace_id: acme, id, title: "help" }],
     sys_record: [{ ...recordRow, id }],
     sys_commit: [{ ...commitRow, id: commit, action: "ticket.phone", parts: [{ name: "ticket.phone", by: ana }] }],
     history: [newTicket(id, commit, "high")],
@@ -235,20 +134,35 @@ test("RFC 23 rule 10: an action whose statement takes too long says so, and noth
   assert.deepEqual(await everything(), { acme: {}, birch: {} });
 });
 
-test("a ticket cannot be changed or closed yet: the store refuses, and every table is as before", async (t) => {
+test("a person changes the ticket that they saw, and whoever saw an older one hears what changed", async (t) => {
   const { ask, everything, reports } = await deskOf(t);
   assert.ok((await ask("ticket.create", { title: "Help", priority: "low" })).ok);
-  const before = await everything();
-  const named = { id: uuid(101), version: 1 };
-  for (const [action, input] of [
-    ["ticket.update", { ...named, priority: "normal" }],
-    ["ticket.close", named],
-  ] as const) {
-    const answer = await ask(action, input);
-    assert.equal(answer.ok ? "it was changed" : answer.code, "action.failed", action);
-    assert.match(String(reports.pop()?.error), /cannot do this yet: (update|a transition)/, action);
-    assert.deepEqual(await everything(), before, action);
-  }
+  const id = uuid(101);
+  const change = (version: number, priority: string) => ask("ticket.update", { id, version, priority }, { asker: eva });
+  assert.deepEqual(await change(1, "high"), { ok: true, output: { id, version: 2 }, hidden: false, repeated: false });
+  const { acme: rows, birch: others } = await everything();
+  const { ticket, history } = readable(rows) as ReturnType<typeof readable> & Rows;
+  assert.deepEqual(ticket, [
+    { ...ticketRow, id, title: "Help", priority: "high", version: 2, edit_version: 2, updated_by: evaId },
+  ]);
+  assert.deepEqual(
+    history.map(({ version, kind, fields }) => [version, kind, fields]),
+    [
+      [1, "create", newTicket(id, "", "low").fields],
+      [2, "update", ["app.fld_priority: low -> high"]],
+    ],
+  );
+  const answer = await change(1, "normal");
+  assert.ok(!answer.ok);
+  assert.deepEqual([answer.code, answer.current], ["data.version_conflict", { version: 2, changed: ["priority"] }]);
+  assert.equal(reports.length, 0);
+  const closed = { ok: true, output: { id, version: 3, status: "closed" }, hidden: false, repeated: false };
+  assert.deepEqual(await ask("ticket.close", { id, version: 2 }), closed);
+  const again = await ask("ticket.close", { id, version: 3 });
+  assert.equal(again.ok ? "it was closed twice" : again.code, "state.not_allowed");
+  const { acme: closing, birch: untouched } = await everything();
+  assert.deepEqual(readable(closing).history.at(-1)?.fields, ["app.fld_status: st_open -> st_closed"]);
+  assert.deepEqual([untouched, reports.length], [others, 0]);
 });
 
 test("(S) of 50 calls at once, each row stands in the workspace of its call and names its member", async (t) => {
@@ -269,7 +183,13 @@ test("(S) of 50 calls at once, each row stands in the workspace of its call and 
     [acme, inAcme],
     [birch, inBirch],
   ] as const) {
-    const { ticket = [], sys_record: records = [], sys_commit: commits = [], ...rest } = tables;
+    const {
+      ticket = [],
+      [foldTable]: folds = [],
+      sys_record: records = [],
+      sys_commit: commits = [],
+      ...rest
+    } = tables;
     const { history, ...others } = readable(rest);
     const wanted = calls.filter((call) => call.workspaceId === workspaceId);
     const people = wanted.map(({ asker }) => "member" in asker && asker.member);
@@ -278,6 +198,11 @@ test("(S) of 50 calls at once, each row stands in the workspace of its call and 
       wanted.map(({ title }, index) => `${title} ${people[index]}`).sort(),
     );
     assert.deepEqual(records.map(({ id }) => id).sort(), ticket.map(({ id }) => id).sort());
+    // Each title is in small letters already.
+    assert.deepEqual(
+      folds.map(({ id, title }) => `${id} ${title}`).sort(),
+      ticket.map(({ id, title }) => `${id} ${title}`).sort(),
+    );
     assert.deepEqual(commits.map(({ member }) => member).sort(), people.toSorted());
     assert.deepEqual(history.map(({ record }) => record).sort(), ticket.map(({ id }) => id).sort());
     assert.deepEqual(others, {});

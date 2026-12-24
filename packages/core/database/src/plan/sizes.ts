@@ -1,7 +1,8 @@
-// What stands side by side until contracting (RFC 18 rule 22).
+// What stands side by side until contracting (RFC 18 rule 22), and what disabled plugins left (RFC 49 rule 30).
 import { type Collection, fieldsWeight, type Model, mostFields, mostWeight, type Ref } from "@unpublished/schema";
 import { columnsWeight, maximumIndexes, maximumWeight, type StoredNames, tablesOf } from "../tables/tables.ts";
 import type { Stored, UnsupportedChange } from "./compare.ts";
+import { isFromPlugin, storedCollections } from "./hidden-fields.ts";
 
 export interface TooLarge extends Omit<UnsupportedChange, "code"> {
   readonly code: "migration.too_large";
@@ -26,9 +27,7 @@ export const tooLargeTogether = (stored: Stored, next: Model, names: StoredNames
 /** The same with several models from before, because what each of them has can still be there (RFC 19 rule 28). */
 export function tooLargeWith(stored: readonly Stored[], next: Model, names: StoredNames): TooLarge[] {
   return next.collections.flatMap((after) => {
-    const before = stored.flatMap(({ model, hidden }) =>
-      [...model.collections, ...hidden].filter((one) => refText(one) === refText(after)),
-    );
+    const before = stored.flatMap((one) => storedCollections(one).filter((old) => refText(old) === refText(after)));
     return before.length === 0
       ? []
       : [...fieldsTogether(before, after), ...indexesTogether(before, after, next, names)];
@@ -44,13 +43,16 @@ function fieldsTogether(before: readonly Collection[], after: Collection): TooLa
     return [];
   }
   const [weight, inTable] = [fieldsWeight(all), columnsWeight(all)];
+  const also = gone.some((field) => isFromPlugin(field, after))
+    ? " What a disabled plugin left counts too, and stays."
+    : "";
   if (all.length > mostFields || weight > mostWeight) {
     const are = `Together these are ${all.length} fields, which weigh ${weight}.`;
     const limit = `At most ${mostFields} are possible, and they can weigh at most ${mostWeight}.`;
-    return [tooLarge(after, "fields", `${are} ${limit}`)];
+    return [tooLarge(after, "fields", `${are} ${limit}${also}`)];
   }
   return inTable > maximumWeight
-    ? [tooLarge(after, "fields", `Together the columns weigh ${inTable}. At most ${maximumWeight} is possible.`)]
+    ? [tooLarge(after, "fields", `Together the columns weigh ${inTable}. At most ${maximumWeight} is possible.${also}`)]
     : [];
 }
 

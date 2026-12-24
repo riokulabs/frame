@@ -6,6 +6,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after } from "node:test";
+import { roleStore } from "@unpublished/data";
 import {
   type DatabaseOptions,
   expand,
@@ -17,7 +18,7 @@ import {
 } from "@unpublished/database";
 import { inWords, warningInWords } from "@unpublished/kernel";
 import { type AppReport, openApp, type PreparedApp, prepareApp, readModel } from "@unpublished/runtime";
-import { principalsOf, systemIn, type TestWorkspace } from "./client.ts";
+import { type TestWorkspace, workspaceIn } from "./client.ts";
 import { chosenSetup } from "./setups.ts";
 
 export interface TestApp {
@@ -118,15 +119,14 @@ async function openIn(app: PreparedApp, setup: DatabaseOptions): Promise<TestApp
     if (!run.ok) {
       throw refusal(run.problems);
     }
-    const open = await openApp(app, { database, principalsOf, report });
+    const open = await openApp(app, { database, principalsOf: roleStore.principalsOf, report });
     let closed: Promise<void> | undefined;
     return {
       async workspace() {
         if (closed !== undefined) {
           throw new Error("This app is closed. Open it again with testApp.");
         }
-        const id = randomUUIDv7(); // Until `create` of `control-plane` is there (rule 13).
-        return { id, system: systemIn(id, open) };
+        return workspaceIn(randomUUIDv7(), open); // Until `create` of `control-plane` is there (rule 13).
       },
       close() {
         closed ??= open.close().finally(made.remove);

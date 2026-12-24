@@ -33,8 +33,10 @@ export {
   type ChangeRef,
   type Cost,
   checkHistory,
+  findOpen,
   finishMigration,
   type History,
+  type LeftBehind,
   type Migration,
   type MigrationCode,
   type MigrationProblem,
@@ -67,11 +69,13 @@ export { tokenKeyOf } from "./tokens/tokens.ts";
 export {
   type CallOptions,
   DatabaseError,
+  fromOther,
   maximumValues,
   type Row,
   type Session,
   type Shape,
   stored,
   tryAgain,
+  type Whole,
 } from "./transaction/transaction.ts";
 export { type Directory, type DirectoryRow, openDirectory, writeMember } from "./workspaces/workspaces.ts";

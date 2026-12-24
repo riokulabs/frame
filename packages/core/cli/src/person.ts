@@ -18,12 +18,20 @@ export async function askFor(
   if (!isThere(asksJson)) {
     return missing(option, `"--${option}" is missing, and nobody is there who could be asked.`);
   }
+  const value = await ask(`${question}: `);
+  return value === "" ? missing(option, `Nothing was given for "--${option}".`) : { ok: true, value };
+}
+
+/** Only the whole word counts, so that no key pressed by chance is a yes. */
+export const agrees = async (question: string, asksJson: boolean): Promise<boolean> =>
+  isThere(asksJson) && (await ask(`${question}\nWrite "yes" to agree: `)) === "yes";
+
+/** Empty if the person went away: Ctrl+C rejects, and Ctrl+D only closes. */
+async function ask(question: string): Promise<string> {
   const lines = createInterface({ input: process.stdin, output: process.stderr });
   const gone = new Promise<string>((resolve) => lines.once("close", () => resolve("")));
   try {
-    // Ctrl+C rejects, and Ctrl+D only closes.
-    const value = await Promise.race([lines.question(`${question}: `).catch(() => ""), gone]);
-    return value === "" ? missing(option, `Nothing was given for "--${option}".`) : { ok: true, value };
+    return await Promise.race([lines.question(question).catch(() => ""), gone]);
   } finally {
     lines.close();
   }

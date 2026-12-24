@@ -3,6 +3,7 @@ import { writeSync } from "node:fs";
 import { type LoadProblem, type RunProblem, safeText } from "@unpublished/contracts";
 import { inWords, warningInWords } from "@unpublished/kernel";
 import type { AppProblem, PreparedApp } from "../prepare/prepare.ts";
+import type { KeyWarning } from "./app-key.ts";
 import type { OpenProblem } from "./open.ts";
 import type { ServeProblem } from "./serve.ts";
 
@@ -28,11 +29,21 @@ export function write(output: Output, text: string): void {
   }
 }
 
+/** What to do about a problem, in place of its own `fix`. */
+export type FixOf = (problem: { readonly code: string; readonly fix: string }) => string;
+
 /** The warnings stand last, beside the problems that one of them may explain. */
 export const report = (
   problems: readonly (AppProblem | OpenProblem | RunProblem | ServeProblem)[],
-  warnings: readonly LoadProblem[] = [],
-): void => write(2, [...problems.map(inWords), ...warnings.map(warningInWords)].join(""));
+  warnings: readonly (LoadProblem | KeyWarning)[] = [],
+  fixOf: FixOf = ({ fix }) => fix,
+): void =>
+  write(
+    2,
+    [...problems.map((problem) => inWords({ ...problem, fix: fixOf(problem) })), ...warnings.map(warningInWords)].join(
+      "",
+    ),
+  );
 
 export function sayResting(hooks: PreparedApp["resting"]): void {
   for (const { id, on } of hooks) {
