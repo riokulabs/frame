@@ -2,9 +2,9 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import type { Collection, Field, IndexPart } from "@unpublished/schema";
-import type { DatabaseOptions, Engine } from "../../src/connect/connect.ts";
+import { type DatabaseOptions, type Engine, openDatabase } from "../../src/connect/connect.ts";
 import type { History } from "../../src/plan/plan.ts";
-import { expand } from "../../src/run/run.ts";
+import { expand, fits } from "../../src/run/run.ts";
 import { app, csat } from "../fixtures/helpdesk-model.ts";
 import { realCollection } from "../fixtures/real-model.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
@@ -123,6 +123,29 @@ for (const engine of engines) {
     });
   }
 
+  test(`${engine}: RFC 49 rules 20 and 27: an app that loses a plugin can start, and so it can when the plugin is back`, async (t) => {
+    const history = await historyOf(t, ...plans);
+    // The second one is brought up to date only when the plugin is back already.
+    for (const counts of [[3, 4], [4]]) {
+      const database = await emptyDatabase(t, engine);
+      await step(database, history, 1);
+      await step(database, history, 2);
+      const { add } = recordsOf(database);
+      await add("sys_member", acme, 1, person);
+      await add("ticket", acme, 1, ofCsat(1));
+      const before = await seen(database);
+      let done = 2;
+      for (const count of counts) {
+        const release = upTo(history, count);
+        assert.equal((await problemOf(database, release))?.code, "migration.not_applied");
+        assert.deepEqual(await outcomeOf(expand({ database, history: release })), namesOf(release).slice(done));
+        assert.equal(await problemOf(database, release), undefined);
+        done = count;
+      }
+      assert.deepEqual(await seen(database), before);
+    }
+  });
+
   test(`${engine}: RFC 49 rule 27: an older release goes on writing the field while it is hidden, and it stays unique`, async (t) => {
     const database = await emptyDatabase(t, engine);
     const history = await historyOf(t, unique, without, unique);
@@ -194,6 +217,12 @@ for (const engine of engines) {
       assert.deepEqual(await seen(database), await seen(whole));
     }
   });
+}
+
+/** What keeps an app from starting with this database. */
+async function problemOf(database: DatabaseOptions, release: History) {
+  const open = await openDatabase(database);
+  return fits(open, release).finally(() => open.close(AbortSignal.timeout(2000)));
 }
 
 /** As contracting the migration that hides the field does it. */
