@@ -10,12 +10,14 @@ import {
   refused,
   unavailable,
 } from "../transaction/transaction.ts";
+import { type AppPool, appPoolOver } from "./app-pool.ts";
 import { openMariadb, refusalInMariadb } from "./mariadb.ts";
 import { poolOver } from "./pool.ts";
 import { openPostgres, refusalInPostgres } from "./postgres.ts";
 import { certificateCode, codeAlone } from "./reason.ts";
 
 export type { Forms } from "@unpublished/contracts";
+export type { AppPool } from "./app-pool.ts";
 
 export type Engine = "postgres" | "mariadb";
 
@@ -218,11 +220,11 @@ export async function openPool(options: DatabaseOptions & { readonly triesAgain?
   return poolOver((signal) => connect(options, signal), first, options);
 }
 
-const pools = new WeakMap<Database, Pool>();
+const pools = new WeakMap<Database, AppPool>();
 
 /** Opens the database, or throws (RFC 16, rule 1). */
 export async function openDatabase(options: DatabaseOptions): Promise<Database> {
-  const pool = await openPool(options);
+  const pool = appPoolOver(await openPool(options), (signal) => connect(options, signal));
   const database = { engine: options.engine, close: pool.close, ...callsOf(options.engine, pool) };
   pools.set(database, pool);
   return database;
@@ -232,7 +234,7 @@ export async function openDatabase(options: DatabaseOptions): Promise<Database> 
  * Only for the tables of the framework that belong to no workspace, and only inside this package: `index.ts` does not
  * offer it. Nothing checks the workspace of a statement that is sent like this, so no table with records may stand in one.
  */
-export function poolOf(database: Database): Pool {
+export function poolOf(database: Database): AppPool {
   const pool = pools.get(database);
   if (pool === undefined) {
     throw new TypeError("This database does not come from openDatabase.");

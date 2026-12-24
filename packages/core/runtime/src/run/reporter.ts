@@ -14,7 +14,16 @@ import {
 } from "../observe/observe.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { releaseOf } from "./release.ts";
-import { type FixOf, report, runningInWords, sayResting, sayWaiting, type Warning, write } from "./report.ts";
+import {
+  type FixOf,
+  type LifeProblem,
+  report,
+  runningInWords,
+  sayResting,
+  sayWaiting,
+  type Warning,
+  write,
+} from "./report.ts";
 
 type WaitingProblem = Parameters<typeof sayWaiting>[0];
 
@@ -30,6 +39,10 @@ export interface Reporter {
   warnings(warnings: readonly Warning[]): void;
   waiting(problem: WaitingProblem): void;
   restingHooks(hooks: PreparedApp["resting"]): void;
+  /** Called once for each outage, with the code of its first error. */
+  signFailure(code: string): void;
+  /** The app stops now because of it. */
+  releaseTooOld(problem: LifeProblem): void;
   failure(code: FailedCode, error: ShownError): void;
   unknownProxy(): void;
   listening(server: HttpServer): void;
@@ -45,6 +58,12 @@ function writeFailure({ action, plugin }: FailedCode, { code, at }: ShownError):
   const message = `${subject} had an error that nobody caught${code === undefined ? "" : `: ${code}`}.`;
   const where = typeof at === "string" ? [] : at;
   write(2, inWords({ code: "system.unexpected", message, where, fix: "look at these places. The app goes on." }));
+}
+
+function writeSignFailure(code: string): void {
+  const message = `The app could not write into its database that it is still running: ${code}. It tries again.`;
+  const fix = "check that the database runs. Until then the app may not answer, and it goes on by itself.";
+  write(2, inWords({ code: "database.sign_failed", message, where: ['settings["core"]'], fix }));
 }
 
 async function logOptionsFor({ app, actions }: PreparedApp): Promise<{ options: LogOptions; warnings: Warning[] }> {
@@ -112,6 +131,19 @@ export class TerminalReporter implements Reporter {
 
   restingHooks(hooks: PreparedApp["resting"]): void {
     sayResting(hooks);
+  }
+
+  signFailure(code: string): void {
+    if (this.#log === undefined) {
+      writeSignFailure(code);
+    } else {
+      this.#log.add("database.sign_failed", { error: { code, at: "not known" } });
+    }
+  }
+
+  /** The command writes all problems when the app has stopped. */
+  releaseTooOld(): void {
+    this.#log?.add("app.release_too_old");
   }
 
   failure(code: FailedCode, error: ShownError): void {
@@ -229,6 +261,24 @@ export class ProgramReporter implements Reporter {
 
   /** The program did not ask, and nothing is wrong. */
   restingHooks(): void {}
+
+  signFailure(code: string): void {
+    if (this.#writesText) {
+      writeSignFailure(code);
+    }
+    if (this.#hasTarget) {
+      this.#log.add("database.sign_failed", { error: { code, at: "not known" } });
+    }
+  }
+
+  releaseTooOld(problem: LifeProblem): void {
+    if (this.#writesText) {
+      report([problem]);
+    }
+    if (this.#hasTarget) {
+      this.#log.add("app.release_too_old");
+    }
+  }
 
   failure(code: FailedCode, error: ShownError): void {
     if (this.#writesText) {

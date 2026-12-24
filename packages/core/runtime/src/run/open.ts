@@ -12,6 +12,8 @@ import {
   type MigrationProblem,
   openDatabase,
   openDirectory,
+  type SignsOfLife,
+  startSigns,
   withdraw,
 } from "@unpublished/database";
 import type { AppDatabase } from "../prepare/prepare.ts";
@@ -28,6 +30,8 @@ export interface OpenedDatabase extends AppKeys {
   readonly database: Database;
   /** Under which it is known that this process uses the release. */
   readonly processId: string;
+  /** They say so again and again, until the database is closed. */
+  readonly signs: SignsOfLife;
   /** The ID of the one workspace that the app has. */
   readonly workspaceId: string;
   readonly tokens: TokenStore;
@@ -51,10 +55,16 @@ export interface Attempts {
 }
 
 /** To open the database, and to say that this release uses it. */
-export function attemptsToOpen(options: AppDatabase, history: History, keys: AppKeys): Attempts {
+export function attemptsToOpen(
+  options: AppDatabase,
+  history: History,
+  keys: AppKeys,
+  onSignFailure: (code: string) => void = () => {},
+): Attempts {
   const processId = randomUUID();
   let opening: Promise<Database> | undefined;
   let announcing: Promise<void> | undefined;
+  let signs: SignsOfLife | undefined;
   return {
     async attempt() {
       try {
@@ -65,6 +75,7 @@ export function attemptsToOpen(options: AppDatabase, history: History, keys: App
         });
         announcing = announce(database, history, processId);
         await announcing;
+        signs ??= startSigns(database, { history, processId, onFailure: onSignFailure });
         const problem = await fits(database, history);
         if (problem !== undefined) {
           return { ok: false, problem };
@@ -72,7 +83,7 @@ export function attemptsToOpen(options: AppDatabase, history: History, keys: App
         // With one workspace, the directory with the key stands in the database of the app.
         const tokens = makeTokenStore(database, await readTokenKey(database));
         const workspaceId = await makeWorkspace(options);
-        return { ok: true, open: { database, processId, workspaceId, ...keys, tokens } };
+        return { ok: true, open: { database, processId, signs, workspaceId, ...keys, tokens } };
       } catch (error) {
         return { ok: false, problem: problemOf(error) };
       }
@@ -80,7 +91,12 @@ export function attemptsToOpen(options: AppDatabase, history: History, keys: App
     async giveUp() {
       const left = opening?.then(
         // A row that is still being written is there first, and then taken away.
-        (database) => leave({ database, processId }, AbortSignal.timeout(longestFarewell), announcing),
+        (database) => {
+          const lastSign = Promise.resolve(announcing)
+            .catch(() => {})
+            .then(() => signs?.stop());
+          return leave({ database, processId }, AbortSignal.timeout(longestFarewell), lastSign);
+        },
         () => {}, // It was never open.
       );
       await Promise.race([left, pause(longestFarewell, undefined, { ref: false })]);
@@ -89,7 +105,8 @@ export function attemptsToOpen(options: AppDatabase, history: History, keys: App
 }
 
 /** For an app that was asked to stop before its first plugin started. */
-export const leaveSoon = (open: OpenedDatabase): Promise<void> => leave(open, AbortSignal.timeout(longestFarewell));
+export const leaveSoon = (open: OpenedDatabase): Promise<void> =>
+  leave(open, AbortSignal.timeout(longestFarewell), open.signs.stop());
 
 /** The one of an app with a single customer is there from the first start (RFC 35 rule 6). No setting says "many" yet. */
 async function makeWorkspace(options: AppDatabase): Promise<string> {
@@ -109,7 +126,7 @@ async function makeWorkspace(options: AppDatabase): Promise<string> {
 async function leave(
   { database, processId }: Pick<OpenedDatabase, "database" | "processId">,
   signal: AbortSignal,
-  before: Promise<void> = Promise.resolve(),
+  lastSign: Promise<void>,
 ): Promise<void> {
   if (signal.aborted) {
     return;
@@ -117,8 +134,7 @@ async function leave(
   const isOver = new Promise<void>((resolve) => {
     signal.addEventListener("abort", () => resolve());
   });
-  const isDone = before
-    .catch(() => {})
+  const isDone = lastSign
     .then(() => withdraw(database, processId))
     .catch(() => {})
     .then(() => database.close(signal));
@@ -179,6 +195,6 @@ export class StopTime {
   }
 
   close(open: OpenedDatabase): Promise<void> {
-    return leave(open, this.#over.signal);
+    return leave(open, this.#over.signal, open.signs.stop());
   }
 }
