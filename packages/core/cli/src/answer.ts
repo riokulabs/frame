@@ -64,7 +64,11 @@ export const failed = (problems: readonly Given[]): CliAnswer<never> => ({
   problems: problems.map(asProblem),
 });
 
-export const exitCodeOf = ({ ok, problems }: CliAnswer): number => (ok ? 0 : (exitCodes[problems[0]?.code ?? ""] ?? 1));
+/** The code of a problem can come from the code of an app, so it may be `constructor`. */
+export function exitCodeOf({ ok, problems }: CliAnswer): number {
+  const code = problems[0]?.code ?? "";
+  return ok ? 0 : ((Object.hasOwn(exitCodes, code) ? exitCodes[code] : undefined) ?? 1);
+}
 
 /** One object and a line feed. All but plain letters are written as codes, so no terminal takes one for a command. */
 export const asJson = ({ ok, result, problems }: CliAnswer): string =>

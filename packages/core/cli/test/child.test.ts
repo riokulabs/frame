@@ -56,6 +56,13 @@ for (const [name, writes] of Object.entries(wrong)) {
   });
 }
 
+test("RFC 26 rule 14: (S) very many problems in one message are taken, and do not stop the command", async (t) => {
+  const small = JSON.stringify({ code: "", where: [], message: "", fix: "" });
+  const many = `say('{"problems":[' + Array(180_000).fill('${small}').join() + ']}\\n');`;
+  const { ok, problems } = await inChild(call(t, many));
+  assert.deepEqual([ok, problems.length, problems.at(-1)?.code], [false, 180_001, "cli.internal_error"]);
+});
+
 test("RFC 26 rule 16: (S) the name of a plugin cannot reach the terminal as a command", async (t) => {
   const { problems } = await inChild(call(t, saying({ loading: { plugin: "a\u001b[2J" } })));
   assert.deepEqual(

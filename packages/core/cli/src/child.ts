@@ -126,7 +126,10 @@ class Heard<Result extends Json> {
     if (has(message, { loading: isLoading })) {
       this.loading = message.loading;
     } else if (has(message, { problems: isProblems })) {
-      this.problems.push(...message.problems);
+      // One by one: as arguments of one call, very many would throw.
+      for (const problem of message.problems) {
+        this.problems.push(problem);
+      }
     } else if (has(message, { answer: this.#isAnswer })) {
       this.answer = message.answer;
       return "answered";
