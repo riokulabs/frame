@@ -60,3 +60,22 @@ certificate as text.
 
 The database settings of the app are never used. The `.env` of the app is not read: a plugin that needs a setting gets it from the
 variables of the test.
+
+## Give a sample for an action
+
+A test that tries every action by itself makes an input from the definition of each. That is not enough for an action that needs
+something special, such as a rental that is late. Give a sample for it in `samples.ts`, in the folder of your tests:
+
+```ts
+import { defineSamples } from "@unpublished/testing";
+
+export default defineSamples({
+  async "overdue.remind"(workspace) {
+    const rental = await workspace.system.run("rental.create", { name: "Zoé", due: "2026-01-04" });
+    return { input: { rental: rental.id } };
+  },
+});
+```
+
+Each sample gets a new workspace. `system` asks, unless the sample also gives a member as `as`. A name that no action has gives
+`test.invalid_samples`.
