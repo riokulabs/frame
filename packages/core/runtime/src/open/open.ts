@@ -27,6 +27,8 @@ export interface OpenOptions {
   /** Whoever asks, with the roles that they have now. */
   readonly principalsOf: (at: At, asker: Asker) => Promise<readonly Principal[]>;
   readonly report: (entry: AppReport) => void;
+  /** For the marks of pages. Without them, no page says where the next one begins. */
+  readonly markKeys?: Parameters<typeof makeFinder>[0]["markKeys"];
 }
 /** What runs on a database that is open already. Whoever opened it closes it. */
 export interface AppParts {
@@ -73,7 +75,9 @@ export function partsOn(
 ): AppParts {
   const { model, actions } = app;
   const data = makeRecordStore(database, { model, tables, access: app, catalog: actions.catalog });
-  return { runner: runnerOf(app, options, data), data, finder: makeFinder({ model, tables, access: app }) };
+  const { markKeys = [] } = options;
+  const finder = makeFinder({ model, tables, access: app, markKeys });
+  return { runner: runnerOf(app, options, data), data, finder };
 }
 
 /** `prepareApp` finds the same, so this is for an app that it did not give, or for the other database. */
