@@ -24,9 +24,10 @@ Acceptance criteria:
 
 - Given a file of the app with a route, when the app starts, then the route answers, and I named it nowhere else. That holds for an app without a schema file and without a database too
 - Given a route says what it takes from the address, behind the `?` and in the body, when a request comes, then its code gets each value checked and with its type. If one is wrong, missing or not stated, it fails with `input.invalid`, which names each and never shows what was sent, and none of the code has run
-- Given I describe what comes with a check from another library that follows Standard Schema, when a request is wrong, then the failure has the same form
+- Given I describe what comes with a check from another library that follows Standard Schema, when a request is wrong, then the failure has the same form. The library's own sentence can repeat what was sent, so it is in the answer only if the route says so
 - Given a body as JSON, a form, a text or bytes, when the route says which, then it gets that, and always the bytes as they came as well. Another kind gives `request.invalid`. One above the limit of the app, or the route's own, gives `request.too_large`
 - Given the code gives back a value, when the request ends, then it is sent as JSON with 200, and nothing as 204. It can also give a status, headers, a page, bytes, something that goes on, or another address to go to
+- Given a page, when a text is put into it, then the browser shows it as text, also if somebody typed `<script>` there. Only what the code marks as part of the page itself is taken as such. No script runs on any page, unless the route names it
 - Given the code refuses with a sentence, when the request ends, then it is `action.refused` with this sentence. If it throws, it is `system.unexpected` with the number of the request and nothing of the error, and in development the window names the place (S-103)
 - Given `/invoices/overdue` and `/invoices/:invoice`, when the first is asked for, then the route with the fixed word answers, whichever file stands first
 - Given two routes that fit the same request equally well, or an address that belongs to the framework, when I check the app, then it is a problem that names each file
@@ -38,7 +39,9 @@ As a member, I can rely on it that no page shows what is not mine, so that it do
 
 Acceptance criteria:
 
-- Given a route that says nothing about who may call it, when somebody without a sign-in asks, then it fails with `auth.required`, and for somebody of another company with `workspace.not_found`. Its code has not run. Every member of the company may call it, if it changes nothing
+- Given a route that says nothing about who may call it, when somebody without a sign-in asks, then it fails with `auth.required`, and for somebody of another company with `workspace.not_found`. Its code has not run.
+- Given a route with `GET` that says nothing about who may call it, when a member of the company asks, then its code runs. The check and the start name each such route as open to all members
+- Given a route with another method that names neither a right nor a change, when I check the app, then it is a problem: it may do something outside of the app, such as giving money back, and nobody said who may
 - Given Ana asks, when the code reads records, counts them or follows a link, then it gets what she may see. A hidden record is as one that does not exist
 - Given Ben may read no invoices, when the code asks for them or for their number, then it fails with `access.denied`, and never gives an empty list or 0
 - Given a field that she may not read, when the code reads the record, then the field is not in it. In development the window names the field and the route
@@ -59,7 +62,7 @@ Acceptance criteria:
 - Given a route with `GET` that states a change, when I check the app, then it is a problem: a browser asks such an address without anybody's wish
 - Given a request comes twice with one repeat key, when both are answered, then the work was done once, and both get the first answer, as in S-051
 - Given a status, when a route changes it, then this works only through its steps. A route that writes it like another field fails, and nothing is saved
-- Given such a route, when I ask for the actions of the app, then it is one of them, and has the same rights, limits and history whichever way it is run
+- Given such a route, when I ask for the actions of the app, then it is one of them. It can be run only at its address, with all rules around it. If I open other ways too, such as the command line, then its rights and history are the same there, and the check says which rules do not hold there
 
 ### S-109.4: Let in whoever has no account
 
@@ -72,8 +75,10 @@ Acceptance criteria:
 - Given an open route names a role, when its code reads or changes something, then it may do what this role may, and nothing else. Without one, it fails with `access.denied`. `owner` and a role that does not exist are a problem in the check
 - Given a route that needs a signature, when a message comes without one, with a wrong one, or with one whose time is more than 5 minutes away from now, then all get the same `auth.required`. It is checked on the bytes as they came, before anything else reads them
 - Given the secret of a signature changes, when I name the old one beside the new one, then both count until I take the old one away. If none is set, the app does not start
-- Given the company of a message stands in the address or in the body, when it is missing or does not exist, then both give `workspace.not_found`. From the body it counts only after the signature was right
-- Given the route says which value tells messages apart, when one comes twice, also at the same moment, then the work is done once, and both answers say that it worked. If it failed, the next one is tried anew
+- Given an open route with the company in its address, when that company does not exist, then the answer is the same as when the code looks for a record that is not there: `data.not_found`, or what the route gives in its place. So nobody finds out which companies there are
+- Given the company of a message stands in its body, when it is missing or does not exist, then it is `workspace.not_found`, and it is looked at only after the signature was right
+- Given the route says which value tells messages apart, when one comes twice, also at the same moment, then the work is done once, and both answers say that it worked. If it failed, the next one is tried anew. Two messages with one value count as different if they are for two routes or two companies
+- Given a signature, when the time of the message is looked at, then this is one that the signature covers. If the other program signs no time, the route has to say so and to name the value that tells messages apart, and these are never forgotten
 - Given an open route without a limit of its own, when one sender asks more than 60 times in a minute, then it fails with `limit.exceeded`. With a right signature there is no such limit
 
 ### S-109.5: Change a route that is there
@@ -112,7 +117,8 @@ As an app developer, I can put a rule around many routes, so that a new one cann
 
 Acceptance criteria:
 
-- Given a rule for `/internal/*`, when a route there is asked for, then the rule runs around it: before, and again when there is an answer or a failure. That holds for ready-made routes and those of plugins, and for each that comes later
+- Given a rule for `/internal/*`, when `/internal` or anything below it is asked for, however deep, then the rule runs around it: before, and again when there is an answer or a failure. That holds for ready-made routes and those of plugins, and for each that comes later. What is compared is the address as the route has it, without the prefix of the app and without the part that names a company
+- Given a rule around a ready-made route, when the action behind it can be run in other ways as well, then the check names these ways, because the rule does not hold there
 - Given a rule, when it runs, then the framework has checked before who asks and for which company. A rule can refuse more, and can never let in somebody who was refused
 - Given a rule says no, when a request comes, then it is `access.denied` or the rule's own sentence, and the code of the route has not run
 - Given several rules fit, when a request comes, then they run from the outside in, and the answer goes back the other way. The order is the one in their file, and files count by their path, so it is the same on every computer. I can ask for the rules of one route and read them in this order
@@ -128,9 +134,9 @@ Acceptance criteria:
 - **Time:** a route that changes something has the 5 seconds of S-051. Any other has 30 seconds until its answer begins, or as many as it states. An answer that goes on has no limit. It ends when the other side is gone or the app stops.
 - **Rights are looked up for each question** of the code. What somebody loses while an answer goes on, it no longer gets.
 - **What the code does by itself,** such as calling another server or writing a file, is not undone when a change fails, and no right protects it (FND-05). What belongs after the change becomes an event.
-- **What a route gives back** is sent as it is. If its role may read more than the caller, its author answers for what goes out.
+- **The values that a route gives back** are not looked through. If its role may read more than the caller, its author answers for what goes out.
 - **Pages of other websites** may use a route as they may a ready-made one, no more.
-- **The numbers** 5 minutes, 60 in a minute and 30 seconds are first values. A message is remembered for 30 days.
+- **The numbers** 5 minutes, 60 in a minute and 30 seconds are first values. A message with a signed time is remembered for 30 days.
 
 ## Both databases
 
@@ -140,6 +146,7 @@ The same routes and answers.
 
 - Running the app inside another server, using it in a script without a server, and restarting when a file is saved.
 - Events, jobs, live updates, and rules around jobs: they come with work that happens later.
+- Rules that a plugin brings. They come from the app alone.
 - Own questions in SQL, files, and a cache.
 - GraphQL, WebSockets, and several versions of an address at once.
 - How the code looks: that is for the RFCs.
