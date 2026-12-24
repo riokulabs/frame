@@ -10,7 +10,7 @@ import { goodCatalog, least } from "./support/good-catalog.ts";
 import { ana, appOf, tom } from "./support/runner.ts";
 
 const both = ["core.role.give", "core.role.take"];
-const all = [...both, "core.token.create"];
+const all = [...both, "core.token.create", "core.token.replace", "core.token.stop"];
 const always = { required: true, nullable: false, notEmpty: false };
 const nothing = { writes: [], creates: [], changes: [], deletes: [], restores: [], calls: [], emits: [] };
 const ofRole = {
@@ -37,6 +37,13 @@ const problemsIn = (...authors: Author[]) => {
 };
 
 const scope = { type: "enum", settings: { options: ["everything", "read"] }, ...always };
+const madeToken = {
+  id: { type: "id", settings: {}, ...always },
+  version: { type: "integer", settings: {}, ...always },
+  scope,
+  secret: { type: "string", settings: { max: 111 }, ...always },
+  endsAt: { type: "datetime", settings: {}, ...always },
+};
 const makeToken = {
   ...{ name: "core.token.create", owner: "core", source: "code", version: 1, summary: "Make a token for yourself" },
   input: {
@@ -50,21 +57,29 @@ const makeToken = {
       notEmpty: false,
     },
   },
-  output: {
-    id: { type: "id", settings: {}, ...always },
-    version: { type: "integer", settings: {}, ...always },
-    scope,
-    secret: { type: "string", settings: {}, ...always },
-    endsAt: { type: "datetime", settings: {}, ...always },
-  },
+  output: madeToken,
   ...{ takesVersion: false, systemWorkspaceOnly: false, ...nothing, risk: "low", permissions: ["core.token.create"] },
+};
+
+const token = { type: "id", settings: {}, ...always };
+const oldDays = { type: "integer", settings: { min: 0, max: 7, default: 7 }, ...always, required: false };
+const replaceToken = {
+  ...{ name: "core.token.replace", owner: "core", source: "code", version: 1, summary: "Give your token a new secret" },
+  input: { token, oldDays },
+  output: { ...madeToken, oldEndsAt: { type: "datetime", settings: {}, ...always } },
+  ...{ takesVersion: true, systemWorkspaceOnly: false, ...nothing, risk: "low", permissions: [] },
+};
+const stopToken = {
+  ...{ name: "core.token.stop", owner: "core", source: "code", version: 1, summary: "Stop a token for good" },
+  ...{ input: { token }, output: {}, takesVersion: false, systemWorkspaceOnly: false, ...nothing },
+  ...{ risk: "low", permissions: ["core.token.stop"] },
 };
 
 test("RFC 38 rule 11, RFC 39 rule 13: each app has the actions of the framework, also one without a collection", () => {
   assert.deepEqual(goodCatalog(modelOf([])), [
     { ...ofRole, name: "core.role.give", summary: "Give a role to a member", permissions: ["core.role.give"] },
     { ...ofRole, name: "core.role.take", summary: "Take a role from a member", permissions: ["core.role.take"] },
-    makeToken,
+    ...[makeToken, replaceToken, stopToken],
   ]);
 });
 
@@ -160,8 +175,8 @@ test("RFC 23 rule 17: a hook on one of them, or that calls one, is refused, also
   assert.ok(calling.every(([, , fix]) => fix?.includes("ticket.close") && !fix.includes("core.role")));
 });
 
-test("RFC 23 rule 49: an app starts with them, and until they are built nobody can run one", async () => {
-  const app = appOf({ rights: all });
+test("RFC 23 rule 49: an app starts with them, and without their parts nobody can run one", async () => {
+  const app = appOf({ rights: all.filter((name) => name !== "core.token.replace") });
   const unknown = { ok: false, code: "action.unknown", message: "There is no such action." };
   const input = { member: "0197f0c2-0000-7000-8000-0000000000a1", role: "owner" };
   for (const name of all) {

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { program } from "../src/program.ts";
 import { addressOf, appAfter, engine, line } from "./support/database-app.ts";
 import { runBeside } from "./support/program.ts";
-import { production, running, start } from "./support/starting.ts";
+import { running, startOnServer } from "./support/starting.ts";
 
 const expand = (app: string, variables: Record<string, string>, ...options: string[]) =>
   runBeside(app, ["migrate", "expand", ...options], variables);
@@ -27,7 +27,7 @@ test("RFC 26 rule 1: it fills an empty database, so that the app starts, and has
   const { app, name, file } = await appAfter(t, "resolve", "migrate");
   const variables = addressOf(name);
   assert.deepEqual(await expand(app, variables), done(file));
-  assert.deepEqual(await start(app, { ...production, ...variables }), running);
+  assert.deepEqual(await startOnServer(app, variables), running);
   assert.deepEqual(await expand(app, variables), nothing);
 });
 
