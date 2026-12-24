@@ -1,4 +1,4 @@
-// Finds records for whoever asks (RFC 27 rules 1, 11 to 14, 19, 20, 24, 26 and 43).
+// Finds records for whoever asks (RFC 27 rules 1, 11 to 14, 19, 20, 24, 26, 42 and 43).
 import type { Access, Asker, Principal } from "@unpublished/access";
 import type { Json, Page, Ref } from "@unpublished/contracts";
 import { type Database, DatabaseError, type Session, type Table } from "@unpublished/database";
@@ -7,6 +7,7 @@ import { DataError } from "../error.ts";
 import { certainOf } from "./certain.ts";
 import { countOf } from "./count.ts";
 import { listedOf, listOf } from "./include.ts";
+import { mostMs } from "./limits.ts";
 import { type LastRecord, type MarkFor, type MarkKey, readMark, writeMark } from "./mark.ts";
 import { orderMark } from "./order.ts";
 import { type QuestionRead, type ReadQuestion, readQuestion } from "./read-question.ts";
@@ -20,6 +21,7 @@ export interface Asking {
   readonly now: string;
   /** The one of the workspace. */
   readonly zone: string;
+  /** It has more time. */
   readonly job?: boolean;
 }
 export interface Finder {
@@ -35,19 +37,22 @@ export interface Place {
 interface Options extends Place {
   /** The first one writes. Without any, no page has a mark, and none that somebody sends is good. */
   readonly markKeys?: readonly MarkKey[];
+  /** Absent: 5 seconds, and 60 in a job. */
+  readonly questionMs?: typeof mostMs;
 }
 
-export function makeFinder({ markKeys = [], ...place }: Options): Finder {
+export function makeFinder({ markKeys = [], questionMs = mostMs, ...place }: Options): Finder {
   const { model } = place;
   return {
-    async find(database, workspaceId, question, { asker, ...asking }) {
-      const { asked, list } = prepare(place, question, asking);
+    async find(database, workspaceId, question, { asker, job = false, ...asking }) {
+      const ms = job ? questionMs.job : questionMs.usual;
+      const { asked, list } = prepare(place, question, { ...asking, ms });
       const about: MarkFor = {
         ...{ workspaceId, asker, order: orderMark(model, asked) },
         question: Object.fromEntries(entriesOf(question) ?? []) as { [name: string]: Json },
       };
       const mark = asked.after === undefined ? undefined : await readMark(markKeys, about, asked.after);
-      const { last, ...page } = await inSession(database, workspaceId, (session) => list(session, mark));
+      const { last, ...page } = await inSession(database, { workspaceId, ms }, (session) => list(session, mark));
       return last === undefined || markKeys.length === 0
         ? page
         : { ...page, next: await writeMark(markKeys, about, last) };
@@ -58,13 +63,15 @@ export function makeFinder({ markKeys = [], ...place }: Options): Finder {
 interface Prepared extends Pick<Asking, "bearers" | "now" | "zone"> {
   /** Only for code: whoever may not read everything is refused (rule 49). */
   readonly certain?: boolean;
+  /** For all its statements together. */
+  readonly ms?: number;
 }
 
 /** Reads the question and refuses what nobody may ask. Only `list` reaches the database. */
 export function prepare(
   { model, tables, access }: Place,
   question: unknown,
-  { bearers, now, zone, certain = false }: Prepared,
+  { bearers, now, zone, certain = false, ms = mostMs.usual }: Prepared,
 ) {
   const read = readQuestion(model, question, { now: Date.parse(now), zone });
   const collection = read.collection && collectionIn(model, read.collection);
@@ -85,7 +92,8 @@ export function prepare(
   const place = { model, tables, access, bearers, readable: readableBy({ model, access }, bearers) };
   return {
     asked,
-    async list(session: Session, mark?: LastRecord) {
+    async list(whole: Session, mark?: LastRecord) {
+      const session = whole.within(ms);
       const found = await listOf(session, place, { ...asked, ...(mark && { mark }) });
       const count = asked.count && (await countOf(session, listedOf(place, asked), asked.count));
       return { ...found, ...(count && { count }) };
@@ -119,16 +127,17 @@ function supported(question: ReadQuestion): ReadQuestion {
   return question;
 }
 
-const failures = {
-  "database.unavailable": ["workspace.unavailable", "The workspace cannot be reached. Try again later."],
-  "database.busy": ["system.busy", "Too much is going on at once. Try again."],
-  "database.conflict": ["system.busy", "Too much is going on at once. Try again."],
-  "database.too_slow": ["data.query_too_slow", "This question took longer than 5 seconds."],
-} as const;
+const failuresIn = (ms: number) =>
+  ({
+    "database.unavailable": ["workspace.unavailable", "The workspace cannot be reached. Try again later."],
+    "database.busy": ["system.busy", "Too much is going on at once. Try again."],
+    "database.conflict": ["system.busy", "Too much is going on at once. Try again."],
+    "database.too_slow": ["data.query_too_slow", `This question took longer than ${ms / 1000} seconds.`],
+  }) as const;
 
 async function inSession<T>(
   database: Database | Session,
-  workspaceId: string,
+  { workspaceId, ms }: { readonly workspaceId: string; readonly ms: number },
   run: (session: Session) => Promise<T>,
 ): Promise<T> {
   if (!("read" in database)) {
@@ -138,8 +147,9 @@ async function inSession<T>(
     return run(database);
   }
   try {
-    return await database.read(workspaceId, run);
+    return await database.read(workspaceId, run, { statementMs: ms });
   } catch (error) {
+    const failures = failuresIn(ms);
     const code = error instanceof DatabaseError ? error.code : "";
     if (Object.hasOwn(failures, code)) {
       const [known, message] = failures[code as keyof typeof failures];

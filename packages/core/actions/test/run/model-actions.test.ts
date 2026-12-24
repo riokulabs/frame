@@ -272,3 +272,10 @@ test("rule 43: whoever may not read the ticket after the change hears nothing of
   assert.deepEqual(await run("ticket.close", { id: open, version: 3, resolution: "x" }), nothing);
   assert.equal(data.saved.length, 2);
 });
+
+test("the ID that was chosen for a new record is no record yet, so a link to it is one that nobody has", async () => {
+  const app = appOf();
+  const itself = { subject: "Help", id: nobodys, requester: nobodys };
+  assert.deepEqual(await app.run("ticket.create", itself), notFound("requester"));
+  nothingAsked(app);
+});
