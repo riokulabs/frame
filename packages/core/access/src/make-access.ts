@@ -14,6 +14,7 @@ import {
   coreRights,
   entriesOf,
   findRight,
+  namesOfRights,
   type ReadGrant,
   readGrants,
   readRuleOf,
@@ -181,7 +182,7 @@ const grantsOfOwner = (around: Around): readonly ReadGrant[] =>
 function everyGrant(around: Around): readonly ReadGrant[] {
   const { model, catalog } = around;
   const reading = [...model.collections, ...model.core].map(({ name }) => `${name}.read`);
-  return [...reading, ...coreRights.keys(), ...catalog.map(({ name }) => name)].flatMap((name) => {
+  return [...reading, ...coreRights.keys(), ...namesOfRights(catalog)].flatMap((name) => {
     const right = rightOf(name, name, around);
     const collection = right?.keys.includes("fields") === true ? right.collection : undefined;
     const fields = collection !== undefined && "fields" in collection ? collection.fields : [];

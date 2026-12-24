@@ -5,6 +5,7 @@ import type { Model } from "@unpublished/schema";
 import { splitName } from "../catalog/catalog.ts";
 import { type ActionFailure, failure, type OutputCheck } from "./answer.ts";
 import { type ActionRequest, Ended, type World, within } from "./perform.ts";
+import { isOfToken } from "./token-actions.ts";
 
 const kinds: ReadonlyMap<string, "give" | "take"> = new Map([
   ["core.role.give", "give"],
@@ -17,21 +18,23 @@ export const isOfRole = ({ name }: Pick<CatalogAction, "name">): boolean => kind
 export const findOfRole = ({ byName, roles }: World, name: string): CatalogAction | undefined =>
   roles !== undefined && kinds.has(name) ? byName.get(name) : undefined;
 
-/** Rule 12, before the right: a token, an agent or a job may not do it, whatever their person may do. */
+/** Rule 12, and RFC 39 rule 28, before the right: a token, an agent or a job may not do it, whatever their person may do. */
 export const notInPerson = (
   action: CatalogAction,
   { asker, cause }: Pick<ActionRequest, "asker" | "cause">,
 ): ActionFailure | undefined =>
-  isOfRole(action) && !(asker.kind === "member" && (cause === "request" || cause === "command"))
+  (isOfRole(action) || isOfToken(action)) && !(asker.kind === "member" && (cause === "request" || cause === "command"))
     ? failure("access.person_only")
     : undefined;
 
-/** Rule 13, after the right. No request can bring a proof yet, so only the command line can give a role. */
+const needProof = new Set(["core.role.give", "core.token.create", "core.token.replace"]);
+
+/** Rule 13, and RFC 39 rule 29, after the right. No request can bring a proof yet, so only the command line can do it. */
 export const notProven = (
   { name }: CatalogAction,
   { cause }: Pick<ActionRequest, "cause">,
 ): ActionFailure | undefined =>
-  kinds.get(name) === "give" && cause !== "command" ? failure("auth.step_up_required") : undefined;
+  needProof.has(name) && cause !== "command" ? failure("auth.step_up_required") : undefined;
 
 /** Rule 2. A role that is gone can still be taken. */
 export const noSuchRole = (

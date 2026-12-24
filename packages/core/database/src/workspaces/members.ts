@@ -55,7 +55,7 @@ async function memberIdOf(session: Session, user: string | undefined): Promise<s
 }
 
 /** Holds the lock of the workspace to the end, so its changes of roles run one after another (RFC 38 rule 4). */
-async function raiseAccess(session: Session): Promise<void> {
+export async function raiseAccess(session: Session): Promise<void> {
   const { build, workspaceId } = session;
   const raise = build
     .updateTable("sys_access")

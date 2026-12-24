@@ -37,19 +37,22 @@ export interface LockedMember {
 }
 
 /** Locks the member to the end of the action. Nothing if there is no such member, or if they are not active. */
-export async function lockMember({ session }: OfCore, id: string): Promise<LockedMember | undefined> {
+export async function lockMember(
+  { session }: OfCore,
+  id: string,
+  { also }: { readonly also?: "inactive" } = {},
+): Promise<LockedMember | undefined> {
   const { build, workspaceId } = session;
   await session.lock("sys_member", [id]);
   // Only now, with a statement that begins after the lock.
-  const [found] = await session.rows(
-    build
-      .selectFrom("sys_member")
-      .select("version")
-      .where("workspace_id", "=", workspaceId)
-      .where("id", "=", id)
-      .where("state", "=", "active"),
-    { version: "integer" },
-  );
+  const member = build
+    .selectFrom("sys_member")
+    .select("version")
+    .where("workspace_id", "=", workspaceId)
+    .where("id", "=", id);
+  const [found] = await session.rows(also === "inactive" ? member : member.where("state", "=", "active"), {
+    version: "integer",
+  });
   return found && { id, version: Number(found.version) };
 }
 

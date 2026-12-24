@@ -78,7 +78,9 @@ test("a slip in the yes of the app is named, and the app sees what stands there"
     );
   }
   // The other one is a right too, so it was meant.
-  const others = catalog.map((one) => (one.name === "ticket.reply" ? { ...one, name: "ticket.clone" } : one));
+  const others = catalog.map((one) =>
+    one.name === "ticket.reply" ? { ...one, name: "ticket.clone", permissions: ["ticket.clone"] } : one,
+  );
   const near = { catalog: others, plugins: [asking(["ticket.close"], ["ticket.clone"])] };
   assert.deepEqual(
     check(near).map((one) => one.fix),
