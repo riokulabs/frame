@@ -11,7 +11,7 @@ import {
   type StoredNames,
   type Table,
 } from "../tables/tables.ts";
-import { has, notYetUnique, type Pair, pairsOf } from "./pairs.ts";
+import { has, isIndexOf, notYetUnique, type Pair, pairsOf } from "./pairs.ts";
 import * as sql from "./sql.ts";
 import { isSame, storedTables } from "./stored-tables.ts";
 
@@ -211,10 +211,10 @@ function isReplacement({ collection, old, isFolded }: Pair, key: Key, { changes 
   if (isFolded || column?.field === undefined || !isOwnIndex(key)) {
     return false;
   }
-  const { id } = column.field;
+  const relation = column.field;
   const isListed = changes.some(
-    ({ change, collection: ref, field, part }) =>
-      change === "add" && field === undefined && isSame(ref, collection) && (part === id || part === `${id}, id`),
+    ({ change, collection: ref, field, to }) =>
+      change === "add" && field === undefined && isSame(ref, collection) && isIndexOf(relation, to),
   );
   const wasUnique = old?.keys.some(({ kind, columns }) => kind === "uq" && columns[1] === name);
   return !isListed && !wasUnique;

@@ -1,4 +1,5 @@
 // One table before a migration and after it, and what stands there in between (RFC 19 rules 4 to 7 and 13).
+import { isDeepStrictEqual } from "node:util";
 import type { Collection, Ref } from "@unpublished/schema";
 import { type Stored, storedCollections } from "../plan/plan.ts";
 import type { Column, Key, Table } from "../tables/tables.ts";
@@ -60,6 +61,13 @@ export function pairsOf(
 function passingIn(old: Table | undefined, middle: Table | undefined, next: Table | undefined): Key[] {
   const others = new Set([...(old?.keys ?? []), ...(next?.keys ?? [])].map(({ name }) => name));
   return (middle?.keys ?? []).filter(({ name }) => !others.has(name));
+}
+
+/** Whether `to` of a change is an index of this field alone, as the one that a relation has. */
+export function isIndexOf({ owner, id }: Ref, to: unknown): boolean {
+  const part = { field: { owner, id } };
+  const index = (to as { readonly value?: unknown } | null | undefined)?.value;
+  return isDeepStrictEqual(index, [part]) || isDeepStrictEqual(index, [part, { system: "id" }]);
 }
 
 export const has = ({ columns }: Table, { name }: Pick<Column, "name">) =>

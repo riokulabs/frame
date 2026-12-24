@@ -54,7 +54,7 @@ test("S-073.3: a plugin is added, disabled and back: the whole file each time", 
     ...{ format: 1, after: first.hash, adopted: [], packages: byExample, model: realModel(without), hidden: [] },
     changes: [
       {
-        ...{ collection: colTicket, part: "fld_cs_skp, createdAt", change: "remove", from: bySkip },
+        ...{ collection: colTicket, part: "csat.fld_cs_skp, createdAt", change: "remove", from: bySkip },
         ...{ runs: ["contract"], cost: both("instant"), loss: false },
       },
       { ...spot("fld_cs_agt"), change: "hide", runs: ["expand"], cost: both("instant"), loss: false },
@@ -71,7 +71,7 @@ test("S-073.3: a plugin is added, disabled and back: the whole file each time", 
       { ...spot("fld_cs_agt"), change: "show", runs: ["contract"], cost: both("every-record"), loss: false },
       { ...spot("fld_cs_skp"), change: "show", runs: ["expand"], cost: both("instant"), loss: false },
       {
-        ...{ collection: colTicket, part: "fld_cs_skp, createdAt", change: "add", to: { at: 0, value: bySkip } },
+        ...{ collection: colTicket, part: "csat.fld_cs_skp, createdAt", change: "add", to: { at: 0, value: bySkip } },
         ...{ runs: ["expand"], cost: both("every-record"), loss: false },
       },
     ],
@@ -94,8 +94,8 @@ test("rule 23: two plugins go together, and come back one after the other, in bo
     nps: [[ticket([rank], [byRank])], byNps],
   };
   const comesBack: Record<string, string[]> = {
-    csat: ["show csat fld_cs_agt", "show csat fld_cs_skp", "add app col_ticket fld_cs_skp, createdAt"],
-    nps: ["show nps fld_np_rnk", "add app col_ticket fld_np_rnk"],
+    csat: ["show csat fld_cs_agt", "show csat fld_cs_skp", "add app col_ticket csat.fld_cs_skp, createdAt"],
+    nps: ["show nps fld_np_rnk", "add app col_ticket nps.fld_np_rnk"],
   };
   for (const [first, last, stays] of [
     ["csat", "nps", [rank]],
@@ -120,13 +120,13 @@ test("rule 23: a hidden collection has only what its owner wrote, and the rest c
   const folder = await appWith(t, [[survey, ticket([])], { ...byExample, ...byNps }]);
   const gone = await finished(folder, [ticket([])], {});
   assert.deepEqual(inShort(gone), [
-    ...["hide csat col_survey", "remove csat col_survey fld_np_rnk", "hide nps fld_np_rnk"],
+    ...["hide csat col_survey", "remove csat col_survey nps.fld_np_rnk", "hide nps fld_np_rnk"],
   ]);
   assert.deepEqual([gone.hidden, gone.hiddenFields], [[alone], hiddenIn(csat("col_survey"), rank)]);
   const owner = await finished(folder, [alone, ticket([])], byExample);
   assert.deepEqual([inShort(owner), owner.hiddenFields], [["show csat col_survey"], gone.hiddenFields]);
   const other = await finished(folder, [survey, ticket([])], { ...byExample, ...byNps });
-  assert.deepEqual(inShort(other), ["show nps fld_np_rnk", "add csat col_survey fld_np_rnk"]);
+  assert.deepEqual(inShort(other), ["show nps fld_np_rnk", "add csat col_survey nps.fld_np_rnk"]);
 });
 
 test("rules 22 and 24: a field that the new version does not have is a loss, enabled or back", async (t) => {
@@ -229,4 +229,31 @@ test("rule 21: the list is sorted by the IDs, and not by the names", async (t) =
   const folder = await appWith(t, [[ticket([second, first]), team([rank])], { ...byExample, ...byNps }]);
   const { hiddenFields } = await finished(folder, [ticket([]), team([])], {});
   assert.deepEqual(hiddenFields, [...hiddenIn(app("col_a"), rank), ...hiddenIn(colTicket, first, second)]);
+});
+
+test("two plugins have a field with the same ID in one collection: each index has its own text", async (t) => {
+  const ofNps: Field = { ...rank, id: "fld_cs_skp" };
+  const byOther = [{ field: { owner: "nps", id: "fld_cs_skp" } }, { system: "createdAt" }] as const;
+  const packages = { ...byExample, ...byNps };
+  const folder = await appWith(t, [[ticket([skip, ofNps], [bySkip, [...byOther]])], packages]);
+  assert.deepEqual(inShort(await finished(folder, [ticket([skip], [bySkip])], byExample)), [
+    "remove app col_ticket nps.fld_cs_skp, createdAt",
+    "hide nps fld_cs_skp",
+  ]);
+  assert.deepEqual(inShort(await finished(folder, [ticket([ofNps], [[...byOther]])], byNps)), [
+    "show nps fld_cs_skp",
+    "add app col_ticket nps.fld_cs_skp, createdAt",
+    "remove app col_ticket csat.fld_cs_skp, createdAt",
+    "hide csat fld_cs_skp",
+  ]);
+});
+
+test("the index of a field that no plugin added keeps its text, and the migration its hash", async (t) => {
+  const due: Field = { ...app("fld_due"), name: "due", type: "date", required: false, unique: false };
+  const folder = await appWith(t, [[ticket([], [], [subject, due])], {}]);
+  const byDue = [{ field: app("fld_due") }, { system: "createdAt" }] as const;
+  const { changes, hash } = await finished(folder, [ticket([], [[...byDue]], [subject, due])], {});
+  assert.deepEqual(inShort({ changes }), ["add app col_ticket fld_due, createdAt"]);
+  // What a version before this text had an owner in it wrote.
+  assert.equal(hash, "sha256:7253dae48719189f8f517f0b656a1c76587a4c2bcf8c8c1c2ce92996123b87bd");
 });
