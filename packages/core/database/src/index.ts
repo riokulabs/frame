@@ -76,6 +76,7 @@ export {
   removeOldTestDatabases,
   type TestDatabase,
 } from "./test-database.ts";
+export { type TestServer, testServerOf } from "./test-server.ts";
 export { type FoundToken, findToken, tokenKeyOf } from "./tokens/tokens.ts";
 export {
   type CallOptions,

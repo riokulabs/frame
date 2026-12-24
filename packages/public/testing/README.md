@@ -1,6 +1,6 @@
 # testing
 
-Opens an app for a test, in a database of its own. It also holds the shape of a report on a provider, which nothing fills yet.
+Opens an app for a test, in a database of its own, and runs the tests of an app on each kind of database. It also holds the shape of a report on a provider, which nothing fills yet.
 
 Only tests use this package, so list it under `devDependencies`. Code that runs in an app may not import it.
 
@@ -41,6 +41,29 @@ test("a new ticket is open", async () => {
   something imported it before `testApp`. The connection that follows is refused, but the name itself can carry data out, to a
   name server.
 - The database is removed when the tests of the file are over. A script without tests has to call `close()`.
+
+## Run your tests on each kind of database
+
+```ts
+import { checkConformance, showTestReport } from "@unpublished/testing";
+
+const report = await checkConformance("/path/to/app");
+console.log(showTestReport(report));
+```
+
+- It runs each file in `tests/` of the app that ends in `.test.ts` or `.test.js`, on every server of the list below. `tests` names
+  another folder: `checkConformance(app, { tests: "/path" })`.
+- Each file runs in a process of its own, for each server. In it, a connection, another program and a worker are refused, and each
+  try is told, also when the code catches the error.
+- `result` is `passed` only when every test ran and succeeded on PostgreSQL and on MariaDB. Without one of the two, with a test that
+  is skipped or marked as `todo` or `only`, or when no test asks the app for anything, it is `untested`. That there is no Galera is only said.
+- A call that has no answer after 10 seconds, and a file that is not over after 60, have failed. The file then runs again without
+  the test that hung or ended the process, so you also hear of the others. It runs ten times at most.
+- This finds mistakes. Code that wants to look as if it passed can do that.
+- The database that a setup names has to be empty. If one is not, nothing runs.
+- One gap: a plugin that imports `fsync` or its like by name from `node:fs` is refused in these processes. `writeFile` with `flush`
+  and `sync()` of an open file work, and do nothing.
+- Another gap: a process that had to be stopped leaves its database behind. A later run removes it after 24 hours.
 
 ## Name a database server
 
