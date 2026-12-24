@@ -40,8 +40,8 @@ npm 12 changed the defaults in our favor. [Lifecycle scripts, implicit native bu
 
 ## Publishing our packages
 
-1. CI builds from a protected tag and proves its identity to npm with trusted publishing. No long-lived token exists.
-2. CI can only stage a version. [Staged publishing](https://github.blog/changelog/2026-05-22-staged-publishing-and-new-install-time-controls-for-npm) keeps it uninstallable until a maintainer approves it with two-factor authentication.
+1. CI builds from the protected branch of the release, and an experimental one from `main` or a pull request (EVO-14). It proves its identity to npm with trusted publishing. No long-lived token exists.
+2. CI can only stage a version. [Staged publishing](https://github.blog/changelog/2026-05-22-staged-publishing-and-new-install-time-controls-for-npm) keeps it uninstallable until a maintainer approves it with two-factor authentication. From the first beta on, experimental releases go out without this approval, and never under the tag `latest` (TRU-10).
 3. The release carries provenance, a changelog and a software bill of materials (SBOM).
 
 This needs [npm 11.15 or later](https://github.blog/changelog/2026-05-22-staged-publishing-and-new-install-time-controls-for-npm) in CI. It is also becoming necessary: npm [expects to end](https://github.blog/changelog/2026-07-08-npm-install-time-security-and-gat-bypass2fa-deprecation) direct publishing with tokens that skip two-factor authentication around January 2027.
