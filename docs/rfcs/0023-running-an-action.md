@@ -146,7 +146,7 @@ export const noReply = defineHook("legal.no-reply", {
 
 ### What an error says
 
-55. A failure has `code`, `message` and, where the caller can do something, `fix` (DEV-01). `fix` is a sentence for this code from one table in `contracts`, `fixOf(code)`, whoever gives the failure. It never holds a value, a name of a record or something that only this request knows: that stands in `message`, `fields`, `faults` and `current`. For a code that is not in the table, such as one of a plugin, and for `action.refused`, whose message says all, there is none. A mistake of the code or of the server says that the operator can find it by `request`.
+55. A failure has `code`, `message` and, where the caller can do something, `fix` (DEV-01). `fix` is a sentence for this code from the catalog of `contracts` (RFC 57 rule 26), `fixOf(code)`, whoever gives the failure. It never holds a value, a name of a record or something that only this request knows: that stands in `message`, `fields`, `faults` and `current`. For a code that is not marked there for callers, such as one of a plugin, and for `action.refused`, whose message says all, there is none. A mistake of the code or of the server says that the operator can find it by `request`.
 56. `ActionFailure`, `ActionAnswer`, `DryRunAnswer`, `Asker`, `Page` and `Totals` stand in `contracts`, because a plugin that is an edge gets them (RFC 36). `actions`, `access` and `data` export those that they had, so nobody who uses them changes an import.
 
 ## Tables and types
@@ -420,3 +420,4 @@ A small `data` in memory is enough for most of it. Rules 26 to 41 and 45 run on 
 - 2026-12-23, rules 7, 17 and 37, `Asker`: who may run an action of the framework itself, and what a token may do (RFC 38 and 39).
 - 2026-12-23, by RFC 40: `allocation.taken` in step 11, and rule 10.
 - 2026-12-24, rule 33: the bearers have to be the same too.
+- 2026-12-24, by RFC 57, rule 55: the table is the catalog of error codes.

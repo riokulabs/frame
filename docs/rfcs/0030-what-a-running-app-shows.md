@@ -90,7 +90,7 @@ Problem: 1 of 4 parts
 
    When a database cannot be reached any more, there is the entry `database.lost` with the code, and `database.back` with how long it took when it works again. Each comes once for each process, beside the entries of the requests (S-052.3).
 
-10. An entry of the framework has only values of the types of rule 14. The names are in one table in the code, `events.ts`, with the type of each. An event that is not there does not compile.
+10. An entry of the framework has only values of the types of rule 14. The names are in one table in the code, `events.ts`, with the type of each and a sentence that says what happened (RFC 57 rule 22). An event that is not there does not compile.
 11. `error` shows a thrown error by its code and its places. Its text, its name and its other properties never stand there, also in development: a driver or a plugin can put a customer's address into any of them (S-014, S-057.4). In development, RFC 11 rules 46 and 47 show the message beside the entry, never in it.
     - `code` is its own property `code`, if it is one of the framework's own codes. Any other is left out: code of a plugin can put anything there. The code of a database server comes from `database`, which knows its form.
     - `at` has up to 10 places outside Node.js, found as in RFC 11 rule 26. Each is a path, a line and a column, without the name of a function. A path is shown from the folder of the app on, or from that of its package. If none is left after rule 12, `at` is `"not known"`.
@@ -300,3 +300,4 @@ No other package writes to standard output or knows OpenTelemetry. `actions`, `d
 - 2026-12-23, by RFC 51: the part `mail`, in rule 32.
 - 2026-12-24, by RFC 54, rules 5, 9 and 14: the window in development, and versions in an entry.
 - 2026-12-24, rule 7: where the release comes from. Rule 25 sends the same one.
+- 2026-12-24, by RFC 57, rule 10: each event has a sentence.
