@@ -8,5 +8,6 @@ export {
   type TestWorkspace,
   testApp,
 } from "./app/app.ts";
+export { checkConformance } from "./conformance/conformance.ts";
 export type { CapabilityReport, ContractCode, ContractProblem, Problem, Result } from "./report.ts";
 export { showTestReport, type TestCode, type TestProblem, type TestReport } from "./run-report/run-report.ts";

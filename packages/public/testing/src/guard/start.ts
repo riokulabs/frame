@@ -10,15 +10,25 @@ import type { OutsideCall } from "./network.ts";
 const permitted = ["--permission", "--allow-net", "--allow-fs-read=*", "--allow-fs-write=*", "--allow-addons"];
 const preload = new URL(`preload${extname(import.meta.url)}`, import.meta.url).href;
 
+export interface GuardedOptions {
+  /** More for Node.js, before the file. */
+  readonly flags?: readonly string[];
+  /** Hears what the process writes to its file 3, line by line. That may be anything. */
+  readonly hear?: (line: string) => void;
+}
+
 /** `outsideCalls` are complete when the process has ended. The environment names the setup, as for `testApp`. */
-export function startGuarded(file: string, environment: NodeJS.ProcessEnv) {
+export function startGuarded(file: string, environment: NodeJS.ProcessEnv, { flags = [], hear }: GuardedOptions = {}) {
   const { NODE_OPTIONS: _, ...env } = environment; // It could permit what is refused here.
-  const child = spawn(process.execPath, [...permitted, "--import", preload, file], {
+  const child = spawn(process.execPath, [...permitted, "--import", preload, ...flags, file], {
     ...{ env, stdio: ["ignore", "pipe", "pipe", "pipe"] },
   });
   const calls: OutsideCall[] = [];
   const lines = createInterface({ input: child.stdio[3] as Readable });
-  lines.on("line", (line) => calls.push(...callIn(line)));
+  lines.on("line", (line) => {
+    calls.push(...callIn(line));
+    hear?.(line);
+  });
   const outsideCalls: Promise<readonly OutsideCall[]> = once(lines, "close").then(() => calls);
   return { child, outsideCalls };
 }
