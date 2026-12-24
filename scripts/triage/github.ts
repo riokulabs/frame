@@ -8,6 +8,8 @@ export interface Issue {
   labels: { name: string }[];
   user: { login: string; type: string } | null;
   author_association: string;
+  /** Only somebody of the team can change them. */
+  assignees: { login: string }[];
   /** Only a pull request has it: the API lists both as issues. */
   pull_request?: object;
 }
@@ -23,6 +25,14 @@ export interface Pull {
   user: { login: string; type: string } | null;
   base: { ref: string; repo: { full_name: string } };
   head: { ref: string; sha: string; repo: { full_name: string } | null };
+}
+
+/** One line of the history of an issue. */
+export interface LabelEvent {
+  event: string;
+  label?: { name: string };
+  /** Null if the account is gone. */
+  actor: { login: string } | null;
 }
 
 export interface GitHub {
