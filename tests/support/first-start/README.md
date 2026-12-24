@@ -9,7 +9,7 @@ A test follows this page from top to bottom on PostgreSQL and on MariaDB, so it 
 
 ## What does not work yet
 
-- **It is for your own computer alone.** Outside of development the help desk does not listen yet.
+- **It is for your own computer alone.** Outside of development nobody can sign in yet.
 - **There are no pages.** You talk to it with `curl`. Whoever opens its link in a browser only sees that it runs.
 - **There is no command that makes somebody a member.** The file `add-member.ts` does it. For the other small files there is [a command](#the-same-from-the-command-line).
 - **A new field cannot get a value in the records that are there.** A migration with such a fill value is refused before anything changes ([issue 1158](https://github.com/riokulabs/frame/issues/1158)).

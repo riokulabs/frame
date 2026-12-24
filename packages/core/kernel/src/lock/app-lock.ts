@@ -33,8 +33,8 @@ export type LockState = {
   | { before: "invalid"; problem: LockProblem; isNewer: boolean }
 );
 
-/** The version in the `package.json` of a plugin, if it has one that can be read (rule 5). */
-async function versionIn(folder: string): Promise<string | null> {
+/** The version in the `package.json` of a plugin or an app, if it has one that can be read (rule 5). */
+export async function versionIn(folder: string): Promise<string | null> {
   const bytes = await readFile(join(folder, "package.json")).catch(() => undefined);
   const json = bytes === undefined ? undefined : readJson(bytes, Number.POSITIVE_INFINITY);
   const content = json?.ok ? json.value : undefined;

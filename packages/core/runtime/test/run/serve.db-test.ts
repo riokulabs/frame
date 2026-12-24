@@ -5,7 +5,7 @@ import { type AddressInfo, createServer } from "node:net";
 import { networkInterfaces } from "node:os";
 import { test } from "node:test";
 import { openDatabase } from "@unpublished/database";
-import { appWith, example, migrated, notListening, production } from "../support/example-app.ts";
+import { appWith, example, migrated } from "../support/example-app.ts";
 import { addressFor, connected, development, freePort, get, run } from "../support/started-app.ts";
 import { setup } from "../support/watched-server.ts";
 
@@ -114,23 +114,6 @@ test("a plugin that cannot start ends the app, and the port is free again", asyn
   assert.deepEqual([status, stdout], [1, ""]);
   assert.match(stderr, /\nerror plugin\.start_failed\n/);
   assert.equal(await connected("127.0.0.1", port), "ECONNREFUSED");
-});
-
-test("in production nothing listens, and the window says why and what changes that", async (t) => {
-  const app = await appOf(patient, withoutCollections);
-  for (const variables of [production, { ...production, APP__CORE__ENVIRONMENT: "production" }]) {
-    const port = await freePort();
-    const { output, ended, said, tell } = run(t, app, port, variables);
-    await said("starting");
-    tell();
-    await said("helpdesk is running\n");
-    assert.equal(await connected("127.0.0.1", port), "ECONNREFUSED");
-    tell();
-    await said("stopping");
-    tell();
-    assert.equal((await ended).status, 0);
-    assert.equal(output.stderr, notListening);
-  }
 });
 
 test("RFC 35 rule 10: an app that had many workspaces before does not start as one with a single workspace", async (t) => {

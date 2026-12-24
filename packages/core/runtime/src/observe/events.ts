@@ -17,6 +17,8 @@ export const events = {
   "action.context_ended": { level: "warn" },
   /** `seconds` is how long ago the first of them was dropped. */
   "log.missing": { level: "warn", values: { dropped: "integer", seconds: "number" } },
+  /** The app listens, in production. An entry holds no text, so it names no host and no address (RFC 47 rule 2). */
+  "server.listening": { level: "info", values: { port: "integer" } },
   /** Somebody recorded what nobody had stated. */
   "log.unknown_event": { level: "warn" },
 } as const satisfies Readonly<Record<string, LogEvent>>;
