@@ -8,7 +8,7 @@ import { type PreparedApp, prepareApp } from "../prepare/prepare.ts";
 import { attemptsToOpen, leaveSoon, type OpenApp, type Opened, StopTime } from "./open.ts";
 import { appKeysOf } from "./page-key.ts";
 import { type FixOf, report, sayResting, sayWaiting } from "./report.ts";
-import { nobody, serve, type WhoAsks } from "./serve.ts";
+import { serve, type WhoAsks } from "./serve.ts";
 import { writeTypesAtStart } from "./types-at-start.ts";
 import { waitUntilOpen } from "./wait.ts";
 
@@ -23,10 +23,14 @@ export interface RunOptions {
 
 /** Nothing outside says who asks: no option, no setting and no plugin (RFC 36 rule 22). */
 export const runApp = (appFolder: string, options: RunOptions = {}): Promise<never> =>
-  runFor(resolve(appFolder), nobody, options);
+  runFor(resolve(appFolder), undefined, options);
 
 /** `whoAsks` is for the tests of this package, which nobody else can reach. Prepares and starts an app, and ends the process when the app has stopped. Call it once in a process. */
-export async function runFor(appFolder: string, whoAsks: WhoAsks, options: RunOptions = {}): Promise<never> {
+export async function runFor(
+  appFolder: string,
+  whoAsks: WhoAsks | undefined,
+  options: RunOptions = {},
+): Promise<never> {
   const { fixOf } = options;
   let run: AppRun | undefined;
   const stopTime = new StopTime();
@@ -115,7 +119,7 @@ interface Ready {
 async function makeReady(
   appFolder: string,
   prepared: PreparedApp,
-  whoAsks: WhoAsks,
+  whoAsks: WhoAsks | undefined,
   { stop, stopTime, fixOf, events }: Before,
 ): Promise<Ready | { readonly code: 0 | 1 }> {
   const opened = await openedFor(appFolder, prepared, stop, fixOf);
