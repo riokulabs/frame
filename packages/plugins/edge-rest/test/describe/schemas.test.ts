@@ -103,6 +103,21 @@ test("RFC 37 rules 9, 11 and 32: a body has no other field, no target and no ver
   assert.equal(fits(inputSchema(actionWith({})), { expectedEditVersion: 1 }), false);
 });
 
+test("RFC 14 rule 13: the body of a new record takes its ID, and the text says what it is good for", () => {
+  const schema = inputSchema(
+    actionWith({ input: { id: fieldOf("id", { settings: { collection: "tag", new: true } }) } }),
+  );
+  assert.deepEqual(
+    [{}, { id: ids[0] }, { id: null }, { id: { unavailable: true } }].map((one) => fits(schema, one)),
+    [true, true, false, false],
+  );
+  assert.equal(
+    schema.properties?.id?.description,
+    "The ID of the new record, if you choose it yourself: of version 7. If the request is sent twice with it, one record " +
+      "is saved.",
+  );
+});
+
 test("RFC 14 rules 71 to 73: several links come as a list, and for a record that is there also as a change", () => {
   const field = fieldOf("id", { settings: { collection: "tag", many: true } });
   const [a, b] = ids;

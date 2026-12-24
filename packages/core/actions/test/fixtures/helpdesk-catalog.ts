@@ -10,6 +10,8 @@ export const field = (type: CatalogField["type"], settings: object, ...flags: Fl
   notEmpty: flags.includes("notEmpty"),
 });
 const target = (name: string) => ({ id: field("id", { collection: name, target: true }, "required") });
+/** Whoever creates a record may choose its ID. */
+const chosen = (name: string) => ({ id: field("id", { collection: name, new: true }) });
 const changed = (name: string) => ({
   id: field("id", { collection: name }, "required"),
   version: field("integer", {}, "required"),
@@ -74,6 +76,7 @@ export const ofTicket: CatalogAction[] = [
     ...usual("ticket.create"),
     summary: "Create a record of ticket",
     input: {
+      ...chosen("ticket"),
       subject: field("string", { max: 200 }, "required", "notEmpty"),
       priority: field("enum", { ...priority, default: "normal" }),
       requester: field("id", { collection: "customer" }, "required"),
@@ -119,6 +122,7 @@ export const ofMessage: CatalogAction = {
   ...usual("message.create"),
   summary: "Create a record of message",
   input: {
+    ...chosen("message"),
     ticket: field("id", { collection: "ticket" }, "required"),
     body: field("text", {}, "required", "notEmpty"),
     internal: field("boolean", { default: false }, "nullable"),
@@ -134,7 +138,7 @@ export const ofPlan: CatalogAction[] = [
   {
     ...global("plan.create"),
     summary: "Create a record of plan",
-    input: { name: field("string", { max: 100 }, "required", "notEmpty") },
+    input: { ...chosen("plan"), name: field("string", { max: 100 }, "required", "notEmpty") },
     output: changed("plan"),
     takesVersion: false,
     writes: ["plan"],
@@ -179,6 +183,7 @@ export const ofSurvey: CatalogAction[] = [
     owner: "csat",
     summary: "Create a record of csat.survey",
     input: {
+      ...chosen("csat.survey"),
       ticket: field("id", { collection: "ticket" }, "required"),
       score: field("integer", { min: 1, max: 5 }, "nullable"),
     },
