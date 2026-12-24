@@ -50,11 +50,13 @@ export interface Attempts {
 export function attemptsToOpen(options: AppDatabase, history: History, markKeys: OpenApp["markKeys"]): Attempts {
   const processId = randomUUID();
   let database: Database | undefined;
+  let announcing: Promise<void> | undefined;
   return {
     async attempt() {
       try {
         database ??= await openDatabase(options);
-        await announce(database, history, processId);
+        announcing = announce(database, history, processId);
+        await announcing;
         const problem = await fits(database, history);
         if (problem !== undefined) {
           return { ok: false, problem };
@@ -66,11 +68,15 @@ export function attemptsToOpen(options: AppDatabase, history: History, markKeys:
     },
     async giveUp() {
       if (database !== undefined) {
-        await leave({ database, processId }, AbortSignal.timeout(longestFarewell));
+        // A row that is still being written is there first, and then taken away.
+        await leave({ database, processId }, AbortSignal.timeout(longestFarewell), announcing);
       }
     },
   };
 }
+
+/** For an app that was asked to stop before its first plugin started. */
+export const leaveSoon = (open: OpenApp): Promise<void> => leave(open, AbortSignal.timeout(longestFarewell));
 
 /** The one of an app with a single customer is there from the first start (RFC 35 rule 6). No setting says "many" yet. */
 async function makeWorkspace(options: AppDatabase): Promise<string> {
@@ -90,6 +96,7 @@ async function makeWorkspace(options: AppDatabase): Promise<string> {
 async function leave(
   { database, processId }: Pick<OpenApp, "database" | "processId">,
   signal: AbortSignal,
+  before: Promise<void> = Promise.resolve(),
 ): Promise<void> {
   if (signal.aborted) {
     return;
@@ -97,7 +104,9 @@ async function leave(
   const isOver = new Promise<void>((resolve) => {
     signal.addEventListener("abort", () => resolve());
   });
-  const isDone = withdraw(database, processId)
+  const isDone = before
+    .catch(() => {})
+    .then(() => withdraw(database, processId))
     .catch(() => {})
     .then(() => database.close(signal));
   await Promise.race([isDone, isOver]);

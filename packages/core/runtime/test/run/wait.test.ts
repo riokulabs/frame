@@ -10,12 +10,22 @@ const because = (code: string, message = "Not now."): Problem =>
 const ready = { ok: true, open: {} } as unknown as Opened;
 
 /** Each attempt has the next answer. The last one has to end the waiting. */
-async function wait(...answers: (Problem | "ready")[]) {
+const wait = (...answers: (Problem | "ready")[]) => waitWith(new AbortController(), {}, ...answers);
+/** `at` asks for a stop during the attempt or the pause with this number, which then never ends. */
+async function waitWith(
+  stop: AbortController,
+  at: { readonly attempt?: number; readonly pause?: number },
+  ...answers: (Problem | "ready")[]
+) {
+  const never = new Promise<never>(() => {});
   const [said, pauses, done]: [string[], number[], string[]] = [[], [], []];
   const outcome = await waitUntilOpen(
     {
       async attempt() {
-        done.push("attempt");
+        if (done.push("attempt") === at.attempt) {
+          stop.abort();
+          return never;
+        }
         const next = answers.shift() ?? assert.fail("It went on after the end.");
         return next === "ready" ? ready : { ok: false, problem: next };
       },
@@ -24,7 +34,13 @@ async function wait(...answers: (Problem | "ready")[]) {
       },
     },
     ({ code, message }) => said.push(`${code} ${message}`),
-    async (milliseconds) => pauses.push(milliseconds),
+    stop.signal,
+    async (milliseconds) => {
+      if (pauses.push(milliseconds) === at.pause) {
+        stop.abort();
+        await never;
+      }
+    },
   );
   return { outcome, said, pauses, done };
 }
@@ -64,7 +80,11 @@ test("RFC 20 rule 40: a reason is said once, and again after another one", async
 });
 
 test("RFC 20 rule 38: with any other code it ends, and first takes back what it wrote", async () => {
-  for (const code of ["migration.release_too_old", "database.unsupported_server", "database.failed"]) {
+  for (const code of [
+    ...["migration.release_too_old", "migration.changed", "migration.missing", "migration.invalid_file"],
+    ...["database.unsupported_server", "database.failed", "database.reference", "database.unique"],
+    ...["workspace.missing", "workspace.list_elsewhere", "a.code_of_later"],
+  ]) {
     const problem = because(code);
     const { outcome, ...rest } = await wait(because("database.unavailable"), problem);
     assert.deepEqual(outcome, { ok: false, problem });
@@ -82,8 +102,27 @@ test("RFC 20 rule 38: it also takes that back when something unknown is thrown",
     gaveUp += 1;
   };
   await assert.rejects(
-    waitUntilOpen({ attempt, giveUp }, () => assert.fail("It waits.")),
+    waitUntilOpen({ attempt, giveUp }, () => assert.fail("It waits."), new AbortController().signal),
     /a mistake of ours/u,
   );
   assert.equal(gaveUp, 1);
+});
+
+test("RFC 20 rule 41: a stop ends it at once, whenever it comes, and first takes back what it wrote", async () => {
+  const away = because("database.unavailable");
+  const said = ["database.unavailable Not now."];
+  assert.deepEqual(await waitWith(new AbortController(), { pause: 2 }, away, away, "ready"), {
+    ...{ outcome: undefined, said, pauses: [1_000, 2_000] },
+    done: ["attempt", "attempt", "gave up"],
+  });
+  assert.deepEqual(await waitWith(new AbortController(), { attempt: 2 }, away, "ready"), {
+    ...{ outcome: undefined, said, pauses: [1_000] },
+    done: ["attempt", "attempt", "gave up"],
+  });
+  const stopped = new AbortController();
+  stopped.abort();
+  assert.deepEqual(await waitWith(stopped, {}, "ready"), {
+    ...{ outcome: undefined, said: [], pauses: [] },
+    done: ["gave up"],
+  });
 });

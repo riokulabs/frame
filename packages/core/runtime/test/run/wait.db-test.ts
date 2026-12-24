@@ -31,13 +31,14 @@ test(`${engine}: RFC 20 rule 37: after ten attempts there is one open connection
   const opened = await waitUntilOpen(
     attempts,
     ({ code }) => said.push(code),
+    new AbortController().signal,
     async () => {
       pauses += 1;
       assert.deepEqual(seen, { opened: 1, open: 1, goodbyes: 0 });
       await (pauses === 10 ? migrate() : undefined);
     },
   );
-  assert.deepEqual([opened.ok, pauses, said], [true, 10, ["migration.not_applied"]]);
+  assert.deepEqual([opened?.ok, pauses, said], [true, 10, ["migration.not_applied"]]);
   await attempts.giveUp();
 });
 
@@ -51,9 +52,10 @@ test(`${engine}: RFC 20 rule 37: a connection that is cut while it says that it 
   const opened = await waitUntilOpen(
     attempts,
     ({ code }) => said.push(code),
+    new AbortController().signal,
     async () => {},
   );
-  assert.equal(opened.ok, true);
+  assert.equal(opened?.ok, true);
   assert.match(said.join(), /^database\.(?:unavailable|outcome_unknown)$/u);
   await attempts.giveUp();
 });
