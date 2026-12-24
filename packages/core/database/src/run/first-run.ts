@@ -23,7 +23,7 @@ export async function createAll(run: Run, past: Finished): Promise<void> {
     return;
   }
   const { engine, lines, names } = run;
-  const steps = firstSteps(engine, inOrder(tablesFor(engine, last.migration, past)));
+  const steps = firstSteps(run, inOrder(tablesFor(engine, last.migration, past)));
   const started = startedIn(lines, last.migration, "expand");
   refuseMade(
     steps.flatMap(({ makes, name }) =>
@@ -49,7 +49,7 @@ const inOrder = (tables: readonly Table[]): readonly Table[] => [
 ];
 
 /** Those of the last model, and those of its plugins that are disabled, without foreign keys to other records. */
-function tablesFor(engine: Engine, { model, hidden }: Migration, past: Finished): readonly Table[] {
+export function tablesFor(engine: Engine, { model, hidden }: Migration, past: Finished): readonly Table[] {
   const made = tablesOf(
     engine,
     { ...model, collections: [...model.collections, ...hidden] },
@@ -75,13 +75,14 @@ interface FirstStep extends Task {
   readonly makes?: string;
 }
 
-function firstSteps(engine: Engine, tables: readonly Table[]): readonly FirstStep[] {
+function firstSteps(run: Run, tables: readonly Table[]): readonly FirstStep[] {
+  const { engine } = run;
   return [
     ...tables.map((table): FirstStep => {
       const { name } = table;
       return {
         ...{ name: `create-table ${name}`, makes: name },
-        run: (query) => makeTable(query, engine, table),
+        run: (query) => makeTable(query, run, table),
       };
     }),
     // After all tables, so that two collections can point to each other.

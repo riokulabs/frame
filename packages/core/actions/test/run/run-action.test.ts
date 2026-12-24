@@ -210,12 +210,13 @@ test("RFC 23 rule 17: no runner is made for an app with a wrong hook, with one t
   assert.deepEqual(wrong.ok ? [] : wrong.problems.map(({ where }) => where), [["csat: csat.ask: on"]]);
   const resting = withHook({ on: "legal.hold.create" });
   assert.deepEqual(resting.ok && resting.resting, [{ id: "csat.ask", on: "legal.hold.create" }]);
-  assert.deepEqual(withHook({}), {
+  assert.equal(withHook({}).ok, true);
+  assert.deepEqual(withHook({ at: "inside" }), {
     ok: false,
     problems: [
       {
         code: "action.invalid_hook",
-        message: "csat.ask would have to run, and the framework cannot run a hook yet.",
+        message: 'csat.ask would have to run, and the framework cannot run a hook with "at": "inside" yet.',
         where: ["csat: csat.ask"],
         fix: "take the hook out until it can.",
       },

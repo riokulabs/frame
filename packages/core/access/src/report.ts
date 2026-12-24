@@ -8,6 +8,8 @@ export interface Report {
   saw(value: unknown): void;
   /** For a name that is only suggested. */
   mayShow(name: string): boolean;
+  /** Without them, nobody knows whether the text of an error holds one. */
+  readonly areSecretsRead: boolean;
 }
 
 export const secretText = "The text of the problem is left out, because it contains a secret.";
@@ -29,12 +31,14 @@ export function reporting(
     holdsSecret,
     code = "access.invalid_rule",
     isOfPlugin = false,
+    areSecretsRead = true,
   }: {
     readonly file: string;
     readonly holdsSecret: (text: string) => boolean;
     readonly code?: AccessProblem["code"];
     /** Only the author of the plugin can correct it. */
     readonly isOfPlugin?: boolean;
+    readonly areSecretsRead?: boolean | undefined;
   },
 ): Report {
   let hasSecret = false;
@@ -55,5 +59,26 @@ export function reporting(
   const saw = (value: unknown) => {
     hasSecret ||= someText(value, holdsSecret);
   };
-  return Object.assign(report, { saw, mayShow: (name: string) => !holdsSecret(name) });
+  return Object.assign(report, { saw, mayShow: (name: string) => !holdsSecret(name), areSecretsRead });
+}
+
+/** For a function that the check calls and that throws. */
+export function reportThrown(report: Report, place: string, error: unknown): void {
+  if (!report.areSecretsRead) {
+    const leftOut = "Its text is left out, because the secrets of the app are not read.";
+    const see = "start the app to see it. Then: correct the function.";
+    report(place, `This function throws an error. ${leftOut}`, see);
+    return;
+  }
+  const text = textOf(error);
+  report.saw(text);
+  report(place, `This function throws an error: ${safeText(text)}`, "correct the function.");
+}
+
+function textOf(error: unknown): string {
+  try {
+    return String(error instanceof Error ? error.message : error);
+  } catch {
+    return "one that cannot be shown.";
+  }
 }

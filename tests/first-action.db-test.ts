@@ -118,6 +118,23 @@ const ticketRow = {
 const recordRow = { workspace_id: acme, collection: "app.col_ticket", state: "live", leads_to: null, marks: null };
 const commitRow = { workspace_id: acme, at: now, cause: "request", member: anaId, form: 1 };
 
+type Rows = Readonly<Record<string, readonly Readonly<Record<string, unknown>>[]>>;
+/** The rows with one text for each change in place of the hashes and salts, which are new each time. */
+function readable({ sys_change: changes = [], sys_change_values: kept = [], ...others }: Rows) {
+  const history = changes.map(({ record, version, commit, kind }) => {
+    const { values } = kept.find((one) => one.record === record && one.version === version) ?? assert.fail();
+    const texts = Object.entries(values as Record<string, [{ value: unknown }, { value: unknown }]>).map(
+      ([field, [old, value]]) => `${field}: ${old.value} -> ${value.value}`,
+    );
+    return { record, version, commit, kind, fields: texts.toSorted() };
+  });
+  return { ...others, history };
+}
+const newTicket = (record: string, commit: string, priority: string) => ({
+  ...{ record, version: 1, commit, kind: "create" },
+  fields: [`app.fld_priority: null -> ${priority}`, "app.fld_status: null -> st_open", "app.fld_title: null -> Help"],
+});
+
 test("a person opens a ticket, and the server has it with its author and its history", async (t) => {
   const { ask, everything, reports } = await deskOf(t);
   const answer = await ask("ticket.create", { title: "Help", priority: "low" });
@@ -127,8 +144,10 @@ test("a person opens a ticket, and the server has it with its author and its his
     ticket: [{ ...ticketRow, id, title: "Help", priority: "low" }],
     sys_record: [{ ...recordRow, id }],
     sys_commit: [{ ...commitRow, id: commit, action: "ticket.create", parts: [{ name: "ticket.create", by: ana }] }],
+    history: [newTicket(id, commit, "low")],
   };
-  assert.deepEqual(await everything(), { acme: acmeHas, birch: {} });
+  const { acme: inAcme, birch: inBirch } = await everything();
+  assert.deepEqual([readable(inAcme), inBirch], [acmeHas, {}]);
   assert.deepEqual(reports, []);
 });
 
@@ -142,8 +161,10 @@ test("RFC 23 rule 6: an action from code saves a ticket too, under its own name"
     ticket: [{ ...ticketRow, id, title: "Help", priority: "high" }],
     sys_record: [{ ...recordRow, id }],
     sys_commit: [{ ...commitRow, id: commit, action: "ticket.phone", parts: [{ name: "ticket.phone", by: ana }] }],
+    history: [newTicket(id, commit, "high")],
   };
-  assert.deepEqual(await everything(), { acme: acmeHas, birch: {} });
+  const { acme: inAcme, birch: inBirch } = await everything();
+  assert.deepEqual([readable(inAcme), inBirch], [acmeHas, {}]);
   assert.deepEqual(reports, []);
 });
 
@@ -248,7 +269,8 @@ test("(S) of 50 calls at once, each row stands in the workspace of its call and 
     [acme, inAcme],
     [birch, inBirch],
   ] as const) {
-    const { ticket = [], sys_record: records = [], sys_commit: commits = [], ...others } = tables;
+    const { ticket = [], sys_record: records = [], sys_commit: commits = [], ...rest } = tables;
+    const { history, ...others } = readable(rest);
     const wanted = calls.filter((call) => call.workspaceId === workspaceId);
     const people = wanted.map(({ asker }) => "member" in asker && asker.member);
     assert.deepEqual(
@@ -257,6 +279,7 @@ test("(S) of 50 calls at once, each row stands in the workspace of its call and 
     );
     assert.deepEqual(records.map(({ id }) => id).sort(), ticket.map(({ id }) => id).sort());
     assert.deepEqual(commits.map(({ member }) => member).sort(), people.toSorted());
+    assert.deepEqual(history.map(({ record }) => record).sort(), ticket.map(({ id }) => id).sort());
     assert.deepEqual(others, {});
   }
 });

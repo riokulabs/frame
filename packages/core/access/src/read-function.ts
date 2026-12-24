@@ -5,7 +5,7 @@ import { type Collection, type CoreCollection, type Field, type Model, readCondi
 import { fixForAdded, withDot } from "./added-name.ts";
 import { type Attributes, expand, readableParam } from "./expand.ts";
 import { type Size, sizeOf } from "./limits.ts";
-import type { Report } from "./report.ts";
+import { type Report, reportThrown } from "./report.ts";
 
 export interface ReadCondition extends Checked {
   /** Where it stands in its grant or restriction. */
@@ -37,9 +37,7 @@ export function readFunction(given: unknown, place: string, about: About): ReadC
   try {
     read = readRule(given as RuleFunction);
   } catch (error) {
-    const text = textOf(error);
-    report.saw(text);
-    return report(place, `This function throws an error: ${safeText(text)}`, "correct the function.") as undefined;
+    return reportThrown(report, place, error) as undefined;
   }
   report.saw(read);
   const isWhole = checkParts(read, place, report);
@@ -71,14 +69,6 @@ function refusedText(given: unknown): string | undefined {
     sign &&
     `This function has ${sign} in its text, also if only in a comment. JavaScript drops one side of it without a word.`
   );
-}
-
-function textOf(error: unknown): string {
-  try {
-    return String(error instanceof Error ? error.message : error);
-  } catch {
-    return "one that cannot be shown.";
-  }
 }
 
 /** Whether each condition that was made in it is part of the result, once. */

@@ -4,6 +4,7 @@ import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { setTimeout } from "node:timers/promises";
+import type { BeforeCall, BeforeContext } from "@unpublished/contracts";
 import { type DatabaseOptions, expand, makeTestDatabase, openDatabase } from "@unpublished/database";
 import { type AppReport, type OpenOptions, openApp, type PreparedApp, prepareApp } from "@unpublished/runtime";
 import { address, appWith, example, migrated } from "../support/example-app.ts";
@@ -180,16 +181,38 @@ test("an app that cannot open leaves no connection open", async () => {
   }
 });
 
-test("an app with a hook does not open, and leaves no connection open", async () => {
+test("an app with a hook that cannot run yet does not open, and leaves no connection open", async () => {
   const app = await prepared();
-  const hook = { id: "app.named", on: "team.create", at: "before", run: async () => {} };
+  const hook = { id: "app.named", on: "team.create", at: "inside", run: async () => {} };
   const options = optionsFor({ postgres: "postgres", mariadb: "mysql" }[server.engine]);
   await assert.rejects(openApp({ ...app, hooks: [{ owner: "app", place: "hooks/team.ts", hook }] }, options), {
     message:
-      "This app cannot open. app.named would have to run, and the framework cannot run a hook yet. " +
+      'This app cannot open. app.named would have to run, and the framework cannot run a hook with "at": "inside" yet. ' +
       "To fix it: take the hook out until it can.",
   });
   await nothingIsOpen();
+});
+
+test("RFC 23 rules 20 and 23: a hook before an action reads a record, changes the input, and refuses", async (t) => {
+  const app = await prepared();
+  const first = { id: "" };
+  const run = async (ctx: BeforeContext, { input, refuse }: BeforeCall) => {
+    if (input["name"] === "Evening") {
+      refuse("There is no evening team.");
+    }
+    return first.id === "" ? undefined : { input: { name: `After ${(await ctx.data("team").get(first.id))["name"]}` } };
+  };
+  const hook = { id: "app.named", on: "team.create", at: "before", run };
+  const { runner, teams } = await opened(t, { ...app, hooks: [{ owner: "app", place: "hooks/team.ts", hook }] });
+  const create = (name: string) => runner.runAction(ask("team.create", { name }));
+  const made = await create("Day");
+  assert.ok(made.ok, JSON.stringify(made));
+  first.id = String(made.output["id"]);
+  assert.equal((await create("Night")).ok, true);
+  assert.deepEqual(await create("Evening"), {
+    ...{ ok: false, code: "action.refused", message: "There is no evening team.", hook: "app.named" },
+  });
+  assert.deepEqual((await teams()).map(({ name }) => name).sort(), ["After Day", "Day"]);
 });
 
 test("RFC 30 rule 11: no text of an error leaves the app, so no password of its settings does", async (t) => {

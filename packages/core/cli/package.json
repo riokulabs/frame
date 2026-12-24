@@ -11,9 +11,16 @@
       "default": "./dist/index.js"
     }
   },
+  "bin": {
+    "fw-dev": "./dist/main.js"
+  },
   "files": [
     "dist"
   ],
+  "dependencies": {
+    "@unpublished/contracts": "workspace:*",
+    "@unpublished/kernel": "workspace:*"
+  },
   "devDependencies": {
     "@types/node": "26.6.12"
   }

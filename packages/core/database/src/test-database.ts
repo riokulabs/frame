@@ -1,8 +1,10 @@
 // Makes and removes a database for a test (RFC 33 rules 4 and 5). It stands here because only this package may use a
-// driver. Nothing takes the name of a database to remove, so no other one can be meant by mistake.
+// driver. Nothing takes the name of a database to remove, so no other one can be meant by mistake. It also looks whether
+// the database of a setup is empty, and removes what a killed run left behind (rules 3 and 5).
 import { randomBytes } from "node:crypto";
-import { type DatabaseOptions, type Line, openPool } from "./connect/connect.ts";
+import { type Answer, type DatabaseOptions, type Line, openPool } from "./connect/connect.ts";
 import { createStatements, type Table } from "./tables/tables.ts";
+import { DatabaseError } from "./transaction/transaction.ts";
 
 export interface TestDatabase {
   readonly name: string;
@@ -25,13 +27,16 @@ const statements = {
   },
 };
 
-async function run(options: DatabaseOptions, texts: readonly string[]): Promise<void> {
+/** Gives the rows of the last one. */
+async function run(options: DatabaseOptions, texts: readonly string[]): Promise<Answer["rows"]> {
   const pool = await openPool({ ...options, max: 1 });
   try {
-    await pool.use(async (connection) => {
+    return await pool.use(async (connection) => {
+      let rows: Answer["rows"] = [];
       for (const text of texts) {
-        await connection.query(text, []);
+        ({ rows } = await connection.query(text, []));
       }
+      return rows;
     });
   } finally {
     await pool.close();
@@ -83,6 +88,10 @@ async function removeDatabase(options: DatabaseOptions, name: string): Promise<v
   }
 }
 
+const mayNotCreate = "This account may not create a database. Give it this right, or name another account.";
+const isNotAllowed = (error: unknown): error is DatabaseError =>
+  error instanceof DatabaseError && (error.cause?.code === "42501" || error.cause?.code === 1044);
+
 /** `options` name the database of the setup, where nothing is written. The new one stands beside it. */
 export async function makeTestDatabase(options: DatabaseOptions, tables: readonly Table[] = []): Promise<TestDatabase> {
   const name = `check_${randomBytes(8).toString("hex")}`;
@@ -93,7 +102,9 @@ export async function makeTestDatabase(options: DatabaseOptions, tables: readonl
     last = last.catch(() => {}).then(() => removeDatabase(options, name));
     return last;
   };
-  await run(options, [make(name)]);
+  await run(options, [make(name)]).catch((error) => {
+    throw isNotAllowed(error) ? new DatabaseError("database.failed", mayNotCreate, error.cause) : error;
+  });
   try {
     // The mark is first: without it, a later run does not know what a killed one left behind.
     await run({ ...options, name }, [...mark, ...createStatements(options.engine, tables)]);
@@ -103,4 +114,54 @@ export async function makeTestDatabase(options: DatabaseOptions, tables: readonl
     throw error;
   }
   return { name, remove: removeIt };
+}
+
+// Without the schemas of PostgreSQL itself. It keeps a type of its own (`c`) in the list of tables.
+const ofSomebody = "nspname <> 'information_schema' AND nspname NOT LIKE 'pg\\_%'";
+const contents = {
+  postgres: `SELECT 1 AS found FROM pg_class JOIN pg_namespace n ON n.oid = relnamespace WHERE relkind <> 'c' AND ${ofSomebody}
+    UNION ALL SELECT 1 FROM pg_proc JOIN pg_namespace n ON n.oid = pronamespace WHERE ${ofSomebody} LIMIT 1`,
+  mariadb: `SELECT 1 AS found FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()
+    UNION ALL SELECT 1 FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = DATABASE() LIMIT 1`,
+};
+
+/** Without a table, a view or a routine, in any schema. It only reads. */
+export async function isEmptyDatabase(options: DatabaseOptions): Promise<boolean> {
+  return (await run(options, [contents[options.engine]])).length === 0;
+}
+
+const nameOfRun = /^check_[0-9a-f]{16}$/;
+const old = {
+  postgres: {
+    names: "SELECT datname AS name FROM pg_database",
+    // Somebody may hold the table, and without a limit this would wait for them.
+    mark: [
+      "SET lock_timeout = '1s'",
+      "SELECT 1 AS old FROM sys_test HAVING count(*) = 1 AND max(made_at) < now() - interval '24 hours'",
+    ],
+  },
+  mariadb: {
+    names: "SELECT SCHEMA_NAME AS name FROM information_schema.SCHEMATA",
+    mark: [
+      "SET lock_wait_timeout = 1",
+      "SELECT 1 AS old FROM sys_test HAVING COUNT(*) = 1 AND MAX(made_at) < UTC_TIMESTAMP(3) - INTERVAL 24 HOUR",
+    ],
+  },
+};
+
+/** Removes what killed runs left on this server, when it is older than 24 hours by the clock of the server. */
+export async function removeOldTestDatabases(options: DatabaseOptions): Promise<void> {
+  const { names, mark } = old[options.engine];
+  for (const { name } of await run(options, [names])) {
+    if (typeof name !== "string" || !nameOfRun.test(name) || name === options.name) {
+      continue;
+    }
+    try {
+      if ((await run({ ...options, name }, mark)).length === 1) {
+        await removeDatabase(options, name);
+      }
+    } catch {
+      // It has no mark, somebody holds it, or another run removes it now. A later run looks at it again.
+    }
+  }
 }

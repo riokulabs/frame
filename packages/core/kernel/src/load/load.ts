@@ -56,7 +56,7 @@ export interface LoadOptions {
   only?: readonly string[];
   /**
    * With `false`, no variable, no `.env`, no file of `APP_SETTINGS_FILE` and no reference is read, and a setting without
-   * a value is no problem (RFC 26 rule 18). Never for an app that starts: its plugins would not have their settings.
+   * a value is no problem (RFC 26 rule 18). No text of an error is shown then: it could hold a secret. Never for an app that starts: its plugins would not have their settings.
    */
   outside?: boolean;
   /** Follows the password of the account for migrations, if there is one, and not that of the app (RFC 26 rule 48). */
@@ -175,8 +175,11 @@ export async function loadApp(
     return settled;
   }
   const holdsSecret = secretsOf(plugins, settled); // Of the whole app, also with `only`.
+  if (!outside) {
+    forgetSecrets("not read"); // It has found none, but the code of a plugin can still know one.
+  }
   const chosen = only === undefined ? plugins : plugins.filter(({ name }) => only.includes(name));
-  const loaded = await loadPlugins(chosen, holdsSecret, undefined, options.onLoad);
+  const loaded = await loadPlugins(chosen, outside ? holdsSecret : undefined, undefined, options.onLoad);
   if (!loaded.ok) {
     return loaded;
   }
@@ -191,13 +194,14 @@ export async function loadApp(
       config,
       resolution,
       plugins: plugins
-        .flatMap(({ name, key, folder }) => {
+        .flatMap(({ name, key, folder, manifest: { answers } }) => {
           const code = loaded.code.get(name);
-          return code === undefined ? [] : [{ name, key, folder, code }];
+          return code === undefined ? [] : [{ name, key, folder, code, ...(answers && { answers }) }];
         })
         .sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name)),
       contextOf: connect(resolution, loaded.code, settled.settings),
       core: settled.core,
+      mode: settled.mode,
       settingsMark: settled.mark,
       folder: await realpath(folder),
       holdsSecret,
