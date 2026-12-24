@@ -4,26 +4,26 @@ Only the surfaces listed here are promised. Everything else can change in any re
 
 ## What is public
 
-| Surface                                             | Versioned by                  | Breaking example                                |
-| --------------------------------------------------- | ----------------------------- | ----------------------------------------------- |
-| `sdk`, `testing`, `client` exports                  | Framework version             | Removing an export, narrowing an accepted type  |
-| Capability contracts                                | Each contract                 | Removing a method, changing what a result means |
-| Extension points                                    | Each point                    | Moving a hook inside the transaction            |
-| Plugin manifest and lock file                       | Format number                 | Renaming a field                                |
-| Schema files                                        | Format number                 | Changing what a field type stores               |
-| Edge conventions: URLs, filters, errors             | Edge major, shown in the path | Changing the shape of a list response           |
-| Event envelope                                      | Format number                 | Removing a field                                |
-| An application's or plugin's actions and events     | Their owner                   | Renaming an output field                        |
-| Error codes, settings, CLI commands and JSON output | Framework version             | Reusing a code for another meaning              |
-| Generic MCP tools                                   | Framework version             | Changing a tool's input                         |
+| Surface                                                 | Versioned by                  | Breaking example                                |
+| ------------------------------------------------------- | ----------------------------- | ----------------------------------------------- |
+| What `@riokulabs/frame` exports at its listed addresses | Framework version             | Removing an export, narrowing an accepted type  |
+| Capability contracts                                    | Each contract                 | Removing a method, changing what a result means |
+| Extension points                                        | Each point                    | Moving a hook inside the transaction            |
+| Plugin manifest and lock file                           | Format number                 | Renaming a field                                |
+| Schema files                                            | Format number                 | Changing what a field type stores               |
+| Edge conventions: URLs, filters, errors                 | Edge major, shown in the path | Changing the shape of a list response           |
+| Event envelope                                          | Format number                 | Removing a field                                |
+| An application's or plugin's actions and events         | Their owner                   | Renaming an output field                        |
+| Error codes, settings, CLI commands and JSON output     | Framework version             | Reusing a code for another meaning              |
+| Generic MCP tools                                       | Framework version             | Changing a tool's input                         |
 
-**Not public:** core packages, the IR, table and column names, generated SQL, log text, human-readable messages, and anything under `/experimental`. Applications that need direct SQL should create their own views, and accept the upkeep.
+**Not public:** core packages, which are packed inside `@riokulabs/frame`, the IR, table and column names, generated SQL, log text, human-readable messages, and anything under `/experimental`. Applications that need direct SQL should create their own views, and accept the upkeep.
 
-## Three version lines
+## Two version lines, and plugins of others
 
-1. **Framework.** All core and public packages share one version and are released together (EVO-03). Mixing core versions is refused at startup.
-2. **Contracts.** Each capability contract has its own version. It can stay at 1.x across several framework majors (EVO-01).
-3. **Plugins.** Each plugin has its own version and declares contract ranges, never framework internals.
+1. **All packages of ours,** our plugins too. They share one version and are released together, also those without a change (EVO-03). They ask for exactly each other's version, and a mix is refused at startup.
+2. **Contracts.** Each capability contract has its own version, a number inside the package and not that of the package. It can stay at 1.x across several framework majors (EVO-01).
+3. **Plugins of others.** Each has its own version and declares contract ranges, never framework internals.
 
 Backstage shows the cost of the alternative. Its policy needs [separate version-skew rules for app, plugin and library packages](https://backstage.io/docs/overview/versioning-policy/).
 

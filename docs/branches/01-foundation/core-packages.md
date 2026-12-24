@@ -1,6 +1,6 @@
 # Core packages and boundaries
 
-The core is 12 packages in one repository with one version. Plugins never import them. They import only `sdk` and contract packages.
+The core is 12 packages in one repository with one version. Plugins never import them. They import only `@riokulabs/frame`, at the addresses that are meant for them, and contracts of others (FND-17).
 
 ## Core packages
 
@@ -66,14 +66,14 @@ CI enforces four things: the import table above, no plugin import of a core pack
 
 ## Names
 
-One `identity.json` holds the product name, npm scope, command, links and logo. The build reads it, so a name change touches one file. Official packages keep plain names inside the scope, as above. Examples use `@scope` for the npm scope and `fw` for the command.
+One `identity.json` holds the product name, npm scope, command, links and logo. The build reads it, so a name change touches one file. The table above has the names inside the repository. On npm, `sdk`, `testing` and `cli` are one package, `@riokulabs/frame`, with the core packed inside, and a contract of ours is an address of it. Examples use `@scope` for the npm scope and `fw` for the command.
 
 ## Module format
 
 - ES modules only. One format means one copy of each module and one set of types (FND-17).
-- Packages publish compiled JavaScript with type declarations. The server needs no bundler and no custom loader.
+- Packages publish compiled JavaScript with type declarations. An app needs no bundler and no custom loader. We bundle: inside `@riokulabs/frame`, each core package is one file, with a source map.
 - The `exports` field lists public entry points. Deep imports fail when Node.js resolves them, not only in lint.
-- `sdk` is a peer dependency, so one copy exists. Startup refuses two majors of it.
+- `@riokulabs/frame` is a peer dependency of a plugin, so one copy exists. Startup refuses two majors of it.
 - Importing a plugin must have no effects. All work happens in `start` ([RFC 11](../../rfcs/0011-starting-and-stopping.md)).
 - Handlers are referenced by module path, so web does not load worker-only code.
 - Values passed through capabilities stay plain data where practical. Open handles, class instances and callbacks need a written reason. This keeps separate-process plugins possible later (FND-05).
