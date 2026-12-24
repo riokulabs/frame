@@ -114,6 +114,20 @@ test("(S) S-042.1: a role that was given counts at once, and one that was taken 
   assert.deepEqual([await entries(), reports], [[4, 0], []]);
 });
 
+test("RFC 50: a role that is given between reading a member and changing their name: the version has moved on", async (t) => {
+  const { addMember, ask, entries, reports } = await opened(t);
+  const [ana, ben] = [await addMember(acme, { roles: ["owner"] }), await addMember(acme, { roles: [], name: "Ben" })];
+  assert.deepEqual(await ask(ana, "core.role.give", { member: ben, role: "reader" }), changed(true));
+  const rename = (version: number) => ask(ana, "core.member.update", { id: ben, name: "Benno", version });
+  const late = await rename(1);
+  assert.equal("code" in late && late.code, "data.version_conflict");
+  assert.deepEqual(await entries(), [1, 0]);
+  const renamed = await rename(2);
+  assert.deepEqual(reports, []);
+  assert.deepEqual(renamed, { ok: true, output: { id: ben, version: 3 }, hidden: false, repeated: false });
+  assert.deepEqual(await entries(), [2, 0]);
+});
+
 test("RFC 38 rules 22 and 25: the first roles of a member and one that comes later join up in the history", async (t) => {
   const { addMember, ask, historyOf } = await opened(t);
   const ana = await addMember(acme, { roles: ["owner"] });

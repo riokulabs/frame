@@ -17,6 +17,12 @@ export function find({ byName }: World, name: string): CatalogAction | undefined
   return action === undefined || isOfLater || isOfCore(action) || action.systemWorkspaceOnly ? undefined : action;
 }
 
+/** Only for the request itself: no `ctx.run` and no hook gets here (RFC 50 rule 13). */
+export function findOfMember({ byName }: World, name: string): CatalogAction | undefined {
+  const action = byName.get(name);
+  return action !== undefined && isOfCore(action) && action.source === "collection" ? action : undefined;
+}
+
 export const mayAsk = ({ access }: World, asking: readonly Principal[], { name }: CatalogAction): boolean =>
   !access.ruleOf(asking, name).never;
 

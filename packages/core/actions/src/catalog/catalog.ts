@@ -10,7 +10,7 @@ import { checkEffects } from "./check-effects.ts";
 import { checkNames } from "./check-names.ts";
 import { withConsequences } from "./consequences.ts";
 import { type Author, actionFromCode, type Draft, readDefinition } from "./from-code.ts";
-import { actionsFromSchema } from "./from-schema.ts";
+import { actionsFromSchema, actionsOfCore } from "./from-schema.ts";
 import { definitionPlace, type Found, type Place, toProblems } from "./place.ts";
 
 export { allowedFor, checkAllowed } from "./check-allowed.ts";
@@ -47,7 +47,8 @@ export function makeCatalog(
   const fromCode = drafts.flatMap((draft) =>
     draft.name === undefined ? [] : [actionFromCode(draft.name, draft, model)],
   );
-  const catalog = [...coreActions, ...fromSchema, ...fromCode]
+  // Those of the core are not among what `checkAllowed` gets, so no `calls` can name one.
+  const catalog = [...coreActions, ...actionsOfCore(model), ...fromSchema, ...fromCode]
     .map((action) => withConsequences(model, action))
     .sort((a, b) => (a.name < b.name ? -1 : 1));
   const functions = new Map(

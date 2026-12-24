@@ -256,7 +256,7 @@ test("RFC 38 rules 9 and 18: only an owner holds owner, also if a role has right
   const { missingFor } = accessOf({ boss, support: [reading(isOpen)] });
   const ofOwner = [
     { right: "core.member.read", fields: [{ owner: "core", id: "fld_name" }] },
-    ...["core.role.give", "core.role.take", "core.role.list"].map((right) => ({ right })),
+    ...["core.member.update", "core.role.give", "core.role.take", "core.role.list"].map((right) => ({ right })),
     ...["core.token.create", "core.token.list", "core.token.stop"].map((right) => ({ right })),
   ];
   assert.deepEqual(missingFor(["boss"], "owner"), ofOwner);
