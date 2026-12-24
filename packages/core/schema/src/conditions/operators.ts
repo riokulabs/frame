@@ -74,9 +74,8 @@ export const nameIn = (_collection: AnyCollection, { name }: Field): string => n
 
 /** Without files and relations to several records, for which there are no rules yet. */
 export function comparedIn(collection: AnyCollection): Compared[] {
-  const fields = "fields" in collection ? collection.fields : [];
   return [
-    ...fields.flatMap((field) => {
+    ...collection.fields.flatMap((field) => {
       const name = nameIn(collection, field);
       const plugin = field.owner === collection.owner ? "" : ` of the plugin ${shownValue(field.owner)}`;
       return comparedOf(name, `the field ${shownValue(field.name)}${plugin}`, field);
@@ -233,9 +232,8 @@ export interface Relation {
 
 /** Its own relation fields, then those of others that lead here. One to several records has no rules yet. */
 export function relationsOf(model: Model, collection: AnyCollection): Relation[] {
-  const own = "fields" in collection ? collection.fields : [];
   return [
-    ...own.flatMap((field) => {
+    ...collection.fields.flatMap((field) => {
       const { owner, id } = field;
       return field.type === "relation" && !("many" in field)
         ? [{ name: nameIn(collection, field), part: { to: { owner, id } }, collection: field.target, isSingle: true }]
@@ -243,8 +241,7 @@ export function relationsOf(model: Model, collection: AnyCollection): Relation[]
     }),
     ...collection.pointedAtBy.flatMap((from) => {
       const other = collectionIn(model, from.collection);
-      const fields = "fields" in other ? other.fields : [];
-      const field = fields.find(({ owner, id }) => owner === from.field.owner && id === from.field.id);
+      const field = other.fields.find(({ owner, id }) => owner === from.field.owner && id === from.field.id);
       return field === undefined || ("many" in field && field.type === "relation")
         ? []
         : [

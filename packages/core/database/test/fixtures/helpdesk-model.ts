@@ -1,5 +1,5 @@
 // The part of a helpdesk's model that RFC 2 shows as tables, written by hand: `ticket`, and `survey` of the plugin csat.
-import type { Collection, Field, Model, Ref } from "@unpublished/schema";
+import { type Collection, coreMember, type Field, type Model, type Ref } from "@unpublished/schema";
 
 export const app = (id: string): Ref => ({ owner: "app", id });
 export const csat = (id: string): Ref => ({ owner: "csat", id });
@@ -63,7 +63,7 @@ export const modelOf = (...collections: Collection[]): Model => ({
   format: 1,
   hash: `sha256:${"0".repeat(64)}`, // Not the real one: RFC 13 rule 70 gives it.
   collections,
-  core: [{ owner: "core", id: "col_member", name: "core.member", scope: "workspace", pointedAtBy: [] }],
+  core: [coreMember],
 });
 
 export const model = modelOf(

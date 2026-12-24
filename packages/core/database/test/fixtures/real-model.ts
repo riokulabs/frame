@@ -1,6 +1,6 @@
 // Models as merging gives them, so that a migration with one of them can be read again.
 import type { Json } from "@unpublished/contracts";
-import { type Collection, type Field, hashOf, type Model, plainForm, type Ref } from "@unpublished/schema";
+import { type Collection, coreMember, type Field, hashOf, type Model, plainForm, type Ref } from "@unpublished/schema";
 import { collection } from "./helpdesk-model.ts";
 
 /** A name such as `csat.survey` has the plural `surveys`. */
@@ -22,11 +22,10 @@ export function realModel(...given: Collection[]): Model {
           field: { owner: field.owner, id: field.id },
         })),
     );
-  const member = { owner: "core", id: "col_member", name: "core.member", scope: "workspace" } as const;
   const content = {
     format: 1,
     collections: sorted.map((one) => ({ ...one, pointedAtBy: pointersTo(one) })),
-    core: [{ ...member, pointedAtBy: pointersTo(member) }],
+    core: [{ ...coreMember, pointedAtBy: pointersTo(coreMember) }],
   } as const;
   return { ...content, hash: hashOf(plainForm(content as unknown as Json)) };
 }

@@ -28,9 +28,9 @@ export function edgesOf(app: PreparedApp, open: OpenApp | undefined, report: (en
       },
     };
   }
-  const { database, workspaceId } = open;
+  const { database, workspaceId, markKeys } = open;
   const { principalsOf } = roleStore;
-  const parts = partsOn(database, app, tablesFor(app, app.database.engine), { principalsOf, report });
+  const parts = partsOn(database, app, tablesFor(app, app.database.engine), { principalsOf, report, markKeys });
   // Once for each edge: it may keep what it makes of this.
   const described = new Map(
     app.app.plugins

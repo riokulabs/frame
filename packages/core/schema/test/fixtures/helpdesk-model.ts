@@ -236,6 +236,19 @@ export const model: Model = {
       id: "col_member",
       name: "core.member",
       scope: "workspace",
+      ...{
+        plural: "members",
+        mode: "normal",
+        extendable: false,
+        title: { owner: "core", id: "fld_name" },
+        indexes: [],
+      },
+      fields: [
+        {
+          ...{ owner: "core", id: "fld_name", name: "name", type: "string", max: 512 },
+          ...{ required: false, unique: false, personal: true },
+        },
+      ],
       pointedAtBy: [from(app("col_ticket01"), "fld_tk_asg")],
     },
   ],
