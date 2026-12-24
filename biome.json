@@ -19,7 +19,12 @@
   },
   "overrides": [
     {
-      "includes": ["packages/plugins/*/src/index.ts", "packages/capabilities/*/src/promises.ts", "apps/**"],
+      "includes": [
+        "packages/plugins/*/src/index.ts",
+        "packages/capabilities/*/src/promises.ts",
+        "apps/**",
+        "comparisons/payload/with-payload/payload.config.ts"
+      ],
       "linter": { "rules": { "style": { "noDefaultExport": "off" } } }
     }
   ]

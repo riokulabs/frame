@@ -1,6 +1,7 @@
 // Refuses an outside package that the importing package does not list in its own package.json. Here such an import works
 // by accident, because every folder finds what the root installs. For someone who installs only that package, it is missing.
 import { isBuiltin } from "node:module";
+import { comparisonManifest, inComparison, mayUsePayload } from "../imports/comparison.ts";
 import { type Package, packageOf, packagesOf } from "../packages.ts";
 import type { Result } from "../result.ts";
 import { type Import, readImports } from "../source.ts";
@@ -62,6 +63,10 @@ function checkListed(item: Package, lists: Manifest, scope: string): string[] {
   );
 }
 
+/** Node.js follows ".." below a package too, and "%2e" is a dot. */
+const leadsOut = (from: string) => !from.startsWith(".") && /[/\\](?:\.|%2e){2}(?:[/\\]|$)/iu.test(from);
+const outOfPackage = (from: string) => `"${from}" leads out of the package that it names. Remove the "..".`;
+
 /** What is wrong with one import, apart from its place. `published` has the outside packages that the built types name. */
 function checkUse(
   item: Package,
@@ -72,9 +77,8 @@ function checkUse(
   version: string,
 ): string | undefined {
   const { folder } = item;
-  // Node.js follows ".." below a package too, and "%2e" is a dot.
-  if (!from.startsWith(".") && /[/\\](?:\.|%2e){2}(?:[/\\]|$)/iu.test(from)) {
-    return `"${from}" leads out of the package that it names. Remove the "..".`;
+  if (leadsOut(from)) {
+    return outOfPackage(from);
   }
   if (used === undefined) {
     return from === "node:sqlite" ? refusal(item, from) : undefined;
@@ -104,6 +108,28 @@ function checkUse(
   );
 }
 
+/** In the comparison with Payload, only the code in with-payload/ may use packages from outside: those that it lists. */
+function checkComparisonUse(imports: readonly Import[], lists: Manifest, scope: string): string[] {
+  return imports.flatMap(({ file, line, from = "." }) => {
+    const used = outsidePackage(from, scope);
+    if (leadsOut(from)) {
+      return [`${file}:${line}: ${outOfPackage(from)}`];
+    }
+    if (used === undefined || used === "node") {
+      return [];
+    }
+    if (!mayUsePayload(file)) {
+      return [
+        `${file}:${line}: "${used}" is not installed here (comparison rule). ` +
+          "Code that needs a package from outside stands in comparisons/payload/with-payload/.",
+      ];
+    }
+    return lists.dependencies?.[used] === undefined && lists.devDependencies?.[used] === undefined
+      ? [`${file}:${line}: ${comparisonManifest} does not list "${used}" (outside package rule). Add it there.`]
+      : [];
+  });
+}
+
 /**
  * `files` has the text of each file under its path: the code and the package.json of each package, the types that it
  * publishes in dist, and the package.json of the root. `scope` is the npm scope of our packages.
@@ -113,9 +139,13 @@ export function checkOutsidePackages(files: Record<string, string>, scope: strin
   const versions = manifest("package.json").devDependencies;
   const packages = packagesOf(Object.keys(files));
   const imports = readImports(
-    Object.fromEntries(Object.entries(files).filter(([file]) => packageOf(file) !== undefined)),
+    Object.fromEntries(Object.entries(files).filter(([file]) => packageOf(file) !== undefined || inComparison(file))),
   );
-  const problems: string[] = [];
+  const problems = checkComparisonUse(
+    imports.filter(({ file }) => inComparison(file)),
+    manifest(comparisonManifest),
+    scope,
+  );
   const outside = new Set<string>();
   for (const item of packages) {
     const { folder } = item;
