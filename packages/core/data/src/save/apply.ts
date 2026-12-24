@@ -174,7 +174,7 @@ const unasked: Loaded = { value: neverAsked, has: neverAsked };
 async function save(changing: Changing, about: About, { rule }: Changer, change: Change): Promise<number> {
   const { head, history, tables, session, finals } = changing;
   const { collection, part, id } = about;
-  const { compared, restricted, next } = change;
+  const { compared, current, restricted, next } = change;
   const version = Number(next.system.version);
   await writeChange(session, tables, {
     ...{ collection, id, editVersion: version },
@@ -191,6 +191,6 @@ async function save(changing: Changing, about: About, { rule }: Changer, change:
       counts: restricted.has(name) || after === undefined || after.has(name),
     }),
   );
-  history.add({ collection, id, kind: "update", version, part: part.place, fields });
+  history.add({ collection, id, kind: "update", version, part: part.place, fields, updated: current.updated });
   return version;
 }

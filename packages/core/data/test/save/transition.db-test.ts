@@ -197,8 +197,13 @@ test(`${engine}: S-027.2 a field that became required later stops only whoever e
   await assert.rejects(change({ title: null }, { version: 2 }), refusedWith("input.invalid", undefined, ["title"]));
 });
 
-test(`${engine}: a transition with an event is refused as a fault until something passes the event on`, async (t) => {
-  const { move, refuses } = await claimDesk(t);
-  const isFault = (error: unknown) => /cannot do this yet: a transition with an event/.test(String(error));
-  await refuses(() => move("announce", {}, { version: 1 }), isFault);
+test(`${engine}: RFC 24 rule 43: a transition with an event names it, about the record that it moved`, async (t) => {
+  const { move, everything } = await claimDesk(t);
+  await move("announce", {}, { version: 1 });
+  const events = ((await everything()).sys_outbox ?? []).map((row) => (row as { events: unknown }).events);
+  const announced = { event: "claim.announced", record: claim, version: 2, part: 0 };
+  assert.deepEqual(
+    events.toSorted((a, b) => JSON.stringify(a).length - JSON.stringify(b).length),
+    [[], [], [announced]],
+  );
 });
