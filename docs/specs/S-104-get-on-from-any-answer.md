@@ -37,8 +37,10 @@ Acceptance criteria:
 - Given the next command deletes something for good or needs a yes, when it is named, then the answer says so, and the yes is not in it
 - Given a folder without an app, when I use a command that needs one, then the answer names the file that makes a folder an app, shows the smallest one that
   works, and names the command that makes a new app
-- Given a name from a plugin or a file has characters that mean something to a terminal, when a next command would hold it, then no command is named, and
-  the text is shown as S-011 says
+- Given the next command runs code of the app or a plugin, reads a value from outside the app, or connects to a database, when it is named, then the answer says which of these
+  it does. So nobody is led on from a safe question in the app of a stranger
+- Given a name from a plugin or a file that a terminal or the command would read as more than a name, such as one with `;` or one that begins with a hyphen, when a next command would
+  hold it, then no command is named, and the text is shown as S-011 says
 
 ### S-104.2: Ask what the app has
 
@@ -48,8 +50,13 @@ Acceptance criteria:
 
 - Given an app, when I ask, then I read its name and version, the version of the framework, each plugin with its version, each collection with its owner and
   fields, whether it is locked as it is, whether a migration is unfinished, and the next command
-- Given its database can be reached, when I ask, then the answer names the target and each finished migration that is missing there. If it cannot be reached or is not
-  set, this part is `unknown` with the reason, and the rest is there. It waits at most 5 seconds
+- Given any app, also that of a stranger, when I ask without the option for the database, then no value from outside the app is read, such as a variable or a password, and nothing is
+  connected to. The answer says that the database was not asked, and names the option
+- Given the option for the database, when I ask, then the answer names each finished migration that is missing there. If the database cannot be reached or is not
+  set, this part is `unknown` with the reason, and the rest is there. It waits at most 5 seconds. The help of the command says that this sends a password to the host that the
+  app names
+- Given that option, when a person is at the terminal, then the answer names the target. Without a person it leaves the name out, also in the reason above, and says so, as S-032.2 does: a program must not get from
+  here what a command that deletes for good asks for
 - Given a file with a mistake, when I ask, then the answer has all that can still be read, and names the mistake as the check does (S-032.1)
 - Given any app, when I ask, then no code of the app or of a plugin has run, and no file and no database has changed
 - Given a password in the settings, when I ask, then it is not in the answer
@@ -93,11 +100,14 @@ Acceptance criteria:
 
 ## Limits
 
+- **Safe for the app of a stranger** are S-104.2 without its option, S-104.3, and taking a plugin out: they run no code of the app or a plugin, read nothing from outside and connect to nothing.
+  Adding a plugin is so up to the first yes.
 - **All of S-032 holds** for these commands too: the ends 0 to 3, the option for programs, and that nobody is waited for. Adding
   and taking out can be tried too: the answer is the same, and nothing has changed.
 - **Files stay the source** (DAT-03). Whoever writes them by hand gets the same app, and what a command wrote can be changed by hand. A command never writes over a
   change that somebody made while it ran: it fails with `cli.busy`, as when two of them run at once.
-- **The next command** is the first of these that is left: repair the first problem, lock, plan, finish, expand, start.
+- **The next command** is the first of these that is left: repair the first problem, lock, plan, finish, expand, start. If only the database knows what is left, and it was not
+  asked, it is the question of S-104.2 with its option.
 - **An older yes** for a right is not asked for again when a plugin that is already there gets a new version. What changed stands in the lock file (S-013.1).
 - **A yes at the terminal is no proof of a person.** An assistant there can give it. The change of the configuration stands in the review.
 - **While somebody develops** (S-090), these commands work, and the app follows as after any other saved file.
