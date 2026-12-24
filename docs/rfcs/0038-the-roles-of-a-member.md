@@ -102,7 +102,7 @@ member:0197f0c2-0000-7000-8000-00000000000b
 
 ### The first member
 
-25. `member add` makes a member with the roles of `--roles` and writes the ID in the form that `--as` takes (RFC 26 rule 36). It takes `--workspace` as `action run` does, and `--name` (RFC 50 rule 5). It needs no asker: `by` is then absent, and the history has the action `core.role.give` with the cause `command`. In production it gives `cli.sign_in_required`, until the design of invitations is built (S-059.1).
+25. `member add` makes a member with the roles of `--roles` and writes the ID in the form that `--as` takes (RFC 26 rule 36). It takes `--workspace` as `action run` does, and `--name` (RFC 50 rule 5). `--address` makes the person who signed up with this address a member. Without it, nobody signs in as this member. The address is compared as at signing in (RFC 45 rule 5). If nobody has proven it, the answer is `cli.invalid_value`, and nothing is written. That answer is the same whether a link was sent to the address, nobody ever asked for one, or the text is no address. No answer repeats the address. If the person is a member already, nothing changes, also not the roles. The answer is then `added: false`, with exit code 0, so sending it twice does no harm. It needs no asker: `by` is then absent, and the history has the action `core.role.give` with the cause `command`. In production it gives `cli.sign_in_required` before the address, the name, the roles or the workspace is looked at (as RFC 26 rule 38), so nobody learns who has an account. That holds until the design of invitations is built (S-059.1).
 26. `addMember` of RFC 35 gets the roles, and so do the kit for tests and the creation of a workspace with a first owner.
 
 ## Tables and types
@@ -247,3 +247,5 @@ They come with a small change of their own, after this one is accepted.
 - 2026-12-23, by RFC 50, rules 9 and 25: the name of a member.
 - 2026-12-24, rule 20: when a person can read a field on every record. `everywhere` means only those that they can read, so a condition could have told them the value of a hidden one.
 - 2026-12-24, rule 24: `access.denied`, members who are not active, tokens and agents. The interface as it is built.
+- 2026-12-24, rule 25: `--address`. Without it, `member add` made only members with whom nobody signs in.
+- 2026-12-24, rule 25: what the answer for a member is.

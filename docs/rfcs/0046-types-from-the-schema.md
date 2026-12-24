@@ -164,8 +164,8 @@ Not tried: a collection from a real plugin, reading 500 schema files, and an edi
 - **Other names that code writes:** those in `writes`, `id(…)`, `target(…)`, `allow(…)` and `ctx.run(…)`. A wrong one is refused at the start or when it runs, as today.
 - **Types for the code of a plugin** by itself. It takes every text, as today.
 - **Questions** (`where`, `sort`), types for a client outside (DEV-07), and fields that a workspace adds (DAT-14): with their designs.
-- **A command** that calls `writeTypes`, for CI: with the command line.
 
 ## Changes
 
 - 2026-12-23, by RFC 50, rule 21: `core.member` has a field.
+- 2026-12-24, "Not decided here": the commands that write the types are in RFC 26 rules 51 and 52.

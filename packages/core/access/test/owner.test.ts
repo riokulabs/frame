@@ -6,11 +6,12 @@ import { allow, defineRestriction, defineRole } from "@unpublished/contracts";
 import { coreMember } from "@unpublished/schema";
 import { action, ana, catalog, check, modelWith, problemsOf, ticket } from "./support/desk.ts";
 
-const ofCore = ["core.role.give", "core.role.take", "core.token.create"].map((name) => ({
+const ofCore = ["core.role.give", "core.role.take", "core.token.create", "core.token.stop"].map((name) => ({
   ...action(name, "code"),
   owner: "core",
 }));
-const more = { catalog: [...catalog, ...ofCore] };
+const replace = { ...action("core.token.replace", "code"), owner: "core", permissions: [] };
+const more = { catalog: [...catalog, ...ofCore, replace] };
 const ofOwner = [
   ...["core.member.read", "core.role.give", "core.role.take", "core.role.list"],
   ...["core.token.create", "core.token.list", "core.token.stop"],
@@ -18,7 +19,7 @@ const ofOwner = [
 const everyRight = [
   ...[...modelWith().collections, ...modelWith().core].map(({ name }) => `${name}.read`),
   ...more.catalog.map(({ name }) => name),
-  ...["core.description.read", "core.role.list", "core.token.list", "core.token.stop"],
+  ...["core.description.read", "core.role.list", "core.token.list"],
 ];
 function accessWith(values: Readonly<Record<string, unknown>>) {
   const outcome = check(values, more);
@@ -43,15 +44,25 @@ test("(S) RFC 38 rule 9: an owner has seven rights, and none to a record or an a
 
 test("RFC 38 rule 10: a role of the app can have the rights of an owner", () => {
   const { ruleOf } = accessWith({
-    // No action is called core.token.stop yet.
-    "a.ts lead": defineRole("lead", {
-      grants: ofOwner.filter((right) => right !== "core.token.stop").map((right) => allow(right)),
-    }),
+    "a.ts lead": defineRole("lead", { grants: ofOwner.map((right) => allow(right)) }),
+    ...Object.fromEntries(
+      ofOwner.map((right, index) => [`b.ts one${index}`, defineRole(`one${index}`, { grants: [allow(right)] })]),
+    ),
   });
-  assert.deepEqual(
-    ofOwner.filter((right) => ruleOf([ana("lead")], right).never),
-    ["core.token.stop"],
-  );
+  const allowed = (role: string) => everyRight.filter((right) => !ruleOf([ana(role)], right).never).sort();
+  assert.deepEqual(allowed("lead"), [...ofOwner].sort());
+  for (const [index, right] of ofOwner.entries()) {
+    assert.deepEqual(allowed(`one${index}`), [right]);
+  }
+});
+
+test("(S) RFC 39 rule 29: there is no right to replace a token, so nobody can be promised one", () => {
+  const right = "core.token.replace";
+  assert.deepEqual(problemsWith([allow(right)]), [["access.invalid_rule", "access/a.ts: lead: grants[0].right"]]);
+  const plugin = { key: "csat", package: "@kite/csat", runsAs: { role: "csat.system", grants: [right] } };
+  const problems = problemsOf(check({}, { ...more, plugins: [{ ...plugin, mayUse: [right] }] }));
+  assert.ok(problems.length > 0 && problems.every(({ code }) => code === "access.invalid_rule"));
+  assert.equal(accessWith({}).ruleOf([ana("owner")], right).never, true);
 });
 
 test("(S) RFC 38 rule 9: a restriction of the app counts for an owner too", () => {
@@ -67,7 +78,7 @@ test("(S) RFC 38 rule 9: a restriction of the app counts for an owner too", () =
 });
 
 test("(S) RFC 38 rules 11 and 24: a grant for one of these rights has no condition and no fields, but one for reading members", () => {
-  for (const right of ["core.role.give", "core.role.take", "core.role.list", "core.token.list"]) {
+  for (const right of ofOwner.slice(1)) {
     for (const [key, value] of [
       ["where", all],
       ["check", all],
@@ -105,7 +116,7 @@ test("(S) RFC 22 rules 2 and 21: no file makes a role owner, and no action runs 
 });
 
 test("(S) RFC 22 rule 19: a plugin gets a right of an owner only with a yes of the app", () => {
-  for (const right of ["core.member.read", "core.role.give", "core.role.take", "core.role.list", "core.token.list"]) {
+  for (const right of ofOwner) {
     const plugin = { key: "csat", package: "@kite/csat", runsAs: { role: "csat.system", grants: [right] } };
     const codes = (mayUse: readonly string[]) =>
       problemsOf(check({}, { ...more, plugins: [{ ...plugin, mayUse }] })).map(({ code }) => code);

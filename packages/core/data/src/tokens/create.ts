@@ -37,8 +37,9 @@ export function createToken(
   const own = ofCore(save);
   const { session, head } = own;
   return own.during(async () => {
-    if (by.kind !== "member") {
-      throw new TypeError("Only a member who asks in person can make a token.");
+    // The same member as in the history, or a token would belong to somebody who never asked for one.
+    if (by.kind !== "member" || by.member !== head.member) {
+      throw new TypeError("Only a member who asks in person can make a token, and only for themselves.");
     }
     const member = await lockMember(own, by.member);
     if (member === undefined) {

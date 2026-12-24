@@ -11,7 +11,7 @@ import {
   unavailable,
 } from "../transaction/transaction.ts";
 import { openMariadb, refusalInMariadb } from "./mariadb.ts";
-import { placesFor } from "./places.ts";
+import { poolOver } from "./pool.ts";
 import { openPostgres, refusalInPostgres } from "./postgres.ts";
 import { certificateCode, codeAlone } from "./reason.ts";
 
@@ -30,6 +30,11 @@ export interface DatabaseOptions {
   readonly max?: number;
   /** Finds what a constraint is about, for an error (rule 45). `keyOf` of the tables gives it. */
   readonly keyOf?: (constraint: string, table: string) => KeyUse | undefined;
+  /**
+   * Called once when the server no longer works, and once when it works again, with the code of the server (rule 51). What
+   * it throws is ignored.
+   */
+  readonly onState?: (state: { readonly works: boolean; readonly code?: string }) => void;
   readonly signal?: AbortSignal;
 }
 
@@ -71,8 +76,11 @@ export interface Connection {
 }
 
 export interface Pool {
-  /** Runs `run` with a connection that nobody else uses meanwhile. */
-  use<T>(run: (connection: Connection) => Promise<T>): Promise<T>;
+  /**
+   * Runs `run` with a connection that nobody else uses meanwhile. Whoever gets none within 2 seconds hears whether the
+   * server answers (rule 5). It runs again when it threw an error of `notBegun`. `signal` ends only the waiting.
+   */
+  use<T>(run: (connection: Connection) => Promise<T>, signal?: AbortSignal): Promise<T>;
   close(signal?: AbortSignal): Promise<void>;
 }
 
@@ -201,80 +209,13 @@ async function connect(options: DatabaseOptions, signal: AbortSignal | undefined
   }
 }
 
-/** What a pool holds. */
-interface Held {
-  readonly idle: Connection[];
-  readonly used: Set<Connection>;
-  readonly calls: Set<Promise<unknown>>;
-  /** Aborted when the calls are broken off. Its reason is what they throw. */
-  readonly stop: AbortController;
-}
-
-/** Waits for the calls that run, or breaks them off when `signal` is aborted (RFC 16, rule 8). */
-async function closeAll({ idle, used, calls, stop }: Held, signal: AbortSignal | undefined): Promise<void> {
-  let breakAll = () => {};
-  const broken = new Promise<void>((resolve) => {
-    breakAll = () => {
-      stop.abort(unavailable());
-      for (const connection of used) {
-        connection.breakOff();
-      }
-      resolve();
-    };
-  });
-  if (signal?.aborted) {
-    breakAll();
-  }
-  signal?.addEventListener("abort", breakAll);
-  await Promise.race([Promise.allSettled(calls), broken]);
-  await Promise.all(idle.splice(0).map((connection) => connection.end()));
-  signal?.removeEventListener("abort", breakAll);
-}
-
-/** Connects once before it answers. Inside this package only: `index.ts` does not offer it. */
-export async function openPool(options: DatabaseOptions): Promise<Pool> {
+/**
+ * Connects once before it answers. Inside this package only: `index.ts` does not offer it. `triesAgain` is false for whoever
+ * has rules of its own for a server that is away.
+ */
+export async function openPool(options: DatabaseOptions & { readonly triesAgain?: boolean }): Promise<Pool> {
   const first = await connect(options, options.signal);
-  const held: Held = { idle: [first], used: new Set(), calls: new Set(), stop: new AbortController() };
-  const { idle, used, calls, stop } = held;
-  // Whoever has a place may have one connection. So there are never more of them than places.
-  const places = placesFor(options.max ?? 10);
-  let isClosed = false;
-
-  const call = async <T>(run: (connection: Connection) => Promise<T>): Promise<T> => {
-    await places.take();
-    try {
-      stop.signal.throwIfAborted();
-      const connection = idle.pop() ?? (await connect(options, stop.signal));
-      used.add(connection);
-      try {
-        return await run(connection);
-      } finally {
-        if (connection.works()) {
-          await connection.clean();
-        }
-        used.delete(connection);
-        if (connection.works()) {
-          idle.push(connection);
-        }
-      }
-    } finally {
-      places.give();
-    }
-  };
-  return {
-    async use(run) {
-      if (isClosed) {
-        throw unavailable();
-      }
-      const running = call(run);
-      calls.add(running);
-      return running.finally(() => calls.delete(running));
-    },
-    async close(signal) {
-      isClosed = true;
-      await closeAll(held, signal);
-    },
-  };
+  return poolOver((signal) => connect(options, signal), first, options);
 }
 
 const pools = new WeakMap<Database, Pool>();
