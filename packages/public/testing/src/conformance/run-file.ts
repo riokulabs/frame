@@ -87,7 +87,11 @@ class Heard {
 function toldIn(line: string): Told | undefined {
   try {
     const told: unknown = JSON.parse(line);
-    return typeof told === "object" && told !== null && !("what" in told) ? (told as Told) : undefined;
+    if (typeof told !== "object" || told === null || "what" in told) {
+      return undefined;
+    }
+    const { begins = "", ends = "", test = "" } = told as Readonly<Record<string, unknown>>;
+    return [begins, ends, test].every((one) => typeof one === "string") ? (told as Told) : undefined;
   } catch {
     return undefined; // The code under test can write there too.
   }
