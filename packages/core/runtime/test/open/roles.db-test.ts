@@ -54,20 +54,45 @@ async function opened(t: TestContext) {
     };
     return answer;
   };
-  /** How many entries the history of both workspaces has. */
+  /** How many entries the history of both workspaces has, without those of the members who were added. */
   const entries = async () => {
     const database = await openDatabase({ ...server, name: made.name });
     const count = (workspace: string) =>
-      database.read(workspace, ({ build, rows }) =>
-        rows(build.selectFrom("sys_change").select("version").where("workspace_id", "=", workspace), {
-          version: "integer",
-        }),
-      );
+      database
+        .read(workspace, ({ build, rows }) =>
+          rows(build.selectFrom("sys_change").select(["version", "collection"]).where("workspace_id", "=", workspace), {
+            version: "integer",
+            collection: "text",
+          }),
+        )
+        .then((all) => all.filter((one) => one.collection !== "core.col_member" || Number(one.version) > 1));
     return Promise.all([count(acme), count(birch)])
       .then((all) => all.map(({ length }) => length))
       .finally(() => database.close());
   };
-  return { ...first, second, ask, reports, entries };
+  const historyOf = async (record: string) => {
+    const database = await openDatabase({ ...server, name: made.name });
+    const query = ({ build, rows }: Parameters<Parameters<typeof database.read>[1]>[0]) =>
+      rows(
+        build
+          .selectFrom("sys_change as c")
+          .innerJoin("sys_change_values as v", (join) =>
+            join.onRef("v.record", "=", "c.record").onRef("v.version", "=", "c.version"),
+          )
+          .select(["c.version as version", "c.kind as kind", "v.values as values"])
+          .where("c.workspace_id", "=", acme)
+          .where("v.workspace_id", "=", acme)
+          .where("c.record", "=", record)
+          .orderBy("c.version"),
+        { version: "integer", kind: "text", values: "json" },
+      );
+    const found = await database.read(acme, query).finally(() => database.close());
+    return found.map(({ version, kind, values }) => ({
+      ...{ version: Number(version), kind },
+      roles: (values as Record<string, unknown[]>)["core.roles"]?.slice(0, 2),
+    }));
+  };
+  return { ...first, second, ask, reports, entries, historyOf };
 }
 const changed = (is: boolean) => ({ ok: true, output: { changed: is }, hidden: false, repeated: false });
 
@@ -101,6 +126,17 @@ test("RFC 50: a role that is given between reading a member and changing their n
   assert.deepEqual(reports, []);
   assert.deepEqual(renamed, { ok: true, output: { id: ben, version: 3 }, hidden: false, repeated: false });
   assert.deepEqual(await entries(), [2, 0]);
+});
+
+test("RFC 38 rules 22 and 25: the first roles of a member and one that comes later join up in the history", async (t) => {
+  const { addMember, ask, historyOf } = await opened(t);
+  const ana = await addMember(acme, { roles: ["owner"] });
+  const ben = await addMember(acme, { roles: ["reader"] });
+  assert.deepEqual(await ask(ana, "core.role.give", { member: ben, role: "agent" }), changed(true));
+  assert.deepEqual(await historyOf(ben), [
+    { version: 1, kind: "create", roles: [{ value: [] }, { value: ["reader"] }] },
+    { version: 2, kind: "update", roles: [{ value: [] }, { value: ["agent"] }] },
+  ]);
 });
 
 test("(S) RFC 38 rules 2 and 15: what whoever asks does not have, a role that nobody has, and a member who is not there", async (t) => {

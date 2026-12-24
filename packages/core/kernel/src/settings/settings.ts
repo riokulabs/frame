@@ -12,7 +12,7 @@ import {
   unusedPassword,
   withHost,
   withoutCore,
-  withoutEnvironment,
+  withoutOutside,
   withTls,
 } from "./core-settings.ts";
 import { type Environment, variableOf } from "./environment.ts";
@@ -24,6 +24,7 @@ import { readOutside } from "./read-outside.ts";
 
 export { checkStatement, type Statement } from "./check-statement.ts";
 export { coreWith } from "./core-settings.ts";
+export { type Network, plainAddress, readNetwork } from "./network.ts";
 export { noSettings } from "./plugin-settings.ts";
 export type { Environment };
 
@@ -198,7 +199,7 @@ export async function readSettings(
     ? readOutside(given, envFile, known, milliseconds)
     : readOutside({}, undefined, known, milliseconds));
   const isFileBroken = broken.length > 0;
-  const fromConfig = withoutEnvironment(checkPlaces(settings, inConfig, plugins, unchecked, false), inConfig);
+  const fromConfig = withoutOutside(checkPlaces(settings, inConfig, plugins, unchecked, false), inConfig);
   const isStart = outside && core?.isForCheck === false;
   const chosen = plugins
     .map((plugin) => choose(plugin, [...places, ["app.config.json", fromConfig]]))
@@ -276,7 +277,7 @@ export async function readCore(
   const framework = coreWith(core.required);
   const known = { plugins: [framework], unchecked: [] };
   const { places, broken, ...variables } = await readOutside(given, envFile, known, milliseconds);
-  const fromConfig = withoutEnvironment(checkPlaces(settings, inConfig, [framework], [], false), inConfig);
+  const fromConfig = withoutOutside(checkPlaces(settings, inConfig, [framework], [], false), inConfig);
   const chosen = choose(framework, [...places, ["app.config.json", fromConfig]]);
   const one = settle(chosen, { core: { ...core, isForCheck: true }, outside: true, isStart: false });
   const fromOutside = places.toReversed().flatMap(([, all]) => all);

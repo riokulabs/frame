@@ -156,7 +156,7 @@ export async function started(
   };
 }
 
-/** The tickets, and how many actions the history has. */
+/** The tickets, and the actions in the history. Adding a member is one too, but not what these tests are about. */
 async function rowsIn(database: Database, workspace: string) {
   return database.read(workspace, async ({ build, rows }) => {
     const tickets = build
@@ -164,7 +164,11 @@ async function rowsIn(database: Database, workspace: string) {
       .select(["name", "created_by as by"])
       .where("workspace_id", "=", workspace)
       .orderBy("name");
-    const actions = build.selectFrom("sys_commit").select("action").where("workspace_id", "=", workspace);
+    const actions = build
+      .selectFrom("sys_commit")
+      .select("action")
+      .where("workspace_id", "=", workspace)
+      .where("action", "!=", "core.role.give");
     return {
       tickets: (await rows(tickets, { name: "text", by: "id" })) as readonly Row[],
       actions: (await rows(actions, { action: "text" })).map(({ action }) => action).sort(),

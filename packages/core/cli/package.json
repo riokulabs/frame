@@ -19,6 +19,7 @@
   ],
   "dependencies": {
     "@unpublished/contracts": "workspace:*",
+    "@unpublished/control-plane": "workspace:*",
     "@unpublished/database": "workspace:*",
     "@unpublished/kernel": "workspace:*",
     "@unpublished/runtime": "workspace:*",

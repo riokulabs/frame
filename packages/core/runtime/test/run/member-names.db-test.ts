@@ -28,7 +28,7 @@ async function desk(t: TestContext, other: object = {}) {
     const headers = { "If-Match": `"${version}"` };
     return send("PATCH", `${members}/${id}${more}`, { as, body, headers });
   };
-  /** The name, the folded one and the version of each member, and what the history has of them. */
+  /** The name, the folded one and the version of each member, and what the history has of them after they were added. */
   const saved = () =>
     database.read(workspace, async ({ build, rows }) => {
       const own = build
@@ -41,7 +41,15 @@ async function desk(t: TestContext, other: object = {}) {
         ({ id, name, folded, version }) => [id, [name, folded, Number(version)]] as const,
       );
       const kept = await rows(
-        build.selectFrom("sys_change_values").select(["record", "values"]).where("workspace_id", "=", workspace),
+        build
+          .selectFrom("sys_change_values as v")
+          .innerJoin("sys_change as c", (join) =>
+            join.onRef("c.record", "=", "v.record").onRef("c.version", "=", "v.version"),
+          )
+          .select(["v.record as record", "v.values as values"])
+          .where("v.workspace_id", "=", workspace)
+          .where("c.workspace_id", "=", workspace)
+          .where("c.kind", "!=", "create"),
         { record: "id", values: "json" },
       );
       const history = kept.map(({ record, values }) => [
