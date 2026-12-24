@@ -12,6 +12,10 @@ export interface AddMember {
   readonly user?: string;
   /** How they are called in this workspace. Absent: a member without a name. */
   readonly name?: string;
+  /** Only for the kit for tests, like `now`: the ID of the new member. Absent: a new one. */
+  readonly id?: string;
+  /** Absent: the time of the computer. */
+  readonly now?: Date;
 }
 
 export class MemberError extends Error {
@@ -37,7 +41,7 @@ const [nameField] = coreMember.fields;
 export async function addMember(
   database: Database,
   workspaceId: string,
-  { roles, known, user, name }: AddMember,
+  { roles, known, user, name, id = randomUUIDv7(), now = new Date() }: AddMember,
 ): Promise<string> {
   // First, and also for somebody who is a member already: a mistyped role never looks like success.
   const wrong = roles.find((role) => !isRole(role, known));
@@ -54,7 +58,7 @@ export async function addMember(
     throw new MemberError(`Expected as the name: ${fits.faults[0]}.`);
   }
   const member = {
-    ...{ id: randomUUIDv7(), roles: [...new Set(roles)], now: new Date().toISOString() },
+    ...{ id, roles: [...new Set(roles)], now: now.toISOString() },
     ...(user === undefined ? {} : { user }),
     ...(name === undefined ? {} : { name }),
   };

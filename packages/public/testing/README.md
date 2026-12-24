@@ -23,6 +23,9 @@ test("a new ticket is open", async () => {
 - `testApp(folder)` makes a new database, with the tables of the app. An app without a folder `migrations/` gets its tables from
   its schema, and nothing is written into its folder.
 - `workspace()` gives a new workspace. Take one for each test: nothing in it is seen by another one.
+- Time stands still, from `2026-01-05T09:00:00.000Z` on. `app.clock.set("2027-01-06T09:00:00Z")` sets it, also back, and
+  `app.clock.now` says it. `ctx.now` and each time that the framework saves come from this clock.
+- Two runs of the same test get the same IDs. What your own code takes from the computer, such as `Date.now()`, stays different.
 - `system` may do everything that a role can allow. A restriction stops it too.
 - `member({ roles: ["agent"] })` makes a member with these roles of the app and gives a client that asks as this one. `name` is
   optional, and `owner` works in every app. Any other role gives `test.unknown_role`, and then there is no member.

@@ -21,7 +21,7 @@ export function hiding(hidden: readonly string[]): Hiding {
   const withSigns = (text: string) => {
     let result = "";
     let shownTo = 0;
-    for (const [from, to] of forms.flatMap((form) => placesOf(form, text)).sort(([a], [b]) => a - b)) {
+    for (const [from, to] of forms.flatMap((form) => allPlacesOf(form, text)).sort(([a], [b]) => a - b)) {
       if (from >= shownTo) {
         result += text.slice(shownTo, from) + sign;
       }
@@ -46,6 +46,15 @@ export function hiding(hidden: readonly string[]): Hiding {
   return { text: inText, value: inValue };
 }
 
+/** In an address, `%c3` and `%C3` are the same. */
+const inOneCase = (text: string) => text.replace(/%[0-9a-f]{2}/gi, (sign) => sign.toUpperCase());
+
+/** Both ways, because a secret may itself end in the middle of such a sign. */
+const allPlacesOf = (form: string, text: string) => [
+  ...placesOf(form, text),
+  ...placesOf(inOneCase(form), inOneCase(text)),
+];
+
 /** From where to where it stands in the text, whole or from its beginning on. */
 function placesOf(form: string, text: string): (readonly [from: number, to: number])[] {
   const start = form.slice(0, leastStart);
@@ -69,11 +78,17 @@ export const escaped = (text: string, which: RegExp) =>
       .join(""),
   );
 
+/** In a path, and in a query, where a space is a `+`. Some programs also write `!` and its like as a number there. */
+function inAddressOf(text: string): string[] {
+  const inPath = encodeURIComponent(text);
+  return [inPath, inPath.replaceAll("%20", "+"), new URLSearchParams([["", text]]).toString().slice(1)];
+}
+
 /** As it is, as a database keeps it, in JSON, as the framework shows a text, and in an address. */
 function formsOf(text: string): string[] {
   return [text, text.normalize("NFC")].flatMap((one) => {
     const json = JSON.stringify(one).slice(1, -1);
-    const inAddress = one.isWellFormed() ? [encodeURIComponent(one)] : [];
+    const inAddress = one.isWellFormed() ? inAddressOf(one) : [];
     return [one, json, escaped(json, /[^ -~]/g), escaped(one, /[^ -~]/g), escaped(one, /\p{Cc}/gu), ...inAddress];
   });
 }

@@ -4,8 +4,8 @@ import { writeSync } from "node:fs";
 import { chosenSetup } from "../app/app.ts";
 import { closeNetwork, hearOutsideCalls, type OutsideCall, placeOf } from "./network.ts";
 
-/** At once, so it is there also when the process ends right after. */
-const tell = (call: OutsideCall) => writeSync(3, `${JSON.stringify(call)}\n`);
+/** At once, so it is there also when the process ends right after. On a line of its own, whatever a plugin wrote before. */
+const tell = (call: OutsideCall) => writeSync(3, `\n${JSON.stringify(call)}\n`);
 
 // Node.js says here what `--permission` refuses, also when the plugin catches the error.
 for (const [name, what] of [
