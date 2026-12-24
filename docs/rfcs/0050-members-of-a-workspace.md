@@ -114,7 +114,7 @@ export function addMember(
     readonly user?: string;
     readonly name?: string;
   },
-): Promise<string>;
+): Promise<{ readonly id: string; readonly state: "active" | "suspended" | "removed" }>;
 ```
 
 In the types of an app (RFC 46), `record` of `core.member` has `name: string | null` and what every record has. `create`, `update` and `numbers` stay `never`.
@@ -161,4 +161,4 @@ RFC 13 rule 69, RFC 14 rule 13, RFC 17 rule 1, RFC 26 (`member add`), RFC 28 rul
 
 ## Changes
 
-None yet.
+- 2026-12-24, by S-089: `addMember` gives the state too (RFC 35 rule 32).

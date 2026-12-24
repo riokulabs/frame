@@ -13,6 +13,7 @@ export {
   type RoleChange,
   type RoleChangeAnswer,
 } from "./change.ts";
+export { type ListRoles, listRolesWith, type RolePage } from "./list.ts";
 
 /** An error of the database stays as it is, and is never an empty answer. */
 export interface RoleStore {

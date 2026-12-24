@@ -1,29 +1,16 @@
 // Sends each request of docs/guides/call-your-app-over-rest.md in its order, so that the page stays true.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { randomInt } from "node:crypto";
 import { test } from "node:test";
 import { promisify } from "node:util";
 import { readGuide } from "./support/guide.ts";
+import { atFreePort } from "./support/help-desk/client.ts";
 import { mia, toms } from "./support/help-desk/help-desk.ts";
-import { type HelpDesk, startHelpDesk } from "./support/help-desk/start.ts";
+import { startHelpDesk } from "./support/help-desk/start.ts";
 
 const { blocks, unseen } = await readGuide("call-your-app-over-rest.md");
 const start = "node tests/support/help-desk/start.ts\n";
 const address = "http://127.0.0.1:3000/api/v1";
-
-/** Another program can have the port, so it tries a few. */
-async function startAnywhere(tries = 5): Promise<{ helpDesk: HelpDesk; port: number }> {
-  const port = randomInt(20_000, 32_000);
-  try {
-    return { helpDesk: await startHelpDesk(port), port };
-  } catch (error) {
-    if (tries === 1) {
-      throw error;
-    }
-    return startAnywhere(tries - 1);
-  }
-}
 
 /** Each run has new IDs and numbers. Mia and the ticket of Tom are always the same. */
 const withoutNew = (text: string) =>
@@ -42,7 +29,7 @@ test("the page has no code block that this test does not see", () => {
 });
 
 test("each request of the page gets the answer that the page shows", async (t) => {
-  const { helpDesk, port } = await startAnywhere();
+  const { port, started: helpDesk } = await atFreePort((free) => startHelpDesk(free));
   t.after(() => helpDesk.stop());
   const env = { ...process.env, API: address.replace("3000", String(port)) };
   const seen = [start, `API=${address}\n`];

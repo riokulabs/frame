@@ -155,9 +155,9 @@ export interface HistoryEntry {
   readonly version: number;
   readonly kind: "create" | "update" | "delete" | "restore" | "remove";
   readonly action: string; // or the hook
-  readonly by: Asker; // RFC 23
-  readonly cause: "request" | "job" | "import" | "command" | "migration"; // with "command": "command line, for Olga"
-  readonly causedBy?: { readonly action: string; readonly by: Asker; readonly cause: HistoryEntry["cause"] };
+  readonly by?: Asker; // RFC 23. Absent: nobody asked (RFC 24 rule 34)
+  readonly cause: "request" | "job" | "import" | "command" | "migration" | "sign_up"; // with "command": "command line, for Olga"
+  readonly causedBy?: { readonly action: string; readonly by?: Asker; readonly cause: HistoryEntry["cause"] };
   readonly other?: true; // rule 35
   readonly kept: boolean;
   readonly fields: readonly {
@@ -283,3 +283,4 @@ What was asked of rules 3 and 4: PostgreSQL lets somebody add a record that poin
 - 2026-12-23, rule 29: who sees that a role or a token was given (RFC 38 and 39).
 - 2026-12-23, by RFC 40: `allocation.taken`, in rule 26.
 - 2026-12-23, rule 31: an entry can get more parts later.
+- 2026-12-24, by S-089: the cause `sign_up`, and an entry without `by`.

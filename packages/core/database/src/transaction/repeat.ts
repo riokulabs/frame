@@ -1,17 +1,15 @@
 // What a failed statement does to a transaction, and when its function runs again (RFC 16, rules 14, 16 to 19
 // and 23 to 26).
 import { setTimeout as wait } from "node:timers/promises";
-import type { Line } from "../connect/connect.ts";
 import { DatabaseError, type ServerCause } from "./errors.ts";
-
-type Query = Line["query"];
+import type { Ask } from "./sharing.ts";
 
 /** Does one piece of work of a session after those before it, unless one of them failed. */
 export type Work = <A>(work: () => Promise<A>) => Promise<A>;
 
 /** One that has begun, on a connection that nobody else uses. */
 export interface Transaction {
-  readonly query: Query;
+  readonly query: Ask;
   readonly commit: () => Promise<void>;
   /** Does not throw: when the end is not certain, it closes the connection (rule 50). */
   readonly undo: () => Promise<void>;

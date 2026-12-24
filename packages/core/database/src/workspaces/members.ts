@@ -16,11 +16,14 @@ export interface NewMember {
 
 const folds = foldTableName(table);
 
-/** Gives the ID of the member. When the user is one already, it is the ID of that one, and nothing changes. */
-export async function writeMember(session: Session, { id, user, name, roles, now }: NewMember): Promise<string> {
+/** When the user is a member already, it gives the ID of that one, and nothing changes. */
+export async function writeMember(
+  session: Session,
+  { id, user, name, roles, now }: NewMember,
+): Promise<{ readonly id: string; readonly isNew: boolean }> {
   const before = await memberIdOf(session, user);
   if (before !== undefined) {
-    return before;
+    return { id: before, isNew: false };
   }
   await raiseAccess(session);
   if ((await memberIdOf(session, user)) !== undefined) {
@@ -41,7 +44,7 @@ export async function writeMember(session: Session, { id, user, name, roles, now
     const rows = roles.map((role) => ({ ...own, member_id: id, role, given_by: null, given_at: at }));
     await session.run(build.insertInto("sys_member_role").values(rows));
   }
-  return id;
+  return { id, isNew: true };
 }
 
 async function memberIdOf(session: Session, user: string | undefined): Promise<string | undefined> {
