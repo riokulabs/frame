@@ -103,7 +103,7 @@ member:0197f0c2-0000-7000-8000-00000000000b
 ### The first member
 
 25. `member add` makes a member with the roles of `--roles` and writes the ID in the form that `--as` takes (RFC 26 rule 36). It takes `--workspace` as `action run` does, and `--name` (RFC 50 rule 5). It needs no asker: `by` is then absent, and the history has the action `core.role.give` with the cause `command`. In production it gives `cli.sign_in_required`, until the design of invitations is built (S-059.1).
-26. `addMember` of RFC 35 gets the roles, and so do the kit for tests and the creation of a workspace with a first owner.
+26. `addMember` of RFC 35 gets the roles, and so do the kit for tests and the creation of a workspace with a first owner. Whoever signs up gets the one role of `core.signUpRole`, which is never `owner` (RFC 45 rules 42 to 50).
 
 ## Tables and types
 
@@ -238,3 +238,4 @@ They come with a small change of their own, after this one is accepted.
 ## Changes
 
 - 2026-12-23, by RFC 50, rules 9 and 25: the name of a member.
+- 2026-12-24, by S-089, rule 26: the role of whoever signs up.

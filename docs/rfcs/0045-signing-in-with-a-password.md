@@ -2,9 +2,9 @@
 
 Status: accepted
 
-Stories: S-033.2 (in part), S-033.4, S-034.1 (closing one's own), S-034.3 (`basic`), S-034.4 (in part). What is missing stands under "Not yet"
+Stories: S-089.1 to S-089.3, S-033.2 (in part), S-033.4, S-034.1 (closing one's own), S-034.3 (`basic`), S-034.4 (in part). What is missing stands under "Not yet"
 
-Decisions used: IDN-01 to IDN-05, IDN-07, IDN-15, TEN-03, FND-04, BEH-01
+Decisions used: IDN-01 to IDN-05, IDN-07, IDN-15, TEN-03, FND-04, BEH-01, BEH-02, AUT-01
 
 Decisions added or changed: IDN-03 stays ([ADR 7](../decisions/adr/0007-better-auth-for-passwords-and-sign-ins.md))
 
@@ -50,6 +50,8 @@ Set-Cookie: sign-in-3000=…; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax
 ```
 
 Ana is signed in, and a member of nothing: `GET /api/v1/tickets` gives `workspace.not_found`. Once the operator has made her a member with a role, the same request gives her tickets.
+
+If the operator wants to let in everybody who signs up, one more setting does it: `"signUpRole": "customer"`. Then Ana is a member with the role `customer` as soon as she is signed in, and her first request already gives what this role may read.
 
 ## Rules
 
@@ -107,7 +109,7 @@ Ana is signed in, and a member of nothing: `GET /api/v1/tickets` gives `workspac
     The body is read by RFC 36 rules 10 and 11. A field that is missing, not listed or no text gives `input.invalid`. Another method gives `request.wrong_method`.
 22. Steps 1 to 3 of RFC 36 rule 12 come first. In development, a request without the cookie of the link is a stranger's here, also with the cookie of a sign-in. Step 5 follows, and then the rule for the address. Steps 6 to 9 do not take place.
 23. Step 5 is stricter here. A request with `Sec-Fetch-Site` or `Origin` has to pass RFC 36 rule 19, also if it brings no cookie of a sign-in. Otherwise another website could sign a visitor in as somebody else. A request with neither passes, unless it brings such a cookie: it does not come from a browser.
-24. These are no actions (BEH-01): there is no workspace, and nobody asks yet. They are the only changes from outside that are none.
+24. These are no actions (BEH-01): there is no workspace, and nobody asks yet. They are the only changes from outside that are none. What rule 44 changes in a workspace stands in its history like an action.
 
 ### The cookie
 
@@ -137,6 +139,18 @@ Ana is signed in, and a member of nothing: `GET /api/v1/tickets` gives `workspac
 39. The account of the app (RFC 19 rule 52) gets these rights: read and add in all four tables, change in `sys_user_password` and `sys_link`, and delete in `sys_sign_in` and `sys_link`. RFC 52 has those in `sys_try`. A user is never deleted by it.
 40. When an app goes from one workspace to many, the first `migrate expand` copies the four tables into the control database together with the row of `default`, and deletes the old ones after that (RFC 35 rule 9). The IDs stay, so each member still belongs to their user, and sign-ins go on.
 41. `userOf(address)` of `control-plane` gives the ID of a user. Only code of the operator can call it, to make somebody a member. No action, edge or plugin gets it.
+
+### Who comes in by signing up
+
+42. `core.signUpRole` is a new setting: the name of one role. By default it is absent, and then signing in makes nobody a member. Only the operator gives it. No plugin and no workspace can set or change it.
+43. The role has to be one of `access/`. `owner`, `public`, the role of a plugin and any other name give `settings.invalid_value`, which names the setting, and the app does not start. So does every value in an app with `workspaces` `many`, because nobody could say into which one a stranger belongs. The step `access` of RFC 20 tests this, once the roles were read.
+44. Each transaction that adds a sign-in (rules 16 and 20, RFC 51 rule 17) looks for a row of this user in `sys_member`, without a lock. If there is one, whatever its state, nothing more happens: no role is added, and nobody who was suspended or removed gets in again. If there is none and rule 42 names a role, it makes them a member with this role alone, as RFC 35 rule 32 does, and without a name.
+45. If that fails, there is no sign-in either, and the link still counts. So nobody is in without the role, and nobody is a member who did not get in.
+46. The rows of accounts are locked first and `sys_access` (RFC 38 rule 4) after them, here and in every later design that has both in one transaction. If two sign-ins of one person run at the same moment, the second one waits for the first, is repeated, and finds the member.
+47. The history of the member has the action `core.role.give` with the cause `sign_up` and without `by`. So an owner sees when they came in, with which role, and that nobody let them in. The framework makes this change itself, as for `member add` (RFC 38 rule 25): no hook of the app or a plugin runs, and nobody can call it. History and outbox are written in the same transaction, as for every action (RFC 24 rules 33 and 43), so whoever listens for new members hears of this one too.
+48. A request never makes a member, also not with a sign-in from before the role was named. That person signs in once more.
+49. Whoever becomes a member in another way in the same transaction, by an invitation or as the first owner, is one before rule 44 looks. So they get no role in addition.
+50. The setting opens no door by itself: with `core.signUp` `false`, rule 4 holds. Somebody who has an account already still comes in by signing in. To let in nobody new, the operator takes `core.signUpRole` away. This counts once no process with the old value runs. Who came in before stays a member.
 
 ## Tables and types
 
@@ -212,6 +226,11 @@ export interface Accounts {
   whoAsks(secret: string): Promise<{ readonly user: string } | undefined>;
   userOf(address: string): Promise<string | undefined>; // rule 41
 }
+// `makeAccounts` also takes this. Absent: rule 44 makes nobody a member
+export interface LetIn {
+  readonly workspace: string; // the ID of the only one
+  readonly role: string;
+}
 export interface SignedIn {
   readonly user: string;
   readonly secret: string;
@@ -243,6 +262,7 @@ packages/plugins/auth-better/src/          index.ts  provider.ts  adapter.ts
 | `input.invalid`           | Rules 6, 17 and 21      | The fields are named                                |
 | `system.busy`             | Rule 30                 | Try again later                                     |
 | `system.unexpected`       | Rule 33                 | Give whoever runs the app the number of the request |
+| `settings.invalid_value`  | Rule 43, at the start   | Name a role of `access/`, or take the setting away  |
 | `plugin.not_chosen`       | Rule 2, at the start    | Name the plugin under `providers`, or remove it     |
 | `plugin.invalid_manifest` | Rule 3, at the start    | Remove the line from `requires`                     |
 
@@ -258,6 +278,9 @@ The codes with `auth.` give 401 or 403 by RFC 36 rule 35. `access.denied` comes 
 - **Workspaces:** a sign-in names none. Each request looks for the member in its workspace, so being in one says nothing about another.
 - **A plugin:** nothing hands it a password, a secret or this store (rules 3, 32 and 38), except the one that the app chose for it. As everywhere, code in the same process could take more than it is given (FND-05).
 - **In development,** a browser sends the cookie to every program on this computer that is asked under the same name, whatever its port, for 30 days. Whoever runs a program there that they do not trust should sign out before.
+- **`core.signUpRole` lets in strangers:** whoever has any mailbox gets this role. So it may do only what everybody may do. The guide says so, and shows a role whose condition is "only my own records".
+- **Somebody who was removed** stays out with this account (rule 44, RFC 17 rule 11). With a second address they are another person, and get the role. The app cannot tell. The same holds for somebody whose account was deleted. The guide says this too.
+- **A stranger who asks for more:** a body with `role` or `workspace` gives `input.invalid` (rule 21). The role comes from the setting alone.
 - **A crash** halfway leaves nothing half done: what belongs together is written in one transaction. If the answer of `/.auth/finish` is lost, the user exists, and signs in with the password.
 
 ## Not yet
@@ -274,15 +297,17 @@ Only rules 18 and 34 to 37, and the pattern of rule 6, and the package `auth-bet
 
 ## What we did not choose, and why
 
-| Instead                                                   | Why not                                                                                                                                       |
-| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| The addresses of the library, behind ours                 | It has more than 20, with answers and errors of its own. Each update could open another one                                                   |
-| Links by a plugin for the library                         | A trial showed that it works. But it needs inner parts of the library, two rows for each link, and invitations would need the library as well |
-| The library's own sign-up with `requireEmailVerification` | The password is chosen before the address is proven. S-033.2 wants it the other way round                                                     |
-| Asking the library on each request                        | It is slower, moves the end with each use, and the second provider would have to do it too                                                    |
-| A general adapter for the library                         | It takes any table and any condition, so nobody could say what it may read                                                                    |
-| An edge for signing in                                    | An edge gets only requests of a member                                                                                                        |
-| Our own code for passwords                                | It would be short today. Passkeys and second proofs would follow, and IDN-03 is agreed                                                        |
+| Instead                                                   | Why not                                                                                                                                         |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| The addresses of the library, behind ours                 | It has more than 20, with answers and errors of its own. Each update could open another one                                                     |
+| Links by a plugin for the library                         | A trial showed that it works. But it needs inner parts of the library, two rows for each link, and invitations would need the library as well   |
+| The library's own sign-up with `requireEmailVerification` | The password is chosen before the address is proven. S-033.2 wants it the other way round                                                       |
+| Asking the library on each request                        | It is slower, moves the end with each use, and the second provider would have to do it too                                                      |
+| A general adapter for the library                         | It takes any table and any condition, so nobody could say what it may read                                                                      |
+| Making the member with the first request                  | People with an old sign-in would come in as well. But then each request could write, and a removed member would have to be told apart each time |
+| The role in `access/`, marked there                       | It stands beside its rights. But the code goes to every server, and there it would let in strangers without anybody deciding it                 |
+| An edge for signing in                                    | An edge gets only requests of a member                                                                                                          |
+| Our own code for passwords                                | It would be short today. Passkeys and second proofs would follow, and IDN-03 is agreed                                                          |
 
 ## How to test it
 
@@ -293,13 +318,18 @@ On both databases, with a function in place of the mail:
 - **A stranger's sign-up:** Ben asks for Ana's address, and Ana asks later. Hers works, his does not, and there was no user before.
 - **Signing in:** a wrong password and an unknown address compared whole. `Ana@` for `ana@`. A new secret each time, and the old one refused.
 - **Two older sign-ins:** the database goes away while the second is ended. Both still count, the link too, and there is no new password.
+- **Coming in (rules 42 to 50):** with the role named, a link for signing up, one for a new password, and a sign-in of somebody from before: a member with this role alone, and the next request reads what it may. Without it: no member.
+- **(S) Who stays as they are:** an active member with another role, one whose role was taken away, a suspended and a removed one, each with all three ways: the rows of the member and their roles are the same before and after.
+- **Two browsers at the same moment,** from two processes: one member, one entry in the history, two sign-ins.
+- **The database goes away** between the member and the sign-in, and between the sign-in and the end: neither is there, and the link still counts.
+- **The setting:** `owner`, `public`, the role of a plugin, one that is gone, and a good one with `many`: the app does not start. A plugin and a workspace that try to set it.
 - **Closing:** signed out through one server, refused by the other with the next request. 30 days, by the time of the database.
 - **The database is away:** `system.busy` at each address and for each request with a cookie.
 - **Other websites:** each address with `Sec-Fetch-Site: cross-site`, with a foreign `Origin`, with neither.
 - **Secrets:** a password, a link and a secret that occur nowhere else are looked for in every table, log, report, error and answer.
 - **The library:** each other call of the adapter throws. The two functions make only the five.
 - **Reach:** a plugin that requires `core.auth`, one that provides it without being chosen, and each of the four tables named in a collection, a question and a grant.
-- **The account of the app** with these rights alone signs somebody up, in and out. With one of them less, a test fails.
+- **The account of the app** with these rights alone signs somebody up, in and out, and makes them a member. With one of them less, a test fails.
 - **From one to many:** Ana signs in as before, is the same member, and her cookie still counts.
 - **Production:** each address gives `request.unknown_address`, and a cookie of a sign-in gives `auth.required`.
 
@@ -318,3 +348,4 @@ On both databases, with a function in place of the mail:
 - 2026-12-23, rule 20: all older sign-ins end in the transaction of the new one, so `finish`, `signIn` and `signOut` take a list. A cookie that the server did not set stays in the browser.
 - 2026-12-23, by RFC 51: sending mail, and a new password. Rules 14, 20, 21, 32 and 34, and "Not yet".
 - 2026-12-23, by RFC 52: rules 1, 17 and 39, and "Not yet".
+- 2026-12-24, by S-089: rules 42 to 50, letting in whoever signs up. Nobody could use an app that they had signed up for before somebody added them by hand.

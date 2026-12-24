@@ -104,7 +104,7 @@ async run(ctx, input) {
 ### History
 
 33. An action that changed anything or emitted an event writes one row in `sys_commit`, with its own ID, when, who, the action and its cause. It is written at the end, with the same ID in each try.
-34. `parts` holds who made the changes: the action itself, each action that it called, and each hook that changed something. Each has the name, its place in the list of the one that caused it, and who it ran as. The first one is the action itself. It ran as the asker, for a service or a member with the ID of the token that was used (S-061.5).
+34. `parts` holds who made the changes: the action itself, each action that it called, and each hook that changed something. Each has the name, its place in the list of the one that caused it, and who it ran as. The first one is the action itself. It ran as the asker, for a service or a member with the ID of the token that was used (S-061.5). If nobody asked, this is absent: a member whom the operator adds (RFC 38 rule 25) or who signed up (RFC 45 rule 47).
 35. Each run of changes to one record by one part, with no other part in between, gives one row in `sys_change`, with the version that came out. It goes from the values before the first change to those after the last.
 36. If nothing differs in the end, and no field counts as changed by rule 16, there is no row, although the version rose. Readers have to accept gaps in the versions anyway.
 37. `fields` names each changed field by owner and ID, with a hash of its values. `sys_change_values` holds for each the old and the new value, and a random salt of 128 bits, written as 32 hexadecimal digits in small letters. Each of the two stands there as `{ "value": … }`, and a large one as `{ "large": "sha256:…" }` (rule 49). So a value that looks like the name of a large one is still told apart from it. The hash is the SHA-256 of the plain form of the list `[salt, old, new]`, with the salt as that text and the two in the form in which they stand there. So the hash can still be worked out when the large value is gone.
@@ -187,7 +187,7 @@ CREATE TABLE "sys_commit" (
   "id"           uuid                      NOT NULL,
   "at"           timestamptz(3)            NOT NULL,
   "action"       varchar(190) COLLATE "C"  NOT NULL,
-  "cause"        varchar(16)  COLLATE "C"  NOT NULL, -- 'request', 'job', 'import', 'command' or 'migration'
+  "cause"        varchar(16)  COLLATE "C"  NOT NULL, -- 'request', 'job', 'import', 'command', 'migration' or 'sign_up'
   "member"       uuid,                               -- the person, also when an agent acted
   "parts"        jsonb                     NOT NULL, -- rule 34
   "form"         bigint                    NOT NULL, -- rule 58
@@ -490,3 +490,4 @@ The marks were written before the first run:
 - 2026-12-23, "How to test it": removing a month was tried, and missed its mark with steps of 1,000.
 - 2026-12-23, "Tables and types": `makeRecordStore` gets the catalog. Rule 1 asks it what an action changes.
 - 2026-12-23, rule 9: a value on a new record that equals the default.
+- 2026-12-24, by S-089, rule 34: the cause `sign_up`, and an entry without anybody who asked.
