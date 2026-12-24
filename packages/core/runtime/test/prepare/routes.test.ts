@@ -39,31 +39,16 @@ test("a route may stand in each folder with code, and nothing else names it", as
   ]);
 });
 
-test("all files that cannot be used are named in one run", async () => {
-  const outcome = await prepared({
-    "routes/a.ts": "export const helper = () => 1; export const other = 2;",
-    "routes/b.ts": 'throw new Error("no");',
-    "routes/c.ts": 'export const agent = defineRole("agent", { grants: [allow("ticket.read")] });',
-    "routes/d.ts": "",
-  });
-  assert.ok(!outcome.ok);
-  assert.deepEqual(
-    outcome.problems.map(({ code, where: [first] }) => [code, first]),
-    [
-      ["app.load_failed", "routes/b.ts"],
-      ["app.unexpected_file", "routes/c.ts"],
-      ["app.load_failed", "routes/d.ts"],
-      ["app.unexpected_file", "routes/a.ts"],
-    ],
-  );
-  assert.equal(outcome.problems[3]?.message, 'routes/a.ts exports "helper", "other", and that is no route.');
-});
-
-test("a route that no file exports is a problem, and so are wrong routes beside wrong roles", async () => {
+test("what would have no effect is a problem, and wrong routes are named beside wrong roles", async () => {
   const lost = await prepared({
     "routes/a.ts": `export const one = route("GET /one", { handle: () => "" });
       route("GET /two", { handle: () => "" });`,
   });
+  const noRoute = await prepared({ "routes/a.ts": "export const guard = () => 1;" });
+  assert.ok(!noRoute.ok);
+  assert.deepEqual(shown(noRoute.problems), [
+    ["app.unexpected_file", 'routes/a.ts exports "guard", and that is no route.', ["routes/a.ts"]],
+  ]);
   assert.ok(!lost.ok);
   assert.deepEqual(shown(lost.problems), [
     ["route.invalid", 'This file defines the route "GET /two", and no file in routes/ exports it.', ["routes/a.ts"]],

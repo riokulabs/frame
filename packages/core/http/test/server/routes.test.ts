@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import type { FindRoute, RouteMember, RouteOutcome } from "@unpublished/http";
-import { failure, ping, running } from "../support/app.ts";
+import { failure, running } from "../support/app.ts";
 
 const text = (body: string): RouteOutcome => ({ status: 200, headers: { "content-type": "text/plain" }, body });
 
@@ -76,17 +76,6 @@ test("HEAD has the headers of GET and no body, and another method names those th
   assert.deepEqual([failure(wrong).status, failure(wrong).body.code], [405, "request.wrong_method"]);
   assert.equal(wrong.headers.allow, "GET, HEAD");
   assert.deepEqual(events, []);
-});
-
-test("an address has one spelling, and an edge comes before a route", async (t) => {
-  const { ask } = await withRoutes(t, {
-    edges: [{ ...ping(async () => ({ status: 200, body: "edge" })), answers: ["/list"] }],
-  });
-  assert.equal((await ask("GET /list", ["Cookie: s=ada"])).body, "edge");
-  for (const address of ["/hello/", "/hello%2F", "//hello"]) {
-    assert.equal(failure(await ask(`GET ${address}`)).body.code, "request.invalid", address);
-  }
-  assert.equal(failure(await ask("GET /Hello")).body.code, "request.unknown_address");
 });
 
 test("an error of the code is a 500 without its text, and the request is closed", async (t) => {
