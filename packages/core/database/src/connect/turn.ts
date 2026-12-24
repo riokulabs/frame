@@ -15,26 +15,35 @@ export interface Turn {
   end(): void;
 }
 
-/** Whoever ends one of `stops` ends the waiting too. `ask` is the question of rule 5. */
-export function turnOf(ask: (signal: AbortSignal) => Promise<Said>, stops: readonly AbortSignal[]): Turn {
+export interface Asking {
+  /** The question of rule 5. */
+  readonly ask: () => Promise<Said>;
+  /** What the server said by itself, as long as every try to connect fails. Then nobody asks. */
+  readonly known: () => Said | undefined;
+}
+
+/** Whoever ends one of `stops` ends the waiting too. */
+export function turnOf({ ask, known }: Asking, stops: readonly AbortSignal[]): Turn {
   const over = new AbortController();
   /** Of the question, as long as this call waits for its answer or counts on it. */
-  let asking: AbortController | undefined;
+  let asking: Promise<Said> | undefined;
   let said: Said = { answers: false };
   let last: DatabaseError | undefined;
   let [isHeld, isDue, isLate] = [false, false, false];
 
   const askNow = () => {
-    const own = new AbortController();
+    if (known() !== undefined) {
+      return;
+    }
+    const own = ask();
     asking = own;
-    void ask(own.signal).then((heard) => {
+    void own.then((heard) => {
       if (asking === own) {
         said = heard;
       }
     });
   };
   const askNoLonger = () => {
-    asking?.abort();
     asking = undefined;
   };
   const verdict = () => {
@@ -42,7 +51,8 @@ export function turnOf(ask: (signal: AbortSignal) => Promise<Said>, stops: reado
     if (isAway(last?.cause) && !isFull(last?.cause)) {
       return unavailable(last?.cause);
     }
-    return said.answers ? busy() : unavailable(said.cause);
+    const { answers, cause } = known() ?? said;
+    return answers ? busy() : unavailable(cause);
   };
   const due = setTimeout(() => {
     isDue = true;

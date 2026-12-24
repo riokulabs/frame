@@ -1,8 +1,7 @@
 // Asks the server whether it answers, because a full pool does not show that (RFC 16 rule 5).
 import { DatabaseError, isFull, type ServerCause } from "../transaction/transaction.ts";
 import type { Connection } from "./connect.ts";
-
-export type Connect = (signal: AbortSignal) => Promise<Connection>;
+import type { Connect } from "./opener.ts";
 
 export interface Said {
   readonly answers: boolean;
@@ -11,63 +10,63 @@ export interface Said {
 }
 
 const countsMs = 1000;
+/** Then the connection is given up, so that the next question gets a new one. */
+const longestMs = 5000;
 
-interface Asked {
-  readonly said: Promise<Said>;
-  readonly stop: AbortController;
-  askers: number;
-  isOver: boolean;
+/** What an error of a try to connect says about the server. */
+export function saidBy(error: unknown): Said {
+  const cause = error instanceof DatabaseError ? error.cause : undefined;
+  return { answers: isFull(cause), cause };
 }
 
-/** One question at a time, over a connection of its own that is closed again. */
+/**
+ * One question at a time, over a connection of its own. It stays open for the next question: opening one takes several
+ * answers, so a slow server would never have the time to say that it is there.
+ */
 export function questionOver(connect: Connect) {
-  let current: Asked | undefined;
-  let closing: Promise<void> = Promise.resolve();
+  const stop = new AbortController();
+  let kept: Connection | undefined;
+  let current: Promise<Said> | undefined;
 
-  const forget = (asked: Asked) => {
-    if (current === asked) {
-      current = undefined;
+  const askOver = async (connection: Connection) => {
+    const limit = setTimeout(connection.breakOff, longestMs);
+    try {
+      await connection.query("SELECT 1", []);
+    } finally {
+      clearTimeout(limit);
     }
   };
-  const ask = async (signal: AbortSignal): Promise<Said> => {
+  const ask = async (): Promise<Said> => {
     try {
-      closing = (await connect(signal)).end();
+      if (kept?.works()) {
+        await askOver(kept);
+      } else {
+        kept = await connect(stop.signal); // This asks the server who it is.
+      }
       return { answers: true };
     } catch (error) {
-      const cause = error instanceof DatabaseError ? error.cause : undefined;
-      return { answers: isFull(cause), cause };
+      return saidBy(error);
     }
   };
-  const begin = (): Asked => {
-    const stop = new AbortController();
-    const asked: Asked = { said: ask(stop.signal), stop, askers: 0, isOver: false };
-    void asked.said.then(({ answers }) => {
-      asked.isOver = true;
-      if (answers) {
-        setTimeout(forget, countsMs, asked).unref();
-      } else {
-        forget(asked);
+  const begin = () => {
+    const asked = ask();
+    const forget = () => {
+      if (current === asked) {
+        current = undefined;
       }
-    });
+    };
+    void asked.then(({ answers }) => (answers ? setTimeout(forget, countsMs).unref() : forget()));
     return asked;
   };
   return {
-    /** Never throws. When `signal` is aborted, this one does not wait any longer, and the last one ends the question. */
-    ask(signal: AbortSignal): Promise<Said> {
+    /** Never throws. */
+    ask(): Promise<Said> {
       current ??= begin();
-      const asked = current;
-      asked.askers += 1;
-      const leave = () => {
-        asked.askers -= 1;
-        if (asked.askers === 0 && !asked.isOver) {
-          asked.stop.abort();
-          forget(asked);
-        }
-      };
-      signal.addEventListener("abort", leave, { once: true });
-      return asked.said;
+      return current;
     },
-    /** When the connection of the last question is closed. */
-    closed: () => closing,
+    async close(): Promise<void> {
+      stop.abort();
+      await kept?.end();
+    },
   };
 }

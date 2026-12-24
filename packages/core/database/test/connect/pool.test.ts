@@ -23,7 +23,7 @@ test("RFC 16 rule 5: a full pool is busy when the server answers, after one ques
   await pass(900);
   assert.equal(seen.made, made, "it asked before a second was over");
   await pass(1000);
-  assert.deepEqual([settled, seen.made, open.size], [0, made + 1, 2], "one question, and its connection is closed");
+  assert.deepEqual([settled, seen.made, open.size], [0, made + 1, 3], "one question, and its connection stays open");
   await pass(100);
   await Promise.all(calls);
   end();
@@ -36,7 +36,8 @@ test("RFC 16 rule 5: an answer counts for a second, and then the pool asks again
   void fill();
   await pass(50);
   const made = seen.made;
-  const questions = () => seen.made - made;
+  // The first one opens the connection that the others use.
+  const questions = () => seen.made - made + seen.asked;
   // It asks at 1000. The second one reaches its second at 1600, and the third one at 2150.
   const first = assert.rejects(pool.use(nothing), isBusy);
   await pass(600);
@@ -46,7 +47,7 @@ test("RFC 16 rule 5: an answer counts for a second, and then the pool asks again
   await pass(850);
   assert.equal(questions(), 1);
   await pass(300);
-  assert.equal(questions(), 2);
+  assert.deepEqual([questions(), seen.made - made], [2, 1]);
   await pass(1000);
   await Promise.all([first, second, third]);
 });
@@ -67,17 +68,19 @@ for (const [name, behaviour, expected] of [
     const calls = Array.from({ length: 200 }, () => assert.rejects(pool.use(nothing), expected));
     await pass(2100);
     await Promise.all(calls);
-    assert.equal(open.size, 2, "the connection for the question is closed");
+    // That of the question is still being opened, on a server that hangs.
+    assert.equal(open.size, behaviour === "hangs" ? 3 : 2);
   });
 }
 
 test("RFC 16 rule 5: a call that finds no connection again and again asks once", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let asked = 0;
-  const turn = turnOf(async () => {
+  const ask = async () => {
     asked += 1;
     return { answers: true };
-  }, []);
+  };
+  const turn = turnOf({ ask, known: () => undefined }, []);
   t.mock.timers.tick(1000);
   for (const _ of [1, 2, 3]) {
     assert.equal(turn.retry(unavailable()), true);
