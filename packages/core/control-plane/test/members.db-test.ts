@@ -88,7 +88,7 @@ const plain = (value: unknown) =>
   JSON.parse(JSON.stringify(value, (_, one: unknown) => (typeof one === "bigint" ? Number(one) : one)));
 const nothing = { members: [], roles: [], access: [] };
 
-test(`${engine}: RFC 35 rule 32: a member is there together with their roles, and nothing else is written`, async (t) => {
+test(`${engine}: RFC 35 rule 32: a member is there together with their roles, and nothing else but one entry is written`, async (t) => {
   const { database, add, saved, others } = await open(t);
   const before = Date.now();
   const id = await add(["lead", "owner", "lead"], ana);
@@ -96,7 +96,7 @@ test(`${engine}: RFC 35 rule 32: a member is there together with their roles, an
   assert.deepEqual(plain(await saved()), {
     ...{ members: [memberOf(id, ana)], roles: [roleOf(id, "lead"), roleOf(id, "owner")], access: [1] },
   });
-  assert.deepEqual(await others(), []);
+  assert.deepEqual((await others()).sort(), ["sys_change", "sys_change_values", "sys_commit"]);
 
   const moments = await database.read(acme, async (session) => {
     const { build } = session;
@@ -201,9 +201,10 @@ test(`${engine}: RFC 38 rule 4: two users as the first two of a new workspace ar
 });
 
 test(`${engine}: (S) RFC 35 rule 32: cut off after any statement, neither the member nor a role is there`, async (t) => {
-  const { database, add, saved } = await open(t);
+  const { database, add, saved, others } = await open(t);
   await add([], ben);
   const before = await saved();
+  const entries = await others();
   let cuts = 0;
   for (let after = 1; ; after += 1) {
     const at = cutting(database, after);
@@ -213,11 +214,12 @@ test(`${engine}: (S) RFC 35 rule 32: cut off after any statement, neither the me
     } catch (error) {
       assert.equal((error as Error).message, "cut off");
       assert.deepEqual(await saved(), before, `after ${after} statements`);
+      assert.deepEqual(await others(), entries, `after ${after} statements`);
       cuts += 1;
     }
   }
-  // At least one look, the number, the member, their folded name and the roles.
-  assert.ok(cuts >= 5, String(cuts));
+  // At least one look, the number, the member, their folded name, the roles, and the three rows of the entry.
+  assert.ok(cuts >= 8, String(cuts));
   assert.deepEqual((await saved()).access, [2]);
 });
 

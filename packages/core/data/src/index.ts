@@ -1,5 +1,7 @@
 // All reads and writes of records. So far only what `actions` and `runtime` will get from it.
+
 export { type Asking, type Finder, makeFinder, readQuestion, sortPart } from "./find/find.ts";
+export { type AddedMember, writeAddedMember } from "./history/history.ts";
 export {
   type ChangeRole,
   changeRoleWith,
