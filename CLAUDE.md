@@ -37,7 +37,8 @@ rules, and says how to fix it.
 - File names in kebab-case, named exports only, no `any`, no `!`. A function may have a complexity of 15 at most, as the
   linter counts it. More than 300 lines in a file or 60 in a function give a hint: split by meaning, never to fit a number.
 - Somebody who has only the code can read it. `check` refuses these, but for what `unfinished.ts` in
-  `scripts/check/readable-code/` still lists for a package. That list only gets shorter.
+  `scripts/check/readable-code/` still lists for a package. That list only gets shorter, and has the number of functions
+  that are too complicated.
   - Private words in a name, such as `door`, `told` or `cut`. Use those of the trade: handler, route, middleware, limit,
     principal, transaction, record, location, context, options, result.
   - An exported name that another file exports too. It says what it is without its folder: `RecordLocation`, not `Place`.

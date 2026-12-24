@@ -4,8 +4,8 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { linterRules, readLinterReport } from "./linter-report.ts";
-import { checkReadableCode, type Unfinished } from "./readable-code.ts";
+import { linterArguments, readLinterReport } from "./linter-report.ts";
+import { checkReadableCode, type Unfinished, unfinishedIn } from "./readable-code.ts";
 
 const root = join(import.meta.dirname, "../../..");
 const file = "packages/core/kernel/src/load.ts";
@@ -64,8 +64,8 @@ test("refuses a name that two files export, at both places, and says where the o
   const other = "packages/core/data/src/find.ts";
   const files = { [file]: "export interface Place {}", [other]: "\nconst Place = 1;\nexport { Place };" };
   assert.deepEqual(check(files).problems, [
-    `${file}:1: "Place" is exported by ${other}:3 too. Give it a name that says which one it is.`,
     `${other}:3: "Place" is exported by ${file}:1 too. Give it a name that says which one it is.`,
+    `${file}:1: "Place" is exported by ${other}:3 too. Give it a name that says which one it is.`,
   ]);
   const three = { ...files, "packages/core/http/src/a.ts": "export const { Place } = b;" };
   assert.equal(check(three).problems.length, 3);
@@ -89,42 +89,95 @@ const switches = [
   "lint/complexity",
   "lint",
 ];
-test("refuses a comment that switches off a limit, also in a package that is still on the list", () => {
+test("refuses a comment that switches off a limit, in each form that the linter obeys, also in a listed package", () => {
+  const forms = [
+    (rule: string) => `// biome-ignore ${rule}: a`,
+    (rule: string) => `/* biome-ignore-all ${rule}: a */`,
+    (rule: string) => `/** biome-ignore-start ${rule}: a */`,
+    (rule: string) => `/** * biome-ignore ${rule}(a): a */`,
+  ];
+  const message = "this comment switches off a limit for the code. Remove it, and split the function instead.";
   for (const rule of switches) {
-    for (const comment of [`// biome-ignore ${rule}: a`, `/* biome-ignore-all ${rule}: a */`]) {
-      const files = { [file]: `${comment}\nconst cut = 1;` };
-      const { problems } = check(files, { "packages/core/kernel": ["words"] });
-      assert.deepEqual(problems, [
-        `${file}:1: this comment switches off a limit for the code. Remove it, and split the function instead.`,
-      ]);
+    for (const form of forms) {
+      const { problems } = check(
+        { [file]: `${form(rule)}\nconst cut = 1;` },
+        { "packages/core/kernel": { rules: ["words"] } },
+      );
+      assert.deepEqual(problems, [`${file}:1: ${message}`], form(rule));
     }
+    const long = `/**\n * Why.\n * biome-ignore ${rule}: a\n */\nconst a = 1;`;
+    assert.deepEqual(problemsIn(long), [`${file}:1: ${message}`], long);
   }
   assert.deepEqual(problemsIn("// biome-ignore lint/suspicious/noExplicitAny: a forged file\nconst a = 1;"), []);
 });
 
 test("a package on the list may still break the rules named there, and no other one", () => {
   const files = { [file]: "const cut = { ...{ a: 1 } };", "packages/core/data/src/a.ts": "const cut = 1;" };
-  const { problems, note } = check(files, { "packages/core/kernel": ["words"] });
+  const { problems, note } = check(files, { "packages/core/kernel": { rules: ["words"] } });
   assert.deepEqual(problems, [
-    `${file}:1: this spread does nothing. Write what is inside it without the spread.`,
     'packages/core/data/src/a.ts:1: the name "cut" has the private word "cut". Say what it is with a word of the trade.',
+    `${file}:1: this spread does nothing. Write what is inside it without the spread.`,
   ]);
   assert.equal(note, "1 places still to clean");
 });
 
+const place = "scripts/check/readable-code/unfinished.ts";
 test("the list only gets shorter: what is clean and what is not there has to go", () => {
   const files = { [file]: "const cut = 1;", "scripts/a.ts": "const a = 1;" };
   const list: Unfinished = {
-    "packages/core/kernel": ["words", "spreads"],
-    "packages/core/gone": [],
-    scripts: ["words"],
+    "packages/core/kernel": { rules: ["words", "spreads"] },
+    "packages/core/gone": { rules: [], complicated: 2 },
+    scripts: { rules: ["words"] },
   };
-  const place = "scripts/check/readable-code/unfinished.ts";
   assert.deepEqual(check(files, list).problems, [
     `${place}: packages/core/kernel follows the rule "spreads" now. Take it out of the list.`,
-    `${place}: there is no code in packages/core/gone. Take it out of the list.`,
     `${place}: scripts follows the rule "words" now. Take it out of the list.`,
+    `${place}: there is no code in packages/core/gone. Take it out of the list.`,
   ]);
+});
+
+test("a listed package has as many complicated functions as the list says: one more is refused, and the number falls", () => {
+  const files = { [file]: "", "packages/core/data/src/a.ts": "" };
+  const complicated = (line: number, path = file) => ({
+    file: path,
+    line,
+    message: "Too much.",
+    isTooComplicated: true,
+  });
+  const problemsWith = (count: number, list: Unfinished) =>
+    checkReadableCode(
+      files,
+      Array.from({ length: count }, (_, index) => complicated(index + 1)),
+      list,
+    ).problems;
+  const two = { "packages/core/kernel": { rules: [], complicated: 2 } };
+  assert.deepEqual(problemsWith(2, two), []);
+  assert.deepEqual(problemsWith(3, two), [
+    `packages/core/kernel has 3 complicated functions, and ${place} allows 2. Split the new one by meaning: ` +
+      `${file}:1, ${file}:2, ${file}:3`,
+  ]);
+  assert.deepEqual(problemsWith(1, two), [
+    `${place}: packages/core/kernel has 1 complicated functions now. Write 1 in place of 2.`,
+  ]);
+  assert.deepEqual(problemsWith(0, two), [
+    `${place}: packages/core/kernel has no complicated function now. Take "complicated" out of the list.`,
+  ]);
+  assert.deepEqual(problemsWith(1, {}), [`${file}:1: Too much. Split this function by meaning.`]);
+  // The number of one package lets nothing through in another one.
+  const other = checkReadableCode(
+    files,
+    [complicated(1), complicated(2), complicated(1, "packages/core/data/src/a.ts")],
+    two,
+  );
+  assert.deepEqual(other.problems, ["packages/core/data/src/a.ts:1: Too much. Split this function by meaning."]);
+});
+
+test("the list that fits some code lets exactly this code through", () => {
+  const files = { [file]: "const cut = 1; // rule 7", "scripts/a.ts": "const a = 1;" };
+  const linter = [{ file, line: 1, message: "Too much.", isTooComplicated: true }];
+  const list = unfinishedIn(files, linter);
+  assert.deepEqual(list, { "packages/core/kernel": { rules: ["words", "references"], complicated: 1 } });
+  assert.deepEqual(checkReadableCode(files, linter, list).problems, []);
 });
 
 /** A function whose complexity is `ifs`. */
@@ -149,8 +202,7 @@ test("with the real linter: too complicated is refused, one at the limit is not,
     writeFileSync(join(folder, path), code);
   }
   execFileSync("git", ["init", "--quiet", folder]);
-  const options = ["--reporter=github", "--max-diagnostics=none", ...linterRules.map((rule) => `--only=${rule}`)];
-  const report = execFileSync(join(root, "node_modules/.bin/biome"), ["lint", ...options], {
+  const report = execFileSync(join(root, "node_modules/.bin/biome"), linterArguments, {
     cwd: folder,
     encoding: "utf8",
     stdio: "pipe",

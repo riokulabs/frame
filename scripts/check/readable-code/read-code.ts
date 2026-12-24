@@ -22,7 +22,8 @@ import {
   isVariableStatement,
 } from "typescript/unstable/ast/is";
 
-export const ruleNames = ["words", "unique names", "references", "spreads", "complexity"] as const;
+/** What a package can still have to clean. For complicated functions there is a number instead. */
+export const ruleNames = ["words", "unique names", "references", "spreads"] as const;
 export type RuleName = (typeof ruleNames)[number];
 
 export interface ReadabilityProblem {
@@ -135,11 +136,14 @@ const limitRules = [
   "lint/style/noExcessiveLinesPerFile",
 ];
 
-/** Also `biome-ignore lint:`, which switches off every rule. */
+/**
+ * Anywhere in the comment, because the linter obeys more forms than one would think, also a line in the middle. A part of
+ * a rule, such as `lint` alone, switches off everything below it.
+ */
 function switchesOffLimits(comment: string): boolean {
-  const [, switchedOff] = /^\/[/*]+\s*biome-ignore(?:-\w+)?\s+([^:]+)/u.exec(comment) ?? [];
-  return (switchedOff ?? "")
-    .split(/[\s,]+/u)
+  return [...comment.matchAll(/biome-ignore(?:-\w+)?\s([^:]+)/gu)]
+    .flatMap(([, switchedOff = ""]) => switchedOff.split(/[\s,*]+/u))
+    .map((rule) => rule.replace(/\(.*$/u, ""))
     .some((rule) => rule !== "" && limitRules.some((limit) => limit === rule || limit.startsWith(`${rule}/`)));
 }
 

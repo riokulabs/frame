@@ -3,12 +3,16 @@ import { relative } from "node:path";
 
 const tooComplicated = "lint/complexity/noExcessiveCognitiveComplexity";
 
-/** They have the level "info" in biome.json, so the linter alone never fails because of them. */
-export const linterRules = [
-  tooComplicated,
-  "lint/complexity/noExcessiveLinesPerFunction",
-  "lint/style/noExcessiveLinesPerFile",
-].map((rule) => rule.replace("lint/", ""));
+/** The three rules have the level "info" in biome.json, so the linter alone never fails because of them. */
+export const linterArguments = [
+  "lint",
+  "--reporter=github",
+  "--max-diagnostics=none",
+  "--colors=off",
+  "--only=complexity/noExcessiveCognitiveComplexity",
+  "--only=complexity/noExcessiveLinesPerFunction",
+  "--only=style/noExcessiveLinesPerFile",
+];
 
 export interface LinterFinding {
   file: string;

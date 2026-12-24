@@ -9,7 +9,7 @@ import { comparisonSettings } from "./imports/comparison.ts";
 import { checkImports } from "./imports/imports.ts";
 import { checkLayout } from "./layout/layout.ts";
 import { checkOutsidePackages } from "./outside-packages/outside-packages.ts";
-import { linterRules, readLinterReport } from "./readable-code/linter-report.ts";
+import { linterArguments, readLinterReport } from "./readable-code/linter-report.ts";
 import { checkReadableCode } from "./readable-code/readable-code.ts";
 import { unfinished } from "./readable-code/unfinished.ts";
 import type { Result } from "./result.ts";
@@ -93,22 +93,12 @@ export const lint = () =>
 
 /** What the linter calls too long or too complicated is only information for it. Here it becomes a hint or a problem. */
 export const readableCode = () =>
-  run(
-    bin("biome"),
-    [
-      "lint",
-      "--reporter=github",
-      "--max-diagnostics=none",
-      "--colors=off",
-      ...linterRules.map((rule) => `--only=${rule}`),
-    ],
-    "The linter has to run through before the code can be checked.",
-    (output) =>
-      checkReadableCode(
-        readFiles(root, repositoryFiles(root).filter(isCode)),
-        readLinterReport(output, root),
-        unfinished,
-      ),
+  run(bin("biome"), linterArguments, "The linter has to run through before the code can be checked.", (output) =>
+    checkReadableCode(
+      readFiles(root, repositoryFiles(root).filter(isCode)),
+      readLinterReport(output, root),
+      unfinished,
+    ),
   );
 
 export const build = () =>
