@@ -30,7 +30,7 @@ BEH-01 (every change is an action) stays as it is: a route that changes somethin
 
 Directly, and each still holds:
 
-- **AIN-01** (a few generic tools for assistants): a route with `writes` is in the catalog, so assistants find it.
+- **AIN-01** (a few generic tools for assistants): a route with `writes` is an action. An assistant can run it once the app opens this way.
 - **CON-02** (published standards, one model for errors): routes answer with the same form of errors.
 - **CON-04** (fields of an input have roles): the version and the repeat key come from the same headers.
 - **DAT-20** (one document for questions): code in a route asks with it.
