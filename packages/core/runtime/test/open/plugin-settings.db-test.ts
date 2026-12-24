@@ -13,7 +13,7 @@ const { password, ...place }: Omit<DatabaseOptions, "name" | "password"> & { pas
 const server = { ...place, tls: false as const, password: { reveal: () => password } };
 const contracts = join(import.meta.dirname, "../../../contracts");
 
-/** Two plugins whose packages are called otherwise than their keys. The key of one is the package of the other. */
+/** Its package is called otherwise than its key. */
 const plugin = (name: string, key: string, code: string) => ({
   [`node_modules/${name}/package.json`]: { type: "module" },
   [`node_modules/${name}/plugin.manifest.json`]: {
@@ -29,10 +29,13 @@ const plugin = (name: string, key: string, code: string) => ({
     fields: [{ id: "fld_text", name: "text", type: "string", personal: false }],
   },
 });
+const telling = `summary: "Tells it", input: {}, risk: "low",
+  output: { sender: { type: "string", settings: { max: 100 }, filled: true } },
+  async run(ctx) { return { sender: ctx.settings.get("sender") }; }`;
+const rights = ["team.create", "team.tell", "csat.note.tell", "mail.note.tell", "own.note.tell"];
 const codeOf = (key: string) => `
   export default { key: "${key}",
-    actions: [{ name: "${key}.note.tell", summary: "Tells it", input: {}, output: { sender: { type: "string", settings: { max: 100 }, filled: true } },
-      risk: "low", async run(ctx) { return { sender: ctx.settings.get("sender") }; } }],
+    actions: [{ name: "${key}.note.tell", ${telling} }],
     hooks: [{ id: "${key}.look", on: "team.create", at: "before",
       async run(ctx) { globalThis.heard.push(ctx.settings.get("sender")); } }] };`;
 
@@ -40,17 +43,19 @@ const codeOf = (key: string) => `
 const heard: unknown[] = [];
 Object.assign(globalThis, { heard });
 
-/** The app on a database of its own. */
+/** On a database of its own. The key of one plugin is the package of another, and a third has the package "app". */
 async function opened(t: TestContext, change: (app: PreparedApp) => PreparedApp = (app) => app) {
   const folder = await appWith({
     ...{ ...example, "package.json": { type: "module" } },
     "app.config.json": {
-      ...{ app: "helpdesk", plugins: ["@kite/csat", "csat"] },
-      settings: { csat: { sender: "of csat" }, mail: { sender: "of mail" } },
+      ...{ app: "helpdesk", plugins: ["@kite/csat", "csat", "app"] },
+      settings: { csat: { sender: "of csat" }, mail: { sender: "of mail" }, own: { sender: "of own" } },
     },
     "access/roles.js": `import { allow, defineRole } from "@unpublished/contracts";
-      export const agent = defineRole("agent", { grants: ["team.create", "csat.note.tell", "mail.note.tell"].map((right) => allow(right)) });`,
+      export const agent = defineRole("agent", { grants: ${JSON.stringify(rights)}.map((right) => allow(right)) });`,
     ...{ ...plugin("@kite/csat", "csat", codeOf("csat")), ...plugin("csat", "mail", codeOf("mail")) },
+    ...plugin("app", "own", codeOf("own")),
+    "actions/team.js": `export const tell = { name: "team.tell", ${telling} };`,
   });
   mkdirSync(join(folder, "node_modules/@unpublished"), { recursive: true });
   symlinkSync(contracts, join(folder, "node_modules/@unpublished/contracts"));
@@ -78,14 +83,17 @@ async function opened(t: TestContext, change: (app: PreparedApp) => PreparedApp 
 
 test("an action and a hook of a plugin get its settings, also when its key is not the name of its package", async (t) => {
   const ask = await opened(t);
-  const told = await Promise.all(["csat", "mail"].map((key) => ask(`${key}.note.tell`, {})));
+  const told = await Promise.all(["csat", "mail", "own"].map((key) => ask(`${key}.note.tell`, {})));
   assert.deepEqual(
     told.map((answer) => (answer.ok ? answer.output : answer.code)),
-    [{ sender: "of csat" }, { sender: "of mail" }],
+    [{ sender: "of csat" }, { sender: "of mail" }, { sender: "of own" }],
   );
   const saved = await ask("team.create", { name: "Day" });
   assert.equal(saved.ok ? "saved" : saved.code, "saved");
-  assert.deepEqual(heard, ["of csat", "of mail"]);
+  assert.deepEqual(heard.sort(), ["of csat", "of mail", "of own"]);
+  // An action of the app itself has no settings, so it gets none of a plugin either.
+  const ofApp = await ask("team.tell", {});
+  assert.equal(ofApp.ok ? ofApp.output["sender"] : ofApp.code, "action.failed");
 });
 
 test("a hook of a plugin that the app does not have fails before it runs, and nothing is saved", async (t) => {
@@ -95,5 +103,5 @@ test("a hook of a plugin that the app does not have fails before it runs, and no
   const hook = { id: "stranger.look", on: "team.create", at: "before", run };
   const ask = await opened(t, (app) => ({ ...app, hooks: [{ owner: "stranger", place: "stranger", hook }] }));
   const answer = await ask("team.create", { name: "Day" });
-  assert.deepEqual([answer.ok ? "saved" : answer.code, heard], ["action.hook_failed", []]);
+  assert.deepEqual([answer.ok ? "saved" : answer.code, heard], ["action.failed", []]);
 });

@@ -58,7 +58,7 @@ function runnerOf(app: PreparedApp, options: OpenOptions, data: ReturnType<typeo
   const made = makeRunner({
     ...{ actions: app.actions, model: app.model, run: app.run, hooks: app.hooks, access: app, data, principalsOf },
     plugins: app.app.plugins.map(({ key }) => key),
-    contextOf: (plugin) => app.app.contextOf(plugin),
+    contextOf: contextsOf(app.app),
     report: (entry) => report({ ...entry, error: show(entry.error) }),
     ...(now && { now }),
     ...(newIds && { newIds }),
@@ -67,6 +67,21 @@ function runnerOf(app: PreparedApp, options: OpenOptions, data: ReturnType<typeo
     throw unfit(made.problems); // Also for a hook that the framework cannot run yet: it may be there to refuse something.
   }
   return made.runner;
+}
+
+/**
+ * By the owner of an action or a hook: "app", or the key of a plugin. The app knows a plugin by its package instead. Its
+ * own code has no settings, so it goes by a name that no package can have.
+ */
+function contextsOf({ plugins, contextOf }: PreparedApp["app"]): PreparedApp["app"]["contextOf"] {
+  const names = new Map([["app", "the app"], ...plugins.map(({ key, name }) => [key, name] as const)]);
+  return (owner) => {
+    const name = names.get(owner);
+    if (name === undefined) {
+      throw new TypeError(`This app has no plugin with the key ${JSON.stringify(owner)}.`);
+    }
+    return contextOf(name);
+  };
 }
 
 /** A request asks the database several times, so the database has to stay open until the request ends. */
