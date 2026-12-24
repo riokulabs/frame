@@ -4,7 +4,10 @@ import type { CatalogAction } from "@unpublished/contracts";
 const always = { required: true, nullable: false, notEmpty: false } as const;
 const nothing = { writes: [], creates: [], changes: [], deletes: [], restores: [], calls: [], emits: [] };
 
-/** `low`, and without a target, so a grant for them has no condition. */
+/**
+ * `low`, and without a target, so a grant for them has no condition. It says of no change: what stands in `changes` is locked
+ * in step 9, and the number of the workspace has to be the first lock (RFC 38 rule 4).
+ */
 const ofRole = (verb: "give" | "take", summary: string): CatalogAction => ({
   ...{ name: `core.role.${verb}`, owner: "core", source: "code", version: 1, summary },
   input: {
