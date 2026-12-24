@@ -81,6 +81,21 @@ test("RFC 26 rule 48: the account for migrations runs it, and the account of the
   assert.deepEqual(await expand(app, { ...variables, APP__CORE__DATABASE_USER: owner }), done(file));
 });
 
+test("(S) RFC 19 rule 52: on MariaDB the same name at another host is another account, and that one gets the rights", async (t) => {
+  const { app, name, file } = await appAfter(t, "resolve", "migrate");
+  const outcomes = {
+    postgres: done(file), // It has no hosts, so the setting says nothing there.
+    mariadb: failed(`error migration.not_allowed
+  The account of the app could not get its rights.
+  Where: table sys_migration
+  Fix: Name an account that is there, and run with one that may give it rights.
+`),
+  };
+  // Nobody has the name of the account that runs this at that host.
+  const variables = { ...addressOf(name), APP__CORE__DATABASE_APP_HOST: "192.0.2.1" };
+  assert.deepEqual(await expand(app, variables), outcomes[engine]);
+});
+
 test("(S) RFC 26 rule 48: without the account of the app it says so, and takes none from the shell", async (t) => {
   const { app, name } = await appAfter(t, "resolve", "migrate");
   const { APP__CORE__DATABASE_USER: owner = "", DB_PASSWORD: password = "", ...others } = addressOf(name);

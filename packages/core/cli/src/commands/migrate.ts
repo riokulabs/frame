@@ -146,16 +146,28 @@ async function finishedOf(folder: string) {
   return problems.length > 0 ? { ok: false as const, problems } : readHistory(folder);
 }
 
+/**
+ * The account of the app, if it is another one than `runs`. On MariaDB the host belongs to the name: with one that is set,
+ * nobody can say from the names alone that both are the same.
+ */
+function appAccount(core: Settings, { engine, user: runs }: { readonly engine: string; readonly user: string }) {
+  const user = core.get<string>("databaseUser");
+  const host = engine === "mariadb" ? core.get<string | undefined>("databaseAppHost") : undefined;
+  if (host !== undefined) {
+    return { app: { user, host } };
+  }
+  return user === runs ? {} : { app: { user } };
+}
+
 /** With the account for migrations, if there is one. Then that of the app gets its rights. */
 async function expandAt(core: Settings, history: History) {
   const database = addressOf(core, true);
   if (database === undefined) {
     throw new TypeError("A setting of the database is missing, and nobody said so.");
   }
-  const user = core.get<string>("databaseUser");
   const isOwn = ["databaseMigrationUser", "databaseMigrationPassword"].some((name) => core.get(name) !== undefined);
   try {
-    return await expand({ database, history, ...(user === database.user ? {} : { app: { user } }) });
+    return await expand({ database, history, ...appAccount(core, database) });
   } catch (error) {
     return { ok: false as const, problems: [databaseProblem(error, isOwn ? "databaseMigration" : "database")] };
   }
