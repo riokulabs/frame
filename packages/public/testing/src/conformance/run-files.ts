@@ -1,5 +1,5 @@
 // The tests of an author on each setup, and what failed where (RFC 33 rules 27 and 34).
-import { globSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { OutsideCall } from "../guard/guard.ts";
 import type { Difference, TestReport } from "../run-report/run-report.ts";
@@ -71,6 +71,11 @@ function factsOf(file: string, { tests, lost, outside }: FileRun, folder: string
       if (state === "passed") {
         return [];
       }
+      if (test === "") {
+        return [
+          { file, code: "conformance.test_failed", says: "The file fails after its tests", ...(error && { error }) },
+        ];
+      }
       return state === "failed"
         ? [
             {
@@ -137,6 +142,9 @@ function together(facts: ReadonlyMap<Place, readonly Fact[]>): readonly (readonl
   return [...groups.values()];
 }
 
+/** Node.js says nothing of the tests that such a mark leaves out, so the text of the file has to show it. */
+const markOnly = /\.only\s*\(|\bonly\s*:\s*true\b|\bonly\b[^;]*\bfrom\s*["']node:test["']/;
+
 /** Setups at the same time, and in each one process after another (rule 26). */
 export async function runAuthorTests(folder: string, places: readonly Place[], limits: Limits): Promise<AuthorTests> {
   const files = globSync("**/*.test.{ts,js}", { cwd: folder, exclude: (name) => name === "node_modules" }).sort(byText);
@@ -157,6 +165,9 @@ export async function runAuthorTests(folder: string, places: readonly Place[], l
       const facts: Fact[] = [];
       let count = 0;
       for (const file of files) {
+        if (markOnly.test(readFileSync(join(folder, file), "utf8"))) {
+          facts.push({ file, code: "untested", says: 'one is marked as "only", so others do not run' });
+        }
         const run = await runFile(join(folder, file), place, limits);
         facts.push(...factsOf(file, run, folder, limits));
         count += run.calls;
@@ -171,8 +182,10 @@ export async function runAuthorTests(folder: string, places: readonly Place[], l
   const groups = together(new Map(ran));
   const found = groups.flatMap((all) => (all[0].fact.code === "untested" ? [] : [problemOf(all[0].fact.code, all)]));
   const untested = groups.flatMap((all) => {
-    const { code, file, test = "", says } = all[0].fact;
-    return code === "untested" ? [{ owner, name: `${file}: ${test}`, why: `${says} on ${namesOf(all)}` }] : [];
+    const { code, file, test, says } = all[0].fact;
+    return code === "untested"
+      ? [{ owner, name: `${file}: ${test ?? "its tests"}`, why: `${says} on ${namesOf(all)}` }]
+      : [];
   });
   const requests = Math.max(...calls);
   const isSilent = requests === 0 && found.length === 0 && untested.length === 0;

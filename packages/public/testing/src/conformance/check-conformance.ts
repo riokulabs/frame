@@ -20,7 +20,7 @@ interface Looked {
   readonly isUsed?: true;
 }
 
-const usualLimits: Limits = { fileMs: 60_000, callMs: 10_000 };
+const usualLimits: Limits = { fileMs: 60_000, callMs: 10_000, runs: 10 };
 
 /** It only reads. A server that cannot be used is told with the code of its error. */
 async function lookAt(options: DatabaseOptions, environment: NodeJS.ProcessEnv): Promise<Looked> {

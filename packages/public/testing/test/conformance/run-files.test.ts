@@ -23,7 +23,7 @@ const placeOf = (name: string, version: string, number: string): Place => ({
 });
 const postgres = placeOf("postgres", "16.15", "1");
 const mariadb = placeOf("mariadb", "11.8.10", "2");
-const usual = { fileMs: 30_000, callMs: 10_000 };
+const usual = { fileMs: 30_000, callMs: 10_000, runs: 10 };
 
 const start = `import { test } from "node:test";
 import { channel } from "node:diagnostics_channel";
@@ -163,6 +163,84 @@ test("(S) RFC 33 rule 5: after each process that did not end by itself, what has
   assert.match(cleaned[0] ?? "", /^[0-9a-f]{8}$/);
   assert.deepEqual([...left], [[place, [`check_${given[0]}`]]]);
   assert.deepEqual(found.map(({ code }) => code).sort(), ["conformance.no_answer", "conformance.test_failed"]);
+});
+
+test("S-053.1: a test that ends the process under another name each time does not repeat its file without end", async () => {
+  const code = `test("at " + process.hrtime.bigint(), () => { process.exit(0); });`;
+  const { found } = await run({ "a.test.js": code }, [postgres], { ...usual, runs: 3 });
+  assert.equal(found.length, 3);
+  assert.ok(found.every((one) => one.code === "conformance.no_answer"));
+});
+
+suite("no test is left out in silence", { concurrency: 2 }, () => {
+  test('S-053.3: with a test marked as "only", the others did not run, and the file is untested', async () => {
+    const files = {
+      "a.test.js": `test.only("one", asked); test("two", () => { throw new Error("two"); });`,
+      "b.test.js": `import { describe } from "node:test";
+        describe("shop", () => { test("one", asked); test("two", { only: true }, asked); });`,
+      "c.test.js": `import { only } from "node:test"; only("one", asked);`,
+      "d.test.js": `test("it is only a name", asked);`,
+    };
+    const why = 'its tests: one is marked as "only", so others do not run on postgres 16.15';
+    assert.deepEqual(await run(files), {
+      ...{ found: [], requests: 4 },
+      untested: ["a", "b", "c"].map((name) => `${name}.test.js: ${why}`),
+    });
+  });
+
+  test("S-053.1: only the test that hangs is left out, and not another one of the same name", async () => {
+    const hangs = `async () => { call("begun"); await new Promise(() => setInterval(() => {}, 1000)); }`;
+    const code = `import { describe } from "node:test";
+      test("saves", ${hangs});
+      test("saves", () => { throw new Error("the second ran"); });
+      describe("shop", () => { test("saves", () => { throw new Error("nested ran"); }); });`;
+    const { found } = await run({ "a.test.js": code }, [postgres], { ...usual, callMs: 300 });
+    assert.deepEqual(
+      found.map(({ code: is, test: name, answers }) => [is, name, answers?.[0]?.[1]]),
+      [
+        ["conformance.test_failed", "saves", "the second ran"],
+        ["conformance.test_failed", "shop > saves", "nested ran"],
+        ["conformance.no_answer", "saves", undefined],
+      ],
+    );
+  });
+
+  test("S-053.1: a file that waits before its last test runs that one too, and one that never goes on has failed", async () => {
+    const files = {
+      "a.test.js": `test("one", asked); await new Promise((done) => setTimeout(done, 200));
+        test("two", () => { throw new Error("two ran"); });`,
+      "b.test.js": `test("one", asked); await new Promise(() => {});`,
+    };
+    const { found } = await run(files);
+    assert.deepEqual(
+      found.map(({ file, code, says }) => [file, code, says]),
+      [
+        ["a.test.js", "conformance.test_failed", "The test fails on postgres 16.15."],
+        [
+          "b.test.js",
+          "conformance.no_answer",
+          "The process ended before the tests of the file were over on postgres 16.15.",
+        ],
+      ],
+    );
+  });
+
+  test("S-053.1: what goes wrong after the tests is told of the file, and once", async () => {
+    const files = {
+      "a.test.js": `import { after } from "node:test"; test("one", asked); after(() => { process.exit(0); });`,
+      "b.test.js": `import { after } from "node:test"; test("one", asked); after(() => { throw new Error("no end"); });`,
+      "c.test.js": `test("one", () => { asked(); setTimeout(() => { throw new Error("late"); }, 50); });`,
+    };
+    const { found } = await run(files);
+    assert.deepEqual(
+      found.map(({ file, test: name, says }) => [file, name, says]),
+      [
+        ["a.test.js", undefined, "The process ended before the tests of the file were over on postgres 16.15."],
+        ["b.test.js", undefined, "The file fails after its tests on postgres 16.15."],
+        ["c.test.js", undefined, "The file cannot be run on postgres 16.15."],
+      ],
+    );
+  });
 });
 
 suite("what is told besides", { concurrency: 2 }, () => {
