@@ -56,6 +56,7 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 46](./0046-types-from-the-schema.md): Types from the schema                       | How does the editor know the collections and fields of an app?                       |
 | [RFC 47](./0047-running-in-production.md): Running in production                       | What does an app need in production, behind a proxy?                                 |
 | [RFC 48](./0048-calls-to-other-servers.md): Calls to other servers                     | How does an app call the server of somebody else?                                    |
+| [RFC 56](./0056-commands-for-an-app-that-exists.md): Commands for an app that exists   | What comes next, what does the app have, and how is something added?                 |
 
 ## The example app
 
