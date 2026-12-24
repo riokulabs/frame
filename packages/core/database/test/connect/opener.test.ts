@@ -158,6 +158,35 @@ test("a start in normal times opens as many as it needs, and after an outage a p
   await Promise.all(calls);
 });
 
+for (const slow of [7500, 10_000]) {
+  test(`a server that is back and needs ${slow} ms for a connection gets the process going again`, async (t) => {
+    const { pool, set, pass, open, seen } = world(t, 10);
+    await pool.use(breaks);
+    set("refuses");
+    const calls: Promise<void>[] = [];
+    const load = async (ms: number) => {
+      for (let passed = 0; passed < ms; passed += 500) {
+        calls.push(...Array.from({ length: 20 }, () => pool.use(() => pass(0)).catch(() => {})));
+        await pass(500);
+      }
+    };
+    await load(20_000);
+    const made = seen.made;
+    set({ slow });
+    // The longest pause, and the time of one try.
+    await load(5000 + slow + 500);
+    assert.ok(open.size > 0);
+    await load(20_000);
+    assert.equal(open.size, 11, "ten, and the one for the question");
+    // The first connection ends the tries that began after it, at most one for each shortest pause.
+    const givenUp = seen.made - made - 11;
+    assert.ok(givenUp <= slow / 2500, `${givenUp} tries were given up`);
+    await pass(3000);
+    await Promise.all(calls);
+    await pool.close(AbortSignal.abort());
+  });
+}
+
 test("the caller has the answer before its connection is cleaned, and the next one waits for that", async (t) => {
   const { pool, set, pass, seen, nothing } = world(t, 1);
   set({ slow: 800 });
