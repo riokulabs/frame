@@ -5,14 +5,15 @@ body:
   - type: markdown
     attributes:
       value: |
-        Everybody can read this page. Leave out passwords, keys and data of real people.
+        Thank you for taking the time. The more exactly we can see what you see, the sooner it is repaired.
 
-        **A security problem?** Say only that you found one, and no details. We then agree on a private way.
+        **Is it a security problem?** Then please do not write it here, but [report it in private](https://github.com/riokulabs/frame/security/advisories/new).
   - type: textarea
     id: happens
     attributes:
       label: What happens
-      description: Copy the message as it is, if there is one.
+      description: |
+        What did you do, and what did you see? Copy a message as it is.
     validations:
       required: true
   - type: textarea
@@ -25,14 +26,139 @@ body:
     id: see-it
     attributes:
       label: The shortest way to see it
-      description: The files and commands that somebody else needs.
+      description: |
+        A link to a small public repository, or the files and commands right here. Start with an empty app and add only what is needed until it goes wrong.
+
+        Without this, we often cannot find the cause, and we will ask you for it.
+      placeholder: |
+        1. This schema file: ...
+        2. This route: ...
+        3. This command or request: ...
+        4. I see: ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part
+      description: |
+        Your best guess is enough.
+      options:
+        - "I do not know"
+        - "Command line"
+        - "Database and migrations"
+        - "Routes and HTTP"
+        - "Who may see and do what"
+        - "Jobs and events"
+        - "Writing an app or a plugin"
+        - "Testing an app"
+        - "A plugin that comes with the framework"
+        - "Something else"
+      default: 0
+    validations:
+      required: true
+  - type: dropdown
+    id: release
+    attributes:
+      label: Kind of version
+      description: |
+        So far there are only commits.
+      options:
+        - "A commit of main"
+        - "Release (GA)"
+        - "Release candidate (rc)"
+        - "Beta"
+        - "Alpha"
+        - "Experimental (exp)"
+      default: 0
     validations:
       required: true
   - type: input
-    id: versions
+    id: version
     attributes:
-      label: Versions
-      description: The commit of the framework, Node.js, and the database if one is used.
-      placeholder: 3f2e371, Node.js 26.15.1, PostgreSQL 16
+      label: Version
+      description: |
+        The commit or the number. `git rev-parse --short HEAD` shows the commit of your clone.
+      placeholder: "37b0930"
     validations:
       required: true
+  - type: dropdown
+    id: worked-before
+    attributes:
+      label: Did it work before
+      options:
+        - "I do not know"
+        - "No, or this is the first version that I use"
+        - "Yes, in an earlier version"
+      default: 0
+    validations:
+      required: true
+  - type: input
+    id: last-good
+    attributes:
+      label: Last version where it worked
+      placeholder: "1f6edb3"
+  - type: input
+    id: node
+    attributes:
+      label: Node.js
+      description: |
+        What `node --version` says.
+      placeholder: "v26.15.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: database
+    attributes:
+      label: Database
+      options:
+        - "PostgreSQL 16"
+        - "PostgreSQL 17"
+        - "PostgreSQL 18"
+        - "MariaDB 11.8"
+        - "MariaDB 12.3"
+        - "Another version (name it under System)"
+        - "No database"
+    validations:
+      required: true
+  - type: dropdown
+    id: runs-in
+    attributes:
+      label: Where the app runs
+      description: |
+        If you use the command `start`, it is the first one. Running inside another server is planned, and does not work yet.
+      options:
+        - "Its own server"
+        - "Inside Hono"
+        - "Inside Express"
+        - "Inside Next.js"
+        - "Inside another server"
+        - "In a test or a script"
+      default: 0
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: |
+        The operating system, and whether it runs in a container.
+      placeholder: "Ubuntu 24.04, in a container"
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        What the app or the command wrote around that moment. It is shown as code, so you need no backticks. Please look for passwords and names first.
+      render: text
+  - type: checkboxes
+    id: before-sending
+    attributes:
+      label: Before you send it
+      options:
+        - label: "I looked through the [open and closed issues](https://github.com/riokulabs/frame/issues?q=is%3Aissue), and nobody has written this yet."
+          required: true
+        - label: "There are no passwords, keys or data of real people in this issue. Everybody can read it."
+          required: true

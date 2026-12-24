@@ -1,30 +1,91 @@
 name: Feature
-description: Something that the framework cannot do yet
+description: Something that you would like to do and cannot do yet
 labels: [feature]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        The best start for a new feature is a real problem and the code that you wish you could write. A finished design is not needed.
   - type: textarea
     id: problem
     attributes:
       label: The problem
-      description: Who wants to do what, and what stops them today?
+      description: |
+        What are you building, and where do you get stuck?
     validations:
       required: true
   - type: textarea
-    id: afterwards
+    id: today
     attributes:
-      label: What should be true afterwards
+      label: What you write today
+      description: |
+        Your way around it, as code if there is any.
+      placeholder: |
+        ```ts
+
+        ```
+  - type: textarea
+    id: wish
+    attributes:
+      label: The code you would like to write
+      description: |
+        Make it up as if it existed. Names do not matter yet. If it is not about code: what you would type or see.
+      placeholder: |
+        ```ts
+
+        ```
     validations:
       required: true
   - type: textarea
-    id: done
+    id: other-ways
     attributes:
-      label: How to tell that it is done
-      description: What somebody can try, and what they then see.
+      label: Other ways you thought about
+      description: |
+        And why they do not fit.
+  - type: textarea
+    id: elsewhere
+    attributes:
+      label: How others do it
+      description: |
+        Another framework or library that solves this well, with a link to its documentation.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part
+      description: |
+        Your best guess is enough.
+      options:
+        - "I do not know"
+        - "Command line"
+        - "Database and migrations"
+        - "Routes and HTTP"
+        - "Who may see and do what"
+        - "Jobs and events"
+        - "Writing an app or a plugin"
+        - "Testing an app"
+        - "A plugin that comes with the framework"
+        - "Something else"
+      default: 0
     validations:
       required: true
-  - type: input
-    id: waits-for
+  - type: dropdown
+    id: build-it
     attributes:
-      label: Waits for
-      description: Issues that have to be finished first.
-      placeholder: "#12, #34"
+      label: Would you build it
+      description: |
+        Code from outside has to wait until the project has a license. It still helps us to know.
+      options:
+        - "No, I would only like to use it"
+        - "Yes, once code from outside is accepted"
+      default: 0
+    validations:
+      required: true
+  - type: checkboxes
+    id: before-sending
+    attributes:
+      label: Before you send it
+      options:
+        - label: "I looked through the [open and closed issues](https://github.com/riokulabs/frame/issues?q=is%3Aissue), and nobody has written this yet."
+          required: true
+        - label: "There are no passwords, keys or data of real people in this issue. Everybody can read it."
+          required: true
