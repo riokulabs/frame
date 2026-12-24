@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { type AppRun, safeText } from "@unpublished/contracts";
 import type { HttpServer } from "@unpublished/http";
 import { endedProcess, isLoadingCode, startApp, uncaughtError } from "@unpublished/kernel";
+import type { Log } from "../observe/observe.ts";
 import { type PreparedApp, prepareApp } from "../prepare/prepare.ts";
 import { attemptsToOpen, leaveSoon, type OpenApp, type Opened, StopTime } from "./open.ts";
 import { markKeysOf } from "./page-key.ts";
@@ -79,10 +80,10 @@ export async function runFor(appFolder: string, whoAsks: WhoAsks, fixOf?: FixOf)
   if ("code" in ready) {
     return end(ready.code);
   }
-  const { open, server } = ready;
-  run = startApp(app, {}, server && ((how) => server.stop(how)));
+  const { open, server, log } = ready;
+  run = startApp(app, {}, (how) => server.stop(how));
   if (await run.running) {
-    server?.running();
+    server.running();
     write(1, `${safeText(app.config.app)} is running\n`);
   } else {
     stopTime.begin();
@@ -90,6 +91,7 @@ export async function runFor(appFolder: string, whoAsks: WhoAsks, fixOf?: FixOf)
   const problems = await run.ended;
   await (open === undefined ? undefined : stopTime.close(open));
   report(problems);
+  await log?.end();
   return end(problems.length === 0 ? 0 : 1);
 }
 
@@ -99,13 +101,18 @@ interface Before {
   readonly stopTime: StopTime;
   readonly fixOf: FixOf | undefined;
 }
+interface Ready {
+  readonly open: OpenApp | undefined;
+  readonly server: HttpServer;
+  readonly log: Log | undefined;
+}
 /** Opens what has to be there before the first plugin starts. Or gives the exit code, if none may start. */
 async function makeReady(
   appFolder: string,
   prepared: PreparedApp,
   whoAsks: WhoAsks,
   { stop, stopTime, fixOf }: Before,
-): Promise<{ readonly open: OpenApp | undefined; readonly server: HttpServer | undefined } | { readonly code: 0 | 1 }> {
+): Promise<Ready | { readonly code: 0 | 1 }> {
   const opened = await openedFor(appFolder, prepared, stop, fixOf);
   if (opened?.ok === false) {
     report([opened.problem], [], fixOf);
@@ -122,10 +129,10 @@ async function makeReady(
     return { code: 1 };
   }
   if (stop.aborted && opened !== undefined) {
-    await leaveSoon(opened.open);
+    await Promise.all([leaveSoon(opened.open), served.log?.end()]);
     return { code: 0 };
   }
-  return { open: opened?.open, server: served.server };
+  return { open: opened?.open, server: served.server, log: served.log };
 }
 
 /** Waits until the database is ready. Gives nothing for an app that has none, and after a stop. */

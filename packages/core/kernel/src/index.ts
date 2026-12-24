@@ -18,6 +18,7 @@ export {
   readUnlocked,
   updateLock,
 } from "./load/load.ts";
+export { versionIn } from "./lock/lock.ts";
 export { isCapabilityName, resolve } from "./resolve/resolve.ts";
 export {
   endedProcess,

@@ -3,7 +3,7 @@ import type { LockOutcome } from "@unpublished/contracts";
 import { type AppToLock, compareWithLock } from "./app-lock.ts";
 import { writeLock } from "./write-lock.ts";
 
-export { lockProblemOf } from "./app-lock.ts";
+export { lockProblemOf, versionIn } from "./app-lock.ts";
 
 /** Writes `plugins.lock.json` for an app that was checked, and says what changed since the file before. */
 export async function updateLock(app: AppToLock): Promise<LockOutcome> {
