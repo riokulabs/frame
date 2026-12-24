@@ -1,0 +1,118 @@
+// An app and a database of its own, on the server that the tests were given, and what stands between the two.
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { writeFileSync } from "node:fs";
+import { type AddressInfo, connect, createServer, type Socket } from "node:net";
+import { join } from "node:path";
+import type { TestContext } from "node:test";
+import {
+  type DatabaseOptions,
+  expand,
+  finishMigration,
+  makeTestDatabase,
+  planMigration,
+  readHistory,
+} from "@unpublished/database";
+import { lockApp } from "@unpublished/kernel";
+import { readModel } from "@unpublished/runtime";
+import { folderWith } from "./program.ts";
+
+const given = process.env["TEST_DATABASE"];
+assert.ok(given, "TEST_DATABASE is missing. Run these tests with: node --run test:db");
+interface Server extends Pick<DatabaseOptions, "engine" | "host" | "user"> {
+  readonly port: number;
+  readonly password: string;
+}
+export const { engine, host, port, user, password }: Server = JSON.parse(given);
+export const setup = { engine, host, port, user, tls: false, password: { reveal: () => password } } as const;
+
+export const files = {
+  "package.json": { version: "2027.1.3" },
+  "app.config.json": { app: "helpdesk", plugins: ["survey"] },
+  "node_modules/survey/package.json": { type: "module" },
+  "node_modules/survey/plugin.manifest.json": { format: 1, key: "survey", module: "./index.js" },
+  "schema/customer.json": {
+    ...{ format: 1, id: "col_customer", name: "customer", plural: "customers", scope: "workspace" },
+    fields: [{ id: "fld_name", name: "name", type: "string", personal: true }],
+  },
+};
+type Step = "resolve" | "migrate" | "expand";
+
+/** An app and an empty database, with what was done to them by then. */
+export async function appAfter(t: TestContext, ...steps: readonly Step[]) {
+  const app = folderWith(t, files);
+  writeFileSync(
+    join(app, "node_modules/survey/index.js"),
+    `export default { key: "survey", start() { console.log("survey started"); } };`,
+  );
+  const { name, remove } = await makeTestDatabase({
+    ...setup,
+    name: { postgres: "postgres", mariadb: "mysql" }[engine],
+  });
+  t.after(remove);
+  if (steps.includes("resolve")) {
+    assert.ok((await lockApp(app)).ok);
+  }
+  let file = "";
+  if (steps.includes("migrate")) {
+    const read = await readModel(app);
+    assert.ok(read.ok && (await planMigration(app, read.value.model, read.value.packages)).ok);
+    const finished = await finishMigration(app, { slug: "first" });
+    assert.ok(finished.ok);
+    file = finished.file;
+  }
+  if (steps.includes("expand")) {
+    const read = await readHistory(app);
+    assert.ok(read.ok && (await expand({ database: { ...setup, name }, history: read.history })).ok);
+  }
+  return { app, name, file };
+}
+
+/** Before what the program sent goes on to the server. `cut` closes each connection. */
+type Before = (sent: string, cut: () => void) => Promise<void> | void;
+
+/** Between the program and the server. */
+export async function line(t: TestContext, before: Before = () => {}) {
+  const open = new Set<Socket>();
+  const cut = () => {
+    for (const socket of open) {
+      socket.destroy();
+    }
+  };
+  const between = createServer((client) => {
+    const real = connect(port, host);
+    for (const [one, other] of [
+      [client, real],
+      [real, client],
+    ] as const) {
+      open.add(one);
+      one
+        .on("error", () => {})
+        .on("close", () => {
+          open.delete(one);
+          other.destroy();
+        });
+    }
+    real.pipe(client);
+    client.on("data", async (sent) => {
+      client.pause();
+      await before(sent.toString("latin1"), cut);
+      if (!real.destroyed) {
+        real.write(sent);
+      }
+      client.resume();
+    });
+  });
+  await once(between.listen(0, "127.0.0.1"), "listening");
+  t.after(() => {
+    between.close();
+    cut();
+  });
+  return { port: (between.address() as AddressInfo).port, cut };
+}
+
+export const addressOf = (name: string, at = port): Record<string, string> => ({
+  ...{ APP__CORE__DATABASE_ENGINE: engine, APP__CORE__DATABASE_HOST: "127.0.0.1", APP__CORE__DATABASE_NAME: name },
+  ...{ APP__CORE__DATABASE_PORT: String(at), APP__CORE__DATABASE_USER: user, APP__CORE__DATABASE_TLS: "false" },
+  ...{ APP__CORE__DATABASE_PASSWORD: "env:DB_PASSWORD", DB_PASSWORD: password },
+});
