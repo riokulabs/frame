@@ -64,6 +64,7 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 55](./0055-develop.md): An app that follows its files                               | How does somebody see each change at once?                                           |
 | [RFC 58](./0058-routes.md): Routes, and an app that runs in any server                   | How does a developer write an address of their own, and run the app where they want? |
 | [RFC 59](./0059-services-and-the-registry.md): Services, and one registry for everything | How does an app share its own code, and where does something new plug in?            |
+| [RFC 60](./0060-around.md): One rule around many routes                                  | How does an app check, limit or measure many routes at once?                         |
 
 ## The example app
 
