@@ -23,7 +23,11 @@ export { keyName } from "./names.ts";
 export { jobIndexes, tokenKeyTable } from "./system.ts";
 
 export interface DatabaseProblem {
-  readonly code: "database.unsupported_collection" | "database.too_many_indexes" | "database.row_too_large";
+  readonly code:
+    | "database.unsupported_collection"
+    | "database.too_many_indexes"
+    | "database.row_too_large"
+    | "database.account_too_strong";
   readonly message: string;
   readonly where: readonly Place[];
   readonly fix: string;
