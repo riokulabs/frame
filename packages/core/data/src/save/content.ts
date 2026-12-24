@@ -23,12 +23,15 @@ export interface Content {
 }
 
 /** Only the fields that were given. A value that is the default of its field is given like any other. */
-export function changeOf(collection: Collection, given: RecordValues): readonly Filled[] {
+export function changeOf(collection: Collection, given: RecordValues, isFromCode = false): readonly Filled[] {
   const entries = entriesOf(given);
   if (entries === undefined) {
     throw new DataError("input.invalid", "Expected: an object with the fields that change.");
   }
   const fields = new Map(collection.fields.map((field) => [nameIn(collection, field), field]));
+  if (isFromCode) {
+    refuseOwn(collection, entries);
+  }
   const faults = new Map<string, string>();
   const filled: Filled[] = [];
   for (const [name, value] of entries) {
@@ -52,7 +55,18 @@ export function changeOf(collection: Collection, given: RecordValues): readonly 
   return filled;
 }
 
-function refuseFaults(faults: ReadonlyMap<string, string>): void {
+/** Its definition says that an action writes the record, and nothing can say that it writes one of these (rule 20). */
+function refuseOwn(collection: Collection, given: ReadonlyMap<string, unknown>): void {
+  for (const field of collection.fields) {
+    const name = nameIn(collection, field);
+    if ((field.type === "state" || field.type === "number") && given.get(name) !== undefined) {
+      const how = field.type === "state" ? "It changes only by its transitions." : "It is counted.";
+      throw new DataError("action.undeclared", `Code gives a value for ${collection.name}.${name}. ${how}`);
+    }
+  }
+}
+
+export function refuseFaults(faults: ReadonlyMap<string, string>): void {
   if (faults.size > 0) {
     const text = [...faults].map(([name, expected]) => `${safeText(name)}: Expected: ${expected}.`).join(" ");
     throw new DataError("input.invalid", text, [...faults.keys()]);
@@ -60,10 +74,13 @@ function refuseFaults(faults: ReadonlyMap<string, string>): void {
 }
 
 /** Names all faults at once, and shows no value. */
-export function contentOf(collection: Collection, given: RecordValues): Content {
+export function contentOf(collection: Collection, given: RecordValues, isFromCode = false): Content {
   const entries = entriesOf(given);
   if (entries === undefined) {
     throw new DataError("input.invalid", "Expected: an object with the fields of the record.");
+  }
+  if (isFromCode) {
+    refuseOwn(collection, entries);
   }
   const names = new Set(["id", ...collection.fields.map((field) => nameIn(collection, field))]);
   const faults = new Map<string, string>();

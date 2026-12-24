@@ -4,12 +4,12 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { cp, writeFile } from "node:fs/promises";
-import { type AddressInfo, createServer } from "node:net";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { addMember } from "@unpublished/control-plane";
 import { makeTestDatabase, openDatabase, openDirectory } from "@unpublished/database";
 import { placeForApp, runIn } from "./support/guide.ts";
+import { freePort } from "./support/help-desk/client.ts";
 
 const given = process.env["TEST_DATABASE"];
 assert.ok(given, "TEST_DATABASE is missing. Run these tests with: node --run test:db");
@@ -25,10 +25,7 @@ async function helpDesk(t: TestContext) {
   const first = server.engine === "postgres" ? "postgres" : "mysql";
   const { name, remove } = await makeTestDatabase({ ...setup, name: first }, []);
   t.after(remove);
-  const free = createServer().listen(0, "127.0.0.1");
-  await once(free, "listening");
-  const { port } = free.address() as AddressInfo;
-  await once(free.close(), "close");
+  const port = await freePort();
   const address = Object.entries({ ENGINE: server.engine, HOST: server.host, PORT: server.port, USER: server.user });
   const lines = [...address, ["NAME", name], ["PASSWORD", "env:DB_PASSWORD"], ["TLS", false]];
   const settings = lines.map(([key, value]) => `APP__CORE__DATABASE_${key}=${value}\n`).join("");

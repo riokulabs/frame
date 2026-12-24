@@ -201,6 +201,9 @@ function firstOf(error: unknown, action: CatalogAction): ContextError {
   if (error instanceof CallFailed) {
     return { error, failure: structuredClone(error.failure) };
   }
+  if (error instanceof DataError && error.code === "action.undeclared") {
+    return { error: new Undeclared(`${action.name}: ${error.message}`) };
+  }
   return error instanceof DataError ? { error: copyOf(error), ...toldOf(error, action) } : { error };
 }
 const copyOf = ({ code, message, fields, current, stack }: DataError) =>
