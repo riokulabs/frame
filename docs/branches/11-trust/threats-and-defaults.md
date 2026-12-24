@@ -19,7 +19,8 @@ Every write through the data package is audited. Raw SQL run by a database admin
 
 ## Trust boundaries
 
-1. **Edge to action.** All input is validated here. Edges can only run actions and ask questions, and routes written by hand have the same rights (CON-01).
+1. **Edge to action.** All input is validated here. Edges can only run actions and ask questions (CON-01).
+   **A route written by hand can do more,** so each one needs a look of its own ([RFC 58](../../rfcs/0058-routes.md)). It reaches records only with the rights of whoever asks, or of the role that it names in `runsAs`: that role may read more than the caller, and the route decides what it hands out. It is code of the app, so it can also call other servers. With `unchecked`, nobody checks what was sent. Look first at the routes with `from: "anyone"`, `runsAs` or `unchecked`.
 2. **Action to data.** The access plan is applied here. Nothing above this line may build SQL.
 3. **Workspace to workspace.** The boundary is the key, and also the database in isolated mode.
 4. **System workspace to tenant data.** Only membership in that workspace gives access ([S-028.2](../../specs/S-028-place-workspaces.md)). A support grant that expires is planned.
@@ -83,7 +84,7 @@ These are read-only reports in a plugin. They use the public API only (EXP-01).
 - FND-05: plugins are trusted, which sets the largest exclusion in this model.
 - TEN-02: keys carry the tenant boundary.
 - AUT-01, AUT-02, AUT-03: supply access defenses.
-- CON-01, CON-03: keep one entry path and strict input.
+- CON-01, CON-03: say what an edge and a route may reach, and keep input strict.
 - CON-11: the outbound client.
 - OPS-01: separates the schema-changing database user.
 - AIN-02, AIN-06: untrusted content and approvals.
