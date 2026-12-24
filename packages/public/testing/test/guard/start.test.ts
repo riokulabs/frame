@@ -113,7 +113,7 @@ test("(S) RFC 33 rule 19: what a plugin writes in the place of the calls ends no
 
 test("RFC 33 rule 19: files stay allowed, also when they are to be on the disk at once", async () => {
   const { status, output, calls } = await run(`
-    import { fsyncSync, openSync, readFileSync, writeFileSync } from "node:fs";
+    import fs, { readFileSync, writeFileSync } from "node:fs";
     import { open, writeFile } from "node:fs/promises";
     const file = ${JSON.stringify(join(folder, "flushed.txt"))};
     await writeFile(file, "one", { flush: true });
@@ -122,7 +122,7 @@ test("RFC 33 rule 19: files stay allowed, also when they are to be on the disk a
     await handle.sync();
     await handle.close();
     writeFileSync(file, " three", { flag: "a", flush: true });
-    fsyncSync(openSync(file, "a"));
+    fs.fsyncSync(fs.openSync(file, "a"));
     process.stdout.write(readFileSync(file, "utf8"));`);
   assert.deepEqual({ status, output, calls }, { status: 0, output: "one two three", calls: [] });
 });

@@ -60,7 +60,9 @@ console.log(showTestReport(report));
 - A call that has no answer after 10 seconds, and a file that is not over after 60, have failed. The file then runs again without
   the test that hung or ended the process, so you also hear of the others.
 - The database that a setup names has to be empty. If one is not, nothing runs.
-- One gap: a process that had to be stopped leaves its database behind. A later run removes it after 24 hours.
+- One gap: a plugin that imports `fsync` or its like by name from `node:fs` is refused in these processes. `writeFile` with `flush`
+  and `sync()` of an open file work, and do nothing.
+- Another gap: a process that had to be stopped leaves its database behind. A later run removes it after 24 hours.
 
 ## Name a database server
 
