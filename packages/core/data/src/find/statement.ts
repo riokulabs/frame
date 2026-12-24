@@ -136,11 +136,11 @@ function statementOf(session: Session, listed: Listed, { columns, flags, targets
     // The rules of related records stand inside. They are those of the same people, so their params are the same.
     .where(whereOf(at, where === undefined ? { and: [] } : plainOf(where, readable), rule.params))
     .$if(ids !== undefined, (all) => all.where("t.id", "in", ids ?? []));
-  for (const { name, table: related, from } of joined) {
+  for (const { name, table: related, relation, from } of joined) {
     // One that is hidden is not joined, so its fields are empty like those of none (rule 17).
     const isReadable = whereOf(
       { ...at, collection: related.collection, name },
-      readable(related.collection),
+      relation === undefined ? { and: [] } : readable(related.collection),
       rule.params,
     );
     query = query.leftJoin(`${related.name} as ${name}`, (join) =>

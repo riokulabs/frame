@@ -126,8 +126,6 @@ const link = (collection: string, rest: object = {}) => ({
 });
 const name = {
   ...{ type: "string", settings: { max: 512 }, ...always, ...plain },
-  // Not until its form without capitals is there (RFC 27 rule 17).
-  sorts: false,
   compares: [...ordered, "contains", "startsWith", "ieq", "icontains", "istartsWith"],
 };
 
