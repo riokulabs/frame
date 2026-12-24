@@ -7,7 +7,7 @@ import { makeDefaultWorkspace } from "@unpublished/control-plane";
 import { openDatabase, openDirectory } from "@unpublished/database";
 import { addressOf, appAfter, engine, files, line, setup } from "./support/database-app.ts";
 import { runBeside } from "./support/program.ts";
-import { production, running, start } from "./support/starting.ts";
+import { running, startOnServer } from "./support/starting.ts";
 
 const packages = join(import.meta.dirname, "../../../../node_modules/@unpublished");
 const development = { APP__CORE__ENVIRONMENT: "development" };
@@ -32,7 +32,10 @@ const add = (app: string, variables: Record<string, string>, ...options: string[
 /** An app with two roles, whose database has every migration. */
 async function deskWithRoles(t: TestContext) {
   const { app, name } = await appAfter(t, "resolve", "migrate", "expand");
-  writeFileSync(join(app, "package.json"), JSON.stringify({ name: "desk", private: true, type: "module" }));
+  writeFileSync(
+    join(app, "package.json"),
+    JSON.stringify({ name: "desk", version: "1.0.0", private: true, type: "module" }),
+  );
   symlinkSync(packages, join(app, "node_modules/@unpublished"));
   mkdirSync(join(app, "access"));
   writeFileSync(join(app, "access/roles.ts"), roles);
@@ -173,7 +176,7 @@ test("RFC 35 rule 6: before the first start there is no workspace, and it says w
 `,
     ),
   );
-  assert.deepEqual(await start(app, { ...production, ...addressOf(name) }), running);
+  assert.deepEqual(await startOnServer(app, addressOf(name)), running);
   idIn(await add(app, variables, "--roles=agent"));
 });
 
