@@ -1,14 +1,17 @@
 // Runs one file with tests of an author on one setup, in processes of its own (RFC 33 rules 27 and 34).
 import { once } from "node:events";
 import { extname } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { type OutsideCall, startGuarded } from "../guard/guard.ts";
-import type { Told } from "./told.ts";
+import { leftOut, type Told } from "./told.ts";
 
 export interface Limits {
   /** For the process. */
   readonly fileMs: number;
   /** For one call of a client. */
   readonly callMs: number;
+  /** How often a file runs at most. A test can have another name each time, and then leaving it out does not help. */
+  readonly runs: number;
 }
 export type Ended = Extract<Told, { readonly state: string }>;
 export interface Lost {
@@ -28,14 +31,9 @@ export interface FileRun {
 const besides = (name: string) => new URL(`${name}${extname(import.meta.url)}`, import.meta.url).href;
 const flags = [
   ...["--import", besides("tell"), "--test-reporter", besides("reporter"), "--test-reporter-destination", "stdout"],
-  "--test-force-exit", // A test may leave a timer.
 ];
-
-/** Such as `--test-skip-pattern=/^a(?: > | )b$/`. Node.js puts a space where the full name has the sign. */
-const without = (test: string) => {
-  const name = test.split(" > ").map((part) => part.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"));
-  return `--test-skip-pattern=/^${name.join("(?: > | )")}$/`;
-};
+/** Without the number of `begins`. */
+const nameOf = (id: string) => id.slice(id.indexOf(":") + 1);
 
 /** What the process told until now. */
 class Heard {
@@ -46,16 +44,20 @@ class Heard {
   exitIn: string | undefined;
   readonly #open: string[] = [];
 
-  /** Those that began and did not end, without those around them. */
-  open(): readonly string[] {
-    return this.#open.filter((name) => !this.#open.some((other) => other.startsWith(`${name} > `)));
+  /** Those that began and did not end, without those around them. With a name, only those that have it, if one does. */
+  open(name?: string): readonly string[] {
+    const named = this.#open.filter((id) => nameOf(id) === name);
+    return named.length > 0
+      ? named
+      : this.#open.filter((id) => !this.#open.some((other) => nameOf(other).startsWith(`${nameOf(id)} > `)));
   }
 
   hear(told: Told, late: (test: string | undefined) => void, callMs: number): void {
     if ("begins" in told) {
       this.#open.push(told.begins);
     } else if ("ends" in told) {
-      this.#open.splice(this.#open.indexOf(told.ends), 1);
+      const at = this.#open.indexOf(told.ends);
+      this.#open.splice(at, at < 0 ? 0 : 1);
     } else if ("test" in told) {
       this.tests.push(told);
     } else if ("over" in told) {
@@ -87,21 +89,25 @@ async function runOnce(file: string, environment: NodeJS.ProcessEnv, skipped: re
   // One that this process has, when it is a test itself, would change what the other tells.
   const { NODE_TEST_CONTEXT: _, ...env } = environment;
   const heard = new Heard();
-  let lost: Lost | undefined;
-  const stop = (why: Lost) => {
+  let lost: { readonly why: "call" | "time"; readonly in?: string | undefined } | undefined;
+  const stop = (why: NonNullable<typeof lost>) => {
     lost ??= why;
     child.kill("SIGKILL");
   };
-  const late = (test: string | undefined) => stop({ why: "call", ...(test !== undefined && { test }) });
-  const { child, outsideCalls } = startGuarded(file, env, {
-    flags: [...flags, ...skipped.map(without)],
-    hear(line) {
-      const told = toldIn(line);
-      if (told !== undefined) {
-        heard.hear(told, late, limits.callMs);
-      }
+  const late = (test: string | undefined) => stop({ why: "call", in: test });
+  const { child, outsideCalls } = startGuarded(
+    fileURLToPath(besides("entry")),
+    { ...env, [leftOut]: JSON.stringify(skipped) },
+    {
+      flags: [...flags, "--import", pathToFileURL(file).href],
+      hear(line) {
+        const told = toldIn(line);
+        if (told !== undefined) {
+          heard.hear(told, late, limits.callMs);
+        }
+      },
     },
-  });
+  );
   const limit = setTimeout(() => stop({ why: "time" }), limits.fileMs);
   const end = () => child.kill("SIGKILL");
   process.once("exit", end);
@@ -126,40 +132,39 @@ type Once = Awaited<ReturnType<typeof runOnce>>;
 /** Such as "SyntaxError: ...". What stands around it has paths and a stack. */
 const errorIn = (text: string) => /^(?:\w*Error\b.*|Uncaught .*)$/m.exec(text)?.[0] ?? "";
 
-/** Nothing when every test is over, however it ended. */
-function lostIn({ heard, lost, code, errors }: Once): readonly Lost[] {
-  const isBroken = code !== 0 && !heard.tests.some(({ state }) => state === "failed");
+/** Nothing when every test is over, however it ended. `ids`: the tests to leave out the next time. */
+function lostIn(
+  { heard, lost, code, errors }: Once,
+  isWhole: boolean,
+): { lost: readonly Lost[]; ids: readonly string[] } {
+  const broken: Lost = { why: "broken", error: errorIn(errors) };
   if (heard.isOver) {
-    return isBroken ? [{ why: "broken", error: errorIn(errors) }] : [];
+    // Such as an error after the end of a test. One that was left out gives a code too.
+    const isBroken = isWhole && code !== 0 && !heard.tests.some(({ state }) => state === "failed");
+    return { lost: isBroken ? [broken] : [], ids: [] };
   }
+  const ids = heard.open(lost === undefined ? heard.exitIn : lost.in);
   const why = lost?.why ?? "exit";
-  const known = lost?.test ?? (lost === undefined ? heard.exitIn : undefined);
-  const tests = known === undefined ? heard.open() : [known];
-  if (tests.length > 0) {
-    return [...new Set(tests)].map((test) => ({ test, why }));
+  if (ids.length > 0) {
+    return { lost: [...new Set(ids.map(nameOf))].map((test) => ({ test, why })), ids };
   }
-  return lost === undefined && code !== 0 ? [{ why: "broken", error: errorIn(errors) }] : [{ why }];
+  // Node.js ends with 13 when a file waits for something that never comes.
+  return { lost: [lost === undefined && code !== 0 && code !== 13 ? broken : { why }], ids };
 }
-
-/** A test can have another name each time, and then leaving it out does not help. */
-const mostRuns = 10;
 
 /** Runs the file again without a test that did not end. The tests and calls of the last run count. */
 export async function runFile(file: string, environment: NodeJS.ProcessEnv, limits: Limits): Promise<FileRun> {
   const lost: Lost[] = [];
   const outside: OutsideCall[] = [];
-  const skipped = new Set<string>();
+  const skipped: string[] = [];
   for (let run = 1; ; run += 1) {
-    const once = await runOnce(file, environment, [...skipped], limits);
+    const once = await runOnce(file, environment, skipped, limits);
     outside.push(...once.outside);
-    const now = lostIn(once);
-    lost.push(...now);
-    const more = now.flatMap(({ test }) => (test === undefined || skipped.has(test) ? [] : [test]));
-    if (more.length === 0 || run === mostRuns) {
+    const now = lostIn(once, skipped.length === 0);
+    lost.push(...now.lost);
+    if (now.ids.length === 0 || run === limits.runs) {
       return { lost, outside, tests: once.heard.tests, calls: once.heard.count };
     }
-    for (const test of more) {
-      skipped.add(test);
-    }
+    skipped.push(...now.ids);
   }
 }

@@ -1,6 +1,7 @@
 // The reporter of Node.js for a file with tests of an author. It tells how each test ended, and that all are over.
 import type { TestEvent } from "node:test/reporters";
-import { tell } from "./tell.ts";
+import { isNotRun, tell } from "./tell.ts";
+import { begun, ended, over } from "./whole.ts";
 
 interface Known {
   readonly name: string;
@@ -17,6 +18,22 @@ function textOf(error: unknown): string {
   }
 }
 
+type Ended = Extract<TestEvent, { type: "test:pass" | "test:fail" }>;
+
+function tellEnd({ type, data }: Ended, test: string): void {
+  const error = type === "test:fail" ? data.details.error : undefined;
+  // One that failed because of a test inside it. That one is told for itself.
+  const isInside = (error as { failureType?: unknown } | undefined)?.failureType === "subtestsFailed";
+  if (isInside || isNotRun(error)) {
+    return;
+  }
+  const state =
+    data.skip !== undefined ? "skipped" : data.todo !== undefined ? "todo" : type === "test:pass" ? "passed" : "failed";
+  if (state === "failed" || data.details.type !== "suite") {
+    tell({ test, state, ...(state === "failed" && { error: textOf(error) }) });
+  }
+}
+
 // biome-ignore lint/style/noDefaultExport: Node.js takes a reporter only from there.
 export default async function* report(source: AsyncIterable<TestEvent>): AsyncGenerator<string> {
   const known = new Map<number, Known>();
@@ -24,26 +41,18 @@ export default async function* report(source: AsyncIterable<TestEvent>): AsyncGe
     const one = id === undefined ? undefined : known.get(id);
     return one === undefined ? "" : [fullName(one.parent), one.name].filter((name) => name !== "").join(" > ");
   };
-  for await (const { type, data } of source) {
-    if (type === "test:enqueue") {
-      known.set(data.testId, { name: data.name, parent: data.parentId });
-    } else if (type === "test:pass" || type === "test:fail") {
-      const state =
-        data.skip !== undefined
-          ? "skipped"
-          : data.todo !== undefined
-            ? "todo"
-            : type === "test:pass"
-              ? "passed"
-              : "failed";
-      const error = type === "test:fail" ? data.details.error : undefined;
-      // One that failed because of a test inside it. That one is told for itself.
-      const isOwn = (error as { failureType?: unknown } | undefined)?.failureType !== "subtestsFailed";
-      if (isOwn && (state === "failed" || data.details.type !== "suite")) {
-        tell({ test: fullName(data.testId), state, ...(state === "failed" && { error: textOf(error) }) });
+  for await (const event of source) {
+    if (event.type === "test:enqueue") {
+      known.set(event.data.testId, { name: event.data.name, parent: event.data.parentId });
+      begun();
+    } else if (event.type === "test:complete") {
+      ended();
+    } else if (event.type === "test:pass" || event.type === "test:fail") {
+      tellEnd(event, fullName(event.data.testId));
+    } else if (event.type === "test:summary") {
+      if (over()) {
+        tell({ over: true });
       }
-    } else if (type === "test:summary") {
-      tell({ over: true });
     }
   }
   yield "";
