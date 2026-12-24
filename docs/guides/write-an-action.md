@@ -9,8 +9,7 @@ A test follows this page from top to bottom, so it stays true.
 ## What does not work yet
 
 - **This page starts no app.** The file `run-action.ts` calls the action, and a list in memory stands in for the database. It takes any field, also one that a customer does not have. In an app that runs, the same action saves in the database, and people call it over HTTP. [Start the help desk](../../tests/support/first-start/README.md) shows how to sign in and send a request.
-- **Closing a record,** or moving it from one state to another in any other way. An action cannot do this yet.
-- **Searching, deleting, telling others that something happened, and using a service of a plugin.** An action cannot do this yet. It can create a record, change one [in most cases](./who-may-do-what.md#what-does-not-work-yet), read one by its ID, and call another action. This page shows only how to create one.
+- **Searching, deleting, telling others that something happened, and using a service of a plugin.** An action cannot do this yet. It can create a record, change one, read one by its ID, and call another action, such as `ticket.close`. This page shows only how to create one.
 - **An action cannot refuse with a sentence of yours.** If it throws an error, nothing is saved, but the person hears only a number. If it returns something like `{ ok: false }`, the person even hears that all went well, and what the action wrote is saved. Only the report names `ok`.
 
 ## Before you begin
