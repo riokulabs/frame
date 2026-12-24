@@ -2,12 +2,13 @@
 // rule 19, RFC 36 rule 25).
 import { type LoadProblem, type PluginManifest, safeText, safeValue, someText } from "@unpublished/contracts";
 import { quoted } from "../shown.ts";
+import { entriesOf, isPlainObject, storedList, storedValue, unreadable } from "./plugin-entries.ts";
 
 export interface PluginToCompare {
   /** The name of its package. */
   name: string;
   code: object;
-  /** Its `actions` and `hooks`, if any, have the form that `checkKeys` asks for. */
+  /** Its `actions`, `hooks` and `jobs`, if any, have the form that `checkKeys` asks for. */
   manifest: object;
 }
 
@@ -28,13 +29,25 @@ const manifestFile = "plugin.manifest.json";
 
 /** What only a plugin with `answers` in its manifest has. */
 const edgeFields = ["answer", "describe"];
-const codeFields = [...edgeFields, "actions", "hooks", "key", "provides", "requires", "services", "start", "stop"];
+const codeFields = [
+  ...edgeFields,
+  "actions",
+  "hooks",
+  "jobs",
+  "key",
+  "provides",
+  "requires",
+  "services",
+  "start",
+  "stop",
+];
 const manifestFields = [
   "actions",
   "answers",
   "extends",
   "format",
   "hooks",
+  "jobs",
   "key",
   "module",
   "provides",
@@ -43,37 +56,6 @@ const manifestFields = [
   "schema",
   "settings",
 ];
-
-/** Stands for an entry whose getter throws. */
-const unreadable = Symbol("unreadable");
-
-/** Reading what a plugin gives can run its code, in a getter or a proxy. That may not end the comparison. */
-function attempt<T>(read: () => T, otherwise: T): T {
-  try {
-    return read();
-  } catch {
-    return otherwise;
-  }
-}
-
-/** Such as `{}`. No list and no instance of a class. */
-export function isPlainObject(value: unknown): value is Readonly<Record<string, unknown>> {
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
-  const prototype = attempt<unknown>(() => Object.getPrototypeOf(value), unreadable);
-  return prototype === Object.prototype || prototype === null;
-}
-
-/** The entries that count: its own, and none with the value undefined. */
-export function entriesOf(value: unknown): Map<string, unknown> {
-  if (!isPlainObject(value)) {
-    return new Map();
-  }
-  const names = attempt(() => Object.keys(value), []);
-  const entries = names.map((name) => [name, attempt<unknown>(() => value[name], unreadable)] as const);
-  return new Map(entries.filter(([, entry]) => entry !== undefined));
-}
 
 const inOrder = (names: Iterable<string>): string[] => [...new Set(names)].sort((a, b) => (a < b ? -1 : 1));
 
@@ -188,21 +170,8 @@ function checkFields(code: object, manifest: object, plugin: string, report: Rep
   ];
 }
 
-/** An entry of its own, without running a getter. */
-const storedValue = (holder: object, name: string | number): unknown =>
-  attempt<unknown>(() => Object.getOwnPropertyDescriptor(holder, name)?.value, undefined);
-
-/** What stands in a list, or nothing for what is no list. */
-export function storedList(list: unknown): unknown[] {
-  if (!attempt(() => Array.isArray(list), false)) {
-    return [];
-  }
-  const stored = list as readonly unknown[];
-  return Array.from({ length: attempt(() => stored.length, 0) }, (_, index) => storedValue(stored, index));
-}
-
 /** By the names that can be read. The start refuses a definition without one (RFC 20 rule 22). */
-function definitionsIn(code: object, field: "actions" | "hooks", name: "name" | "id"): Map<string, object> {
+function definitionsIn(code: object, field: "actions" | "hooks" | "jobs", name: "name" | "id"): Map<string, object> {
   const definitions = storedList(entriesOf(code).get(field)).filter(isPlainObject);
   return new Map(
     definitions.flatMap((definition): [string, object][] => {
@@ -212,9 +181,9 @@ function definitionsIn(code: object, field: "actions" | "hooks", name: "name" | 
   );
 }
 
-/** An action or a hook that only the code has, or only the manifest. */
+/** An action, a hook or a job that only the code has, or only the manifest. */
 function onOneSide({ field, name }: Required<Entry>, isInCode: boolean, plugin: string, report: Report): LoadProblem {
-  const what = field === "hooks" ? "hook" : "action";
+  const what = field.slice(0, -1);
   const repair = isInCode
     ? `add ${quoted(name)} to "${field}" in ${manifestFile}, or take it out of its code`
     : `take ${quoted(name)} out of "${field}" in ${manifestFile}, or add the ${what} to its code`;
@@ -224,12 +193,15 @@ function onOneSide({ field, name }: Required<Entry>, isInCode: boolean, plugin: 
   return report(placeOf(field, name), message, repair, [name]);
 }
 
-function checkActions(code: object, manifest: object, plugin: string, report: Report): LoadProblem[] {
-  const inCode = definitionsIn(code, "actions", "name");
-  const inManifest = new Set((manifest as Partial<PluginManifest>).actions);
-  const inOne = [...inCode.keys(), ...inManifest].filter((name) => !(inCode.has(name) && inManifest.has(name)));
-  return inOrder(inOne).map((name) => onOneSide({ field: "actions", name }, inCode.has(name), plugin, report));
-}
+/** Actions and jobs, of which the manifest has the names. */
+const checkNamed =
+  (field: "actions" | "jobs") =>
+  (code: object, manifest: object, plugin: string, report: Report): LoadProblem[] => {
+    const inCode = definitionsIn(code, field, "name");
+    const inManifest = new Set((manifest as Partial<PluginManifest>)[field]);
+    const inOne = [...inCode.keys(), ...inManifest].filter((name) => !(inCode.has(name) && inManifest.has(name)));
+    return inOrder(inOne).map((name) => onOneSide({ field, name }, inCode.has(name), plugin, report));
+  };
 
 /** `answers` and the function `answer` belong together. `describe` tells more about them, and may be absent. */
 function checkAnswer(code: object, manifest: object, plugin: string, report: Report): LoadProblem[] {
@@ -296,8 +268,10 @@ export function comparePlugin(
     someText(given, holdsSecret)
       ? leftOut
       : problem(`${plugin}: ${place}`, message, typeof repair === "string" ? ifYours(repair) : repair.fix);
-  const found = [differences, checkServices, checkFields, checkActions, checkHooks, checkAnswer].flatMap((check) =>
-    check(code, manifest, plugin, report),
-  );
+  const checks = [
+    ...[differences, checkServices, checkFields, checkNamed("actions"), checkHooks, checkNamed("jobs")],
+    checkAnswer,
+  ];
+  const found = checks.flatMap((check) => check(code, manifest, plugin, report));
   return [...new Set(found)];
 }

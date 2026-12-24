@@ -1,5 +1,23 @@
 // The action pipeline, hooks, states, holds and dry runs.
-export { type Author, allowedFor, makeCatalog, recordFields } from "./catalog/catalog.ts";
+// For the definition of a job: its name, input and role have the same form as those of an action.
+export {
+  type Author,
+  allowedFor,
+  checkFields,
+  checkRole,
+  definitionPlace,
+  entriesOf,
+  type Form,
+  inside,
+  makeCatalog,
+  Report,
+  readFields,
+  readObject,
+  recordFields,
+  toProblems,
+  withoutSecret,
+} from "./catalog/catalog.ts";
+export { isPlain } from "./plain-object.ts";
 export {
   type ActionAnswer,
   type ActionFailure,

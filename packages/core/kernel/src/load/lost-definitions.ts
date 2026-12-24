@@ -1,4 +1,4 @@
-// An action or a hook that a plugin defines and does not hand over (RFC 20 rule 15, for plugins).
+// An action, a hook or a job that a plugin defines and does not export. It would have no effect, and nobody would notice.
 import {
   type Defined,
   type LoadProblem,
@@ -8,8 +8,8 @@ import {
   safeValue,
   watchDefinitions,
 } from "@unpublished/contracts";
-import { entriesOf, storedList } from "./compare-plugin.ts";
 import type { HoldsSecret } from "./holds-secret.ts";
+import { entriesOf, storedList } from "./plugin-entries.ts";
 
 interface Plugin {
   readonly name: string;
@@ -31,7 +31,7 @@ export function lostDefinitions(holdsSecret: HoldsSecret) {
         isComplete = false;
       } else {
         const code = entriesOf(loaded.value);
-        for (const one of [code.get("actions"), code.get("hooks")].flatMap(storedList)) {
+        for (const one of [code.get("actions"), code.get("hooks"), code.get("jobs")].flatMap(storedList)) {
           handedOver.add(one);
         }
       }

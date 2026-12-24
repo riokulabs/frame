@@ -140,6 +140,7 @@ export {
 export type { Described, DescribedCollection, DescribedField, Description } from "./described.ts";
 export type { EdgeAnswer, EdgeContext, EdgeRequest, Failure } from "./edge.ts";
 export { fixOf } from "./fix-of.ts";
+export { defineJob, type Job, type JobCode, type JobContext, type JobDefinition } from "./jobs/jobs.ts";
 export type { JsonMistake } from "./json-text.ts";
 export type { LockCode, LockDifference, LockFile, LockOutcome, LockProblem } from "./lock.ts";
 export type { FieldRef, Form, Forms, Ref, SystemField } from "./model.ts";

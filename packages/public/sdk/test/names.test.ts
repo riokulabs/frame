@@ -7,7 +7,7 @@ test("RFC 20 rule 50: `sdk` gives these values, each the same as in contracts", 
   const fields = "bigint boolean choice date datetime decimal flag float id integer money number period state string";
   const names = [
     ...`${fields} target text time zonedDatetime`.split(" "),
-    ...["defineAction", "defineHook", "definePlugin"],
+    ...["defineAction", "defineHook", "defineJob", "definePlugin"],
     ...["allow", "defineAttribute", "defineRestriction", "defineRole", "except", "field", "related"],
     ...["AmountError", "CallError", "closestName", "Decimal", "Money"],
   ];

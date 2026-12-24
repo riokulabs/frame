@@ -1,5 +1,4 @@
-// The code of the app itself: the files below `actions/`, `hooks/` and `access/` (RFC 20 rules 11 to 16 and 18, RFC 22
-// rule 1, RFC 23 rule 19).
+// The code of the app itself: the files below `actions/`, `hooks/`, `jobs/` and `access/`.
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -17,18 +16,22 @@ interface Export {
   readonly name: string;
   readonly value: unknown;
 }
-export interface OwnCode {
+interface Definitions {
   readonly definitions: readonly unknown[];
   /** The file of each definition. */
   readonly places: readonly string[];
   /** The name under which its file exports each definition. */
   readonly exports: readonly string[];
+}
+/** Its own definitions are the actions. */
+export interface OwnCode extends Definitions {
+  readonly jobs: Definitions;
   readonly hooks: readonly { readonly place: string; readonly hook: unknown }[];
   /** The exports of the files in `access/`. */
   readonly access: readonly Export[];
   /** Each role, restriction and attribute that was made while the file was loaded, exported or not. */
   readonly made: readonly { readonly file: string; readonly rule: AccessRule }[];
-  /** The same for each action and hook. */
+  /** The same for each action, hook and job. */
   readonly defined: readonly (Defined & { readonly file: string })[];
   /** All that a file exports, in whichever folder. */
   readonly exported: ReadonlySet<unknown>;
@@ -129,7 +132,7 @@ async function findFiles(folder: string, name: string): Promise<{ files: string[
 }
 
 const ruleKinds: readonly unknown[] = ["role", "restriction", "attribute"];
-/** What `defineRole` and the others give. Elsewhere it would be read as an action or a hook, with a mistake in every part. */
+/** What `defineRole` and the others give. Elsewhere it would be read as an action, a hook or a job, with a mistake in every part. */
 function isRule(value: unknown): boolean {
   if (typeof value !== "object" || value === null) {
     return false;
@@ -141,12 +144,13 @@ function isRule(value: unknown): boolean {
   }
 }
 
-/** One problem for a file of `actions/` or `hooks/` with a rule in it, however many it has. */
+/** One problem for a file of another folder with a rule in it, however many it has. */
 function misplacedRules(file: string, exports: readonly Export[]): LoadProblem[] {
   if (file.startsWith("access/") || !exports.some(({ value }) => isRule(value))) {
     return [];
   }
-  const what = file.startsWith("hooks/") ? "hook" : "action";
+  const [folder = ""] = file.split("/");
+  const what = folder.slice(0, -1);
   const message = `${shownPath(file)} exports a role, a restriction or an attribute, and no ${what}.`;
   return [problem("app.unexpected_file", file, message, "move that to a file in access/.")];
 }
@@ -158,7 +162,7 @@ export async function readOwnCode(
 ): Promise<{ ok: true; code: OwnCode } | { ok: false; problems: readonly LoadProblem[] }> {
   const problems = await checkUnsupported(folder);
   const files: string[] = [];
-  for (const name of ["actions", "hooks", "access"]) {
+  for (const name of ["actions", "hooks", "jobs", "access"]) {
     const found = await findFiles(folder, name);
     problems.push(...found.problems);
     files.push(...found.files);
@@ -181,11 +185,14 @@ export async function readOwnCode(
     return { ok: false, problems };
   }
   const from = (name: string) => exports.filter(({ file }) => file.startsWith(`${name}/`));
-  const actions = from("actions");
+  const definitionsIn = (name: string): Definitions => ({
+    definitions: from(name).map(({ value }) => value),
+    places: from(name).map(({ file }) => file),
+    exports: from(name).map((one) => one.name),
+  });
   const code = {
-    definitions: actions.map(({ value }) => value),
-    places: actions.map(({ file }) => file),
-    exports: actions.map(({ name }) => name),
+    ...definitionsIn("actions"),
+    jobs: definitionsIn("jobs"),
     hooks: from("hooks").map(({ file, value }) => ({ place: file, hook: value })),
     ...{ access: from("access"), made, defined },
     exported: new Set(exports.map(({ value }) => value)),
