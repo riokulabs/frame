@@ -16,7 +16,7 @@ async function add(options: DatabaseOptions, address: string, role: string, know
   await using open = new AsyncDisposableStack();
   const database = open.adopt(await openDatabase(options), (one) => one.close());
   const directory = open.adopt(await openDirectory({ ...options, max: 1 }), (one) => one.close());
-  const user = await makeAccounts({ tables: accountsOf(database), check }).userOf(address);
+  const user = await makeAccounts({ tables: accountsOf(database), check, app: "" }).userOf(address);
   if (user === undefined) {
     process.exitCode = 1;
     return "Nobody has signed up with this address. Nothing was changed.";

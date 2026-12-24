@@ -18,7 +18,7 @@ export function signingInOf({ app }: PreparedApp, open: OpenApp | undefined): Si
     return undefined;
   }
   // With one workspace, the directory stands in the database of the app. `userOf` is for the operator alone (rule 41).
-  const { userOf: _, ...accounts } = makeAccounts({ tables: accountsOf(open.database), check });
+  const { userOf: _, ...accounts } = makeAccounts({ tables: accountsOf(open.database), check, app: app.config.app });
   return {
     accounts,
     sendMail: async (mail) => write(2, inWindow(app.config.app, mail)), // Standard error is no log (RFC 31 rule 13).

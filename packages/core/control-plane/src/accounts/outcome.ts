@@ -8,7 +8,7 @@ export type AccountMail =
   | { readonly mail: "sign-up-taken" | "password-changed"; readonly to: string };
 
 export type Outcome<T> = ({ readonly ok: true } & T) | ({ readonly ok: false } & Failure);
-type Refusal = Extract<Outcome<object>, { readonly ok: false }>;
+export type Refusal = Extract<Outcome<object>, { readonly ok: false }>;
 
 /** The same for each reason, so that nobody learns which one it was. */
 export const failed: Refusal = { ok: false, code: "auth.failed" };
