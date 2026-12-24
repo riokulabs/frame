@@ -15,7 +15,7 @@ import { isId, tableIn } from "./places.ts";
 import { afterRule, type Creating as Changer, hasCondition, type NextRecord, refusalOf, rightBy } from "./rights.ts";
 import type { CommitHead } from "./save.ts";
 import { checkEnd, checkStart, givenBy, type Move, refuseFixed } from "./transition.ts";
-import { checkSeen, hasVersion, type PartOf, type Sightings, versionNeeded } from "./versions.ts";
+import { checkSeen, hasVersion, openNames, type PartOf, type Sightings, versionNeeded } from "./versions.ts";
 import { writeChange } from "./write.ts";
 
 export interface Changing extends Place {
@@ -62,11 +62,7 @@ export async function update(changing: Changing, about: About, values: RecordVal
   const change = changeFrom(changing, about, { given, current, restricted });
   await checkRights(changing, about, changer, change);
   refuseFixed(collection, current, move);
-  const names = new Map(collection.fields.map((field) => [`${field.owner}.${field.id}`, nameIn(collection, field)]));
-  await checkSeen(session, current, seen, (field) => {
-    const name = names.get(field);
-    return name === undefined || restricted.has(name) ? undefined : name;
-  });
+  await checkSeen(session, current, seen, openNames(collection, restricted));
   if (move !== undefined) {
     checkStart(move, current, !restricted.has(nameIn(collection, move.field)));
     checkEnd(move, change.next.filled);

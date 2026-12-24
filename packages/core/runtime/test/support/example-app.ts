@@ -29,7 +29,7 @@ export const address = {
 };
 /** On a server, where nothing is missing and nothing is unsafe (RFC 31 rules 6 and 7, RFC 47 rule 3). */
 export const production = {
-  ...{ APP__CORE__HOST: "0.0.0.0", APP__CORE__PUBLIC_URL: "https://desk.example.com" },
+  ...{ APP__CORE__HOST: "127.0.0.1", APP__CORE__PUBLIC_URL: "https://desk.example.com" },
   ...{ APP__CORE__APP_KEY: "env:KEY_OF_THE_APP", KEY_OF_THE_APP: "a key for these tests alone, long" },
 };
 /** Where no server is. So a start of an app gets that far, and ends with `database.unavailable`. */
@@ -43,10 +43,12 @@ export const stopWhenItWaits = `import fs from "node:fs"; import { syncBuiltinES
     return written;
   };
   syncBuiltinESMExports();`;
-/** What the window says of an app with these settings. */
-export const notListening = `The app does not listen. It runs in production, and listening there is not built yet.
-  On your own computer, write APP__CORE__ENVIRONMENT=development in the file .env of the app.
-`;
+/** What an app in production wrote: first the entry that it listens, here without its time, and then the rest. */
+export function listening(stdout: string) {
+  const end = stdout.indexOf("\n") + 1;
+  const { time: _, ...entry } = JSON.parse(stdout.slice(0, end));
+  return { entry, rest: stdout.slice(end) };
+}
 /** Gives the app a finished migration, unless its model has a mistake. With `address` it can then be started. */
 export async function migrated(app: string, slug = "first"): Promise<string> {
   const read = await readModel(app);

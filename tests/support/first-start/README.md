@@ -9,7 +9,7 @@ A test follows this page from top to bottom on PostgreSQL and on MariaDB, so it 
 
 ## What does not work yet
 
-- **It is for your own computer alone.** Outside of development the help desk does not listen yet.
+- **It is for your own computer alone.** Outside of development nobody can sign in yet.
 - **There are no pages.** You talk to it with `curl`. Whoever opens its link in a browser only sees that it runs.
 - **There is no command line.** Five small files take its place: `plan.ts`, `finish.ts`, `expand.ts`, `run.ts` and `add-member.ts`.
 
