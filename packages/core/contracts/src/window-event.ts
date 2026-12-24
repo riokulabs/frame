@@ -1,0 +1,27 @@
+// What an app in development tells the window: one JSON object on each line (RFC 54 rules 2 and 15, RFC 30 rule 7).
+
+/** An error without its text (RFC 30 rule 11). */
+export interface ShownError {
+  readonly code?: string;
+  readonly at: readonly string[] | "not known";
+  readonly cause?: ShownError;
+}
+
+/** An entry of the log, but for `values`: here they can hold texts. */
+export interface WindowEvent {
+  /** In UTC. */
+  readonly time: string;
+  readonly level: "error" | "warn" | "info";
+  readonly event: string;
+  readonly release: string;
+  readonly request?: string;
+  readonly run?: string;
+  readonly workspace?: string;
+  readonly caller?: string;
+  readonly action?: string;
+  readonly job?: string;
+  readonly plugin?: string;
+  readonly error?: ShownError;
+  readonly values?: Readonly<Record<string, string | number | boolean | readonly string[]>>;
+  readonly leftOut?: number;
+}

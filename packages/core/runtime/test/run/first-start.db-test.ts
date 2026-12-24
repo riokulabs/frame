@@ -10,7 +10,7 @@ import { type TestContext, test } from "node:test";
 import { expand, makeTestDatabase, openDatabase, readHistory, type Table, tablesOf } from "@unpublished/database";
 import { readModel } from "@unpublished/runtime";
 import { appWith, example, listening, migrated, production } from "../support/example-app.ts";
-import { development, freePort } from "../support/started-app.ts";
+import { development, freePort, isRunning, plainStart } from "../support/started-app.ts";
 import { engine, first, server, setup, watched } from "../support/watched-server.ts";
 
 const plugin = (body: string) => ({
@@ -242,7 +242,7 @@ test(`${engine}: S-014.2 the app comes first, then its database, then the migrat
     "waiting database.unavailable",
     "waiting migration.not_applied",
   ]);
-  assert.deepEqual([status, stdout], [0, "started\nhelpdesk is running\n"]);
+  assert.deepEqual([status, plainStart(stdout)], [0, `started\n${isRunning}`]);
 });
 
 test(`${engine}: RFC 20 rule 38: on a database of a newer release, no plugin starts, and its own row is gone`, async (t) => {
@@ -272,5 +272,5 @@ test(`${engine}: RFC 20 rule 30: an app without a collection opens no database`,
   const app = await appWith({ ...plugin(body), "app.config.json": { app: "helpdesk", plugins: ["survey"] } });
   const environment = { ...development, APP__CORE__PORT: String(await freePort()) };
   const { status, stdout } = await run(app, { port, name: "helpdesk", environment });
-  assert.deepEqual([status, stdout, seen.opened], [0, "helpdesk is running\n", 0]);
+  assert.deepEqual([status, plainStart(stdout), seen.opened], [0, isRunning, 0]);
 });

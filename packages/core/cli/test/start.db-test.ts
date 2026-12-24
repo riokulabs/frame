@@ -20,11 +20,14 @@ test("RFC 26 rule 1: it starts the app, never asks for the password for migratio
   assert.deepEqual(await startOnServer(app, { ...addressOf(name), ...migration }), running);
 });
 
-test("RFC 47 rule 1: the same command starts it in development", async (t) => {
+test("RFC 47 rule 1: the same command starts it in development, and says where it answers", async (t) => {
   const { app, name } = await appAfter(t, "resolve", "migrate", "expand");
   const variables = { ...addressOf(name), APP__CORE__ENVIRONMENT: "development" };
-  const { port, stderr, ...rest } = await startAnywhere(app, variables);
-  assert.deepEqual(rest, { code: running.code, stdout: running.stdout });
+  const { port, stderr, stdout, code } = await startAnywhere(app, variables);
+  assert.deepEqual(
+    [code, stdout.replace(/\d+\.\d(?= seconds\n$)/u, "1.4")],
+    [0, `survey started\nhelpdesk is running at http://localhost:${port}, after 1.4 seconds\n`],
+  );
   const [link = ""] = stderr.match(/(?<=\/\.try\/)[\w-]{43}(?=\n$)/u) ?? []; // Another one each time.
   assert.equal(
     stderr,
