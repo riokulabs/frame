@@ -24,7 +24,10 @@ const model: Model = {
       ],
       [[{ field: app("fld_subject") }]],
     ),
-    collection("customer", [text("name", { required: true }), text("rank")]),
+    {
+      ...collection("customer", [text("name", { required: true }), text("rank")]),
+      pointedAtBy: [{ collection: app("col_ticket"), field: app("fld_customer") }],
+    },
   ],
   core: [coreMember],
 };

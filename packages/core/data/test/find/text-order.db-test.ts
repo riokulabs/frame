@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fold } from "@unpublished/conditions";
+import type { FoundRecord } from "@unpublished/contracts";
 import { engine } from "../support/database.ts";
 import { acme, birch, idOf, member, numbersOf, readsOf } from "./support/desk.ts";
 import { asker, deskFor, foldsOf, names } from "./support/texts.ts";
@@ -154,6 +155,51 @@ test(`${engine}: RFC 28 rules 21 and 26: a list by the name of a related record,
   ] as const) {
     assert.deepEqual(await list([...sort]), expected, sort.join());
     assert.deepEqual(await pages([...sort]), expected, sort.join());
+  }
+});
+
+test(`${engine}: RFC 28 rule 21: records that come along stand in the order of their texts, each with its own`, async (t) => {
+  const { find, save } = await deskFor(t);
+  const customers = [
+    [11, { name: "Zoe" }],
+    [12, { name: "Anna" }],
+  ] as const;
+  await save(customers, "customer");
+  const of = (customer: number) => ({ customer_id: idOf(customer) });
+  await save([
+    ...([
+      [1, { subject: "Zebra" }, of(11)],
+      [2, { subject: "apple" }, of(11)],
+    ] as const),
+    ...([
+      [3, { subject: "\u00c4pfel" }, of(11)],
+      [4, { subject: "Mouse" }, of(12)],
+    ] as const),
+    ...([
+      [5, { subject: null }, of(12)],
+      [6, { subject: "Apple" }, of(12)],
+    ] as const),
+  ]);
+  for (const [sort, expected] of [
+    [
+      ["subject"],
+      [
+        [3, 2],
+        [5, 6],
+      ],
+    ],
+    [
+      ["-subject"],
+      [
+        [1, 2],
+        [4, 6],
+      ],
+    ],
+  ] as const) {
+    const include = { "ticket.customer": { select: ["subject"], sort, limit: 2 } };
+    const { records } = await find(asker, { from: "customer", sort: ["id"], include });
+    const brought = records.map((record) => (record["ticket.customer"] as { records: FoundRecord[] }).records);
+    assert.deepEqual(brought.map(numbersOf), expected, sort.join());
   }
 });
 
