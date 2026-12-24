@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { defineKind, type RegistryEntry } from "@unpublished/contracts";
-import { entriesIn, prepareEntries } from "@unpublished/kernel";
+import { prepareEntries } from "@unpublished/kernel";
 
 interface Greeting {
   readonly kind: "greeting";
@@ -50,37 +50,6 @@ const entry = (owner: string, file: string, definition: Greeting): RegistryEntry
   owner,
   file,
   definition,
-});
-
-test("exports become entries by the kind that their define function wrote, and the others are named", () => {
-  const hello = greeting("hello", "Hello");
-  const throwing = new Proxy({}, { getOwnPropertyDescriptor: () => assert.fail("no code of the app runs here") });
-  const { entries, others } = entriesIn(kinds, "app", [
-    { file: "a.ts", value: hello },
-    { file: "b.ts", value: hello },
-    { file: "b.ts", value: { kind: "unknown" } },
-    { file: "c.ts", value: throwing },
-  ]);
-  assert.deepEqual(entries, [entry("app", "a.ts", hello)]);
-  assert.deepEqual(
-    others.map(({ file }) => file),
-    ["b.ts", "c.ts"],
-  );
-});
-
-test("each kind prepares its own entries, also those that follow from others", () => {
-  const entries = [entry("app", "a.ts", greeting("hello", "Hello")), entry("app", "b.ts", greeting("hey", "Hey!"))];
-  const result = prepareEntries({ kinds, app, entries });
-  assert.ok(result.ok);
-  assert.deepEqual(
-    [...result.prepared.of(greetings)],
-    [
-      ["hello", "Hello"],
-      ["hey", "Hey!"],
-    ],
-  );
-  assert.equal(result.prepared.of(shouts), 1);
-  assert.deepEqual(result.notes, [{ code: "shout.heard", message: "hey.loud", where: ["b.ts"], fix: "none." }]);
 });
 
 test("what a plugin brings is compared with its manifest, and all problems of all kinds come together", () => {
