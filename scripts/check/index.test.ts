@@ -31,6 +31,8 @@ interface Settings {
   workspace?: string;
   typescript?: boolean;
   message?: string;
+  /** What the linter prints. Then it says that all is well. */
+  linted?: string;
 }
 
 /** The real registry is not asked. */
@@ -42,6 +44,7 @@ function runCheck(context: TestContext, settings: Settings) {
     workspace,
     typescript = false,
     message = "feat: a",
+    linted,
   } = {
     lockFile: lock(integrity),
     published: old,
@@ -64,7 +67,7 @@ function runCheck(context: TestContext, settings: Settings) {
     "node_modules/registry.mjs": `const time = { "1.0.0": "${published}", "12.29.0": "${published}" };
 globalThis.fetch = async () => { ${answer}; };\n`,
     "node_modules/.pnpm/lock.yaml": record,
-    "node_modules/.bin/biome": program,
+    "node_modules/.bin/biome": linted === undefined ? program : `#!/bin/sh\necho "${linted}"\n`,
     "node_modules/.bin/git": program,
     "node_modules/.bin/jscpd": program,
     "node_modules/.bin/tsc": program,
@@ -103,6 +106,7 @@ const later = [
   "imports",
   "duplicate code",
   "lint",
+  "readable code",
   "build",
   "outside packages",
   "types",
@@ -204,6 +208,14 @@ test("any other failure stops nothing, before and after the package age: every s
     assert.match(output, new RegExp(`^(?:ok {4}|FAILED) ${name} \\(`, "mu"));
   }
   assert.doesNotMatch(output, /^not run /mu);
+});
+
+test("a long file is a hint in the output, and no problem", (context) => {
+  const linted =
+    "::notice title=lint/style/noExcessiveLinesPerFile,file=scripts/build.ts,line=1,endLine=2::It has 301 lines.";
+  const { output } = runCheck(context, { typescript: true, linted });
+  assert.match(output, /^hint {3}scripts\/build\.ts:1: It has 301 lines\. Is it still about one thing\?$/mu);
+  assert.doesNotMatch(output, /^ +.*301 lines/mu);
 });
 
 test("says what to do when the packages are not installed", (context) => {
