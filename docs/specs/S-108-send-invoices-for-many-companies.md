@@ -2,9 +2,7 @@
 
 Status: accepted
 
-Decisions used: BEH-01, TEN-01, AUT-01, DAT-06, DEV-01 (Agreed); DEV-08, DEV-10 (Recommended)
-
-**What it rests on:** nobody builds S-108.1 to S-108.6 before CON-01 in the register allows routes that an app developer writes by hand.
+Decisions used: BEH-01, TEN-01, AUT-01, CON-01, DAT-06, DEV-01 (Agreed); DEV-08, DEV-10 (Recommended)
 
 ## Purpose
 
