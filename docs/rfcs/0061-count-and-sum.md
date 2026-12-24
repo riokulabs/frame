@@ -11,13 +11,15 @@ Decisions used: DAT-20, AUT-02
 The two numbers on the page of a project:
 
 ```ts
+import { id, lt, route, today } from "@riokulabs/frame";
+
 export const summary = route("GET /projects/:project/summary", {
   params: { project: id("project") },
   async handle({ params, data }) {
     const open = { project: params.project, status: "open" };
     return {
       unpaid: await data.invoice.count(open), // 12
-      late: await data.invoice.count({ ...open, dueAt: { lt: { today: 0 } } }), // 3
+      late: await data.invoice.count({ ...open, dueAt: lt(today()) }), // 3
       sum: await data.invoice.sum("total", open), // "1250.00"
     };
   },
@@ -45,10 +47,11 @@ await data.expense.sum("fee", open, { currency: "EUR" }); // { amount: "15.00", 
 
 ## Which records
 
-- **The first argument of `count` and the second of `sum` say which.** A plain value means "is equal". An object holds comparisons of [RFC 21](./0021-conditions.md) by their names, such as `{ gte: from, lt: to }` or `{ in: ["open", "late"] }`, and `{ isEmpty: true }` or `false`. The times of [RFC 27](./0027-finding-records.md) rule 3, such as `{ today: 0 }`, work too. All of it has to hold.
-- **`findOne` and `exists` take the same,** so there is one short form to learn. What it cannot say, such as "or", is a question for `find` or `totals`.
+- **The first argument of `count` and the second of `sum` say which.** A plain value means "is equal". For all else there is a function, as in Drizzle: `lt`, `lte`, `gt`, `gte`, `oneOf(["open", "late"])`, `empty()`, `notEmpty()`, and those for texts of [RFC 21](./0021-conditions.md), such as `startsWith`. Two in a list both have to hold: `dueAt: [gte(from), lt(to)]`. For times there are `now()`, `today(1)` for tomorrow, and `startOf("month")` ([RFC 27](./0027-finding-records.md) rule 3). All of it has to hold.
+- **Only these functions make a comparison.** What came in as JSON is never one: an object that they did not make throws a `TypeError` that names the field, and so does a value inside a comparison that is not of the type of the field. Otherwise somebody could send `{ "code": { "isEmpty": false } }` where the code expects a text, and find the invitation of somebody else.
+- **`findOne` and `exists` take the same,** apart from `all()`, so there is one short form to learn. What it cannot say, such as "or", is a question for `find` or `totals`.
 - **A field that does not exist is an error while writing.** For the options of an `enum` and the states, the editor makes suggestions, but takes any text: otherwise `open` above could not stand in a variable of its own. A wrong one fails at the first call with `input.invalid`, as in `find`.
-- **Without this argument, every record counts** that the caller may see. An empty object, and `undefined` or `null` for a field, throw a `TypeError`: a value that was forgotten must not count everything.
+- **`count()` counts every record** that the caller may see, and `sum("total")` adds up all of them. This holds only if the argument is not there at all. If it is there and is `undefined`, `null` or an empty object, it throws a `TypeError`, and so does `undefined` or `null` for a field: a filter that was forgotten must not count everything. To say "every record" together with options, there is `all()`: `sum("fee", all(), { currency: "EUR" })`.
 
 ## Rights
 
@@ -57,6 +60,7 @@ await data.expense.sum("fee", open, { currency: "EUR" }); // { amount: "15.00", 
 - **A field must be readable on every invoice that the caller may see,** the one that is added up and each one that is compared. Otherwise it is `access.field_not_readable`, 403, which names the field. Ana may see the margin on her own invoices only: a sum over all would tell her that of the others, and a sum over her own alone would be a wrong number that looks right.
 - **To decide something, ask for certainty.** "No refund yet" is wrong if one is only hidden. `exists` is always certain: who may not see everything is refused. `count` and `sum` are so with `{ certain: true }` as their last argument, as in `find`.
 - **Whose rights** they are is as for every other question: those of the caller, of the role in `runsAs`, and in a plugin also those of its own role.
+- **With `runsAs`, let the caller choose nothing that narrows below what they may know.** A route gives the sum of all invoices that are due up to a day in the address. Eve asks for the 3rd and for the 4th, subtracts, and knows the invoice of the 4th. The guide says this where it explains `runsAs`.
 
 ## Numbers
 
@@ -73,13 +77,14 @@ await data.expense.sum("fee", open, { currency: "EUR" }); // { amount: "15.00", 
 
 ## What we decided
 
-| Question                                                 | Answer                                                                                                                                                                          |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Why is a sum over nothing 0 here, and empty in `totals`? | In code, everybody would write `?? "0"`. In `totals`, with an average beside it, "no value" is an answer of its own. So `totals` stays as it is                                 |
-| Averages, smallest and largest, groups?                  | `totals` of RFC 27, in code too: `data.invoice.totals({ groupBy: ["status"], totals: { sum: { sum: "total" } } })`. Two short names for what nearly every page needs are enough |
-| Several numbers in one statement?                        | `totals` again. `count` and `sum` are one statement each                                                                                                                        |
-| Why does `count` not stop at 10,000, as in a list?       | It is the code of the app that asks, and it needs the right number. A list for people keeps its limit                                                                           |
-| Why no number that says "some are hidden"?               | That alone would tell that they exist (S-050.3)                                                                                                                                 |
+| Question                                                   | Answer                                                                                                                                                                          |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Why is a sum over nothing 0 here, and empty in `totals`?   | In code, everybody would write `?? "0"`. In `totals`, with an average beside it, "no value" is an answer of its own. So `totals` stays as it is                                 |
+| Why no plain objects, such as `{ lt: ... }`, as in Prisma? | They can come out of JSON. This is the known attack on MongoDB with `{ "$ne": null }`                                                                                           |
+| Averages, smallest and largest, groups?                    | `totals` of RFC 27, in code too: `data.invoice.totals({ groupBy: ["status"], totals: { sum: { sum: "total" } } })`. Two short names for what nearly every page needs are enough |
+| Several numbers in one statement?                          | `totals` again. `count` and `sum` are one statement each                                                                                                                        |
+| Why does `count` not stop at 10,000, as in a list?         | It is the code of the app that asks, and it needs the right number. A list for people keeps its limit                                                                           |
+| Why no number that says "some are hidden"?                 | That alone would tell that they exist (S-050.3)                                                                                                                                 |
 
 ## What it costs
 
