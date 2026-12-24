@@ -16,4 +16,11 @@ export {
   type RequestKey,
   type Save,
 } from "./save/save.ts";
-export { makeTokenStore, readTokenKey, type TokenAnswer, type TokenStore } from "./tokens/tokens.ts";
+export {
+  type MadeToken,
+  makeTokenStore,
+  type NewToken,
+  readTokenKey,
+  type TokenAnswer,
+  type TokenStore,
+} from "./tokens/tokens.ts";

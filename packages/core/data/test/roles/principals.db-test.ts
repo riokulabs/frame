@@ -163,6 +163,9 @@ test(`${engine}: RFC 38 rule 7: a system role is alone, and agents, services and
   ] as const) {
     assert.deepEqual(await asked(asker), [], asker.kind);
   }
+  // It may not pass for its member, and nobody could tell whether it was stopped.
+  const withoutId = { kind: "token", member: ana, scope: "everything" } as unknown as Asker;
+  await assert.rejects(asked(withoutId), { name: "TypeError", message: /has no ID of a token/ });
 });
 
 test(`${engine}: (S) S-052.2: a server that is gone is an error, and never an empty answer`, async (t) => {

@@ -10,6 +10,7 @@ import { create } from "./create.ts";
 import { finalsOf } from "./finals.ts";
 import { get } from "./get.ts";
 import { loadNamed, locksOf } from "./lock.ts";
+import { openToCore } from "./of-core.ts";
 import { collectionIn } from "./places.ts";
 import { type NewRecord, readableOf } from "./rights.ts";
 import type { Change, ChangePart, CommitHead, PartAccess, Save } from "./save.ts";
@@ -44,7 +45,7 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
     const parts: ChangePart[] = [];
     const { during, end } = untilEnd();
     const own: Try = { ...place, head, history, locks: seen.noting(locksOf(place)), seen, finals, made, during };
-    return {
+    const save: Save = {
       part(part, bearers): PartAccess {
         const about = { name: part.name, place: parts.push(part) - 1, asked: part.asked === true };
         seen.began(about);
@@ -77,6 +78,15 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
         }
       },
     };
+    return openToCore(save, {
+      ...{ session, head, during },
+      add(change) {
+        if (parts.length === 0) {
+          throw new TypeError("No part of the action has begun, so the history could not say who changed this.");
+        }
+        history.add({ ...change, part: parts.length - 1 });
+      },
+    });
   };
 }
 

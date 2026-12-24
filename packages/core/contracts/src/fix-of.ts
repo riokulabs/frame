@@ -10,6 +10,7 @@ const fixes: ReadonlyMap<string, string> = new Map([
     "access.field_not_readable",
     "Leave out this field, or ask whoever manages the roles for the right to read it on every record.",
   ],
+  ["access.too_many_tokens", "Stop a token that is not used."],
   ["action.failed", byNumber],
   ["action.hook_failed", byNumber],
   ["action.not_available", "Do it without this part."],

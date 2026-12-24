@@ -5,6 +5,7 @@ import type { DataAccess, Json, ReadAccess, RecordValues, Ref, Seen } from "@unp
 export { DataError, notYet } from "../error.ts";
 export { savesOf } from "./begin.ts";
 export { get } from "./get.ts";
+export { changeMember, lockMember, ofCore } from "./of-core.ts";
 export { collectionIn } from "./places.ts";
 export { outOfReach } from "./reach.ts";
 

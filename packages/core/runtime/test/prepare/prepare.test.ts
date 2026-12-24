@@ -13,7 +13,7 @@ test("S-022.1 the folder of an app without plugins gives the catalog of its sche
   assert.deepEqual(
     actions.catalog.map(({ name }) => name),
     [
-      ...["core.role.give", "core.role.take"],
+      ...["core.role.give", "core.role.take", "core.token.create"],
       ...["customer.create", "customer.delete", "customer.restore", "customer.update"],
       "message.create", // Append-only.
       ...["team.create", "team.delete", "team.restore", "team.update"],

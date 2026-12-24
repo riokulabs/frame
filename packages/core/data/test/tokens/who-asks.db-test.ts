@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
 import { type TestContext, test } from "node:test";
 import type { Asker } from "@unpublished/access";
-import { type Session, stored } from "@unpublished/database";
+import type { Session } from "@unpublished/database";
 import { roleStore } from "../../src/roles/roles.ts";
 import { makeRecordStore } from "../../src/run/run.ts";
 import { type MadeSecret, secretOf } from "../../src/tokens/secret.ts";
@@ -11,12 +11,11 @@ import { makeTokenStore } from "../../src/tokens/tokens.ts";
 import { accessFor, acme, birch, idOf, model } from "../find/support/desk.ts";
 import { databaseFor, engine } from "../support/database.ts";
 import { breakable } from "../support/line.ts";
+import { addToken, ana, future, type Given, past, time, token } from "./support/add-token.ts";
 
 const key = new Uint8Array(32).fill(1);
 const otherKey = new Uint8Array(32).fill(2);
-const [ana, ben, token, benToken] = [idOf(1), idOf(2), idOf(21), idOf(22)];
-const [past, future] = ["2020-01-01T00:00:00Z", "2090-01-01T00:00:00Z"];
-const time = (text: string | undefined) => (text === undefined ? null : stored("datetime", text));
+const [ben, benToken] = [idOf(2), idOf(22)];
 
 /** The same number gives the same secret. */
 const secretFor = (number: number, workspaceId = acme, by = key): MadeSecret =>
@@ -25,41 +24,6 @@ const known = (one: string, member: string, scope: "everything" | "read" = "ever
   ...{ kind: "token", asker: { kind: "token", token: one, member, scope }, workspaceId },
 });
 
-interface Given {
-  readonly member?: string;
-  readonly state?: string;
-  readonly id?: string;
-  readonly scope?: string;
-  readonly endsAt?: string;
-  readonly stoppedAt?: string;
-  readonly secrets: readonly { readonly made: MadeSecret; readonly endsAt?: string }[];
-}
-
-/** As the actions for tokens will write them, which are not built yet. */
-async function addToken({ build, run, workspaceId }: Session, given: Given): Promise<void> {
-  const { member = ana, state = "active", id = token, scope = "everything", endsAt = future } = given;
-  const [workspace_id, made_at] = [workspaceId, time(past)];
-  await run(
-    build.insertInto("sys_member").values({
-      ...{ workspace_id, id: member, version: 1, edit_version: 1, kind: "person", user_id: null, state },
-      ...{ created_at: made_at, updated_at: made_at },
-    }),
-  );
-  await run(
-    build.insertInto("sys_token").values({
-      ...{ workspace_id, id, version: 1, member_id: member, name: "shop", scope, days: 90, made_at },
-      ...{ ends_at: time(endsAt), stopped_at: time(given.stoppedAt), stopped_by: null },
-    }),
-  );
-  for (const { made, endsAt: end } of given.secrets) {
-    await run(
-      build.insertInto("sys_token_secret").values({
-        ...{ workspace_id, id: made.id, token_id: id, hash: made.hash, first: made.start, made_at },
-        ...{ ends_at: time(end), used_at: null },
-      }),
-    );
-  }
-}
 const setState = ({ build, run, workspaceId }: Session, state: string) =>
   run(build.updateTable("sys_member").set({ state }).where("workspace_id", "=", workspaceId).where("id", "=", ana));
 

@@ -35,12 +35,19 @@ export interface Session {
    * Call it before you add a record that points to one of them (rule 35).
    */
   lock(table: string, ids: readonly string[]): Promise<readonly string[]>;
+  /** By the clock of the database, which is one for all servers of the app. It goes on inside a transaction. */
+  now(): Promise<string>;
   /**
    * Reads every column of the rows with these IDs in one table of the workspace, in the order of their IDs. It locks
    * nothing. What `shape` does not name stands in `others`, so that a value of a newer release is not lost (rule 71).
    */
   whole<const S extends Shape>(table: string, ids: readonly string[], shape: S): Promise<readonly Whole<S>[]>;
 }
+
+const clocks: Readonly<Record<Engine, string>> = {
+  postgres: "SELECT date_trunc('milliseconds', clock_timestamp()) AS moment",
+  mariadb: "SELECT UTC_TIMESTAMP(3) AS moment",
+};
 
 /** `query` has to be that of a transaction, and `work` sees whatever fails here (rule 16). */
 export function makeSession(engine: Engine, workspaceId: string, query: Line["query"], work: Work): Session {
@@ -65,6 +72,10 @@ export function makeSession(engine: Engine, workspaceId: string, query: Line["qu
         : send(lockStatement(own, engine, table, ids), (answer) =>
             rowsOf(answer, { id: "id" }).map(({ id }) => String(id)),
           ),
+    now: () =>
+      send({ sql: clocks[engine], parameters: [] }, (answer) =>
+        String(rowsOf(answer, { moment: "datetime" })[0]?.moment),
+      ),
     whole: (table, ids, shape) =>
       ids.length === 0
         ? Promise.resolve([])

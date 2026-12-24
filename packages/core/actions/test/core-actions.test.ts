@@ -1,4 +1,5 @@
-// The actions of the framework, and that no code of an app or a plugin takes part in them (RFC 38 rule 11).
+// The actions of the framework, and that no code of an app or a plugin takes part in them (RFC 38 rule 11, RFC 39
+// rule 13).
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type Author, makeCatalog } from "@unpublished/actions";
@@ -9,6 +10,7 @@ import { goodCatalog, least } from "./support/good-catalog.ts";
 import { ana, appOf, tom } from "./support/runner.ts";
 
 const both = ["core.role.give", "core.role.take"];
+const all = [...both, "core.token.create"];
 const always = { required: true, nullable: false, notEmpty: false };
 const nothing = { writes: [], creates: [], changes: [], deletes: [], restores: [], calls: [], emits: [] };
 const ofRole = {
@@ -34,11 +36,62 @@ const problemsIn = (...authors: Author[]) => {
   return outcome.ok ? [] : outcome.problems;
 };
 
-test("RFC 38 rule 11: each app has the two actions for roles, also one without a collection", () => {
+const scope = { type: "enum", settings: { options: ["everything", "read"] }, ...always };
+const makeToken = {
+  ...{ name: "core.token.create", owner: "core", source: "code", version: 1, summary: "Make a token for yourself" },
+  input: {
+    name: { type: "string", settings: { max: 80 }, required: true, nullable: false, notEmpty: true },
+    scope,
+    days: {
+      type: "integer",
+      settings: { min: 1, max: 365, default: 90 },
+      required: false,
+      nullable: false,
+      notEmpty: false,
+    },
+  },
+  output: {
+    id: { type: "id", settings: {}, ...always },
+    version: { type: "integer", settings: {}, ...always },
+    scope,
+    secret: { type: "string", settings: {}, ...always },
+    endsAt: { type: "datetime", settings: {}, ...always },
+  },
+  ...{ takesVersion: false, systemWorkspaceOnly: false, ...nothing, risk: "low", permissions: ["core.token.create"] },
+};
+
+test("RFC 38 rule 11, RFC 39 rule 13: each app has the actions of the framework, also one without a collection", () => {
   assert.deepEqual(goodCatalog(modelOf([])), [
     { ...ofRole, name: "core.role.give", summary: "Give a role to a member", permissions: ["core.role.give"] },
     { ...ofRole, name: "core.role.take", summary: "Take a role from a member", permissions: ["core.role.take"] },
+    makeToken,
   ]);
+});
+
+test("RFC 39 rules 12 and 13: what a new token takes, and 90 days when none are given", () => {
+  const made = makeCatalog(modelOf([]), []);
+  assert.ok(made.ok);
+  const { checkInput } = made.actions;
+  const good = { name: "shop", scope: "read", days: 30 };
+  const check = (change: object) => checkInput("core.token.create", { ...good, ...change });
+  for (const change of [{ days: 1 }, { days: 365 }, { name: "x" }, { name: "x".repeat(80) }, { scope: "everything" }]) {
+    assert.deepEqual(check(change), { ok: true, values: { ...good, ...change } });
+  }
+  assert.deepEqual(checkInput("core.token.create", { name: "shop", scope: "read" }), {
+    ...{ ok: true, values: { name: "shop", scope: "read", days: 90 } },
+  });
+  const wrong = [
+    ...[0, 366, 1.5, "90", null].map((days) => ({ days })),
+    ...["", "x".repeat(81), undefined].map((name) => ({ name })),
+    ...["write", undefined].map((given) => ({ scope: given })),
+    { member: "0197f0c2-0000-7000-8000-0000000000a1" },
+  ];
+  for (const change of wrong) {
+    const outcome = check(change);
+    assert.ok(!outcome.ok, JSON.stringify(change));
+    const fields = "faults" in outcome ? outcome.faults.map(({ field }) => field) : [];
+    assert.deepEqual([outcome.code, fields], ["input.invalid", Object.keys(change)]);
+  }
 });
 
 test("RFC 38 rule 11: no action calls one of them, and none is named as what could be meant", () => {
@@ -49,18 +102,18 @@ test("RFC 38 rule 11: no action calls one of them, and none is named as what cou
     `ticket.create, ticket.delete, ticket.reopen, ticket.restore, ${ofTicket}ticket.update, ticket.wait.`;
   const says = (name: string, call: string) => `${name} says that it calls ${call}, which does not exist.`;
   assert.deepEqual(
-    problemsIn(byApp({ calls: both }), byPlugin("csat", { name: "csat.survey.test", calls: both })).map(
+    problemsIn(byApp({ calls: all }), byPlugin("csat", { name: "csat.survey.test", calls: all })).map(
       ({ code, message, fix }) => [code, message, fix],
     ),
     [
-      ...both.map((call) => ["action.unknown_call", says("ticket.test", call), known("csat.survey.test, ", "")]),
-      ...both.map((call) => ["action.unknown_call", says("csat.survey.test", call), known("", "ticket.test, ")]),
+      ...all.map((call) => ["action.unknown_call", says("ticket.test", call), known("csat.survey.test, ", "")]),
+      ...all.map((call) => ["action.unknown_call", says("csat.survey.test", call), known("", "ticket.test, ")]),
     ],
   );
 });
 
 test("RFC 14 rule 4: nobody else defines an action of the framework, also none that is not there", () => {
-  const names = [...both, "core.role.drop", "core.member.export"].map((name) => ({ name }));
+  const names = [...all, "core.role.drop", "core.member.export"].map((name) => ({ name }));
   const wrong = (author: Author) => problemsIn(author).map(({ code, actions }) => [code, ...actions]);
   const refused = names.map(({ name }) => ["action.wrong_owner", name]);
   for (const author of [byApp(...names), byPlugin("csat", ...names), byPlugin("core", ...names)]) {
@@ -108,10 +161,10 @@ test("RFC 23 rule 17: a hook on one of them, or that calls one, is refused, also
 });
 
 test("RFC 23 rule 49: an app starts with them, and until they are built nobody can run one", async () => {
-  const app = appOf({ rights: both });
+  const app = appOf({ rights: all });
   const unknown = { ok: false, code: "action.unknown", message: "There is no such action." };
   const input = { member: "0197f0c2-0000-7000-8000-0000000000a1", role: "owner" };
-  for (const name of both) {
+  for (const name of all) {
     for (const asker of [ana, tom]) {
       assert.deepEqual(await app.run(name, input, { asker }), unknown);
       const asked = { workspaceId: "A", asker, cause: "command", action: name, input } as const;

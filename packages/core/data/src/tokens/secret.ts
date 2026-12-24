@@ -1,5 +1,5 @@
 // The secret of a token: making it, and telling it from every other text without the database (RFC 39 rules 1 to 5).
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { hashOf } from "@unpublished/schema";
 
 export interface Secret {
@@ -25,15 +25,16 @@ const prefix = "fwt_";
 const form = /^fwt_[A-Za-z0-9_-]{107}$/;
 const length = 111;
 
+/** The ID is a UUID of version 4: the type `uuid` of MariaDB does not take every 16 bytes. */
 export const makeSecret = (workspaceId: string, key: Uint8Array): MadeSecret =>
-  secretOf({ id: randomBytes(idBytes), workspaceId, random: randomBytes(randomPartBytes) }, key);
+  secretOf({ id: bytesOf(randomUUID()), workspaceId, random: randomBytes(randomPartBytes) }, key);
 
 /** Only for `makeSecret` and its test: nobody else chooses the random bytes. */
 export function secretOf(
   { id, workspaceId, random }: { readonly id: Uint8Array; readonly workspaceId: string; readonly random: Uint8Array },
   key: Uint8Array,
 ): MadeSecret {
-  const workspace = Buffer.from(workspaceId.replaceAll("-", ""), "hex");
+  const workspace = bytesOf(workspaceId);
   if (workspace.length !== idBytes || idOf(workspace) !== workspaceId) {
     throw new TypeError("A secret needs the ID of a workspace.");
   }
@@ -76,4 +77,5 @@ function checkKey({ length: given }: Uint8Array): void {
   }
 }
 
+const bytesOf = (id: string) => Buffer.from(id.replaceAll("-", ""), "hex");
 const idOf = (bytes: Buffer) => bytes.toString("hex").replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");

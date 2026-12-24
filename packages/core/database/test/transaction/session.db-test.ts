@@ -154,4 +154,19 @@ for (const engine of engines) {
     assert.equal(stop.signal.aborted, true);
     assert.deepEqual(await db.read(acme, ids), [1]);
   });
+
+  test(`${engine}: RFC 39 rule 12: the clock of the database goes on inside a transaction`, async (t) => {
+    await using db = await desk(t, engine);
+    await db.transaction(acme, async (session) => {
+      const first = await session.now();
+      assert.match(first, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+      assert.ok(Math.abs(Date.parse(first) - Date.now()) < 60_000, first);
+      let later = first;
+      // A few milliseconds at most. A clock that stands still would never leave this loop, so it has an end.
+      for (let asked = 0; later === first && asked < 1000; asked += 1) {
+        later = await session.now();
+      }
+      assert.ok(later > first, later);
+    });
+  });
 }
