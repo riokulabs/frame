@@ -16,7 +16,8 @@ import { id, lt, route, today } from "@riokulabs/frame";
 export const summary = route("GET /projects/:project/summary", {
   params: { project: id("project") },
   async handle({ params, data }) {
-    const open = { project: params.project, status: "open" };
+    const project = await data.project.get(params.project); // 404 if there is none for the caller
+    const open = { project: project.id, status: "open" };
     return {
       unpaid: await data.invoice.count(open), // 12
       late: await data.invoice.count({ ...open, dueAt: lt(today()) }), // 3
@@ -41,14 +42,14 @@ There, whoever forgets `orgId` adds up the invoices of all customers, and nobody
 **Amounts with a currency** never mix:
 
 ```ts
-await data.expense.sum("fee", open); // [{ amount: "15.00", currency: "EUR" }, { amount: "7.00", currency: "USD" }]
-await data.expense.sum("fee", open, { currency: "EUR" }); // { amount: "15.00", currency: "EUR" }
+await data.expense.sum("fee", open); // [{ amount: "15.0000", currency: "EUR" }, { amount: "7.0000", currency: "USD" }]
+await data.expense.sum("fee", open, { currency: "EUR" }); // { amount: "15.0000", currency: "EUR" }
 ```
 
 ## Which records
 
-- **The first argument of `count` and the second of `sum` say which.** A plain value means "is equal". For all else there is a function, as in Drizzle: `lt`, `lte`, `gt`, `gte`, `oneOf(["open", "late"])`, `empty()`, `notEmpty()`, and those for texts of [RFC 21](./0021-conditions.md), such as `startsWith`. Two in a list both have to hold: `dueAt: [gte(from), lt(to)]`. For times there are `now()`, `today(1)` for tomorrow, and `startOf("month")` ([RFC 27](./0027-finding-records.md) rule 3). All of it has to hold.
-- **Only these functions make a comparison.** What came in as JSON is never one: an object that they did not make throws a `TypeError` that names the field, and so does a value inside a comparison that is not of the type of the field. Otherwise somebody could send `{ "code": { "isEmpty": false } }` where the code expects a text, and find the invitation of somebody else.
+- **The first argument of `count` and the second of `sum` say which.** A plain value means "is equal". For all else there is a function, as in Drizzle: `lt`, `lte`, `gt`, `gte`, `oneOf(["open", "late"])` (an empty list fits nothing), `empty()`, `notEmpty()`, and those for texts of [RFC 21](./0021-conditions.md), such as `startsWith`. `both(gte(from), lt(to))` asks for two at once. For times there are `today(1)` for tomorrow, for a `date`, and `now()` and `startOf("month")` for a `datetime` ([RFC 27](./0027-finding-records.md) rule 3). They stand where a value stands, so `dueAt: today()` means "is today". All of it has to hold.
+- **Only these functions make a comparison.** What came in as JSON is never one: an object or a list that they did not make, also an empty one, throws a `TypeError` that names the field, and so does a value inside a comparison that is not of the type of the field. Otherwise somebody could send `{ "code": { "isEmpty": false } }` where the code expects a text, and find the invitation of somebody else.
 - **`findOne` and `exists` take the same,** apart from `all()`, so there is one short form to learn. What it cannot say, such as "or", is a question for `find` or `totals`.
 - **A field that does not exist is an error while writing.** For the options of an `enum` and the states, the editor makes suggestions, but takes any text: otherwise `open` above could not stand in a variable of its own. A wrong one fails at the first call with `input.invalid`, as in `find`.
 - **`count()` counts every record** that the caller may see, and `sum("total")` adds up all of them. This holds only if the argument is not there at all. If it is there and is `undefined`, `null` or an empty object, it throws a `TypeError`, and so does `undefined` or `null` for a field: a filter that was forgotten must not count everything. To say "every record" together with options, there is `all()`: `sum("fee", all(), { currency: "EUR" })`.
@@ -65,10 +66,10 @@ await data.expense.sum("fee", open, { currency: "EUR" }); // { amount: "15.00", 
 ## Numbers
 
 - **`count` is a number,** and exact.
-- **`sum` is a text with every digit,** also for whole numbers, because a sum may be larger than JavaScript can hold. It has as many digits after the point as the field. The database adds up, never as a `float`. To go on calculating, `Decimal.from(sum)` takes it ([RFC 34](./0034-exact-amounts-in-code.md)).
+- **`sum` is a text with every digit,** also for whole numbers, because a sum may be larger than JavaScript can hold. It has as many digits after the point as the field, and a `money` has always 4, as when it is read. The database adds up, never as a `float`. To go on calculating, `Decimal.from(sum)` takes it ([RFC 34](./0034-exact-amounts-in-code.md)).
 - **It adds up `integer`, `bigint`, `decimal` and `money`.** A `float` is refused with `input.invalid`, because two databases could give two sums.
 - **Empty values do not count.** Over nothing at all, the sum is `"0"` with the digits of the field, such as `"0.00"`, as with `Decimal.sum`. For `money` it is an empty list, or 0 in the currency that was named.
-- **`money` gives one amount for each currency,** by its letters from A to Z. A currency that only hidden records have is not named. With `{ currency }`, only amounts in this one count.
+- **`money` gives one amount for each currency,** by its letters from A to Z. A currency that only hidden records have is not named. With `{ currency }`, only amounts in this one count. Something that is no currency, such as `"eur"`, is `input.invalid`, and naming a currency for a field that is no `money` throws a `TypeError`.
 
 ## At the same time
 
