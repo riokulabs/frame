@@ -31,7 +31,7 @@ It ends with 1. The build server runs `fw check --json` on the same files and ge
 ```json
 {
   "ok": false,
-  "result": { "notRun": [], "notChecked": ["outside", "database"] },
+  "result": { "notRun": [], "notChecked": ["outside", "database"], "notFollowed": [] },
   "problems": [
     {
       "code": "action.unknown_field",
@@ -138,7 +138,7 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
 
 ### A new app
 
-42. `create` makes the folder if it is not there. If it holds anything, the answer is `cli.folder_not_empty`, and nothing in it changes. Before anything is written, it looks at the owners, on the path without links. The folder, if it is there, has to belong to whoever runs the command. Each folder above it has to belong to them or to root. Otherwise the answer is `cli.foreign_folder`: such an owner could put another folder in its place, and the next command would install their packages. There is no option that skips this.
+42. `create` makes the folder if it is not there. If it holds anything, the answer is `cli.folder_not_empty`, and nothing in it changes. Before anything is written, it looks at the owners, on the path without links. The folder, if it is there, has to belong to whoever runs the command. Each folder above it has to belong to them or to root. Otherwise the answer is `cli.foreign_folder`: such an owner could put another folder in its place, and the next command would install their packages. There is no option that skips this. On Windows nobody looks at owners here either (rule 3).
 43. First it writes `.creating`, which is removed at the end. A folder with `.creating` counts as empty if everything else in it is a plain file or folder that `create` itself would write. That list is in the program. A link counts as something else. What is there from before is removed and made new, also `.env`, and no file is ever written through: each is opened so that it fails if the name exists.
 44. It writes `package.json`, `app.config.json`, `tsconfig.json`, `.gitignore`, `.env`, `compose.yaml`, the script that makes the accounts of rule 46, and the folders `schema/`, `access/`, `actions/` and `migrations/` with one small example.
     - `app.config.json` names the plugins for REST and for accounts, and the second one under `providers` for `core.auth`.
@@ -280,6 +280,8 @@ All problems of the RFCs that a command rests on: 1, except rule 8.
 | 32 to 35      | On both databases: stopped after each table, then again. Two at once. A table made by hand                                                                                                                                                                                                                                                                                                                                                                                                    |
 | 36 to 41      | A member without the right. A risky action. A production target with a member who does not exist: the same answer as with one who does                                                                                                                                                                                                                                                                                                                                                        |
 | 42 to 47      | Stopped after each file, then again. A folder with one file more. Two new apps have different passwords                                                                                                                                                                                                                                                                                                                                                                                       |
+| 42, 46        | A folder above that belongs to somebody else, also behind a link. A folder named `1 Büro`, and two of the same name: each `compose.yaml` starts, with data of its own                                                                                                                                                                                                                                                                                                                         |
+| 51, 52        | A schema file with a mistake: the old types stay. `migrate plan` while a yes is missing writes them. `types` twice: `written` is `false`                                                                                                                                                                                                                                                                                                                                                      |
 | 50            | A new field with a default, with and without a fill value                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 **Tried so far:** rule 23 with Node.js 26.15.1 on Linux. A child wrote a name with `writeSync` to a fourth pipe and then went into an endless loop. The parent had the name, and `SIGKILL` ended the child. Nothing else was run yet.
@@ -300,3 +302,4 @@ All problems of the RFCs that a command rests on: 1, except rule 8.
 - 2026-12-24, rules 18, 20 and 26: the text of an error, the secrets that nobody looked for, and which names a host and a database can have.
 - 2026-12-24, rules 1, 44, 49, 51 and 52: what a new app has, the commands that come next, and the types. Until now nobody could use the types before the first start.
 - 2026-12-24, rules 42 and 46: a new app in or below a folder of somebody else, and two apps with the same name.
+- 2026-12-24, rules 20, 42, 46, 51 and 52: `notFollowed` in the example, owners on Windows, and how to test the new rules.
