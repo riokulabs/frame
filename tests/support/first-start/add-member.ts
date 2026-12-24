@@ -26,7 +26,7 @@ async function add(options: DatabaseOptions, address: string, role: string, know
   const key = await crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const accounts = makeAccounts({
     ...{ tables: accountsOf(database), check, app: "" },
-    ...{ tries: triesOf(database), keys: { tries: key, known: key }, failuresPerNetwork: 1 },
+    ...{ tries: triesOf(database), keys: { tries: key, known: key }, failuresPerNetwork: 1, signUpsPerNetwork: 1 },
   });
   const user = await accounts.userOf(address);
   if (user === undefined) {
