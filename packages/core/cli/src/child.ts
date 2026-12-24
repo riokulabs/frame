@@ -28,6 +28,11 @@ export interface ChildCall<Result extends Json> {
   readonly isResult: (value: unknown) => value is Result;
 }
 
+/** What a program needs to run at all. No other variable reaches the code of the app. */
+const variables = ["PATH", "HOME", "TMPDIR", "LANG"];
+/** The `environment` for a child that loads an app. */
+export const forAppCode = () => Object.fromEntries(variables.map((name) => [name, process.env[name]]));
+
 const mostBytes = 10_000_000;
 /** For what is still in the pipe when the child has ended. A program that it started could keep the pipe open. */
 const lastWords = 1000;

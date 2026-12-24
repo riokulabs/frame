@@ -1,0 +1,194 @@
+// `member add`: a member with roles, for trying out an app in development (RFC 38 rule 25, RFC 50 rule 5).
+import type { Settings } from "@unpublished/contracts";
+import { addMember, MemberError } from "@unpublished/control-plane";
+import {
+  type DatabaseOptions,
+  type DirectoryRow,
+  fits,
+  openDatabase,
+  openDirectory,
+  readHistory,
+} from "@unpublished/database";
+import { type Mode, quoted, readApp } from "@unpublished/kernel";
+import { addressOf } from "@unpublished/runtime";
+import { checkValue, coreMember } from "@unpublished/schema";
+import { type CliAnswer, type CliProblem, failed } from "../answer.ts";
+import { forAppCode, has, inChild, isTexts } from "../child.ts";
+import { databaseProblem } from "../database-problem.ts";
+import type { Command } from "../options.ts";
+import { program } from "../program.ts";
+import { targetOf } from "../target.ts";
+
+/** In the form that `--as` takes. */
+type Added = { member: string };
+interface Wanted {
+  readonly roles: readonly string[];
+  readonly name?: string;
+  /** The name or the ID. Absent: the only one. */
+  readonly workspace?: string;
+}
+
+const patience = 60_000;
+const isRoles = (value: unknown): value is { roles: string[] } => has(value, { roles: isTexts });
+
+const invalid = (option: string, message: string, fix: string): CliProblem => ({
+  ...{ code: "cli.invalid_value", where: [`command line: --${option}`], message: `"--${option}" ${message}`, fix },
+});
+
+/** What was typed. No answer shows the name: it is personal. */
+function wantedIn({ roles, name, workspace }: Readonly<Record<string, unknown>>): Wanted | CliProblem {
+  const names = String(roles).split(",");
+  if (names.includes("")) {
+    const fix = 'write the names of roles with a comma between two, such as "--roles=owner,agent".';
+    return invalid("roles", "has a comma without a name before or after it.", fix);
+  }
+  const [nameField] = coreMember.fields;
+  const checked = name === undefined ? undefined : checkValue(nameField, name);
+  if (checked?.ok === false) {
+    const message = `is not right. Expected: ${checked.faults[0]}.`;
+    return invalid("name", message, "write how the member is called, or leave it out.");
+  }
+  return {
+    roles: names,
+    ...(typeof name === "string" ? { name } : {}),
+    ...(typeof workspace === "string" ? { workspace } : {}),
+  };
+}
+
+const signInRequired = ({ because = "environment" }: Mode): CliProblem => ({
+  code: "cli.sign_in_required",
+  where: [`settings["core"]["${because}"]`],
+  message:
+    "This database counts as production. There, only somebody who is signed in may add a member, and the command line cannot sign anybody in yet.",
+  fix: "use a database for development. Its host, port and name, and APP__CORE__ENVIRONMENT=development, have to stand in one place, such as the file .env of the app.",
+});
+
+/** `addMember` does not look whether there is such a workspace, so this has to come before it. */
+function workspaceIn(
+  rows: readonly DirectoryRow[],
+  wanted: string | undefined,
+): { readonly id: string } | { readonly problem: CliProblem } {
+  const code = "workspace.not_found";
+  if (rows.length === 0) {
+    const fix = `start the app once: that makes one. The command: "${program} start".`;
+    return { problem: { code, where: [], message: "The app has no workspace yet.", fix } };
+  }
+  const found = rows.filter(
+    ({ id, name, state }) => state === "active" && (wanted === undefined || wanted === id || wanted === name),
+  );
+  const [one, another] = found;
+  if (another !== undefined) {
+    const message = 'The app has more than one workspace, and "--workspace" does not say which.';
+    const fix = 'write "--workspace=" and the name or the ID of one.';
+    return { problem: { code: "cli.missing_value", where: ["command line"], message, fix } };
+  }
+  if (one === undefined) {
+    const message = `The app has no workspace${wanted === undefined ? " that is ready" : ` ${quoted(wanted)}`}.`;
+    const fix = 'look at the name. If the app has only one workspace, leave "--workspace" out.';
+    return { problem: { code, where: ["command line: --workspace"], message, fix } };
+  }
+  return { id: one.id };
+}
+
+async function workspacesOf(options: DatabaseOptions): Promise<readonly DirectoryRow[]> {
+  const directory = await openDirectory(options);
+  return directory.list().finally(directory.close);
+}
+
+async function addTo(options: DatabaseOptions, folder: string, known: readonly string[], wanted: Wanted) {
+  const past = await readHistory(folder);
+  if (!past.ok) {
+    return failed<Added>(past.problems);
+  }
+  const database = await openDatabase(options);
+  try {
+    const unfit = await fits(database, past.history);
+    if (unfit !== undefined) {
+      return failed<Added>([unfit]);
+    }
+    const workspace = workspaceIn(await workspacesOf(options), wanted.workspace);
+    if ("problem" in workspace) {
+      return failed<Added>([workspace.problem]);
+    }
+    const { roles, name } = wanted;
+    const id = await addMember(database, workspace.id, { roles, known, ...(name === undefined ? {} : { name }) });
+    return { ok: true, result: { member: `member:${id}` }, problems: [] };
+  } finally {
+    await database.close();
+  }
+}
+
+function problemOf(error: unknown, known: readonly string[]): CliProblem {
+  if (error instanceof MemberError && error.role !== undefined) {
+    const names = ["owner", ...known.filter((role) => role !== "public")];
+    return {
+      code: error.code,
+      where: ["command line: --roles"],
+      message: `${quoted(error.role)} is no role that a member can have in this app.`,
+      fix: `write names of these, with a comma between two: ${names.map(quoted).join(", ")}.`,
+    };
+  }
+  return databaseProblem(error, "database", "Then run this again.");
+}
+
+/** Loads the app only once the password is there, and connects only once its roles are known. */
+async function addWith(core: Settings, folder: string, wanted: Wanted): Promise<CliAnswer<Added>> {
+  const address = addressOf(core, false);
+  if (address === undefined) {
+    throw new TypeError("A setting of the database is missing, and nobody said so.");
+  }
+  const module = new URL("./roles-in-child.js", import.meta.url);
+  const loaded = await inChild({ module, folder, patience, environment: forAppCode(), isResult: isRoles });
+  if (!loaded.ok || loaded.result === null) {
+    return { ok: false, result: null, problems: loaded.problems }; // The child has added the commands to them.
+  }
+  const { roles } = loaded.result;
+  try {
+    return await addTo({ ...address, max: 1 }, folder, roles, wanted);
+  } catch (error) {
+    return failed([problemOf(error, roles)]);
+  }
+}
+
+export const memberAdd: Command<Added> = {
+  name: "member add",
+  about: [
+    "Add a member with roles to a workspace, and print the ID that --as takes",
+    "Nobody can sign in as this member: it is for trying out what a role may do. Each run makes a new one. It works only with a",
+    "database for development. It runs the code of the app and its plugins, and sends the password of the database to the host",
+    "that the app names, so use it only with an app that you trust.",
+  ],
+  options: {
+    roles: {
+      ...{ type: "string", needed: true },
+      help: "The names of its roles, with a comma between two, such as owner,agent",
+    },
+    name: { type: "string", help: "How the member is called" },
+    workspace: {
+      type: "string",
+      help: "The name or the ID of the workspace. It may be left out if the app has only one",
+    },
+  },
+  async run({ folder, options }) {
+    const wanted = wantedIn(options);
+    if ("code" in wanted) {
+      return failed([wanted]);
+    }
+    const app = await readApp(folder);
+    if (!app.ok) {
+      return failed(app.problems);
+    }
+    const { settings = {} } = app.app.config;
+    const read = await targetOf({ folder, settings, needed: ["databaseUser"] }, process.env);
+    if (!read.ok) {
+      return failed(read.problems);
+    }
+    const { mode, connect } = read.target;
+    if (mode.mode !== "development") {
+      return failed([signInRequired(mode)]);
+    }
+    const connection = await connect();
+    return connection.ok ? addWith(connection.core, folder, wanted) : failed(connection.problems);
+  },
+  inWords: ({ member }) => [member],
+};
