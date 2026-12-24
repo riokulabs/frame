@@ -411,6 +411,10 @@ importers:
         version: 7.8.0
 
   packages/core/mail:
+    dependencies:
+      nodemailer:
+        specifier: 10.6.7
+        version: 10.6.7
     devDependencies:
       '@types/node':
         specifier: 26.6.12
@@ -949,6 +953,10 @@ packages:
     resolution: {integrity: sha512-FixtE239Gl6Gz0ZGCK0WzvNwObNCIwVT+L7zQcf1QgcA6AzBxblzqe9OT88qiucNkhsjSOqiogSaF5jVbJiqSA==}
     engines: {node: ^20.0.0 || >=22.0.0}
 
+  nodemailer@10.6.7:
+    resolution: {integrity: sha512-oM3qCUHeOdWD7Y88IymeI/zl33dbg585hKl49e1inGhb5Z9fSOGSdrXXTCkbw6389t6Dhwf369nyF1z2tGnvLQ==}
+    engines: {node: '>=20.0.0'}
+
   pg-cloudflare@1.4.1:
     resolution: {integrity: sha512-6PQbsFWZcp9EmJEwy5cGQ2La+AMWpP46lgbb8X+U/XsHIUweYDNCpeuKck5RxL2MdVFi7krbbEi5nX4Zh7JhrQ==}
 
@@ -1303,6 +1311,8 @@ snapshots:
       lru-cache: 11.6.0
 
   nanostores@1.5.5: {}
+
+  nodemailer@10.6.7: {}
 
   pg-cloudflare@1.4.1:
     optional: true
