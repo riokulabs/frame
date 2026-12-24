@@ -236,9 +236,11 @@ test("RFC 11 rule 19: the second signal ends the stop at once", inTime, async ()
 });
 
 test("RFC 11 rule 35: a report that is longer than a pipe arrives whole", inTime, async () => {
+  // The causes make it long. Without them it would take 400 plugins, and loading so many fills the memory of the container.
   const text = "x".repeat(200);
-  const names = Array.from({ length: 400 }, (_, index) => `p${String(index).padStart(3, "0")}`);
-  const before = `throw new Error("${text}");`;
+  const names = Array.from({ length: 180 }, (_, index) => `p${String(index).padStart(3, "0")}`);
+  const before = `const text = "${text}"; const because = (cause) => new Error(text, { cause });
+    throw because(because(because(new Error(text))));`;
   const app = new Program(await write(Object.fromEntries(names.map((name) => [name, { before }]))));
   app.child.stderr?.once("data", () => {
     app.child.stderr?.pause();
@@ -246,10 +248,11 @@ test("RFC 11 rule 35: a report that is longer than a pipe arrives whole", inTime
   });
   const { code, stdout, stderr } = await app.result();
   assert.deepEqual([code, stdout], [1, ""]);
-  assert.ok(stderr.length > 100_000, String(stderr.length));
+  // Linux takes up to 183,000 bytes here while nobody reads. A shorter report would arrive whole without any care.
+  assert.ok(stderr.length > 200_000, String(stderr.length));
   assert.deepEqual(
-    [...stderr.matchAll(/^ {2}(p\d+) says: (x+)$/gmu)].map(([, name, said]) => [name, said]),
-    names.map((name) => [name, text]),
+    [...stderr.matchAll(/^ {2}(?:The cause: )?(p\d+) says: (x+)$/gmu)].map(([, name, said]) => [name, said]),
+    names.flatMap((name) => Array.from({ length: 4 }, () => [name, text])),
   );
   assert.ok(stderr.endsWith(".\n"), stderr.slice(-200));
 });

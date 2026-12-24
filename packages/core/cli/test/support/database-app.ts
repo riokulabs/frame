@@ -27,6 +27,7 @@ export const { engine, host, port, user, password }: Server = JSON.parse(given);
 export const setup = { engine, host, port, user, tls: false, password: { reveal: () => password } } as const;
 
 export const files = {
+  "package.json": { version: "2027.1.3" },
   "app.config.json": { app: "helpdesk", plugins: ["survey"] },
   "node_modules/survey/package.json": { type: "module" },
   "node_modules/survey/plugin.manifest.json": { format: 1, key: "survey", module: "./index.js" },
