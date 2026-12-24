@@ -9,7 +9,10 @@ export {
   type HookProblem,
   makeRunner,
   type PluginRun,
+  type ReplacedToken,
   type RestingHook,
   type Runner,
   type RunnerOptions,
+  type TokenActions,
+  type TokenChange,
 } from "./run/run.ts";

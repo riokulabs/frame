@@ -49,6 +49,7 @@ export {
 } from "./plan/plan.ts";
 export {
   announce,
+  contract,
   expand,
   type FillTask,
   fits,
@@ -88,4 +89,4 @@ export {
   tryAgain,
   type Whole,
 } from "./transaction/transaction.ts";
-export { type Directory, type DirectoryRow, openDirectory, writeMember } from "./workspaces/workspaces.ts";
+export { type Directory, type DirectoryRow, openDirectory, raiseAccess, writeMember } from "./workspaces/workspaces.ts";
