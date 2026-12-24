@@ -30,6 +30,12 @@ test("(S) RFC 47 rule 6: an address that is not named is the sender, whatever th
   assert.equal(senderOf("127.0.0.1", person, proxiesOf([])), "127.0.0.1");
 });
 
+test("(S) RFC 47 rule 6: an address with a zone is the one without it, for a proxy and for a sender", () => {
+  const named = proxiesOf(["fe80::1"]);
+  assert.equal(senderOf("fe80::1%eth0", person, named), person);
+  assert.equal(senderOf("fe80::2%eth0", person, named), "fe80::2");
+});
+
 test("RFC 47 rule 6: if every address is that of a proxy, it is the first one", () => {
   assert.equal(sender("192.0.2.1, 192.0.2.2"), "192.0.2.1");
 });

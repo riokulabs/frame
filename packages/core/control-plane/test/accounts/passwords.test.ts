@@ -62,9 +62,12 @@ test("RFC 52 rule 16: each entry of the list can be met: 15 characters or more, 
 
 test("S-033.2: the built package has the list, and a refusal reaches neither the provider nor the link", async () => {
   const unused = async () => assert.fail("Nothing but a look at the link is needed.");
+  const key = await crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const accounts = makeAccounts({
     app: "Help",
     check: { signUp: unused, signIn: unused, hash: unused },
+    tries: { countTries: unused, addTry: unused, removeTry: unused, removeEndedTries: unused },
+    ...{ keys: { tries: key, known: key }, failuresPerNetwork: 100 },
     tables: {
       ...{ userByAddress: unused, addUser: unused, setPassword: unused, lockPassword: unused, putLink: unused },
       ...{ useLink: unused, addSignIn: unused, userOfSignIn: unused, removeSignIn: unused, removeSignInsOf: unused },
@@ -72,7 +75,7 @@ test("S-033.2: the built package has the list, and a refusal reaches neither the
       findLink: async () => ({ kind: "sign-up", address: "eve@example.com" }),
     },
   });
-  assert.deepEqual(await accounts.finish("link", "CorrectHorseBatteryStaple"), {
+  assert.deepEqual(await accounts.finish("link", "CorrectHorseBatteryStaple", { sender: "198.51.100.7" }), {
     ...{ ok: false, code: "input.invalid", message: refusedFor(isCommon), fields: ["password"] },
     faults: [{ field: "password", expected: "a password that is hard to guess" }],
   });

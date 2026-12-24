@@ -1,5 +1,6 @@
 // Lets only so many tries through, however many ask at the same moment and on however many servers (RFC 52).
 import type { webcrypto } from "node:crypto";
+import { isIPv6 } from "node:net";
 import type { Tries } from "@unpublished/database";
 
 export interface Limit {
@@ -19,6 +20,17 @@ export type Tried = { readonly undo: () => Promise<void> } | "reached";
 export async function aboutOf(key: webcrypto.CryptoKey, count: string, value: string): Promise<string> {
   const text = new TextEncoder().encode(`${count}\0${value}`);
   return Buffer.from(await globalThis.crypto.subtle.sign("HMAC", key, text)).toString("base64url");
+}
+
+/** What counts of a sender (rule 4): of an address of IPv6 only the first 64 bits, because one person has all the rest. */
+export function networkOf(sender: string): string {
+  if (!isIPv6(sender) || sender.includes("%")) {
+    return sender;
+  }
+  const [before = "", behind] = new URL(`http://[${sender}]`).hostname.slice(1, -1).split("::");
+  const [first, last] = [before, behind ?? ""].map((part) => part.split(":").filter((group) => group !== ""));
+  const zeros = Array.from({ length: 8 - (first?.length ?? 0) - (last?.length ?? 0) }, () => "0");
+  return `${[...(first ?? []), ...zeros, ...(last ?? [])].slice(0, 4).join(":")}::/64`;
 }
 
 /**
@@ -48,4 +60,22 @@ export async function tryOnce(tries: Tries, limits: readonly Limit[]): Promise<T
     }
   }
   return { undo };
+}
+
+const minute = 60_000;
+const mostAtOnce = 10_000;
+
+/** Rule 6, for as long as the process runs. It does not keep the process alive. */
+export function removeEndedTries(tries: Tries): void {
+  let isRemoving = false;
+  const remove = async () => {
+    if (isRemoving) {
+      return;
+    }
+    isRemoving = true;
+    // They count for nothing any more. If the database is away, the next minute is early enough.
+    await tries.removeEndedTries(mostAtOnce).catch(() => {});
+    isRemoving = false;
+  };
+  setInterval(remove, minute).unref();
 }

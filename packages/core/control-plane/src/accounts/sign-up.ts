@@ -1,5 +1,6 @@
-// Signs somebody up with an address, a link and a password (RFC 45 rules 7 to 12 and 15 to 17).
+// Signs somebody up with an address, a link and a password (RFC 45 rules 7 to 12 and 15 to 17, RFC 52 rule 10).
 import { type Accounts as AccountTables, DatabaseError } from "@unpublished/database";
+import { newKnown } from "./known.ts";
 import { newLink } from "./new-link.ts";
 import { type AccountMail, failed, type Outcome } from "./outcome.ts";
 import type { AccountOptions } from "./sign-in.ts";
@@ -23,7 +24,7 @@ const taken = new Error("This address has a user.");
 
 /** `link` is one of the kind `sign-up`, and `password` fits. */
 export async function finishSignUp(
-  { tables, check }: AccountOptions,
+  { tables, check, keys }: AccountOptions,
   link: string,
   password: string,
   older: string | undefined,
@@ -35,8 +36,13 @@ export async function finishSignUp(
         return failed;
       }
       const { address } = found;
+      let hash = "";
       const own = {
         ...rows,
+        setPassword: async (user: string, given: string) => {
+          await rows.setPassword(user, given);
+          hash = given;
+        },
         addSignIn: endingOlder(rows, older),
         addUser: (given: string) => rows.addUser(given).catch(isTaken),
       };
@@ -44,7 +50,7 @@ export async function finishSignUp(
       if (signedIn === undefined) {
         throw taken;
       }
-      return { ok: true as const, ...signedIn };
+      return { ok: true as const, ...signedIn, known: await newKnown(keys.known, address, hash) };
     });
   } catch (error) {
     if (error === taken) {

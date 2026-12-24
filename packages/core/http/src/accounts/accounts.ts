@@ -1,21 +1,21 @@
 // The door of this folder: signing up, in and out, and who has the cookie of a sign-in (RFC 45). In development alone.
 import type { WhoAsks } from "../checks/checks.ts";
 import { type AnswerOptions, addresses, isAway, makeAnswer } from "./answer.ts";
-import { signInCookie } from "./cookie.ts";
+import { knownCookie, signInCookie } from "./cookie.ts";
 
-export type { AccountMail, Accounts, Outcome, SignedIn } from "./answer.ts";
+export type { AccountMail, Accounts, From, Outcome, SignedIn } from "./answer.ts";
 
 interface Where {
   readonly mode: "development" | "production";
   readonly port: number;
 }
 
-export function makeSigningIn(options: Omit<AnswerOptions, "cookie"> & Where) {
+export function makeSigningIn(options: Omit<AnswerOptions, "cookie" | "known"> & Where) {
   const cookie = signInCookie(options.mode, options.port);
   return {
     cookie: cookie.name,
     addresses,
-    answer: makeAnswer({ ...options, cookie }),
+    answer: makeAnswer({ ...options, cookie, known: knownCookie(options.mode, options.port) }),
     /** `others` is asked for everything that is not the cookie of a sign-in (rule 27). */
     whoAsks<Asker>(others: WhoAsks<Asker>): WhoAsks<Asker> {
       return async (credentials) => {
