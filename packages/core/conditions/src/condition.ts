@@ -7,7 +7,10 @@ export type Param = { readonly param: string };
 /** Only amounts in the same currency are compared (rule 34). */
 export type Amount = { readonly amount: string; readonly currency: string };
 export type Item = string | number | boolean | Amount;
-export type Operator = "isEmpty" | "eq" | "in" | "lt" | "lte" | "gt" | "gte" | "contains" | "startsWith";
+export type ExactOperator = "isEmpty" | "eq" | "in" | "lt" | "lte" | "gt" | "gte" | "contains" | "startsWith";
+/** Capital letters and accents do not count. Only in a filter (RFC 28 rules 18 and 19). */
+export type FoldedOperator = "ieq" | "icontains" | "istartsWith";
+export type Operator = ExactOperator | FoldedOperator;
 /** `currencyOf` for the currency of an amount, such as `fee.currency` (rule 36). */
 export type Part = Ref | { readonly system: SystemField } | { readonly currencyOf: Ref };
 /** A relation field of the collection, or one of another collection that points to it. */

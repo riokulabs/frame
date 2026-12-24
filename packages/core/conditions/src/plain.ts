@@ -1,7 +1,19 @@
 // The plain form of a condition: only "and", "or" comparisons, and "some" and "none" of related records (RFC 21
 // rules 20 to 25, 37 and 38). It has no "not".
 import type { Form, Ref } from "@unpublished/contracts";
-import type { Checked, CheckedCondition, Item, Kind, Operator, Param, Part, Way } from "./condition.ts";
+import type {
+  Checked,
+  CheckedCondition,
+  ExactOperator,
+  FoldedOperator,
+  Item,
+  Kind,
+  Operator,
+  Param,
+  Part,
+  Way,
+} from "./condition.ts";
+import { fold } from "./fold/fold.ts";
 
 /** `isOther`: there is an amount, and its currency is not that of the value. */
 export type Opposite = "isOther" | "isPresent" | "ne" | "notIn" | "notContains" | "notStartsWith";
@@ -12,18 +24,20 @@ export type Plain =
   | { readonly or: readonly Plain[] }
   | {
       readonly field: Part;
-      readonly op: Operator | Opposite;
+      readonly op: ExactOperator | Opposite;
       readonly form: Form;
       readonly value?: Item | readonly Item[] | Param;
       /** What a field with a value answers when the param is an empty text. Without it, that is a value like any other. */
       readonly whenEmpty?: boolean;
+      /** The folded form of the field is compared (RFC 28 rule 18). The value is folded already. */
+      readonly folded?: true;
     }
   /** The name of a param. */
   | { readonly isMissing: string }
   | { readonly relation: Way; readonly collection: Ref; readonly some: Plain }
   | { readonly relation: Way; readonly collection: Ref; readonly none: Plain };
 
-const opposites: Readonly<Record<Operator, Operator | Opposite>> = {
+const opposites: Readonly<Record<ExactOperator, ExactOperator | Opposite>> = {
   isEmpty: "isPresent",
   eq: "ne",
   in: "notIn",
@@ -34,6 +48,12 @@ const opposites: Readonly<Record<Operator, Operator | Opposite>> = {
   contains: "notContains",
   startsWith: "notStartsWith",
 };
+const exact: Readonly<Record<FoldedOperator, ExactOperator>> = {
+  ieq: "eq",
+  icontains: "contains",
+  istartsWith: "startsWith",
+};
+const isFolded = (op: Operator): op is FoldedOperator => Object.hasOwn(exact, op);
 
 interface Setting {
   readonly kind: Kind;
@@ -84,8 +104,15 @@ function turned(setting: Setting, condition: CheckedCondition, isNot: boolean, q
     : comparedForFilter(setting, condition, isNot, question);
 }
 
-function comparisonOf({ collection: _, isAmount: __, ...comparison }: CheckedComparison, isNot: boolean) {
-  return { ...comparison, op: isNot ? opposites[comparison.op] : comparison.op };
+function comparisonOf({ collection: _, isAmount: __, op, ...comparison }: CheckedComparison, isNot: boolean) {
+  if (!isFolded(op)) {
+    return { ...comparison, op: isNot ? opposites[op] : op };
+  }
+  if (typeof comparison.value !== "string") {
+    throw new TypeError(`The comparison ${op} needs a text.`);
+  }
+  const value = fold(comparison.value);
+  return { ...comparison, op: isNot ? opposites[exact[op]] : exact[op], value, folded: true as const };
 }
 /** In another currency, an amount is unknown, so it could fit and its opposite too (rule 37). */
 const inOther = ({ field, form, op, value, isAmount }: CheckedComparison): Plain[] =>
@@ -95,6 +122,9 @@ const emptiness = (field: Part, form: Form, op: "isEmpty" | "isPresent" = "isEmp
 /** Nobody knows what stands in an empty field or in a param without a value, so it could be anything (rule 13). */
 function comparedForAccess(condition: CheckedComparison, isNot: boolean, question: Question): Plain {
   const { op, value } = condition;
+  if (isFolded(op)) {
+    throw new TypeError(`A condition for access does not have the comparison ${op}.`);
+  }
   const isParam = typeof value === "object" && "param" in value;
   // Every text contains an empty one. A person whose attribute is empty would see every record.
   const isPart = isParam && (op === "contains" || op === "startsWith");
@@ -110,7 +140,7 @@ function comparedForAccess(condition: CheckedComparison, isNot: boolean, questio
 function comparedForFilter(setting: Setting, condition: CheckedComparison, isNot: boolean, question: Question): Plain {
   const { field, op, form, collection } = condition;
   const plain = comparisonOf(condition, isNot);
-  const isEmpty = emptiness(field, form);
+  const isEmpty: Plain = { ...emptiness(field, form), ...(isFolded(op) ? { folded: true } : {}) };
   if (collection === undefined || "system" in field || "currencyOf" in field) {
     const others = [
       ...(isNot && op !== "isEmpty" ? [isEmpty] : []),
