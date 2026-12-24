@@ -28,16 +28,18 @@ const replacing = (own: unknown, name: string, value: unknown): Changed =>
     : { input: own, ofOther: [] };
 const settingOf = (input: unknown, name: string) => (isObject(input) ? input[name] : undefined);
 
+/** For a new record, its own ID is a setting too: the input leaves it out, and then it gets that of a record that is there. */
 export function changesOf({ name: action, source, target, input }: CatalogAction): readonly Change[] {
   const [collection = ""] = action.split(".");
   const ids = Object.entries(input).filter(([, { type }]) => type === "id");
   const texts = Object.entries(input).filter(([, { type }]) => type === "string" || type === "text");
-  const isCreating = source === "collection" && action === `${collection}.create`;
   return [
     ...ids.map(
       ([name, { settings }]): Change => ({
         way: `the ID in ${name}`,
-        ...(source === "collection" && name !== target && { relation: `${collection}.${name}` }),
+        ...(source === "collection" &&
+          name !== target &&
+          settings["new"] !== true && { relation: `${collection}.${name}` }),
         async make(own, other, idIn) {
           const id = settingOf(other, name) ?? (await idIn(String(settings["collection"])));
           return replacing(own, name, settings["many"] === true && !Array.isArray(id) ? [id] : id);
@@ -52,15 +54,6 @@ export function changesOf({ name: action, source, target, input }: CatalogAction
       }),
     ),
     { way: "the whole input", make: async (_, other) => ({ input: other, ofOther: "all" }) },
-    ...(isCreating
-      ? [
-          {
-            way: "the ID of a record that is there",
-            make: async (own: unknown, _: unknown, idIn: (from: string) => Promise<string>) =>
-              replacing(own, "id", await idIn(collection)),
-          },
-        ]
-      : []),
   ];
 }
 

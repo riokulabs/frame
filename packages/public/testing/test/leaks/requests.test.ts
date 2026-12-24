@@ -33,7 +33,11 @@ const inputs = {
 test("(S) RFC 33 rule 40: each ID, each text and the whole input of the other one, and to create, an ID that is there", async () => {
   const own = { shop: "a", name: "of Acme", count: 1 };
   const other = { shop: "b", name: "of Birch", note: "note of Birch", count: 2 };
-  assert.deepEqual(await requestsOf(action("rental.create", "collection", inputs), own, other), {
+  const create = action("rental.create", "collection", {
+    id: field("id", { collection: "rental", new: true }),
+    ...inputs,
+  });
+  assert.deepEqual(await requestsOf(create, own, other), {
     "": { input: own, ofOther: [] },
     "the ID in shop": { input: { ...own, shop: "b" }, ofOther: ["shop"] },
     // Both left it out.
@@ -41,10 +45,9 @@ test("(S) RFC 33 rule 40: each ID, each text and the whole input of the other on
     "the text in name": { input: { ...own, name: "of Birch" }, ofOther: ["name"] },
     "the text in note": { input: { ...own, note: "note of Birch" }, ofOther: ["note"] },
     "the whole input": { input: other, ofOther: "all" },
-    "the ID of a record that is there": { input: { ...own, id: "new rental of Birch" }, ofOther: ["id"] },
+    "the ID in id": { input: { ...own, id: "new rental of Birch" }, ofOther: ["id"] },
   });
-  // Code that is called the same creates nothing by itself.
-  const ways = changesOf(action("rental.create", "code", { count: field("integer") })).map(({ way }) => way);
+  const ways = changesOf(action("rental.count", "code", { count: field("integer") })).map(({ way }) => way);
   assert.deepEqual(ways, ["the whole input"]);
 });
 
@@ -52,6 +55,8 @@ test("RFC 33 rule 44: a relation is counted where a collection has it, and not t
   const relations = (of: CatalogAction) => changesOf(of).flatMap(({ relation }) => relation ?? []);
   const update = { ...action("rental.update", "collection", { id: field("id"), ...inputs }), target: "id" };
   assert.deepEqual(relations(update), ["rental.shop", "rental.tags"]);
+  const create = action("rental.create", "collection", { id: field("id", { collection: "rental", new: true }) });
+  assert.deepEqual(relations(create), []);
   assert.deepEqual(relations(action("rental.late", "code", inputs)), []);
 });
 

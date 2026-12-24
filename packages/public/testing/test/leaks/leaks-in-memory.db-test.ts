@@ -10,7 +10,9 @@ const expected = (leaky: ReadonlyMap<string, { readonly at: string }>) =>
 
 test("(S) S-024.2: a title, a count, a sum, an order and the names of all workspaces are found, each at its place", async () => {
   const report = await check(await deskWith({ helpers, actions: [...inMemory.values()].map(({ code }) => code) }));
-  assert.deepEqual(foundIn(report), expected(inMemory));
+  // The kept title is one that was not there before, and later another one.
+  const later = ["leak.found", "ticket.tellsTitle", "output.said"];
+  assert.deepEqual(foundIn(report), [...expected(inMemory), later]);
   assert.equal(report.result, "failed");
   assert.deepEqual(report.untested, []);
   const { collections, relations, actions } = report.tried;
