@@ -14,11 +14,13 @@ Everything on this page works today. A test follows it from top to bottom, so it
 - **Deleting and restoring a record.** This page lists these actions, but an app that runs does not have them yet.
 - **Fields of the types `number` and `file`.** An app that runs cannot create a record in a collection with a `number`. The type `file` is refused by the check.
 - **A field cannot point to several records.** Until it can, a book with two authors needs a third collection, `authorship`, with a relation to `book` and one to `author`: one record for each author of a book.
-- **Taking away a plugin that added fields to your collections.** The next migration is planned so that the fields and their values stay. But a database that has its tables already cannot run it yet: it stops with an error, before anything changes.
+- **A fill value for the records that are there.** You can plan a migration with one, but no database can run it yet: it stops before anything changes ([issue 1158](https://github.com/riokulabs/frame/issues/1158)).
+- **A field that you add or make `unique` later.** The migration runs, but two records can still have the same value, and no message says so ([issue 269](https://github.com/riokulabs/frame/issues/269)). A field that was unique when its collection was made works.
+- **A transition with an `event`.** The check accepts it, but in an app that runs, the action fails and nothing is saved. Leave `event` out for now.
 - **The framework cannot be installed, and has no license.** [A first app with plugins](./first-app.md) says what that means.
 
 **Where to import from:** the packages have names for the time being, such as `@unpublished/runtime`. The [RFCs](../rfcs/README.md) write `@scope/sdk` in their examples: that is `@unpublished/sdk`. The code of
-an app or a plugin imports from it. The other packages, such as `kernel`, are only for the small files that stand in for the command line.
+an app or a plugin imports from it. The other packages, such as `kernel`, are only for the small files on these pages.
 
 ## Before you begin
 
@@ -59,7 +61,7 @@ If you have a clone from the first guide, run `git pull` in `frame` and go on fr
 }
 ```
 
-There is no command line yet, so two small files take its place. `inWords` gives a problem as a text: its code, what is wrong, its place and a way to fix it.
+Two small files lock the app and check it. Inside the clone, `npx fw-dev resolve` and `npx fw-dev check` do the same, but the check of the command line does not list the actions. `inWords` gives a problem as a text: its code, what is wrong, its place and a way to fix it.
 
 The first file writes the lock file, which records the plugins of an app. This app has none, but it needs the file all the same:
 
@@ -552,6 +554,8 @@ For the same reason, a copied field needs an ID of its own. If you forget it, th
 ## Add a text later
 
 If you add a text (`string`) with a default, the records that a release from before still makes meanwhile have that text empty, not with the default. So a required one needs a fill value for them.
+
+No database can run a migration with a fill value yet ([issue 1158](https://github.com/riokulabs/frame/issues/1158)). Without one, the migration runs, and every record from before has the field empty, although it is required. New records need a value.
 
 ## Where to read on
 
