@@ -15,6 +15,7 @@ const find = {
   mariadb: "SELECT user_id FROM sys_sign_in WHERE hash = ? AND ends_at > UTC_TIMESTAMP(3)",
 };
 const remove = onBoth("DELETE FROM sys_sign_in WHERE hash = ?");
+const removeAll = onBoth("DELETE FROM sys_sign_in WHERE user_id = ?");
 
 export async function addSignIn(send: Send, user: string, secret: string): Promise<void> {
   checkSecret(secret);
@@ -29,4 +30,8 @@ export async function userOfSignIn(send: Send, secret: string): Promise<string |
 
 export async function removeSignIn(send: Send, secret: string): Promise<void> {
   await send(remove, [hashOf(secret)]);
+}
+
+export async function removeSignInsOf(send: Send, user: string): Promise<void> {
+  await send(removeAll, [user]);
 }

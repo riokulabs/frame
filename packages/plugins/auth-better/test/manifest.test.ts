@@ -13,7 +13,7 @@ test("RFC 45 rule 2: the plugin provides core.auth, and asks for nothing", () =>
     provides: { "core.auth": "1.0.0" },
   });
   assert.deepEqual([plugin.key, plugin.provides], ["auth-better", { "core.auth": "1.0.0" }]);
-  assert.deepEqual(Object.keys(plugin.services?.["core.auth"] ?? {}), ["signUp", "signIn"]);
+  assert.deepEqual(Object.keys(plugin.services?.["core.auth"] ?? {}), ["signUp", "signIn", "hash"]);
 });
 
 test("RFC 45 rule 37: the version of the library is exact, and the manifest is in the package", () => {
