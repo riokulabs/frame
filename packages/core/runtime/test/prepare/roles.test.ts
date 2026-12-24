@@ -26,7 +26,8 @@ async function prepared(folder: string, options?: PrepareOptions, environment = 
 const system = [{ kind: "system", roles: ["test.all"] } as const];
 const member = [{ kind: "member", member: "0197f0c2-0000-7000-8000-0000000000a1", roles: ["test.all"] } as const];
 const rightsOf = ({ actions, model }: PreparedApp) => [
-  ...actions.catalog.map(({ name }) => name),
+  // One has no right: whoever has a token may replace it (RFC 39 rule 29).
+  ...actions.catalog.flatMap(({ name, permissions }) => permissions.filter((right) => right === name)),
   ...[...model.collections, ...model.core].map(({ name }) => `${name}.read`),
 ];
 
