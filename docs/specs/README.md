@@ -88,6 +88,7 @@ The parts of a spec that come in another stage stand [at the end](#parts-that-co
 | [S-095](./S-095-sign-in-with-google-or-github.md)             | Signing in with an account at Google or GitHub                             | Opens together with the other ways to sign in (S-033)                                 |
 | [S-096](./S-096-a-client-that-knows-my-app.md)                | A page of one's own that knows every field of the app                      | How large: not measured yet                                                           |
 | [S-099](./S-099-begin-with-an-app-that-works.md)              | A new app begins empty or as a help desk                                   | Waits for sample data in a new app                                                    |
+| [S-102](./S-102-look-at-the-data.md)                          | A screen to look at records while an app is built                          | S-102.4 and S-102.5 come after the rest                                               |
 
 ## Drafts: drafts and languages in the core
 
