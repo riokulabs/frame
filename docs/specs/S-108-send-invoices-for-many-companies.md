@@ -25,7 +25,7 @@ The names of files are those that Tom would choose. The designs decide how the c
 | `schema/invoice.json`       | Number, project, note, day when it is due, total, status, and to whom it went | all     | 1    |
 | `schema/invoice-line.json`  | Invoice, text, quantity, price of one                                         | S-108.2 | 1    |
 | `schema/payment.json`       | Invoice, amount, the ID at the payment service. Append-only                   | S-108.3 | 1    |
-| `access/roles.ts`           | `accountant` and `worker` for people, `payments` and `customer-page` for routes | all     | 1    |
+| `access/roles.ts`           | `accountant` and `worker` for people, `sender`, `payments` and `customer-page` for routes | all     | 1    |
 | `routes/project-summary.ts` | What is still unpaid in a project                                             | S-108.1 | 1    |
 | `routes/send-invoice.ts`    | Sending an invoice                                                            | S-108.2 | 1    |
 | `routes/pay.ts`             | The page that a customer opens                                                | S-108.3 | 1    |
@@ -41,7 +41,7 @@ The names of files are those that Tom would choose. The designs decide how the c
 
 The status of an invoice goes from `draft` to `open` to `paid`. A draft or an open one can become `void`. There is no other way.
 
-**Who may what:** `accountant` reads and changes customers, projects, invoices and lines, and can make an invoice `void`. Nobody but the route of S-108.2 makes one `open`, and nobody but that of S-108.3 makes one `paid`. `worker` reads projects and the names of customers, and may change the name of a project, and nothing else. Two roles are for no person: `payments`, for the message of the payment service, is the only one that writes a payment. `customer-page`, for the page that Mia opens, reads invoices and lines and changes nothing.
+**Who may what:** `accountant` reads and changes customers, projects, invoices and lines, and can make an invoice `void`. Nobody but the route of S-108.2 makes one `open`, and nobody but that of S-108.3 makes one `paid`. `worker` reads projects and the names of customers, and may change the name of a project, and nothing else. Three roles are for no person. `sender`, for the route of S-108.2, is the only one that makes an invoice `open`; the history still names who sent it, and only an accountant may call that route. `payments`, for the message of the payment service, is the only one that writes a payment. `customer-page`, for the page that Mia opens, reads invoices and lines and changes nothing.
 
 ## Stories
 
