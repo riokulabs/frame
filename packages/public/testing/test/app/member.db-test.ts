@@ -115,9 +115,14 @@ test("the history says which member asked, and none for system", async () => {
   await system.run("rental.create", rental);
   await ana.run("rental.create", rental);
   const commits = await database.read(id, ({ build, rows }) =>
-    rows(build.selectFrom("sys_commit").select("member").where("workspace_id", "=", id), {
-      member: "id",
-    }),
+    rows(
+      build
+        .selectFrom("sys_commit")
+        .select("member")
+        .where("workspace_id", "=", id)
+        .where("action", "=", "rental.create"),
+      { member: "id" },
+    ),
   );
   assert.equal(commits.length, 2);
   assert.deepEqual(new Set(commits.map((commit) => commit.member)), new Set([null, ana.member]));

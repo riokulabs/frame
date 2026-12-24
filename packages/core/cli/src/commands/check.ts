@@ -2,7 +2,7 @@
 import { safeText } from "@unpublished/contracts";
 import { warningInWords } from "@unpublished/kernel";
 import type { CliProblem } from "../answer.ts";
-import { has, inChild, isProblems, isTexts } from "../child.ts";
+import { forAppCode, has, inChild, isProblems, isTexts } from "../child.ts";
 import type { Command } from "../options.ts";
 
 export type CheckResult = {
@@ -17,9 +17,6 @@ export type CheckResult = {
 
 const isResult = (value: unknown): value is CheckResult =>
   has(value, { notRun: isTexts, notChecked: isTexts, notFollowed: isTexts, warnings: isProblems });
-
-/** What a program needs to run at all. No other variable reaches the code of the app. */
-const variables = ["PATH", "HOME", "TMPDIR", "LANG"];
 
 const inFull: Readonly<Record<string, string>> = { outside: "values from outside the app" };
 const list = (names: readonly string[]) => names.map((name) => inFull[name] ?? safeText(name)).join(", ");
@@ -36,7 +33,7 @@ export const checkWithin = (patience: number): Command<CheckResult> => ({
   run: ({ folder }) =>
     inChild({
       ...{ module: new URL("./check-in-child.js", import.meta.url), folder, patience, isResult },
-      environment: Object.fromEntries(variables.map((name) => [name, process.env[name]])),
+      environment: forAppCode(),
     }),
   inWords: ({ notRun, notChecked, notFollowed, warnings }, ok) => [
     ...(ok ? ["The app holds together."] : []),

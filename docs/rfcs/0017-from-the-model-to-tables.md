@@ -56,7 +56,7 @@ CREATE INDEX "sys_ix_ticket_17926293fb" ON "ticket" ("workspace_id", "team_id" N
 8. A `required` field, a `number` and a `state` are `NOT NULL`. In a required `period`, only the start is.
 9. A column has the default of its field, and a `state` that of its `initial`. A `string`, a `text`, and a field with several columns, have none. This is only a net for an older release: `data` always sends every value. For a `string` that net would do harm. The older release does not write the folded form (RFC 28), so a search would leave the record out. The default of a `datetime` is written without its `Z` on MariaDB, which refuses the table otherwise.
 10. The primary key is `(workspace_id, id)`.
-11. The row of a member who leaves stays, with the state `removed` and without `user_id`. Otherwise nobody with a ticket could leave.
+11. The row of a member who leaves or is removed stays, with the state `removed` and with its `user_id`. Without the row, nobody with a ticket could leave. Without `user_id`, nobody would know that this user was removed, and signing in once would let them back in (RFC 45 rule 44). It becomes empty only when the user is deleted. Whatever removes a member takes away all their roles and ends their tokens and agents in the same transaction, so that nobody has their old rights if they are invited again.
 
 ### Indexes and foreign keys
 
@@ -103,9 +103,9 @@ CREATE TABLE "sys_member" (
   "created_by"   uuid,
   "updated_at"   timestamptz(3) NOT NULL,
   "updated_by"   uuid,
-  "user_id"      uuid,                             -- absent for an agent, and after leaving
+  "user_id"      uuid,                             -- absent for an agent, and once the user is deleted
   "kind"         varchar(16) COLLATE "C" NOT NULL, -- 'person' or 'agent'
-  "state"        varchar(16) COLLATE "C" NOT NULL, -- 'active' or 'removed'
+  "state"        varchar(16) COLLATE "C" NOT NULL, -- 'active', 'suspended' or 'removed'
   "name"         varchar(512) COLLATE "C",         -- RFC 50
   CONSTRAINT "sys_pk_sys_member_c4af15e185" PRIMARY KEY ("workspace_id", "id"),
   CONSTRAINT "sys_uq_sys_member_d5ec8e19d4" UNIQUE ("workspace_id", "user_id")
@@ -207,3 +207,4 @@ Expected tables are written by hand and compared whole. Rules 12, 15 to 17 and 2
 - 2026-12-23, rule 27: a second limit. MariaDB creates no table with 32 fields of the type `string`, and nothing said so before the migration ran.
 - 2026-12-23, by RFC 28, rules 1 and 17: a collection with a `string` has a table of folded forms.
 - 2026-12-23, by RFC 50, rule 1: `sys_member` has a name, and so a table of folded forms.
+- 2026-12-24, by S-089, rule 11: a removed member keeps `user_id`. Otherwise they would come back in by signing in. Nothing removes a member yet.

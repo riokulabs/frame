@@ -1,6 +1,6 @@
 // Runs the functions of `actions` in the database, and never gives them the database itself (RFC 24 rule 51).
 import type { Database, Session } from "@unpublished/database";
-import { type At, type Attempt, notYet, type RecordStore, savesOf } from "../save/save.ts";
+import { type At, type Attempt, endOf, notYet, type RecordStore, savesOf } from "../save/save.ts";
 import { missingFrom } from "./missing.ts";
 import { readFrom } from "./read-access.ts";
 
@@ -38,7 +38,21 @@ export function makeRecordStore(
     missing: missingFrom(database, options),
     read: readFrom(database, options),
     attempt: (workspaceId, work, signal) =>
-      database.transaction(workspaceId, (session) => work(attemptOf(session)), { signal }),
+      database.transaction(
+        workspaceId,
+        async (session) => {
+          // Whatever the code of an action made of it, a transaction that can only end saved nothing (rule 31).
+          const answer = await work(attemptOf(session)).catch((error: unknown) => {
+            throw endOf(session) ?? error;
+          });
+          const end = endOf(session);
+          if (end !== undefined) {
+            throw end;
+          }
+          return answer;
+        },
+        { signal },
+      ),
     at: (workspaceId, work) => database.read(workspaceId, (session) => work(atOf(session))),
   };
 }

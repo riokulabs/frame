@@ -94,8 +94,8 @@ The code in the last line does not know where Hospital is. If the database of Ho
 
 ### Members
 
-32. `addMember` writes one row into `sys_member`, `active` and of the kind `person`, with the name if one is given (RFC 50), and one for each of the given roles (RFC 38 rule 26), in the database of the workspace. A role that is neither `owner` nor among `known` gives `input.invalid`, which names it, before anything is written. It gives the ID of the member. If the user has a row there already, it gives the ID of that one and changes nothing.
-33. Only the kit of RFC 33 and the command `member add` (RFC 38) call it for now. How a person gets in, their roles and the history of that are up to the RFC on signing in (S-059).
+32. `addMember` writes one row into `sys_member`, `active` and of the kind `person`, with the name if one is given (RFC 50), and one for each of the given roles (RFC 38 rule 26), in the database of the workspace. A role that is neither `owner` nor among `known` gives `input.invalid`, which names it, before anything is written. It gives the ID and the state of the member. If the user has a row there already, it gives those of that one and changes nothing. So nobody takes a member who was removed for one who is in.
+33. Only the kit of RFC 33 and the command `member add` (RFC 38) call it for now. Signing up makes a member in the same way, in its own transaction (RFC 45 rule 44). How a person gets in, their roles and the history of that are up to the RFC on signing in (S-059).
 
 ### To which app a database belongs
 
@@ -222,7 +222,7 @@ export function addMember(
     readonly user?: string;
     readonly name?: string;
   },
-): Promise<string>;
+): Promise<{ readonly id: string; readonly state: "active" | "suspended" | "removed" }>;
 ```
 
 `DatabaseOptions` and `Database` are those of RFC 16. `control-plane` may import `database` for this: one more name in the table of imports.
@@ -314,3 +314,4 @@ The leak test of RFC 33 runs with shared, with isolated and with both kinds of w
 - 2026-12-23, rules 9 and 40: the tables of accounts (RFC 45).
 - 2026-12-23, by RFC 50, rule 32: a member can have a name.
 - 2026-12-24, rule 10: a directory without a row named `default`, and `addOnly`.
+- 2026-12-24, by S-089, rules 32 and 33: the state of the member, and who else makes one.

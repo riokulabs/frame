@@ -301,6 +301,9 @@ importers:
       '@unpublished/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@unpublished/control-plane':
+        specifier: workspace:*
+        version: link:../control-plane
       '@unpublished/database':
         specifier: workspace:*
         version: link:../database
@@ -331,6 +334,9 @@ importers:
       '@unpublished/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@unpublished/data':
+        specifier: workspace:*
+        version: link:../data
       '@unpublished/database':
         specifier: workspace:*
         version: link:../database
@@ -397,6 +403,9 @@ importers:
       '@unpublished/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@unpublished/kernel':
+        specifier: workspace:*
+        version: link:../kernel
     devDependencies:
       '@types/node':
         specifier: 26.6.12

@@ -118,6 +118,26 @@ test("(S) no text of an error is in an answer or in the window, and nothing from
   assert.deepEqual(codeOf(await outside.send("GET", "/api/v1/tickets", { as: ana })), [401, "auth.required"]);
 });
 
+test("(S) RFC 47 rules 8 and 9: the log says once that a proxy has no name, and never an address", async (t) => {
+  const { send, output, tell, ended } = await restInProduction(t);
+  const headers = { "X-Forwarded-For": "198.51.100.7" };
+  for (const _ of [1, 2]) {
+    assert.equal((await send("GET", "/api/v1/tickets", { as: ana, headers })).status, 200);
+  }
+  const spied = await send("GET", "/api/spy", { as: ana, headers });
+  assert.equal(spied.status, 200);
+  tell("SIGTERM");
+  await ended;
+  const warnings = output.stdout.split("\n").filter((line) => line.includes("server.unknown_proxy"));
+  assert.deepEqual(
+    warnings.map((line) => ({ ...JSON.parse(line), time: "" })),
+    [{ time: "", level: "warn", event: "server.unknown_proxy", release: "2027.1.3" }],
+  );
+  for (const text of [output.stdout, output.stderr, spied.body]) {
+    assert.doesNotMatch(text, /198\.51\.100\.7|127\.0\.0\.1/);
+  }
+});
+
 // It takes 5 seconds: whoever sends the requests has to learn first that the app stops (RFC 36 rule 37).
 test("told to stop while a request runs, it says so, the answer arrives, and the port is free", async (t) => {
   const { send, member, rows, said, tell, ended, port } = await restInProduction(t);

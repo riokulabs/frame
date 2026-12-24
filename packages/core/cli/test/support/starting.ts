@@ -45,6 +45,23 @@ export async function start(app: string, variables: Readonly<Record<string, stri
   const [code] = await once(child, "close");
   return { code, ...output };
 }
+/** At a free port. Until the app listens, another program can take it: then, and only then, it starts with another one. */
+export async function startAnywhere(
+  app: string,
+  variables: Readonly<Record<string, string>>,
+  whileRunning?: () => void,
+  choose = freePort,
+) {
+  for (let attempt = 1; ; attempt += 1) {
+    const port = await choose();
+    const ended = await start(app, { ...variables, APP__CORE__PORT: port }, whileRunning);
+    const isTaken =
+      ended.stderr.includes("error server.cannot_listen\n") && ended.stderr.includes(`, port ${port}: EADDRINUSE.`);
+    if (!isTaken || attempt === 5) {
+      return { port, ...ended };
+    }
+  }
+}
 /** What it gives for an app that ran and was stopped. */
 export const running = { code: 0, stdout: "survey started\nhelpdesk is running\n", stderr: "" };
 /** In production. The entry of the log that it listens comes first, and is looked at here. */
@@ -53,10 +70,9 @@ export async function startOnServer(
   variables: Readonly<Record<string, string>>,
   whileRunning?: () => void,
 ) {
-  const APP__CORE__PORT = await freePort();
-  const { stdout, ...rest } = await start(app, { ...production, ...variables, APP__CORE__PORT }, whileRunning);
+  const { port, stdout, ...rest } = await startAnywhere(app, { ...production, ...variables }, whileRunning);
   const [entry = "", ...lines] = stdout.split("\n");
   const { event, values } = JSON.parse(entry);
-  assert.deepEqual([event, values], ["server.listening", { port: Number(APP__CORE__PORT) }]);
+  assert.deepEqual([event, values], ["server.listening", { port: Number(port) }]);
   return { ...rest, stdout: lines.join("\n") };
 }
