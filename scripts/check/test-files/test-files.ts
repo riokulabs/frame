@@ -3,8 +3,9 @@ import { matchesGlob } from "node:path";
 import type { Result } from "../result.ts";
 import { isCode, readImports } from "../source.ts";
 
-// The same folders as in tsconfig.json and packages/*/*/tsconfig.json.
-const typeChecked = /^(?:packages\/[^/]+\/[^/]+\/(?:src|test)|scripts|tests)\//u;
+// The same folders as in tsconfig.json and packages/*/*/tsconfig.json, and comparisons/payload/with-payload/. The types of
+// that one are checked where Payload is installed.
+const typeChecked = /^(?:packages\/[^/]+\/[^/]+\/(?:src|test)|scripts|tests|comparisons\/payload)\//u;
 const looksLikeTest = /\.(?:tests?|spec)\.[^/]*$|[/_-](?:tests?|spec)\.[cm]?[jt]sx?$/iu;
 
 const looksLikeContainerTest = /\.container\.[cm]?[jt]sx?$/iu;

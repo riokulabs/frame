@@ -10,7 +10,7 @@
   },
   "scripts": {
     "build": "PATH=${PATH##*node_modules/.bin:}; node scripts/check/node-version.js && node scripts/build.ts",
-    "test": "PATH=${PATH##*node_modules/.bin:}; node scripts/check/node-version.js && node --test \"tests/**/*.test.ts\" \"packages/*/*/test/**/*.test.ts\" \"scripts/**/*.test.ts\"",
+    "test": "PATH=${PATH##*node_modules/.bin:}; node scripts/check/node-version.js && node --test \"tests/**/*.test.ts\" \"packages/*/*/test/**/*.test.ts\" \"scripts/**/*.test.ts\" \"comparisons/payload/test/**/*.test.ts\"",
     "check": "PATH=${PATH##*node_modules/.bin:}; node scripts/check/node-version.js && node scripts/check/index.ts",
     "test:check": "PATH=${PATH##*node_modules/.bin:}; node scripts/check/node-version.js && node scripts/check/exit-code.ts",
     "test:container": "PATH=${PATH##*node_modules/.bin:}; node scripts/check/node-version.js && node scripts/check/containers/run.ts \"tests/*.container.ts\"",
