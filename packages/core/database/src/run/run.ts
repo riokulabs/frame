@@ -2,9 +2,9 @@
 import { randomBytes } from "node:crypto";
 import { type DatabaseOptions, type Engine, openPool } from "../connect/connect.ts";
 import { checkGiven, type History, type MigrationProblem, type Outcome } from "../plan/plan.ts";
-import { quoted } from "../tables/tables.ts";
+import { quoted, tokenKeyTable } from "../tables/tables.ts";
 import { DatabaseError } from "../transaction/transaction.ts";
-import { type Finished, hashOf } from "./carry-out.ts";
+import { type Finished, hashOf, makeTable } from "./carry-out.ts";
 import { expandLater } from "./change-tables.ts";
 import { createAll, tablesFor } from "./first-run.ts";
 import { journalTables, type Line, makeJournal, namesOnServer, onServer, type Query, readJournal } from "./journal.ts";
@@ -148,20 +148,27 @@ async function expandWith(means: Means, finished: Finished): Promise<Outcome<Run
   }
   const later = finished.filter((one) => !past.includes(one) && !expanded.has(hashOf(one.migration)));
   await expandLater(means, finished, later);
-  await giveAll(means, finished);
+  await finish(means, finished);
   return { ok: true, done: [...past, ...later].map(({ name }) => name) };
 }
 
-/** Also those that an earlier run made, because the account can be named later (rule 62). */
-async function giveAll({ lease, engine, give }: Means, finished: Finished): Promise<void> {
+/**
+ * What an earlier run could not do: the account of the app can be named later (rule 62), and a database can be older than
+ * the table of the key for tokens.
+ */
+async function finish(means: Means, finished: Finished): Promise<void> {
+  const { lease, engine, give } = means;
   const last = finished.at(-1);
   if (last !== undefined) {
-    const made = tablesFor(engine, last.migration, finished).map(({ name }) => name);
+    const made = tablesFor(engine, last.migration, finished);
     await lease.hold(async (query) => {
+      for (const table of made.filter(({ name }) => name === tokenKeyTable)) {
+        await makeTable(query, means, table);
+      }
       const names = await namesOnServer(query, engine);
       await give(
         query,
-        made.filter((name) => names.has(name)),
+        made.map(({ name }) => name).filter((name) => names.has(name)),
       );
     });
   }

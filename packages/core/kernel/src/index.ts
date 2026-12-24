@@ -27,7 +27,7 @@ export {
   startApp,
   uncaughtError,
 } from "./run/run.ts";
-export { type CoreValues, modeOf, type Origins, type Place } from "./safety/safety.ts";
-export type { Environment } from "./settings/settings.ts";
+export { type CoreValues, type Mode, modeOf, type Origins, type Place } from "./safety/safety.ts";
+export { type CoreRead, type Environment, readCore } from "./settings/settings.ts";
 export { errorsOf, placesOf } from "./show-error.ts";
 export { quoted, shownPath } from "./shown.ts";

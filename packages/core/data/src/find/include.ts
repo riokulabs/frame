@@ -16,7 +16,7 @@ export interface Place {
   readonly bearers: readonly Principal[];
   readonly readable: Listed["readable"];
 }
-type Asked = Pick<ReadQuestion, "collection" | "where" | "select" | "include" | "limit" | "offset">;
+type Asked = Pick<ReadQuestion, "collection" | "where" | "select" | "sort" | "include" | "limit" | "offset">;
 
 export async function listOf(session: Session, place: Place, asked: Asked, ids?: readonly string[]): Promise<Page> {
   const { model, tables, access, bearers, readable } = place;
@@ -25,9 +25,9 @@ export async function listOf(session: Session, place: Place, asked: Asked, ids?:
   if (table === undefined) {
     throw new TypeError("The model and the tables are not of the same app.");
   }
-  const { where, select, include, limit, offset = 0 } = asked;
+  const { where, select, sort, include, limit, offset = 0 } = asked;
   const { wanted, rows } = await readRows(session, {
-    ...{ collection, tables, table, readable, limit, offset },
+    ...{ model, collection, tables, table, readable, sort, limit, offset },
     rule: access.ruleOf(bearers, `${collection.name}.read`),
     ...(where === undefined ? {} : { where }),
     ...(select === undefined ? {} : { select: [...select, ...include.flatMap(fieldOf)] }),

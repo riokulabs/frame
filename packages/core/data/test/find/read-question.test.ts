@@ -90,8 +90,8 @@ test("RFC 27 rules 5 and 7: a name that is not there is refused, and its place i
   }
   const names = [
     "nothing",
-    "+astring",
-    "--astring",
+    "+ainteger",
+    "--ainteger",
     "-",
     "",
     "customer.nothing",
@@ -114,7 +114,7 @@ test("RFC 27 rules 5 and 7: a name that is not there is refused, and its place i
 
 test("RFC 27 rule 8: which types have an order", () => {
   const names = [...sortable.map((type) => `a${type}`), "priority", "visit", "status", "csat_score"];
-  for (const name of [...names, "id", "version", "createdAt", "updatedAt", "customer.name", "customer.id"]) {
+  for (const name of [...names, "id", "version", "createdAt", "updatedAt", "customer.number", "customer.id"]) {
     assert.equal(good(about({ sort: [`-${name}`] })).sort[0]?.name, name);
   }
   const without = ["body", "cost", "cost.currency", "shift", "photo", "customer", "devices", "createdBy", "updatedBy"];

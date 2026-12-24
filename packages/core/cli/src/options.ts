@@ -5,11 +5,17 @@ import { quoted } from "@unpublished/kernel";
 import type { CliAnswer, CliCode, CliProblem } from "./answer.ts";
 import { program } from "./program.ts";
 
-export type Options = Readonly<Record<string, { readonly type: "string" | "boolean"; readonly help: string }>>;
+export interface Option {
+  readonly type: "string" | "boolean";
+  /** Without it, a person is asked, and nobody else gets further (RFC 26 rule 13). */
+  readonly needed?: boolean;
+  readonly help: string;
+}
+export type Options = Readonly<Record<string, Option>>;
 type Values = Readonly<Record<string, string | boolean | undefined>>;
 
 export interface CommandCall {
-  /** Where the search for the app begins. */
+  /** The folder of the app. */
   readonly folder: string;
   readonly options: Values;
 }
@@ -20,16 +26,24 @@ export interface Command<Result extends Json = Json> {
   /** For `--help`: what it does, and whether it is safe for the app of a stranger (RFC 26 rule 49). */
   readonly about: readonly string[];
   readonly options: Options;
+  /** It runs until somebody stops it, so it has no one answer and takes no `--json` (RFC 26 rule 2). */
+  readonly goesOn?: true;
   run(call: CommandCall): Promise<CliAnswer<Result>>;
   /** The same as `result`, in lines for a person. */
   inWords(result: Result): readonly string[];
 }
 
-/** What every command takes. */
+/** What every command takes, but for `json` where it goes on. */
 export const common = {
+  app: { type: "string", help: "The folder of the app, in place of the nearest one from here upwards" },
   help: { type: "boolean", help: "Show this text" },
   json: { type: "boolean", help: "Give the answer as one JSON object" },
 } as const satisfies Options;
+
+export function optionsOf({ options, goesOn }: Command): Options {
+  const { json, ...others } = common;
+  return { ...options, ...others, ...(goesOn ? {} : { json }) };
+}
 
 export type Read =
   | { readonly ok: true; readonly command: Command | undefined; readonly options: Values }
@@ -45,8 +59,23 @@ const wrong = (code: CliCode, message: string, fix: string): { ok: false; proble
 });
 
 /** Whether the answer has to be JSON. It is asked first, so that a wrong option is answered in the right form too. */
-export const wantsJson = (args: readonly string[]): boolean =>
-  tokensOf(args, common).some((token) => token.kind === "option" && token.name === "json");
+export function wantsJson(args: readonly string[], commands: readonly Command[]): boolean {
+  const tokens = tokensOf(args, common);
+  const [one, two] = wordsOf(tokens);
+  const goesOn = commandOf(one?.value, two?.value, commands)?.goesOn;
+  return !goesOn && tokens.some((token) => token.kind === "option" && token.name === "json");
+}
+
+type Word = Extract<Token, { kind: "positional" }>;
+
+/** The first word that was typed, and the next one if it stands right behind it. */
+function wordsOf(tokens: readonly Token[]): Word[] {
+  const start = tokens.findIndex(({ kind }) => kind === "positional");
+  return (start === -1 ? [] : tokens.slice(start, start + 2)).filter((token) => token.kind === "positional");
+}
+
+const commandOf = (one: string | undefined, two: string | undefined, commands: readonly Command[]) =>
+  commands.find(({ name }) => name === `${one} ${two}`) ?? commands.find(({ name }) => name === one);
 
 /** The first thing that is wrong with the options. No answer shows a value or a word too many: it can be a password. */
 function wrongOption(tokens: readonly Token[], options: Options, help: string) {
@@ -56,7 +85,8 @@ function wrongOption(tokens: readonly Token[], options: Options, help: string) {
       continue;
     }
     const { name, value } = token;
-    const shown = quoted(token.rawName);
+    const [typed = ""] = token.rawName.split("=", 1); // In `--=x`, all of it counts as the name.
+    const shown = quoted(typed);
     if (!Object.hasOwn(options, name)) {
       const nearest = closestName(name, Object.keys(options));
       const fix = nearest === undefined ? help : `write "--${nearest}".`;
@@ -92,20 +122,19 @@ function unknownCommand(first: string | undefined, both: string, names: readonly
 /** Without a command, only `--help` is right. */
 export function readCall(args: readonly string[], commands: readonly Command[]): Read {
   const typed = tokensOf(args, common);
-  const start = typed.findIndex(({ kind }) => kind === "positional");
-  const [one, two] = start === -1 ? [] : typed.slice(start);
-  const before = start === -1 ? typed : typed.slice(0, start);
+  const [one, two] = wordsOf(typed);
+  const before = one === undefined ? typed : typed.slice(0, typed.indexOf(one));
   const early = wrongOption(before, common, `write the command first. "${program} --help" names all.`);
   if (early !== undefined) {
     return early;
   }
-  if (one?.kind !== "positional") {
+  if (one === undefined) {
     const asksHelp = before.some((token) => token.kind === "option" && token.name === "help");
     const names = commands.map(({ name }) => name);
     return asksHelp ? { ok: true, command: undefined, options: { help: true } } : unknownCommand(undefined, "", names);
   }
-  const both = two?.kind === "positional" ? `${one.value} ${two.value}` : one.value;
-  const command = commands.find(({ name }) => name === both) ?? commands.find(({ name }) => name === one.value);
+  const both = two === undefined ? one.value : `${one.value} ${two.value}`;
+  const command = commandOf(one.value, two?.value, commands);
   if (command === undefined) {
     return unknownCommand(
       one.value,
@@ -114,7 +143,7 @@ export function readCall(args: readonly string[], commands: readonly Command[]):
     );
   }
   const rest = args.toSpliced(one.index, command.name.split(" ").length);
-  const options = { ...common, ...command.options };
+  const options = optionsOf(command);
   const help = `"${program} ${command.name} --help" names all options.`;
   const tokens = tokensOf(rest, options);
   const mistake = wrongOption(tokens, options, help);

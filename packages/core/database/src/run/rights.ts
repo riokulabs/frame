@@ -42,6 +42,7 @@ const own: ReadonlyMap<string, readonly Right[]> = new Map([
   // RFC 35 rule 40
   ["sys_directory", [read, add, change]],
   ["sys_directory_home", [read]],
+  ["sys_token_key", [read]],
   ["sys_workspace", [read, add, change]],
 ]);
 

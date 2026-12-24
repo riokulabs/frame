@@ -28,6 +28,8 @@ export const table: Record<string, string[]> = {
     "jobs",
     "control-plane",
     "http",
+    "calls",
+    "mail",
   ],
   // Runtime and everything below it (RFC 26). No package may import it.
   cli: [
@@ -42,6 +44,8 @@ export const table: Record<string, string[]> = {
     "jobs",
     "control-plane",
     "http",
+    "calls",
+    "mail",
     "runtime",
   ],
   sdk: ["contracts"],
@@ -58,6 +62,8 @@ export const table: Record<string, string[]> = {
     "jobs",
     "control-plane",
     "http",
+    "calls",
+    "mail",
     "runtime",
   ],
 };

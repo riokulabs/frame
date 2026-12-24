@@ -12,9 +12,6 @@ const [around = "", script = "", after] = workflow.split(
   /^ {10}node --input-type=module - <<'SCRIPT'\n|^ {10}SCRIPT\n/mu,
 );
 
-/** Core packages that are not there yet. A package and a change to a check never come in one pull request. */
-const coming = ["cli", "calls", "mail"];
-
 const all = ["feature", "bug", "docs", "chore", "area:core", "area:api", "breaking", "ready", "question"];
 
 interface Setup {
@@ -124,8 +121,8 @@ const listIn = (name: string) => {
 
 test("knows every type, scope and package that the format check knows", async (context) => {
   const onDisk = packagesOnDisk(root).filter(({ group }) => group === "core");
-  const core = new Set([...onDisk.map(({ name }) => name), ...coming]);
-  const scopes = new Set([...scopesOf(root), ...coming]);
+  const core = new Set(onDisk.map(({ name }) => name));
+  const scopes = new Set(scopesOf(root));
   // Each list of the script as a whole, so that a name too many is noticed too.
   assert.deepEqual(listIn("corePackages"), [...core].sort());
   assert.deepEqual(listIn("otherScopes"), [...scopes].filter((scope) => !core.has(scope)).sort());

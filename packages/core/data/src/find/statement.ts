@@ -1,14 +1,17 @@
 // The statement of a list: which records come, their columns, and which grants fit each of them (RFC 27 rules 5, 12, 14,
-// 16, 19 and 44).
+// 16 to 19, 22 and 44).
 import type { Part as Granted, Rule } from "@unpublished/access";
 import { type Checked, type CheckedCondition, type Part, type Plain, plainOf } from "@unpublished/conditions";
 import type { Forms, Ref } from "@unpublished/contracts";
-import { maximumValues, type Session, systemNames, type Table, whereOf } from "@unpublished/database";
-import type { AnyCollection, Field } from "@unpublished/schema";
+import { maximumValues, type Session, type Table, whereOf } from "@unpublished/database";
+import type { AnyCollection, Field, Model } from "@unpublished/schema";
 import { DataError } from "../error.ts";
-import { namesIn } from "./names.ts";
+import { columnsOf } from "./columns.ts";
+import { namesIn, type SortPart } from "./names.ts";
+import { type Half, type Joined, orderOf } from "./order.ts";
 
 export interface Listed {
+  readonly model: Model;
   readonly collection: AnyCollection;
   readonly tables: readonly Table[];
   /** The one of this collection. */
@@ -21,6 +24,7 @@ export interface Listed {
   readonly readable: (related: Ref) => Plain;
   /** Absent: every field. */
   readonly select?: readonly Part[];
+  readonly sort: readonly SortPart[];
   /** Absent: every record that the rule shows. */
   readonly ids?: readonly string[];
   readonly limit: number;
@@ -47,8 +51,28 @@ const isAlways = (plain: Plain) => "and" in plain && plain.and.length === 0;
 
 /** One more record than the limit, so that the answer can say whether there are more. */
 export async function readRows(session: Session, listed: Listed) {
-  const { tables, table, rule, where, readable, ids, limit, offset } = listed;
-  const at = { tables, collection: table.collection, name: "t" };
+  const { limit, offset } = listed;
+  const { joined, halves } = orderOf({ ...listed, isFirst: offset === 0 });
+  const given = givenIn(listed);
+  const rows: Values[] = [];
+  for (const half of halves) {
+    const missing = limit + 1 - rows.length;
+    if (missing > 0) {
+      const query = statementOf(session, listed, { ...given, joined, half })
+        .limit(missing)
+        .offset(offset);
+      if (query.compile().parameters.length > maximumValues) {
+        throw new DataError("data.query_too_large", tooLarge(listed.where?.condition));
+      }
+      rows.push(...(await session.rows(query, given.shape)));
+    }
+  }
+  return { wanted: given.wanted, rows };
+}
+
+/** What the statement gives, and what it means. */
+function givenIn(listed: Listed) {
+  const { table, rule } = listed;
   const shape: Record<string, keyof Forms> = { id: "id", version: "integer" };
   const flags = new Map<Granted, string>();
   /** The column that says whether this grant fits. */
@@ -83,7 +107,17 @@ export async function readRows(session: Session, listed: Listed) {
     const target = isHidden ? {} : targetOf(field);
     return { ...{ name, columns: names, needs }, ...(field === undefined ? {} : { field }), ...target };
   });
-  const query = session.build
+  return { shape, flags, targets, columns, wanted };
+}
+type Given = Pick<ReturnType<typeof givenIn>, "columns" | "flags" | "targets"> & {
+  joined: readonly Joined[];
+  half: Half;
+};
+
+function statementOf(session: Session, listed: Listed, { columns, flags, targets, joined, half }: Given) {
+  const { tables, table, rule, where, readable, ids } = listed;
+  const at = { tables, collection: table.collection, name: "t" };
+  let query = session.build
     .selectFrom(`${table.name} as t`)
     .select(["t.id", "t.version", ...columns])
     .select(({ and }) => [...flags].map(([grant, flag]) => and([whereOf(at, grant.before, rule.params)]).as(flag)))
@@ -92,16 +126,45 @@ export async function readRows(session: Session, listed: Listed) {
     .where(whereOf(at, rule.where, rule.params))
     // The rules of related records stand inside. They are those of the same people, so their params are the same.
     .where(whereOf(at, where === undefined ? { and: [] } : plainOf(where, readable), rule.params))
-    .$if(ids !== undefined, (all) => all.where("t.id", "in", ids ?? []))
-    .orderBy("t.id")
-    .limit(limit + 1)
-    .offset(offset);
-  if (query.compile().parameters.length > maximumValues) {
-    throw new DataError("data.query_too_large", tooLarge(where?.condition));
+    .$if(ids !== undefined, (all) => all.where("t.id", "in", ids ?? []));
+  for (const { name, table: related, from } of joined) {
+    // One that is hidden is not joined, so its fields are empty like those of none (rule 17).
+    const isReadable = whereOf(
+      { ...at, collection: related.collection, name },
+      readable(related.collection),
+      rule.params,
+    );
+    query = query.leftJoin(`${related.name} as ${name}`, (join) =>
+      join.onRef(`${name}.workspace_id`, "=", "t.workspace_id").onRef(`${name}.id`, "=", from).on(isReadable),
+    );
   }
-  const rows: readonly Values[] = await session.rows(query, shape);
-  return { wanted, rows };
+  if (half.only !== undefined) {
+    query = query.where(half.only.column, half.only.isEmpty ? "is" : "is not", null);
+  }
+  for (const { column, ranks = [], descending, saysEmpty } of half.steps) {
+    query = query.orderBy(
+      ({ ref, val, ...build }) => {
+        const own = ref(column);
+        const [first, ...others] = ranks.map((saved, index) => [saved, rankText(index)] as const);
+        if (first === undefined) {
+          return own;
+        }
+        const begun = build.case().when(own, "=", first[0]).then(val(first[1]));
+        const known = others.reduce((cases, [saved, rank]) => cases.when(own, "=", saved).then(val(rank)), begun);
+        // One that the model does not have comes last. An empty one stays empty.
+        return known
+          .when(own, "is not", null)
+          .then(val(rankText(ranks.length)))
+          .end();
+      },
+      saysEmpty ? session.emptyLowest(descending) : descending ? "desc" : "asc",
+    );
+  }
+  return query;
 }
+
+/** PostgreSQL takes a number that is sent apart for a text here, so all have the same length. */
+const rankText = (rank: number) => String(rank).padStart(6, "0");
 
 /** Whether the target is there and each bearer may read it. */
 function targetIn({ tables, readable }: Listed, field: Field): Plain | undefined {
@@ -153,13 +216,4 @@ function sizesIn(condition: CheckedCondition): number[] {
   }
   const { relation: _relation, collection: _collection, ...parts } = { relation: 0, collection: 0, ...condition };
   return Object.values(parts).flat().flatMap(sizesIn);
-}
-
-/** In the order of the model: the amount before its currency. */
-export function columnsOf({ columns }: Table, part: Part) {
-  if ("system" in part) {
-    return columns.filter(({ name }) => name === systemNames[part.system]);
-  }
-  const { owner, id } = "currencyOf" in part ? part.currencyOf : part;
-  return columns.filter(({ field }) => field?.owner === owner && field.id === id);
 }

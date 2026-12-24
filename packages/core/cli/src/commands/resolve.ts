@@ -7,7 +7,7 @@ export const resolve: Command<{ written: boolean; differences: string[] }> = {
   name: "resolve",
   about: [
     "Choose the plugins of the app, and write its lock file",
-    "Run it in the folder of the app. It runs no code of the app or a plugin, and connects to nothing.",
+    "It runs no code of the app or a plugin, and connects to nothing.",
   ],
   options: {},
   async run({ folder }) {
