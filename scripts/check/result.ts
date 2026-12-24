@@ -12,4 +12,6 @@ export interface Result {
   problems: string[];
   /** What was looked at. */
   note: string;
+  /** What somebody should look at, and what is still allowed. */
+  hints?: string[];
 }

@@ -10,6 +10,12 @@ export interface Limit {
   readonly most: number;
 }
 
+/** The counts of rule 2, and how long a try counts for each, in seconds. */
+const lasts = {
+  ...{ account: 900, browser: 900, network: 900 },
+  ...{ "sign-ups": 3600, "sign-up": 3600, taken: 3600, "new-password": 3600 },
+};
+
 /** `undo` takes back these tries and no other ones. */
 export type Tried = { readonly undo: () => Promise<void> } | "reached";
 
@@ -31,6 +37,16 @@ export function networkOf(sender: string): string {
   const [first, last] = [before, behind ?? ""].map((part) => part.split(":").filter((group) => group !== ""));
   const zeros = Array.from({ length: 8 - (first?.length ?? 0) - (last?.length ?? 0) }, () => "0");
   return `${[...(first ?? []), ...zeros, ...(last ?? [])].slice(0, 4).join(":")}::/64`;
+}
+
+/** `key` as for `aboutOf`. */
+export async function limitOf(
+  key: webcrypto.CryptoKey,
+  count: keyof typeof lasts,
+  value: string,
+  most: number,
+): Promise<Limit> {
+  return { about: await aboutOf(key, count, value), seconds: lasts[count], most };
 }
 
 /**

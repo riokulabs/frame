@@ -38,6 +38,7 @@ const installedSteps: [name: string, step: (installed: InstalledSteps) => Result
   ["imports", (installed) => installed.imports()],
   ["duplicate code", (installed) => installed.duplicateCode()],
   ["lint", (installed) => installed.lint()],
+  ["readable code", (installed) => installed.readableCode()],
   ["build", (installed) => installed.build()],
   // After the build, because it reads the types that each package publishes.
   ["outside packages", (installed) => installed.outsidePackages()],
@@ -55,11 +56,14 @@ async function runStep(name: string, step: () => Result | Promise<Result>) {
   } catch (error) {
     result = { problems: [explain(error)], note: "" };
   }
-  const { problems, note } = result;
+  const { problems, note, hints = [] } = result;
   const time = `${((performance.now() - start) / 1000).toFixed(1)} s`;
   console.log(`${problems.length === 0 ? "ok    " : "FAILED"} ${name} (${note === "" ? "" : `${note}, `}${time})`);
   for (const problem of problems) {
     console.log(problem.replace(/^/gmu, "       "));
+  }
+  for (const hint of hints) {
+    console.log(`hint   ${hint}`);
   }
   if (problems.length > 0) {
     failed.push(name);

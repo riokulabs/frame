@@ -123,7 +123,7 @@ As an app developer, I can put a rule around many routes, so that a new one cann
 
 Acceptance criteria:
 
-- Given a rule for `/internal/*`, when `/internal` or anything below it is asked for, however deep, then the rule runs around it: before, and again when there is an answer or a failure. That holds for ready-made routes and those of plugins, and for each that comes later. What is compared is the address as the route has it, without the prefix of the app and without the part that names a company
+- Given a rule for `/internal/*`, when `/internal` or anything below it is asked for, however deep, then the rule runs around it: before, and again when there is an answer or a failure. That holds for ready-made routes and those of plugins, and for each that comes later. What is compared is the address that was asked for, without the prefix of the app and without the part that names a company. So the rule also holds when a route `/:area/list` answers for `/internal/list`. A rule sees the same parts of the address, in the same form, as whatever finds the route. So no other way to write an address, such as `/%69nternal/list`, passes a rule by and still reaches the route. A rule for `GET` holds for `HEAD` too
 - Given a rule around a ready-made route, when the action behind it can be run in other ways as well, then the check names these ways, because the rule does not hold there
 - Given a rule, when it runs, then the framework has checked before who asks and for which company. A rule can refuse more, and can never let in somebody who was refused
 - Given a rule says no, when a request comes, then it is `access.denied` or the rule's own sentence, and the code of the route has not run
@@ -136,7 +136,7 @@ Acceptance criteria:
 ## Limits
 
 - **An address is as I write it,** without anything in front. One setting puts a prefix before all of the app's own. With several companies, the ways to name one are those of the ready-made routes.
-- **Which failure comes first:** a signature or who asks, then the company, the rules, the right to the route, what was sent, and then the code. So a stranger never learns what a route expects.
+- **Which failure comes first:** a signature or who asks, then the company, the rules, the right to the route, what was sent, and then the code. So a stranger never learns what a route expects. In a signed message, what was sent is checked before the company, because the company stands in it.
 - **Time:** a route that changes something has the 5 seconds of S-051. Any other has 30 seconds until its answer begins, or as many as it states. An answer that goes on has no limit. It ends when the other side is gone or the app stops.
 - **Rights are looked up anew at least once a second** while the code of a route runs or an answer goes on. In between, rights and records are those of one and the same moment. So the code never gets anything that was written after a right had ended (S-042.4), and what somebody loses, it no longer gets 1 second later at the latest.
 - **Calls to other servers** are not offered to a route that changes something: it may run again after a collision. A route that states no change can call first, and then run an action, but never one with `GET` or `HEAD`.

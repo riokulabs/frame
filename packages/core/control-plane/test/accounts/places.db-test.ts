@@ -58,27 +58,34 @@ test(`${engine}: (S) rule 18: the fourth for one address is busy and not counted
   assert.ok((await desk.finish(asked.mail.link, next)).ok);
 });
 
-test(`${engine}: (S) rule 18: the eleventh from one sender is busy, and whoever is at a limit takes no place`, async (t) => {
+test(`${engine}: (S) rules 4 and 18: the eleventh from one network of 64 bits is busy, and whoever is at a limit takes no place`, async (t) => {
   const first = await people(t);
   for (let time = 0; time < 10; time += 1) {
     assert.deepEqual(await first.signIn(ana, "wrong"), failed);
   }
+  const asked = await first.askForNewPassword(ben);
+  assert.ok(asked.ok && asked.mail?.mail === "new-password");
   const { hold, letGo, begun } = held();
   const desk = await first.open(async () => {
     await hold();
     return undefined;
   });
-  const running = Array.from({ length: 10 }, (_, index) => desk.signIn(`somebody${index}@example.com`, "wrong"));
+  const from = (index: number): From => ({ sender: `2001:db8:0:7::${index}` });
+  const running = Array.from({ length: 10 }, (_, index) =>
+    desk.signIn(`somebody${index}@example.com`, "wrong", undefined, from(index)),
+  );
   await begun(3);
   // Until the last of them has its rows, and so stands in line.
-  const about = await aboutOf(keys.tries, "network", home.sender);
-  while ((await first.tries.countTries(about)) < 20) {
+  const about = await aboutOf(keys.tries, "network", "2001:db8:0:7::/64");
+  while ((await first.tries.countTries(about)) < 10) {
     await setImmediate();
   }
   await setImmediate();
-  assert.deepEqual(await desk.signIn(ana, ofAna), limited);
-  assert.deepEqual(await desk.signIn(ben, ofBen), { ok: false, code: "system.busy" });
-  assert.equal(await first.tries.countTries(about), 20);
+  const busy = { ok: false, code: "system.busy" };
+  assert.deepEqual(await desk.signIn(ana, ofAna, undefined, from(11)), limited);
+  assert.deepEqual(await desk.signIn(ben, ofBen, undefined, from(12)), busy);
+  assert.deepEqual(await desk.finish(asked.mail.link, "a new password of Ben", undefined, from(13)), busy);
+  assert.equal(await first.tries.countTries(about), 10);
   letGo();
   assert.equal((await Promise.all(running)).length, 10);
 });
