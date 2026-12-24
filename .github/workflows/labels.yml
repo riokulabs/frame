@@ -1,22 +1,24 @@
-# Gives a pull request the labels that its title asks for: its kind, area:core and breaking.
+# Makes the labels on GitHub fit .github/labels.yml. A label that is not in the file goes only if nothing has it.
 #
-# This is the only workflow with a right to write, so:
-# - It checks nothing out and runs no code of the pull request. The script below is all of it.
-# - The event stays `pull_request`. With `pull_request_target`, a pull request from a fork would get the right to write.
-# - The title never stands in this file as an expression, because it would then be run as code. The script reads it.
-# scripts/check/labels/labels.test.ts runs this script, and fails when the event or the rights change.
+# Started by hand, it only prints what it would change, unless you turn that off.
+# scripts/check/workflows/workflows.test.ts fails when the events or the rights change.
 name: Labels
 
 on:
-  pull_request:
-    types: [opened, edited]
+  push:
+    branches: [main]
+    paths: [.github/labels.yml]
+  workflow_dispatch:
+    inputs:
+      report:
+        description: Only print what it would change
+        type: boolean
+        default: true
 
 permissions: {}
 
-# One run at a time for each pull request. A waiting run gives way to a newer one, and each reads the title when it runs,
-# so the last run sees the last title.
 concurrency:
-  group: labels-${{ github.event.pull_request.number }}
+  group: labels
   cancel-in-progress: false
 
 jobs:
@@ -24,79 +26,22 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
-      pull-requests: write
+      contents: read
+      issues: write
     steps:
-      - name: Set the labels
+      - name: Fetch main
         env:
           TOKEN: ${{ github.token }}
-          NUMBER: ${{ github.event.pull_request.number }}
+        shell: bash
         run: |
-          node --input-type=module - <<'SCRIPT'
-          // The same types and scopes as in scripts/check/commit-format/commit-format.ts, and the folders in packages/core/.
-          // The test compares them. A package of another group belongs in otherScopes.
-          const kinds = new Map([["feat", "feature"], ["fix", "bug"], ["docs", "docs"]]);
-          for (const type of ["test", "build", "ci", "refactor", "revert"]) {
-            kinds.set(type, "chore");
-          }
-          const corePackages = [
-            "contracts", "conditions", "schema", "kernel", "database", "access",
-            "data", "actions", "jobs", "control-plane", "http", "runtime",
-            "cli", "calls", "mail",
-          ];
-          const otherScopes = ["specs", "rfcs", "decisions", "spikes", "checks", "deps", "testing", "sdk", "app", "edge-rest", "auth-better"];
-          const isOwn = (label) => [...kinds.values(), "breaking"].includes(label) || label.startsWith("area:");
-
-          function labelsFor(title) {
-            const [, type, scope, breaking] = /^([^\s():!]+)(?:\(([^()]*)\))?(!)?: \S/u.exec(title) ?? [];
-            const known = kinds.has(type) && (scope === undefined || [...corePackages, ...otherScopes].includes(scope));
-            if (!known || [...new Intl.Segmenter("en").segment(title)].length > 72) {
-              return undefined;
-            }
-            return [kinds.get(type), ...(corePackages.includes(scope) ? ["area:core"] : []), ...(breaking ? ["breaking"] : [])];
-          }
-
-          const { GITHUB_API_URL, GITHUB_REPOSITORY, NUMBER, TOKEN } = process.env;
-
-          /** Gives undefined when there is no such thing and `mayBeMissing` is true. */
-          async function call(method, path, { body, mayBeMissing = false } = {}) {
-            const response = await fetch(`${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/${path}`, {
-              method,
-              headers: { accept: "application/vnd.github+json", authorization: `Bearer ${TOKEN}` },
-              body: JSON.stringify(body),
-              signal: AbortSignal.timeout(30_000),
-            });
-            if (mayBeMissing && response.status === 404) {
-              return undefined;
-            }
-            if (!response.ok) {
-              throw new Error(`${method} ${path}: GitHub answered with HTTP ${response.status}.`);
-            }
-            return response.json();
-          }
-
-          const { title, head, labels } = await call("GET", `pulls/${NUMBER}`);
-          const wanted = labelsFor(title);
-          // The title is not printed: GitHub reads some lines of the output as commands.
-          if (head.repo?.full_name !== GITHUB_REPOSITORY) {
-            console.log("This pull request comes from a fork. This run may not write, so it sets no labels.");
-          } else if (wanted === undefined) {
-            console.log("The title does not have the agreed form, so the labels stay as they are. See CLAUDE.md.");
-          } else {
-            const now = labels.map(({ name }) => name);
-            const added = wanted.filter((label) => !now.includes(label));
-            const removed = now.filter((label) => isOwn(label) && !wanted.includes(label));
-            for (const label of added) {
-              // GitHub might create a label that is missing.
-              if ((await call("GET", `labels/${encodeURIComponent(label)}`, { mayBeMissing: true })) === undefined) {
-                throw new Error(`The label "${label}" does not exist. Create it in this repository, then run this again.`);
-              }
-            }
-            for (const label of removed) {
-              await call("DELETE", `issues/${NUMBER}/labels/${encodeURIComponent(label)}`, { mayBeMissing: true });
-            }
-            if (added.length > 0) {
-              await call("POST", `issues/${NUMBER}/labels`, { body: { labels: added } });
-            }
-            console.log(`Added: ${added.join(", ") || "none"}. Removed: ${removed.length}.`);
-          }
-          SCRIPT
+          curl --fail --silent --show-error --location --retry 3 --header "Authorization: Bearer $TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/tarball/$GITHUB_WORKFLOW_SHA" | tar --extract --gzip --strip-components=1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Fit the labels
+        env:
+          TOKEN: ${{ github.token }}
+          REPORT: ${{ inputs.report && 'yes' || 'no' }}
+        run: node scripts/triage/triage.ts labels
