@@ -82,13 +82,12 @@ test("(S) without the right, without a membership and without a sign-in: as for 
   assert.deepEqual(codeOf(await send("GET", members, { headers: await link() })), [401, "auth.required"]);
 });
 
-test("members can only be read, nothing else of the core has an address, and off takes this one away", async (t) => {
+test("nobody makes or deletes a member, nothing else of the core has an address, and off takes this one away", async (t) => {
   const { send, workspace, database } = await started(t);
   const id = await joined(database, workspace, ana, "lead", "Ana");
   for (const [method, path, allow] of [
     ["POST", members, "GET, HEAD, QUERY"],
-    ["PATCH", `${members}/${id}`, "GET, HEAD"],
-    ["DELETE", `${members}/${id}`, "GET, HEAD"],
+    ["DELETE", `${members}/${id}`, "PATCH, GET, HEAD"],
     ["GET", `${members}/.query`, "POST"],
   ] as const) {
     const answer = await send(method, path, { as: ana });

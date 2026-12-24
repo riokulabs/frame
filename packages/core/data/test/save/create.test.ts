@@ -109,6 +109,20 @@ test("RFC 24 rule 42: a table of the framework and a collection of the core cann
   assert.throws(() => data("core.member"), /Only the actions of the core/);
 });
 
+test("(S) RFC 50 rule 13: only core.member.update that the request itself named reaches a member", () => {
+  const open = (part: object, name = "core.member") => withoutServer({ part }).data(name);
+  assert.ok(open({ name: "core.member.update", asked: true }));
+  for (const part of [
+    { name: "core.member.update", asked: false }, // As if an action had called it.
+    { name: "ticket.update", asked: true },
+    { name: "core.member.read", asked: true },
+    { name: "csat.member", asked: false },
+  ]) {
+    assert.throws(() => open(part), /Only the actions of the core/, part.name);
+  }
+  assert.throws(() => open({ name: "sys_member.update", asked: true }, "sys_member"), /There is no such collection/);
+});
+
 test("an action cannot end while a record is still being made, because its history would not have it", async () => {
   const { save, create } = withoutServer();
   const forgotten = assert.rejects(create({ title: "a" }));

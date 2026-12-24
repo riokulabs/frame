@@ -116,10 +116,14 @@ function runnerOf(app: PreparedApp, options: Omit<OpenOptions, "database">, data
 
 /**
  * By the owner of an action or a hook: "app", or the key of a plugin. The app knows a plugin by its package instead. Its
- * own code has no settings, so it goes by a name that no package can have.
+ * own code has no settings, so it goes by a name that no package can have, and so do the actions of the framework: "core".
  */
 function contextsOf({ plugins, contextOf }: PreparedApp["app"]): PreparedApp["app"]["contextOf"] {
-  const names = new Map([["app", "the app"], ...plugins.map(({ key, name }) => [key, name] as const)]);
+  const names = new Map([
+    ["app", "the app"],
+    ["core", "the app"],
+    ...plugins.map(({ key, name }) => [key, name] as const),
+  ]);
   return (owner) => {
     const name = names.get(owner);
     if (name === undefined) {

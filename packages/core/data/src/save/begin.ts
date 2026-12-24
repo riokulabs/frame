@@ -12,7 +12,7 @@ import { finalsOf } from "./finals.ts";
 import { get } from "./get.ts";
 import { loadNamed, locksOf } from "./lock.ts";
 import { openToCore } from "./of-core.ts";
-import { collectionIn } from "./places.ts";
+import { changeableIn, collectionIn } from "./places.ts";
 import { type NewRecord, readableOf } from "./rights.ts";
 import type { Change, ChangePart, CommitHead, PartAccess, Save } from "./save.ts";
 import { moveOf } from "./transition.ts";
@@ -51,7 +51,7 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
       part(part, bearers): PartAccess {
         const about = { name: part.name, place: parts.push(part) - 1, asked: part.asked === true };
         seen.began(about);
-        const data = (name: string) => recordsOf(own, collectionIn(model, name), about, bearers);
+        const data = (name: string) => recordsOf(own, changeableIn(model, name, about), about, bearers);
         return {
           ...{ data, repeated: false },
           async move(name, id, transition, values, given = {}) {
