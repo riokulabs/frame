@@ -147,7 +147,7 @@ node run.ts
 ```text
 This app runs in development. It answers only this computer, and only through this link:
   http://localhost:3000/.try/your-link-ends-with-other-letters-each-time
-help-desk is running
+help-desk is running at http://localhost:3000, after 0.9 seconds
 ```
 
 You need the link in step 5. The app runs until you press Ctrl+C. Do that now: it closes the database and ends, and prints nothing more. Then start it a second time. It needs no other step:
@@ -159,7 +159,7 @@ node run.ts
 ```text
 This app runs in development. It answers only this computer, and only through this link:
   http://localhost:3000/.try/your-link-ends-with-other-letters-each-time
-help-desk is running
+help-desk is running at http://localhost:3000, after 0.9 seconds
 ```
 
 ## 5. Sign up
@@ -264,7 +264,7 @@ node run.ts
 ```text
 This app runs in development. It answers only this computer, and only through this link:
   http://localhost:3000/.try/your-link-ends-with-other-letters-each-time
-help-desk is running
+help-desk is running at http://localhost:3000, after 0.9 seconds
 ```
 
 Each start has another link, so open the new one. Ana is still signed in, and the ticket is there:
@@ -377,7 +377,7 @@ Within some seconds, the app in the first terminal starts by itself:
 ```text
 This app runs in development. It answers only this computer, and only through this link:
   http://localhost:3000/.try/your-link-ends-with-other-letters-each-time
-help-desk is running
+help-desk is running at http://localhost:3000, after 0.9 seconds
 ```
 
 ```sh

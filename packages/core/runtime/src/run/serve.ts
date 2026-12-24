@@ -1,4 +1,5 @@
-// Lets an app answer over HTTP (RFC 36 rules 1 to 3, RFC 31 rules 11 to 14, RFC 47 rules 1, 2, 4 and 9).
+// Lets an app answer over HTTP (RFC 36 rules 1 to 3, RFC 31 rules 11 to 14, RFC 47 rules 1, 2, 4 and 9, RFC 54
+// rules 2, 8 and 18).
 import type { Asker } from "@unpublished/access";
 import { type LoadedApp, safeText } from "@unpublished/contracts";
 import {
@@ -10,19 +11,34 @@ import {
   type ServerSettings,
 } from "@unpublished/http";
 import { inWords } from "@unpublished/kernel";
-import { errorShower, type Log, makeLog, type ShownError } from "../observe/observe.ts";
+import {
+  errorShower,
+  type Log,
+  type LogOptions,
+  makeLog,
+  makeWindowLog,
+  type Output,
+  type ShownError,
+} from "../observe/observe.ts";
 import type { AppReport } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { signingInOf } from "./accounts.ts";
 import { edgesOf } from "./edge-context.ts";
 import type { OpenApp } from "./open.ts";
 import { releaseOf } from "./release.ts";
-import { report, write } from "./report.ts";
+import { report, runningInWords, write } from "./report.ts";
 
 type NotListening = Extract<OpenedServer, { readonly ok: false }>;
 export type ServeProblem = NotListening["problem"];
-/** In development there is no log yet, and the window says that the app listens. */
-type Served = { readonly ok: true; readonly server: HttpServer; readonly log?: Log } | NotListening;
+interface Serving {
+  readonly ok: true;
+  readonly server: HttpServer;
+  /** The log, or the events for the window. In development without a window there is neither. */
+  readonly log?: Log;
+  /** Says that the app is running. */
+  readonly sayRunning: () => void;
+}
+type Served = Serving | NotListening;
 
 export type WhoAsks = ServerOptions<Asker>["whoAsks"];
 /** Of everybody without the cookie of a sign-in: whoever comes with a token (RFC 39 rule 6). */
@@ -36,15 +52,19 @@ const byToken =
     return "code" in answer ? { kind: "nobody", code: answer.code } : answer;
   };
 
-/** Listens before the first plugin starts. Whoever ends the process ends the log before. */
+/**
+ * Listens before the first plugin starts. Whoever ends the process ends the log before. `events` is the pipe of the window,
+ * and counts in development alone.
+ */
 export async function serve(
   prepared: PreparedApp,
   open: OpenApp | undefined,
   whoAsks: WhoAsks = byToken(open),
+  events?: Output,
 ): Promise<Served> {
   const { app } = prepared;
   const inDevelopment = app.mode.mode === "development";
-  const log = inDevelopment ? undefined : await logOf(prepared);
+  const log = inDevelopment ? undefined : makeLog(await aboutLog(prepared));
   const signingIn = signingInOf(prepared, open);
   const outcome = await openServer<Asker>({
     ...{ core: settingsOf(app), inDevelopment, signInCookies: [], whoAsks, report: reporter(app, log) },
@@ -55,14 +75,34 @@ export async function serve(
     return outcome;
   }
   const { server } = outcome;
-  if (server.window !== undefined) {
-    write(2, `${server.window}\n`); // Standard error is no log (RFC 31 rule 13).
+  if (log !== undefined || server.window === undefined) {
+    log?.add("server.listening", { values: { port: app.core.get<number>("port") } });
+    return { ok: true, server, ...(log && { log }), sayRunning: () => write(1, runningInWords(app.config.app)) };
   }
-  log?.add("server.listening", { values: { port: app.core.get<number>("port") } });
-  return { ok: true, server, ...(log && { log }) };
+  const link = linkIn(server.window);
+  const running = () => ({ milliseconds: Math.round(performance.now()), address: new URL(link).origin });
+  if (events === undefined) {
+    write(2, `${server.window}\n`); // Standard error is no log (RFC 31 rule 13).
+    return { ok: true, server, sayRunning: () => write(1, runningInWords(app.config.app, running())) };
+  }
+  const window = makeWindowLog({ ...(await aboutLog(prepared)), output: events });
+  const sayRunning = () => {
+    window.tell("window.link", { link });
+    window.tell("app.running", running());
+  };
+  return { ok: true, server, log: window, sayRunning };
 }
 
-async function logOf({ app, actions }: PreparedApp): Promise<Log> {
+/** The first address in the text for the window. */
+function linkIn(text: string): string {
+  const [link] = /http:\S+/u.exec(text) ?? [];
+  if (link === undefined) {
+    throw new Error("The text for the window has no link.");
+  }
+  return link;
+}
+
+async function aboutLog({ app, actions }: PreparedApp): Promise<LogOptions> {
   const { release, warning } = await releaseOf(app.folder, app.mode.mode);
   report([], warning === undefined ? [] : [warning]);
   const names = {
@@ -70,7 +110,7 @@ async function logOf({ app, actions }: PreparedApp): Promise<Log> {
     job: new Set<string>(),
     plugin: new Set(app.plugins.map(({ key }) => key)),
   };
-  return makeLog({ release, names });
+  return { release, names };
 }
 
 function settingsOf({ core }: LoadedApp): ServerSettings {
