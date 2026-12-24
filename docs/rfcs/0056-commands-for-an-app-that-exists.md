@@ -61,17 +61,19 @@ The end of an answer with `--json`:
 1. An answer (RFC 26 rule 9) has `next` beside `ok`, `result` and `problems`. It is `null` if nothing is left to do before the app runs with what is in its files. In words, the last line names it, or says that nothing is left.
 2. After a success, `next` is the first of these that holds:
 
-   | What is left                                                                                                 | `command`           |
-   | ------------------------------------------------------------------------------------------------------------ | ------------------- |
-   | Nothing: `dev` runs for this folder (RFC 55 rule 3)                                                          | `next` is `null`    |
-   | A plugin was taken out by this command                                                                       | `check`             |
-   | The lock file is missing, or is not that of the app                                                          | `resolve`           |
-   | The model is not that of `next.json`, or of the last migration                                               | `migrate plan`      |
-   | There is a `next.json`                                                                                       | `migrate finish`    |
-   | The command asked the database, `dev` keeps its tables (RFC 55 rule 27), and they are not those of the files | `dev`               |
-   | The command asked it, and a finished migration is missing                                                    | `migrate expand`    |
-   | The command did not ask it, and the app has a collection                                                     | `status --database` |
-   | The app does not run yet                                                                                     | `start`             |
+   | What is left                                                                                                 | `command`                        |
+   | ------------------------------------------------------------------------------------------------------------ | -------------------------------- |
+   | A plugin was taken out by this command                                                                       | `check`                          |
+   | `dev` runs for this folder (RFC 55 rule 3), so nothing is left                                               | `next` is `null`                 |
+   | The lock file is missing, or is not that of the app                                                          | `resolve`                        |
+   | The model is not that of `next.json`, or of the last migration                                               | `migrate plan`                   |
+   | There is a `next.json`                                                                                       | `migrate finish`                 |
+   | The command asked the database, `dev` keeps its tables (RFC 55 rule 27), and they are not those of the files | `dev`                            |
+   | The command asked it, and a finished migration is missing                                                    | `migrate expand`                 |
+   | The command did not ask it, and the app has a collection                                                     | `status --database`              |
+   | The command asked it, and its `state` is `unknown`                                                           | `null`, and `why` has the reason |
+   | An app runs from this folder (RFC 30 rule 45)                                                                | `next` is `null`                 |
+   | None of these                                                                                                | `start`                          |
 
 3. After a failure, `next` belongs to the first problem. Each problem gets `next` too, if a command repairs it. If only a file helps, it is `null`, and `where` and `fix` name the file and the place.
 4. `command` begins with the name of the program, and holds each argument as a part of its own. Run in the same folder, it is about the same app and the same places: if the command was given `--app`, or another option that names a place and that the next one takes too, `command` has it with the same value, as one part such as `--app=../shop`. After `create`, `--app` names the new folder. Rule 7 does not hold for these values, because whoever asked typed them. In words, a value with a sign outside of rule 7 stands in quotes for the shell.
@@ -83,7 +85,7 @@ The end of an answer with `--json`:
 
 ### How the app stands
 
-10. `status` reads files alone: `app.config.json`, the manifests, the schema files, the lock file and the migrations. It runs no code, reads nothing from outside, connects to nothing and writes nothing.
+10. `status` reads files alone: `app.config.json`, the manifests, the schema files, the lock file and the migrations. It runs no code, reads nothing from outside, connects to no database and writes nothing. Whether an app runs from this folder, it asks the sockets in `.run`. An app that somebody runs from another folder does not count.
 11. `result` has:
 
     | Name          | What                                                                                                                      |
@@ -140,7 +142,7 @@ The end of an answer with `--json`:
 
 ### Taking a plugin out
 
-42. `plugin remove <package>` runs no code, reads nothing from outside and asks no database.
+42. `plugin remove <package>` runs no code, reads nothing from outside and asks no database. A package that neither the configuration nor the lock file has gives `cli.invalid_value`, and nothing has changed. The answer names the package that has this text as its key, or else the closest one. If only the lock file has it, the computer stopped between the two files: the command goes on at rule 46, and writes the lock file.
 43. The answer is `cli.plugin_in_use`, with each place, and nothing has changed, if one of these needs it: a schema file of the app or of another plugin that names one of its collections, an entry of the configuration for another plugin that names something of it, or a plugin that needs a capability that only it offers.
 44. If another plugin offers the same capability, that one counts from then on, and the answer says so. If several do, rule 37 holds.
 45. These go: its entry in `plugins`, its yeses, `settings["<key>"]`, and each entry of `providers` that names it. The answer names each of them, and of the settings only the names.
@@ -207,14 +209,14 @@ packages/core/contracts/src/      change-json.ts
 
 ## Errors
 
-| Code                   | Exit | When                 | What to do                                                 |
-| ---------------------- | ---- | -------------------- | ---------------------------------------------------------- |
-| `cli.missing_value`    | 3    | Rules 21, 34, 37     | Give the options that it names                             |
-| `cli.invalid_value`    | 2    | Rules 19, 20, 24, 35 | The place in the option is named, and what may stand there |
-| `cli.not_of_app`       | 1    | Rule 27              | Add the field to a collection of the app                   |
-| `cli.plugin_in_use`    | 1    | Rule 43              | Change the places that it names first                      |
-| `cli.busy`             | 1    | Rules 49 and 50      | Run it again                                               |
-| `plugin.not_installed` | 1    | Rule 30              | Install the package with your package manager              |
+| Code                   | Exit | When                     | What to do                                                 |
+| ---------------------- | ---- | ------------------------ | ---------------------------------------------------------- |
+| `cli.missing_value`    | 3    | Rules 21, 34, 37         | Give the options that it names                             |
+| `cli.invalid_value`    | 2    | Rules 19, 20, 24, 35, 42 | The place in the option is named, and what may stand there |
+| `cli.not_of_app`       | 1    | Rule 27                  | Add the field to a collection of the app                   |
+| `cli.plugin_in_use`    | 1    | Rule 43                  | Change the places that it names first                      |
+| `cli.busy`             | 1    | Rules 49 and 50          | Run it again                                               |
+| `plugin.not_installed` | 1    | Rule 30                  | Install the package with your package manager              |
 
 Beside these, the commands give the codes of `check`.
 
@@ -253,13 +255,13 @@ Beside these, the commands give the codes of `check`.
 
 ## How to test it
 
-| Story   | Rules    | Test                                                                                                                                                                                                                                                                                                                      |
-| ------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| S-104.1 | 1 to 6   | From an empty folder to an app that answers, only by running what `next` says and filling in what `needs` names. Each row of rule 2, compared whole. With `--app` from the folder of another app: what `next` says changes the app that was asked about, and the other one stays. Each code of `check` that has a command |
-| S-104.1 | 7        | **(S)** A plugin and a collection whose name has `;`, a space or a line break, or begins with a hyphen: no `command`                                                                                                                                                                                                      |
-| S-104.2 | 10 to 12 | **(S)** An app whose code and plugins would write a file, with a password in `.env`: no file, no connection, no password. `next` has `sends_secret` in `does`. A mistake in each kind of file: the other parts are there                                                                                                  |
-| S-104.2 | 13 to 16 | Both databases: all there, one migration missing, away, an answer that never comes (5 seconds), a setting missing. Without a terminal, no answer has the host or the name                                                                                                                                                 |
-| S-104.3 | 18 to 29 | Each type in the short form and as JSON, read again by `check`. A field in a file with tabs, on one line, and with an unusual order: the difference is this field alone. Everything that has to be said, missing at once. A name that is taken, one of a removed field, a collection of a plugin                          |
-| S-104.4 | 30 to 41 | **(S)** A plugin that writes a file when it is loaded: no file before the yes. One that asks for more in its code. Each yes missing, one too many, an old one in the configuration. Two that offer the same. A no at each question: both files are as before, byte for byte                                               |
-| S-104.4 | 42 to 47 | Each place of rule 43. Another plugin that takes over, and two of them. The settings are named without their values. Added again: every question comes again                                                                                                                                                              |
-| S-104.4 | 48 to 53 | Ended at each step of writing: both files are old or new, or `check` says so and the same command repairs it. Two commands at once, 50 times. A file that changes while a question stands: `cli.busy`, and the change is still there                                                                                      |
+| Story   | Rules    | Test                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S-104.1 | 1 to 6   | From an empty folder to an app that answers, only by running what `next` says and filling in what `needs` names. Each row of rule 2, compared whole. A database that is away: no command, so whoever follows `next` stops. An app of this folder that runs, and one of a colleague on the same database. With `--app` from the folder of another app: what `next` says changes the app that was asked about, and the other one stays. Each code of `check` that has a command |
+| S-104.1 | 7        | **(S)** A plugin and a collection whose name has `;`, a space or a line break, or begins with a hyphen: no `command`                                                                                                                                                                                                                                                                                                                                                          |
+| S-104.2 | 10 to 12 | **(S)** An app whose code and plugins would write a file, with a password in `.env`: no file, no connection, no password. `next` has `sends_secret` in `does`. A mistake in each kind of file: the other parts are there                                                                                                                                                                                                                                                      |
+| S-104.2 | 13 to 16 | Both databases: all there, one migration missing, away, an answer that never comes (5 seconds), a setting missing. Without a terminal, no answer has the host or the name                                                                                                                                                                                                                                                                                                     |
+| S-104.3 | 18 to 29 | Each type in the short form and as JSON, read again by `check`. A field in a file with tabs, on one line, and with an unusual order: the difference is this field alone. Everything that has to be said, missing at once. A name that is taken, one of a removed field, a collection of a plugin                                                                                                                                                                              |
+| S-104.4 | 30 to 41 | **(S)** A plugin that writes a file when it is loaded: no file before the yes. One that asks for more in its code. Each yes missing, one too many, an old one in the configuration. Two that offer the same. A no at each question: both files are as before, byte for byte                                                                                                                                                                                                   |
+| S-104.4 | 42 to 47 | Each place of rule 43. The key in place of the package, a package that is not there, and one that only the lock file has. Another plugin that takes over, and two of them. The settings are named without their values. Added again: every question comes again                                                                                                                                                                                                               |
+| S-104.4 | 48 to 53 | Ended at each step of writing: both files are old or new, or `check` says so and the same command repairs it. Two commands at once, 50 times. A file that changes while a question stands: `cli.busy`, and the change is still there                                                                                                                                                                                                                                          |
