@@ -2,7 +2,9 @@
 // only when it installs. This looks at every version in the lock file, each time.
 import { readFileSync } from "node:fs";
 import { join, posix } from "node:path";
+import { repositoryFiles } from "../files.ts";
 import { explain, type Result } from "../result.ts";
+import { comparisonPackages, type Locked } from "./comparison.ts";
 
 const minimumDays = 7;
 const day = 24 * 60 * 60 * 1000;
@@ -249,34 +251,46 @@ export function checkSettings(workspace: string, npmrc: string): string[] {
   return problems;
 }
 
-export async function checkPackageAge(folder: string): Promise<Result> {
-  const read = (file: string) => readFileSync(join(folder, file), "utf8");
+/** What a lock file has, or why it is refused. So one that nobody can read does not hide what is wrong in the other. */
+function attempt(read: () => Locked): Locked {
   try {
-    const lock = read("pnpm-lock.yaml");
-    const packages = lockedPackages(lock);
-    const wrong = checkImporters(lock);
-    if (wrong.length > 0) {
-      return { problems: wrong, note: "" };
-    }
-    const manager = /^(pnpm)@(\d+\.\d+\.\d+)$/u.exec(JSON.parse(read("package.json")).packageManager ?? "");
-    if (manager === null) {
-      return {
-        problems: ['package.json: set "packageManager" to an exact version of pnpm.'],
-        note: "",
-      };
-    }
-    packages.push({ name: manager[1] ?? "", version: manager[2] ?? "" });
-    const problems = [
-      ...checkSettings(read("pnpm-workspace.yaml"), read(".npmrc")),
-      ...(await checkAges(packages, Date.now(), publishedDates)),
-    ];
-    return { problems, note: `${packages.length} versions looked up` };
+    return read();
   } catch (error) {
-    return { problems: [explain(error)], note: "" };
+    return { problems: [explain(error)], packages: [] };
   }
 }
 
-// CI runs this file by itself before it installs anything, so it may import only what Node.js and this folder have.
+function workspacePackages(read: (file: string) => string): Locked {
+  const lock = read("pnpm-lock.yaml");
+  const packages = lockedPackages(lock);
+  const wrong = checkImporters(lock);
+  if (wrong.length > 0) {
+    return { problems: wrong, packages: [] };
+  }
+  const manager = /^(pnpm)@(\d+\.\d+\.\d+)$/u.exec(JSON.parse(read("package.json")).packageManager ?? "");
+  if (manager === null) {
+    return { problems: ['package.json: set "packageManager" to an exact version of pnpm.'], packages: [] };
+  }
+  packages.push({ name: manager[1] ?? "", version: manager[2] ?? "" });
+  return { problems: checkSettings(read("pnpm-workspace.yaml"), read(".npmrc")), packages };
+}
+
+export async function checkPackageAge(folder: string, dates = publishedDates): Promise<Result> {
+  const read = (file: string) => readFileSync(join(folder, file), "utf8");
+  const parts = [
+    attempt(() => workspacePackages(read)),
+    attempt(() => comparisonPackages(repositoryFiles(folder), read)),
+  ];
+  const all = parts.flatMap(({ packages }) => packages);
+  const packages = [...new Map(all.map((item) => [`${item.name}@${item.version}`, item])).values()];
+  const problems = [
+    ...parts.flatMap(({ problems: found }) => found),
+    ...(await checkAges(packages, Date.now(), dates)),
+  ];
+  return { problems, note: packages.length === 0 ? "" : `${packages.length} versions looked up` };
+}
+
+// CI runs this file by itself before it installs anything, so it may import only Node.js and files of the checks that do the same.
 if (import.meta.main) {
   const { problems, note } = await checkPackageAge(join(import.meta.dirname, "../../.."));
   console.log(problems.length === 0 ? `ok     package age (${note})` : `FAILED package age\n${problems.join("\n")}`);

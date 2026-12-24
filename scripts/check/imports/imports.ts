@@ -3,6 +3,7 @@ import { posix } from "node:path";
 import { type Package, packageOf, packagesOf } from "../packages.ts";
 import type { Result } from "../result.ts";
 import { type Import, readImports, relativeTarget } from "../source.ts";
+import { checkComparison, checkComparisonImport, checkReach, inComparison } from "./comparison.ts";
 import { forbidden, hasTable, mayImport, mayList, table, tablePlace } from "./import-table.ts";
 import { checkCommonJsFiles, checkLoader, checkType, isCommonJs } from "./module-loader.ts";
 import { checkPackageSettings, checkSharedSettings, sharedSettings } from "./package-settings.ts";
@@ -71,12 +72,18 @@ export function checkImports(files: Record<string, string>, scope: string): Resu
     );
   }
 
-  const imports = readImports(
-    Object.fromEntries(Object.entries(files).filter(([file]) => packageOf(file) !== undefined || inTests(file))),
+  // Of the scripts, only what they take from a comparison is of interest here.
+  const read = readImports(
+    Object.fromEntries(
+      Object.entries(files).filter(
+        ([file]) => packageOf(file) !== undefined || inTests(file) || inComparison(file) || inScripts(file),
+      ),
+    ),
   );
-  problems.push(...checkCommonJsFiles(files));
-  for (const item of imports.filter(({ file }) => !isCommonJs(file))) {
-    const problem = inTests(item.file) ? checkTestsImport(item, packages, scope) : checkImport(item, packages, scope);
+  const imports = read.filter(({ file }) => !inScripts(file));
+  problems.push(...checkCommonJsFiles(files), ...checkComparison(files, json));
+  for (const item of read.filter(({ file }) => !isCommonJs(file))) {
+    const problem = checkReach(item) ?? checkByPlace(item, packages, scope);
     if (problem !== undefined) {
       problems.push(`${item.file}:${item.line}: ${problem}`);
     }
@@ -215,6 +222,17 @@ function checkOffered(from: string, other: Known): string | undefined {
 }
 
 const inTests = (file: string) => file.startsWith("tests/");
+const inScripts = (file: string) => file.startsWith("scripts/");
+
+function checkByPlace(item: Import, packages: Packages, scope: string): string | undefined {
+  if (inScripts(item.file)) {
+    return undefined;
+  }
+  if (inComparison(item.file)) {
+    return checkComparisonImport(item) ?? checkTestsImport(item, packages, scope);
+  }
+  return inTests(item.file) ? checkTestsImport(item, packages, scope) : checkImport(item, packages, scope);
+}
 
 /** The tests over several packages may use each of them, in the way that somebody who installs it can. */
 function checkTestsImport({ file, from = "" }: Import, packages: Packages, scope: string): string | undefined {
