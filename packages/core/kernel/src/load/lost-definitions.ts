@@ -15,6 +15,8 @@ interface Plugin {
   readonly name: string;
   readonly manifest: PluginManifest;
 }
+/** What the code of a plugin has a list for. */
+const listed: readonly string[] = ["action", "hook", "job"];
 type Loaded = { value: PluginCode } | { problem: LoadProblem };
 
 export function lostDefinitions(holdsSecret: HoldsSecret) {
@@ -53,7 +55,9 @@ export function lostDefinitions(holdsSecret: HoldsSecret) {
       plugins: [plugin.name],
       message: `The code of ${shown} defines the ${kind}${which}, and does not hand it over. It would have no effect.`,
       where: [`${shown}: ${safeText(plugin.manifest.module)}`],
-      fix: `if the plugin is yours, add it to the list "${kind}s" of its code, or take it out. Otherwise tell its author.`,
+      fix: listed.includes(kind)
+        ? `if the plugin is yours, add it to the list "${kind}s" of its code, or take it out. Otherwise tell its author.`
+        : `a plugin cannot bring a ${kind} yet. If the plugin is yours, take it out. Otherwise tell its author.`,
     };
   }
 }

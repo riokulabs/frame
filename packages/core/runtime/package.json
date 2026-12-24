@@ -24,6 +24,7 @@
     "@unpublished/http": "workspace:*",
     "@unpublished/jobs": "workspace:*",
     "@unpublished/kernel": "workspace:*",
+    "@unpublished/routes": "workspace:*",
     "@unpublished/schema": "workspace:*"
   },
   "devDependencies": {

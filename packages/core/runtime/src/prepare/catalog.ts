@@ -12,6 +12,7 @@ import {
   type ActionProblem,
   type Actions,
   closestName,
+  type EntryProblem,
   type LoadedApp,
   type LoadProblem,
   safeText,
@@ -45,7 +46,7 @@ export interface OwnedHook {
 
 interface NoCatalog {
   readonly ok: false;
-  readonly problems: readonly (ActionProblem | LoadProblem | HookProblem | JobProblem)[];
+  readonly problems: readonly (ActionProblem | LoadProblem | HookProblem | JobProblem | EntryProblem)[];
   /** The one that there would be with every yes, if nothing else is missing. Only for looking for more problems. */
   readonly withEveryYes?: Actions["catalog"];
 }
@@ -135,7 +136,7 @@ const withEveryYes = ({ collections, core }: Model, authors: readonly Author[]):
 function lostIn(
   { defined, exported }: OwnCode,
   holdsSecret: LoadedApp["holdsSecret"],
-): (ActionProblem | HookProblem | JobProblem)[] {
+): (ActionProblem | HookProblem | JobProblem | EntryProblem)[] {
   return defined
     .filter(({ definition }) => !exported.has(definition))
     .map(({ kind, name, file }) => {
@@ -148,7 +149,8 @@ function lostIn(
       if (kind === "action") {
         return { code: "action.invalid_definition", actions: shown, ...problem };
       }
-      return { code: kind === "hook" ? "action.invalid_hook" : "job.invalid_definition", ...problem };
+      const codes = { hook: "action.invalid_hook", job: "job.invalid_definition", route: "route.invalid" } as const;
+      return { code: codes[kind], ...problem };
     });
 }
 

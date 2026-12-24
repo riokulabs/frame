@@ -1,6 +1,7 @@
 // The HTTP host: listens, checks each request in one order, and hands on what passed.
 
 export type { AccountMail, Accounts, From, Outcome, SignedIn } from "./accounts/accounts.ts";
+export type { FindRoute, RouteCall, RouteMatch, RouteMember, RouteOutcome } from "./checks/checks.ts";
 export { proxiesOf, senderOf } from "./request/request.ts";
 export type { Answered, Edge, EdgeFault, GivenContext } from "./server/server.ts";
 export {
