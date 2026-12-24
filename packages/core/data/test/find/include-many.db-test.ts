@@ -81,6 +81,8 @@ test(`${engine}: rule 39: 200 tickets bring their newest messages, two for each,
   const question = { ...bringing({ sort: ["-sent"], limit: 2 }), limit: 200 };
   const { sent, page } = await counted(database, async (session, statements) => {
     const found = await find(all, question, { at: session });
+    // Without it, both servers happen to give the right order here, but neither has to.
+    assert.match(statements.at(-1)?.compile().sql ?? "", /order by .place.$/);
     return { sent: statements.length, page: found };
   });
   const expected = tickets.map((ticket) => {
