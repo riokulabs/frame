@@ -23,9 +23,9 @@ jobs:
 
   databases:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 1
     steps:
-      - run: "false"
+      - run: sleep 300
 
   # Every part stands in "needs". Without "always()", this job would be skipped after a part that failed, and GitHub counts
   # a job that is skipped as passed. A part that failed, was stopped or was skipped does not say "success".
