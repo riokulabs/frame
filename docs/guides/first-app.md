@@ -444,10 +444,15 @@ node run.ts
 ```
 
 ```text
+This app runs in development. It answers only this computer, and only through this link:
+  http://localhost:3000/.try/...
 Good morning, Ana. It is nice to see you.
 my-app is running
 Goodbye!
 ```
+
+The app now listens. Your link has a long secret in place of the dots, and it is another one at each start. Keep it to yourself, because it opens the app. There is nothing to see behind it
+yet: every address answers that it does not exist. Is another program using the port 3000? Then write `APP__CORE__PORT=3001` in `.env`.
 
 The app stopped its plugins before it ended. It does the same when a server asks it to end with the signal `SIGTERM`. A plugin has 5 seconds to stop, and all of them together 40. If you
 press Ctrl+C a second time, the app ends at once.

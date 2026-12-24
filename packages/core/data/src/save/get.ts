@@ -25,7 +25,8 @@ export async function get(
     throw notFound();
   }
   const { wanted, rows } = await readRows(session, {
-    ...{ collection, tables, table: tableIn(tables, collection), rule, ids: [id], limit: 1, offset: 0 },
+    ...{ collection, tables, table: tableIn(tables, collection), rule, limit: 1, offset: 0 },
+    ...{ model, ids: [id], sort: [] },
     readable: readableBy({ model, access }, bearers),
     ...(parts === undefined ? {} : { select: parts }),
   });

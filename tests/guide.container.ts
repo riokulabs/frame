@@ -31,16 +31,18 @@ test("the app of the guide runs until Ctrl+C, and says what the page shows", { t
 
   const run = (file: string) => {
     const child = spawn(process.execPath, [file], { cwd: app, stdio: ["ignore", "pipe", "pipe"] });
-    const said = { output: "" };
-    for (const stream of [child.stdout, child.stderr]) {
-      stream.setEncoding("utf8").on("data", (text: string) => {
-        said.output += text;
-        if (file === "run.ts" && said.output.endsWith("my-app is running\n")) {
+    const said = { stdout: "", stderr: "" };
+    for (const name of ["stdout", "stderr"] as const) {
+      child[name].setEncoding("utf8").on("data", (text: string) => {
+        said[name] += text;
+        if (file === "run.ts" && said.stdout.endsWith("my-app is running\n")) {
           child.kill("SIGINT"); // What Ctrl+C sends.
         }
       });
     }
-    return new Promise((resolve) => child.on("close", (exitCode) => resolve({ ...said, exitCode })));
+    // The link comes first. Its end is another one each time, and the page shows dots there.
+    const output = () => said.stderr.replace(/(?<=\/\.try\/)[\w-]{43}$/mu, "...") + said.stdout;
+    return new Promise((resolve) => child.on("close", (exitCode) => resolve({ output: output(), exitCode })));
   };
   assert.deepEqual(await run("lock.ts"), { output: "The app is locked.\n", exitCode: 0 });
   assert.deepEqual(await run("run.ts"), { output: shown, exitCode: 0 });

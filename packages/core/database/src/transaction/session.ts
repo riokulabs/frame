@@ -1,28 +1,32 @@
 // What the function of a call gets: a builder of statements, and the ways to run one (RFC 16, rules 13, 30 to 33,
 // 37, 38 and 40).
+import { checkValue } from "@unpublished/schema";
 import {
   type Compilable,
   Kysely,
   MysqlAdapter,
   MysqlIntrospector,
   MysqlQueryCompiler,
+  type OrderByItemBuilder,
   PostgresAdapter,
   PostgresIntrospector,
   PostgresQueryCompiler,
 } from "kysely";
-import type { Answer, Engine, Forms, Line } from "../connect/connect.ts";
+import type { Answer, Engine, Line } from "../connect/connect.ts";
 import { lockStatement } from "./lock.ts";
+import { refuse } from "./refuse.ts";
 import type { Work } from "./repeat.ts";
+import { type Row, rowsOf, type Shape, type Whole, wholeOf } from "./rows.ts";
 import { checkedStatement } from "./tied.ts";
-import { fromDriver } from "./values.ts";
-
-/** The form of each column that a statement gives. */
-export type Shape = Readonly<Record<string, keyof Forms>>;
-export type Row<S extends Shape> = { readonly [K in keyof S]: Forms[S[K]] | null };
 
 export interface Session {
   readonly workspaceId: string;
   readonly build: Kysely<Record<string, Record<string, unknown>>>;
+  /**
+   * For `orderBy`: this direction, with empty values as the lowest ones on both servers. PostgreSQL has to be told, and uses
+   * the index of a field only for a list that says it (RFC 17 rule 16).
+   */
+  emptyLowest(descending: boolean): (order: OrderByItemBuilder) => OrderByItemBuilder;
   rows<const S extends Shape>(query: Compilable<unknown>, shape: S): Promise<readonly Row<S>[]>;
   /** Gives the number of rows that the condition found. */
   run(query: Compilable<unknown>): Promise<number>;
@@ -31,6 +35,11 @@ export interface Session {
    * Call it before you add a record that points to one of them (rule 35).
    */
   lock(table: string, ids: readonly string[]): Promise<readonly string[]>;
+  /**
+   * Reads every column of the rows with these IDs in one table of the workspace, in the order of their IDs. It locks
+   * nothing. What `shape` does not name stands in `others`, so that a value of a newer release is not lost (rule 71).
+   */
+  whole<const S extends Shape>(table: string, ids: readonly string[], shape: S): Promise<readonly Whole<S>[]>;
 }
 
 /** `query` has to be that of a transaction, and `work` sees whatever fails here (rule 16). */
@@ -43,6 +52,11 @@ export function makeSession(engine: Engine, workspaceId: string, query: Line["qu
   const own = { workspaceId, build: builderFor(engine) };
   return {
     ...own,
+    emptyLowest: (descending) => (order) => {
+      const directed = descending ? order.desc() : order.asc();
+      // MariaDB has no words for it, and always does it.
+      return engine === "mariadb" ? directed : descending ? directed.nullsLast() : directed.nullsFirst();
+    },
     rows: (statement, shape) => send(checked(statement), (answer) => rowsOf(answer, shape)),
     run: (statement) => send(checked(statement), ({ count }) => count),
     lock: (table, ids) =>
@@ -51,29 +65,27 @@ export function makeSession(engine: Engine, workspaceId: string, query: Line["qu
         : send(lockStatement(own, engine, table, ids), (answer) =>
             rowsOf(answer, { id: "id" }).map(({ id }) => String(id)),
           ),
+    whole: (table, ids, shape) =>
+      ids.length === 0
+        ? Promise.resolve([])
+        : send(checked(everything(own, table, ids)), (answer) => wholeOf(answer, shape)),
   };
 }
 
-function rowsOf<S extends Shape>({ rows, columns }: Answer, shape: S): readonly Row<S>[] {
-  const refuse = (problem: string): never => {
-    throw new TypeError(`${problem}. Give "rows" one form for each column of the statement.`);
-  };
-  for (const [index, column] of columns.entries()) {
-    if (!Object.hasOwn(shape, column)) {
-      refuse(`The column ${JSON.stringify(column)} has no form`);
-    }
-    if (columns.indexOf(column) !== index) {
-      refuse(`The column ${JSON.stringify(column)} comes twice`);
-    }
+function everything(
+  { build, workspaceId }: Pick<Session, "build" | "workspaceId">,
+  table: string,
+  ids: readonly string[],
+) {
+  if (!ids.every((id) => checkValue({ type: "id" }, id).ok)) {
+    refuse("One of the IDs is none");
   }
-  const missing = Object.keys(shape).find((name) => !columns.includes(name));
-  if (missing !== undefined) {
-    refuse(`The form ${JSON.stringify(missing)} has no column`);
-  }
-  const forms = Object.entries(shape);
-  const rowOf = (row: Answer["rows"][number]) =>
-    Object.fromEntries(forms.map(([column, form]) => [column, fromDriver(form, row[column])]));
-  return rows.map((row) => rowOf(row) as Row<S>);
+  return build
+    .selectFrom(table)
+    .selectAll()
+    .where("workspace_id", "=", workspaceId)
+    .where("id", "in", ids)
+    .orderBy("id");
 }
 
 const dialects = {

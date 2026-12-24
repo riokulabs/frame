@@ -2,13 +2,14 @@
 import { randomBytes } from "node:crypto";
 import { type DatabaseOptions, type Engine, openPool } from "../connect/connect.ts";
 import { checkGiven, type History, type MigrationProblem, type Outcome } from "../plan/plan.ts";
-import { quoted } from "../tables/tables.ts";
+import { quoted, tokenKeyTable } from "../tables/tables.ts";
 import { DatabaseError } from "../transaction/transaction.ts";
-import { type Finished, hashOf } from "./carry-out.ts";
+import { type Finished, hashOf, makeTable } from "./carry-out.ts";
 import { expandLater } from "./change-tables.ts";
-import { createAll } from "./first-run.ts";
-import { type Line, makeJournal, namesOnServer, onServer, type Query, readJournal } from "./journal.ts";
+import { createAll, tablesFor } from "./first-run.ts";
+import { journalTables, type Line, makeJournal, namesOnServer, onServer, type Query, readJournal } from "./journal.ts";
 import { type Lease, RunStopped, takeLease } from "./lease.ts";
+import { type AppAccount, type Give, rightsFor, rightsIn, wrongAccount } from "./rights.ts";
 
 export { announce, fits, withdraw } from "./fits.ts";
 export { type Fill, type Step, type Steps, stepsOf } from "./steps.ts";
@@ -16,6 +17,8 @@ export { type Fill, type Step, type Steps, stepsOf } from "./steps.ts";
 export interface RunOptions {
   /** With the account that may change tables. */
   readonly database: Omit<DatabaseOptions, "keyOf" | "max" | "signal">;
+  /** The account of the app, when it is another one. It gets the rights that it needs in each table. */
+  readonly app?: AppAccount;
   readonly history: History;
 }
 export interface RunResult {
@@ -28,11 +31,15 @@ const closeMs = 5000;
  * Brings the database to the last finished migration, so that the release before it goes on. A run that was killed goes
  * on where it stopped (rules 20 and 61). Throws a `DatabaseError` when the server cannot be used, and then it can be started again.
  */
-export async function expand({ database, history }: RunOptions): Promise<Outcome<RunResult>> {
+export async function expand({ database, app, history }: RunOptions): Promise<Outcome<RunResult>> {
   const { engine } = database;
   const given = checkGiven(history);
   if (!given.ok) {
     return given;
+  }
+  const wrong = wrongAccount(app);
+  if (wrong !== undefined) {
+    return { ok: false, problems: [wrong] };
   }
   const { finished } = given.history;
   if (finished.length === 0) {
@@ -52,7 +59,7 @@ export async function expand({ database, history }: RunOptions): Promise<Outcome
     });
     const lease = await takeLease(pool, engine);
     try {
-      return await expandWith(lease, engine, finished);
+      return await expandWith({ lease, engine, give: rightsFor(engine, app) }, finished);
     } finally {
       await lease.giveBack();
     }
@@ -109,12 +116,27 @@ export async function tryTables(query: Query, engine: Engine, nameOf: () => stri
   }
 }
 
-async function expandWith(lease: Lease, engine: Engine, finished: Finished): Promise<Outcome<RunResult>> {
+interface Means {
+  readonly lease: Lease;
+  readonly engine: Engine;
+  readonly give: Give;
+}
+
+async function expandWith(means: Means, finished: Finished): Promise<Outcome<RunResult>> {
+  const { lease, engine, give } = means;
   const [lines, names] = await lease.hold(async (query) => [
     await readJournal(query),
     await namesOnServer(query, engine),
   ]);
   refuseUnknown(lines, finished);
+  // Both before the first table, so a table without named rights, or an account that is not there, stops a run that has
+  // changed nothing.
+  const last = finished.at(-1);
+  for (const { name } of last === undefined ? [] : tablesFor(engine, last.migration, finished)) {
+    rightsIn(name);
+  }
+  const ofRun = journalTables(engine).map(({ name }) => name);
+  await lease.hold((query) => give(query, ofRun));
   const expanded = new Set(lines.filter(({ part, step }) => part === "expand" && step === "end").map(hashIn));
   // A first run that stopped goes on with the model that it began with, also when there are more files now (rule 61).
   const begun = lines.find(({ part, step }) => part === "expand" && step === "begin");
@@ -122,11 +144,34 @@ async function expandWith(lease: Lease, engine: Engine, finished: Finished): Pro
   const isFirst = expanded.size === 0;
   const past = !isFirst ? [] : begun === undefined ? finished : finished.slice(0, at + 1);
   if (isFirst) {
-    await createAll({ lease, engine, lines, names }, past);
+    await createAll({ ...means, lines, names }, past);
   }
   const later = finished.filter((one) => !past.includes(one) && !expanded.has(hashOf(one.migration)));
-  await expandLater(lease, engine, finished, later);
+  await expandLater(means, finished, later);
+  await finish(means, finished);
   return { ok: true, done: [...past, ...later].map(({ name }) => name) };
+}
+
+/**
+ * What an earlier run could not do: the account of the app can be named later (rule 62), and a database can be older than
+ * the table of the key for tokens.
+ */
+async function finish(means: Means, finished: Finished): Promise<void> {
+  const { lease, engine, give } = means;
+  const last = finished.at(-1);
+  if (last !== undefined) {
+    const made = tablesFor(engine, last.migration, finished);
+    await lease.hold(async (query) => {
+      for (const table of made.filter(({ name }) => name === tokenKeyTable)) {
+        await makeTable(query, means, table);
+      }
+      const names = await namesOnServer(query, engine);
+      await give(
+        query,
+        made.map(({ name }) => name).filter((name) => names.has(name)),
+      );
+    });
+  }
 }
 
 const hashIn = ({ migration }: Line) => migration;

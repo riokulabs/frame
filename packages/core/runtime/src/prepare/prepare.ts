@@ -12,6 +12,7 @@ import type { AppProblem, Prepared, Step } from "./prepared.ts";
 import { type AppModel, configOf, modelOf, similarOf } from "./read-model.ts";
 
 export type { AppDatabase } from "./database-options.ts";
+export { lockChecked } from "./lock.ts";
 export type { AppProblem, Prepared, Step, TypesProblem } from "./prepared.ts";
 export { type AppModel, readModel } from "./read-model.ts";
 
@@ -95,6 +96,7 @@ export async function prepareApp(
         ...{ model: model.value.model, catalog: actions, own: own.code.access },
         ...{ made: own.code.made, actions: own.code, testRole },
         ...{ plugins: read.app.plugins, mayUse: read.app.config.mayUse, holdsSecret: loaded.app.holdsSecret },
+        areSecretsRead: outside,
       }),
     ));
   if (!past?.ok || !stored?.ok || !catalog.ok || access?.ok !== true) {

@@ -1,6 +1,11 @@
 // Where the records of a collection stand (RFC 24 rule 42).
 import type { Table } from "@unpublished/database";
-import { type Collection, checkValue, type Model } from "@unpublished/schema";
+import { type AnyCollection, type Collection, checkValue, type Model } from "@unpublished/schema";
+
+/** One that a relation or an input can name: those of the app, and `core.member`. */
+export function readableIn(model: Model, name: string): AnyCollection {
+  return model.core.find((one) => one.name === name) ?? collectionIn(model, name);
+}
 
 /** The tables of the framework are no collections, so nobody can name one of them here. */
 export function collectionIn({ collections, core }: Model, name: string): Collection {

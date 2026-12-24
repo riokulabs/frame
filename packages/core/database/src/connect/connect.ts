@@ -2,7 +2,14 @@
 import { Socket } from "node:net";
 import type { Secret } from "@unpublished/contracts";
 import type { Ref } from "@unpublished/schema";
-import { type Calls, callsOf, DatabaseError, refused, unavailable } from "../transaction/transaction.ts";
+import {
+  type Calls,
+  type ColumnType,
+  callsOf,
+  DatabaseError,
+  refused,
+  unavailable,
+} from "../transaction/transaction.ts";
 import { openMariadb, refusalInMariadb } from "./mariadb.ts";
 import { placesFor } from "./places.ts";
 import { openPostgres, refusalInPostgres } from "./postgres.ts";
@@ -48,6 +55,8 @@ export interface Answer {
   readonly rows: readonly Readonly<Record<string, unknown>>[];
   /** The names of all, also without a row. One that comes twice stands here twice. */
   readonly columns: readonly string[];
+  /** What the server says of each of them. Undefined for a type that no table of the framework has. */
+  readonly types: readonly (ColumnType | undefined)[];
   readonly count: number;
 }
 

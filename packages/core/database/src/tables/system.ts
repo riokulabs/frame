@@ -163,9 +163,12 @@ export function jobTables(engine: Engine): Table[] {
   ];
 }
 
+export const tokenKeyTable = "sys_token_key";
+
 /**
  * The list of all workspaces (RFC 35). It has no `workspace_id`, so no session can read it. With `many` it stands in a
- * database of its own, beside the one row with the names of that database and of the shared one (rule 36).
+ * database of its own, beside the one row with the names of that database and of the shared one (rule 36). The key for
+ * the seals of all tokens of the app stands beside it as well (RFC 39 rule 2).
  */
 export function directoryTables(engine: Engine, workspaces: "one" | "many"): Table[] {
   const name = text(engine, "varchar(63)");
@@ -175,11 +178,13 @@ export function directoryTables(engine: Engine, workspaces: "one" | "many"): Tab
     database: optional(name), // left out for the shared one
     ...{ state: text(engine, "varchar(16)"), epoch: { form: "integer", type: "bigint" }, created_at: moment(engine) },
   });
+  const one: Typed = { form: "integer", type: "smallint" }; // always 1
   const home = shared("sys_directory_home", ["one"], [], {
-    one: { form: "integer", type: "smallint" }, // always 1
+    one,
     ...{ directory: server, shared: server },
   });
-  return workspaces === "one" ? [directory] : [directory, home];
+  const tokenKey = shared(tokenKeyTable, ["one"], [], { one, key: text(engine, "varchar(43)") });
+  return [directory, ...(workspaces === "one" ? [] : [home]), tokenKey];
 }
 
 /** Has one row for each workspace whose records stand in this database (RFC 35 rule 15). */

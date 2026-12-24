@@ -1,8 +1,17 @@
 // Puts a prepared app and its database together, for `runApp` and for tests (RFC 33 rule 10).
 import type { Asker, Principal } from "@unpublished/access";
 import { type ActionReport, makeRunner, type Runner } from "@unpublished/actions";
-import { type At, makeRecordStore } from "@unpublished/data";
-import { type Database, type DatabaseOptions, keyOf, openDatabase, storedNames, tablesOf } from "@unpublished/database";
+import { type At, type Finder, makeFinder, makeRecordStore } from "@unpublished/data";
+import {
+  type Database,
+  type DatabaseOptions,
+  type Engine,
+  keyOf,
+  openDatabase,
+  storedNames,
+  type Table,
+  tablesOf,
+} from "@unpublished/database";
 import { errorShower, type ShownError } from "../observe/observe.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 
@@ -19,6 +28,12 @@ export interface OpenOptions {
   readonly principalsOf: (at: At, asker: Asker) => Promise<readonly Principal[]>;
   readonly report: (entry: AppReport) => void;
 }
+/** What runs on a database that is open already. Whoever opened it closes it. */
+export interface AppParts {
+  readonly runner: Runner;
+  readonly data: ReturnType<typeof makeRecordStore>;
+  readonly finder: Finder;
+}
 export interface OpenApp {
   readonly runner: Runner;
   /** Lets every request that runs end, and then closes the database. A later request throws at once. */
@@ -27,38 +42,51 @@ export interface OpenApp {
 
 /** Throws a `DatabaseError` when the database cannot be used. Then nothing stays open. */
 export async function openApp(app: PreparedApp, options: OpenOptions): Promise<OpenApp> {
-  const { engine } = options.database;
-  const outcome = tablesOf(engine, app.model, storedNames(app.history));
-  if (!outcome.ok) {
-    throw unfit(outcome.problems);
-  }
-  const { tables } = outcome;
+  const tables = tablesFor(app, options.database.engine);
   const database = await openDatabase({
     ...options.database,
     keyOf: keyOf(tables),
     ...(app.database?.max !== undefined && { max: app.database.max }),
   });
   try {
-    const { model, actions } = app;
-    const data = makeRecordStore(database, { model, tables, access: app, catalog: actions.catalog });
-    return closing(runnerOf(app, options, data), database);
+    return closing(partsOn(database, app, tables, options).runner, database);
   } catch (error) {
     await database.close();
     throw error;
   }
 }
 
+export function tablesFor({ model, history }: PreparedApp, engine: Engine): readonly Table[] {
+  const outcome = tablesOf(engine, model, storedNames(history));
+  if (!outcome.ok) {
+    throw unfit(outcome.problems);
+  }
+  return outcome.tables;
+}
+
+/** So an app that runs has one pool for its actions, its questions and its own rows. */
+export function partsOn(
+  database: Database,
+  app: PreparedApp,
+  tables: readonly Table[],
+  options: Omit<OpenOptions, "database">,
+): AppParts {
+  const { model, actions } = app;
+  const data = makeRecordStore(database, { model, tables, access: app, catalog: actions.catalog });
+  return { runner: runnerOf(app, options, data), data, finder: makeFinder({ model, tables, access: app }) };
+}
+
 /** `prepareApp` finds the same, so this is for an app that it did not give, or for the other database. */
 const unfit = (problems: readonly { readonly message: string; readonly fix: string }[]) =>
   new Error(["This app cannot open.", ...problems.map(({ message, fix }) => `${message} To fix it: ${fix}`)].join(" "));
 
-function runnerOf(app: PreparedApp, options: OpenOptions, data: ReturnType<typeof makeRecordStore>): Runner {
+function runnerOf(app: PreparedApp, options: Omit<OpenOptions, "database">, data: AppParts["data"]): Runner {
   const { now, newIds, principalsOf, report } = options;
   const show = errorShower(app.app);
   const made = makeRunner({
     ...{ actions: app.actions, model: app.model, run: app.run, hooks: app.hooks, access: app, data, principalsOf },
     plugins: app.app.plugins.map(({ key }) => key),
-    contextOf: (plugin) => app.app.contextOf(plugin),
+    contextOf: contextsOf(app.app),
     report: (entry) => report({ ...entry, error: show(entry.error) }),
     ...(now && { now }),
     ...(newIds && { newIds }),
@@ -67,6 +95,21 @@ function runnerOf(app: PreparedApp, options: OpenOptions, data: ReturnType<typeo
     throw unfit(made.problems); // Also for a hook that the framework cannot run yet: it may be there to refuse something.
   }
   return made.runner;
+}
+
+/**
+ * By the owner of an action or a hook: "app", or the key of a plugin. The app knows a plugin by its package instead. Its
+ * own code has no settings, so it goes by a name that no package can have.
+ */
+function contextsOf({ plugins, contextOf }: PreparedApp["app"]): PreparedApp["app"]["contextOf"] {
+  const names = new Map([["app", "the app"], ...plugins.map(({ key, name }) => [key, name] as const)]);
+  return (owner) => {
+    const name = names.get(owner);
+    if (name === undefined) {
+      throw new TypeError(`This app has no plugin with the key ${JSON.stringify(owner)}.`);
+    }
+    return contextOf(name);
+  };
 }
 
 /** A request asks the database several times, so the database has to stay open until the request ends. */

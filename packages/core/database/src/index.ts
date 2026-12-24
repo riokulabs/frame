@@ -33,6 +33,7 @@ export {
   type ChangeRef,
   type Cost,
   checkHistory,
+  findOpen,
   finishMigration,
   type History,
   type Migration,
@@ -57,15 +58,23 @@ export {
   type TablesOutcome,
   tablesOf,
 } from "./tables/tables.ts";
-export { makeTestDatabase, type TestDatabase } from "./test-database.ts";
+export {
+  isEmptyDatabase,
+  makeTestDatabase,
+  removeOldTestDatabases,
+  type TestDatabase,
+} from "./test-database.ts";
+export { tokenKeyOf } from "./tokens/tokens.ts";
 export {
   type CallOptions,
   DatabaseError,
+  fromOther,
   maximumValues,
   type Row,
   type Session,
   type Shape,
   stored,
   tryAgain,
+  type Whole,
 } from "./transaction/transaction.ts";
 export { type Directory, type DirectoryRow, openDirectory, writeMember } from "./workspaces/workspaces.ts";

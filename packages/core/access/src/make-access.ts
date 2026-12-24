@@ -31,6 +31,8 @@ export interface AccessOptions {
   readonly plugins: readonly AskingPlugin[];
   /** Whether a text holds a secret of the app. A problem never shows one. */
   readonly holdsSecret: (text: string) => boolean;
+  /** With `false`, `holdsSecret` knows none, and no text of an error is shown (RFC 26 rule 18). */
+  readonly areSecretsRead?: boolean | undefined;
   /** Which records are not deleted (RFC 21 rule 16). */
   readonly shown: (collection: Ref) => Plain;
   /** Adds the role `test.all`, which may do everything that a role can allow. Only for tests of an app (RFC 33 rule 14). */
@@ -71,11 +73,11 @@ const names = {
 const testRoleName = "test.all";
 
 export function makeAccess(options: AccessOptions): AccessRead {
-  const { model, catalog, actionFiles, own, plugins, holdsSecret, shown, testRole } = options;
+  const { model, catalog, actionFiles, plugins, holdsSecret, shown, testRole } = options;
   const problems: AccessProblem[] = [];
   const written: Written[] = [];
   const named: NamedRole[] = [];
-  const { roles, restrictions } = readOwn({ model, catalog, own, holdsSecret }, { problems, written, named });
+  const { roles, restrictions } = readOwn(options, { problems, written, named });
   const pluginRoles = new Map<string, readonly ReadGrant[]>();
   const ofPlugins = new Set<string>();
   for (const plugin of plugins.filter(({ runsAs }) => runsAs !== undefined)) {
@@ -168,13 +170,13 @@ interface Named {
 
 /** What the files in `access/` say. */
 function readOwn(
-  { model, catalog, own, holdsSecret }: Pick<AccessOptions, "model" | "catalog" | "own" | "holdsSecret">,
+  { model, catalog, own, holdsSecret, areSecretsRead }: AccessOptions,
   found: { readonly problems: AccessProblem[]; readonly written: Written[]; readonly named: NamedRole[] },
 ) {
   const { problems, written } = found;
   const all = own.map(({ file, name, value }) => {
     const at = holdsSecret(name) ? safeText(file) : `${safeText(file)}: ${safeText(name)}`;
-    const report = reporting(problems, at, { file, holdsSecret });
+    const report = reporting(problems, at, { file, holdsSecret, areSecretsRead });
     report.saw(value); // Before anything of it is made safe and cut. Half a secret would not be found.
     const given = entriesOf(value) ?? new Map<string, unknown>();
     return { at, value, given, kind: kindOf(given), report };
