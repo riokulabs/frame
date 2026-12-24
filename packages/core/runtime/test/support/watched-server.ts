@@ -44,13 +44,42 @@ export const setup = {
   tls: false,
 } as const;
 
-/** Between the app and the server. It sees each connection, whether the client said goodbye, and what it sent. */
-export async function watched(t: TestContext, target?: Server) {
+interface Hold {
+  readonly text: string;
+  readonly isHeld: (letGo: () => void) => void;
+}
+/** Passes on what a client says, until it has to keep it back. */
+function passerTo(real: Socket | undefined) {
+  let held: Buffer[] | undefined;
+  const letGo = () => {
+    real?.write(Buffer.concat(held ?? []));
+    held = undefined;
+  };
+  return {
+    pass: (data: Buffer) => (held === undefined ? real?.write(data) : held.push(data)),
+    hold() {
+      held = [];
+      return letGo;
+    },
+  };
+}
+function destroyAll(sockets: ReadonlySet<Socket>): void {
+  for (const socket of sockets) {
+    socket.destroy();
+  }
+}
+const asked = (sent: readonly Buffer[], what: RegExp): string[] =>
+  Buffer.concat(sent).toString("latin1").match(what) ?? [];
+
+/** Between the app and the server. It sees each connection, whether the client said goodbye, and what it sent. `change` can put
+ * other answers in the place of those of the server. */
+export async function watched(t: TestContext, target?: Server, change = (answer: Buffer) => answer) {
   const seen = { opened: 0, open: 0, goodbyes: 0 };
   const sent: Buffer[] = [];
   const sockets = new Set<Socket>();
   let isAway = false;
   let cut: string | undefined;
+  let hold: Hold | undefined;
   const between = createServer({ noDelay: true }, (client) => {
     if (isAway) {
       client.on("error", () => {}).destroy();
@@ -60,6 +89,8 @@ export async function watched(t: TestContext, target?: Server) {
     seen.open += 1;
     sockets.add(client);
     const own: Buffer[] = [];
+    const real = target && connect({ port: target.port, host: target.host, noDelay: true });
+    const passer = passerTo(real);
     client.on("data", (data: Buffer) => {
       own.push(data);
       sent.push(data);
@@ -67,6 +98,11 @@ export async function watched(t: TestContext, target?: Server) {
         cut = undefined;
         client.destroy();
       }
+      if (hold !== undefined && data.includes(hold.text)) {
+        hold.isHeld(passer.hold());
+        hold = undefined;
+      }
+      passer.pass(data);
     });
     client
       .on("error", () => {})
@@ -74,21 +110,16 @@ export async function watched(t: TestContext, target?: Server) {
         seen.open -= 1;
         seen.goodbyes += saidGoodbye(Buffer.concat(own)) ? 1 : 0;
       });
-    if (target !== undefined) {
-      const real = connect({ port: target.port, host: target.host, noDelay: true });
+    if (real !== undefined) {
       sockets.add(real);
       real.on("error", () => {}).on("close", () => client.destroy());
       client.on("close", () => real.destroy());
-      client.pipe(real).pipe(client);
+      real.on("data", (data: Buffer) => client.write(change(data)));
     }
   });
   between.listen(0, "127.0.0.1");
   await once(between, "listening");
-  const cutAll = () => {
-    for (const socket of sockets) {
-      socket.destroy();
-    }
-  };
+  const cutAll = () => destroyAll(sockets);
   t.after(() => {
     between.close();
     cutAll();
@@ -102,12 +133,17 @@ export async function watched(t: TestContext, target?: Server) {
   };
   // No boundary in front: the length of a message stands there, and can look like a letter.
   const changes = () =>
-    Buffer.concat(sent)
-      .toString("latin1")
-      .match(/(?:CREATE|ALTER|DROP) \w+|(?:INSERT INTO|DELETE FROM|UPDATE) \w+(?= SET| WHERE| \()/gi) ?? [];
+    asked(sent, /(?:CREATE|ALTER|DROP) \w+|(?:INSERT INTO|DELETE FROM|UPDATE) \w+(?= SET| WHERE| \()/gi);
   /** Cuts the first connection that sends this, once. */
   const cutAt = (text: string) => {
     cut = text;
   };
-  return { seen, changes, away, cutAt, port: (between.address() as AddressInfo).port };
+  /** Keeps back what the first connection that sends this says from then on. Gives a way to let it go. */
+  const holdAt = (text: string) =>
+    new Promise<() => void>((isHeld) => {
+      hold = { text, isHeld };
+    });
+  /** What was asked about the rows of the processes, in the order of its arrival. */
+  const processes = () => asked(sent, /(?:INSERT INTO|DELETE FROM) sys_process(?: WHERE \w+)?/g);
+  return { seen, changes, processes, away, cutAt, holdAt, port: (between.address() as AddressInfo).port };
 }

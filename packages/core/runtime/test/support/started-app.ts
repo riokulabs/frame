@@ -12,6 +12,17 @@ import { engine, first, server, setup, watched } from "./watched-server.ts";
 
 export const development = { APP__CORE__ENVIRONMENT: "development" };
 
+/** The settings of an app whose database is at this port of this computer. */
+export const variablesFor = (name: string, port: number) => ({
+  ...{ APP__CORE__DATABASE_ENGINE: engine, APP__CORE__DATABASE_HOST: "127.0.0.1", APP__CORE__DATABASE_NAME: name },
+  ...{ APP__CORE__DATABASE_PORT: String(port), APP__CORE__DATABASE_USER: server.user },
+  ...{
+    APP__CORE__DATABASE_PASSWORD: "env:DB_PASSWORD",
+    DB_PASSWORD: server.password,
+    APP__CORE__DATABASE_TLS: "false",
+  },
+});
+
 /** Of a database that has the migrations of the app. All stand in one place, so the app can be in development. */
 export async function addressFor(t: TestContext, app: string) {
   const { name, remove } = await makeTestDatabase({ ...setup, name: first });
@@ -20,21 +31,12 @@ export async function addressFor(t: TestContext, app: string) {
   assert.ok(read.ok);
   const outcome = await expand({ database: { ...setup, name }, history: read.history });
   assert.ok(outcome.ok, JSON.stringify(outcome));
-  const { seen, changes, away, port } = await watched(t, server);
-  const variables = {
-    ...{ APP__CORE__DATABASE_ENGINE: engine, APP__CORE__DATABASE_HOST: "127.0.0.1", APP__CORE__DATABASE_NAME: name },
-    ...{ APP__CORE__DATABASE_PORT: String(port), APP__CORE__DATABASE_USER: server.user },
-    ...{
-      APP__CORE__DATABASE_PASSWORD: "env:DB_PASSWORD",
-      DB_PASSWORD: server.password,
-      APP__CORE__DATABASE_TLS: "false",
-    },
-  };
+  const { port, ...between } = await watched(t, server);
   const workspaces = async () => {
     const directory = await openDirectory({ ...setup, name });
     return directory.list().finally(directory.close);
   };
-  return { variables, seen, changes, away, workspaces, name };
+  return { variables: variablesFor(name, port), ...between, workspaces, name };
 }
 
 /** Below the ports that the system gives out by itself. One of those could go to another test before it is opened again. */
@@ -76,10 +78,10 @@ export function run(
     });
   }
   child.stdin.on("error", () => {}); // It may have ended.
-  const said = async (text: string) => {
-    while (!output.stdout.includes(text)) {
+  const said = async (text: string, where: "stdout" | "stderr" = "stdout") => {
+    while (!output[where].includes(text)) {
       await Promise.race([
-        once(child.stdout, "data"),
+        once(child[where], "data"),
         ended.then(() => assert.fail(`It ended: ${JSON.stringify(output)}`)),
       ]);
     }

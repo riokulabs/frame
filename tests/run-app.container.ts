@@ -7,7 +7,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
+import { finishMigration, planMigration } from "@unpublished/database";
 import { lockApp } from "@unpublished/kernel";
+import { readModel } from "@unpublished/runtime";
 
 const program = join(import.meta.dirname, "run-app/program.ts");
 /** Only ends a test that hangs. A busy computer needs seconds to start a few processes. */
@@ -45,8 +47,8 @@ class Program {
   readonly child: ChildProcess;
   readonly ended: Promise<number | null>;
 
-  constructor(folder: string) {
-    const env = { ...process.env, APP__CORE__ENVIRONMENT: "development" };
+  constructor(folder: string, variables: Record<string, string> = {}) {
+    const env = { ...process.env, APP__CORE__ENVIRONMENT: "development", ...variables };
     const child = spawn(process.execPath, [program, folder], { env, stdio: ["ignore", "pipe", "pipe"] });
     child.stdout.setEncoding("utf8").on("data", (text) => {
       this.stdout += text;
@@ -58,9 +60,9 @@ class Program {
     this.ended = new Promise((resolve) => child.on("close", resolve));
   }
 
-  /** Waits until this stands on standard output. */
-  async says(text: string): Promise<void> {
-    while (!this.stdout.includes(text)) {
+  /** Waits until this was written. */
+  async says(text: string, where: "stdout" | "stderr" = "stdout"): Promise<void> {
+    while (!this[where].includes(text)) {
       assert.equal(this.child.exitCode, null, this.stderr);
       await pause(5);
     }
@@ -186,6 +188,32 @@ test("RFC 11 rule 33: a signal while a plugin is loaded ends the process, and bl
   await app.says("loading");
   app.child.kill("SIGTERM");
   assert.deepEqual(await app.result(), { code: 0, stdout: "loading\n", stderr: "" });
+});
+
+test("RFC 20 rule 41: a signal while the app waits for its database ends it as a success", inTime, async () => {
+  const folder = await write({});
+  mkdirSync(join(folder, "schema"));
+  const name = { id: "fld_name", name: "name", type: "string", required: true, personal: false };
+  const ticket = { format: 1, id: "col_ticket", name: "ticket", plural: "tickets", scope: "workspace", fields: [name] };
+  writeFileSync(join(folder, "schema/ticket.json"), JSON.stringify(ticket));
+  const read = await readModel(folder);
+  assert.ok(read.ok);
+  await planMigration(folder, read.value.model, read.value.packages);
+  await finishMigration(folder, { slug: "first" });
+  for (const signal of ["SIGTERM", "SIGINT"] as const) {
+    const app = new Program(folder, {
+      ...{ APP__CORE__DATABASE_ENGINE: "postgres", APP__CORE__DATABASE_NAME: "helpdesk" },
+      ...{ APP__CORE__DATABASE_USER: "helpdesk_app", APP__CORE__DATABASE_HOST: "127.0.0.1" },
+      APP__CORE__DATABASE_PORT: "1", // Nobody listens there.
+    });
+    await app.says("waiting database.unavailable\n", "stderr");
+    app.child.kill(signal);
+    const { code, stdout, stderr } = await app.result();
+    assert.deepEqual(
+      [code, stdout, stderr.match(/^(?:waiting|error) \S+$/gmu)],
+      [...[0, ""], ["waiting database.unavailable"]],
+    );
+  }
 });
 
 test("RFC 11 rule 19: the second signal ends the stop at once", inTime, async () => {
