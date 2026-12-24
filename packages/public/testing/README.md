@@ -66,6 +66,30 @@ console.log(showTestReport(report));
 - A process that had to be stopped leaves its database behind, and it is removed at once. If the server does not do that, the report
   says how its name begins, and a later run removes it after 24 hours.
 
+## Find out whether one customer can tell what another one has
+
+```ts
+import { checkLeaks, showTestReport } from "@unpublished/testing";
+
+const report = await checkLeaks("/path/to/app");
+console.log(showTestReport(report));
+```
+
+- It asks each action of the app twice for a workspace called Acme: while there is no other workspace, and while another one, Birch,
+  has records. Every difference in an answer is a leak: a title, a count, the order of a list, the text of an error. Then it does the
+  same with the names exchanged.
+- The requests have an ID of Birch in each place for one, each text that Birch has, and the whole input of Birch. `system` asks, and
+  then a member with every role of the app.
+- After each request, all rows of Birch have to be as before.
+- What differs is asked again in new databases. An answer that is another one each time, such as a random number, is no leak, but the
+  action counts as not tried.
+- `result` is `passed` only when each action was tried. For one that was not, give a sample (see below). The actions of the framework
+  itself, such as `core.role.give`, are left out: the framework tests them.
+- The report says whose value stood in a request, and at which place the answers differ. It shows no value of a workspace.
+- It uses one server of the list: that of `APP_TEST_SETUP`.
+- What it does not see: how long an answer takes, what goes to a log or into a file, and what is mixed up only when two workspaces ask at
+  the same moment.
+
 ## Name a database server
 
 Write a file with a list of servers, outside the repository, because it holds passwords:
