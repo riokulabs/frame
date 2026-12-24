@@ -27,7 +27,7 @@ export interface Creation {
 export async function create(creation: Creation, given: RecordValues): Promise<NewRecord> {
   const { access, tables, session, head, part, bearers, collection } = creation;
   const creating = rightBy(access, bearers, `${collection.name}.create`, part);
-  const { id = head.newId(), filled } = contentOf(collection, given);
+  const { id = head.newId(), filled } = contentOf(collection, given, creating.declared);
   const [at, by] = [head.now, head.member ?? null];
   const system = { id, version: 1, createdAt: at, createdBy: by, updatedAt: at, updatedBy: by };
   const record: NewRecord = { collection, id, system, filled };

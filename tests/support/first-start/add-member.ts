@@ -6,7 +6,11 @@ import { inWords } from "@unpublished/kernel";
 import { prepareApp } from "@unpublished/runtime";
 
 /** This file only looks somebody up. It tests no password. */
-const check = { signUp: async () => undefined, signIn: async () => undefined };
+const check = {
+  signUp: async () => undefined,
+  signIn: async () => undefined,
+  hash: async () => assert.fail("Nobody gets a password here."),
+};
 
 async function add(options: DatabaseOptions, address: string, role: string, known: readonly string[]): Promise<string> {
   await using open = new AsyncDisposableStack();

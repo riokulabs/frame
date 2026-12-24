@@ -36,7 +36,7 @@ export async function listOf(session: Session, place: Place, asked: Asked, ids?:
   return { ...page, records, ...(last === undefined ? {} : { last }) };
 }
 
-function listedOf({ model, tables, access, bearers, readable }: Place, asked: Asked) {
+export function listedOf({ model, tables, access, bearers, readable }: Place, asked: Asked) {
   const collection = collectionIn(model, asked.collection);
   const table = tables.find((one) => isSame(one.collection, collection));
   if (table === undefined) {

@@ -23,7 +23,7 @@ const forCallers: Readonly<Record<number, readonly string[]>> = {
     ...["request.in_progress", "request.replay_unavailable", "action.refused", "action.forbidden"],
     ...["state.not_allowed", "settings.not_set_up"],
     ...["data.conflict", "data.in_use", "data.locked", "data.append_only", "data.too_many_links"],
-    ...["data.too_many_records", "data.index_building"],
+    ...["data.too_many_records", "data.index_building", "migration.unknown_state", "migration.release_too_old"],
   ],
   412: ["data.version_conflict"],
   413: ["request.too_large"],
@@ -74,7 +74,14 @@ test("RFC 36 rule 35: a new code of a known area has the status of its area", ()
 
 test("RFC 36 rule 35: a code of no line, and what is no code, becomes system.unexpected without a trace", () => {
   const unknown = [
-    ...["plugin.load_failed", "schema.invalid_json", "server.cannot_listen", "settings.missing", "settings.unknown"],
+    ...[
+      "migration.unknown_form",
+      "plugin.load_failed",
+      "schema.invalid_json",
+      "server.cannot_listen",
+      "settings.missing",
+      "settings.unknown",
+    ],
     ...["", ".", "auth", "auth.", "auth.a.b", "authx.y", "xauth.y", "AUTH.expired", "auth.Expired", " auth.expired"],
     ...["auth.expired\n", "auth.\nSet-Cookie: a", "constructor", "__proto__", "toString.call"],
   ];

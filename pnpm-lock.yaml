@@ -503,12 +503,15 @@ importers:
 
   packages/public/testing:
     dependencies:
-      '@unpublished/access':
-        specifier: workspace:*
-        version: link:../../core/access
       '@unpublished/contracts':
         specifier: workspace:*
         version: link:../../core/contracts
+      '@unpublished/control-plane':
+        specifier: workspace:*
+        version: link:../../core/control-plane
+      '@unpublished/data':
+        specifier: workspace:*
+        version: link:../../core/data
       '@unpublished/database':
         specifier: workspace:*
         version: link:../../core/database

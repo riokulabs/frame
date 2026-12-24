@@ -2,25 +2,17 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { globSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { after, before, test } from "node:test";
+import { join } from "node:path";
+import { before, test } from "node:test";
 import { inspect } from "node:util";
 import { finishMigration, planMigration } from "@unpublished/database";
 import { inWords, lockApp } from "@unpublished/kernel";
 import { prepareApp, readModel } from "@unpublished/runtime";
 import { ActionError, type TestApp, testApp } from "@unpublished/testing";
+import { folderWith, packages, setups, temporary } from "../support/folder.ts";
 import { databasesOfTheKit, line, setup } from "../support/relay.ts";
-
-const packages = join(import.meta.dirname, "../../../..");
-const temporary = mkdtempSync(join(tmpdir(), "test-app-"));
-after(() => rmSync(temporary, { recursive: true, force: true }));
-
-const setups = join(temporary, "setups.json");
-writeFileSync(setups, JSON.stringify([setup]));
-process.env.APP_TEST_SETUPS_FILE = setups;
 
 const rental = {
   ...{ format: 1, id: "col_rental", name: "rental", plural: "rentals", scope: "workspace" },
@@ -47,18 +39,7 @@ const files = {
       must: ({ record }) => record.name.ne("Nobody"), message: "A rental needs a real name." });`,
 };
 
-async function appWith(more: Readonly<Record<string, unknown>> = {}): Promise<string> {
-  const folder = mkdtempSync(join(temporary, "app-"));
-  for (const [file, content] of Object.entries({ ...files, ...more })) {
-    const path = join(folder, file);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, typeof content === "string" ? content : JSON.stringify(content));
-  }
-  mkdirSync(join(folder, "node_modules/@unpublished"), { recursive: true });
-  symlinkSync(join(packages, "public/sdk"), join(folder, "node_modules/@unpublished/sdk"));
-  await lockApp(folder);
-  return folder;
-}
+const appWith = (more: Readonly<Record<string, unknown>> = {}) => folderWith({ ...files, ...more });
 
 async function writeFirstMigration(folder: string): Promise<void> {
   const read = await readModel(folder);

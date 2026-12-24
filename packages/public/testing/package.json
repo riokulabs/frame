@@ -15,8 +15,9 @@
     "dist"
   ],
   "dependencies": {
-    "@unpublished/access": "workspace:*",
     "@unpublished/contracts": "workspace:*",
+    "@unpublished/control-plane": "workspace:*",
+    "@unpublished/data": "workspace:*",
     "@unpublished/database": "workspace:*",
     "@unpublished/kernel": "workspace:*",
     "@unpublished/runtime": "workspace:*",
