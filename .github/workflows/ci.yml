@@ -45,8 +45,13 @@ jobs:
       - name: Run the tests that need a container
         run: node --run test:container
 
-  # Outside "check" for the same reason as the containers. Its first cases run on the same two servers as the tests.
+  # Outside "check" for the same reason as the containers. The first cases of each part run on the same two servers as its
+  # tests. A part that fails does not stop the others. For "check" below, all of them are one result.
   databases:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -70,6 +75,8 @@ jobs:
       - name: Build
         run: node --run build
       - name: Run the tests that need a database
+        env:
+          DATABASE_PART: ${{ matrix.part }}/3
         run: node --run test:db
 
   # Every part stands in "needs". Without "always()", this job would be skipped after a part that failed, and GitHub counts

@@ -309,9 +309,28 @@ test("the check is green only when every part of it passed", () => {
   );
   const jobs = parts.slice(parts.indexOf("\njobs:\n")).match(/^ {2}[\w-]+(?=:)/gmu);
   assert.deepEqual(jobs, ["  code-and-containers", "  databases"]);
+  const strategy = `  databases:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+`;
+  assert.equal(parts.split(strategy).length, 2);
+  assert.equal(parts.match(/strategy|matrix:/gu)?.length, 2);
+  const databases = `
+      - name: Build
+        run: node --run build
+      - name: Run the tests that need a database
+        env:
+          DATABASE_PART: \${{ matrix.part }}/3
+        run: node --run test:db
+
+`;
+  assert.equal(parts.split("install --frozen-lockfile").at(-1), databases);
   // Each looks at the same commit, and at the age of the packages before it installs them.
   const install = / {8}run: npx --yes pnpm@[\d.]+ install --frozen-lockfile\n/u;
   const begins = parts
+    .replace(strategy, "  databases:\n")
     .split(/^ {2}[\w-]+:\n(?= {4}runs-on:)/mu)
     .slice(1)
     .map((part) => part.split(install, 1)[0]);
