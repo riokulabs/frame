@@ -72,7 +72,7 @@ WWW-Authenticate: Bearer
    - a name or value behind the `?` that cannot be decoded. A `+` there is a space.
 
    `/` alone has no part, so it is an address that no edge has.
-8. What Node.js cannot read, such as both `Content-Length` and `Transfer-Encoding`, or more than 16 KB before the body, it refuses by itself with 400, 408 or 431. This answer has no body, and there is no entry in the log.
+8. What Node.js cannot read, such as both `Content-Length` and `Transfer-Encoding`, or more than 16 KB before the body, it refuses by itself with 400, 408 or 431. This answer has no body, and there is no entry in the log. In development, the window has a line for it (RFC 54 rule 36).
 9. The lines before the body have to be there within 10 seconds. `http` looks for late ones every second (`connectionsCheckingInterval`), not every 30 as Node.js does by itself.
 10. The body is read only when the edge asks for it, so after all checks of rule 12. It has at most `core.bodyLimit` bytes, by default 1,048,576 and at most 16,777,216, and has to be there within 10 seconds. Otherwise the answer is `request.too_large` or `request.too_slow`, and the rest is not read. The answer goes out at once, but a program that sends everything before it reads can lose it with the connection. If `Content-Length` says already that it is too large, nothing is read. With `Expect: 100-continue`, the other side is told to go on only when the edge asks for the body.
 
@@ -369,4 +369,5 @@ A server on a free port, with an edge and functions made up in the test. No data
 - 2026-12-23, rule 22: `whoAsks` can also give `system.busy`. Rule 12 allowed it already.
 - 2026-12-23, rule 4: a new connection without a request. Node.js counts it as a late one, and building showed it.
 - 2026-12-23, rules 37 and 39: the kernel waits 1 second longer than the server. With the same time for both, the app could end while the last answers were on their way, and report a fault that was none.
+- 2026-12-24, by RFC 54, rule 8: a line in the window.
 - 2026-12-24, rules 27, 31 and 35: headers with the address of the sender, what the 30 seconds cover, and the status of two codes of a migration. They were 500, although the app has no fault.

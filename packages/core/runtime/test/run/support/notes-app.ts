@@ -1,8 +1,8 @@
-// An app with one kind of record on a real database, whose actions a test writes, and which counts their tries.
+// An app with notes and tasks on a real database, whose actions a test writes, and which counts their tries.
 import assert from "node:assert/strict";
 import type { TestContext } from "node:test";
 import { makeAccess } from "@unpublished/access";
-import { type ActionReport, makeCatalog, makeRunner } from "@unpublished/actions";
+import { type ActionReport, makeCatalog, makeRunner, type RunnerOptions } from "@unpublished/actions";
 import { type ActionContext, allow, defineAction, defineRole } from "@unpublished/contracts";
 import { makeRecordStore } from "@unpublished/data";
 import {
@@ -24,16 +24,15 @@ if (text === undefined) {
 const server: { engine: Engine; host: string; port: number; user: string; password: string } = JSON.parse(text);
 export const { engine } = server;
 
-/** No two notes have the same code, so whoever takes one that another action just took has to wait. */
+/** No two of them have the same code, so whoever takes one that another action just took has to wait. */
+const collectionNamed = (name: string): Model["collections"][number] => ({
+  ...{ owner: "app", id: `col_${name}`, name, plural: `${name}s`, scope: "workspace", mode: "normal" },
+  ...{ extendable: true, indexes: [], pointedAtBy: [] },
+  fields: [{ owner: "app", id: "fld_code", name: "code", type: "string", max: 20, required: true, unique: true }],
+});
 const model: Model = {
   ...{ format: 1, hash: `sha256:${"0".repeat(64)}`, core: [] },
-  collections: [
-    {
-      ...{ owner: "app", id: "col_note", name: "note", plural: "notes", scope: "workspace", mode: "normal" },
-      ...{ extendable: true, indexes: [], pointedAtBy: [] },
-      fields: [{ owner: "app", id: "fld_code", name: "code", type: "string", max: 20, required: true, unique: true }],
-    },
-  ],
+  collections: [collectionNamed("note"), collectionNamed("task")],
 };
 export const uuid = (last: string) => `019b0000-0000-7000-8000-${last.padStart(12, "0")}`;
 export const workspaceId = uuid("aa");
@@ -49,6 +48,16 @@ export interface More {
   readonly collisions?: number;
   /** Whoever asks loses their role after the first try. */
   readonly isLeaving?: boolean;
+  /** Whoever has it may create all, and read nothing. */
+  readonly isMaker?: (member: string) => boolean;
+  readonly hooks?: RunnerOptions["hooks"];
+}
+/** For an action of the model. An action of the test needs none of it. */
+export interface Sent {
+  readonly input?: object;
+  readonly workspace?: string;
+  /** Without it, each action has a member of its own. */
+  readonly member?: string;
 }
 
 async function openFor(t: TestContext): Promise<Database> {
@@ -83,10 +92,14 @@ function rightsAndActions(code: Readonly<Record<string, Code>>, tries: readonly 
   const made = makeCatalog(model, [{ owner: "app", definitions }]);
   assert.ok(made.ok, JSON.stringify(made));
   const { catalog } = made.actions;
-  const grants = ["note.create", "note.read", ...Object.keys(code)].map((name) => allow(name));
+  const makes = ["note.create", "task.create"].map((name) => allow(name));
+  const grants = [...makes, ...["note.read", "task.read", ...Object.keys(code)].map((name) => allow(name))];
   const outcome = makeAccess({
     ...{ model, catalog, plugins: [], shown: () => ({ and: [] }), holdsSecret: () => false },
-    own: [{ file: "access/writer.ts", name: "writer", value: defineRole("writer", { grants }) }],
+    own: [
+      { file: "access/writer.ts", name: "writer", value: defineRole("writer", { grants }) },
+      { file: "access/maker.ts", name: "maker", value: defineRole("maker", { grants: makes }) },
+    ],
   });
   assert.ok(outcome.ok, JSON.stringify(outcome));
   return { definitions, actions: made.actions, access: outcome.access };
@@ -117,7 +130,7 @@ function counted(inner: Attempts, collisions: number) {
 export async function appWith(
   t: TestContext,
   code: Readonly<Record<string, Code>>,
-  { collisions = 0, isLeaving }: More = {},
+  { collisions = 0, isLeaving, isMaker = () => false, hooks = [] }: More = {},
 ) {
   const database = await openFor(t);
   const names = Object.keys(code);
@@ -128,22 +141,22 @@ export async function appWith(
   const reports: ActionReport[] = [];
   const memberOf = (index: number) => uuid(`c${index}`);
   const started = makeRunner({
-    ...{ actions, model, plugins: [], hooks: [], access },
+    ...{ actions, model, plugins: [], hooks, access },
     run: new Map(definitions.map(({ name, run }) => [name, run])),
-    data: { ...store, attempt, missing: async () => [] },
+    data: { ...store, attempt },
     principalsOf: async (_, asker) => {
       const member = "member" in asker ? asker.member : assert.fail();
       const hasTried = tries.some((one, index) => memberOf(index) === member && one.length > 0);
-      return [{ kind: "member", member, roles: isLeaving && hasTried ? [] : ["writer"] }];
+      return [{ kind: "member", member, roles: isLeaving && hasTried ? [] : [isMaker(member) ? "maker" : "writer"] }];
     },
     contextOf: () => ({ settings: { get: () => assert.fail() }, use: () => assert.fail() }),
     report: (entry) => reports.push(entry),
   });
   assert.ok(started.ok);
   const { runner } = started;
-  const run = (action: string) => {
-    const asker = { kind: "member", member: memberOf(names.indexOf(action)) } as const;
-    return runner.runAction({ workspaceId, asker, cause: "request", action, input: {} });
+  const run = (action: string, { input = {}, workspace = workspaceId, member }: Sent = {}) => {
+    const asker = { kind: "member", member: member ?? memberOf(names.indexOf(action)) } as const;
+    return runner.runAction({ workspaceId: workspace, asker, cause: "request", action, input });
   };
   return {
     run,
@@ -152,21 +165,21 @@ export async function appWith(
     database,
     ended,
     attempts,
-    saved: () => savedIn(database),
+    saved: (workspace?: string) => savedIn(database, workspace),
   };
 }
 
 /** What the tables have: each note, and each action in the history. */
-const savedIn = (database: Database) =>
-  database.read(workspaceId, async ({ build, rows }) => {
+const savedIn = (database: Database, workspace = workspaceId) =>
+  database.read(workspace, async ({ build, rows }) => {
     const notes = build.selectFrom("note").select(["id", "code", "created_at"]).orderBy("code");
     const commits = build.selectFrom("sys_commit").select(["action", "at"]).orderBy("action");
     return {
-      notes: await rows(notes.where("workspace_id", "=", workspaceId), {
+      notes: await rows(notes.where("workspace_id", "=", workspace), {
         id: "id",
         code: "text",
         created_at: "datetime",
       }),
-      commits: await rows(commits.where("workspace_id", "=", workspaceId), { action: "text", at: "datetime" }),
+      commits: await rows(commits.where("workspace_id", "=", workspace), { action: "text", at: "datetime" }),
     };
   });

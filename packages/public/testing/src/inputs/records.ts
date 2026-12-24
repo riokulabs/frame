@@ -72,6 +72,9 @@ function ownValue({ type, settings }: CatalogField, { at, side }: Turn): unknown
 async function valuesFor(fields: Fields, turn: Turn, link: Link): Promise<Readonly<Record<string, unknown>>> {
   const values: [name: string, value: unknown][] = [];
   for (const [name, field] of Object.entries(fields)) {
+    if (field.settings["new"] === true) {
+      continue; // The framework chooses the ID. That of a record made for it would be taken.
+    }
     const target = targetOf(field);
     if (target !== undefined) {
       const id = await link(name, target, field);

@@ -108,3 +108,12 @@ test("RFC 45 rule 4: nobody can sign up unless the setting says so", async () =>
     await refuses("signUp", "APP__CORE__SIGN_UP", wrong, "write true or false.");
   }
 });
+
+test("RFC 52 rule 2: how many failures one sender may have is a whole number from 1 to 100,000", async () => {
+  const [name, variable] = ["failuresPerNetwork", "APP__CORE__FAILURES_PER_NETWORK"];
+  await accepts(name, variable, 1);
+  await accepts(name, variable, 100_000);
+  for (const wrong of [0, 100_001, 1.5]) {
+    await refuses(name, variable, wrong, "write a whole number from 1 to 100000.");
+  }
+});

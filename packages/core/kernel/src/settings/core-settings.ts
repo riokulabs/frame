@@ -1,5 +1,6 @@
 // The settings of the framework itself, which stand under the key `core` beside those of the plugins (RFC 20 rules 27 to 33).
 // Those for requests: RFC 36 rules 10 and 14. `signUp`: RFC 45 rule 4.
+// `failuresPerNetwork`: RFC 52 rule 2.
 // `host` and `port`: RFC 31 rule 11 and RFC 47 rule 3. `proxies`: RFC 47 rule 5. `publicUrl`: RFC 31 rule 7.
 import { isIP } from "node:net";
 import { type CoreValues, isSafe, type Mode, modeOf, type Origins, type Place } from "../safety/safety.ts";
@@ -92,6 +93,7 @@ const properties: Statement["properties"] = {
   workspaceHost: { type: "string", maxLength: 253, form: workspaceHost },
   workspaceHeader: { type: "boolean", default: false },
   signUp: { type: "boolean", default: false },
+  failuresPerNetwork: { type: "integer", minimum: 1, maximum: 100_000, default: 100 },
 };
 
 /** No package has this name, so nothing takes the framework for a plugin. */

@@ -52,12 +52,12 @@ export async function isSame(
 const ends = new WeakMap<Session, Error>();
 export const endOf = (session: Session): Error | undefined => ends.get(session);
 
-/** Takes the ID for this record, before anything else of it is written. */
-export async function takeId(session: Session, entry: Readonly<Record<string, unknown>>): Promise<void> {
-  const claimed = await session.claim("sys_record", entry);
+/** Adds a row whose key only one can have. If somebody else has it by now, or may soon, the transaction ends here. */
+export async function take(session: Session, table: string, row: Readonly<Record<string, unknown>>): Promise<void> {
+  const claimed = await session.claim(table, row);
   if (claimed !== "new") {
-    // The next try finds the record of the other one.
-    const busy = "Somebody else is saving a record with this ID. Try again.";
+    // The next try finds the row of the other one.
+    const busy = "Somebody else is saving the same. Try again.";
     const end = claimed === "there" ? tryAgain() : new DatabaseError("database.conflict", busy);
     ends.set(session, end);
     throw end;

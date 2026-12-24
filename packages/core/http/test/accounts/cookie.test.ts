@@ -1,9 +1,9 @@
-// The cookie of a sign-in in both modes (RFC 45 rule 25, RFC 47 rules 10 and 11).
+// The cookie of a sign-in in both modes (RFC 45 rule 25, RFC 47 rules 10 and 11), and that of a known browser (RFC 52).
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
-import { signInCookie } from "../../src/accounts/cookie.ts";
+import { knownCookie, signInCookie } from "../../src/accounts/cookie.ts";
 import { failure, running } from "../support/app.ts";
-import { codeOf, secret, signingIn } from "./support/signing-in.ts";
+import { codeOf, home, known, secret, signingIn } from "./support/signing-in.ts";
 
 test("(S) RFC 47 rule 10: the cookie of each mode, as a whole", () => {
   const development = signInCookie("development", 3000);
@@ -51,4 +51,53 @@ test("(S) RFC 47 rule 11: in production, a page that was opened without https is
   assert.equal((await from("https://app.example")).status, 200);
   const { status, body } = failure(await from("http://app.example"));
   assert.deepEqual([status, body.code], [403, "auth.cross_site"]);
+});
+
+test("(S) RFC 52 rule 10: the cookie of a known browser in each mode, as a whole", () => {
+  assert.equal(
+    knownCookie("development", 3000).with("k5"),
+    "known-3000=k5; Path=/; Max-Age=7776000; HttpOnly; SameSite=Lax",
+  );
+  assert.equal(
+    knownCookie("production", 3000).with("k5"),
+    "__Host-known=k5; Path=/; Max-Age=7776000; HttpOnly; SameSite=Lax; Secure",
+  );
+});
+
+test("(S) RFC 52 rule 11: a known browser is named, and one with two such cookies is not", async (t) => {
+  const { post, calls, port } = await signingIn(t);
+  const headers = ["Sec-Fetch-Site: same-origin"];
+  const fromOf = async (address: "sign-in" | "finish", ...values: readonly string[]) => {
+    await post(address, { headers, cookies: values.map((value) => `known-${port}=${value}`) });
+    return calls.at(-1)?.[3];
+  };
+  for (const address of ["sign-in", "finish"] as const) {
+    assert.deepEqual(await fromOf(address, known), { ...home, known });
+    assert.deepEqual(await fromOf(address, known, known), home);
+    assert.deepEqual(await fromOf(address), home);
+  }
+  // The one of production does not count in development.
+  await post("sign-in", { headers, cookies: [`__Host-known=${known}`] });
+  assert.deepEqual(calls.at(-1)?.[3], home);
+});
+
+test("(S) RFC 52 rules 10 and 11: the cookie of a known browser signs nobody in, and signing out leaves it", async (t) => {
+  const { send, post, port, cookie, calls } = await signingIn(t);
+  const cookies = [`known-${port}=${known}`];
+  assert.equal(codeOf(await send("/api/ping", { method: "GET", cookies })), "auth.required");
+  assert.deepEqual(calls, []);
+  const { headers } = await post("sign-out", { cookies, headers: ["Sec-Fetch-Site: same-origin"] });
+  assert.equal(headers["set-cookie"], `${cookie}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`);
+});
+
+test("(S) RFC 52 rule 4: the sender is what a named proxy says, and otherwise the other end", async (t) => {
+  const headers = ["X-Forwarded-For: 203.0.113.1, 198.51.100.7"];
+  for (const [proxies, sender] of [
+    [["127.0.0.1"], "198.51.100.7"],
+    [[], "127.0.0.1"],
+  ] as const) {
+    const { post, calls } = await signingIn(t, {}, { proxies });
+    await post("sign-in", { headers });
+    assert.deepEqual(calls.at(-1)?.[3], { sender });
+  }
 });

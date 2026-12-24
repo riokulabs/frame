@@ -1,6 +1,7 @@
-// Gives somebody a new password who has forgotten theirs (RFC 51 rules 16 to 19).
+// Gives somebody a new password who has forgotten theirs (RFC 51 rules 16 to 19, RFC 52 rule 10).
 import { randomBytes } from "node:crypto";
 import type { Accounts as AccountTables } from "@unpublished/database";
+import { newKnown } from "./known.ts";
 import { newLink } from "./new-link.ts";
 import { type AccountMail, failed, type Outcome } from "./outcome.ts";
 import type { AccountOptions } from "./sign-in.ts";
@@ -21,7 +22,7 @@ export async function askForNewPassword(
 
 /** `link` is one of the kind `new-password`, and `password` fits. Every older sign-in of the user ends with it. */
 export async function changePassword(
-  { tables, check }: AccountOptions,
+  { tables, check, keys }: AccountOptions,
   link: string,
   password: string,
   older: string | undefined,
@@ -41,6 +42,8 @@ export async function changePassword(
       await rows.removeSignIn(older); // It can be one of somebody else, who used this browser before.
     }
     await rows.addSignIn(user.id, secret);
-    return { ok: true as const, user: user.id, secret, mail: { mail: "password-changed", to: found.address } };
+    const known = await newKnown(keys.known, found.address, hash);
+    const mail = { mail: "password-changed", to: found.address } as const;
+    return { ok: true as const, user: user.id, secret, known, mail };
   });
 }

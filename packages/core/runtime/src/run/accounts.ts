@@ -1,8 +1,8 @@
 // Lets people sign up and in, in an app that runs: joins the plugin that the app chose for that, the tables of the
-// framework, and the window (RFC 45 rules 1, 2, 13 and 14, RFC 51 rules 4 and 8 to 10).
+// framework, and the window (RFC 45 rules 1, 2, 13 and 14, RFC 51 rules 4 and 8 to 10, RFC 52 rule 6).
 import { safeText } from "@unpublished/contracts";
-import { type AccountMail, makeAccounts } from "@unpublished/control-plane";
-import { accountsOf } from "@unpublished/database";
+import { type AccountMail, makeAccounts, removeEndedTries } from "@unpublished/control-plane";
+import { accountsOf, triesOf } from "@unpublished/database";
 import type { ServerOptions } from "@unpublished/http";
 import { authProviderOf } from "@unpublished/kernel";
 import type { PreparedApp } from "../prepare/prepare.ts";
@@ -18,7 +18,12 @@ export function signingInOf({ app }: PreparedApp, open: OpenApp | undefined): Si
     return undefined;
   }
   // With one workspace, the directory stands in the database of the app. `userOf` is for the operator alone (rule 41).
-  const { userOf: _, ...accounts } = makeAccounts({ tables: accountsOf(open.database), check, app: app.config.app });
+  const tries = triesOf(open.database);
+  const { userOf: _, ...accounts } = makeAccounts({
+    ...{ tables: accountsOf(open.database), tries, keys: open.accountKeys, check, app: app.config.app },
+    failuresPerNetwork: app.core.get<number>("failuresPerNetwork"),
+  });
+  removeEndedTries(tries);
   return {
     accounts,
     sendMail: async (mail) => write(2, inWindow(app.config.app, mail)), // Standard error is no log (RFC 31 rule 13).

@@ -87,9 +87,13 @@ function entriesOf(input: unknown): Map<string, unknown> | undefined {
   return entries;
 }
 
-/** Whether this field of an action of the model holds one relation. The target is no relation. */
+/** Whether this field of an action of the model holds one relation. The target and the ID of a new record are none. */
 const isLink = ({ source, target, input }: CatalogAction, name: string): boolean =>
-  source !== "code" && name !== target && input[name]?.type === "id" && !holdsSeveral(input[name]);
+  source !== "code" &&
+  name !== target &&
+  input[name]?.type === "id" &&
+  input[name].settings.new !== true &&
+  !holdsSeveral(input[name]);
 
 /** What somebody got in place of a link that they may not see. It counts as not given (RFC 24 rule 57). */
 function isUnavailable(given: unknown): boolean {
