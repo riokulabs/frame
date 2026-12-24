@@ -18,6 +18,7 @@ export {
   type KeyUse,
   openDatabase,
 } from "./connect/connect.ts";
+export { accountProblem } from "./database-account.ts";
 export {
   type HeldJob,
   type JobStore,
