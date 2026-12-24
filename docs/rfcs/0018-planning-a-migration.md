@@ -46,7 +46,7 @@ await finishMigration("/srv/helpdesk", { slug: "due-dates" }); // migrations/202
 10. `planMigration` compares the model with the `model` of the last finished migration, by owner and ID. No database is asked.
 11. Every difference between the two is in `changes`. Applying these to the old model gives the new one.
 12. A difference that the limits of S-023 do not allow gives `migration.unsupported_change`, with all of them at once.
-13. Each change names the owner, collection, field, state, option or index, the part in which it runs, and its cost for each engine: `nothing`, `instant`, `every-record` or `removes`.
+13. Each change names the owner, collection, field, state, option or index, the part in which it runs, and its cost for each engine: `nothing`, `instant`, `every-record` or `removes`. For an index, `part` names its fields. One that a plugin added stands there with its owner, such as `csat.fld_cs_skp`, so that two plugins with the same ID are told apart.
 14. A name that another ID had in any earlier migration gives `migration.name_in_use`. That holds for collections, fields and the ID of what was removed.
     It also holds for a column: a new field whose column (RFC 13 rules 59 and 60) belongs or belonged to another field of the table gives the same. So `teamId` cannot follow a relation `team`: both have `team_id`, and the old one still stands until contracting.
 15. A new plan replaces `next.json`. The yeses and fill values in it are kept for the changes that are still the same. The removal of a collection is the same only if it removes the same fields.
@@ -214,3 +214,4 @@ packages/core/database/src/
 - 2026-12-23, by RFC 20: without a finished migration, `checkHistory` compares with a model without collections (rule 27).
 - 2026-12-23, by RFC 40: entries of `takes`, in rule 21.
 - 2026-12-23, by RFC 17, rule 22: the declared length counts for old and new columns together. MariaDB would refuse the migration in the middle.
+- 2026-12-24, rule 13: a field of a plugin in an index has its owner.

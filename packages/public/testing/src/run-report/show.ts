@@ -21,7 +21,7 @@ export function showTestReport({ test, result, setups, tried, untested, problems
 }
 
 const stateOf = ({ tried, why }: TestedSetup) =>
-  tried ? "tried" : why === undefined ? "not tried" : `not tried: ${why}`;
+  `${tried ? "tried" : "not tried"}${why === undefined ? "" : `: ${why}`}`;
 
 const counted = (count: number, thing: string) => `${count} ${thing}${count === 1 ? "" : "s"}`;
 const countsOf = ({ collections, relations, actions, requests }: TestReport["tried"]) =>

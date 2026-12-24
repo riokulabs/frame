@@ -23,7 +23,7 @@ $ fw member add --roles agent
 member:0197f0c2-0000-7000-8000-00000000000a
 
 $ fw token create --as member:0197f0c2-0000-7000-8000-00000000000a --name shop --scope everything
-fwt_ABEiM0RVZneImaq7zN3u_wGX8MIAAHAAgAAAAAAAAAECAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAkqtGx1Vghpjg3sVGch1Lc4
+fwt_ABEiM0RVRneImaq7zN3u_wGX8MIAAHAAgAAAAAAAAAECAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAsnXldmvZGnR_CL_KBE9yX4
 This secret is shown once. The token "shop" ends on 2027-03-23.
 ```
 
@@ -51,7 +51,7 @@ HTTP/1.1 200 OK
 
 ### The secret
 
-1. A secret is `fwt_` and 107 characters of base64url without padding. They are 80 bytes: 16 random ones, by which this secret is found, the 16 of the ID of the workspace, 32 random ones, and the **seal**, 16 bytes. All random bytes come from `node:crypto`.
+1. A secret is `fwt_` and 107 characters of base64url without padding. They are 80 bytes: 16 random ones, by which this secret is found and which have the form of a UUID of version 4, the 16 of the ID of the workspace, 32 random ones, and the **seal**, 16 bytes. All random bytes come from `node:crypto`.
 2. The seal is the beginning of an HMAC with SHA-256 over the 64 bytes in front of it. Its key is 32 random bytes in `sys_token_key`, beside the directory (RFC 35 rule 2). `migrate expand` makes it once, and each server reads it at the start. If an app goes from one workspace to many, it is copied with the row of `default` (RFC 35 rule 9), or every token would end. It is not made from `core.appKey`, so tokens go on after that key was replaced or lost.
 3. A text has to be written exactly as rule 1 writes its bytes. The last character has two bits that mean nothing, so four texts have the same bytes, and only one of them is a secret.
 4. The app keeps the SHA-256 of the whole text, and the first 12 characters, by which a person recognizes it. The secret itself stands in no table, log, report, history, event or error.
@@ -77,7 +77,7 @@ HTTP/1.1 200 OK
 
 ### How long it lives
 
-12. A token is made for a whole number of days, from 1 to 365, and for 90 if nobody says. Any other number gives `input.invalid`. It ends that many times 24 hours after it was made or last replaced.
+12. A token is made for a whole number of days, from 1 to 365, and for 90 if nobody says. Any other number gives `input.invalid`. It ends that many times 24 hours after it was made or last replaced. The clock is that of the database, here and in rules 15 and 16, so that all servers agree.
 
 ### Making one
 
@@ -109,7 +109,7 @@ HTTP/1.1 200 OK
 
 27. With the scope `read`, every action gives `auth.missing_scope`, whatever it changes. A dry run and an action that another one calls do too. Questions work.
 28. Only a member who asks in person can make, replace or stop a token: RFC 38 rule 12 holds for these three actions as it does for roles. So a token, an agent, an account for a service and a job get `access.person_only`. No code of an app or a plugin takes part in these actions (RFC 38 rule 11). This comes before rule 27, because more scope would not help.
-29. `core.token.create` needs the right of this name, `core.token.create`. Making and replacing need the proof of RFC 38 rule 13, `auth.step_up_required`. Stopping does not. Replacing needs no right, and stopping none for a token of one's own, so step 2 of RFC 23 asks for none there, and rule 21 is tested once the token was read. `allow("core.token.replace")` gives `access.invalid_rule`: it would promise something that does not exist.
+29. `core.token.create` needs the right of this name, `core.token.create`. Making and replacing need the proof of RFC 38 rule 13, `auth.step_up_required`. Stopping does not. Replacing needs no right, and stopping none for a token of one's own, so step 2 of RFC 23 asks for none there, and rule 21 is tested once the token was read. The ID of a token names no collection, so step 5 of RFC 23 does not look it up. `allow("core.token.replace")` gives `access.invalid_rule`: it would promise something that does not exist.
 30. `owner` (RFC 38 rule 9) also has `core.token.create`, `core.token.list` and `core.token.stop`.
 
 ### Its history
@@ -173,9 +173,9 @@ Tokens and secrets that ended are kept, so rule 6 can tell them from one that ne
 // data
 export interface TokenStore {
   whoAsks(secret: string): Promise<TokenAnswer>; // rules 6 to 9
-  create(attempt: Attempt, by: Asker, token: NewToken): Promise<MadeToken>;
-  replace(attempt: Attempt, by: Asker, token: string, oldDays: number): Promise<MadeToken>;
-  stop(attempt: Attempt, by: Asker, token: string): Promise<void>;
+  create(save: Save, by: Asker, token: NewToken): Promise<MadeToken>;
+  replace(save: Save, by: Asker, token: string, oldDays: number): Promise<MadeToken>;
+  stop(save: Save, by: Asker, token: string): Promise<void>;
   list(at: At, of: { readonly member?: string; readonly token?: string; readonly after?: string }): Promise<TokenPage>;
 }
 export type TokenAnswer =
@@ -198,10 +198,10 @@ export interface MadeToken {
 }
 ```
 
-For the text `fwt_ABEi…Lc4` of the example, the first 16 bytes are `00112233445566778899aabbccddeeff`, the workspace is `0197f0c2-0000-7000-8000-000000000001`, the 32 bytes are all `02`, and those of the key all `01`. Its SHA-256 is `502ba573d662748bfe4154a2a81adc4b932bd571d36ccf44d72b5c3471eafffd`.
+For the text `fwt_ABEi…9yX4` of the example, the first 16 bytes are `00112233445546778899aabbccddeeff`, the workspace is `0197f0c2-0000-7000-8000-000000000001`, the 32 bytes are all `02`, and those of the key all `01`. Its SHA-256 is `c41a5f9c139f31494873316e8d404f32dca7b1ab897d92ca5531ba312357757c`.
 
 ```
-packages/core/data/src/tokens/   tokens.ts  secret.ts  who-asks.ts  used.ts
+packages/core/data/src/tokens/   tokens.ts  secret.ts  create.ts  who-asks.ts  used.ts
 ```
 
 ## Errors
@@ -223,7 +223,7 @@ packages/core/data/src/tokens/   tokens.ts  secret.ts  who-asks.ts  used.ts
 | `data.version_required`      | Rule 17             | Read the token, and send its version              |
 | `data.version_conflict`      | Rule 17             | Read the token again                              |
 
-If several apply, the first counts: `access.person_only`, `auth.missing_scope`, `access.denied`, `auth.step_up_required`, `input.invalid`, `data.not_found`, `auth.token_ended`, `data.version_required`, `data.version_conflict`, `access.not_held`, `access.too_many_tokens`.
+If several apply, the first counts: `access.person_only`, `auth.missing_scope`, `access.denied` of rule 29, `auth.step_up_required`, `input.invalid`, `data.version_required`, `data.not_found` or the `access.denied` of rule 18, `auth.token_ended`, `data.version_conflict`, `access.not_held`, `access.too_many_tokens`.
 
 ## Security and tenancy
 
@@ -236,7 +236,7 @@ If several apply, the first counts: `access.person_only`, `auth.missing_scope`, 
 - **It takes away** a token, with `core.token.stop`, and the old secret, with `core.token.replace`. S-074.4 wants a note of both outside the database: the IDs of the workspace and the token, the kind and the time. The design of S-074 says how. Until then, a backup that is put back brings both back. The page for operators says so, and to look through the list.
 - **After a leak,** the old secret has to go at once: `oldDays: 0`, or stopping. The guide says so where it explains replacing.
 - **A cluster with several writers:** a server can be behind by the changes that it has not applied yet. `whoAsks` and `principalsOf` therefore read as `strong` does in RFC 27.
-- **Two at the same time:** rule 17 for replacing. Rule 15 counts with the lock of `sys_access` (RFC 38 rule 4), so two at once do not make a 51st.
+- **Two at the same time:** rule 17 for replacing. Rule 15 counts while the row of the member is locked, so two at once do not make a 51st.
 
 ## What we did not choose, and why
 
@@ -283,4 +283,10 @@ They come with a small change of their own, after this one is accepted.
 - RFC 35: `sys_token_key`, rule 9 for its row, and the right of the app's account to read it.
 - RFC 36 rule 12: step 6 can also give `system.busy`.
 - RFC 38 rule 9: the rights of rule 30. RFC 25 rule 32: rule 36 here, beside RFC 38 rule 23.
+
+## Changes
+
 - 2026-12-23, `hash` and `key` are text. No table of the framework has a type for bytes, and RFC 16 has no form for them.
+- 2026-12-24, rule 1: the first 16 bytes are a UUID of version 4, with a new example. MariaDB refused 149 of 600 random ones in a column of the type `uuid`.
+- 2026-12-24, rules 12, 15 and 16: the clock, and which lock the count uses.
+- 2026-12-24, the order of the errors: a version that is missing is seen before the token is read. The interface as it is built.

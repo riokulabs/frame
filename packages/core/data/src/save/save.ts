@@ -6,6 +6,7 @@ export { DataError, notYet } from "../error.ts";
 export type { About, Changing } from "./apply.ts";
 export { savesOf } from "./begin.ts";
 export { restrictedIn } from "./current.ts";
+export { type FillPlace, fillRecords } from "./fill.ts";
 export { get } from "./get.ts";
 export { loadedFor } from "./loaded.ts";
 export { endOf } from "./made.ts";
@@ -24,7 +25,7 @@ export interface At {
 /** The action or a hook, as the history names it (rule 34). */
 export interface ChangePart {
   readonly name: string;
-  /** Absent only for the operator, who adds a member with their first roles (RFC 38 rule 25). */
+  /** Absent when nobody asked: for a migration, and for the operator, who adds a member with their first roles (RFC 38 rule 25). */
   readonly by?: Asker;
   /** The place of the part that caused this one. */
   readonly causedBy?: number;

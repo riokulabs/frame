@@ -8,13 +8,12 @@ import { goodCatalog } from "../support/good-catalog.ts";
 
 const catalogOf = (collections: readonly Collection[]) => goodCatalog(modelOf([...collections]));
 
-test("S-022.1 the catalog of a helpdesk, sorted by name, without actions for the collections of the core", () => {
+test("S-022.1 the catalog of a helpdesk, sorted by name, with the only one for a member", () => {
   const all = goodCatalog(model);
   const catalog = all.filter(({ owner }) => owner !== "core");
-  const ofCore = all.slice(0, 5).map(({ name }) => name);
+  const ofCore = all.slice(0, 6).map(({ name }) => name);
   assert.deepEqual(ofCore, [
-    "core.role.give",
-    "core.role.take",
+    ...["core.member.update", "core.role.give", "core.role.take"],
     ...["create", "replace", "stop"].map((verb) => `core.token.${verb}`),
   ]);
   const isOfCustomer = ({ name }: CatalogAction) => name.startsWith("customer.");
