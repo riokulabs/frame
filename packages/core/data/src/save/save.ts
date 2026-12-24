@@ -8,6 +8,7 @@ export { savesOf } from "./begin.ts";
 export { restrictedIn } from "./current.ts";
 export { get } from "./get.ts";
 export { loadedFor } from "./loaded.ts";
+export { endOf } from "./made.ts";
 export { changeMember, lockMember, ofCore } from "./of-core.ts";
 export { collectionIn, isId, tableIn } from "./places.ts";
 export { outOfReach } from "./reach.ts";
