@@ -103,7 +103,7 @@ export const noReply = defineHook("legal.no-reply", {
 30. Code that writes, calls or emits what its definition does not name fails with `action.undeclared`, which names the action or hook and what is missing.
 31. When the code of an action or a hook has ended, its `ctx` is closed, and nothing that is used later has an effect. If a call of `ctx` still runs at that moment, the action fails with `action.failed`. Otherwise a forgotten `await` would lose a change without a word. That call never settles. Neither does each later one that gives a promise. A later use that gives none does not throw: `ctx.emit` does nothing, and everything else, such as `ctx.data(…)`, `ctx.use(…)`, `ctx.now` and `ctx.newId()`, answers as before. The report has each of these late uses. An error there would reach nobody who waits, and by RFC 11 rule 23 the whole app would stop. Only `ctx.refuse` throws as always, like any error in a function that nobody waits for.
 32. A called action runs in the same transaction, with steps 1 to 3, 5 to 7, 9, 10 and 12 for itself. Its answer is cut for the code that called it. The outermost action is level 1. Level 9 gives `action.too_deep`. A change hook that sets off another one is one level deeper.
-33. If a try is repeated, a before hook of a called action does not run again when its input is the same as in the try before.
+33. If a try is repeated, a before hook of a called action does not run again when its input and its bearers are the same as in the try before. With other bearers, it could be given what it may not see.
 34. An error of the code itself gives `action.failed` with a number. That is also so if `ctx` gives `input.invalid` for a value that the code passed to it, such as a field that the collection does not have: the caller did not send that. The report has the code, the fields and the place in the code. The report has the same number and the text of the error. The caller gets no text. `action.hook_failed`, `action.undeclared` and `action.too_deep` have such a number too.
 
 ### Repeat keys
@@ -419,3 +419,4 @@ A small `data` in memory is enough for most of it. Rules 26 to 41 and 45 run on 
 - 2026-12-23, rule 52: a hook that its role could never let through is found at the start.
 - 2026-12-23, rules 7, 17 and 37, `Asker`: who may run an action of the framework itself, and what a token may do (RFC 38 and 39).
 - 2026-12-23, by RFC 40: `allocation.taken` in step 11, and rule 10.
+- 2026-12-24, rule 33: the bearers have to be the same too.

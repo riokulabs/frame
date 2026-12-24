@@ -86,7 +86,7 @@ The app disables `csat`. The next migration hides the field: the column stays, a
 ### The migration
 
 20. A new added field is "Add a field" of RFC 19 rule 2. Records that exist stay empty, also if there is a default.
-21. A migration may have `hiddenFields`, after `hidden`: a list of `{ collection, field }`, the collection by owner and ID, the field as it was last stored. The list is sorted by the owner and ID of the collection, then of the field. Without such a field, the key is absent, so the hash of older files stays the same.
+21. A migration may have `hiddenFields`, after `hidden`: a list of `{ collection, field }`, the collection by owner and ID, the field as it was last stored. An index of a hidden field names it with its owner (RFC 18 rule 13). The list is sorted by the owner and ID of the collection, then of the field. Without such a field, the key is absent, so the hash of older files stays the same.
 22. A plugin that is not enabled any more moves its added fields from `model` to `hiddenFields`. That is one change `hide` for each field, and no loss. A field that an enabled plugin no longer has is removed, and that is a loss (RFC 18 rule 23).
 23. `hidden` holds a collection without the fields that others added to it. They stand in `hiddenFields`, each under its own owner. So two plugins can go together, and come back one after the other.
 24. A plugin that comes back is compared with `hiddenFields`: one change `show` for each field, and what is different. A field that its new version does not have any more is then removed, with a yes.
@@ -189,7 +189,7 @@ Rules 20 to 34 on both databases. All of it with an app and two plugins, `csat` 
 | 13 to 15 | 20, 21, 40 and 41 fields, and 19, 101 and 20.5 in the configuration                                                                                                                                                                                                                  |
 | 16 to 19 | Each criterion of S-073.2 through REST. A role without `fields`, one with `except`, one that names the field. `restricted` names it. The plugin writes without each of the two yeses                                                                                                 |
 | 20 to 30 | Add, hide, save and delete, show again: values, defaults, keys and indexes after each step equal `tablesOf`. A target that was deleted in between: the link is empty and the history says why. The older release saves while the field is hidden. Killed at each step, and run again |
-| 23, 26   | Two plugins, one of which adds to the other: both go, and come back in both orders. Another package with the same key                                                                                                                                                                |
+| 23, 26   | Two plugins that add to the same collection of the app: both go, and come back in both orders. One plugin that adds to the other: both go and come back together. Another package with the same key                                                                                  |
 | 31 to 34 | A ticket that is deleted while the field is hidden and restored after, and the other way round. A ticket from before the plugin, restored while it is enabled: empty                                                                                                                 |
 | 35       | The lock file of S-013.1                                                                                                                                                                                                                                                             |
 
@@ -213,4 +213,4 @@ Nothing of this has been tried. The speed was measured for ADR 4. On a Galera cl
 
 ## Changes
 
-None yet.
+- 2026-12-24, rule 21: a hidden field in an index. The test of rules 23 and 26: a plugin that adds to another one needs it, so it cannot come back alone.

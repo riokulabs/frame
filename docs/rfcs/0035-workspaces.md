@@ -47,7 +47,7 @@ The code in the last line does not know where Hospital is. If the database of Ho
 7. With `one`, a request that names no workspace means this one. Code that runs for no request, job or event still gets `workspace.missing` (RFC 16 rule 10).
 8. With `many`, there is no default: a request that names none gets the same answer as one that names a workspace which does not exist.
 9. The first `migrate expand` with `many` makes the directory in the control database, copies the row of `default` with its ID, that of `sys_token_key` (RFC 39 rule 2) and the four tables of accounts (RFC 45 rule 40), and only then deletes the old ones. If it is stopped between the two, the next one goes on. No record changes. Processes that still run with `one` answer `workspace.not_found` within 60 seconds after that, so the guide says to stop them first. An app with `many` that finds no `sys_directory` in the control database, or still a row in that of `databaseName`, waits with `migration.not_applied` (RFC 20 rule 37).
-10. If an app with `one` finds local rows and no row in its directory, it ends with `workspace.list_elsewhere`: it was switched to `many` before. Otherwise it would make a second default beside the first.
+10. If an app with `one` finds local rows and no row in its directory, it ends with `workspace.list_elsewhere`: it was switched to `many` before. Otherwise it would make a second default beside the first. The same holds if its directory has rows and none is named `default`. `addOnly` looks and adds in one step, so two processes at the same moment make one row.
 
 ### Finding one
 
@@ -168,6 +168,7 @@ export interface Directory {
   find(by: { readonly id: string } | { readonly name: string }): Promise<DirectoryRow | undefined>;
   list(): Promise<readonly DirectoryRow[]>; // by ID
   add(row: DirectoryRow): Promise<"added" | "there">; // by name
+  addOnly(row: Pick<DirectoryRow, "id" | "name">): Promise<"added" | "there" | "elsewhere">; // rule 10
   activate(id: string): Promise<void>;
   close(): Promise<void>;
 }
@@ -312,4 +313,5 @@ The leak test of RFC 33 runs with shared, with isolated and with both kinds of w
 - 2026-12-23, rules 9, 32 and 40: the roles of a new member, and the key for the seal of tokens (RFC 38 and 39).
 - 2026-12-23, rules 9 and 40: the tables of accounts (RFC 45).
 - 2026-12-23, by RFC 50, rule 32: a member can have a name.
+- 2026-12-24, rule 10: a directory without a row named `default`, and `addOnly`.
 - 2026-12-24, by S-089, rules 32 and 33: the state of the member, and who else makes one.

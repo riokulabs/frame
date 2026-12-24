@@ -187,7 +187,7 @@ not repeated.
     A part that `stored` or another function of `database` made is known by being that object, not by what it looks like. What is in a value is not looked at: a `json` value may look like a part of a statement.
 68. The table and the IDs of `lock` and `whole` go through the same checks. Apart from `rows`, `run`, `lock`, `whole` and `claim`, nothing that a session gives reaches the server: every other way of the builder to run something throws a `TypeError`, also after `withPlugin`, `withSchema` and the like.
 69. A statement with more than 60,000 values throws a `TypeError` and does not reach the server. Both databases take at most 65,535 in one.
-70. `claim` inserts one row, and waits up to 2 seconds for another transaction that is saving one with the same key. It says `"new"`, `"there"` or `"busy"`. After the last two, the transaction can only end. The row goes through rules 55, 64 and 67 like every insert: with the ID of another workspace it throws a `TypeError` and does not reach the server.
+70. `claim` inserts one row, and waits up to 2 seconds for another transaction that is saving one with the same key. It says `"new"`, `"there"` or `"busy"`. After the last two, the transaction can only end. All of it is then undone, and the call still gives what its function returned. `"there"` also comes if another unique index of the table has the value, and `"busy"` also if the row waits for the target of a relation. The row goes through rules 55, 64 and 67 like every insert: with the ID of another workspace it throws a `TypeError` and does not reach the server.
 71. `whole` reads every column of the rows with these IDs in the workspace of the session. It locks nothing. Those in `shape` come as in `rows`. Each other one that is not empty stands in `others` by its name, in a form that needs only the type which the server names:
 
     | Type of the column                      | In `others`                                                               |
@@ -245,6 +245,7 @@ export interface Session {
   whole<const S extends Shape>(table: string, ids: readonly string[], shape: S): Promise<readonly Whole<S>[]>; // rule 71
   lock(table: string, ids: readonly string[]): Promise<readonly string[]>;
   claim(table: string, row: Readonly<Record<string, unknown>>): Promise<"new" | "there" | "busy">;
+  now(): Promise<string>; // the clock of the database, in UTC
 }
 export interface Forms {
   readonly id: string;
@@ -371,3 +372,4 @@ connection, a server that hangs, rules 50 and 51, `strong` and rule 49 on a clus
 - 2026-12-23, rules 52, 56 and 63: what follows a refused statement, that a join has an `on`, and brackets around the half of a `union`. Found while the check of ties was built.
 - 2026-12-23, rule 42: `client_encoding`, `unique_checks` and `pg_temp`. No setting of the account decides how text is read, whether doubles are found and which table is meant.
 - 2026-12-23, rule 63: a half in brackets of its own is allowed.
+- 2026-12-24, rule 70: what `claim` says about other indexes and relations, and what is left after it. `Session` has `now`, for times that several servers compare.

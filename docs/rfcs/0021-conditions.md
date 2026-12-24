@@ -48,7 +48,7 @@ The words `some`, `every` and `none` ask about related records:
    | `{ "relation": ..., "some": ... }`            | One related record fits                                                         |
    | `{ "relation": ..., "every": ... }`, `"none"` | Each related record fits, or none does. Only for a relation from the other side |
 
-2. A field is written by its name, or is `id`, `version`, `createdAt`, `createdBy`, `updatedAt` or `updatedBy`. One that a plugin added has the plugin's key and a dot in front.
+2. A field is written by its name, or is `id`, `version`, `createdAt`, `createdBy`, `updatedAt` or `updatedBy`. One that a plugin added has the plugin's key and an underscore in front: `csat_skip` (RFC 49 rule 8).
 3. A relation is a relation field of the collection, such as `customer`: at most one related record, and only `some`. From the other side it is the whole name of a collection, a dot and its field: `task.ticket` stands for all tasks that point to this ticket.
 4. These comparisons exist:
 
@@ -280,3 +280,4 @@ The test that decides is generated: random conditions of both kinds over random 
 - 2026-12-23, rule 10: a condition that is too large hides its other faults. Rule 27: what a table behind a global one is tied to. Rule 36: the form of a currency.
 - 2026-12-23, by RFC 28, rule 4: `ieq`, `icontains` and `istartsWith`.
 - 2026-12-23, the type `Plain`: `whenEmpty`. Rule 13 had the case of an empty text, and the type had no place for it.
+- 2026-12-24, rule 2: the name of a field that a plugin added, by RFC 49.
