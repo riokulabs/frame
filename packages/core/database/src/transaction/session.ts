@@ -13,6 +13,7 @@ import {
   PostgresQueryCompiler,
 } from "kysely";
 import type { Answer, Engine, Line } from "../connect/connect.ts";
+import { type Claimed, claimWith } from "./claim.ts";
 import { lockStatement } from "./lock.ts";
 import { refuse } from "./refuse.ts";
 import type { Work } from "./repeat.ts";
@@ -35,6 +36,11 @@ export interface Session {
    * Call it before you add a record that points to one of them (rule 35).
    */
   lock(table: string, ids: readonly string[]): Promise<readonly string[]>;
+  /**
+   * Inserts one row whose key only one can have, and waits up to 2 seconds for another transaction that is saving the same
+   * one. After "there" and "busy" the transaction can only end, and nothing of it is saved (rule 70).
+   */
+  claim(table: string, row: Readonly<Record<string, unknown>>): Promise<Claimed>;
   /** By the clock of the database, which is one for all servers of the app. It goes on inside a transaction. */
   now(): Promise<string>;
   /**
@@ -72,6 +78,10 @@ export function makeSession(engine: Engine, workspaceId: string, query: Line["qu
         : send(lockStatement(own, engine, table, ids), (answer) =>
             rowsOf(answer, { id: "id" }).map(({ id }) => String(id)),
           ),
+    claim: (table, row) => {
+      const statement = checked(own.build.insertInto(table).values(row));
+      return work(() => claimWith(engine, query, statement));
+    },
     now: () =>
       send({ sql: clocks[engine], parameters: [] }, (answer) =>
         String(rowsOf(answer, { moment: "datetime" })[0]?.moment),
