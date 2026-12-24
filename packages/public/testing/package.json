@@ -17,6 +17,7 @@
   "dependencies": {
     "@unpublished/contracts": "workspace:*",
     "@unpublished/kernel": "workspace:*",
+    "@unpublished/schema": "workspace:*",
     "semver": "7.8.6"
   },
   "devDependencies": {
