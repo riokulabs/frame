@@ -31,6 +31,7 @@ const { engine, host, port, user, password }: Server = JSON.parse(given);
 const setup = { engine, host, port, user, tls: false, password: { reveal: () => password } } as const;
 
 const files = {
+  "package.json": { version: "2027.1.3" },
   "app.config.json": { app: "helpdesk", plugins: ["survey"] },
   "node_modules/survey/package.json": { type: "module" },
   "node_modules/survey/plugin.manifest.json": { format: 1, key: "survey", module: "./index.js" },
@@ -112,9 +113,14 @@ const production = {
   ...{ APP__CORE__HOST: "127.0.0.1", APP__CORE__PUBLIC_URL: "https://desk.example.com" },
   ...{ APP__CORE__APP_KEY: "env:KEY_OF_THE_APP", KEY_OF_THE_APP: "a key for these tests alone, long" },
 };
-const notListening = `The app does not listen. It runs in production, and listening there is not built yet.
-  On your own computer, write APP__CORE__ENVIRONMENT=development in the file .env of the app.
-`;
+async function freePort(): Promise<string> {
+  const free = createServer().listen(0, "127.0.0.1");
+  await once(free, "listening");
+  const { port: found } = free.address() as AddressInfo;
+  free.close();
+  await once(free, "close");
+  return String(found);
+}
 const addressOf = (name: string, at = port): Record<string, string> => ({
   ...{ APP__CORE__DATABASE_ENGINE: engine, APP__CORE__DATABASE_HOST: "127.0.0.1", APP__CORE__DATABASE_NAME: name },
   ...{ APP__CORE__DATABASE_PORT: String(at), APP__CORE__DATABASE_USER: user, APP__CORE__DATABASE_TLS: "false" },
@@ -149,7 +155,16 @@ async function start(app: string, variables: Readonly<Record<string, string>>, w
 }
 const failed = (stderr: string) => ({ code: 1, stdout: "", stderr });
 const waiting = (stderr: string) => ({ code: 0, stdout: "", stderr });
-const running = { code: 0, stdout: "survey started\nhelpdesk is running\n", stderr: notListening };
+const running = { code: 0, stdout: "survey started\nhelpdesk is running\n", stderr: "" };
+/** In production, the first line is the entry of the log that it listens. */
+async function startOnServer(app: string, variables: Readonly<Record<string, string>>, whileRunning?: () => void) {
+  const APP__CORE__PORT = await freePort();
+  const { stdout, ...rest } = await start(app, { ...production, ...variables, APP__CORE__PORT }, whileRunning);
+  const [entry = "", ...lines] = stdout.split("\n");
+  const { event, values } = JSON.parse(entry);
+  assert.deepEqual([event, values], ["server.listening", { port: Number(APP__CORE__PORT) }]);
+  return { ...rest, stdout: lines.join("\n") };
+}
 
 test("RFC 26 rule 1: it starts the app, never asks for the password for migrations, and a stop is no failure", async (t) => {
   const { app, name } = await appAfter(t, "resolve", "migrate", "expand");
@@ -157,17 +172,12 @@ test("RFC 26 rule 1: it starts the app, never asks for the password for migratio
     APP__CORE__DATABASE_MIGRATION_USER: "owner",
     APP__CORE__DATABASE_MIGRATION_PASSWORD: "env:NOWHERE",
   };
-  assert.deepEqual(await start(app, { ...production, ...addressOf(name), ...migration }), running);
+  assert.deepEqual(await startOnServer(app, { ...addressOf(name), ...migration }), running);
 });
 
 test("RFC 47 rule 1: the same command starts it in development", async (t) => {
   const { app, name } = await appAfter(t, "resolve", "migrate", "expand");
-  const variables = { ...addressOf(name), APP__CORE__ENVIRONMENT: "development", APP__CORE__PORT: "" };
-  const free = createServer().listen(0, "127.0.0.1");
-  await once(free, "listening");
-  variables.APP__CORE__PORT = String((free.address() as AddressInfo).port);
-  free.close();
-  await once(free, "close");
+  const variables = { ...addressOf(name), APP__CORE__ENVIRONMENT: "development", APP__CORE__PORT: await freePort() };
   const { stderr, ...rest } = await start(app, variables);
   assert.deepEqual(rest, { code: running.code, stdout: running.stdout });
   const [link = ""] = stderr.match(/(?<=\/\.try\/)[\w-]{43}(?=\n$)/u) ?? []; // Another one each time.
@@ -233,7 +243,7 @@ test("(S) RFC 26 rule 1: without the database it waits, and nothing says the acc
 test("(S) RFC 26 rule 1: a connection that is lost while the app runs shows no password", async (t) => {
   const { app, name } = await appAfter(t, "resolve", "migrate", "expand");
   const { port: at, cut } = await line(t);
-  assert.deepEqual(await start(app, { ...production, ...addressOf(name, at) }, cut), running);
+  assert.deepEqual(await startOnServer(app, addressOf(name, at), cut), running);
 });
 
 test("RFC 26 rule 2: it goes on until it is stopped, so there is no --json", (t) => {

@@ -9,12 +9,12 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { expand, makeTestDatabase, openDatabase, readHistory, type Table, tablesOf } from "@unpublished/database";
 import { readModel } from "@unpublished/runtime";
-import { appWith, example, migrated, notListening, production } from "../support/example-app.ts";
+import { appWith, example, listening, migrated, production } from "../support/example-app.ts";
 import { development, freePort } from "../support/started-app.ts";
 import { engine, first, server, setup, watched } from "../support/watched-server.ts";
 
 const plugin = (body: string) => ({
-  "package.json": { type: "module" },
+  "package.json": { type: "module", version: "2027.1.3" },
   "node_modules/survey/package.json": { type: "module" },
   "node_modules/survey/plugin.manifest.json": { format: 1, key: "survey", module: "./index.js" },
   "node_modules/survey/index.js": `export default { key: "survey", ${body} };`,
@@ -103,7 +103,7 @@ interface Start {
 }
 async function run(app: string, start: Start) {
   const { port, name, password = server.password, before = "", onWaiting = (_: string, stop) => stop() } = start;
-  const { environment = production } = start;
+  const { environment = { ...production, APP__CORE__PORT: String(await freePort()) } } = start;
   // Told that it waits, the test asks it to stop.
   const stop = `process.stdin.once("data", () => { ${signal} });`;
   const script = `import { runApp } from "@unpublished/runtime"; ${stop} ${before} await runApp(process.argv[1]);`;
@@ -144,7 +144,7 @@ test(`${engine}: RFC 20 rule 45: the database is open until the last plugin has 
   );
   const { seen, changes, port } = await watched(t, server);
   const { status, stdout, stderr } = await run(app, { port, name: await databaseFor(t, app) });
-  assert.deepEqual([status, stdout, stderr], [0, "started\nhelpdesk is running\nstopped\n", notListening]);
+  assert.deepEqual([status, listening(stdout).rest, stderr], [0, "started\nhelpdesk is running\nstopped\n", ""]);
   assert.deepEqual(seen, { opened: 2, open: 0, goodbyes: 2 }); // One of them makes the workspace.
   // It says that it uses this release, takes old rows away, makes the workspace, and withdraws its own row at the end.
   assert.deepEqual(changes(), [
@@ -161,7 +161,7 @@ test(`${engine}: RFC 20 rule 45: it is also closed after a plugin that failed, a
     const app = await appOf(body);
     const { seen, port } = await watched(t, server);
     const { status, stderr } = await run(app, { port, name: await databaseFor(t, app) });
-    assert.ok(stderr.startsWith(`${notListening}error ${code}\n`), stderr);
+    assert.ok(stderr.startsWith(`error ${code}\n`), stderr);
     assert.equal(status, 1);
     assert.deepEqual(seen, { opened: 2, open: 0, goodbyes: 2 }, code);
   }
@@ -270,6 +270,7 @@ test(`${engine}: RFC 20 rule 30: an app without a collection opens no database`,
   const { seen, port } = await watched(t);
   const body = `start() { setTimeout(() => { ${signal} }, 100); }`;
   const app = await appWith({ ...plugin(body), "app.config.json": { app: "helpdesk", plugins: ["survey"] } });
-  const { status, stdout } = await run(app, { port, name: "helpdesk" });
+  const environment = { ...development, APP__CORE__PORT: String(await freePort()) };
+  const { status, stdout } = await run(app, { port, name: "helpdesk", environment });
   assert.deepEqual([status, stdout, seen.opened], [0, "helpdesk is running\n", 0]);
 });
