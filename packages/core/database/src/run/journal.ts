@@ -136,6 +136,27 @@ export async function namesOnServer(query: Query, engine: Engine): Promise<Reado
 export const hasKey = async (query: Query, engine: Engine, kind: "ix" | "fk" | "column", table: string, name: string) =>
   (await query(questions[engine][kind], [table, name])).count > 0;
 
+/**
+ * Whether a build of this index was cut off. Only PostgreSQL leaves one behind. The name counts for the whole schema, so
+ * the table has to be the right one too.
+ */
+export const isInvalid = async (query: Query, engine: Engine, table: string, name: string): Promise<boolean> =>
+  engine === "postgres" && (await query(invalid, [table, name])).count > 0;
+const invalid = `SELECT 1 FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class x ON x.oid = i.indexrelid
+  JOIN pg_catalog.pg_class c ON c.oid = i.indrelid JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = current_schema() AND c.relname = $1 AND x.relname = $2 AND NOT i.indisvalid`;
+
+const changing = {
+  postgres: `SELECT 1 FROM pg_catalog.pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()
+    AND state = 'active' AND query ~* '^\\s*(create|alter|drop)\\s'`,
+  mariadb: `SELECT 1 FROM information_schema.processlist WHERE db = DATABASE() AND id <> CONNECTION_ID()
+    AND info RLIKE '^[[:space:]]*(create|alter|drop)[[:space:]]'`,
+};
+
+/** Whether the server still works on a change of a table. It goes on with one also when the run that asked for it is dead. */
+export const isChanging = async (query: Query, engine: Engine): Promise<boolean> =>
+  (await query(changing[engine], [])).count > 0;
+
 /** Makes those that are missing (rule 15). One that another run makes at the same moment counts as made. */
 export async function makeJournal(query: Query, engine: Engine): Promise<void> {
   const isThere = async ({ name }: Table) => (await namesOnServer(query, engine)).has(name);

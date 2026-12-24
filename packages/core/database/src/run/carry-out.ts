@@ -19,6 +19,8 @@ export interface Run {
   /** What stood in the journal, and which names were taken, when this was read. */
   readonly lines: Awaited<ReturnType<typeof readJournal>>;
   readonly names: ReadonlySet<string>;
+  /** Aborted: the step that runs is ended, and no other one begins (rule 30). */
+  readonly signal: AbortSignal | undefined;
 }
 
 export interface Task {
@@ -41,12 +43,13 @@ export const startedIn = (lines: Run["lines"], migration: Migration, part: Part)
 export const writeAs = ({ lease, engine }: Run, lines: readonly Line[]) =>
   lease.hold((query) => writeLines(query, engine, lines, true));
 
-/** One that is finished does not run again. */
+/** One that is finished does not run again. Throws the reason of the signal, as a call of the database does. */
 export async function carryOut(run: Run, one: Finished[number], part: Part, tasks: readonly Task[]): Promise<void> {
-  const { lease, engine } = run;
+  const { lease, engine, signal } = run;
   const lines = stepsIn(run.lines, one.migration, part);
   const ended = new Set(lines.filter(({ isFinished }) => isFinished).map(({ step }) => step));
   for (const task of tasks.filter(({ name }) => !ended.has(name))) {
+    signal?.throwIfAborted();
     const line = lineOf(one, part, task.name);
     const attempt = () =>
       lease.hold(async (query, closeAfter) => {

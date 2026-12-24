@@ -76,6 +76,15 @@ export type {
 } from "./app.ts";
 export type { Asker } from "./asker.ts";
 export type { AccountStore, AuthProvider, PasswordCall, PasswordCheck } from "./auth-provider.ts";
+export {
+  type CallAnswer,
+  type CallCode,
+  CallError,
+  type CallReason,
+  type CallRequest,
+  type QueryValue,
+  type ServerDescription,
+} from "./call.ts";
 export type { Capabilities, CapabilityName, Client, Json, PluginContext, Service } from "./capabilities.ts";
 export { closestName } from "./closest-name.ts";
 export type {
