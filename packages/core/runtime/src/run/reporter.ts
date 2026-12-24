@@ -152,7 +152,10 @@ export class TerminalReporter implements Reporter {
 
 /** Gets each entry of the log as one line of JSON, with its line break. `process.stdout` is one. */
 export interface LogTarget {
+  /** If it gives a promise, the entry waits until that is settled. */
   write(line: string): unknown;
+  /** What waits already, as a stream of Node.js says it. With too much, entries are left out, and the log says how many. */
+  readonly writableLength?: number;
 }
 
 const isInfo = (line: string) => line.includes('"level":"info"');
@@ -161,15 +164,23 @@ const problemsToStandardError: LogTarget = {
 };
 
 /** A target that throws, at once or later, must not end the program, and nobody would hear of its error. */
-const outputTo = (target: LogTarget): Output => ({
-  writableLength: 0,
-  write(line, done) {
-    const written = (async () => target.write(line))();
-    written.catch(() => {});
-    done();
-  },
-  on: () => undefined,
-});
+function outputTo(target: LogTarget): Output {
+  let waiting = 0;
+  return {
+    get writableLength() {
+      return waiting + (target.writableLength ?? 0);
+    },
+    write(line, done) {
+      waiting += line.length;
+      const end = () => {
+        waiting -= line.length;
+        done();
+      };
+      (async () => target.write(line))().then(end, end);
+    },
+    on: () => undefined,
+  };
+}
 
 /**
  * For a program that opened the app inside itself. Without a target for the log, only warnings and errors are written, to
