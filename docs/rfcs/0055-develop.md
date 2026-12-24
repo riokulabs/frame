@@ -56,7 +56,7 @@ also if you put it back later. Remove them? [y/N]
 2. It first looks for the mode as `start` does (RFC 54 rule 1). If that is not development, the answer is `cli.production_target`. By then nothing was started, written or asked.
 3. Then it makes sure that it runs once for each folder. It opens a socket `.run/dev-<8 random hexadecimal digits>.sock`, and asks every other one with such a name. One that refuses belongs to a process that has ended, and is removed. One that answers says `begins` or `runs`. One that says nothing within a second counts as `runs`. If one runs, or one with a smaller name begins, the answer is `cli.busy`.
 4. The database is tried with the settings of the target. If it answers, it is used as it is.
-5. If nothing listens there, the host is `localhost`, `127.0.0.1` or `::1`, and `compose.yaml` stands beside `app.config.json`, it is started with `compose up --detach` of the first of these that runs: `docker compose`, `podman compose`. It has 60 seconds to answer.
+5. If nothing listens there, the host is `localhost`, `127.0.0.1` or `::1`, and `compose.yaml` stands beside `app.config.json`, it is started with `compose up --detach` of the first of these that runs: `docker compose`, `podman compose`. This may take as long as it does, because the first time also downloads the image; the window says `starting` and shows what the program prints. If it ends with an error, rule 6 holds at once. After it ended, the database has 60 seconds to answer.
 6. Otherwise the answer is `database.unavailable`. It names which of the three things of rule 5 is missing, and the settings that name a database elsewhere.
 7. After it started a database, `dev` tries its port at every other address of this computer. If one answers, it stops the database again and ends with `database.open_to_others`.
 8. `.run/dev.json` keeps that `dev` started the database, until it has stopped it. So one that was left by a `dev` that was killed is stopped at the end of the next one.
@@ -69,7 +69,7 @@ also if you put it back later. Remove them? [y/N]
 12. A file has changed if the SHA-256 of its content is another one. What `dev` wrote itself is no change.
 13. `dev` looks at all of them every 2 seconds, and at once when `fs.watch` says something. A file whose size and time are the same is not read. `fs.watch` alone is not enough: after a folder was replaced, it says nothing about it any more.
 14. A round begins when nothing has changed for 100 milliseconds. A change during a round ends that round before rule 21, or begins the next one after it.
-15. If the same file changes in 5 rounds within 10 seconds, it is left out until `dev` ends, and a warning names it, `dev.file_left_out`. Most likely the app writes it.
+15. If the same file changes in 5 rounds within 10 seconds, the app may be writing it. A warning names it, `dev.file_slowed`, and a change of this file alone then begins a round only when it was quiet for 10 seconds. This ends when it was quiet for a minute. No save is ever lost, because nothing here tells a save of the app from one of a person.
 16. A change of the variables of the process is not seen. The mode is looked for again in each round. If it is not development any more, or the target is another one, `dev` ends as in rule 2, or begins again at rule 4.
 
 ### One round
@@ -100,24 +100,24 @@ also if you put it back later. Remove them? [y/N]
 ### What the tables have
 
 27. `dev` keeps in the table `sys_develop` which model the tables have. It has one row. Only `dev` makes this table.
-28. `model` is the whole model that the tables have, with the collections of disabled plugins (RFC 18 rule 5), and `hash` its hash. `goes_to` is the model of a change that has begun, and empty otherwise.
+28. `model` is the whole model that the tables have, with the collections of disabled plugins (RFC 18 rule 5), and `hash` its hash. `goes_to` is the model of a change that has begun, and empty otherwise. `steps_done` says how many of its steps are finished. `left_out` lists each stricter rule that the model has and the tables do not have yet (rule 42).
 29. A database is **one's own** if the row has the ID that stands in `.run/dev.json`, and `ran_elsewhere` is `false`. `dev` makes both when it finds a database without a table, a view or a routine. In any other database, it makes the row with `ran_elsewhere` as `true`.
 30. An app that starts with `start` in production sets `ran_elsewhere` to `true` before it answers, if there is such a table. If it cannot, it does not start.
 31. If the database is not one's own, a person has to type the name of the target before anything in it changes: in each run of `dev`, and in a round in which the target became another one. What was typed is compared by RFC 26 rule 29. Without a person, `--target` has to hold the name (RFC 26 rule 30). A yes never makes a database one's own.
 32. A database without the table `sys_develop` has the model of the last migration that its journal has as expanded. If that migration is not among the files, the answer is `migration.wrong_start`. If its contracting is not finished, the model of the tables is that of this migration together with everything that it has not removed yet, and without each stricter rule that is not there yet. So what is left of it is a change like any other: rule 35 counts it, rule 36 asks, and nothing is removed before that. As long as there is no `sys_develop`, a process of another release that still uses the database (the first check of RFC 19 rule 43) gives `migration.still_in_use`, before anything has changed.
-33. A table that is neither in the model of rule 28 or 32, nor one of the framework, gives `migration.unknown_table`, which names all of them. Nothing has changed by then, and no name that is typed helps. Tables that belong to an extension of PostgreSQL, such as those of PostGIS, are left alone. So are `sys_try_` tables that a run left (RFC 19 rule 15), which are removed.
+33. A table that is neither in the model of rule 28 or 32, nor in `goes_to`, nor one of the framework, gives `migration.unknown_table`, which names all of them. Nothing has changed by then, and no name that is typed helps. Tables that belong to an extension of PostgreSQL, such as those of PostGIS, are left alone. So are `sys_try_` tables that a run left (RFC 19 rule 15), which are removed.
 
 ### What would be lost
 
 34. The changes from the model of the tables to that of the files are worked out as in RFC 18 rules 10 and 11. Its limits (rules 12, 14 and 21) do not hold here: they were tested in step 3 against the last finished migration.
 35. These lose something, and are counted over all workspaces, also in records in the trash:
 
-    | Change                                                          | Counted                              |
-    | --------------------------------------------------------------- | ------------------------------------ |
-    | A collection was removed                                        | Its records                          |
-    | A field was removed                                             | Records that have a value in it      |
-    | A field has another type, or is stricter in what a value may be | Values that rule 43 cannot take over |
-    | An option or a state was removed                                | Records that have it                 |
+    | Change                           | Counted                              |
+    | -------------------------------- | ------------------------------------ |
+    | A collection was removed         | Its records                          |
+    | A field was removed              | Records that have a value in it      |
+    | A field has another type         | Values that rule 43 cannot take over |
+    | An option or a state was removed | Records that have it                 |
 
     A plugin that is only disabled loses nothing: its tables stay.
 
@@ -128,7 +128,7 @@ also if you put it back later. Remove them? [y/N]
 ### The tables follow
 
 39. This takes the lease of RFC 19 rules 16 to 18, with the account of RFC 26 rule 48. If another run has it, the answer is `cli.busy`.
-40. The steps are those of RFC 19 rule 2, for each change first "Expand" and then "Contract", without waiting: `sys_process`, the 24 hours and the cost of a step do not count here, and no step names an `ALGORITHM` or a `LOCK`.
+40. The steps are those of RFC 19 rule 2, for each change first "Expand" and then "Contract", without waiting: `sys_process`, the 24 hours and the cost of a step do not count here, and no step names an `ALGORITHM` or a `LOCK`. Their order is fixed by the two models: first what is removed, then the new names, then other types and values, then what is added, and at last each stricter rule. So a name is free before something else takes it.
 41. These are added:
 
     | Change                                             | Steps                                                                                            |
@@ -136,14 +136,15 @@ also if you put it back later. Remove them? [y/N]
     | A table or column has another name (RFC 17 rule 3) | It is renamed, by way of `sys_tmp_<hash>` if the name is still in use                            |
     | A field has another type                           | A column `sys_tmp_<hash>`, the values by rule 43, the old column goes, the new one gets its name |
     | An option was removed                              | The value goes, and becomes the default if the field has one                                     |
+    | A required field without a default loses a value   | Its column first takes empty values. Then rule 42 holds for `required`                           |
     | A state was removed                                | The record gets the `initial` of the field                                                       |
 
-42. A rule that is stricter reaches the database only if no record breaks it. Otherwise the step is left out, the app runs with the new rule, and the window says for each such field how many records break it. The next round tries it again.
-43. A value is taken over by another type in the first of these ways that the check of the new field accepts (RFC 14): as it is; as text, if it is a number, `true` or `false`; as the number, `true` or `false` that a text says. Otherwise it is lost. For a relation, the record has to be there too.
+42. A rule that is stricter, such as `required`, `unique` or a smaller `max`, loses no value and is not asked about. It reaches the database only if no record breaks it. Otherwise the step is left out, `left_out` gets the rule, and the column stays as a field without this rule has it. The app runs with the new rule, and the window says for each such rule how many records break it. Each round tries what stands in `left_out` again, also if the models do not differ.
+43. A value is taken over by another type in the first of these ways that the type of the new field accepts, without its limits, for which rule 42 holds: as it is; as text, if it is a number, `true` or `false`; as the number, `true` or `false` that a text says. Otherwise it is lost. For a relation, the record has to be there too.
 44. A new field gets the fill value that stands for it in `next.json`. Without one, old records stay without a value.
 45. `data` changes the records, as in RFC 19 rules 31 to 35: `version` rises, `edit_version` stays, and the history has the cause `migration`. What was removed leaves the history and the trash too (RFC 19 rule 49).
-46. `goes_to` is written before the first step. `model` takes its place after the last one, and `goes_to` is empty again. Each step looks what is there and does what is missing. A `dev` that finds `goes_to` first goes there without the question of rule 36, because that yes was given. If the database is not one's own, it asks for the name of the target before that (rule 31). Then it begins its round.
-47. At the end, the journal has each finished migration of the files as expanded and contracted, if the tables have the changes of all of them, which is always so after rule 46. One of which a stricter rule was left out (rule 42) stands there as expanded only. So `start` works on this database as soon as nothing is unfinished.
+46. `goes_to` is written before the first step. `model` takes its place after the last one, and `goes_to` is empty again. After each step, `steps_done` rises. A `dev` that goes on after a crash skips the finished steps. Only the first of the others can be done already, and it looks whether it is: the order of rule 40 makes that plain also for two fields that swapped their names. A `dev` that finds `goes_to` first goes there without the question of rule 36, because that yes was given. If the database is not one's own, it asks for the name of the target before that (rule 31). Then it begins its round.
+47. At the end, the journal has each finished migration of the files as expanded and contracted, if the tables have the changes of all of them, which is always so after rule 46. As long as one of its rules stands in `left_out`, a migration stands there as expanded only, and as contracted once the rule is in the tables. So `start` works on this database as soon as nothing is unfinished.
 
 ### The other commands
 
@@ -157,15 +158,15 @@ also if you put it back later. Remove them? [y/N]
 
 52. The form is that of RFC 54. A person is never there. These events are added, and their names stand in `events.ts`:
 
-    | Event           | When                         | `values`                                                                    |
-    | --------------- | ---------------------------- | --------------------------------------------------------------------------- |
-    | `dev.files`     | A round begins               | `files`: at most 20 paths from the folder of the app, and `more`            |
-    | `dev.database`  | Rules 4, 5 and 10            | `state`: `used`, `started` or `stopped`                                     |
-    | `dev.locked`    | Rule 20                      | `added`, `removed`: keys of plugins                                         |
-    | `dev.right`     | Rule 20, for each right      | `right`, `given`                                                            |
-    | `dev.tables`    | Step 7 is done               | `changes`: at most 50, such as `add ticket.channel`, `more`, `milliseconds` |
-    | `dev.breaks`    | Rule 42, for each field      | `field`, `rule`: `required` or `unique`, `records`                          |
-    | `dev.as_before` | A round ended with a problem | `runs`: whether an app answers                                              |
+    | Event           | When                         | `values`                                                                                       |
+    | --------------- | ---------------------------- | ---------------------------------------------------------------------------------------------- |
+    | `dev.files`     | A round begins               | `files`: at most 20 paths from the folder of the app, and `more`                               |
+    | `dev.database`  | Rules 4, 5 and 10            | `state`: `used`, `starting`, `started` or `stopped`                                            |
+    | `dev.locked`    | Rule 20                      | `added`, `removed`: keys of plugins                                                            |
+    | `dev.right`     | Rule 20, for each right      | `right`, `given`                                                                               |
+    | `dev.tables`    | Step 7 is done               | `changes`: at most 50, such as `add ticket.channel`, `more`, `milliseconds`                    |
+    | `dev.breaks`    | Rule 42, for each rule       | `field`, `rule`: its name in the schema file, such as `required`, `unique` or `max`, `records` |
+    | `dev.as_before` | A round ended with a problem | `runs`: whether an app answers                                                                 |
 
     A problem is `run.problem`, and a warning `run.warning`.
 
@@ -180,7 +181,9 @@ CREATE TABLE "sys_develop" (
   "ran_elsewhere" boolean     NOT NULL,
   "model"         jsonb       NOT NULL,
   "hash"          varchar(71) COLLATE "C" NOT NULL,
-  "goes_to"       jsonb
+  "goes_to"       jsonb,
+  "steps_done"    integer     NOT NULL,             -- 0 without goes_to
+  "left_out"      jsonb       NOT NULL              -- rule 42
 );
 ```
 
@@ -192,6 +195,8 @@ export interface Developed {
   readonly model: Model;
   readonly hidden: readonly Collection[];
   readonly goesTo?: Model;
+  readonly stepsDone: number;
+  readonly leftOut: readonly LeftOut[];
   readonly isOwn: boolean;
 }
 export function readDeveloped(options: RunOptions, owner: string): Promise<Outcome<{ readonly developed: Developed }>>; // rules 29, 32 and 33
@@ -203,11 +208,13 @@ export interface Loss {
 }
 export interface Followed {
   readonly changes: readonly ChangeRef[];
-  readonly breaks: readonly {
-    readonly field: ChangeRef;
-    readonly rule: "required" | "unique";
-    readonly records: number;
-  }[];
+  readonly breaks: readonly LeftOut[];
+}
+export interface LeftOut {
+  readonly field: ChangeRef;
+  /** Its name in the schema file, such as `required` or `max`. */
+  readonly rule: string;
+  readonly records: number;
 }
 // RecordWork of RFC 19 gets:
 //   convert(task: { workspaceId; collection: Ref; field: Ref; from: Field; ids }): Promise<void>;  // rules 41 and 43
@@ -242,7 +249,7 @@ No package is added. `cli` starts the program for containers with a list of argu
 | `migration.wrong_start`   | Rule 32            | Get the files of this database, or `database reset`                                                            |
 | `migration.still_in_use`  | Rule 32            | Stop the processes of the release that it names                                                                |
 | `migration.follows_files` | Rule 48            | In development, run `dev`. In production, `migrate expand`, or first finish the migration that the tables have |
-| `dev.file_left_out`       | Rule 15, a warning | Let the app write to a folder that does not count, such as one with a dot                                      |
+| `dev.file_slowed`         | Rule 15, a warning | Let the app write to a folder that does not count, such as one with a dot                                      |
 
 ## Security and tenancy
 
@@ -289,11 +296,11 @@ No package is added. `cli` starts the program for containers with a list of argu
 | Story   | Rules               | Test                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | ------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | S-090.1 | 3 to 10             | In a container with a program that stands for `compose`: not running, running, none installed, no answer, killed and begun again. Two at the same moment, 50 times: one goes on. A port that is open to others: stopped again                                                                                                                                                                                                            |
-| S-090.2 | 11 to 16            | A file that is saved, replaced and removed, a folder that is replaced, ten at once, one saved during each step of rule 17. A file that the app writes. `node_modules`: nothing                                                                                                                                                                                                                                                           |
+| S-090.2 | 11 to 16            | A file that is saved, replaced and removed, a folder that is replaced, ten at once, one saved during each step of rule 17. A file that the app writes at each start: a warning, and rounds 10 seconds apart. One that a person saves six times in 10 seconds: the last save is in the app. `node_modules`: nothing                                                                                                                       |
 | S-090.2 | 17 to 26            | A mistake in the schema, in code, in a role: the old app answers the same as before. One that shows only at the start: nobody answers, and the next save works. The browser stays in. Another version of a plugin, alone and with a change of the configuration: none of its code runs                                                                                                                                                   |
 | S-090.3 | 24, 34, 47          | Ten changes, then `finish`: one migration, and an empty database that is expanded with it has the same tables. A colleague's migrations over one's own: the tables are those of the files                                                                                                                                                                                                                                                |
-| S-090.4 | 35 to 38, 43, 45    | Each row of rule 35 with 0 and 3 records, one of them in the trash. The question taken back by a save, and a number that grows while it stands. Each pair of types, with values that fit and that do not. `--json`: the problem, and all values are there                                                                                                                                                                                |
-| S-090.4 | 41, 42, 46          | Two fields that swap their names. Killed after each step, on both databases: the next `dev` has the tables of the files, compared as in RFC 19 rule 65, and every value that was not given up                                                                                                                                                                                                                                            |
+| S-090.4 | 35 to 38, 43, 45    | Each row of rule 35 with 0 and 3 records, one of them in the trash. A smaller `max` with 12 longer texts: no question, all 12 are there. The question taken back by a save, and a number that grows while it stands. Each pair of types, with values that fit and that do not. `--json`: the problem, and all values are there                                                                                                           |
+| S-090.4 | 41, 42, 46          | Two fields that swap their names. A field that is removed while another one gets its name. A required field without a default that loses its values. A rule that three records break: `start` works, and after they were filled the next round has the rule in the tables. Killed after each step, on both databases: the next `dev` has the tables of the files, compared as in RFC 19 rule 65, and every value that was not given up   |
 | S-090.5 | 2, 16, 29 to 33, 48 | **(S)** Each word for the environment, from each place. A database of `migrate expand`, one after `start` in production, one expanded with a migration that removes a field with 200 values, with and without a process of the old release, one with a strange table, one of another folder. "yes" in place of the name. A database that `dev` made goes live and gets a second migration by `migrate expand`. The help of PostGIS stays |
 | S-090.5 | 36, 52              | **(S)** A line break in the name of a field, and the passwords: in no line                                                                                                                                                                                                                                                                                                                                                               |
 
