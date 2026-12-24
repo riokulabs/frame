@@ -1,7 +1,7 @@
 // A helpdesk whose tickets have a field of each kind, with the roles of a test and a short way to save and to ask.
 import assert from "node:assert/strict";
 import type { TestContext } from "node:test";
-import { makeAccess, type Principal } from "@unpublished/access";
+import { type Asker, makeAccess, type Principal } from "@unpublished/access";
 import { allow, defineRole, type FoundRecord, type Ref } from "@unpublished/contracts";
 import { type Asking, makeFinder } from "@unpublished/data";
 import { type Database, type Session, stored } from "@unpublished/database";
@@ -79,12 +79,27 @@ export function accessFor(roles: Grants, of: Model = model) {
   return outcome.access;
 }
 
-export async function desk(t: TestContext, roles: Grants, given: { foreignKeys?: boolean; model?: Model } = {}) {
+type MarkKeys = NonNullable<Parameters<typeof makeFinder>[0]["markKeys"]>;
+interface Given {
+  readonly foreignKeys?: boolean;
+  readonly model?: Model;
+  readonly markKeys?: MarkKeys;
+}
+/** Who asks, and where. With another model or other keys, it is another release of the app. */
+interface From extends Omit<Given, "foreignKeys"> {
+  readonly at?: Database | Session;
+  readonly workspace?: string;
+  readonly asker?: Asker;
+}
+
+export async function desk(t: TestContext, roles: Grants, given: Given = {}) {
   const { model: own = model, foreignKeys = true } = given;
   const { database, tables, options, renewStatistics, planOf } = await databaseFor(t, own, { foreignKeys });
-  const finder = makeFinder({ model: own, tables, access: accessFor(roles, own) });
-  const asking = (bearers: readonly Principal[]): Asking => ({
-    ...{ asker: { kind: "member", member: ana }, bearers, now: "2026-12-23T10:00:00.000Z", zone: "UTC" },
+  const finderFor = (of: Model, markKeys: Given["markKeys"] = []) =>
+    makeFinder({ model: of, tables, access: accessFor(roles, of), markKeys });
+  const usual = finderFor(own, given.markKeys);
+  const asking = (bearers: readonly Principal[], asker: Asker = { kind: "member", member: ana }): Asking => ({
+    ...{ asker, bearers, now: "2026-12-23T10:00:00.000Z", zone: "UTC" },
   });
   /** By their numbers, in the order in which they stand. The columns are those of the table. */
   const save = async (session: Session, rows: Rows, table = "ticket") => {
@@ -102,8 +117,12 @@ export async function desk(t: TestContext, roles: Grants, given: { foreignKeys?:
     find: (
       bearers: readonly Principal[],
       question: object = {},
-      { at = database, workspace = acme }: { at?: Database | Session; workspace?: string } = {},
-    ) => finder.find(at, workspace, { from: "ticket", ...question }, asking(bearers)),
+      { at = database, workspace = acme, asker, ...other }: From = {},
+    ) => {
+      const isUsual = other.model === undefined && other.markKeys === undefined;
+      const finder = isUsual ? usual : finderFor(other.model ?? own, other.markKeys ?? given.markKeys);
+      return finder.find(at, workspace, { from: "ticket", ...question }, asking(bearers, asker));
+    },
   };
 }
 export const numbersOf = (records: readonly FoundRecord[]) => records.map(({ id }) => Number(id.slice(-12)));

@@ -1,12 +1,14 @@
 // The statement of a list: which records come, their columns, and which grants fit each of them (RFC 27 rules 5, 12, 14,
-// 16 to 19, 22 and 44).
+// 16 to 19, 21, 22 and 44).
 import type { Part as Granted, Rule } from "@unpublished/access";
 import { type Checked, type CheckedCondition, type Part, type Plain, plainOf } from "@unpublished/conditions";
-import type { Forms, Ref } from "@unpublished/contracts";
-import { maximumValues, type Session, type Table, whereOf } from "@unpublished/database";
+import type { Forms, Json, Ref } from "@unpublished/contracts";
+import { maximumValues, type Session, stored, type Table, whereOf } from "@unpublished/database";
 import type { AnyCollection, Field, Model } from "@unpublished/schema";
 import { DataError } from "../error.ts";
+import type { Condition } from "./behind.ts";
 import { columnsOf } from "./columns.ts";
+import type { LastRecord } from "./mark.ts";
 import { namesIn, type SortPart } from "./names.ts";
 import { type Half, type Joined, orderOf } from "./order.ts";
 
@@ -29,6 +31,8 @@ export interface Listed {
   readonly ids?: readonly string[];
   readonly limit: number;
   readonly offset: number;
+  /** The last record of the page before. */
+  readonly after?: LastRecord;
 }
 
 /** A field of the answer. */
@@ -52,22 +56,27 @@ const isAlways = (plain: Plain) => "and" in plain && plain.and.length === 0;
 /** One more record than the limit, so that the answer can say whether there are more. */
 export async function readRows(session: Session, listed: Listed) {
   const { limit, offset } = listed;
-  const { joined, halves } = orderOf({ ...listed, isFirst: offset === 0 });
+  const { joined, halves, marked } = orderOf({ ...listed, isFirst: offset === 0 });
   const given = givenIn(listed);
+  const places = marked.map(({ column, form }, index) => ({ column, form, as: `place${index}` }));
+  const shape = { ...given.shape, ...Object.fromEntries(places.map(({ as, form }) => [as, form])) };
+  const columns = [...given.columns, ...places.map(({ column, as }) => `${column} as ${as}`)];
   const rows: Values[] = [];
   for (const half of halves) {
     const missing = limit + 1 - rows.length;
     if (missing > 0) {
-      const query = statementOf(session, listed, { ...given, joined, half })
+      const query = statementOf(session, listed, { ...given, columns, joined, half })
         .limit(missing)
         .offset(offset);
       if (query.compile().parameters.length > maximumValues) {
         throw new DataError("data.query_too_large", tooLarge(listed.where?.condition));
       }
-      rows.push(...(await session.rows(query, given.shape)));
+      rows.push(...(await session.rows(query, shape)));
     }
   }
-  return { wanted: given.wanted, rows };
+  const end = rows.length > limit ? rows[limit - 1] : undefined;
+  const last = end && { values: places.map(({ as }) => end[as] ?? null), id: String(end["id"]) };
+  return { wanted: given.wanted, rows, ...(last && { last }) };
 }
 
 /** What the statement gives, and what it means. */
@@ -141,6 +150,28 @@ function statementOf(session: Session, listed: Listed, { columns, flags, targets
   if (half.only !== undefined) {
     query = query.where(half.only.column, half.only.isEmpty ? "is" : "is not", null);
   }
+  const { behind } = half;
+  if (behind !== undefined) {
+    query = query.where((build) => {
+      const written = (condition: Condition): ReturnType<typeof whereOf> => {
+        if ("and" in condition) {
+          return build.and(condition.and.map(written));
+        }
+        if ("or" in condition) {
+          return condition.or.length === 0 ? build.lit(false) : build.or(condition.or.map(written));
+        }
+        const column = build.ref(condition.column);
+        if ("isEmpty" in condition) {
+          return build(column, condition.isEmpty ? "is" : "is not", null);
+        }
+        if ("values" in condition) {
+          return condition.values.length === 0 ? build.lit(false) : build(column, condition.op, condition.values);
+        }
+        return build(column, condition.op, sent(condition.form, condition.value));
+      };
+      return written(behind);
+    });
+  }
   for (const { column, ranks = [], descending, saysEmpty } of half.steps) {
     query = query.orderBy(
       ({ ref, val, ...build }) => {
@@ -162,6 +193,10 @@ function statementOf(session: Session, listed: Listed, { columns, flags, targets
   }
   return query;
 }
+
+/** A mark holds what a row gave, so its values have the forms that rows have. */
+const sent = (form: keyof Forms, value: Json) =>
+  form === "datetime" || form === "bigint" || form === "decimal" ? stored(form, String(value)) : value;
 
 /** PostgreSQL takes a number that is sent apart for a text here, so all have the same length. */
 const rankText = (rank: number) => String(rank).padStart(6, "0");
