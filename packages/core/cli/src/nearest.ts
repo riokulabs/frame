@@ -8,7 +8,7 @@ const fileName = "app.config.json";
 const root = 0;
 
 /** The folder and all above it, up to the first of the disk. */
-function upwards(folder: string): string[] {
+export function upwards(folder: string): string[] {
   const above = dirname(folder);
   return above === folder ? [folder] : [folder, ...upwards(above)];
 }
@@ -23,7 +23,7 @@ export const foldersAbove = (app: string, file: string): string[] =>
 /** The number of a user. `undefined`: nobody can say whose it is. */
 type Owner = number | undefined;
 
-const ownerOf = (path: string): Promise<Owner> => partOf(path).then(({ owner }) => owner);
+export const ownerOf = (path: string): Promise<Owner> => partOf(path).then(({ owner }) => owner);
 
 /** A part of the app: its file, the folder that holds it, or a link to one. */
 export interface Part {
