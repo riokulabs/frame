@@ -1,6 +1,7 @@
 // Puts a prepared app and its database together, for `runApp` and for tests (RFC 33 rule 10).
 import type { Asker, Principal } from "@unpublished/access";
 import { type ActionReport, makeRunner, type Runner } from "@unpublished/actions";
+import type { Page } from "@unpublished/contracts";
 import { type AddMember, addMember } from "@unpublished/control-plane";
 import { type At, type Finder, makeFinder, makeRecordStore } from "@unpublished/data";
 import {
@@ -44,6 +45,11 @@ export interface OpenApp {
    * then there is no member.
    */
   addMember(workspaceId: string, member: Pick<AddMember, "roles" | "name">): Promise<string>;
+  /**
+   * Answers a question of RFC 27 as an edge would. Which roles count for `asker` is worked out here, and nobody can say it.
+   * A refusal is a `DataError`.
+   */
+  find(request: { readonly workspaceId: string; readonly asker: Asker; readonly question: unknown }): Promise<Page>;
   /** Lets every request that runs end, and then closes the database. A later request throws at once. */
   close(): Promise<void>;
 }
@@ -57,7 +63,7 @@ export async function openApp(app: PreparedApp, options: OpenOptions): Promise<O
     ...(app.database?.max !== undefined && { max: app.database.max }),
   });
   try {
-    return closing(partsOn(database, app, tables, options).runner, database, app.roles, options);
+    return closing(partsOn(database, app, tables, options), database, app.roles, options);
   } catch (error) {
     await database.close();
     throw error;
@@ -124,10 +130,10 @@ function contextsOf({ plugins, contextOf }: PreparedApp["app"]): PreparedApp["ap
 
 /** A request asks the database several times, so the database has to stay open until the request ends. */
 function closing(
-  runner: Runner,
+  { runner, data, finder }: AppParts,
   database: Database,
   known: readonly string[],
-  { now, newIds }: Pick<OpenOptions, "now" | "newIds">,
+  { now, newIds, principalsOf }: Omit<OpenOptions, "database">,
 ): OpenApp {
   const running = new Set<Promise<unknown>>();
   let closed: Promise<void> | undefined;
@@ -154,6 +160,13 @@ function closing(
           ...(newIds && { id: newIds(workspaceId)() }),
         }),
       ),
+    find: ({ workspaceId, asker, question }) =>
+      run(async () => {
+        const at = (now?.() ?? new Date()).toISOString();
+        const bearers = await data.at(workspaceId, (session) => principalsOf(session, asker));
+        // A workspace has no setting for its zone yet.
+        return finder.find(database, workspaceId, question, { asker, bearers, now: at, zone: "UTC" });
+      }),
     close() {
       closed ??= Promise.allSettled(running).then(() => database.close());
       return closed;
