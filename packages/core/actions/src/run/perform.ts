@@ -1,7 +1,7 @@
 // Runs the code of an action once, inside a transaction (step 10 of RFC 23), and says what ends it.
 import { randomInt } from "node:crypto";
 import type { Asker, Principal } from "@unpublished/access";
-import { type CatalogAction, type Checked, safeValue } from "@unpublished/contracts";
+import { type ActionContext, type Actions, type CatalogAction, type Checked, safeValue } from "@unpublished/contracts";
 import { DataError, type PartAccess } from "@unpublished/data";
 import type { Model } from "@unpublished/schema";
 import { splitName } from "../catalog/catalog.ts";
@@ -26,6 +26,7 @@ export interface World extends RunnerOptions {
   readonly collections: readonly string[];
   /** Those that run before this action, in their order. */
   readonly before: (action: string) => readonly Hook[];
+  readonly checkJob: Actions["checkInput"];
   readonly checkOutput: (action: CatalogAction, given: unknown) => OutputCheck;
 }
 
@@ -56,6 +57,7 @@ export interface Run {
   readonly bearers: readonly Principal[];
   readonly now: string;
   readonly newId: () => string;
+  readonly later: ActionContext["later"];
   /** Aborted when the time of the action is over. */
   readonly signal: AbortSignal;
   /** How deep it is called. The outermost action has 1 (rule 32). */
@@ -78,7 +80,7 @@ export async function perform(
   part: PartAccess,
   run: Run,
 ): Promise<OutputCheck> {
-  const { bearers, signal, level, call, now, newId } = run;
+  const { bearers, signal, level, call, now, newId, later } = run;
   const { workspaceId } = request;
   const { collections } = world;
   const { settings } = world.contextOf(action.owner, { workspaceId, bearers, data: part.data });
@@ -87,7 +89,7 @@ export async function perform(
   const over = new AbortController();
   const from = { action, bearers, level, signal: AbortSignal.any([signal, over.signal]) };
   const { ctx, end } = contextFor({
-    ...{ action, data: part.data, collections, settings, now, newId, late },
+    ...{ action, data: part.data, collections, settings, now, newId, later, late },
     run: (name, input) => call(from, name, input),
   });
   const code = world.run.get(action.name);
