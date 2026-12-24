@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { program } from "../src/program.ts";
 import { addressOf, appAfter, engine, files, line } from "./support/database-app.ts";
 import { folderWith, run } from "./support/program.ts";
-import { freePort, production, running, start, startOnServer } from "./support/starting.ts";
+import { production, running, start, startAnywhere, startOnServer } from "./support/starting.ts";
 
 const failed = (stderr: string) => ({ code: 1, stdout: "", stderr });
 const waiting = (stderr: string) => ({ code: 0, stdout: "", stderr });
@@ -22,14 +22,14 @@ test("RFC 26 rule 1: it starts the app, never asks for the password for migratio
 
 test("RFC 47 rule 1: the same command starts it in development", async (t) => {
   const { app, name } = await appAfter(t, "resolve", "migrate", "expand");
-  const variables = { ...addressOf(name), APP__CORE__ENVIRONMENT: "development", APP__CORE__PORT: await freePort() };
-  const { stderr, ...rest } = await start(app, variables);
+  const variables = { ...addressOf(name), APP__CORE__ENVIRONMENT: "development" };
+  const { port, stderr, ...rest } = await startAnywhere(app, variables);
   assert.deepEqual(rest, { code: running.code, stdout: running.stdout });
   const [link = ""] = stderr.match(/(?<=\/\.try\/)[\w-]{43}(?=\n$)/u) ?? []; // Another one each time.
   assert.equal(
     stderr,
     `This app runs in development. It answers only this computer, and only through this link:
-  http://localhost:${variables.APP__CORE__PORT}/.try/${link}
+  http://localhost:${port}/.try/${link}
 `,
   );
 });

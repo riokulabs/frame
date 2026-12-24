@@ -9,10 +9,13 @@ import { hashOfChange, type Kept } from "./hash.ts";
 /** How `parts`, `fields` and `values` are written. Another way of writing them needs the next number (rule 59). */
 const form = 1;
 
+/** What of it stands in the history. */
+type WrittenHead = Pick<CommitHead, "id" | "now" | "action" | "cause" | "member">;
+
 /** `runs` has everything that the action changed. */
 export async function writeHistory(
   session: Session,
-  head: CommitHead,
+  head: WrittenHead,
   parts: readonly ChangePart[],
   runs: readonly RecordChange[],
 ): Promise<void> {
@@ -44,7 +47,7 @@ export async function writeHistory(
   }
 }
 
-async function writeCommit(session: Session, head: CommitHead, parts: readonly ChangePart[]): Promise<void> {
+async function writeCommit(session: Session, head: WrittenHead, parts: readonly ChangePart[]): Promise<void> {
   const { id, now, action, cause, member = null } = head;
   const written = parts.map(({ name, by, causedBy }) => ({
     name,

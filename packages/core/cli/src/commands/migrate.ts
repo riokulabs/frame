@@ -13,16 +13,16 @@ import {
 } from "@unpublished/database";
 import { readApp, warningInWords } from "@unpublished/kernel";
 import { addressOf, expandApp, readModel } from "@unpublished/runtime";
-import { asProblem, type CliProblem, failed } from "../answer.ts";
+import { asProblem, failed, type Shown, shown } from "../answer.ts";
 import { changeInWords, withoutFill } from "../changes.ts";
 import { databaseProblem } from "../database-problem.ts";
 import { readAnswers } from "../given-answers.ts";
+import { writeNames } from "../names-for-typescript.ts";
 import type { Command } from "../options.ts";
 import { targetOf } from "../target.ts";
 
 const safe = "It runs no code of the app or a plugin, reads nothing from outside, and connects to nothing.";
 
-type Shown = { code: string; where: string[]; message: string; fix: string };
 /** What is missing, in the form of a file for `--answers`. */
 type Needed = {
   confirm: { change: string; collection: Id; field?: Id; part?: string }[];
@@ -48,8 +48,6 @@ const neededIn = ({ changes, adopted }: Migration): Needed => ({
   adopt: adopted.filter(({ confirmed }) => confirmed !== true).map(({ key, to }) => ({ key, to })),
 });
 
-const shown = ({ where, ...others }: CliProblem): Shown => ({ ...others, where: [...where] });
-
 /** The yeses of the person, one question for each loss and each other package. In the order of `findOpen`. */
 async function askedFor(migration: Migration, agrees: (question: string) => Promise<boolean>): Promise<Answers> {
   const { confirm, adopt } = neededIn(migration);
@@ -66,7 +64,11 @@ async function askedFor(migration: Migration, agrees: (question: string) => Prom
 
 export const migratePlan: Command<Planned> = {
   name: "migrate plan",
-  about: ["Show what changes since the last migration, and write it to migrations/next.json", safe],
+  about: [
+    "Show what changes since the last migration, and write it to migrations/next.json",
+    "It also writes the names of the collections for TypeScript, to .types.",
+    safe,
+  ],
   options: { answers: { type: "string", help: "A JSON file with a yes for each loss, and fill values" } },
   async run({ folder, options: { answers: path }, agrees }) {
     const given = typeof path === "string" ? await readAnswers(path) : { ok: true as const, answers: {} };
@@ -78,6 +80,7 @@ export const migratePlan: Command<Planned> = {
       return failed(read.problems);
     }
     const { model, packages, warnings } = read.value;
+    const unwritten = await writeNames(folder);
     let planned = await planMigration(folder, model, packages, given.answers);
     if (planned.ok && planned.migration !== undefined) {
       const said = await askedFor(planned.migration, agrees);
@@ -93,7 +96,10 @@ export const migratePlan: Command<Planned> = {
       file: migration === undefined ? null : "migrations/next.json",
       changes: migration?.changes.map((change) => changeInWords(migration, change)) ?? [],
       needed: migration === undefined ? { confirm: [], adopt: [] } : neededIn(migration),
-      warnings: [...warnings.map(asProblem), ...(migration === undefined ? [] : withoutFill(migration))].map(shown),
+      warnings: [
+        ...[...warnings.map(asProblem), ...(migration === undefined ? [] : withoutFill(migration))].map(shown),
+        ...unwritten,
+      ],
     };
     const open = migration === undefined ? [] : findOpen(migration);
     return open.length > 0 ? failed(open, result) : { ok: true, result, problems: [] };

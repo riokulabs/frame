@@ -19,6 +19,11 @@ export const events = {
   "log.missing": { level: "warn", values: { dropped: "integer", seconds: "number" } },
   /** The app listens, in production. An entry holds no text, so it names no host and no address (RFC 47 rule 2). */
   "server.listening": { level: "info", values: { port: "integer" } },
+  /**
+   * A request came through a proxy that `core.proxies` does not have, so the app takes everybody behind it for one
+   * sender. Once for each start, and it does not say from which address (RFC 47 rule 9).
+   */
+  "server.unknown_proxy": { level: "warn" },
   /** Somebody recorded what nobody had stated. */
   "log.unknown_event": { level: "warn" },
 } as const satisfies Readonly<Record<string, LogEvent>>;

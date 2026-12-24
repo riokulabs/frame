@@ -2,6 +2,7 @@
 import { channel } from "node:diagnostics_channel";
 import { writeSync } from "node:fs";
 import { chosenSetup } from "../app/app.ts";
+import { skipFlush } from "./flush.ts";
 import { closeNetwork, hearOutsideCalls, type OutsideCall, placeOf } from "./network.ts";
 
 /** At once, so it is there also when the process ends right after. On a line of its own, whatever a plugin wrote before. */
@@ -20,5 +21,6 @@ for (const [name, what] of [
     }
   });
 }
+await skipFlush();
 closeNetwork(chosenSetup(process.env));
 hearOutsideCalls(tell);

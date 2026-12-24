@@ -9,6 +9,7 @@ export { restrictedIn } from "./current.ts";
 export { type FillPlace, fillRecords } from "./fill.ts";
 export { get } from "./get.ts";
 export { loadedFor } from "./loaded.ts";
+export { endOf } from "./made.ts";
 export { changeMember, lockMember, ofCore } from "./of-core.ts";
 export { collectionIn, isId, tableIn } from "./places.ts";
 export { outOfReach } from "./reach.ts";
@@ -24,7 +25,7 @@ export interface At {
 /** The action or a hook, as the history names it (rule 34). */
 export interface ChangePart {
   readonly name: string;
-  /** Absent for a migration: nobody asked for it. */
+  /** Absent when nobody asked: for a migration, and for the operator, who adds a member with their first roles (RFC 38 rule 25). */
   readonly by?: Asker;
   /** The place of the part that caused this one. */
   readonly causedBy?: number;

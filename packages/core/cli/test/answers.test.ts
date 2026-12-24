@@ -111,6 +111,7 @@ test("RFC 26 rule 2: --help needs no app, for the program and for the command", 
   const ofOne = [
     "Usage: fw-dev resolve [options]\n",
     "Choose the plugins of the app, and write its lock file",
+    "It also writes the names of the collections for TypeScript, to .types.",
     "It runs no code of the app or a plugin, and connects to nothing.\n",
     "Options:",
     "  --app <value>  The folder of the app, in place of the nearest one from here upwards",
@@ -136,7 +137,7 @@ test("RFC 26 rules 6, 9 and 11: resolve locks an app, and says so as text and as
   const locked = "The app is locked. Commit plugins.lock.json.\n";
   assert.deepEqual(run(app, "resolve"), { status: 0, stdout: locked, stderr: "" });
   assert.equal(JSON.parse(readFileSync(join(app, "plugins.lock.json"), "utf8")).format, 1);
-  const stdout = '{"ok":true,"result":{"written":false,"differences":[]},"problems":[]}\n';
+  const stdout = '{"ok":true,"result":{"written":false,"differences":[],"warnings":[]},"problems":[]}\n';
   assert.deepEqual(run(app, "resolve", "--json"), { status: 0, stdout, stderr: "" });
 });
 

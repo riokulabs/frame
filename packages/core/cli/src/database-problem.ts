@@ -2,10 +2,13 @@
 import { DatabaseError } from "@unpublished/database";
 import type { CliProblem } from "./answer.ts";
 
-const again = "Then run this again: it goes on where it stopped.";
+const goesOn = "Then run this again: it goes on where it stopped.";
 
-/** `account` is the beginning of the names of the two settings that say who opened it. Throws what is no such error. */
-export function databaseProblem(error: unknown, account: "database" | "databaseMigration"): CliProblem {
+/**
+ * `account` is the beginning of the names of the two settings that say who opened it. `again` says what to do once it is
+ * repaired. Throws what is no such error.
+ */
+export function databaseProblem(error: unknown, account: "database" | "databaseMigration", again = goesOn): CliProblem {
   if (!(error instanceof DatabaseError)) {
     throw error;
   }

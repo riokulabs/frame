@@ -2,10 +2,11 @@
 // takes only types, because connect/ needs this file: no circle.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { checkValue } from "@unpublished/schema";
-import type { Connection, Engine, Line, Pool } from "../connect/connect.ts";
+import type { Connection, Engine, Pool } from "../connect/connect.ts";
 import { DatabaseError, isAway, isFull, notBegun, readOnly, unavailable } from "./errors.ts";
 import { isConflict, repeat, runOnce, type Transaction, type Work } from "./repeat.ts";
 import { makeSession, type Session } from "./session.ts";
+import { type Ask, checkedMs, limitsOf } from "./sharing.ts";
 
 export { forbiddenPart } from "./allowed.ts";
 export {
@@ -69,19 +70,11 @@ const beginnings = {
   ],
 };
 
-/** Its value goes into the text of a statement. Both servers take 0 for "no limit", and PostgreSQL has this highest one. */
-function checkedMs(statementMs: number): number {
-  if (!(Number.isInteger(statementMs) && statementMs > 0 && statementMs < 2 ** 31)) {
-    throw new TypeError("statementMs has to be a whole number of milliseconds, from 1 to 2147483647.");
-  }
-  return statementMs;
-}
-
 export function callsOf(engine: Engine, pool: Pool): Calls {
   const call =
     (kind: keyof Calls): Calls["read"] =>
     (workspaceId, run, options) => {
-      const inSession = (query: Line["query"], work: Work) => run(makeSession(engine, workspaceId, query, work));
+      const inSession = (query: Ask, work: Work) => run(makeSession(engine, workspaceId, query, work));
       return inWorkspace(engine, pool, kind, workspaceId, inSession, options);
     };
   return { read: call("read"), transaction: call("transaction") };
@@ -96,7 +89,7 @@ export async function inWorkspace<T>(
   pool: Pool,
   kind: keyof Calls,
   workspaceId: string,
-  run: (query: Line["query"], work: Work) => Promise<T>,
+  run: (query: Ask, work: Work) => Promise<T>,
   options?: CallOptions,
 ): Promise<T> {
   if (!checkValue({ type: "id" }, workspaceId).ok) {
@@ -119,7 +112,7 @@ export async function inTransaction<T>(
   engine: Engine,
   pool: Pool,
   kind: keyof Calls,
-  run: (query: Line["query"], work: Work) => Promise<T>,
+  run: (query: Ask, work: Work) => Promise<T>,
   { statementMs = 5000, signal }: CallOptions = {},
 ): Promise<T> {
   const beginning = beginnings[engine](kind, checkedMs(statementMs));
@@ -133,7 +126,7 @@ export async function inTransaction<T>(
     const own = { holds: true };
     try {
       return await pool.use(async (connection) => {
-        const transaction = await begin(connection, kind, beginning, statementMs);
+        const transaction = await begin(engine, connection, kind, beginning, statementMs);
         return runOnce(transaction, (work) => inside.run(own, run, transaction.query, work), signal);
       }, signal);
     } finally {
@@ -149,6 +142,7 @@ const saveMs = 5000;
 const longestMs = 2 ** 31 - 1;
 
 async function begin(
+  engine: Engine,
   connection: Connection,
   kind: keyof Calls,
   statements: readonly string[],
@@ -172,11 +166,13 @@ async function begin(
       clearTimeout(limit);
     }
   };
+  const limits = limitsOf(engine, statementMs, (text, values, ms) => ask(text, values, Math.min(ms + 1000, longestMs)));
   const commit = async () => {
     hasEnded = true;
     if (!connection.works()) {
       throw unavailable(); // It broke before, so nothing was saved (rule 20).
     }
+    await limits.restore();
     try {
       await ask("COMMIT", [], saveMs);
     } catch (error) {
@@ -200,12 +196,12 @@ async function begin(
     throw isBroken && mayPass ? notBegun(error, isHung ? "hung" : "broke") : error;
   }
   return {
-    async query(text, values) {
+    async query(text, values, ms) {
       // The connection may belong to the next caller by now.
       if (hasEnded) {
         throw new TypeError("This session was used after its function ended. Wait for each statement in the function.");
       }
-      return ask(text, values);
+      return limits.ask(text, values, ms);
     },
     commit,
     undo: async () => {

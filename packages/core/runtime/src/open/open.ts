@@ -153,14 +153,15 @@ function closing(
     }),
     // Whoever calls this chooses neither the ID nor the time: only the options of `openApp` do.
     addMember: (workspaceId, { roles, name }) =>
-      run(() =>
-        addMember(database, workspaceId, {
+      run(() => {
+        const newId = newIds?.(workspaceId);
+        return addMember(database, workspaceId, {
           ...{ roles, known },
           ...(name !== undefined && { name }),
           ...(now && { now: now() }),
-          ...(newIds && { id: newIds(workspaceId)() }),
-        }),
-      ),
+          ...(newId && { id: newId(), commit: newId() }),
+        });
+      }),
     find: ({ workspaceId, asker, question }) =>
       run(async () => {
         const at = (now?.() ?? new Date()).toISOString();
