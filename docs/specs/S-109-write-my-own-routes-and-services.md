@@ -61,7 +61,7 @@ Acceptance criteria:
 - Given the same, when I read the history, then one entry has the person and the name of the change. An address can move, and that name stays
 - Given a route that changes what it did not state, or that stated nothing, when it runs, then it fails with `action.undeclared`, and nothing is saved
 - Given no role allows a route that changes something, when Ana asks, then it fails with `access.denied`, and the check has a warning for a route that nobody may use
-- Given a route with `GET` that states a change, when I check the app, then it is a problem: a browser asks such an address without anybody's wish
+- Given a route with `GET`, when I check the app and it states a change, then that is a problem. When its code runs an action all the same, also through a service, a rule or what I added to it, then it fails with `action.undeclared`, and nothing is saved. A click on a link in a mail is enough to ask such an address in Ana's name. The same holds for `HEAD`
 - Given a request comes twice with one repeat key, when both are answered, then the work was done once, and both get the first answer, as in S-051
 - Given a status, when a route changes it, then this works only through its steps. A route that writes it like another field fails, and nothing is saved
 - Given such a route, when I ask for the actions of the app, then it is one of them. It can be run only at its address, with all rules around it. If I open other ways too, such as the command line, then its rights and history are the same there, and the check says which rules do not hold there
@@ -137,7 +137,7 @@ Acceptance criteria:
 - **Which failure comes first:** a signature or who asks, then the company, the rules, the right to the route, what was sent, and then the code. So a stranger never learns what a route expects.
 - **Time:** a route that changes something has the 5 seconds of S-051. Any other has 30 seconds until its answer begins, or as many as it states. An answer that goes on has no limit. It ends when the other side is gone or the app stops.
 - **Rights are looked up for each question** of the code. What somebody loses while an answer goes on, it no longer gets.
-- **Calls to other servers** are not offered to a route that changes something: it may run again after a collision. A route that states no change can call first, and then run an action.
+- **Calls to other servers** are not offered to a route that changes something: it may run again after a collision. A route that states no change can call first, and then run an action, but never one with `GET` or `HEAD`.
 - **What the code does by itself,** past the framework, is not undone when a change fails, and no right protects it (FND-05). What belongs after the change becomes an event.
 - **The values that a route gives back** are not looked through. If its role may read more than the caller, its author answers for what goes out.
 - **Pages of other websites** may use a route as they may a ready-made one, no more.
