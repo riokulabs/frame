@@ -5,7 +5,7 @@ import { type DatabaseOptions, type Engine, openPool } from "../connect/connect.
 import { checkGiven, type History, type MigrationProblem, type Outcome } from "../plan/plan.ts";
 import { quoted, tokenKeyTable } from "../tables/tables.ts";
 import { DatabaseError } from "../transaction/transaction.ts";
-import { type Finished, hashOf, makeTable } from "./carry-out.ts";
+import { type Finished, hashOf, makeTable, usualWaits, type Waits } from "./carry-out.ts";
 import { expandLater } from "./change-tables.ts";
 import { createAll, tablesFor } from "./first-run.ts";
 import {
@@ -44,7 +44,13 @@ const againMs = 200;
  * Brings the database to the last finished migration, so that the release before it goes on. A run that was killed goes
  * on where it stopped (rules 20 and 61). Throws a `DatabaseError` when the server cannot be used, and then it can be started again.
  */
-export async function expand({ database, app, history, signal }: RunOptions): Promise<Outcome<RunResult>> {
+export const expand = (options: RunOptions): Promise<Outcome<RunResult>> => expandWithin(options, usualWaits);
+
+/** For tests: `index.ts` does not offer it, so nobody else can change how long a step waits. */
+export async function expandWithin(
+  { database, app, history, signal }: RunOptions,
+  waits: Waits,
+): Promise<Outcome<RunResult>> {
   const { engine } = database;
   const given = checkGiven(history);
   if (!given.ok) {
@@ -73,8 +79,8 @@ export async function expand({ database, app, history, signal }: RunOptions): Pr
     });
     const lease = await takeLease(pool, engine);
     try {
-      await untilStill(lease, engine, signal);
-      return await expandWith({ lease, engine, give: rightsFor(engine, app), signal }, finished);
+      await untilStill(lease, engine, waits.quietMs, signal);
+      return await expandWith({ lease, engine, give: rightsFor(engine, app), signal, waits }, finished);
     } finally {
       await lease.giveBack();
     }
@@ -90,11 +96,20 @@ export async function expand({ database, app, history, signal }: RunOptions): Pr
 
 /**
  * Rule 19. The run before may be dead, while the server still does what it asked for. Whoever looked at the tables now
- * would do the same step a second time.
+ * would do the same step a second time. Nobody waits behind this run meanwhile, so it has the time of rule 25.
  */
-async function untilStill(lease: Lease, engine: Engine, signal: AbortSignal | undefined): Promise<void> {
+async function untilStill(lease: Lease, engine: Engine, atMostMs: number, signal: AbortSignal | undefined) {
+  const end = performance.now() + atMostMs;
   while (await lease.hold((query) => isChanging(query, engine))) {
     signal?.throwIfAborted();
+    if (performance.now() > end) {
+      throw stop({
+        code: "migration.blocked",
+        message: "The run had to wait too long, because the server still works on another change of a table.",
+        where: [{ place: "the database" }],
+        fix: "Wait until that change is done, or end it on the server. It can be of a run that was killed. Then start again.",
+      });
+    }
     await sleep(againMs);
   }
 }
@@ -147,6 +162,7 @@ interface Means {
   readonly engine: Engine;
   readonly give: Give;
   readonly signal: AbortSignal | undefined;
+  readonly waits: Waits;
 }
 
 async function expandWith(means: Means, finished: Finished): Promise<Outcome<RunResult>> {
