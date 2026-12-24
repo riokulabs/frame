@@ -3,10 +3,10 @@
 import { type Access, decide } from "@unpublished/access";
 import type { CatalogAction } from "@unpublished/contracts";
 import type { Session, Table } from "@unpublished/database";
-import type { Collection, Model } from "@unpublished/schema";
+import type { AnyCollection, Model } from "@unpublished/schema";
 import { DataError, notFound } from "../error.ts";
 import { loadedFor } from "./loaded.ts";
-import { collectionIn, isId, tableIn } from "./places.ts";
+import { isId, readableIn, tableIn } from "./places.ts";
 import { outOfReach } from "./reach.ts";
 import type { NamedRecord, Save } from "./save.ts";
 
@@ -18,7 +18,7 @@ export interface Place {
   readonly session: Session;
 }
 /** The records of one try that are locked. */
-export type Locks = (wanted: readonly { readonly collection: Collection; readonly id: string }[]) => Promise<void>;
+export type Locks = (wanted: readonly { readonly collection: AnyCollection; readonly id: string }[]) => Promise<void>;
 
 /** By the name of the collection and then by ID, so that two actions with the same records do not block each other. */
 export function locksOf({ tables, session }: Pick<Place, "tables" | "session">): Locks {
@@ -42,7 +42,7 @@ export function locksOf({ tables, session }: Pick<Place, "tables" | "session">):
 type Named = Parameters<Save["load"]>[0];
 
 export async function loadNamed(place: Place, locks: Locks, action: string, named: Named): Promise<void> {
-  const records = named.map((one) => ({ ...one, collection: collectionIn(place.model, one.collection) }));
+  const records = named.map((one) => ({ ...one, collection: readableIn(place.model, one.collection) }));
   const changes = changedBy(place.catalog, action);
   await locks(records.filter(({ collection }) => changes(collection.name)));
   // Only now, with statements that begin after the lock: what somebody saved while this waited counts.
@@ -77,7 +77,7 @@ function changedBy(catalog: readonly CatalogAction[], action: string): (collecti
 }
 
 type Target = Pick<Named[number], "id"> & {
-  readonly collection: Collection;
+  readonly collection: AnyCollection;
   readonly asked: NonNullable<NamedRecord["action"]>;
 };
 
