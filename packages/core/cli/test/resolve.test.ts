@@ -65,3 +65,39 @@ test("RFC 26 rule 1: with a mistake in a schema file, the lock file stays as it 
   );
   assert.equal(lockOf(app), before);
 });
+
+test("RFC 26 rule 1, RFC 46: resolve writes the names for TypeScript, and with a mistake the old ones stay", (t) => {
+  const app = appWith(t);
+  assert.equal(run(app, "resolve").status, 0);
+  const names = () => readFileSync(join(app, ".types/app.d.ts"), "utf8");
+  const before = names();
+  assert.match(before, /"ticket"/);
+  writeFileSync(join(app, "schema/ticket.json"), "{");
+  assert.equal(run(app, "resolve").status, 1);
+  assert.equal(names(), before);
+  // The lock file does not change with this one, but the names do.
+  writeFileSync(join(app, "schema/ticket.json"), JSON.stringify({ ...ticket, name: "wish", plural: "wishes" }));
+  assert.equal(run(app, "resolve").status, 0);
+  assert.match(names(), /"wish"/);
+});
+
+test("RFC 46 rule 12: names that cannot be written are a warning, and the app is locked", (t) => {
+  const app = appWith(t);
+  writeFileSync(join(app, ".types"), "mine");
+  const { status, stdout, stderr } = run(app, "resolve", "--json");
+  const warning = {
+    ...{ code: "app.types_not_written", where: [join(app, ".types")] },
+    message: "The names of the collections were not written for TypeScript: it is no ordinary folder.",
+    fix: "remove what stands at .types, or let the app write there.",
+  };
+  assert.deepEqual(
+    [status, stderr, JSON.parse(stdout)],
+    [0, "", { ok: true, result: { written: true, differences: [], warnings: [warning] }, problems: [] }],
+  );
+  assert.equal(readFileSync(join(app, ".types"), "utf8"), "mine");
+  assert.match(lockOf(app), /"mail"/);
+  assert.match(
+    run(app, "resolve").stdout,
+    /^The app was locked already\. Nothing has changed\.\nwarning app\.types_not_written/,
+  );
+});

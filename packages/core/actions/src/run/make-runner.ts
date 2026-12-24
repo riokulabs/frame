@@ -7,7 +7,7 @@ import {
   type PluginContext,
   safeText,
 } from "@unpublished/contracts";
-import type { At, RecordStore } from "@unpublished/data";
+import type { At, ChangeRole, RecordStore } from "@unpublished/data";
 import type { Model } from "@unpublished/schema";
 import { isOfCore } from "../core-actions.ts";
 import { type ActionAnswer, type ActionFailure, outputChecker } from "./answer.ts";
@@ -37,6 +37,14 @@ export interface Runner {
   dryRun(request: Omit<ActionRequest, "key">): Promise<ActionFailure>;
 }
 
+/** What the actions `core.role.give` and `core.role.take` need. */
+export interface RoleActions {
+  /** Says no to whatever RFC 38 rules 14 to 16 forbid. `actions` tests only who asks, and how. */
+  readonly change: ChangeRole;
+  /** `owner`, or a role of the app. Not `public`, and not that of a plugin (RFC 38 rule 2). */
+  readonly isKnown: (role: string) => boolean;
+}
+
 export interface RunnerOptions {
   readonly actions: Actions;
   /** The one from which `actions` was made. */
@@ -52,6 +60,8 @@ export interface RunnerOptions {
   readonly principalsOf: (at: At, asker: Asker) => Promise<readonly Principal[]>;
   /** A new one for each call. `plugin` is the owner of the action: the key of a plugin, or "app". */
   readonly contextOf: (plugin: string, run: PluginRun) => PluginContext;
+  /** Without it, nobody can give or take a role: `action.unknown`. */
+  readonly roles?: RoleActions;
   readonly report: (entry: ActionReport) => void;
   /** For tests, like `newIds`. Without it, the clock of the computer. */
   readonly now?: () => Date;

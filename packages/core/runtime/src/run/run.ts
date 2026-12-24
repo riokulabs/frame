@@ -1,4 +1,5 @@
-// Runs an app as the whole program of a process (RFC 11 rules 31 to 38, RFC 20 rules 35 to 45).
+// Runs an app as the whole program of a process (RFC 11 rules 31 to 38, RFC 20 rules 35 to 45, RFC 46 rule 14).
+import { resolve } from "node:path";
 import { type AppRun, safeText } from "@unpublished/contracts";
 import type { HttpServer } from "@unpublished/http";
 import { endedProcess, isLoadingCode, startApp, uncaughtError } from "@unpublished/kernel";
@@ -7,6 +8,7 @@ import { attemptsToOpen, leaveSoon, type OpenApp, type Opened, StopTime } from "
 import { markKeysOf } from "./page-key.ts";
 import { type FixOf, report, sayResting, sayWaiting, write } from "./report.ts";
 import { nobody, serve, type WhoAsks } from "./serve.ts";
+import { writeTypesAtStart } from "./types-at-start.ts";
 import { waitUntilOpen } from "./wait.ts";
 
 export interface RunOptions {
@@ -16,7 +18,7 @@ export interface RunOptions {
 
 /** Nothing outside says who asks: no option, no setting and no plugin (RFC 36 rule 22). */
 export const runApp = (appFolder: string, { fixOf }: RunOptions = {}): Promise<never> =>
-  runFor(appFolder, nobody, fixOf);
+  runFor(resolve(appFolder), nobody, fixOf);
 
 /** `whoAsks` is for the tests of this package, which nobody else can reach. Prepares and starts an app, and ends the process when the app has stopped. Call it once in a process. */
 export async function runFor(appFolder: string, whoAsks: WhoAsks, fixOf?: FixOf): Promise<never> {
@@ -64,10 +66,12 @@ export async function runFor(appFolder: string, whoAsks: WhoAsks, fixOf?: FixOf)
   setInterval(() => {}, 2 ** 30); // Keeps the process alive when the app has nothing open.
 
   const prepared = await prepareApp(appFolder);
+  const warnings = await writeTypesAtStart(appFolder, prepared.ok ? prepared.value.app.mode : prepared.mode);
   if (!prepared.ok) {
-    report(prepared.problems, prepared.warnings, fixOf);
+    report(prepared.problems, [...(prepared.warnings ?? []), ...warnings], fixOf);
     return end(1);
   }
+  report([], warnings);
   const { app, resting } = prepared.value;
   sayResting(resting);
   usesDatabase = prepared.value.database !== undefined;

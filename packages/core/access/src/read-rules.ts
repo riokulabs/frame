@@ -170,6 +170,8 @@ const reading = /^(?<name>.+)\.read$/u;
 /** Those that belong to no collection and no action, with what they allow. They count in every workspace (RFC 37 rule 28). */
 export const coreRights: ReadonlyMap<string, string> = new Map([
   ["core.description.read", "read the description of the app"],
+  ["core.role.list", "see the roles of every member"],
+  ["core.token.list", "see the tokens of every member, but no secret"],
 ]);
 
 export function rightOf(name: unknown, place: string, around: Around): Right | undefined {
