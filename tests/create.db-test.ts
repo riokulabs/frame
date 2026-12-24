@@ -97,7 +97,7 @@ class Newcomer {
     if (line.endsWith(" start")) {
       this.running = new Running(this.above, all, this.port);
       this.t.after(() => this.running?.stop());
-      await this.running.shown(/(is running)\n/u);
+      await this.running.shown(/(is running) at http:/u);
       this.#before = []; // From here on, it is the second terminal.
       return "";
     }
