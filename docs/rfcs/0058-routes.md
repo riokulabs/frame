@@ -125,7 +125,8 @@ await app.listen(); // our server
 server.use(app.listener); // or Express
 server.all("/*", (c) => app.fetch(c.req.raw, { address: getConnInfo(c).remote.address })); // or Hono
 
-// or Next.js, which does not know the address of the sender: name the header that your proxy sets
+// or Next.js, which does not know the address of the sender: name the header that your proxy always sets.
+// Without such a proxy, whoever asks can write it, and no limit for a sender holds
 export const GET = (request: Request) => app.fetch(request, { address: request.headers.get("x-real-ip") });
 ```
 
@@ -157,7 +158,7 @@ export const GET = (request: Request) => app.fetch(request, { address: request.h
 
 Looking up a cookie or a token is one statement more. So is each further question of the handler. Hooks, a repeat key and conditions of a role that need other records add theirs.
 
-- **One transaction for a reading request,** opened at the first question. Steps 2 to 7 use it. The member and their roles are one statement, asked for once. All its questions see the database at one moment, so the isolation level is `REPEATABLE READ`. With `READ COMMITTED`, as today, somebody could get a record that was written after their right had ended.
+- **One transaction for a reading request,** opened at the first question. Steps 2 to 7 use it. The member and their roles are one statement, asked for once. All its questions see the database at one moment, so the isolation level is `REPEATABLE READ` ([RFC 16](./0016-connections-and-transactions.md) rule 15, changed with this). With `READ COMMITTED`, as today, somebody could get a record that was written after their right had ended.
 - **Two for a change.** The first checks the caller, before the body is read, so that nobody holds a connection by sending slowly. The second asks for the roles again, because they may have ended in between, then locks the record and reads it once.
 - **No connection waits for something else.** If a handler asks nothing for 20 ms, such as during a call to another server, or after 1 second at the latest, the transaction ends. The next question opens a new one, and the member and roles are asked for again. So a right that ended also ends in a long answer, 1 second later at the most.
 - **A question that fails harms no other one.** In a reading request it ends the transaction, and the next question opens a new one. Both databases behave the same then. In a change, a failed question ends the whole change, as before.
