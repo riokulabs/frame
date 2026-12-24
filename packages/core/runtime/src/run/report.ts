@@ -1,7 +1,7 @@
 // What a running app writes: its problems, and that it is running (RFC 11 rules 31 and 35).
 import { writeSync } from "node:fs";
 import { type LoadProblem, type RunProblem, safeText } from "@unpublished/contracts";
-import { inWords, warningInWords } from "@unpublished/kernel";
+import { inWords, waitingInWords, warningInWords } from "@unpublished/kernel";
 import type { AppProblem, PreparedApp } from "../prepare/prepare.ts";
 import type { KeyWarning } from "./app-key.ts";
 import type { OpenProblem } from "./open.ts";
@@ -34,6 +34,9 @@ export const report = (
   problems: readonly (AppProblem | OpenProblem | RunProblem | ServeProblem)[],
   warnings: readonly (LoadProblem | KeyWarning)[] = [],
 ): void => write(2, [...problems.map(inWords), ...warnings.map(warningInWords)].join(""));
+
+/** Why the app waits (RFC 20 rule 40). */
+export const sayWaiting = (problem: Parameters<typeof waitingInWords>[0]): void => write(2, waitingInWords(problem));
 
 export function sayResting(hooks: PreparedApp["resting"]): void {
   for (const { id, on } of hooks) {

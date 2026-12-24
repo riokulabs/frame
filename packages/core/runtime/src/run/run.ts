@@ -2,10 +2,11 @@
 import { type AppRun, safeText } from "@unpublished/contracts";
 import { endedProcess, isLoadingCode, startApp, uncaughtError } from "@unpublished/kernel";
 import { prepareApp } from "../prepare/prepare.ts";
-import { open, StopTime } from "./open.ts";
+import { attemptsToOpen, StopTime } from "./open.ts";
 import { markKeysOf } from "./page-key.ts";
-import { report, sayResting, write } from "./report.ts";
+import { report, sayResting, sayWaiting, write } from "./report.ts";
 import { nobody, serve, type WhoAsks } from "./serve.ts";
+import { waitUntilOpen } from "./wait.ts";
 
 /** Nothing outside says who asks: no option, no setting and no plugin (RFC 36 rule 22). */
 export const runApp = (appFolder: string): Promise<never> => runFor(appFolder, nobody);
@@ -56,9 +57,11 @@ export async function runFor(appFolder: string, whoAsks: WhoAsks): Promise<never
   }
   const { app, database, history, resting } = prepared.value;
   sayResting(resting);
+  // Once, before the app waits: a key that cannot be kept would be another one, with another warning, at each attempt.
   const keys = database === undefined ? undefined : await markKeysOf(appFolder, app);
   report([], keys?.warning ? [keys.warning] : []);
-  const opened = database && keys && (await open(database, history, keys.markKeys));
+  const opened =
+    database && keys && (await waitUntilOpen(attemptsToOpen(database, history, keys.markKeys), sayWaiting));
   if (opened?.ok === false) {
     report([opened.problem]);
     return end(1);

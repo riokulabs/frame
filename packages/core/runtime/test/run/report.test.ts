@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { prepareApp } from "@unpublished/runtime";
-import { appWith, example, migrated, noServer } from "../support/example-app.ts";
+import { appWith, example, migrated, noServer, stopWhenItWaits } from "../support/example-app.ts";
 
-const script = 'import { runApp } from "@unpublished/runtime"; await runApp(process.argv[1]);';
+const script = `${stopWhenItWaits} import { runApp } from "@unpublished/runtime"; await runApp(process.argv[1]);`;
 
-/** An app with a plugin that would say that it was started. There is no server, so the process ends before that. */
+/** An app with a plugin that would say that it was started. There is no server, so the app only waits. */
 const appOf = (files: Readonly<Record<string, unknown>>) =>
   appWith({
     ...example,
@@ -74,8 +74,8 @@ test("RFC 20 rules 29 and 30: an app that passes a check with nothing from outsi
 
 test("RFC 20 rule 9: a warning of merging is not printed, and the start goes on to the database", async () => {
   const { status, stdout, stderr } = await run(await appOf({}));
-  assert.deepEqual([status, stdout], [1, ""]);
-  assert.match(stderr, /^error database\.unavailable\n(?: {2}[^\n]+\n)+$/u);
+  assert.deepEqual([status, stdout], [0, ""]);
+  assert.match(stderr, /^waiting database\.unavailable\n(?: {2}[^\n]+\n)+$/u);
 });
 
 test("RFC 23 rule 17: a hook that would have to run stops the start, and one that rests is named", async () => {
@@ -94,7 +94,7 @@ test("RFC 23 rule 17: a hook that would have to run stops the start, and one tha
   assert.equal(stdout, "");
   assert.match(
     stderr,
-    /^The hook app\.guard on crm\.deal\.close rests, because the app has no plugin crm\.\nerror database\.unavailable\n/u,
+    /^The hook app\.guard on crm\.deal\.close rests, because the app has no plugin crm\.\nwaiting database\.unavailable\n/u,
   );
 });
 
@@ -124,11 +124,11 @@ test("S-057.4 no message of the start shows a secret that stands in a hook", asy
     assert.deepEqual(reports, [
       [
         "The hook hooks/guard.ts: hooks[0] on crm.deal.close rests, because the app has no plugin crm.",
-        "error database.unavailable",
+        "waiting database.unavailable",
       ],
       [
         "The hook app.guard rests, because the app does not have the plugin that it is about.",
-        "error database.unavailable",
+        "waiting database.unavailable",
       ],
       ["error action.invalid_hook", "  The text of the problem is left out, because it contains a secret."],
     ]);

@@ -13,6 +13,7 @@ import { promisify } from "node:util";
 import { addMember } from "@unpublished/control-plane";
 import { type DatabaseOptions, makeTestDatabase, openDatabase, openDirectory } from "@unpublished/database";
 import { type Block, placeForApp, preparationOf, readGuide, runIn } from "./support/guide.ts";
+import { freePort } from "./support/help-desk/client.ts";
 
 const given = process.env["TEST_DATABASE"];
 assert.ok(given, "TEST_DATABASE is missing. Run these tests with: node --run test:db");
@@ -60,14 +61,6 @@ async function between(t: TestContext) {
   return { seen, allClosed, port: (line.address() as AddressInfo).port };
 }
 
-async function freePort(): Promise<number> {
-  const taken = createServer().listen(0, "127.0.0.1");
-  await once(taken, "listening");
-  const free = (taken.address() as AddressInfo).port;
-  await promisify(taken.close.bind(taken))();
-  return free;
-}
-
 /** The first terminal: `window` is what stands there. The app also stops when this test is gone, because its input ends. */
 class Terminal {
   window = "";
@@ -94,9 +87,9 @@ class Terminal {
     this.#child.kill();
   }
 
-  /** What came after `from`, once it ends with `end`, or the app has ended. */
-  async until(end: string, from = 0): Promise<string> {
-    while (!this.#isOver && !(this.window.length > from && this.window.endsWith(end))) {
+  /** What came after `from`, once it ends with one of `ends`, or the app has ended. */
+  async until(ends: readonly string[], from = 0): Promise<string> {
+    while (!this.#isOver && !(this.window.length > from && endsWithOne(this.window, ends))) {
       await nextTurn();
     }
     return this.window.slice(from);
@@ -107,14 +100,13 @@ class Terminal {
     const before = this.window;
     this.#child.stdin.on("error", () => {}).end();
     const code = await this.#ended;
-    assert.deepEqual(
-      [code, this.window],
-      before.endsWith(isRunning) || before.endsWith(mailEnd) ? [0, before] : [1, before],
-    );
+    assert.deepEqual([code, this.window], [endsWithOne(before, [isRunning, isWaiting, mailEnd]) ? 0 : 1, before]);
   }
 }
 const isRunning = "is running\n";
+const isWaiting = "Expand the database with the files of this release.\n";
 const mailEnd = "7 days.\n";
+const endsWithOne = (text: string, ends: readonly string[]) => ends.some((end) => text.endsWith(end));
 
 /** What is another one in each run gets the same name here and on the page. */
 const plain = (text = "") =>
@@ -159,9 +151,9 @@ class Reader {
     if (content === "node run.ts\n") {
       await this.terminal?.stop();
       this.terminal = new Terminal(this.app);
-      const output = await this.terminal.until(isRunning);
+      const output = await this.terminal.until([isRunning, isWaiting]);
       this.#seen = output.length;
-      return { output, exitCode: output.endsWith(isRunning) ? 0 : 1 };
+      return { output, exitCode: endsWithOne(output, [isRunning, isWaiting]) ? 0 : 1 };
     }
     const lines = content.split("\n");
     const others = lines.filter((line) => {
@@ -177,8 +169,8 @@ class Reader {
   }
 
   /** What the first terminal shows since it was looked at last. */
-  async mail(): Promise<string> {
-    const text = (await this.terminal?.until(mailEnd, this.#seen)) ?? "";
+  async news(): Promise<string> {
+    const text = (await this.terminal?.until([isRunning, mailEnd], this.#seen)) ?? "";
     this.#seen += text.length;
     return text;
   }
@@ -201,7 +193,7 @@ async function follow(reader: Reader, page: readonly Block[]): Promise<string[]>
         failed.push(`${content.trim()}: ${output.split("\n")[0]}`);
       }
     } else if (block !== expected) {
-      assert.equal(plain(await reader.mail()), plain(content));
+      assert.equal(plain(await reader.news()), plain(content));
     }
   }
   return failed;
@@ -250,8 +242,13 @@ test(`${engine}: each command of the page gives what the page shows, and nobody 
   t.after(() => reader.terminal?.cut());
 
   // With tables, but before the first start: an address that nobody has makes no workspace either.
-  const expanded = steps.findIndex(({ content }) => content === "node expand.ts\n") + 2;
-  const failed = await follow(reader, steps.slice(0, expanded));
+  const expand = steps.findIndex(({ content }) => content === "node expand.ts\n");
+  const expanded = expand + 2;
+  const failed = await follow(reader, steps.slice(0, expand));
+  await reader.terminal?.stop(); // While it waits. It ends at once, so its connection has no goodbye.
+  await line.allClosed();
+  const cutOff = line.seen.opened - line.seen.goodbyes;
+  failed.push(...(await follow(reader, steps.slice(expand, expanded))));
   const nobody = await runIn(app, "node add-member.ts nobody@example.com agent");
   assert.deepEqual(nobody, { output: "Nobody has signed up with this address. Nothing was changed.\n", exitCode: 1 });
   const directory = await openDirectory({ ...setup, name });
@@ -259,8 +256,7 @@ test(`${engine}: each command of the page gives what the page shows, and nobody 
   assert.deepEqual(await directory.list(), []);
 
   failed.push(...(await follow(reader, steps.slice(expanded))));
-  const codes = failed.map((line) => line.replace("node run.ts: error migration.", ""));
-  assert.deepEqual(codes, ["not_applied", "missing", "not_applied"]);
+  assert.deepEqual(failed, ["node run.ts: error migration.missing"]);
   assert.equal((await runIn(app, "ls -l .env .env.cookies | cut -c 1-10")).output, "-rw-------\n".repeat(2));
 
   // Tom signs up in a browser of his own, and is no member. As a member without a role, he may do nothing.
@@ -268,7 +264,7 @@ test(`${engine}: each command of the page gives what the page shows, and nobody 
   const toms = async (command: string) => JSON.parse((await runIn(app, `${curl} ${command}`)).output);
   await runIn(app, `${curl} --output /dev/null "$LINK"`);
   await toms(`"$APP/.auth/sign-up" --json '{ "address": "tom@example.com" }'`);
-  const [, code] = /Your code: (\S+)/u.exec(await reader.mail()) ?? [];
+  const [, code] = /Your code: (\S+)/u.exec(await reader.news()) ?? [];
   const { data } = await toms(`"$APP/.auth/finish" --json '{ "link": "${code}", "password": "the password of Tom" }'`);
   assert.equal((await toms('"$APP/api/v1/tickets"')).code, "workspace.not_found");
   const database = await openDatabase({ ...setup, name });
@@ -296,5 +292,5 @@ test(`${engine}: each command of the page gives what the page shows, and nobody 
 
   await reader.terminal?.stop();
   await line.allClosed();
-  assert.equal(line.seen.goodbyes, line.seen.opened);
+  assert.equal(line.seen.goodbyes + cutOff, line.seen.opened);
 });
