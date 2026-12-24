@@ -1,7 +1,7 @@
 // A ticket of the help desk is changed and closed over REST, with its records in memory (RFC 24 and RFC 37).
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
-import { ana, failureIn, forAll, freePort, type Sent, sender, tom } from "./support/help-desk/client.ts";
+import { ana, atFreePort, failureIn, forAll, type Sent, sender, tom } from "./support/help-desk/client.ts";
 import { mia, toms } from "./support/help-desk/help-desk.ts";
 import { startHelpDesk } from "./support/help-desk/start.ts";
 
@@ -11,8 +11,7 @@ type Who = Sent["headers"];
 
 /** With one ticket of Ana beside the one of Tom that is always there. Both have version 1. */
 async function open(t: TestContext) {
-  const port = await freePort();
-  const desk = await startHelpDesk(port);
+  const { port, started: desk } = await atFreePort((free) => startHelpDesk(free));
   t.after(() => desk.stop());
   const send = sender(port);
   const made = await send({ body: { subject: "The door", priority: "low", requester: mia }, headers: ana });

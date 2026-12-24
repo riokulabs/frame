@@ -1,4 +1,4 @@
-// Lets an app answer over HTTP (RFC 36 rules 1 to 3, RFC 31 rules 11 to 14, RFC 47 rules 1, 2 and 4).
+// Lets an app answer over HTTP (RFC 36 rules 1 to 3, RFC 31 rules 11 to 14, RFC 47 rules 1, 2, 4 and 9).
 import type { Asker } from "@unpublished/access";
 import { type LoadedApp, safeText } from "@unpublished/contracts";
 import {
@@ -35,7 +35,7 @@ export async function serve(prepared: PreparedApp, open: OpenApp | undefined, wh
   const log = inDevelopment ? undefined : await logOf(prepared);
   const signingIn = signingInOf(prepared, open);
   const outcome = await openServer<Asker>({
-    ...{ core: settingsOf(app), inDevelopment, signInCookies: [], whoAsks, report: reporter(app) },
+    ...{ core: settingsOf(app), inDevelopment, signInCookies: [], whoAsks, report: reporter(app, log) },
     ...edgesOf(prepared, open, reportAction),
     ...(signingIn && { signingIn }),
   });
@@ -67,7 +67,7 @@ function settingsOf({ core }: LoadedApp): ServerSettings {
   return {
     ...{ host: core.get<string>("host"), port: core.get<number>("port"), workspaces: "one", allowOrigins: [] },
     ...{ workspaceHeader: core.get<boolean>("workspaceHeader"), bodyLimit: core.get<number>("bodyLimit") },
-    signUp: core.get<boolean>("signUp"),
+    ...{ signUp: core.get<boolean>("signUp"), proxies: core.get<readonly string[]>("proxies") },
     ...(publicUrl !== undefined && { publicUrl }),
     ...(workspaceHost !== undefined && { workspaceHost }),
   };
@@ -81,11 +81,13 @@ function reportError(what: string, { code, at }: ShownError): void {
 }
 const reportAction = ({ action, error }: AppReport) => reportError(`The action ${safeText(action)}`, error);
 
-function reporter(app: LoadedApp): (entry: HttpReport) => void {
+function reporter(app: LoadedApp, log: Log | undefined): (entry: HttpReport) => void {
   const show = errorShower(app);
   return (entry) => {
     if (entry.event === "system.unexpected") {
       reportError("edge" in entry ? `The plugin ${safeText(entry.edge)}` : "The server", show(entry.error));
+    } else if (entry.event === "server.unknown_proxy") {
+      log?.add(entry.event);
     }
   };
 }

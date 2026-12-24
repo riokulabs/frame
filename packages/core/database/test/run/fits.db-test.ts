@@ -46,6 +46,11 @@ async function prepare(t: TestContext, engine: Engine, ...lines: readonly string
     }
   };
   await write(...lines);
+  // A run has the lease, so its beginning counts.
+  await askServer(
+    options,
+    `INSERT INTO sys_migration_lease (id, holder, expires_at) VALUES (1, 1, ${age[engine](-60)})`,
+  );
   const inUse = () =>
     onServer(poolOf(database), engine, async (query) => [...(await releasesInUse(query, engine))].toSorted());
   const rows = async () => (await askServer(options, "SELECT id FROM sys_process ORDER BY id")).map(({ id }) => id);
@@ -54,6 +59,7 @@ async function prepare(t: TestContext, engine: Engine, ...lines: readonly string
 const expanded = (number: number) => [`${number} expand begin finished`, `${number} expand end finished`];
 const contracting = (number: number) => `${number} contract begin finished`;
 const age = {
+  // Below zero it is still to come.
   postgres: (s: number) => `now() - interval '${s} seconds'`,
   mariadb: (s: number) => `UTC_TIMESTAMP(3) - INTERVAL ${s} SECOND`,
 };

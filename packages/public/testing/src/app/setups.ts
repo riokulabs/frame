@@ -78,6 +78,14 @@ function readSetups(file: string): readonly TestSetup[] {
   return read.value;
 }
 
+const optionsOf = ({ database: name, password, ca, ...server }: TestSetup): DatabaseOptions => ({
+  ...{ ...server, name, password: { reveal: () => password }, tls: ca === undefined ? false : { ca } },
+});
+
+/** In the order of the list. Without a file there is none. */
+export const allSetups = ({ APP_TEST_SETUPS_FILE: file = "" }: NodeJS.ProcessEnv): readonly DatabaseOptions[] =>
+  file === "" ? [] : readSetups(file).map(optionsOf);
+
 /** The setup whose place in the list is in `APP_TEST_SETUP`, counted from 1, and otherwise the first. */
 export function chosenSetup(environment: NodeJS.ProcessEnv): DatabaseOptions {
   const { APP_TEST_SETUPS_FILE: file = "", APP_TEST_SETUP: place = "1" } = environment;
@@ -90,6 +98,5 @@ export function chosenSetup(environment: NodeJS.ProcessEnv): DatabaseOptions {
     const range = `has to be a place in the list of ${safeText(file)}: 1 to ${setups.length}`;
     throw new Error(`APP_TEST_SETUP is ${safeValue(place)}, and ${range}.`);
   }
-  const { database: name, password, ca, ...server } = setup;
-  return { ...server, name, password: { reveal: () => password }, tls: ca === undefined ? false : { ca } };
+  return optionsOf(setup);
 }

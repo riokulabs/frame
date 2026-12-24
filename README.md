@@ -5,6 +5,7 @@ An early-stage TypeScript framework. Parts of the core are written and tested, a
 - **An app** starts on your own computer, keeps its records in PostgreSQL or MariaDB, and answers over HTTP.
 - **People** sign up and in with a password. Whoever runs the app makes them members, and roles say what they may do.
 - **Later changes:** a new field gets its place in the database, and the records from before stay.
+- **A command line** locks an app, checks it, plans and runs its migrations, and starts it. It works only inside a clone.
 - **Not yet:** nobody can sign in outside of development, and an app has no pages.
 
 **Begin here:** [start the help desk](./tests/support/first-start/README.md), sign up, and open a ticket.

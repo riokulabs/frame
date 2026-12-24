@@ -49,11 +49,18 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
     const own: Try = { ...place, head, history, locks: seen.noting(locksOf(place)), seen, finals, made, during };
     const save: Save = {
       part(part, bearers): PartAccess {
+        let repeated = false;
         const about = { name: part.name, place: parts.push(part) - 1, asked: part.asked === true };
         seen.began(about);
-        const data = (name: string) => recordsOf(own, collectionIn(model, name), about, bearers);
+        const onRepeated = () => {
+          repeated = true;
+        };
+        const data = (name: string) => recordsOf({ ...own, onRepeated }, collectionIn(model, name), about, bearers);
         return {
-          ...{ data, repeated: false },
+          data,
+          get repeated() {
+            return repeated;
+          },
           async move(name, id, transition, values, given = {}) {
             const collection = collectionIn(model, name);
             const move = moveOf(collection, transition);
@@ -118,7 +125,12 @@ function untilEnd(): Pick<Try, "during"> & { readonly end: () => void } {
   };
 }
 
-function recordsOf(own: Try, collection: Collection, part: PartOf, bearers: readonly Principal[]): Records {
+function recordsOf(
+  own: Try & { readonly onRepeated: () => void },
+  collection: Collection,
+  part: PartOf,
+  bearers: readonly Principal[],
+): Records {
   const { during, head, history, locks, made, seen, session } = own;
   return {
     // It does not count as reading a record, so a change of one needs its version (rule 14).
@@ -135,7 +147,12 @@ function recordsOf(own: Try, collection: Collection, part: PartOf, bearers: read
     add: async () => notYet("add"),
     create: (values) =>
       during(async () => {
-        const record = await create({ ...own, part: part.name, bearers, collection }, values);
+        const created = await create({ ...own, part: part.name, asked: part.asked, bearers, collection }, values);
+        if ("repeated" in created) {
+          own.onRepeated();
+          return created.repeated;
+        }
+        const { record } = created;
         made.set(record.id, record);
         history.add(entryOf(record, part.place));
         return { id: record.id, version: 1 };

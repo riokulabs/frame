@@ -71,6 +71,13 @@ const away: ReadonlySet<string | number> = new Set([
   ...[1021, 1040, 1047, 1053],
 ]);
 
+export const tooSlow = (cause?: ServerCause) =>
+  new DatabaseError(
+    "database.too_slow",
+    "A statement took too long, so the database ended it. Nothing was saved. Ask for less.",
+    cause,
+  );
+
 /** Too many connections, of all or of this account. */
 const full: ReadonlySet<string | number> = new Set(["53300", 1040, 1203, 1226]);
 
@@ -111,8 +118,7 @@ export function refused(
     return unavailable(cause);
   }
   if (late.has(code)) {
-    const message = "A statement took too long, so the database ended it. Nothing was saved. Ask for less.";
-    return new DatabaseError("database.too_slow", message, cause);
+    return tooSlow(cause);
   }
   const use = constraint === undefined || table === undefined ? undefined : keyOf?.(constraint, table);
   if (taken.has(code)) {
