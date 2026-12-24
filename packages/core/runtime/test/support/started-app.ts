@@ -2,9 +2,10 @@
 // sends a signal: the code in that process calls the listeners for it, when a test writes to its input.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { randomInt } from "node:crypto";
 import { once } from "node:events";
 import { request } from "node:http";
-import { type AddressInfo, connect, createServer } from "node:net";
+import { connect, createServer } from "node:net";
 import type { TestContext } from "node:test";
 import { expand, makeTestDatabase, openDirectory, readHistory } from "@unpublished/database";
 import { engine, first, server, setup, watched } from "./watched-server.ts";
@@ -36,12 +37,19 @@ export async function addressFor(t: TestContext, app: string) {
   return { variables, seen, changes, away, workspaces, name };
 }
 
+/** Below the ports that the system gives out by itself. One of those could go to another test before it is opened again. */
 export async function freePort(): Promise<number> {
-  const taken = createServer().listen(0, "127.0.0.1");
-  await once(taken, "listening");
-  const { port } = taken.address() as AddressInfo;
-  taken.close();
-  await once(taken, "close");
+  const port = randomInt(20_000, 32_000);
+  const other = createServer();
+  try {
+    await once(other.listen(port, "::"), "listening");
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "EADDRINUSE") {
+      return freePort();
+    }
+    throw error;
+  }
+  await new Promise((closed) => other.close(closed));
   return port;
 }
 
