@@ -31,8 +31,8 @@ Acceptance criteria:
 - Given a package that is not meant for apps and plugins, when I open its page, then the first lines say that it can change at any time.
   The start page lists these pages apart from the others
 - Given a command, when I read its entry, then it has the same options and texts as the command's own help
-- Given a setting, when I read its entry, then I see its type, its default, its limits, whether it is needed, whether it is a secret, and how
-  it is written in the environment
+- Given a setting, when I read its entry, then I see its type, its default, its limits, whether it is needed, whether it is a secret, and the
+  name of its variable in the environment, or that it cannot come from there
 - Given a log event, when I read its entry, then I see its level and its values with their types
 - Given an old name without a sentence (S-105.3), when I read its entry, then it says "Not described yet"
 
@@ -45,7 +45,9 @@ Acceptance criteria:
 - Given any code that the framework or one of its own plugins can give, when I look for it, then exactly one entry has it. It says what
   happened, what to do, and the HTTP status if it has one. Only an old code without a sentence says "Not described yet" in place of the first two
 - Given a code whose answer over HTTP says what to do, when I read its entry, then it says the same
-- Given a code that is the same for "hidden" and "does not exist", when I read its entry, then it names both, and no way to tell them apart
+- Given a code that is the same for several causes on purpose, such as hidden and absent, or a wrong password and an unknown address, when I
+  read its entry, then it names all of them, and says that the answer does not tell which it was. If the log of the server has the cause, the
+  entry says so. It names no other way to find out
 
 ### S-105.3: Trust a generated page
 
@@ -83,13 +85,16 @@ As a plugin author, I can make these pages on my computer, so that nothing of it
 
 Acceptance criteria:
 
-- Given the same code, when the pages are made on two computers, by two users, in folders with other names, then they are the same, byte for byte
-- Given variables, a `.env` and a settings file with marked values, when the pages are made, then no mark is in a page or in what the command
-  prints
+- Given the same files in Git, when the pages are made on two computers, by two users, in folders with other names, then they are the same, byte for byte
+- Given variables, a `.env` and a settings file with marked values, when the pages are made, then no mark is in a page. None is in what the command or
+  the check prints either, also when it fails
+- Given a file that Git does not know, such as a plugin of my own beside those of the framework, when the pages are made, then nothing of
+  it is in a page. If a file that Git knows builds on it, then the command names that file, and changes no page. Installed packages are no such files
 - Given no network and no database, when the pages are made, then it works, without starting an app
-- Given a secret setting, when I read its entry, then it has no default and no example of a value
-- Given a sentence in the code that holds HTML, a link or signs that shape a page, when the page is shown, then they are seen as text, and
-  nothing runs or loads
+- Given a secret setting, when I read its entry, then it says that its value is a reference and never the secret itself. It shows the two
+  forms, `env:<name of a variable>` and `file:<full path>`, in just these words. It has no default, and no other example of a value
+- Given any text that a page takes from the code, such as a name, a type, a sentence, the help of an option, a default, a limit or a value of
+  a log event, when it holds HTML, a link or signs that shape a page, then they are seen as text, and nothing runs or loads
 
 ## Limits
 
