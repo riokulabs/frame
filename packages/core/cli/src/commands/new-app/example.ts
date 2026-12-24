@@ -1,0 +1,51 @@
+// The small example of a new app: tickets, a role for them, and an action (RFC 26 rule 44).
+const schema = `{
+  "format": 1,
+  "id": "col_ticket",
+  "name": "ticket",
+  "plural": "tickets",
+  "scope": "workspace",
+  "title": "subject",
+  "fields": [
+    { "id": "fld_ticket_subject", "name": "subject", "type": "string", "max": 200, "required": true, "personal": true },
+    {
+      "id": "fld_ticket_priority",
+      "name": "priority",
+      "type": "enum",
+      "options": ["normal", "high"],
+      "default": "normal",
+      "personal": false
+    }
+  ]
+}
+`;
+
+/** The role that the printed commands give. */
+export const exampleRole = "agent";
+const access = `import { allow, defineRole } from "@unpublished/sdk";
+
+export const ${exampleRole} = defineRole("${exampleRole}", {
+  grants: [allow("ticket.read"), allow("ticket.create"), allow("ticket.report")],
+});
+`;
+
+const action = `import { defineAction, string } from "@unpublished/sdk";
+
+export const report = defineAction("ticket.report", {
+  summary: "Open a ticket that cannot wait",
+  input: { subject: string({ required: true, max: 200 }) },
+  output: {},
+  writes: ["ticket"],
+  risk: "low",
+  async run(ctx, input) {
+    await ctx.data("ticket").create({ subject: input.subject, priority: "high" });
+    return {};
+  },
+});
+`;
+
+export const example = {
+  "schema/ticket.json": schema,
+  "access/roles.ts": access,
+  "actions/report.ts": action,
+};
