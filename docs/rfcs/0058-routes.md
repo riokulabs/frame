@@ -60,7 +60,7 @@ There, every query has to name the company. Forget it once, and one customer rea
 ```ts
 export const send = route("POST /invoices/:invoice/send", {
   action: "invoice.send",
-  runsAs: "billing",
+  runsAs: "sender",
   writes: ["invoice"],
   params: { invoice: target("invoice") },
   body: { note: string({ max: 500 }) },
@@ -72,7 +72,7 @@ export const send = route("POST /invoices/:invoice/send", {
 });
 ```
 
-`issue` is a step of the schema, from `draft` to `open`. A status changes only by its steps, and a step refuses when the invoice is not where it begins. So sending twice, also at the same moment, needs no line here. Only the role `billing` may take this step, and accountants may call this route. So nobody opens an invoice past it, and the history still names Ana. `refuse` is imported from the SDK, like `route`.
+`issue` is a step of the schema, from `draft` to `open`. A status changes only by its steps, and a step refuses when the invoice is not where it begins. So sending twice, also at the same moment, needs no line here. Only the role `sender` may take this step, and accountants may call this route. So nobody opens an invoice past it, and the history still names Ana. `refuse` is imported from the SDK, like `route`.
 
 **A webhook.** The signature, the company, the repeat and the rights are one line each:
 
@@ -143,7 +143,7 @@ export const GET = (request: Request) => app.fetch(request, { address: request.h
 3. Find the workspace, and check that the caller is a member. On an open page, an unknown workspace answers like a record that is not there.
 4. Run the rules around the route (middleware, the next design).
 5. Check the right to the route.
-6. Read and validate `params`, `query` and `body`.
+6. Read and validate `params`, `query` and `body`. A signed message has its own order for steps 2, 3 and 6, in the table below.
 7. Run the handler. With `writes`, in a transaction, as an action.
 8. Send the answer.
 

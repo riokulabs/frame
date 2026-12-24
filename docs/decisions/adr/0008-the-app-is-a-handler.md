@@ -34,6 +34,8 @@ Directly, and each still holds:
 - **FND-02** (one image, three roles): the role `web` runs our server. Inside another program, there is no image of ours.
 - **FND-17** (ES modules, and plugins import only the SDK): `createApp` has a package of its own for this reason.
 
+Three pages in `branches/01-foundation` still name Fastify when this is merged: `README.md`, `core-packages.md` and `architecture-and-packages.md`. They get the new words in a change of their own.
+
 The goal in the budgets for speed that compares us with code written by hand on Fastify stays: it is something to compare with, and nothing that we use.
 
 ## What would change our mind

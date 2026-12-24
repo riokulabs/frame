@@ -18,7 +18,7 @@ This refines the earlier package table. New here are `contracts`, `conditions`, 
 | actions       | Action pipeline, hooks, states, holds, dry runs                                                                                                          | `contracts`, `conditions`, `schema`, `access`, `data` |
 | jobs          | Outbox relay, jobs, timers, batches, budgets, SQL driver                                                                                                 | `contracts`, `database`, `data`, `actions`            |
 | control-plane | Workspace directory, placement, members, activation                                                                                                      | `contracts`, `schema`, `data`, `actions`              |
-| http          | The handler, our server, limits, health, mounting edges                                                                                                  | `contracts`, `kernel`                                 |
+| http          | Fastify host, limits, health, mounting edges                                                                                                             | `contracts`, `kernel`                                 |
 | runtime       | Wires everything together for each role                                                                                                                  | All core packages                                     |
 
 Three boundaries need care:

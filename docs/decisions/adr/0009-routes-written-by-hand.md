@@ -38,6 +38,8 @@ Directly, and each still holds:
 
 Further away, **CON-03** (unknown input is refused) holds for our own types. Where a developer uses a schema of another library, or says `unchecked`, they decide that for this one route.
 
+`branches/11-trust/threats-and-defaults.md` still has the old words when this is merged, and gets the new ones in a change of its own.
+
 **RFC 6** says that nobody designs routes by hand. RFC 58 replaces this sentence.
 
 ## What would change our mind
