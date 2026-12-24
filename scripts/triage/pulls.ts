@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { attributionLines } from "../check/attribution/attribution.ts";
 import { formatProblems, scopesOf, types } from "../check/commit-format/commit-format.ts";
 import { packagesOf } from "../check/packages.ts";
-import { ownComments, settleComment } from "./comment.ts";
-import { changeLabels, type GitHub, type Issue, type Pull } from "./github.ts";
+import { ownComments, settleComment, writer } from "./comment.ts";
+import { changeLabels, type GitHub, type Issue, type LabelEvent, type Pull } from "./github.ts";
 import { asCode, isEmpty, numbersIn, partsOf } from "./parts.ts";
 
 const needed = ["What and why", "Issue", "How it was tested", "Breaking changes"];
@@ -115,13 +115,38 @@ export async function onPull(github: GitHub, pull: Pull): Promise<void> {
     const text = problems.length === 0 ? undefined : textOf(problems);
     await settleComment(github, pull, await ownComments(github, pull), text);
   }
+  await onNamed(github, pull);
+}
+
+/**
+ * Whether this pull request puts an issue in progress. Anybody can open one and name every issue, so it has to come from a
+ * branch of this repository, or from somebody to whom the team has assigned the issue.
+ */
+const isWorkOn = ({ user, head, base }: Pull, { assignees }: Issue) =>
+  head.repo?.full_name === base.repo.full_name || assignees.some(({ login }) => login === user?.login);
+
+/** Whether the script was the last one to set this label. What a person has set stays. */
+async function isOurs(github: GitHub, { number }: Issue, label: string): Promise<boolean> {
+  const events = await github.list<LabelEvent>(`issues/${number}/events`);
+  return events.findLast((one) => one.event === "labeled" && one.label?.name === label)?.actor?.login === writer;
+}
+
+/** The issues that a pull request names are in progress as long as an open one works on them. */
+async function onNamed(github: GitHub, pull: Pull): Promise<void> {
+  const label = "in progress";
   const named = namedIn(pull);
-  const others = named.length === 0 || isOpen ? [] : await github.list<Pull>("pulls?state=open");
+  const open = named.length === 0 ? [] : await github.list<Pull>("pulls?state=open");
   for (const number of named) {
     const issue = await github.read<Issue>(`issues/${number}`);
-    if (issue !== undefined && issue.pull_request === undefined) {
-      const isInWork = isOpen || others.some((other) => namedIn(other).includes(number));
-      await changeLabels(github, issue, { [isInWork && issue.state === "open" ? "add" : "remove"]: ["in progress"] });
+    if (issue === undefined || issue.pull_request !== undefined) {
+      continue;
+    }
+    const isInWork =
+      issue.state === "open" && open.some((other) => namedIn(other).includes(number) && isWorkOn(other, issue));
+    if (isInWork) {
+      await changeLabels(github, issue, { add: [label] });
+    } else if (issue.labels.some(({ name }) => name === label) && (await isOurs(github, issue, label))) {
+      await changeLabels(github, issue, { remove: [label] });
     }
   }
 }

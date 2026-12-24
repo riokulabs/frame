@@ -105,18 +105,51 @@ test("a fork gets labels and a comment like everybody, also for a package that i
   assert.deepEqual([world.labelsOf(7), world.commentsOf(7)], [["feature"], []]);
 });
 
-test("an issue is in progress as long as an open pull request names it", async (t) => {
+/** Only somebody who may write to the repository can have a branch in it. */
+const ofTeam = { head: { ref: "a", sha: "b".repeat(40), repo: { full_name: "kite/frame" } } };
+
+test("an issue is in progress as long as an open pull request of the team names it", async (t) => {
   const { world, run } = setup(t);
-  world.pull(7, { body: pullText() });
-  world.pull(8, { body: pullText({ Issue: "Part of #12" }) });
+  world.pull(7, { ...ofTeam, body: pullText() });
+  world.pull(8, { ...ofTeam, body: pullText({ Issue: "Part of #12" }) });
   await run(7);
   assert.deepEqual(world.labelsOf(12), ["in progress"]);
-  world.pull(7, { body: pullText(), state: "closed" });
+  world.pull(7, { ...ofTeam, body: pullText(), state: "closed" });
   await run(7);
   assert.deepEqual(world.labelsOf(12), ["in progress"]);
-  world.pull(8, { body: pullText(), state: "closed" });
+  world.pull(8, { ...ofTeam, body: pullText(), state: "closed" });
   await run(8);
   assert.deepEqual([world.labelsOf(12), world.commentsOf(8)], [[], []]);
+});
+
+test("(S) a stranger puts only those issues in progress that the team has assigned to them", async (t) => {
+  const { world, run } = setup(t);
+  world.issue(12, { labels: ["ready"] });
+  world.issue(13, { assignees: [{ login: "mia" }] });
+  world.issue(14, { assignees: [{ login: "tom" }] });
+  world.issue(15, { labels: ["in progress"], assignees: [{ login: "mia" }] }); // By one of the team.
+  world.issue(16);
+  world.pull(8, { ...ofTeam, body: pullText({ Issue: "Part of #16" }) });
+  await run(8);
+  const labels = () => [12, 13, 14, 15, 16].map((number) => world.labelsOf(number)?.join());
+  const body = pullText({ Issue: "Part of #12, #13, #14, #15, #16" });
+  world.pull(7, { body });
+  await run();
+  assert.deepEqual(labels(), ["ready", "in progress", "", "in progress", "in progress"]);
+  world.pull(7, { body, state: "closed" });
+  await run();
+  assert.deepEqual(labels(), ["ready", "", "", "in progress", "in progress"]);
+});
+
+test("a label that somebody has set again after the script stays", async (t) => {
+  const { world, run } = setup(t);
+  world.pull(7, { ...ofTeam, body: pullText() });
+  await run();
+  world.events.push({ issue: 12, event: "labeled", label: { name: "in progress" }, actor: { login: "tom" } });
+  world.events.push({ issue: 12, event: "labeled", label: { name: "bug" }, actor: { login: "github-actions[bot]" } });
+  world.pull(7, { ...ofTeam, body: pullText(), state: "closed" });
+  await run();
+  assert.deepEqual(world.labelsOf(12), ["in progress"]);
 });
 
 test("(S) a title and a text of a stranger are shown as code, and name a limited number of issues", async (t) => {
