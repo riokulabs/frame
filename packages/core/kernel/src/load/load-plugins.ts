@@ -8,9 +8,10 @@ import { inWords } from "../in-words.ts";
 import { showError } from "../show-error.ts";
 import { shownPath } from "../shown.ts";
 import { checkFile } from "./check-file.ts";
-import { comparePlugin, isPlainObject } from "./compare-plugin.ts";
+import { comparePlugin } from "./compare-plugin.ts";
 import { type HoldsSecret, knownSecrets, secretsUnknown } from "./holds-secret.ts";
 import { lostDefinitions } from "./lost-definitions.ts";
+import { isPlainObject } from "./plugin-entries.ts";
 
 /** What is loaded next: the plugin with this name, or this file of the app itself. */
 export type Loading = { readonly plugin: string } | { readonly file: string };
@@ -253,8 +254,12 @@ export async function loadPlugins(
   return problems.length === 0 ? { ok: true, code } : { ok: false, problems };
 }
 
-const exported = (file: string) =>
-  file.startsWith("hooks/") ? "a hook" : file.startsWith("access/") ? "a role, restriction or attribute" : "an action";
+const exportedFrom: Readonly<Record<string, string>> = {
+  hooks: "a hook",
+  jobs: "a job",
+  access: "a role, restriction or attribute",
+};
+const exported = (file: string) => exportedFrom[file.split("/")[0] ?? ""] ?? "an action";
 const empty = (file: string): Reason => ({
   message: "The file exports nothing.",
   fix: `export ${exported(file)}, or move the file out of ${file.split("/")[0]}.`,

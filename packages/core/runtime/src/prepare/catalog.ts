@@ -1,4 +1,4 @@
-// The catalog of an app, with the function of each action from code (RFC 20 rules 23 to 26), and its hooks (RFC 23).
+// The catalog of an app: its actions with the function of each one from code, its hooks and its jobs.
 import {
   type Author,
   allowedFor,
@@ -17,6 +17,7 @@ import {
   safeText,
   safeValue,
 } from "@unpublished/contracts";
+import { type JobProblem, type KnownJob, makeJobs } from "@unpublished/jobs";
 import type { ReadApp } from "@unpublished/kernel";
 import type { Model } from "@unpublished/schema";
 import type { OwnCode } from "./own-code.ts";
@@ -26,6 +27,8 @@ export interface Catalog {
   /** The function of each action from code, by the name of the action. */
   readonly run: ReadonlyMap<string, ActionDefinition["run"]>;
   readonly hooks: readonly OwnedHook[];
+  /** By their names. */
+  readonly jobs: ReadonlyMap<string, KnownJob>;
   /** Those that never run, because the plugin that they are about is not enabled. Whoever starts the app names them. */
   readonly resting: readonly RestingHook[];
 }
@@ -42,7 +45,7 @@ export interface OwnedHook {
 
 interface NoCatalog {
   readonly ok: false;
-  readonly problems: readonly (ActionProblem | LoadProblem | HookProblem)[];
+  readonly problems: readonly (ActionProblem | LoadProblem | HookProblem | JobProblem)[];
   /** The one that there would be with every yes, if nothing else is missing. Only for looking for more problems. */
   readonly withEveryYes?: Actions["catalog"];
 }
@@ -70,11 +73,26 @@ export function catalogOf(
       ...closeTo(name, others),
     })),
   ];
-  const made = makeCatalog(model, authors, loaded.holdsSecret);
+  const jobs = makeJobs(
+    model,
+    [
+      { owner: "app", ...own.jobs, definitions: own.jobs.definitions.map(readOnce) },
+      ...plugins.map(({ name, key }) => ({
+        owner: key,
+        package: name,
+        definitions: definitionsIn(codeOf.get(name), "jobs"),
+      })),
+    ],
+    loaded.holdsSecret,
+  );
+  const made = makeCatalog(model, authors, loaded.holdsSecret, jobs.names);
   const lost = lostIn(own, loaded.holdsSecret);
-  if (!made.ok || lost.length > 0) {
-    const problems = [...(made.ok ? [] : made.problems), ...lost];
-    const asked = lost.length === 0 ? makeCatalog(model, withEveryYes(model, authors), loaded.holdsSecret) : undefined;
+  if (!made.ok || !jobs.ok || lost.length > 0) {
+    const problems = [...(made.ok ? [] : made.problems), ...(jobs.ok ? [] : jobs.problems), ...lost];
+    const asked =
+      jobs.ok && lost.length === 0
+        ? makeCatalog(model, withEveryYes(model, authors), loaded.holdsSecret, jobs.names)
+        : undefined;
     return { ok: false, problems, ...(asked?.ok === true ? { withEveryYes: asked.actions.catalog } : {}) };
   }
   const hooks: OwnedHook[] = [
@@ -87,7 +105,8 @@ export function catalogOf(
   ];
   const { holdsSecret } = loaded;
   const problems = plugins.flatMap((plugin) => [
-    ...notNamed(plugin, made.actions, holdsSecret),
+    ...notNamed(plugin, "actions", actionsOf(plugin, made.actions.catalog), holdsSecret),
+    ...notNamed(plugin, "jobs", jobsOf(plugin, jobs.jobs), holdsSecret),
     ...otherHooks(plugin, hooks, holdsSecret),
   ]);
   if (problems.length > 0) {
@@ -106,7 +125,7 @@ export function catalogOf(
   // `makeCatalog` has checked the form of each, and that no name stands twice.
   const all = authors.flatMap((author) => author.definitions as readonly ActionDefinition[]);
   const run = new Map(all.map(({ name, run }) => [name, run]));
-  return { ok: true, value: { actions: made.actions, run, hooks, resting: checked.resting } };
+  return { ok: true, value: { actions: made.actions, run, hooks, jobs: jobs.jobs, resting: checked.resting } };
 }
 
 const withEveryYes = ({ collections, core }: Model, authors: readonly Author[]): Author[] =>
@@ -116,7 +135,7 @@ const withEveryYes = ({ collections, core }: Model, authors: readonly Author[]):
 function lostIn(
   { defined, exported }: OwnCode,
   holdsSecret: LoadedApp["holdsSecret"],
-): (ActionProblem | HookProblem)[] {
+): (ActionProblem | HookProblem | JobProblem)[] {
   return defined
     .filter(({ definition }) => !exported.has(definition))
     .map(({ kind, name, file }) => {
@@ -126,9 +145,10 @@ function lostIn(
         where: [safeText(file)],
         fix: `export it from a file in ${kind}s/, or take it out. What several of them share is a plain object or a function, and no finished definition.`,
       };
-      return kind === "hook"
-        ? { code: "action.invalid_hook", ...problem }
-        : { code: "action.invalid_definition", actions: shown, ...problem };
+      if (kind === "action") {
+        return { code: "action.invalid_definition", actions: shown, ...problem };
+      }
+      return { code: kind === "hook" ? "action.invalid_hook" : "job.invalid_definition", ...problem };
     });
 }
 
@@ -137,7 +157,7 @@ export const storedValue = (holder: object, name: string | number): unknown =>
   Object.getOwnPropertyDescriptor(holder, name)?.value;
 
 /** A list of its own, so that the plugin cannot change it any more. */
-function definitionsIn(code: object | undefined, field: "actions" | "hooks"): readonly unknown[] {
+function definitionsIn(code: object | undefined, field: "actions" | "hooks" | "jobs"): readonly unknown[] {
   const list = storedValue(code ?? {}, field);
   return Array.isArray(list)
     ? Array.from({ length: list.length }, (_, index) => readOnce(storedValue(list, index)))
@@ -165,30 +185,37 @@ function readOnce(definition: unknown): unknown {
 
 const leftOut = "The text of the problem is left out, because it contains a secret.";
 
+type Plugin = ReadApp["plugins"][number];
+const actionsOf = ({ key }: Plugin, catalog: Actions["catalog"]) =>
+  catalog.filter(({ owner, source }) => source === "code" && owner === key).map(({ name }) => name);
+const jobsOf = ({ key }: Plugin, jobs: Catalog["jobs"]) =>
+  [...jobs.values()].filter(({ owner }) => owner === key).map(({ name }) => name);
+
 /**
  * The lock file shows the actions that the manifest names. Loading compared these with the code already,
  * but since then the code could have changed its list, or have given another one than here (RFC 20 rule 21).
+ * The same for jobs.
  */
 function notNamed(
-  { name: plugin, key, manifest }: ReadApp["plugins"][number],
-  { catalog }: Actions,
+  { name: plugin, manifest }: Plugin,
+  field: "actions" | "jobs",
+  names: readonly string[],
   holdsSecret: LoadedApp["holdsSecret"],
 ): LoadProblem[] {
-  const inCatalog = new Set(
-    catalog.filter(({ owner, source }) => source === "code" && owner === key).map(({ name }) => name),
-  );
-  const inManifest = new Set(manifest.actions);
+  const what = field.slice(0, -1);
+  const inCatalog = new Set(names);
+  const inManifest = new Set(manifest[field]);
   const shown = safeText(plugin);
   const inOne = [...inCatalog, ...inManifest].filter((name) => !(inCatalog.has(name) && inManifest.has(name)));
   return inOne.sort().map((name) => ({
     ...{ code: "plugin.manifest_mismatch", plugins: [plugin] },
-    where: [holdsSecret(name) ? shown : `${shown}: actions[${safeValue(name)}]`],
+    where: [holdsSecret(name) ? shown : `${shown}: ${field}[${safeValue(name)}]`],
     message: holdsSecret(name)
       ? leftOut
       : inCatalog.has(name)
-        ? `The code of ${shown} has the action ${safeText(name)}, and its manifest does not name it.`
-        : `The manifest of ${shown} names the action ${safeText(name)}, and its code does not have it.`,
-    fix: `tell the author of ${shown}: "actions" in the code is a plain list that never changes, and the manifest has the same names.`,
+        ? `The code of ${shown} has the ${what} ${safeText(name)}, and its manifest does not name it.`
+        : `The manifest of ${shown} names the ${what} ${safeText(name)}, and its code does not have it.`,
+    fix: `tell the author of ${shown}: "${field}" in the code is a plain list that never changes, and the manifest has the same names.`,
   }));
 }
 

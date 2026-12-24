@@ -415,6 +415,13 @@ importers:
         version: 26.6.12
 
   packages/core/jobs:
+    dependencies:
+      '@unpublished/actions':
+        specifier: workspace:*
+        version: link:../actions
+      '@unpublished/contracts':
+        specifier: workspace:*
+        version: link:../contracts
     devDependencies:
       '@types/node':
         specifier: 26.6.12
@@ -465,6 +472,9 @@ importers:
       '@unpublished/http':
         specifier: workspace:*
         version: link:../http
+      '@unpublished/jobs':
+        specifier: workspace:*
+        version: link:../jobs
       '@unpublished/kernel':
         specifier: workspace:*
         version: link:../kernel
