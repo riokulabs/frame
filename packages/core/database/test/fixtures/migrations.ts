@@ -20,35 +20,35 @@ const added = ({ pointedAtBy: _, ...value }: Collection): Change => ({
 export const first: Migration = {
   ...{ format: 1, after: null, changes: [added(note)], model: realModel(note) },
   ...{ adopted: [], packages: {}, hidden: [] },
-  hash: "sha256:4cc941e22743b939b4f04f0283c3f5ef3336055c29e92fb782fa0bf708c9bdeb",
+  hash: "sha256:aa7e418eb2d6e9e63702789afcb5021c75ae26664bd627951c2d09d81803dc47",
 };
 export const second: Migration = {
   ...{
     format: 1,
-    after: "sha256:4cc941e22743b939b4f04f0283c3f5ef3336055c29e92fb782fa0bf708c9bdeb",
+    after: "sha256:aa7e418eb2d6e9e63702789afcb5021c75ae26664bd627951c2d09d81803dc47",
     changes: [added(team)],
     model: realModel(note, team),
   },
   ...{ adopted: [], packages: {}, hidden: [] },
-  hash: "sha256:cb14de8f1c7d215d648279c9ebb41210ef48a200e2dfca1b0ce97c33f1c84a19",
+  hash: "sha256:85925e6d3a07b6f9160ed940a724b200aeaa7ccc8806c4a7ab37f07beb1d49ac",
 };
 export const third: Migration = {
   ...{
     format: 1,
-    after: "sha256:cb14de8f1c7d215d648279c9ebb41210ef48a200e2dfca1b0ce97c33f1c84a19",
+    after: "sha256:85925e6d3a07b6f9160ed940a724b200aeaa7ccc8806c4a7ab37f07beb1d49ac",
     changes: [added(user)],
     model: realModel(note, team, user),
   },
   ...{ adopted: [], packages: {}, hidden: [] },
-  hash: "sha256:490d3882411cfd5be78a85bf1e457f79db9c071075cb8fb0a785ecfbeb9571aa",
+  hash: "sha256:cc5509d456a4a4f07d2d096aa6c5333085ed1f77fdf681a02960121297a47fa1",
 };
 export const rival: Migration = {
   ...{
     format: 1,
-    after: "sha256:4cc941e22743b939b4f04f0283c3f5ef3336055c29e92fb782fa0bf708c9bdeb",
+    after: "sha256:aa7e418eb2d6e9e63702789afcb5021c75ae26664bd627951c2d09d81803dc47",
     changes: [added(area)],
     model: realModel(area, note),
   },
   ...{ adopted: [], packages: {}, hidden: [] },
-  hash: "sha256:5501e5792399ee6817b2638645c252d7640d06d795dce6f284cc4271b945e613",
+  hash: "sha256:45ef0a4082caaea23d4122dd498d0273d421b0eeb90a8a09fd689b5d2270dbdd",
 };

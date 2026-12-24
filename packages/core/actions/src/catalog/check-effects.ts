@@ -93,8 +93,8 @@ const noneToCall = "there is no other action that it may call, so define it firs
 /** What the author could have meant: the fields of the collection in `text`, or else every collection. */
 function writable(text: string, { author }: Draft, collections: Collections, own: Named | undefined): string[] {
   const allowed = [...collections.values()].filter(
-    (collection): collection is Collection =>
-      "fields" in collection &&
+    (collection) =>
+      collection.owner !== "core" &&
       (author.owner === "app" || collection.owner === author.owner || author.mayWrite?.includes(collection.name)) ===
         true &&
       crosses(own, collection) === undefined,
@@ -161,7 +161,8 @@ function mistakeInWrite(text: string, collections: Collections, own: Named | und
   const { collection: name, own: fieldName } = splitName(text);
   const collection = whole ?? collections.get(name);
   const forbidden = (what: string, fix = takeOut): Mistake => ({ code: "action.forbidden_write", what, fix });
-  if (collection !== undefined && !("fields" in collection)) {
+  // The actions of the core are part of the framework and are not checked here, so whoever asks is somebody else.
+  if (collection?.owner === "core") {
     return forbidden("which only the framework writes");
   }
   if (collection !== undefined && whole === undefined) {

@@ -7,7 +7,7 @@ import {
   type AdditionFile,
   type CollectionFile,
   configPath,
-  member,
+  coreMember,
 } from "./collection-file.ts";
 import { type At, compareFiles, compareTexts, type Found } from "./found.ts";
 
@@ -96,7 +96,7 @@ function whyClosed(file: AdditionFile, files: readonly CollectionFile[]): Found[
   }
   const plugin = shownPath(file.plugin);
   const target = files.find(({ content }) => content.name === name);
-  if (target === undefined && name !== member.name) {
+  if (target === undefined && name !== coreMember.name) {
     const message = `${plugin} adds fields to ${shown}, and no collection has this name.`;
     return refuse("schema.unknown_collection", message, "enable the plugin that brings it, or correct the name.");
   }

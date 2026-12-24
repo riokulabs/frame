@@ -5,7 +5,7 @@ import { makeAccess, type Principal } from "@unpublished/access";
 import { allow, defineRole, type FoundRecord, type Ref } from "@unpublished/contracts";
 import { type Asking, makeFinder } from "@unpublished/data";
 import { type Database, type Session, stored } from "@unpublished/database";
-import type { Collection, Field, Model } from "@unpublished/schema";
+import { type Collection, coreMember, type Field, type Model } from "@unpublished/schema";
 import { databaseFor } from "../../support/database.ts";
 
 export const app = (id: string) => ({ owner: "app", id });
@@ -23,7 +23,7 @@ const relation = (name: string, target: Ref = app("col_customer")): Field => ({
   ...{ ...app(`fld_${name}`), name, type: "relation", ...free },
   ...{ target, global: false, onDelete: "restrict" },
 });
-const coreMember = { owner: "core", id: "col_member" } as const;
+const memberRef = { owner: "core", id: "col_member" } as const;
 export const model: Model = {
   ...{ format: 1, hash: `sha256:${"0".repeat(64)}` },
   collections: [
@@ -36,11 +36,11 @@ export const model: Model = {
       ...[status, relation("customer")],
     ]),
     {
-      ...collection("customer", [text("name"), text("note"), relation("parent"), relation("keeper", coreMember)]),
+      ...collection("customer", [text("name"), text("note"), relation("parent"), relation("keeper", memberRef)]),
       pointedAtBy: [{ collection: app("col_ticket"), field: app("fld_customer") }],
     },
   ],
-  core: [{ ...coreMember, name: "core.member", scope: "workspace", pointedAtBy: [] }],
+  core: [coreMember],
 };
 
 const uuid = (last: string) => `019b0000-0000-7000-8000-${last.padStart(12, "0")}`;

@@ -10,7 +10,7 @@ import {
   related,
 } from "@unpublished/contracts";
 import { type Session, type Table, tablesOf } from "@unpublished/database";
-import type { Collection, Field, Model } from "@unpublished/schema";
+import { type Collection, coreMember, type Field, type Model } from "@unpublished/schema";
 import { type ChangePart, type CommitHead, savesOf } from "../../../src/save/save.ts";
 
 const app = (id: string) => ({ owner: "app", id });
@@ -81,7 +81,7 @@ export const model: Model = {
       { ...base("visit"), type: "zonedDatetime", required: false },
     ]),
   ],
-  core: [{ ...{ owner: "core", id: "col_member" }, name: "core.member", scope: "workspace", pointedAtBy: [] }],
+  core: [coreMember],
 };
 
 const uuid = (last: string) => `019b0000-0000-7000-8000-${last.padStart(12, "0")}`;
