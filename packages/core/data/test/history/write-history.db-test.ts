@@ -113,8 +113,9 @@ test(`${engine}: RFC 24 rule 40: a record that can only be added has the names o
     [{ "app.fld_label": null }],
   );
   assert.equal(all.sys_change_values, undefined);
-  const { event, ...others } = all;
-  assert.equal(event?.length, 1);
+  // The record has the value, and so has the row that finds it (RFC 28 rule 5). The history has it nowhere.
+  const { event, sys_fold1_event_7663618bfd: folds, ...others } = all;
+  assert.deepEqual([event?.length, folds?.length], [1, 1]);
   assert.doesNotMatch(JSON.stringify(others), /marked/);
 });
 

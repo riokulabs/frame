@@ -2,7 +2,7 @@
 import { type Access, decide, type Principal, type Rule } from "@unpublished/access";
 import { holds, type Loaded, type Params, type Plain } from "@unpublished/conditions";
 import { type Session, type Table, whereOf } from "@unpublished/database";
-import type { Model } from "@unpublished/schema";
+import { collectionIn, type Model } from "@unpublished/schema";
 import { notFound } from "../error.ts";
 import { askedOf, relatedIn, wholeOf } from "./loaded.ts";
 import { tableIn } from "./places.ts";
@@ -23,7 +23,7 @@ interface Place {
 export async function checkLinks(place: Place, readers: readonly Principal[], record: NewRecord): Promise<void> {
   const links = linksOf(record);
   const others = links.filter((link) => !isItself(record, link));
-  const named = others.map(({ target, id }) => ({ collection: nameOf(place.model, target), id, readers }));
+  const named = others.map(({ target, id }) => ({ collection: collectionIn(place.model, target).name, id, readers }));
   const missing = (await outOfReach(place.session, place, named)).flatMap((index) => others[index]?.name ?? []);
   if (others.length < links.length && !(await isReadable(place, readers, record))) {
     missing.push(...links.filter((link) => isItself(record, link)).map(({ name }) => name));
@@ -31,14 +31,6 @@ export async function checkLinks(place: Place, readers: readonly Principal[], re
   if (missing.length > 0) {
     throw notFound(missing);
   }
-}
-
-function nameOf({ collections }: Model, { owner, id }: Link["target"]): string {
-  const found = collections.find((one) => one.owner === owner && one.id === id);
-  if (found === undefined) {
-    throw new TypeError("A relation leads to a collection that the model does not have.");
-  }
-  return found.name;
 }
 
 async function isReadable(place: Place, readers: readonly Principal[], record: NewRecord): Promise<boolean> {
@@ -126,7 +118,7 @@ async function eachWithNew(question: Question, parts: readonly Plain[]): Promise
 /** Reads the target only if it can still be read: another action can have hidden or deleted it since the look before. */
 async function ask({ place, readers, params }: Question, link: Link, some: Plain): Promise<boolean> {
   const { model, tables, access, session } = place;
-  const name = nameOf(model, link.target);
+  const name = collectionIn(model, link.target).name;
   const table = tableIn(tables, link.target);
   const reading = access.ruleOf(readers, `${name}.read`);
   const at = { tables, collection: table.collection, name: "t" };

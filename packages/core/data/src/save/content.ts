@@ -158,7 +158,7 @@ function refuseLater({ name, fields }: Collection, filled: readonly Filled[], gi
   const later = filled.find(
     ({ name: own, field, value }) =>
       (field.type === "file" && (given.get(own) ?? null) !== null) ||
-      (field.type === "relation" && value !== null && (field.target.owner === "core" || "many" in field)),
+      (field.type === "relation" && value !== null && "many" in field),
   );
   if (later !== undefined) {
     notYet(`a value in ${later.name}, because nothing tests yet what it points to`);

@@ -241,7 +241,7 @@ test("RFC 16 rule 23: a driver gets the next statement when the one before it is
       seen.push(`${name} starts`);
       await pause(1);
       seen.push(`${name} ends`);
-      return { rows: [], columns: [], count: 0 };
+      return { rows: [], columns: [], types: [], count: 0 };
     },
     ...{ works: () => true, breakOff: () => {}, clean: async () => {}, end: async () => {} },
   };
@@ -275,7 +275,7 @@ test("RFC 16 rule 50: a connection whose transaction may still be open is closed
         if (text.startsWith(fails)) {
           throw new Error(fails);
         }
-        return { rows: [], columns: [], count: 0 };
+        return { rows: [], columns: [], types: [], count: 0 };
       },
       ...{ works: () => true, clean: async () => {}, end: async () => {} },
       breakOff: () => {

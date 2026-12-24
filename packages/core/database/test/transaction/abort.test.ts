@@ -5,7 +5,7 @@ import { repeat, runOnce, type Work } from "../../src/transaction/repeat.ts";
 
 /** Notes how it ended. */
 const transactionOn = (arrived: string[]) => ({
-  query: async () => ({ rows: [], columns: [], count: 0 }),
+  query: async () => ({ rows: [], columns: [], types: [], count: 0 }),
   commit: async () => void arrived.push("commit"),
   undo: async () => void arrived.push("undo"),
 });

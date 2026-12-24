@@ -19,7 +19,7 @@ export async function addressFor(t: TestContext, app: string) {
   assert.ok(read.ok);
   const outcome = await expand({ database: { ...setup, name }, history: read.history });
   assert.ok(outcome.ok, JSON.stringify(outcome));
-  const { seen, changes, port } = await watched(t, server);
+  const { seen, changes, away, port } = await watched(t, server);
   const variables = {
     ...{ APP__CORE__DATABASE_ENGINE: engine, APP__CORE__DATABASE_HOST: "127.0.0.1", APP__CORE__DATABASE_NAME: name },
     ...{ APP__CORE__DATABASE_PORT: String(port), APP__CORE__DATABASE_USER: server.user },
@@ -33,7 +33,7 @@ export async function addressFor(t: TestContext, app: string) {
     const directory = await openDirectory({ ...setup, name });
     return directory.list().finally(directory.close);
   };
-  return { variables, seen, changes, workspaces, name };
+  return { variables, seen, changes, away, workspaces, name };
 }
 
 export async function freePort(): Promise<number> {

@@ -52,9 +52,9 @@ const isThere = (path: string) =>
   );
 
 /**
- * The nearest folder with an app, from this one upwards. Without one, `folder` itself: whoever loads it says what is
- * missing. Another user could put an app above a folder of ours, so that a command there would run their code. Nothing
- * of the file is read here, and `user` is only another one in tests. Windows has no such numbers.
+ * The nearest folder with an app, from this one upwards. Another user could put an app above a folder of ours, so that
+ * a command there would run their code. So without an app nothing is loaded: one that comes after this look was never
+ * looked at. Nothing of the file is read here, and `user` is only another one in tests. Windows has no such numbers.
  */
 export async function nearestApp(
   folder: string,
@@ -75,7 +75,7 @@ export async function nearestApp(
     const whose = whoseIs(user, own, above);
     return whose === "ours" ? { ok: true, folder: app } : { ok: false, problem: refusals[whose](found) };
   }
-  return { ok: true, folder };
+  return { ok: false, problem: noApp(folder) };
 }
 
 /**
@@ -95,6 +95,13 @@ export function whoseIs(user: Owner, own: readonly Part[], above: readonly Owner
   }
   return notOurs.some((owner) => owner !== undefined) ? "foreign" : "unknown";
 }
+
+const noApp = (folder: string): CliProblem => ({
+  code: "cli.no_app",
+  where: [],
+  message: `There is no app in ${shownPath(folder)}, nor in a folder above it.`,
+  fix: 'go into the folder of the app, or name it with "--app".',
+});
 
 const refusal =
   (message: string, fix: string) =>

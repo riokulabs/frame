@@ -1,0 +1,14 @@
+# PostgreSQL for the help desk, reachable from this computer alone. The password comes from the file .env beside this one.
+services:
+  database:
+    image: docker.io/library/postgres:18
+    ports: ["127.0.0.1:55432:5432"]
+    volumes: ["data:/var/lib/postgresql"] # With a name, so that `down --volumes` removes it with Podman too.
+    environment:
+      POSTGRES_USER: help_desk
+      POSTGRES_DB: help_desk
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Write the file .env first}
+    cpus: 2
+    mem_limit: 1g
+volumes:
+  data:

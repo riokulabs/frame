@@ -136,6 +136,41 @@ export function fromDriver<F extends keyof Forms>(form: F, value: unknown): Form
   return found;
 }
 
+/** What a driver knows of a column that no model names (rule 71). MariaDB has one type for both kinds of moments. */
+export type ColumnType = Exclude<Form, "integer" | "datetime" | "localDatetime"> | "moment";
+
+/** The value of such a column, as it stands in `others`. */
+export function toOther(type: ColumnType, value: unknown): Json {
+  return type === "moment" ? String(fromDriver("datetime", value)).replace("Z", "") : fromDriver(type, value);
+}
+
+/** Turns a value of `others` into the form that the column has in a model which knows it (rule 72). */
+export function fromOther<F extends keyof Forms>(form: F, value: Json): Forms[F] {
+  // JSON is the only form in which null is a value. In every other one, a null has no reader.
+  return fromDriver(form, asDriven(form, value)) as Forms[F];
+}
+
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+/** As a driver would give it, or undefined for what never stands in `others` for a column of this form. */
+function asDriven(form: Form, value: Json): unknown {
+  switch (form) {
+    case "json":
+      return JSON.stringify(value);
+    case "float":
+      return value; // Its reader takes nothing but a number.
+    case "boolean":
+      return typeof value === "boolean" ? value : undefined;
+    case "id":
+      return textLike(uuid)(value);
+    case "datetime":
+    case "localDatetime":
+      return textLike(/^.{10}T.{8}\.\d{3}$/)(value)?.replace("T", " ");
+    default:
+      return anyText(value);
+  }
+}
+
 const textLike = (pattern: RegExp) => (value: unknown) =>
   typeof value === "string" && pattern.test(value) ? value : undefined;
 const anyText = textLike(/^/);
