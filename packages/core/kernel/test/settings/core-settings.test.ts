@@ -78,6 +78,7 @@ test("RFC 20 rule 28: each setting has its value or its default, and the secrets
       port: 3000,
       workspaceHeader: false,
       signUp: false,
+      proxies: [],
     },
   });
   assert.throws(() => empty.get("databaseColour"), { code: "plugin.undeclared_setting", message: /^core reads / });

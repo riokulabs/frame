@@ -6,18 +6,31 @@ import { DataError, notFound } from "../error.ts";
 import { columnsOf, systemColumns } from "./columns.ts";
 import type { Filled } from "./content.ts";
 import { addFolds, changeFolds } from "./folds.ts";
+import { takeId } from "./made.ts";
 import { tableIn } from "./places.ts";
 import type { NewRecord } from "./rights.ts";
 
-/** Each statement comes after the one before it: the row in `sys_record` decides who has the ID. */
-export async function writeNew(session: Session, tables: readonly Table[], record: NewRecord): Promise<void> {
+/**
+ * Each statement comes after the one before it: the row in `sys_record` decides who has the ID. Only one that was given can
+ * be wanted by two at once.
+ */
+export async function writeNew(
+  session: Session,
+  tables: readonly Table[],
+  record: NewRecord,
+  isGiven = false,
+): Promise<void> {
   const { collection, id, system, filled } = record;
   const table = tableIn(tables, collection);
   const workspace = { workspace_id: session.workspaceId };
   const entry = { ...workspace, id, collection: `${collection.owner}.${collection.id}`, state: "live" };
-  await session.run(session.build.insertInto("sys_record").values(entry)).catch((error: unknown) => {
-    throw isTaken(error) ? idTaken() : error;
-  });
+  if (isGiven) {
+    await takeId(session, entry);
+  } else {
+    await session.run(session.build.insertInto("sys_record").values(entry)).catch((error: unknown) => {
+      throw isTaken(error) ? idTaken() : error;
+    });
+  }
   const row = {
     ...workspace,
     edit_version: system.version,
@@ -74,7 +87,7 @@ const isTaken = (error: unknown): error is DatabaseError =>
   error instanceof DatabaseError && error.code === "database.unique";
 
 /** The same whether a hidden record has it, a deleted one, or one of another collection. */
-const idTaken = () => new DataError("data.conflict", "This ID is taken. Give another one, or none.", ["id"]);
+export const idTaken = () => new DataError("data.conflict", "This ID is taken. Give another one, or none.", ["id"]);
 
 function namesOf({ fields = [] }: DatabaseError, filled: readonly Filled[]): string[] {
   const isOne = ({ field }: Filled) => fields.some(({ owner, id }) => owner === field.owner && id === field.id);

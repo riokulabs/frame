@@ -1,6 +1,6 @@
 // The settings of the framework itself, which stand under the key `core` beside those of the plugins (RFC 20 rules 27 to 33).
 // Those for requests: RFC 36 rules 10 and 14. `signUp`: RFC 45 rule 4.
-// `host` and `port`: RFC 31 rule 11 and RFC 47 rule 3. `publicUrl`: RFC 31 rule 7.
+// `host` and `port`: RFC 31 rule 11 and RFC 47 rule 3. `proxies`: RFC 47 rule 5. `publicUrl`: RFC 31 rule 7.
 import { isIP } from "node:net";
 import { type CoreValues, isSafe, type Mode, modeOf, type Origins, type Place } from "../safety/safety.ts";
 import { shownSteps } from "../shown.ts";
@@ -8,6 +8,7 @@ import type { Chosen, KnownPlugin } from "./check-given.ts";
 import type { Given } from "./check-places.ts";
 import type { Statement } from "./check-statement.ts";
 import { variableOf } from "./environment.ts";
+import { readNetwork } from "./network.ts";
 import type { SettingsProblem } from "./problem.ts";
 import { isSecret } from "./secret.ts";
 
@@ -55,6 +56,12 @@ const publicUrl = {
     'an address such as "https://desk.example.com", perhaps with a port, in small letters, and nothing behind it, also no "/"',
 };
 
+const network = {
+  pattern: { test: (given: string) => readNetwork(given) !== undefined },
+  described:
+    'an address such as "10.0.0.5", or a network such as "10.0.0.0/8" or "fd00::/8": at most /8 for IPv4 and /7 for IPv6, and never one that holds all of IPv4',
+};
+
 const properties: Statement["properties"] = {
   // No default: whoever reads it takes an absent one for `production` (RFC 26 rule 27).
   environment: { ...text, enum: ["development", "test", "production"] },
@@ -75,6 +82,11 @@ const properties: Statement["properties"] = {
   // Its default is in `withHost`, because it holds in development alone.
   host: { type: "string", maxLength: 253, form: host },
   port: { type: "integer", minimum: 1, maximum: 65_535, default: 3000 },
+  proxies: {
+    ...{ type: "array", items: { type: "string", form: network }, maxItems: 50, default: [] },
+    description:
+      "The programs in front of the app. What they say of the sender of a request counts, so name only them, and never a network with people in it: each of them could choose the address that counts as theirs.",
+  },
   publicUrl: { type: "string", maxLength: 300, form: publicUrl },
   bodyLimit: { type: "integer", minimum: 1, maximum: 16 * megabyte, default: megabyte },
   workspaceHost: { type: "string", maxLength: 253, form: workspaceHost },
@@ -90,22 +102,29 @@ export const coreWith = (required: readonly string[] = []): KnownPlugin => ({
   ...{ name: noPackage, key: "core", properties, required },
 });
 
+/** The settings that only the place where the app runs can know, and what to write there. */
+const fromOutside: Readonly<Record<string, string>> = {
+  environment: '"development", "test" or "production"',
+  proxies: 'the list, such as ["127.0.0.1"],',
+};
+
 /**
- * What the configuration gives, where `environment` is refused whatever stands there: the same files run everywhere, so
- * they cannot know it (RFC 26 rule 27).
+ * What the configuration gives, where each of these is refused whatever stands there: the same files run everywhere, so
+ * they cannot know it (RFC 26 rule 27, RFC 47 rule 5).
  */
-export const withoutEnvironment = (fromConfig: readonly Given[], where: string): Given[] =>
+export const withoutOutside = (fromConfig: readonly Given[], where: string): Given[] =>
   fromConfig.map((given) => {
     const { plugin, setting } = given.target ?? {};
-    if (plugin?.name !== noPackage || setting !== "environment") {
+    const value = setting === undefined || !Object.hasOwn(fromOutside, setting) ? undefined : fromOutside[setting];
+    if (plugin?.name !== noPackage || setting === undefined || value === undefined) {
       return given;
     }
     const problem: SettingsProblem = {
       code: "settings.invalid_value",
       plugins: [],
-      message: '"environment" of core comes only from outside the app, and never from app.config.json.',
+      message: `"${setting}" of core comes only from outside the app, and never from app.config.json.`,
       where: [where + shownSteps([plugin.key, setting])],
-      fix: `take it out, and write "development", "test" or "production" in the variable ${variableOf(plugin.key, setting)}.`,
+      fix: `take it out, and write ${value} in the variable ${variableOf(plugin.key, setting)}.`,
     };
     return { target: given.target, checked: { ok: false, problems: [problem] } };
   });
