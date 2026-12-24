@@ -18,24 +18,24 @@ A **company** is a workspace. A **route** is an address with code of the app beh
 
 The names of files are those that Tom would choose. The designs decide how the code in them looks.
 
-| File                        | What is in it                                                                 | Story   | Step |
-| --------------------------- | ----------------------------------------------------------------------------- | ------- | ---- |
-| `schema/customer.json`      | Name, mail address, and the plan: `standard` or `partner`                     | all     | 1    |
-| `schema/project.json`       | Name, and its customer                                                        | all     | 1    |
-| `schema/invoice.json`       | Number, project, note, day when it is due, total, status, and to whom it went | all     | 1    |
-| `schema/invoice-line.json`  | Invoice, text, quantity, price of one                                         | S-108.2 | 1    |
-| `schema/payment.json`       | Invoice, amount, the ID at the payment service. Append-only                   | S-108.3 | 1    |
+| File                        | What is in it                                                                             | Story   | Step |
+| --------------------------- | ----------------------------------------------------------------------------------------- | ------- | ---- |
+| `schema/customer.json`      | Name, mail address, and the plan: `standard` or `partner`                                 | all     | 1    |
+| `schema/project.json`       | Name, and its customer                                                                    | all     | 1    |
+| `schema/invoice.json`       | Number, project, note, day when it is due, total, status, and to whom it went             | all     | 1    |
+| `schema/invoice-line.json`  | Invoice, text, quantity, price of one                                                     | S-108.2 | 1    |
+| `schema/payment.json`       | Invoice, amount, the ID at the payment service. Append-only                               | S-108.3 | 1    |
 | `access/roles.ts`           | `accountant` and `worker` for people, `sender`, `payments` and `customer-page` for routes | all     | 1    |
-| `routes/project-summary.ts` | What is still unpaid in a project                                             | S-108.1 | 1    |
-| `routes/send-invoice.ts`    | Sending an invoice                                                            | S-108.2 | 1    |
-| `routes/pay.ts`             | The page that a customer opens                                                | S-108.3 | 1    |
-| `routes/payments.ts`        | The message of the payment service                                            | S-108.3 | 1    |
-| `routes/invoices.ts`        | Changes to the ready-made routes for invoices                                 | S-108.4 | 1    |
-| `routes/around.ts`          | Rules for many routes at once                                                 | S-108.5 | 1    |
-| `services/pricing.ts`       | What a customer pays                                                          | S-108.2 | 1    |
-| `tests/`                    | Tests of all this, as Tom would write them                                    | S-108.7 | 1    |
-| `events/`, `jobs/`          | The receipt, and the reminders                                                | S-108.6 | 2    |
-| `routes/live.ts`            | Changes as they happen                                                        | S-108.6 | 2    |
+| `routes/project-summary.ts` | What is still unpaid in a project                                                         | S-108.1 | 1    |
+| `routes/send-invoice.ts`    | Sending an invoice                                                                        | S-108.2 | 1    |
+| `routes/pay.ts`             | The page that a customer opens                                                            | S-108.3 | 1    |
+| `routes/payments.ts`        | The message of the payment service                                                        | S-108.3 | 1    |
+| `routes/invoices.ts`        | Changes to the ready-made routes for invoices                                             | S-108.4 | 1    |
+| `routes/around.ts`          | Rules for many routes at once                                                             | S-108.5 | 1    |
+| `services/pricing.ts`       | What a customer pays                                                                      | S-108.2 | 1    |
+| `tests/`                    | Tests of all this, as Tom would write them                                                | S-108.7 | 1    |
+| `events/`, `jobs/`          | The receipt, and the reminders                                                            | S-108.6 | 2    |
+| `routes/live.ts`            | Changes as they happen                                                                    | S-108.6 | 2    |
 
 **Steps:** 1 is an app's own code, 2 is work that happens later. The product goes on after that: with real sign-in and mail (3), then with an invoice as a PDF that is kept and found again (4), and at last installed from a package registry like any other app (5). Each of these gets its stories here before it is designed.
 

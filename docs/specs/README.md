@@ -93,7 +93,7 @@ The parts of a spec that come in another stage stand [at the end](#parts-that-co
 | [S-104](./S-104-get-on-from-any-answer.md)                    | Commands for an app that exists, and what comes next                       |                                                                                       |
 | [S-105](./S-105-look-it-up-and-trust-it.md)                   | Pages to look things up in, and how they stay true                         | The description of an app, in S-105.4: RFC 37 is not built whole                      |
 | [S-106](./S-106-a-command-of-my-own.md)                       | Commands that an app or a plugin adds                                      | On a production target: waits for a way to sign in at the terminal                    |
-| [S-108](./S-108-send-invoices-for-many-companies.md)          | The example product, which grows with the framework                        | Routes: need CON-01 to allow them                                                      |
+| [S-108](./S-108-send-invoices-for-many-companies.md)          | The example product, which grows with the framework                        | Routes: need CON-01 to allow them                                                     |
 | [S-109](./S-109-write-my-own-routes-and-services.md)          | Routes, services and rules in the code of an app                           | Needs CON-01 to allow routes                                                          |
 
 ## Drafts: drafts and languages in the core
