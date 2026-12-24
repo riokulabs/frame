@@ -7,5 +7,6 @@
     "allowJs": true,
     "checkJs": true
   },
-  "include": ["scripts", "tests", "packages/*/*/test"]
+  "include": ["scripts", "tests", "packages/*/*/test", "comparisons/payload"],
+  "exclude": ["**/node_modules", "comparisons/payload/with-payload"]
 }
