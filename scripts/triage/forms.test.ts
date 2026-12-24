@@ -61,6 +61,20 @@ test("a form that is filled in misses nothing, and each needed part alone is not
   }
 });
 
+test("an answer may have headings and bold lines of its own, and a block of code that is never closed", () => {
+  for (const answer of [
+    "**Steps**\n\n1. Start the app",
+    "### On PostgreSQL\n\nIt stops.",
+    "**Version**\n\nIt stops.",
+    "```\nnode run.ts",
+  ]) {
+    for (const heading of ["What happens", "The shortest way to see it"]) {
+      assert.deepEqual(missingIn(inForm({ ...bug, [heading]: answer })), [], answer);
+    }
+  }
+  assert.deepEqual(waitsFor("### Waits for\n\n#12\n\n### Seen in\n\n#50"), [12]);
+});
+
 test("the answers give the kind, the area and regression", () => {
   assert.deepEqual(labelsFrom(inForm(bug)), ["bug", "area:http"]);
   assert.deepEqual(labelsFrom(inForm({ ...bug, "Which part": "I do not know" })), ["bug"]);
@@ -86,9 +100,10 @@ test("what an issue waits for stands below the heading, or on a line of an older
 });
 
 test("(S) a hostile text is only text", () => {
+  const known = new Set(["A", "B"]);
   // A comment that never ends hides the rest on GitHub too.
-  assert.deepEqual([...partsOf("### A\n\n1<!-- \n### B\n\n2")], [["A", "1"]]);
-  assert.deepEqual([...partsOf("### A\r\n~~~\r\n### B\r\n~~~\r\n### A\r\nagain")], [["A", "~~~\n### B\n~~~"]]);
+  assert.deepEqual([...partsOf("### A\n\n1<!-- \n### B\n\n2", known)], [["A", "1"]]);
+  assert.deepEqual([...partsOf("### A\r\n~~~\r\n### B\r\n~~~\r\n### A\r\nagain", known)], [["A", "~~~\n### B\n~~~"]]);
   assert.equal(asCode("`@kite/team` <img src=x>\n::error::y"), "`@kite/team  <img src=x> ::error::y`");
   const long = `${"#".repeat(50_000)} ${"<!--".repeat(50_000)} ${"#1 ".repeat(50_000)}`;
   const began = performance.now();

@@ -8,13 +8,18 @@ import { changeLabels, type GitHub, type Issue, type Pull } from "./github.ts";
 import { asCode, isEmpty, numbersIn, partsOf } from "./parts.ts";
 
 const needed = ["What and why", "Issue", "How it was tested", "Breaking changes"];
+/** Those of the template. */
+const headings = new Set([...needed, "Example", "Checklist"]);
+/** How people say that nothing breaks. */
+const nothing = /^(?:(?:none|no|nothing|n\/?a|not applicable|there (?:is|are) (?:none|no|nothing))\b|[-–—]\s*$)/iu;
 const isBot = ({ user }: Pull) => user?.type === "Bot" && user.login === "dependabot[bot]";
 /** A stranger cannot give a label to every issue by naming them all. */
 const mostNamed = 10;
 
 /** The issues that it closes, or of which it is a part. */
-export function namedIn({ body }: Pick<Pull, "body">): number[] {
-  const [part = ""] = [partsOf(body).get("Issue")];
+export function namedIn({ body, base }: Pick<Pull, "body" | "base">): number[] {
+  const own = `https://github.com/${base.repo.full_name}/issues/`;
+  const part = (partsOf(body, headings).get("Issue") ?? "").replaceAll(own, "#");
   const found = part.matchAll(
     /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|part of):?\s+((?:#\d+[\s,]*(?:and\s+)?)+)/giu,
   );
@@ -34,7 +39,7 @@ export function labelsOf(title: string): string[] | undefined {
 export async function problemsOf(github: GitHub, pull: Pull, scopes: string[]): Promise<string[]> {
   const { title, base } = pull;
   const body = pull.body ?? "";
-  const parts = partsOf(body);
+  const parts = partsOf(body, headings);
   const problems = formatProblems(`${title}\n\n${body}`, scopes, true).map((one) => `Title: ${asCode(one)}`);
   for (const { line } of attributionLines(`${title}\n${body}`)) {
     const place = line === 1 ? "The title" : `Line ${line - 1} of the text`;
@@ -49,7 +54,7 @@ export async function problemsOf(github: GitHub, pull: Pull, scopes: string[]): 
   const empty = needed.filter((heading) => isEmpty(parts.get(heading)));
   problems.push(...empty.map((heading) => `The part **${heading}** is missing or empty.`));
   const breaks = parts.get("Breaking changes") ?? "";
-  if (!isEmpty(breaks) && !/^(?:none|no|nothing)\b/iu.test(breaks) && !/^[^\s:]*!: /u.test(title)) {
+  if (!isEmpty(breaks) && !nothing.test(breaks) && !/^[^\s:]*!: /u.test(title)) {
     problems.push('**Breaking changes** says that something breaks, but the title has no "!" before the colon.');
   }
   if (!empty.includes("Issue")) {

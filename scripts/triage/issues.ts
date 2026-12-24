@@ -8,7 +8,7 @@ import { issuesOf, waitingOf } from "./waiting.ts";
  * The last number before the new forms were on main. Nobody asks an older issue for what its form did not have: whoever
  * does not answer is closed after 28 days.
  */
-export const lastBeforeForms = 1254;
+export const lastBeforeForms = 1271;
 const waitingForAnswer = ["needs info", "needs reproduction"];
 const ourBots = ["dependabot[bot]", "github-actions[bot]"];
 const team = ["OWNER", "MEMBER", "COLLABORATOR"];

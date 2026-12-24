@@ -12,6 +12,7 @@ const setup = (t: TestContext) => {
   const run = (number = 7) => onPull(github, world.pulls.get(number) ?? assert.fail());
   return { world, github, run };
 };
+const base = { ref: "main", repo: { full_name: "kite/frame" } };
 const breaking = "The option is gone.\n\nBREAKING CHANGE: the option `a` is gone";
 
 test("a pull request that has all it needs is green", async (t) => {
@@ -24,11 +25,27 @@ test("a pull request that has all it needs is green", async (t) => {
     world.pull(7, { title, body: pullText(answers) });
     assert.deepEqual(await problemsOf(github, world.pulls.get(7) as Pull, ["http"]), [], title);
   }
-  world.pull(7, { body: pullText(), base: { ref: "release/1.x" } });
+  world.pull(7, { body: pullText(), base: { ...base, ref: "release/1.x" } });
   assert.deepEqual(await problemsOf(github, world.pulls.get(7) as Pull, ["http"]), []);
   // A bot of ours fills in no template, but its title still becomes the commit.
   world.pull(7, { title: "build(deps): bump a", user: { login: "dependabot[bot]", type: "Bot" } });
   assert.deepEqual(await problemsOf(github, world.pulls.get(7) as Pull, ["deps"]), []);
+});
+
+test("people order what they write, and say in their own words that nothing breaks", async (t) => {
+  const { world, github } = setup(t);
+  for (const answers of [
+    { "How it was tested": "**Unit tests**\n\n`node --test`" },
+    { "How it was tested": "### By hand\n\nTwo requests" },
+    { Issue: "Closes https://github.com/kite/frame/issues/12" },
+    ...["N/A", "n/a.", "-", "There are none", "Not applicable"].map((text) => ({ "Breaking changes": text })),
+  ]) {
+    world.pull(7, { body: pullText(answers) });
+    assert.deepEqual(await problemsOf(github, world.pulls.get(7) as Pull, ["http"]), [], JSON.stringify(answers));
+  }
+  // The same number in another repository is none of ours.
+  const other = pullText({ Issue: "Closes https://github.com/tom/frame/issues/12" });
+  assert.deepEqual(namedIn({ base, body: other }), []);
 });
 
 test("each thing that is missing or wrong is one sentence", async (t) => {
@@ -51,7 +68,7 @@ test("each thing that is missing or wrong is one sentence", async (t) => {
     [{ body: pullText(), title: "fix(http)!: a thing" }, /^Title: `.*no line "BREAKING CHANGE/],
     [{ body: pullText(), title: "A thing" }, /^Title: `"A thing": write it as/],
     [{ body: pullText(), title: "fix(kitchen): a thing" }, /^Title: `.*scope "kitchen" is not known/],
-    [{ body: pullText(), base: { ref: "other" } }, /neither `main` nor `release/],
+    [{ body: pullText(), base: { ...base, ref: "other" } }, /neither `main` nor `release/],
     [{ body: `${pullText()}\nCo-authored-by: Codex <a@example.org>` }, /names a tool as the author/],
   ];
   for (const [pull, expected] of cases) {
@@ -111,7 +128,7 @@ test("(S) a title and a text of a stranger are shown as code, and name a limited
   const [line] = world.commentsOf(7)[0]?.body.match(/^- Title: .*$/gmu) ?? [];
   assert.match(line ?? "", /^- Title: `[^`]*`$/);
   assert.match(world.commentsOf(7)[0]?.body ?? "", /again only with a new commit/);
-  assert.equal(namedIn({ body: pullText({ Issue: many }) }).length, 10);
+  assert.equal(namedIn({ base, body: pullText({ Issue: many }) }).length, 10);
   assert.deepEqual([labelsOf("constructor: a"), labelsOf("fix(a)!: b")], [undefined, ["bug", "breaking"]]);
 });
 

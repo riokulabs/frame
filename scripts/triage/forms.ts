@@ -1,5 +1,5 @@
 // What the forms in .github/ISSUE_TEMPLATE/ ask for, and which labels an answer gives. A test compares this with them.
-import { isEmpty, numbersIn, partsOf } from "./parts.ts";
+import { beforeHeading, isEmpty, numbersIn, partsOf, withoutComments } from "./parts.ts";
 
 interface Form {
   readonly needed: readonly string[];
@@ -38,6 +38,8 @@ export const forms: Readonly<Record<string, Form>> = {
   },
 };
 
+const headings = new Set(Object.values(forms).flatMap(({ needed, optional }) => [...needed, ...optional]));
+
 export const areas: Readonly<Record<string, string>> = {
   "Command line": "area:cli",
   "Database and migrations": "area:database",
@@ -72,7 +74,7 @@ function formOf(parts: ReadonlyMap<string, string>): string | undefined {
  * strangers: whoever may write to this repository knows what they say.
  */
 export function missingIn(body: string | null, isOfTeam = false): readonly string[] | "no form" {
-  const parts = partsOf(body);
+  const parts = partsOf(body, headings);
   const form = formOf(parts);
   if (form === undefined) {
     return "no form";
@@ -89,7 +91,7 @@ export function missingIn(body: string | null, isOfTeam = false): readonly strin
 
 /** The kind, the area and `regression`, as far as the text says them. */
 export function labelsFrom(body: string | null): string[] {
-  const parts = partsOf(body);
+  const parts = partsOf(body, headings);
   const form = formOf(parts);
   if (form === undefined) {
     return [];
@@ -105,9 +107,7 @@ export function labelsFrom(body: string | null): string[] {
 
 /** The issues that have to be closed first: below the heading, or on a line of its own in an older issue. */
 export function waitsFor(body: string | null): number[] {
-  const parts = partsOf(body);
-  const lines = [...parts.values(), ...[body ?? ""].filter(() => parts.size === 0)].flatMap((part) =>
-    [...part.matchAll(/^[^\w\r\n]{0,10}Waits for:(.*)$/gmu)].map(([, rest = ""]) => rest),
-  );
-  return numbersIn([parts.get("Waits for") ?? "", ...lines].join("\n"));
+  const below = beforeHeading(partsOf(body, headings).get("Waits for") ?? "");
+  const lines = withoutComments(body ?? "").matchAll(/^[^\w\r\n]{0,10}Waits for:(.*)$/gmu);
+  return numbersIn([below, ...[...lines].map(([, rest = ""]) => rest)].join("\n"));
 }

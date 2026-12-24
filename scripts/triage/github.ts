@@ -21,7 +21,7 @@ export interface Pull {
   mergeable: boolean | null;
   labels: { name: string }[];
   user: { login: string; type: string } | null;
-  base: { ref: string };
+  base: { ref: string; repo: { full_name: string } };
   head: { ref: string; sha: string; repo: { full_name: string } | null };
 }
 

@@ -25,7 +25,14 @@ export function standIn() {
     pull(number: number, { labels: given, ...rest }: Labelled<Pull> = {}) {
       const head = { ref: "patch", sha: "a".repeat(40), repo: { full_name: "mia/frame" } };
       const usual = { state: "open", title: "fix(http): a thing", body: "", mergeable: true, user: mia } as const;
-      pulls.set(number, { number, ...usual, base: { ref: "main" }, head, ...rest, labels: named(given) });
+      pulls.set(number, {
+        number,
+        ...usual,
+        base: { ref: "main", repo: { full_name: "kite/frame" } },
+        head,
+        ...rest,
+        labels: named(given),
+      });
     },
     comment(issue: number, body: string, user: Comment["user"] = bot) {
       const id = comments.size + 1;
