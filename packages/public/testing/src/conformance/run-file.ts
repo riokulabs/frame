@@ -141,18 +141,21 @@ function lostIn({ heard, lost, code, errors }: Once): readonly Lost[] {
   return lost === undefined && code !== 0 ? [{ why: "broken", error: errorIn(errors) }] : [{ why }];
 }
 
+/** A test can have another name each time, and then leaving it out does not help. */
+const mostRuns = 10;
+
 /** Runs the file again without a test that did not end. The tests and calls of the last run count. */
 export async function runFile(file: string, environment: NodeJS.ProcessEnv, limits: Limits): Promise<FileRun> {
   const lost: Lost[] = [];
   const outside: OutsideCall[] = [];
   const skipped = new Set<string>();
-  for (;;) {
+  for (let run = 1; ; run += 1) {
     const once = await runOnce(file, environment, [...skipped], limits);
     outside.push(...once.outside);
     const now = lostIn(once);
     lost.push(...now);
     const more = now.flatMap(({ test }) => (test === undefined || skipped.has(test) ? [] : [test]));
-    if (more.length === 0) {
+    if (more.length === 0 || run === mostRuns) {
       return { lost, outside, tests: once.heard.tests, calls: once.heard.count };
     }
     for (const test of more) {

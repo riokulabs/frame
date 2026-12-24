@@ -136,6 +136,13 @@ suite("what fails", { concurrency: 2 }, () => {
   });
 });
 
+test("S-053.1: a test that ends the process under another name each time does not repeat its file without end", async () => {
+  const code = `test("at " + process.hrtime.bigint(), () => { process.exit(0); });`;
+  const { found } = await run({ "a.test.js": code });
+  assert.equal(found.length, 10);
+  assert.ok(found.every((one) => one.code === "conformance.no_answer"));
+});
+
 suite("what is told besides", { concurrency: 2 }, () => {
   test("S-053.3: what did not run is untested: no file, no call, a skipped test and one marked as todo", async () => {
     assert.deepEqual(await run({}), {

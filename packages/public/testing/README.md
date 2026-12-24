@@ -58,7 +58,8 @@ console.log(showTestReport(report));
 - `result` is `passed` only when every test ran and succeeded on PostgreSQL and on MariaDB. Without one of the two, with a test that
   is skipped or marked as `todo`, or when no test asks the app for anything, it is `untested`. That there is no Galera is only said.
 - A call that has no answer after 10 seconds, and a file that is not over after 60, have failed. The file then runs again without
-  the test that hung or ended the process, so you also hear of the others.
+  the test that hung or ended the process, so you also hear of the others. It runs ten times at most.
+- This finds mistakes. Code that wants to look as if it passed can do that.
 - The database that a setup names has to be empty. If one is not, nothing runs.
 - One gap: a plugin that imports `fsync` or its like by name from `node:fs` is refused in these processes. `writeFile` with `flush`
   and `sync()` of an open file work, and do nothing.
