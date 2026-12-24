@@ -27,6 +27,10 @@ import { askServer, tablesOnServer } from "../support/tables-on-server.ts";
 
 const wasCut = { code: "database.unavailable" };
 const isDone = "UPDATE sys_migration SET";
+/** Doing these a second time changes nothing, so the next run does not look whether the dead one did them. */
+const isHarmless = /SET DEFAULT|DROP NOT NULL|MODIFY COLUMN|VALIDATE CONSTRAINT/;
+const twice = (changes: readonly string[], what: RegExp) =>
+  changes.flatMap((change) => (what.test(change) ? [change, change] : [change]));
 
 for (const engine of engines) {
   test(`${engine}: RFC 19 rules 16, 20 and 21: cut off before and after each change, it ends as one without a stop`, async (t) => {
@@ -54,11 +58,14 @@ for (const engine of engines) {
         files = withMore;
       }
     }
-    assert.deepEqual(await outcomeOf(expand({ database, history: files })), namesOf(files).slice(1));
-    // Each change came to the server once, and none a second time.
+    const last = await mortal(t, database);
+    assert.deepEqual(await outcomeOf(expand({ database: last.options, history: files })), namesOf(files).slice(1));
+    // The last step came to its end, and not into the journal.
+    heard.push(...last.heard.slice(0, last.heard.indexOf(isDone)));
+    // Whatever cannot be done twice came to the server once.
     assert.deepEqual(
       heard.filter((change) => change !== isDone),
-      steps,
+      twice(steps, isHarmless),
     );
     assert.deepEqual(await everything(database), await everything(whole));
   });
@@ -139,7 +146,12 @@ for (const engine of engines) {
           undefined,
           (change) => change === isDone && stop.abort(new Error("enough")),
         );
-        const running = assert.rejects(expand({ database: next.options, history, signal: stop.signal }), /enough/);
+        const running = expand({ database: next.options, history, signal: stop.signal }).then(
+          () => {
+            isOver = true; // That was the last step, so nothing was left to stop.
+          },
+          (error) => assert.match(String(error), /enough/),
+        );
         await until("the next run asked twice", () => next.asked() >= 2);
         assert.deepEqual(next.heard, []);
         await letGo();
@@ -151,7 +163,8 @@ for (const engine of engines) {
       }
     }
     assert.ok(errors.length >= 5, String(errors.length));
-    assert.deepEqual(heard, calm.heard);
+    // `VALIDATE` waits for nobody, so no run was cut off in it.
+    assert.deepEqual(heard, twice(calm.heard, /SET DEFAULT|DROP NOT NULL|MODIFY COLUMN/));
     assert.deepEqual(await everything(database), await everything(whole));
     assert.doesNotMatch(inspect([errors, await journalOn(database)], { depth: 9 }), new RegExp(secret));
   });

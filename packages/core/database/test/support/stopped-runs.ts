@@ -27,8 +27,9 @@ const flag = (value: string): Field => ({
   ...{ required: true, unique: false },
 });
 const due: Field = { ...app("fld_due"), name: "dueAt", type: "datetime", ...loose };
-const team = realCollection(app("col_team"), "team", [due]);
-const named = realCollection(app("col_team"), "team", [due, text("name")]);
+const since: Field = { ...app("fld_since"), name: "since", type: "datetime", ...loose };
+const team = realCollection(app("col_team"), "team", [since]);
+const named = realCollection(app("col_team"), "team", [since, text("name")]);
 const ticket = (...fields: Field[]) => realCollection(app("col_ticket"), "ticket", fields);
 const tag = realCollection(app("col_tag"), "tag", [link("ticket", app("col_ticket"))]);
 const first = ticket(text("subject", { required: true }), text("code", { unique: true }), flag("low"));
