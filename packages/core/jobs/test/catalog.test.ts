@@ -150,7 +150,7 @@ test("tries from 1 to 10 or seconds up to 7 days, as whole numbers, and not both
   assert.deepEqual(wrong(ofApp(job({ tries: 3, tryFor: 60 }))), invalid("ticket.confirm: tryFor"));
 });
 
-test("(S) S-057.4: a secret in a definition is in no problem, and what is wrong is still said", () => {
+test("(S) a secret in a definition is in no problem, and what is wrong is still said", () => {
   const secret = "s3cret-value";
   const made = makeJobs(model, [ofApp(job({ [secret]: 1 }), job({ tries: secret }, "ticket.remind"))], (text) =>
     text.includes(secret),

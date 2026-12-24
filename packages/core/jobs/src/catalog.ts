@@ -157,7 +157,22 @@ function read(model: Model, author: Author, index: number, definition: unknown):
     report.refuse(at("name"), "is missing", 'write it first, before the object: defineJob("ticket.confirm", { ... })');
     return { author, index, report };
   }
-  const good = readObject(report, place, definition, forms);
+  const job = readEntries(model, author, { definition, name, report, at, place });
+  return { author, index, report, ...(name !== undefined && { name }), ...(job && { job }) };
+}
+
+interface Definition {
+  readonly definition: object;
+  /** Absent if it is wrong. The report has that already. */
+  readonly name: string | undefined;
+  readonly report: Report;
+  readonly place: ReturnType<typeof definitionPlace>;
+  readonly at: (entry: keyof ReturnType<typeof formsFor>) => ReturnType<typeof inside>;
+}
+
+/** Gives the job if none of its entries has a mistake. Otherwise the report has them all. */
+function readEntries(model: Model, author: Author, { definition, name, report, at, place }: Definition) {
+  const good = readObject(report, place, definition, formsFor(author.owner));
   const input = readFields(report, "input", at("input"), (good.get("input") ?? {}) as object);
   const [tries, seconds, runsAs] = [good.get("tries"), good.get("tryFor"), good.get("runsAs")];
   const role = typeof runsAs === "string" ? { runsAs } : {};
@@ -174,7 +189,7 @@ function read(model: Model, author: Author, index: number, definition: unknown):
     report.refuse(at("tryFor"), 'stands beside "tries"', "keep one of them");
   }
   if (name === undefined || report.found.length > 0) {
-    return { author, index, report, ...(name !== undefined && { name }) };
+    return undefined;
   }
   const job: KnownJob = {
     owner: author.owner,
@@ -185,7 +200,7 @@ function read(model: Model, author: Author, index: number, definition: unknown):
     until: seconds === undefined ? { tries: Number(tries ?? mostTries) } : { seconds: Number(seconds) },
     run: good.get("run") as JobDefinition["run"],
   };
-  return { author, index, name, report, job };
+  return job;
 }
 
 /** An action may have the same name. Two authors cannot meet: each name begins with its owner. */
