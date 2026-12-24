@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { inWords, warningInWords } from "@unpublished/kernel";
+import { inWords, waitingInWords, warningInWords } from "@unpublished/kernel";
 
 const problem = { code: "schema.unknown_key", message: "One line.\nAnother one.", fix: "take it out." };
 const placeOf = (...where: Parameters<typeof inWords>[0]["where"]) =>
@@ -33,6 +33,13 @@ test("a warning says that it is one", () => {
   assert.equal(
     warningInWords({ ...problem, where: ["schemas"] }),
     "warning schema.unknown_key\n  One line.\n  Another one.\n  Where: schemas\n  Fix: take it out.\n",
+  );
+});
+
+test("RFC 20 rule 40: what may pass by itself has the word waiting", () => {
+  assert.equal(
+    waitingInWords({ ...problem, where: ["schemas"] }),
+    "waiting schema.unknown_key\n  One line.\n  Another one.\n  Where: schemas\n  Fix: take it out.\n",
   );
 });
 

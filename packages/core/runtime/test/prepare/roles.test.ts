@@ -5,7 +5,7 @@ import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { type PreparedApp, type PrepareOptions, prepareApp } from "@unpublished/runtime";
-import { address, appWith, example, migrated, noServer } from "../support/example-app.ts";
+import { address, appWith, example, migrated, noServer, stopWhenItWaits } from "../support/example-app.ts";
 
 const contracts = join(import.meta.dirname, "../../../contracts");
 const imports = 'import { allow, defineRestriction, defineRole } from "@unpublished/contracts";\n';
@@ -106,7 +106,7 @@ test("no file of an app can make test.all, ask for it or run an action as it, al
 
 test("runApp never makes test.all, whatever it is given and whatever the environment says", async () => {
   // Nothing tells from outside which roles a running app has. So this watches whether the role is made.
-  const script = `const { set } = Map.prototype;
+  const script = `${stopWhenItWaits} const { set } = Map.prototype;
     Map.prototype.set = function (key, value) {
       if (key === "test.all") { console.log("made"); }
       return set.call(this, key, value);
@@ -118,7 +118,7 @@ test("runApp never makes test.all, whatever it is given and whatever the environ
     "app.config.json": { app: "helpdesk", plugins: ["survey"] },
     "node_modules/survey/package.json": { type: "module" },
     "node_modules/survey/plugin.manifest.json": { format: 1, key: "survey", module: "./index.js" },
-    // It fails, so that the process ends without a signal.
+    // It would say so if it was started.
     "node_modules/survey/index.js":
       'export default { key: "survey", start() { console.log("started"); throw new Error("enough"); } };',
   };
@@ -136,5 +136,5 @@ test("runApp never makes test.all, whatever it is given and whatever the environ
   };
   assert.deepEqual(outputOf("kit"), ["made\n", ""]);
   // So it was prepared, and only then found no server.
-  assert.deepEqual(outputOf("run"), ["", "error database.unavailable"]);
+  assert.deepEqual(outputOf("run"), ["", "waiting database.unavailable"]);
 });

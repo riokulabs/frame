@@ -9,6 +9,8 @@ import { emptyDatabase, engines } from "../support/empty-database.ts";
 // The certificate of the server is for localhost and 127.0.0.1, and nobody but itself signed it.
 const { ca } = JSON.parse(process.env.TEST_DATABASE ?? "{}") as { ca: string };
 const [other = ""] = rootCertificates;
+/** RFC 20 rule 40: the code of Node.js tells it from a server that is down. */
+const itself = "DEPTH_ZERO_SELF_SIGNED_CERT";
 const unavailable = { name: "DatabaseError", code: "database.unavailable" };
 const isEncrypted = {
   postgres: "SELECT ssl AS answer FROM pg_stat_ssl WHERE pid = pg_backend_pid()",
@@ -72,11 +74,16 @@ async function isEncryptedWith(options: DatabaseOptions): Promise<boolean> {
 }
 
 /** Refused at once, and not only by the limit of 5 seconds. */
-async function refused(options: DatabaseOptions, name: string): Promise<void> {
+async function refused(options: DatabaseOptions, name: string, code?: string): Promise<void> {
   const start = performance.now();
   // Closed when it opens after all, so that the test fails and does not wait for ever.
   const opened = openPool(options).then((pool) => pool.close());
-  await assert.rejects(opened, unavailable, name);
+  const error = await opened.then(
+    () => assert.fail(`${name}: it opened`),
+    (found) => found,
+  );
+  const cause = code === undefined ? undefined : { code };
+  assert.deepEqual([error.name, error.code, error.cause], [unavailable.name, unavailable.code, cause], name);
   assert.ok(performance.now() - start < 3000, name);
 }
 
@@ -91,11 +98,11 @@ for (const engine of engines) {
   test(`${engine}: RFC 16 rule 3: a certificate that nobody trusts is refused`, async (t) => {
     const { tls, ...options } = await emptyDatabase(t, engine);
     assert.equal(tls, false);
-    await refused(options, "without a certificate of its own");
-    await refused({ ...options, tls: { ca: "" } }, "with an empty one");
-    await refused({ ...options, tls: { ca: other } }, "with that of somebody else");
+    await refused(options, "without a certificate of its own", itself);
+    await refused({ ...options, tls: { ca: "" } }, "with an empty one", itself);
+    await refused({ ...options, tls: { ca: other } }, "with that of somebody else", itself);
     const loose = { ca: other, rejectUnauthorized: false };
-    await refused({ ...options, tls: loose }, "with an option that switches the check off");
+    await refused({ ...options, tls: loose }, "with an option that switches the check off", itself);
   });
 
   test(`${engine}: RFC 16 rule 3: a certificate for another host is refused, although it is trusted`, async (t) => {
@@ -103,7 +110,7 @@ for (const engine of engines) {
     const elsewhere = await between(t, options, "127.0.0.2");
     // Without TLS the way is open, so it is the certificate that is refused.
     assert.equal(await isEncryptedWith({ ...options, ...elsewhere }), false);
-    await refused({ ...options, ...elsewhere, tls: { ca } }, "another address");
+    await refused({ ...options, ...elsewhere, tls: { ca } }, "another address", "ERR_TLS_CERT_ALTNAME_INVALID");
   });
 
   test(`${engine}: RFC 16 rule 3: a server without encryption is refused, and not used without it`, async (t) => {

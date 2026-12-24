@@ -50,6 +50,7 @@ export async function watched(t: TestContext, target?: Server) {
   const sent: Buffer[] = [];
   const sockets = new Set<Socket>();
   let isAway = false;
+  let cut: string | undefined;
   const between = createServer({ noDelay: true }, (client) => {
     if (isAway) {
       client.on("error", () => {}).destroy();
@@ -62,6 +63,10 @@ export async function watched(t: TestContext, target?: Server) {
     client.on("data", (data: Buffer) => {
       own.push(data);
       sent.push(data);
+      if (cut !== undefined && data.includes(cut)) {
+        cut = undefined;
+        client.destroy();
+      }
     });
     client
       .on("error", () => {})
@@ -100,5 +105,9 @@ export async function watched(t: TestContext, target?: Server) {
     Buffer.concat(sent)
       .toString("latin1")
       .match(/(?:CREATE|ALTER|DROP) \w+|(?:INSERT INTO|DELETE FROM|UPDATE) \w+(?= SET| WHERE| \()/gi) ?? [];
-  return { seen, changes, away, port: (between.address() as AddressInfo).port };
+  /** Cuts the first connection that sends this, once. */
+  const cutAt = (text: string) => {
+    cut = text;
+  };
+  return { seen, changes, away, cutAt, port: (between.address() as AddressInfo).port };
 }

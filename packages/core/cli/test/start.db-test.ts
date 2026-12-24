@@ -123,7 +123,7 @@ const addressOf = (name: string, at = port): Record<string, string> => ({
 
 const main = fileURLToPath(new URL("../dist/main.js", import.meta.url));
 const listener = `process.stdin.once("data", () => process.emit("SIGTERM")).unref();`;
-/** Once the app runs, `whileRunning` is called, and then the program gets what a server sends to stop it. */
+/** Once the app runs, `whileRunning` is called. Then, or once it waits, the program gets what a server sends to stop it. */
 async function start(app: string, variables: Readonly<Record<string, string>>, whileRunning = () => {}) {
   const hook = `data:text/javascript,${encodeURIComponent(listener)}`;
   const child = spawn(process.execPath, ["--import", hook, main, "start"], {
@@ -138,6 +138,8 @@ async function start(app: string, variables: Readonly<Record<string, string>>, w
       if (output.stdout.endsWith("is running\n") && !child.stdin.writableEnded) {
         whileRunning();
         child.stdin.end("stop");
+      } else if (/^waiting .*\n {2}Fix: .*\n$/su.test(output.stderr) && !child.stdin.writableEnded) {
+        child.stdin.end("stop");
       }
     });
   }
@@ -146,6 +148,7 @@ async function start(app: string, variables: Readonly<Record<string, string>>, w
   return { code, ...output };
 }
 const failed = (stderr: string) => ({ code: 1, stdout: "", stderr });
+const waiting = (stderr: string) => ({ code: 0, stdout: "", stderr });
 const running = { code: 0, stdout: "survey started\nhelpdesk is running\n", stderr: notListening };
 
 test("RFC 26 rule 1: it starts the app, never asks for the password for migrations, and a stop is no failure", async (t) => {
@@ -198,7 +201,7 @@ test("RFC 26 rule 1: too early, it says which command comes next, and starts no 
   const empty = await appAfter(t, "resolve", "migrate");
   assert.deepEqual(
     await start(empty.app, { ...production, ...addressOf(empty.name) }),
-    failed(`error migration.not_applied
+    waiting(`waiting migration.not_applied
   This database does not have all migrations of this release yet.
   Where: ${empty.file}
   Fix: Expand the database with the files of this release. The command: "${program} migrate expand".
@@ -206,19 +209,25 @@ test("RFC 26 rule 1: too early, it says which command comes next, and starts no 
   );
 });
 
-const unavailable = failed(`error database.unavailable
-  The database cannot be used now, so no plugin was started.
+const unavailable = (reason = "") =>
+  waiting(`waiting database.unavailable
+  The database cannot be used now, so no plugin was started.${reason}
   Where: settings["core"]
   Fix: check that it runs, and that "databaseHost", "databasePort", "databaseName", "databaseUser", "databasePassword" and "databaseTls" are right.
 `);
 
-test("(S) RFC 26 rule 1: without the database, nothing says the account or the password", async (t) => {
+test("(S) RFC 26 rule 1: without the database it waits, and nothing says the account or the password", async (t) => {
   const { app, name } = await appAfter(t, "resolve", "migrate", "expand");
   const variables = { ...production, ...addressOf(name) };
-  assert.deepEqual(await start(app, { ...variables, DB_PASSWORD: "geheim-1" }), unavailable, "a wrong password");
-  assert.deepEqual(await start(app, { ...variables, APP__CORE__DATABASE_PORT: "1" }), unavailable, "no server");
+  const refused = ` The reason has the code ${{ postgres: "28P01", mariadb: "1045" }[engine]}.`;
+  assert.deepEqual(
+    await start(app, { ...variables, DB_PASSWORD: "geheim-1" }),
+    unavailable(refused),
+    "a wrong password",
+  );
+  assert.deepEqual(await start(app, { ...variables, APP__CORE__DATABASE_PORT: "1" }), unavailable(), "no server");
   const { port: cut } = await line(t, true);
-  assert.deepEqual(await start(app, { ...variables, ...addressOf(name, cut) }), unavailable, "a lost connection");
+  assert.deepEqual(await start(app, { ...variables, ...addressOf(name, cut) }), unavailable(), "a lost connection");
 });
 
 test("(S) RFC 26 rule 1: a connection that is lost while the app runs shows no password", async (t) => {
