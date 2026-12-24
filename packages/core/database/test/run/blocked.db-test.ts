@@ -98,6 +98,25 @@ for (const engine of engines) {
     });
   });
 
+  test(`${engine}: RFC 19 rule 19: a run waits for a change that somebody else began, and says so when that takes too long`, async (t) => {
+    const history = await historyOf(t, ...plans);
+    const database = await begun(t, engine, history);
+    await whileHeld(t, database, async (letGo) => {
+      const change = askServer(database, "ALTER TABLE ticket ADD COLUMN of_others INTEGER");
+      await until("the change of somebody else waits", () => isWaiting(database));
+      const run = await mortal(t, database);
+      const outcome = await expandWithin({ database: run.options, history }, { ...short, quietMs: 500 });
+      assert.ok(!outcome.ok);
+      const [problem, ...more] = outcome.problems;
+      assert.deepEqual([problem?.code, problem?.where, more], ["migration.blocked", [{ place: "the database" }], []]);
+      assert.match(problem?.message ?? "", /another change of a table/);
+      assert.deepEqual(run.heard, []);
+      await letGo();
+      await change;
+      assert.deepEqual(await outcomeOf(expand({ database, history })), namesOf(history).slice(1));
+    });
+  });
+
   if (engine === "postgres") {
     test("postgres: RFC 19 rule 25: an index waits for a long transaction, and writes go on", async (t) => {
       const { history, database } = await start(t, engine, ...onlyIndex);

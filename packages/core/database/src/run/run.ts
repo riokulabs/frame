@@ -79,7 +79,7 @@ export async function expandWithin(
     });
     const lease = await takeLease(pool, engine);
     try {
-      await untilStill(lease, engine, signal);
+      await untilStill(lease, engine, waits.quietMs, signal);
       return await expandWith({ lease, engine, give: rightsFor(engine, app), signal, waits }, finished);
     } finally {
       await lease.giveBack();
@@ -96,11 +96,20 @@ export async function expandWithin(
 
 /**
  * Rule 19. The run before may be dead, while the server still does what it asked for. Whoever looked at the tables now
- * would do the same step a second time.
+ * would do the same step a second time. Nobody waits behind this run meanwhile, so it has the time of rule 25.
  */
-async function untilStill(lease: Lease, engine: Engine, signal: AbortSignal | undefined): Promise<void> {
+async function untilStill(lease: Lease, engine: Engine, atMostMs: number, signal: AbortSignal | undefined) {
+  const end = performance.now() + atMostMs;
   while (await lease.hold((query) => isChanging(query, engine))) {
     signal?.throwIfAborted();
+    if (performance.now() > end) {
+      throw stop({
+        code: "migration.blocked",
+        message: "The run had to wait too long, because the server still works on another change of a table.",
+        where: [{ place: "the database" }],
+        fix: "Wait until that change is done, or end it on the server. It can be of a run that was killed. Then start again.",
+      });
+    }
     await sleep(againMs);
   }
 }
