@@ -60,6 +60,28 @@ test("a process loads the driver of its database with the first connection, and 
   ]);
 });
 
+test("a driver that is not installed is named at once, and is no server that is away", async () => {
+  const errorFor = async (engine: Engine) => {
+    const code = `
+      import { registerHooks } from "node:module";
+      registerHooks({
+        resolve: (name, context, next) => next(["pg", "mariadb"].includes(name) ? "not-installed" : name, context),
+      });
+      const { openDatabase } = await import("@unpublished/database");
+      await openDatabase(${JSON.stringify(optionsFor(engine, 1))}).catch(({ code, message }) => {
+        console.log(JSON.stringify([code, message]));
+      });`;
+    const { stdout } = await run(process.execPath, ["--input-type=module", "--eval", code], {
+      cwd: import.meta.dirname,
+    });
+    return JSON.parse(stdout);
+  };
+  assert.deepEqual(await Promise.all([errorFor("postgres"), errorFor("mariadb")]), [
+    [null, 'The driver of the database is not installed. Run "npm install pg".'],
+    [null, 'The driver of the database is not installed. Run "npm install mariadb".'],
+  ]);
+});
+
 test("whoever gives up while the driver is loaded gets no connection afterwards", async (t) => {
   const { port, connections } = await countingServer(t);
   for (const [engine, open] of [["postgres", openPostgres] as const, ["mariadb", openMariadb] as const]) {

@@ -28,24 +28,33 @@ export interface Source {
   readonly files: readonly string[];
 }
 
-/** Those below these folders, such as `packages/core`. */
+function filesOf(groups: readonly string[], which: readonly string[], repository: string): string[] {
+  const args = ["ls-files", ...which, ...groups.map((group) => `:(glob)${group}/*/src/**`)];
+  return execFileSync("git", args, { cwd: repository, encoding: "utf8" }).split("\n").filter(Boolean);
+}
+
+/** Those below these folders, such as `packages/core`, with the files that Git has. */
 export function sourcesIn(...groups: readonly string[]): Source[] {
-  // A new file counts before it is committed. One that Git ignores does not.
-  const list = [
-    "ls-files",
-    "--cached",
-    "--others",
-    "--exclude-standard",
-    ...groups.map((group) => `:(glob)${group}/*/src/**`),
-  ];
-  const files = execFileSync("git", list, { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean);
-  const byFolder = Map.groupBy(files, (file) => file.slice(0, file.indexOf("/src/")));
+  const byFolder = Map.groupBy(filesOf(groups, ["--cached"], root), (file) => file.slice(0, file.indexOf("/src/")));
   return [...byFolder].map(([folder, own]) => ({
     name: folder.slice(folder.lastIndexOf("/") + 1),
     folder,
     manifest: JSON.parse(readFileSync(join(root, folder, "package.json"), "utf8")),
     files: own.map((file) => file.slice(`${folder}/src/`.length)),
   }));
+}
+
+/**
+ * What must not lie beside the sources. A file that Git does not have would be missing in the package, or come in through an
+ * import. A test is of no use to anybody there.
+ */
+export function strayFiles(groups: readonly string[], repository = root): string[] {
+  const unknown = filesOf(groups, ["--others", "--exclude-standard"], repository);
+  const tests = filesOf(groups, ["--cached"], repository).filter((file) => /[.-]test\.\w+$/u.test(file));
+  return [
+    ...unknown.map((file) => `Git does not have ${file}. Add it, or take it away.`),
+    ...tests.map((file) => `${file} is a test, so it belongs in test/ and not in src/.`),
+  ];
 }
 
 /** Copies our TypeScript, with the names that hold in the package. No line moves, so a source map fits both. */

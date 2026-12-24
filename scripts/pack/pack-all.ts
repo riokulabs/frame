@@ -1,14 +1,14 @@
 // Makes the packages that people will install, each as a folder and as the file that npm would send. It publishes nothing:
 // every package.json that it writes says "private".
 import { execFile } from "node:child_process";
-import { chmodSync, cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, globSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { promisify } from "node:util";
 import { contentProblems, filesFrom, importProblems, textProblems } from "./contents.ts";
 import { packFrame } from "./frame.ts";
 import { frame, plugins } from "./names.ts";
 import { packPlugin } from "./plugin.ts";
-import { root, sourcesIn } from "./sources.ts";
+import { root, sourcesIn, strayFiles } from "./sources.ts";
 
 const run = promisify(execFile);
 
@@ -20,6 +20,9 @@ export interface Packed {
   /** What its code imports from others. */
   readonly imports: readonly string[];
 }
+
+/** The files that somebody runs. */
+const commands: readonly string[] = ["command.js", "create.js"];
 
 const readJson = (file: string) => JSON.parse(readFileSync(file, "utf8"));
 
@@ -35,6 +38,15 @@ function packCreate(folder: string, ofFrame: string): Packed {
   };
   writeFileSync(join(folder, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
   return { name, folder, ours: [], imports: [frame] };
+}
+
+/** The same on every computer, whatever rights new files get there. Otherwise the same code would give other bytes. */
+function setRights({ folder }: Packed) {
+  for (const entry of globSync("**", { cwd: folder, withFileTypes: true })) {
+    if (entry.isFile()) {
+      chmodSync(join(entry.parentPath, entry.name), commands.includes(entry.name) ? 0o755 : 0o644);
+    }
+  }
 }
 
 /** Makes the file that npm would send, and gives what is wrong with it. */
@@ -58,7 +70,6 @@ export async function packAll(out: string): Promise<{ packed: Packed[]; problems
   const { command } = readJson(join(root, "identity.json"));
   const ofFrame = join(out, "frame");
   const { sources, imports } = await packFrame(ofFrame, engines, command);
-  chmodSync(join(ofFrame, "dist/command.js"), 0o755);
   const ours = sources.flatMap((source) => filesFrom(source, `${source.name}/`));
   const available = new Map(sourcesIn("packages/plugins").map((source) => [source.name, source]));
   const ofPlugins = plugins.map(async ({ folder: from, name }): Promise<Packed> => {
@@ -74,5 +85,7 @@ export async function packAll(out: string): Promise<{ packed: Packed[]; problems
     ...(await Promise.all(ofPlugins)),
     packCreate(join(out, "create-frame"), ofFrame),
   ];
-  return { packed, problems: (await Promise.all(packed.map(problemsIn))).flat() };
+  packed.forEach(setRights);
+  const stray = strayFiles(["packages/core", "packages/public", "packages/plugins"]);
+  return { packed, problems: [...stray, ...(await Promise.all(packed.map(problemsIn))).flat()] };
 }

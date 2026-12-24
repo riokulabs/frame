@@ -20,7 +20,7 @@ import { after, test } from "node:test";
 import { contentProblems, importProblems, textProblems } from "./contents.ts";
 import { withPublicNames } from "./names.ts";
 import { packAll, problemsIn } from "./pack-all.ts";
-import { root } from "./sources.ts";
+import { root, strayFiles } from "./sources.ts";
 
 const place = realpathSync(mkdtempSync(join(tmpdir(), "pack-")));
 after(() => rmSync(place, { recursive: true }));
@@ -79,9 +79,32 @@ test("(S) a file too many or too few, a name of the repository, a path of the co
   ]);
 });
 
+test("(S) a file that Git does not have, and a test, are found before they get into a package", () => {
+  const repository = join(place, "repository");
+  const write = (file: string) => {
+    mkdirSync(join(repository, file, ".."), { recursive: true });
+    writeFileSync(join(repository, file), "");
+  };
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: repository });
+  for (const file of [".gitignore", "packages/core/data/src/find.ts", "packages/core/data/test/find.test.ts"]) {
+    write(file);
+  }
+  git("init", "--quiet");
+  git("add", ".");
+  assert.deepEqual(strayFiles(["packages/core"], repository), []);
+  write("packages/core/data/src/find/find.test.ts");
+  git("add", ".");
+  write("packages/core/data/src/scratch.ts");
+  assert.deepEqual(strayFiles(["packages/core"], repository), [
+    "Git does not have packages/core/data/src/scratch.ts. Add it, or take it away.",
+    "packages/core/data/src/find/find.test.ts is a test, so it belongs in test/ and not in src/.",
+  ]);
+});
+
 test("packing twice gives the same bytes", async () => {
   const again = join(place, "again");
-  await packAll(again);
+  const usual = process.umask(0o077); // Another computer may give nobody else a right to a new file.
+  await packAll(again).finally(() => process.umask(usual));
   const files = globSync("*.tgz", { cwd: again });
   assert.equal(files.length, 4);
   for (const file of files) {
