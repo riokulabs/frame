@@ -13,6 +13,7 @@ import {
 } from "@unpublished/contracts";
 import { DataError } from "@unpublished/data";
 import { type ActionFailure, failureOfData, failureOfDatabase } from "./answer.ts";
+import { findingOf, onlyKnown } from "./methods.ts";
 
 export interface Around {
   readonly action: CatalogAction;
@@ -105,6 +106,10 @@ export function readingContextFor({ id, read, collections, settings, now, late }
     const no = (method: string) => () => watch.call(called(method), async () => refuse(called(method)));
     return onlyKnown({
       get: (record, options) => watch.call(called("get"), async () => read(name).get(record, options)),
+      ...findingOf(
+        () => read(name),
+        (method, work) => watch.call(called(method), work),
+      ),
       ...{ create: no("create"), update: no("update"), add: no("add") },
     });
   };
@@ -227,22 +232,6 @@ function needs(action: CatalogAction, list: "writes" | "calls" | "emits", names:
   }
 }
 
-const methods = ["get", "create", "update", "add"];
-
-/** Code in JavaScript hears of a method that is not there only when it calls it. */
-function onlyKnown(collection: Collection): Collection {
-  return new Proxy(Object.freeze(collection), {
-    get(target, key) {
-      // JavaScript itself asks for these two, of anything that is returned or written as JSON.
-      if (typeof key === "string" && !(key in target) && key !== "then" && key !== "toJSON") {
-        const there = `There are ${methods.slice(0, -1).join(", ")} and ${methods.at(-1)}.`;
-        throw new TypeError(`A collection has no ${safeValue(key)}. ${there} Finding and deleting come later.`);
-      }
-      return Reflect.get(target, key);
-    },
-  });
-}
-
 /** Anybody may name each collection, and `data` decides what they read. */
 function collectionIn(data: DataAccess, collections: readonly string[], name: string): Collection {
   if (collections.includes(name)) {
@@ -279,6 +268,7 @@ function collectionOf(
   // Each gets a copy of the values, so that what was checked is what is saved.
   return onlyKnown({
     get: (id, options) => call("get", async () => own().get(id, options)),
+    ...findingOf(own, call),
     create: (given) =>
       call("create", async () => {
         isChangeable();

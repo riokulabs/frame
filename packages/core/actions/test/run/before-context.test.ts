@@ -5,6 +5,7 @@ import { setImmediate as nextTurn } from "node:timers/promises";
 import type { ActionContext } from "@unpublished/contracts";
 import { DataError } from "@unpublished/data";
 import { type Code, hidden, hook, open, outcomeOf, sent, shows, there } from "../support/before-hooks.ts";
+import { onlyFails } from "../support/memory-data.ts";
 import { appOf } from "../support/runner.ts";
 
 test.afterEach(() => mock.restoreAll());
@@ -35,6 +36,13 @@ test("rule 20: a before hook only reads, and what it cannot do says so", async (
   const reads = hook("app.a", async (ctx) => ({
     input: { ...sent, title: `${(await ctx.data("note").get(open)).title} ${ctx.now}` },
   }));
+  const finds = hook("app.a", async (ctx) => {
+    const { find, findOne, exists } = ctx.data("note");
+    const { records } = await find({});
+    const title = [records.length, (await findOne({ id: open }))?.["title"], await exists({ id: hidden })].join(" ");
+    return { input: { ...sent, title } };
+  });
+  assert.deepEqual((await outcomeOf([finds])).titles, ["1 title of 1 false"]);
   const now = () => new Date("2026-12-23T09:00:00.000Z");
   assert.deepEqual((await outcomeOf([reads], { more: { now } })).titles, ["title of 1 2026-12-23T09:00:00.000Z"]);
 });
@@ -77,7 +85,7 @@ test("rule 24: before the transaction, an optional hook out of time is passed ov
   const time = new AbortController();
   mock.method(AbortSignal, "timeout", (ms: number) => (ms === 2_000 ? time.signal : new AbortController().signal));
   const { data } = appOf({ there, shows });
-  const read: typeof data.read = () => () => ({ get: () => new Promise(() => {}) });
+  const read: typeof data.read = () => () => ({ ...onlyFails, get: () => new Promise(() => {}) });
   const reads: Code = async (ctx) => {
     const reading = ctx.data("note").get(open);
     time.abort(new DOMException("The time is over.", "TimeoutError"));
@@ -107,7 +115,7 @@ test("rule 10: the 5 seconds of the action also end a hook, and then it is no fa
 test("rules 25 and 31: the database is no fault of a hook, and a forgotten await is one of the action", async () => {
   const lost = Object.assign(new Error("gone"), { code: "database.unavailable" });
   const { data } = appOf();
-  const read: typeof data.read = () => () => ({ get: () => Promise.reject(lost) });
+  const read: typeof data.read = () => () => ({ ...onlyFails, get: () => Promise.reject(lost) });
   const more = { data: { ...data, read, missing: async () => [] } };
   for (const run of [
     async (ctx: ActionContext) => void (await ctx.data("note").get(open)),

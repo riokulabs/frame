@@ -102,6 +102,7 @@ export type {
   CollectionName,
   DataAccess,
   Entry,
+  FindOptions,
   Got,
   ReadAccess,
   ReadCollection,

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { type ActionContext, defineAction, string } from "@unpublished/contracts";
 import { DataError } from "@unpublished/data";
+import { onlyFails } from "../support/memory-data.ts";
 import { type AppOptions, appOf, settings } from "../support/runner.ts";
 
 type Code = (ctx: ActionContext, input: { title?: string }) => Promise<unknown>;
@@ -228,7 +229,7 @@ test("what is checked is what `data` gets, also when the values change", async (
               given.push(one);
               return { version: 2 };
             };
-            const note = { get: () => assert.fail(), create: () => assert.fail(), add: () => assert.fail(), update };
+            const note = { ...onlyFails, update };
             return { ...save, part: (...of) => ({ ...save.part(...of), data: () => note }) };
           },
         }),

@@ -4,6 +4,7 @@ import type { CatalogAction, Json, Collection as Records, RecordValues, Seen } f
 import type { Session, Table } from "@unpublished/database";
 import type { Collection, Model } from "@unpublished/schema";
 import { notYet } from "../error.ts";
+import { findingIn } from "../find/find.ts";
 import { collect, type RecordChange, writeHistory } from "../history/history.ts";
 import { type About, type Changing, update } from "./apply.ts";
 import { create } from "./create.ts";
@@ -20,13 +21,14 @@ import { type PartOf, sightings } from "./versions.ts";
 interface Options {
   readonly model: Model;
   readonly tables: readonly Table[];
-  readonly access: Pick<Access, "ruleOf">;
+  readonly access: Pick<Access, "ruleOf" | "everywhere" | "wholly">;
   /** Says which records an action changes, so that they are locked first. */
   readonly catalog: readonly CatalogAction[];
 }
 
 /** What one try has done so far, in memory. */
 interface Try extends Changing {
+  readonly access: Options["access"];
   /** By ID. One that was changed since is not here. */
   readonly made: Map<string, NewRecord>;
   /** Everything that changes something goes through here, so that the history has all of it. */
@@ -117,8 +119,10 @@ function untilEnd(): Pick<Try, "during"> & { readonly end: () => void } {
 }
 
 function recordsOf(own: Try, collection: Collection, part: PartOf, bearers: readonly Principal[]): Records {
-  const { during, history, locks, made, seen } = own;
+  const { during, head, history, locks, made, seen, session } = own;
   return {
+    // It does not count as reading a record, so a change of one needs its version (rule 14).
+    ...findingIn({ ...own, from: collection.name, bearers, now: head.now, inSession: (work) => work(session) }),
     async get(id, { lock = false, ...asked } = {}) {
       if (lock) {
         await locks([{ collection, id }]);
