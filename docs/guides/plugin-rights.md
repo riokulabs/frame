@@ -16,10 +16,9 @@ The manifest and your yes are still worth having. They hold a plugin that keeps 
 
 ## What does not work yet
 
-- **Changing and closing a record.** An app that runs cannot do this yet, so the plugin on this page could not raise the priority of a ticket.
 - **This page leaves out the code that does the work.** [Write and run an action](./write-an-action.md) shows how to write it. What the plugin may do is read and checked, and a mistake stops the app from starting.
 - **This page starts no app.** [Start the help desk](../../tests/support/first-start/README.md) does, with two plugins of the framework.
-- **A field that a plugin adds** to a collection of your app is read and checked, but the database does not get it yet.
+- **Keeping the data of a plugin that you take away.** The fields that it added to your collections are in the database. Without the plugin, the next migration removes them with all their values, and asks for your yes first.
 - **This page leaves out hooks,** the code of a plugin that takes part in an action of somebody else.
 
 ## Before you begin

@@ -9,8 +9,9 @@ A test follows this page from top to bottom, so it stays true.
 ## What does not work yet
 
 - **This page starts no app.** It tries your roles out with made-up people and tickets, so you need no database. In an app that runs, they count for each request. [Start the help desk](../../tests/support/first-start/README.md) shows it: people sign up there, and you give one of them a role.
-- **Changing and closing a record.** An app that runs cannot do this yet.
-- **Deleting a record.** An app that runs cannot do this yet either. You can write roles and limits for it all the same, and this page tries them out.
+- **Closing a record,** or moving it from one state to another in any other way. An app that runs cannot do this yet.
+- **Changing a record in some cases.** An app that runs can change a record, but not yet if a right to change it or a restriction has a condition, if a state locks it, or if a relation gets a new value. Then the answer is an error, and nothing is saved.
+- **Deleting a record.** An app that runs cannot do this yet. You can write roles and limits for it all the same, and this page tries them out.
 - **An app with a mistake in its roles does not start.** `runApp` finds the same mistakes as the checks on this page.
 
 ## Before you begin

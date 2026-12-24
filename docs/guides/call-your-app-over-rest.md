@@ -10,10 +10,10 @@ This page is for whoever writes that other program. It uses `curl`, which sends 
 
 - **This page uses a help desk that is there already.** It has two made-up people, and keeps its records in memory: when you stop it, they are gone. An app of your own answers at the same addresses, and [Start the help desk](../../tests/support/first-start/README.md) shows one with a database.
 - **Tokens for programs.** The words `ana` and `tom` work only in this help desk. In an app of your own, a person signs in and the cookie says who asks, as that page shows. A program cannot get a token yet.
-- **Changing and closing a record.** This help desk can do it, and [its own page](../../tests/support/help-desk/README.md#change-and-close-a-ticket) shows how. An app of your own cannot yet.
+- **Closing a record.** This help desk can change and close one, and [its own page](../../tests/support/help-desk/README.md#change-and-close-a-ticket) shows how. An app of your own cannot close one yet, and [cannot change every one](./who-may-do-what.md#what-does-not-work-yet).
 - **Deleting a record.** The answer is 404 `action.unknown`.
-- **Counting and the next page.** The answer is 500.
-- **Sorting, and related records.** This help desk answers 500. An app of your own can sort, and give one related record with each, such as the customer of a ticket. It cannot give a list of them.
+- **Counting.** The answer is 500.
+- **Sorting, the next page, and related records.** This help desk answers 500. An app of your own can do all three, with two limits: it cannot sort by a text, such as `subject`, and it gives only one related record with each, such as the customer of a ticket, and no list of them.
 - **Sending a request twice without harm.** With the header `Idempotency-Key`, the answer is 409 `action.not_available`.
 
 ## Before you begin
