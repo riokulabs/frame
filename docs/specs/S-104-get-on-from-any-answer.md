@@ -48,7 +48,7 @@ As an app developer, I can ask how my app stands, so that I or an assistant who 
 
 Acceptance criteria:
 
-- Given an app, when I ask, then I read its name and version, the version of the framework, each plugin with its version, each collection with its owner and
+- Given an app, when I ask, then I read its name and version, or `none` if it has no version, the version of the framework, each plugin with its version, each collection with its owner and
   fields, whether it is locked as it is, whether a migration is unfinished, and the next command
 - Given any app, also that of a stranger, when I ask without the option for the database, then no value from outside the app is read, such as a variable or a password, and nothing is
   connected to. The answer says that the database was not asked, and names the option
@@ -74,7 +74,10 @@ Acceptance criteria:
 - Given a collection that is there, when I add a field to it, then only this field is new in its file, and all else is as before
 - Given a name that is taken, a type that does not exist, or anything else that the check would refuse, when I add it, then I get the problems of the check, and no
   file has changed
-- Given I do not say whether a field holds data about a person, when I add it, then I am asked. Without a person at the terminal, S-032.2 holds
+- Given I leave out something that the form demands, such as the plural of a collection, whether its records belong to a workspace or to all, or whether a field holds data about a person,
+  when I add it, then I am asked for each. Without a person at the terminal it ends with 3 and names all of them, with the values that each may have
+- Given I leave out something that the form has a value for, such as required, unique, or what happens to a record when the one that it points to is deleted, when I add it, then that value
+  counts, and the answer names each with what it means
 - Given a collection was added, when I read the answer, then it says that nobody may read it before a role names it, and where roles stand
 - Given a collection of a plugin, when I add a field to it, then the command fails, names the plugin, and nothing has changed
 
@@ -84,18 +87,26 @@ As an app developer, I can add a plugin with one command, so that I see at once 
 
 Acceptance criteria:
 
-- Given an installed plugin, when I add it, then I first read what it states: its version, what it adds to which collections, each right that it asks for, and what needs
-  a yes. None of its code runs before I say yes
+- Given an installed plugin, when I add it, then I first read what it states: its version, what it adds to which collections, each right that it asks for, what needs
+  a yes, the services that it offers, and each setting that it cannot do without. None of its code runs before I say yes to these and to running it
 - Given its code asks for more than it stated, such as writing my tickets, when that is found, then I am asked for that too, in the same run
 - Given I said yes to all, when the command ends, then the plugin stands in the configuration with exactly these yeses, and the app is locked
 - Given I say no, a problem remains, or the command is stopped, when I look afterwards, then the configuration and the lock file are both as before, or both new.
   If the computer itself stopped between the two, the check says so, and the same command repairs it
-- Given nobody is at the terminal, when a program adds it, then an option has to name each right. If one is missing, it ends with 3, names all that are missing,
-  and nothing has changed. There is no option that says yes to everything
+- Given nobody is at the terminal, when a program adds it, then options have to name each right and say that its code may run. If one of those that it states is missing, it ends with 3, names all
+  of these, and none of its code has run. If its code then asks for more, it ends with 3 again and names all of that. Nothing has changed in either case. There is no option that says yes to
+  everything
+- Given two plugins would offer the same service (S-001.4), when I add the second, then I am asked which one the app uses, also if no plugin needs it, and my choice is saved with the rest. A choice that
+  the app has stays. Without a person, an option has to name it, or it ends with 3 and names both
+- Given the plugin cannot do without a setting, when it was added, then the answer names each such setting and where its value may stand. It does not say whether there is one, because it does
+  not look outside the app
 - Given a plugin that is not installed, when I add it, then the command fails with `plugin.not_installed`, and installs nothing
-- Given I take a plugin out, when it ends, then the plugin, its yeses and its settings are gone from the configuration, the answer names each of them, no value of a setting, and the app is locked.
+- Given I take a plugin out, when it ends, then the plugin, its yeses, its settings and each choice of it are gone from the configuration, the answer names each of them, no value of a setting, and the app is locked.
   Its records stay in the database (EVO-08), and the answer says so
-- Given another plugin or a file of the app needs it, when I take it out, then the command fails, names each place, and nothing has changed
+- Given another plugin, a schema file or the configuration of the app needs it, when I take it out, then the command fails, names each place, and nothing has changed. If another plugin offers the
+  same service, that one counts from then on, and the answer says so. If several do, I am asked which, as above
+- Given a role or an action of the app may need it, when I took it out, then the answer says that the code of the app was not looked at, and the next command is the check. It also says that the
+  check does not see what an action asks for only while it runs
 - Given I add it again, when it asks, then no earlier yes counts
 
 ## Limits
@@ -107,7 +118,7 @@ Acceptance criteria:
 - **Files stay the source** (DAT-03). Whoever writes them by hand gets the same app, and what a command wrote can be changed by hand. A command never writes over a
   change that somebody made while it ran: it fails with `cli.busy`, as when two of them run at once.
 - **The next command** is the first of these that is left: repair the first problem, lock, plan, finish, expand, start. If only the database knows what is left, and it was not
-  asked, it is the question of S-104.2 with its option.
+  asked, it is the question of S-104.2 with its option. After a plugin was taken out, the check comes before all of these.
 - **An older yes** for a right is not asked for again when a plugin that is already there gets a new version. What changed stands in the lock file (S-013.1).
 - **A yes at the terminal is no proof of a person.** An assistant there can give it. The change of the configuration stands in the review.
 - **While somebody develops** (S-090), these commands work, and the app follows as after any other saved file.
