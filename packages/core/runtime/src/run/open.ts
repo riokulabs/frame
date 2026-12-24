@@ -1,5 +1,6 @@
 // Opens the database of an app before its plugins start, and closes it after they stopped (RFC 20 rules 36, 38 and 45).
 import { randomUUID } from "node:crypto";
+import { setTimeout as pause } from "node:timers/promises";
 import { ListElsewhereError, makeDefaultWorkspace } from "@unpublished/control-plane";
 import { makeTokenStore, readTokenKey, type TokenStore } from "@unpublished/data";
 import {
@@ -42,19 +43,26 @@ const longestFarewell = 1_000;
 export interface Attempts {
   /** Gives the database only if it is right for this release (rule 36). Once open, it stays open for the next attempt. */
   attempt(): Promise<Opened>;
-  /** For when no attempt follows. It takes back what the attempts wrote, and closes the database. */
+  /**
+   * For when no attempt follows. It takes back what the attempts wrote, and closes the database. It does not wait long for
+   * a database that is still being opened. That one is closed as soon as it is open.
+   */
   giveUp(): Promise<void>;
 }
 
 /** To open the database, and to say that this release uses it. */
 export function attemptsToOpen(options: AppDatabase, history: History, keys: AppKeys): Attempts {
   const processId = randomUUID();
-  let database: Database | undefined;
+  let opening: Promise<Database> | undefined;
   let announcing: Promise<void> | undefined;
   return {
     async attempt() {
       try {
-        database ??= await openDatabase(options);
+        opening ??= openDatabase(options);
+        const database = await opening.catch((error: unknown) => {
+          opening = undefined;
+          throw error;
+        });
         announcing = announce(database, history, processId);
         await announcing;
         const problem = await fits(database, history);
@@ -70,10 +78,12 @@ export function attemptsToOpen(options: AppDatabase, history: History, keys: App
       }
     },
     async giveUp() {
-      if (database !== undefined) {
+      const left = opening?.then(
         // A row that is still being written is there first, and then taken away.
-        await leave({ database, processId }, AbortSignal.timeout(longestFarewell), announcing);
-      }
+        (database) => leave({ database, processId }, AbortSignal.timeout(longestFarewell), announcing),
+        () => {}, // It was never open.
+      );
+      await Promise.race([left, pause(longestFarewell, undefined, { ref: false })]);
     },
   };
 }

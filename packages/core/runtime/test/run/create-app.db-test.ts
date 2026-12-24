@@ -92,7 +92,7 @@ test("the program ends by itself after close, and the server of the database has
   await allClosed(where);
 });
 
-test("close lets a request that runs end with its answer, and then closes the plugins and the database", async (t) => {
+test("close, also when it is called again, lets a request that runs end with its answer, and then closes the rest", async (t) => {
   const where = await place(t);
   const { app, ask } = await opened(t, where);
   const slow = Promise.withResolvers<void>();
@@ -101,7 +101,7 @@ test("close lets a request that runs end with its answer, and then closes the pl
   while (!heard.includes("slow begins")) {
     await new Promise((resolve) => setImmediate(resolve));
   }
-  const closing = app.close();
+  const closing = Promise.all([app.close(), app.close()]);
   await new Promise((resolve) => setTimeout(resolve, 100));
   assert.ok(!heard.includes("probe stops"), "A plugin was stopped while a request was running.");
   slow.resolve();
@@ -144,6 +144,19 @@ test("an app whose plugin cannot start leaves no connection open", async (t) => 
     assert.deepEqual([found, problems.map((one) => one.code)], ["app.not_started", ["plugin.start_failed"]]);
     return true;
   });
+  await allClosed(where);
+});
+
+test("a signal while the database is being opened ends the start, and what opens later is closed", async (t) => {
+  const where = await place(t);
+  const held = where.holdAt(where.name);
+  const abort = new AbortController();
+  const reason = new Error("The program does not wait any longer.");
+  const started = createApp({ folder: where.folder, signal: abort.signal });
+  const letGo = await held;
+  abort.abort(reason);
+  await assert.rejects(started, reason);
+  letGo();
   await allClosed(where);
 });
 

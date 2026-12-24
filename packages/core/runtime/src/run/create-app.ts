@@ -63,6 +63,7 @@ export class OpenedApp implements App {
   readonly #life: AppLife;
   #listening: Promise<void> | undefined;
   #closing: Promise<void> | undefined;
+  #hadSignal = false;
 
   constructor(life: AppLife) {
     this.#life = life;
@@ -90,11 +91,15 @@ export class OpenedApp implements App {
     }
   }
 
-  /** A second signal does not wait for what still runs. */
+  /** The first one closes the app, or joins a close that runs. A second one does not wait for what still runs. */
   readonly #onSignal = (): void => {
-    if (this.#closing !== undefined) {
+    if (this.#hadSignal) {
       this.#life.stop();
       return;
+    }
+    this.#hadSignal = true;
+    if (this.#closing !== undefined) {
+      return; // Whoever closes the app hears how it ends.
     }
     this.close().catch((error: AppError) => {
       process.exitCode = 1;

@@ -11,7 +11,7 @@ import { lockApp } from "@unpublished/kernel";
 
 const inTime = { timeout: 30_000 };
 
-async function appFolder(): Promise<string> {
+async function appFolder(stop: string): Promise<string> {
   const folder = mkdtempSync(join(tmpdir(), "app-"));
   const own = join(folder, "node_modules/survey");
   mkdirSync(own, { recursive: true });
@@ -19,7 +19,7 @@ async function appFolder(): Promise<string> {
   writeFileSync(join(folder, ".env"), "APP__CORE__ENVIRONMENT=development\n");
   writeFileSync(join(own, "package.json"), '{ "type": "module" }');
   writeFileSync(join(own, "plugin.manifest.json"), '{ "format": 1, "key": "survey", "module": "./index.js" }');
-  writeFileSync(join(own, "index.js"), 'export default { key: "survey", stop() { console.log("survey stops"); } };');
+  writeFileSync(join(own, "index.js"), `export default { key: "survey", ${stop} };`);
   assert.ok((await lockApp(folder)).ok);
   return folder;
 }
@@ -27,12 +27,13 @@ async function appFolder(): Promise<string> {
 /** A program with an app. `code` can use `app`. It says "ready" at the end. */
 async function programWith(
   code: string,
+  stop = 'stop() { console.log("survey stops"); }',
 ): Promise<{ child: ChildProcess; said: () => string; until: (what: string) => Promise<void> }> {
   const script = `import { createApp } from "@unpublished/app";
     const app = await createApp({ folder: process.argv[1] });
     ${code}
     console.log("ready");`;
-  const child = spawn(process.execPath, ["--input-type=module", "--eval", script, await appFolder()], {
+  const child = spawn(process.execPath, ["--input-type=module", "--eval", script, await appFolder(stop)], {
     cwd: import.meta.dirname,
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -69,6 +70,47 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
     assert.equal(said(), "ready\nsurvey stops\n");
   });
 }
+
+/** Its plugin needs a moment to stop, and says when it begins and when it is done. */
+const closing = () =>
+  programWith(
+    `await app.listen();
+    app.close().then(() => console.log("closed"), ({ code }) => console.log(code));`,
+    `async stop() {
+      console.log("stop begins");
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      console.log("survey stops");
+    }`,
+  );
+
+test("one signal while the program closes the app joins that stop, and breaks nothing off", inTime, async () => {
+  const { child, said, until } = await closing();
+  await until("stop begins\n");
+  child.kill("SIGTERM");
+  assert.deepEqual(await once(child, "close"), [0, null]);
+  assert.match(said(), /stop begins\n.*survey stops\nclosed\n$/su);
+});
+
+test("a second signal cuts the stop off", inTime, async () => {
+  const { child, said, until } = await closing();
+  await until("stop begins\n");
+  child.kill("SIGTERM");
+  child.kill("SIGINT");
+  await until("app.not_stopped\n");
+  assert.doesNotMatch(said(), /survey stops/u);
+  await once(child, "close");
+});
+
+test("after a signal, a plugin that cannot stop makes the program end with 1, and says why", inTime, async () => {
+  const { child } = await programWith("await app.listen();", 'stop() { throw new Error("no luck"); }');
+  let problems = "";
+  child.stderr?.setEncoding("utf8").on("data", (more: string) => {
+    problems += more;
+  });
+  child.kill("SIGTERM");
+  assert.deepEqual(await once(child, "close"), [1, null]);
+  assert.match(problems, /The app is closed, and not everything stopped in order\./u);
+});
 
 test("after close, the handlers of the app are gone", inTime, async () => {
   const { child, said } = await programWith("await app.listen(); await app.close(); setInterval(() => {}, 1_000);");

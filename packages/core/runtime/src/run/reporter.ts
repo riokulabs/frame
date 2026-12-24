@@ -160,13 +160,12 @@ const problemsToStandardError: LogTarget = {
   write: (line) => (isInfo(line) ? undefined : write(2, line)),
 };
 
-/** A target that throws must not end the app, and nobody would hear of its error. */
+/** A target that throws, at once or later, must not end the program, and nobody would hear of its error. */
 const outputTo = (target: LogTarget): Output => ({
   writableLength: 0,
   write(line, done) {
-    try {
-      target.write(line);
-    } catch {}
+    const written = (async () => target.write(line))();
+    written.catch(() => {});
     done();
   },
   on: () => undefined,

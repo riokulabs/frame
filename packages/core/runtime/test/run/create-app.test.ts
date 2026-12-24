@@ -213,6 +213,18 @@ test("the log gets every entry as one line, and one that throws does not harm th
   assert.deepEqual(entry, { level: "info", event: "server.listening", release: "2.1.0", values: { port } });
 });
 
+test("a log that fails only later does not end the program", async () => {
+  const { folder } = await pluginApp({ plugins: {} });
+  const code = `const log = { write: async () => { throw new Error("The disk is full."); } };
+    const app = await createApp({ folder, log });
+    await app.listen();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await app.close();
+    report("closed");`;
+  const { status, reports } = await program(code, folder);
+  assert.deepEqual([status, reports], [0, ["closed"]]);
+});
+
 test("what a plugin throws later in a timer of its own reaches the program, and the app goes on", async () => {
   const later = 'start() { setTimeout(() => { throw new Error("later"); }, 20); }';
   const { folder } = await pluginApp({ plugins: { survey: later } });

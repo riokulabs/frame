@@ -13,10 +13,11 @@ await app.listen();
 
 `listen` answers requests at the host and the port of the settings. `close` finishes the requests that run, stops the plugins and closes the database. After it, nothing of the app keeps your program alive.
 
-**It leaves your process alone.** It never ends it, and never writes to standard output. Only `listen` handles SIGTERM and SIGINT: they close the app, and `close` takes these handlers away again. Your own handlers stay as they are.
+**It leaves your process alone.** It never ends it, and never writes to standard output. Only `listen` handles SIGTERM and SIGINT: the first one closes the app or joins a `close` that runs, a second one does not wait any longer, and `close` takes these handlers away again. Your own handlers stay as they are.
 
 - **The log** goes to `log`, one line of JSON for each entry: `createApp({ folder, log: process.stdout })`. Without it, only warnings and errors are written, to standard error.
 - **In development,** `listen` writes the link that lets you in to standard error, and warnings are written there too.
+- **Mails to people,** such as the link to sign up or to choose a new password, are written to standard error as well, because no mail is sent yet. Whoever reads it can use these links, so do not collect it where others can read it.
 - **An error in the code of the app or a plugin** that the framework called is caught and in the log. What such code throws later, in a timer of its own, reaches your process, as with every library.
 - **While the code of plugins is loaded,** which takes a moment inside `createApp`, an error that nobody caught counts as theirs. Do not start other work at the same time that can throw.
 
