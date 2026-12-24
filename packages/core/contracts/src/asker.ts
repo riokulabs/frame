@@ -2,7 +2,13 @@
 
 export type Asker =
   | { readonly kind: "member"; readonly member: string }
-  | { readonly kind: "token"; readonly token: string; readonly member: string }
+  /** `token` is the ID of the token, and not of its secret. With `read`, every action is refused (RFC 39 rule 27). */
+  | {
+      readonly kind: "token";
+      readonly token: string;
+      readonly member: string;
+      readonly scope: "everything" | "read";
+    }
   /** `agents` goes from the first to the one that asks. */
   | { readonly kind: "agent"; readonly agents: readonly string[]; readonly member: string }
   /** `token` is the ID of the token. */
