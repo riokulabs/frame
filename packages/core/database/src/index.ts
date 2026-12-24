@@ -33,6 +33,7 @@ export {
   type ChangeRef,
   type Cost,
   checkHistory,
+  findOpen,
   finishMigration,
   type History,
   type Migration,
