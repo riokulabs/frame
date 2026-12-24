@@ -34,6 +34,7 @@ Three boundaries need care:
 | sdk         | Plugin and application authors        | `definePlugin`, `defineAction`, typed clients. Imports `contracts` only |
 | contract-\* | Users and providers of one capability | Types, JSON Schemas and a test suite. No runtime code                   |
 | testing     | Everyone                              | Test application, both engines, leak and contract runners               |
+| app         | Programs that run an app inside       | `createApp`. Imports `contracts` and `runtime` only                     |
 | client      | Outside applications                  | Typed client over the public API                                        |
 | cli         | Developers and agents                 | Resolve, build, migrate, inspect                                        |
 | upgrade     | Application owners                    | Codemods and upgrade checks (EVO-06)                                    |
