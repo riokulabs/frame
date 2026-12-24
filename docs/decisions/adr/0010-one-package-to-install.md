@@ -66,7 +66,8 @@ So a plugin still reaches the core only through what it is given (TRU-13). The i
 3. **What opens the app through a protocol has the protocol as its topic:** `frame-rest`, later `frame-mcp` and `frame-graphql`. In the code these are edges, but nobody looks for that word.
 4. **One package fills one topic.** A plugin for Redis that keeps a cache and one that holds locks are `frame-cache-redis` and `frame-lock-redis`. What both need is packed into both.
 5. **The folder is the name:** `packages/plugins/files-s3` is `@riokulabs/frame-files-s3`. So the folder `edge-rest` becomes `rest`, which is the key of that plugin already.
-6. **Not in a name:** `core`, `utils`, `common`, `helpers`, `plugin`, a version, `beta`. What is experimental says so in its version, and at the address `/experimental` (EVO-10).
+6. **Not in a name:** `core`, `utils`, `common`, `helpers`, `plugin`, a version, `beta`. A release for trying out says so in its version, such as `-alpha`, and that holds for all packages at once.
+   - **An experiment within a finished release** has the version of all others, so it says so elsewhere (EVO-10). A part of `@riokulabs/frame` stands at the address `/experimental`. A whole package says it in its manifest and in the first sentence on npm, and an app does not start with it until its configuration names it under `experimental`.
 7. **Each name on npm stands in one list in the repository.** A new one is reviewed. One that was given up is never used again.
 8. **What is stored never holds the brand.** The key of a plugin in its manifest, in tables and in events is `files-s3`. So a new name never touches data.
 9. **Packages of others** are called `rioku-frame-<name>` or `@acme/rioku-frame-<name>`, with the keyword `rioku-frame-plugin`. Only `@riokulabs/` is ours. The list of names and the guides say so where people copy a command: `npm create frame`, without the scope, runs a package of somebody else.
@@ -87,7 +88,7 @@ So a plugin still reaches the core only through what it is given (TRU-13). The i
 
 Packed in, it is out of sight: `npm audit` in an app does not find it, and an `overrides` there changes nothing. It writes our SQL, and had four advisories of high severity from March to May 2026, all about SQL injection. So the duty is ours:
 
-1. **Once a day, and before each release, CI compares what is packed in with the published advisories.** Something found makes the run fail and opens a task that is marked urgent. It names only what is public already.
+1. **Once a day, and before each release, CI compares what is packed in with the published advisories,** in every package of ours. Something found makes the run fail and opens a task that is marked urgent. It names only what is public already.
 2. **The maintainers look whether it reaches us.** If it does, or if that is not certain, there is a release with the repaired version, handled like a hole of our own (TRU-14).
 3. **With it goes an advisory for `@riokulabs/frame` itself.** Then `npm audit` and GitHub warn everybody who has the old one.
 4. **Each release names the packed version** in its bill of materials (SBOM).
