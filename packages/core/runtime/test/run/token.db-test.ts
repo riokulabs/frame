@@ -1,0 +1,165 @@
+// A program that comes with a token over REST, in production (RFC 39 rules 6, 10, 20 and 27). A person stops the token
+// in one process, and the program asks another one, which nobody has told anything. Each token is made as the command line
+// does it: over REST that needs a fresh proof of who asks, which no app can take yet (rule 29).
+import assert from "node:assert/strict";
+import { randomUUIDv7 } from "node:crypto";
+import { type TestContext, test } from "node:test";
+import { makeTokenStore, readTokenKey, roleStore } from "@unpublished/data";
+import { type Session, stored } from "@unpublished/database";
+import { partsOn, tablesFor } from "../../src/open/open.ts";
+import { prepareApp } from "../../src/prepare/prepare.ts";
+import { ana, codeOf, joined, known, type Sent, started, tom } from "../support/app-with-rest.ts";
+import { production } from "../support/example-app.ts";
+import { freePort, get, run } from "../support/started-app.ts";
+
+const inProduction = { ...production, APP__CORE__ENVIRONMENT: "production" };
+const tickets = "/api/v1/tickets";
+const files = {
+  "package.json": { type: "module", version: "2027.1.3" },
+  "app.config.json": { app: "helpdesk", plugins: ["@unpublished/edge-rest"] },
+  "access/attributes.ts": `import { defineAttribute } from "@unpublished/sdk";
+    export const teams = defineAttribute("teams", {
+      from: "team", where: ({ record, principal }) => record.createdBy.eq(principal.member) });`,
+  "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
+    const all = ["ticket.create", "team.create", "team.read", "core.token.create"].map((right) => allow(right));
+    export const agent = defineRole("agent", { grants: [...all, allow("ticket.read")] });
+    export const guest = defineRole("guest", { grants: [...all, allow("ticket.read", {
+      where: ({ record, principal }) => record.team.in(principal.teams) })] });`,
+};
+
+/** `send` asks the process where a person signs in, and `ask` the one that knows tokens alone. */
+async function desk(t: TestContext) {
+  const app = await started(t, known, inProduction, files);
+  const port = await freePort();
+  const other = run(t, app.folder, port, { ...app.variables, ...inProduction });
+  await other.said("helpdesk is running\n");
+  const ask = async (secret: string, method = "GET", path = tickets, { body, headers }: Sent = {}) => {
+    const all = { Authorization: `Bearer ${secret}`, "Content-Type": "application/json", ...headers };
+    const answer = await get(port, path, all, method, body === undefined ? "" : JSON.stringify(body));
+    return { ...answer, json: answer.body === "" ? undefined : JSON.parse(answer.body) };
+  };
+  const prepared = await prepareApp(app.folder, { ...app.variables, ...inProduction });
+  assert.ok(prepared.ok && prepared.value.database);
+  const { database } = app;
+  const { runner } = partsOn(database, prepared.value, tablesFor(prepared.value, prepared.value.database.engine), {
+    principalsOf: roleStore.principalsOf,
+    report: () => {},
+    tokens: makeTokenStore(database, await readTokenKey(database)),
+  });
+  const make = async (member: string, scope = "everything", workspaceId = app.workspace) => {
+    const asker = { kind: "member", member } as const;
+    const request = { workspaceId, asker, action: "core.token.create", input: { name: "shop", scope } } as const;
+    const made = await runner.runAction({ ...request, cause: "command" });
+    assert.ok(made.ok, JSON.stringify(made));
+    return { id: String(made.output["id"]), secret: String(made.output["secret"]) };
+  };
+  const change = (what: (session: Session) => Promise<unknown>) => database.transaction(app.workspace, what);
+  return { ...app, other, otherPort: port, ask, make, change };
+}
+
+test("S-061.4 a token works until it is stopped in another process, and the history names the member and the token", async (t) => {
+  const { send, ask, make, workspace, database, output, other, otherPort } = await desk(t);
+  const member = await joined(database, workspace, ana, "agent");
+  const { id, secret } = await make(member);
+  const opened = await ask(secret, "POST", tickets, { body: { name: "Door" } });
+  assert.equal(opened.status, 201);
+  const { json } = await ask(secret, "GET", `${tickets}/${opened.json.id}`);
+  assert.deepEqual([json.name, json.createdBy], ["Door", member]);
+  const history = await database.read(workspace, ({ build, rows }) =>
+    rows(
+      build
+        .selectFrom("sys_commit")
+        .select(["member", "parts"])
+        .where("workspace_id", "=", workspace)
+        .where("action", "=", "ticket.create"),
+      { member: "id", parts: "json" },
+    ),
+  );
+  assert.equal(history.length, 1);
+  assert.equal(history[0]?.member, member);
+  assert.ok(JSON.stringify(history[0]?.parts).includes(id), "the token is in the history");
+
+  // (S) In the address it is no way in, and nothing writes it down.
+  const inAddress = await get(otherPort, `${tickets}?token=${secret}&access_token=${secret}`);
+  assert.deepEqual(codeOf({ ...inAddress, json: JSON.parse(inAddress.body) }), [401, "auth.required"]);
+
+  const stopped = await send("POST", "/api/v1/core/token/stop", { as: ana, body: { token: id } });
+  assert.equal(stopped.status, 204, stopped.body);
+  assert.deepEqual(codeOf(await ask(secret)), [401, "auth.token_ended"]);
+  for (const text of [output.stdout, output.stderr, other.output.stdout, other.output.stderr]) {
+    assert.equal(text.includes(secret.slice(4, 24)), false);
+  }
+});
+
+test("(S) RFC 39 rule 6: each reason has its code, and nothing is saved", async (t) => {
+  const { ask, make, workspace, database, rows, change } = await desk(t);
+  const anaId = await joined(database, workspace, ana, "agent");
+  const tomId = await joined(database, workspace, tom, "agent");
+  const create = (secret: string) => ask(secret, "POST", tickets, { body: { name: "Door" } });
+
+  const reads = await make(anaId, "read");
+  assert.equal((await ask(reads.secret)).status, 200);
+  assert.deepEqual(codeOf(await create(reads.secret)), [403, "auth.missing_scope"]);
+
+  const ended = await make(anaId);
+  await change(({ build, run: write, workspaceId }) =>
+    write(
+      build
+        .updateTable("sys_token")
+        .set({ ends_at: stored("datetime", "2020-01-01T00:00:00Z") })
+        .where("workspace_id", "=", workspaceId)
+        .where("id", "=", ended.id),
+    ),
+  );
+  assert.deepEqual(codeOf(await create(ended.secret)), [401, "auth.token_ended"]);
+
+  const ofTom = await make(tomId);
+  await change(({ build, run: write, workspaceId }) =>
+    write(
+      build
+        .updateTable("sys_member")
+        .set({ state: "inactive" })
+        .where("workspace_id", "=", workspaceId)
+        .where("id", "=", tomId),
+    ),
+  );
+  assert.deepEqual(codeOf(await create(ofTom.secret)), [401, "auth.principal_inactive"]);
+
+  const { secret } = await make(anaId);
+  assert.equal((await ask(secret)).status, 200);
+  await change(({ build, run: write, workspaceId }) =>
+    write(build.deleteFrom("sys_member_role").where("workspace_id", "=", workspaceId).where("member_id", "=", anaId)),
+  );
+  assert.deepEqual(codeOf(await create(secret)), [403, "access.denied"]);
+  assert.deepEqual(codeOf(await ask(secret)), [403, "access.denied"]);
+
+  const last = secret.at(-1) === "A" ? "Q" : "A";
+  for (const wrong of ["geheim", ana, `${secret.slice(0, -1)}${last}`]) {
+    assert.deepEqual(codeOf(await create(wrong)), [401, "auth.required"], wrong);
+  }
+
+  // One that counts, in a workspace beside this one.
+  const birch = randomUUIDv7();
+  const elsewhere = await make(await joined(database, birch, ana, "agent"), "everything", birch);
+  assert.deepEqual(codeOf(await create(elsewhere.secret)), [404, "workspace.not_found"]);
+  assert.deepEqual((await rows()).tickets, []);
+});
+
+test("(S) S-061.3 50 requests at once with one token: each is answered, with the tickets of their teams alone", async (t) => {
+  const { send, ask, make, workspace, database } = await desk(t);
+  const anaId = await joined(database, workspace, ana, "guest");
+  await joined(database, workspace, tom, "guest");
+  for (const [as, name] of [
+    [ana, "Door"],
+    [tom, "Window"],
+  ] as const) {
+    const { json: team } = await send("POST", "/api/v1/teams", { as, body: { name } });
+    assert.equal((await send("POST", tickets, { as, body: { name, team: team.id } })).status, 201);
+  }
+  const { secret } = await make(anaId);
+  const answers = await Promise.all(Array.from({ length: 50 }, () => ask(secret)));
+  assert.deepEqual(
+    answers.map(({ status, json }) => [status, json.records?.map(({ name }: { name: string }) => name)]),
+    Array(50).fill([200, ["Door"]]),
+  );
+});
