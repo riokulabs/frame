@@ -66,6 +66,7 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 59](./0059-services-and-the-registry.md): Services, and one registry for everything | How does an app share its own code, and where does something new plug in?            |
 | [RFC 60](./0060-around.md): One rule around many routes                                  | How does an app check, limit or measure many routes at once?                         |
 | [RFC 61](./0061-count-and-sum.md): Counting and adding up in code                        | How does code get one number about many records?                                     |
+| [RFC 64](./0064-fair-turns.md): Fair turns between companies                             | What happens when more is asked than a server can do?                                |
 
 ## The example app
 
