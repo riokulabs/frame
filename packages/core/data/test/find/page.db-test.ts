@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { FoundRecord } from "@unpublished/contracts";
-import { type Database, DatabaseError, stored } from "@unpublished/database";
+import { type Database, DatabaseError, type Session, stored } from "@unpublished/database";
 import { engine } from "../support/database.ts";
 import { acme, agent, birch, desk, idOf, member, numbersOf, reads } from "./support/desk.ts";
 
@@ -143,6 +143,37 @@ test(`${engine}: S-052.2: a database that fails gives an error, and never an emp
   await assert.rejects(find([member("agent")]));
 });
 
+/** The server counts 200 to the power of 4, so it needs far longer than it gets here. */
+const slow = ({ build, rows, workspaceId }: Session) =>
+  rows(
+    build
+      .selectFrom(["customer as a", "customer as b", "customer as c", "customer as d"])
+      .select(({ fn }) => fn.countAll().as("all"))
+      .where("a.workspace_id", "=", workspaceId)
+      .where("b.workspace_id", "=", workspaceId)
+      .where("c.workspace_id", "=", workspaceId)
+      .where("d.workspace_id", "=", workspaceId),
+    { all: "integer" },
+  );
+
+test(`${engine}: RFC 27 rule 42: a question that the server ends because of its time is too slow`, async (t) => {
+  const { database, find, saveIn } = await desk(t, { agent: [reads(["title"])] });
+  await saveIn(
+    acme,
+    range(1, 200).map((number) => [number, { name: "Mia" }]),
+    "customer",
+  );
+  const at: Database = {
+    ...database,
+    read: (workspace, run) =>
+      database.read(workspace, async (session) => slow(session).then(() => run(session)), { statementMs: 100 }),
+  };
+  await assert.rejects(find([member("agent")], {}, { at }), {
+    ...{ name: "Error", code: "data.query_too_slow", fields: [] },
+    message: "This question took longer than 5 seconds.",
+  });
+});
+
 test(`${engine}: RFC 27 rules 1 and 5: all faults at once, and what is not there yet is refused`, async (t) => {
   const { find } = await desk(t, { agent: [reads(["title"])] });
   const at = { at: unreachable };
@@ -151,8 +182,7 @@ test(`${engine}: RFC 27 rules 1 and 5: all faults at once, and what is not there
   await assert.rejects(find([member("agent")], { limit: 201 }, at), { code: "data.query_too_large" });
   await assert.rejects(find([member("agent")], { from: undefined }, at), { code: "input.invalid" });
   for (const [name, value] of Object.entries({
-    ...{ sort: ["urgent"], include: { customer: {} } },
-    ...{ count: "exact", after: "a", strong: true },
+    ...{ sort: ["urgent"], count: "exact", after: "a", strong: true },
   })) {
     await assert.rejects(find([member("agent")], { [name]: value }, at), new RegExp(`yet: ${name}\\.`, "u"));
   }
@@ -180,12 +210,12 @@ test(`${engine}: RFC 14 rule 45: each value comes in the form in which it is giv
   assert.deepEqual(one, {
     ...{ id: idOf(1), version: 1, title: "é ", urgent: false, fee: { amount: "7.5000", currency: "EUR" } },
     ...{ shift: { start, end }, visit: { local: "2026-12-24T09:00:00", zone: "Europe/Berlin" } },
-    ...{ status: "opened", customer: { unavailable: true } },
+    ...{ status: "opened", customer: null },
     ...{ createdAt: "2026-12-23T10:00:00.000Z", createdBy: null },
   });
   assert.deepEqual(two, {
     ...{ id: idOf(2), version: 1, title: null, urgent: null, fee: null, shift: { start, end: null }, visit: null },
-    ...{ status: "st_later", customer: { unavailable: true } },
+    ...{ status: "st_later", customer: null },
     ...{ createdAt: "2026-12-23T10:00:00.000Z", createdBy: null },
   });
 });

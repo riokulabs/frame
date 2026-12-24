@@ -54,7 +54,7 @@ Acceptance criteria:
 - Given Ana has tokens and agents for Acme, when Olga ends her sign-ins, then the answer names them, and Olga can stop them in the same step.
   Otherwise they work on
 - Given Olga suspends Ana, when Ana's next request to Acme arrives, then the answer is the one for a workspace that
-  she may not see, also after a new sign-in. When Olga lets her in again, Ana first proves
+  she may not see, also after a new sign-in, except for what is open to everybody (S-091.1). When Olga lets her in again, Ana first proves
   again who she is
 - Given a role was taken from Ana, when her next request arrives, then the role no longer counts (S-042), and she stays signed in
 - Given a member without the right to manage members, or one with it, for somebody who holds more than they do (S-042), when they try any of this,

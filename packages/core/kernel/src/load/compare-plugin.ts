@@ -32,6 +32,7 @@ const codeFields = [...edgeFields, "actions", "hooks", "key", "provides", "requi
 const manifestFields = [
   "actions",
   "answers",
+  "extends",
   "format",
   "hooks",
   "key",

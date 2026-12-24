@@ -12,6 +12,9 @@ import { comparePlugin, isPlainObject } from "./compare-plugin.ts";
 import { type HoldsSecret, knownSecrets, secretsUnknown } from "./holds-secret.ts";
 import { lostDefinitions } from "./lost-definitions.ts";
 
+/** What is loaded next: the plugin with this name, or this file of the app itself. */
+export type Loading = { readonly plugin: string } | { readonly file: string };
+
 interface Plugin {
   name: string;
   folder: string;
@@ -82,7 +85,7 @@ const ofApp: Fixes = {
   tooLong: "move work and waiting out of the code that runs on loading.",
 };
 
-const pluginSource = ({ name, folder, manifest }: Plugin, holdsSecret: HoldsSecret): Source => ({
+const pluginSource = ({ name, folder, manifest }: Plugin, holdsSecret: HoldsSecret | undefined): Source => ({
   holdsSecret,
   ...{ folder, file: manifest.module, subject: "The plugin", whose: "the plugin's", plugin: name, fixes: ofPlugin },
   problemOf: ({ message, fix, places = [] }) => ({
@@ -222,22 +225,28 @@ async function load<T>(source: Source, milliseconds: number, take: (module: Modu
   return "reason" in outcome ? { problem: source.problemOf(outcome.reason) } : outcome;
 }
 
-/** Loads the code of each plugin from the folder of its manifest. One run gives every problem. */
+/**
+ * Loads the code of each plugin from the folder of its manifest. One run gives every problem. Without `holdsSecret`,
+ * nobody knows the secrets, and no text of an error is shown.
+ */
 export async function loadPlugins(
   plugins: readonly Plugin[],
-  holdsSecret: HoldsSecret,
+  holdsSecret: HoldsSecret | undefined,
   milliseconds = 10_000,
+  onLoad: (next: Loading) => void = () => {},
 ): Promise<{ ok: true; code: ReadonlyMap<string, PluginCode> } | { ok: false; problems: LoadProblem[] }> {
   const code = new Map<string, PluginCode>();
-  const lost = lostDefinitions(holdsSecret);
+  const isSecret = holdsSecret ?? (() => false); // Of names in the code, which are no text of an error.
+  const lost = lostDefinitions(isSecret);
   const problems: LoadProblem[] = [];
   for (const plugin of plugins.toSorted((a, b) => (a.name < b.name ? -1 : 1))) {
+    onLoad({ plugin: plugin.name });
     const loaded = await lost.watch(plugin, () => load(pluginSource(plugin, holdsSecret), milliseconds, pluginIn));
     if ("problem" in loaded) {
       problems.push(loaded.problem);
       continue;
     }
-    problems.push(...comparePlugin({ ...plugin, code: loaded.value }, holdsSecret));
+    problems.push(...comparePlugin({ ...plugin, code: loaded.value }, isSecret));
     code.set(plugin.name, loaded.value);
   }
   problems.push(...lost.problems());

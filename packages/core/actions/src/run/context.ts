@@ -1,16 +1,18 @@
 // The `ctx` of an action, and what it remembers of its errors (RFC 23 rules 29 to 31).
 import {
   type ActionContext,
+  type BeforeContext,
   type CatalogAction,
   type Collection,
   type DataAccess,
+  type ReadAccess,
   type RecordValues,
   type Settings,
   safeText,
   safeValue,
 } from "@unpublished/contracts";
 import { DataError } from "@unpublished/data";
-import { type ActionFailure, failureOfData } from "./answer.ts";
+import { type ActionFailure, failureOfData, failureOfDatabase } from "./answer.ts";
 
 export interface Around {
   readonly action: CatalogAction;
@@ -20,12 +22,26 @@ export interface Around {
   readonly settings: Settings;
   readonly now: string;
   readonly newId: () => string;
+  /** Runs another action. Its error is a `CallFailed`, unless it is one of the database. */
+  readonly run: ActionContext["run"];
   /** Hears of a use of `ctx` after its end. Nobody may be waiting for that call. */
   readonly late: (error: Error) => void;
 }
 
 /** The definition does not name what the code does. */
 export class Undeclared extends Error {}
+
+/** An action that the code called did not work. */
+export class CallFailed extends Error {
+  readonly code: string;
+  readonly failure: ActionFailure;
+
+  constructor(failure: ActionFailure) {
+    super(failure.message);
+    this.code = failure.code;
+    this.failure = failure;
+  }
+}
 
 /** `failure` is what the caller hears, as it was when `ctx` threw the error: code can change the error later. */
 export interface ContextError {
@@ -39,8 +55,8 @@ export interface Context {
   end(): { readonly first: ContextError | undefined; readonly running: readonly string[] };
 }
 
-export function contextFor({ action, data, collections, settings, now, newId, late }: Around): Context {
-  const watch = watching(action, late);
+export function contextFor({ action, data, collections, settings, now, newId, run, late }: Around): Context {
+  const watch = watching(action.name, late, (error) => firstOf(error, action));
   const open = <T>(value: () => T): T => watch.now(value);
   const ctx: ActionContext = {
     get now() {
@@ -56,7 +72,11 @@ export function contextFor({ action, data, collections, settings, now, newId, la
       return watch.now(() => own() && make(), make);
     },
     use: () => open(() => notYet("ctx.use")),
-    run: (name) => watch.call("ctx.run", async () => notYet("ctx.run", () => needs(action, "calls", [name]))),
+    run: (name, input) =>
+      watch.call("ctx.run", async () => {
+        needs(action, "calls", [name]);
+        return run(name, input);
+      }),
     emit: (name) =>
       watch.now(
         () => notYet("ctx.emit", () => needs(action, "emits", [name])),
@@ -66,27 +86,75 @@ export function contextFor({ action, data, collections, settings, now, newId, la
   return { ctx: Object.freeze(ctx), end: watch.end };
 }
 
-interface Watch {
+export interface AroundHook extends Pick<Around, "collections" | "settings" | "now" | "late"> {
+  readonly id: string;
+  readonly read: ReadAccess;
+}
+
+/**
+ * The `ctx` of a before hook (RFC 23 rule 20). `end` gives only an error of the database: any other counts if the hook
+ * throws it (rule 29).
+ */
+export function readingContextFor({ id, read, collections, settings, now, late }: AroundHook) {
+  const watch = watching(id, late, (error) => (failureOfDatabase(error) === undefined ? undefined : { error }));
+  const refuse = (what: string): never => {
+    throw new TypeError(`${id} is a before hook, which only reads. It cannot use ${what}.`);
+  };
+  const readerOf = (name: string): Collection => {
+    const called = (method: string) => `ctx.data(${safeValue(name)}).${method}`;
+    const no = (method: string) => () => watch.call(called(method), async () => refuse(called(method)));
+    return onlyKnown({
+      get: (record, options) => watch.call(called("get"), async () => read(name).get(record, options)),
+      ...{ create: no("create"), update: no("update"), add: no("add") },
+    });
+  };
+  const ctx: BeforeContext & Pick<ActionContext, "run" | "emit"> = {
+    get now() {
+      return watch.now(() => now);
+    },
+    get settings() {
+      return watch.now(() => settings);
+    },
+    data: (name) => {
+      const make = () => readerOf(name);
+      return watch.now(() => collectionIn(readerOf, collections, name), make);
+    },
+    use: () => watch.now(() => notYet("ctx.use")),
+    run: () => watch.call("ctx.run", async () => refuse("ctx.run")),
+    emit: () =>
+      watch.now(
+        () => refuse("ctx.emit"),
+        () => {},
+      ),
+  };
+  return { ctx: Object.freeze(ctx), end: watch.end };
+}
+
+interface Watch<First = ContextError> {
   /** For what gives its answer at once. `late` does it after the end, where nothing may throw or have an effect. */
   now<T>(work: () => T, late?: () => T): T;
   /** `name` says in a report which call it was. */
   call<T>(name: string, work: () => Promise<T>): Promise<T>;
-  readonly end: Context["end"];
+  end(): { readonly first: First | undefined; readonly running: readonly string[] };
 }
 
-function watching(action: CatalogAction, late: Around["late"]): Watch {
+/** `name` is that of the action or the hook. `end` gives the first error for which `note` gives something. */
+function watching<First>(
+  name: string,
+  late: Around["late"],
+  note: (error: unknown) => First | undefined,
+): Watch<First> {
   const running = new Map<symbol, string>();
-  let first: ContextError | undefined;
+  let first: First | undefined;
   let hasEnded = false;
   const noted = (error: unknown): unknown => {
-    first ??= error instanceof DataError ? { error: copyOf(error), ...toldOf(error, action) } : { error };
+    first ??= note(error);
     return error;
   };
-  const reportLate = () =>
-    late(new Error(`${action.name} has ended, so its ctx is closed. Write await before each call.`));
-  const begin = async <T>(name: string, work: () => Promise<T>): Promise<T> => {
-    const call = Symbol(name);
-    running.set(call, name);
+  const reportLate = () => late(new Error(`${name} has ended, so its ctx is closed. Write await before each call.`));
+  const begin = async <T>(called: string, work: () => Promise<T>): Promise<T> => {
+    const call = Symbol(called);
+    running.set(call, called);
     try {
       const value = await work();
       return hasEnded ? await never<T>() : value;
@@ -108,12 +176,12 @@ function watching(action: CatalogAction, late: Around["late"]): Watch {
         throw noted(error);
       }
     },
-    call(name, work) {
+    call(called, work) {
       if (hasEnded) {
         reportLate();
         return never();
       }
-      const answer = begin(name, work);
+      const answer = begin(called, work);
       // Whoever waits still gets the error. Without this, a forgotten `await` would end the whole app.
       answer.catch(() => {});
       return answer;
@@ -128,7 +196,13 @@ function watching(action: CatalogAction, late: Around["late"]): Watch {
 /** For a call after the end of the code. Nobody may be waiting for it, and an error would then end the whole app. */
 const never = <T>(): Promise<T> => new Promise(() => {});
 
-/** Code can change an error that it catches. */
+/** Code can change an error that it catches, so this is a copy of what counts. */
+function firstOf(error: unknown, action: CatalogAction): ContextError {
+  if (error instanceof CallFailed) {
+    return { error, failure: structuredClone(error.failure) };
+  }
+  return error instanceof DataError ? { error: copyOf(error), ...toldOf(error, action) } : { error };
+}
 const copyOf = ({ code, message, fields, current, stack }: DataError) =>
   Object.assign(new DataError(code, message, [...fields], structuredClone(current)), { stack });
 
@@ -175,7 +249,12 @@ function collectionIn(data: DataAccess, collections: readonly string[], name: st
   throw new Error(`There is no collection ${safeValue(name)}. These are the collections: ${names}.`);
 }
 
-function collectionOf(action: CatalogAction, name: string, own: () => Collection, watch: Watch): Collection {
+function collectionOf(
+  action: CatalogAction,
+  name: string,
+  own: () => Collection,
+  { call: watched }: Pick<Watch, "call">,
+): Collection {
   /** Those of the core change only by its own actions (RFC 24 rule 42). */
   const isChangeable = () => {
     if (name.startsWith("core.")) {
@@ -193,8 +272,7 @@ function collectionOf(action: CatalogAction, name: string, own: () => Collection
       );
     }
   };
-  const call = <T>(method: string, work: () => Promise<T>) =>
-    watch.call(`ctx.data(${safeValue(name)}).${method}`, work);
+  const call = <T>(method: string, work: () => Promise<T>) => watched(`ctx.data(${safeValue(name)}).${method}`, work);
   // Each gets a copy of the values, so that what was checked is what is saved.
   return onlyKnown({
     get: (id, options) => call("get", async () => own().get(id, options)),

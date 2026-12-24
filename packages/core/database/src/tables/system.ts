@@ -1,6 +1,6 @@
 // The tables of the framework that saving a record needs (RFC 24), the one for repeat keys (RFC 23), and those of the
 // trash (RFC 25). And those that say which workspaces there are (RFC 35), who has which role (RFC 38) and which tokens
-// (RFC 39), and who can sign in (RFC 45).
+// (RFC 39), and who can sign in (RFC 45), and how often somebody tried (RFC 52). And jobs (RFC 43).
 import type { Engine } from "../connect/connect.ts";
 import { type Column, id, moment, type Typed, text } from "./columns.ts";
 import { type Key, key, type Table } from "./keys.ts";
@@ -114,6 +114,7 @@ export function accountTables(engine: Engine): Table[] {
   const digest = text(engine, "varchar(71)");
   const ofUser = (table: string) => key("fk", table, ["user_id"], user);
   const [passwords, signIns, links] = ["sys_user_password", "sys_sign_in", "sys_link"] as const;
+  const tries = "sys_try";
   return [
     shared(user, ["id"], [key("uq", user, ["realm", "address"])], { id, realm, address, made_at: at }),
     shared(passwords, ["user_id"], [ofUser(passwords)], { user_id: id, hash: text(engine, "varchar(500)") }),
@@ -124,6 +125,41 @@ export function accountTables(engine: Engine): Table[] {
     shared(links, ["realm", "kind", "address"], [key("uq", links, ["hash"])], {
       ...{ realm, kind: text(engine, "varchar(20)"), address, hash: digest, ends_at: at },
     }),
+    // Names nobody, and no user (RFC 52 rule 5).
+    shared(tries, ["id"], [key("ix", tries, ["about", "ends_at"]), key("ix", tries, ["ends_at"])], {
+      ...{ id, about: text(engine, "varchar(43)"), ends_at: at },
+    }),
+  ];
+}
+
+const [job, jobName] = ["sys_job", "sys_job_name"] as const;
+/**
+ * They begin with the state and not with the workspace, because what is due is looked for in all workspaces (RFC 43
+ * rule 31).
+ */
+export const jobIndexes = {
+  byWorkspace: key("ix", job, ["state", "workspace_id", "at", "id"]),
+  byTime: key("ix", job, ["state", "at"]),
+};
+
+/** Promised work (RFC 43). What a release knows of it belongs to no workspace. */
+export function jobTables(engine: Engine): Table[] {
+  const name = text(engine, "varchar(190)");
+  const at = moment(engine);
+  const whole: Typed = { form: "integer", type: "bigint" };
+  const json: Typed = { form: "json", type: engine === "postgres" ? "jsonb" : "json" };
+  return [
+    shared(job, ["workspace_id", "id"], [jobIndexes.byWorkspace, jobIndexes.byTime], {
+      ...{ workspace_id: id, id, name, state: text(engine, "varchar(16)"), at, first_due: at },
+      ...{ input: json, asker: json },
+      secret: optional(id), // only when a token asked
+      request: text(engine, "varchar(32)"),
+      token: optional(id), // only while a process has it
+      ...{ try: whole, lost: whole },
+      code: optional(name), // of the last failure
+      form: whole,
+    }),
+    shared(jobName, ["name"], [], { name, known: at }),
   ];
 }
 

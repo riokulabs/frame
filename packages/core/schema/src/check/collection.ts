@@ -1,7 +1,7 @@
 // Checks what one schema file says about its collection (RFC 13 rules 14, 15, 24 and 28).
 import type { JsonPlace } from "@unpublished/contracts";
 import { shownValue } from "../shown.ts";
-import { checkField, type FieldEntry, type Mode } from "./field.ts";
+import { checkField, type FieldEntry, isFieldEntry, type Mode } from "./field.ts";
 import type { FileCheck, Keys } from "./file-check.ts";
 import { checkId, checkName, formOf, hasForm, idFormOf } from "./names.ts";
 import { checkStates } from "./state.ts";
@@ -37,8 +37,17 @@ const allowed: Record<string, (value: unknown) => boolean> = {
   takes: (value) => Array.isArray(value) && value.length > 0 && value.length <= mostTakes,
 };
 
-/** `content` is what stands in the file, with a format that can be read. */
-export function checkCollection(file: FileCheck, content: Readonly<Record<string, unknown>>): void {
+const isField = (name: unknown) => hasForm("field", name);
+
+/**
+ * `content` is what stands in the file, with a format that can be read. `canBeInIndex` is the form of a name in an index:
+ * in a model, that can also be a field of a plugin.
+ */
+export function checkCollection(
+  file: FileCheck,
+  content: Readonly<Record<string, unknown>>,
+  canBeInIndex: (name: unknown) => boolean = isField,
+): void {
   const found = new Set(file.keysOf([], content, keys));
   for (const [key, isAllowed] of Object.entries(allowed)) {
     if (found.has(key) && !isAllowed(content[key])) {
@@ -64,19 +73,19 @@ export function checkCollection(file: FileCheck, content: Readonly<Record<string
     checkFields(file, content.fields as unknown[], mode);
   }
   if (found.has("indexes")) {
-    checkIndexes(file, content.indexes as unknown[]);
+    checkIndexes(file, content.indexes as unknown[], canBeInIndex);
   }
   if (found.has("takes")) {
     checkTakes(file, content.takes as unknown[]);
   }
 }
 
-function checkFields(file: FileCheck, fields: readonly unknown[], mode: Mode): void {
+export function checkFields(file: FileCheck, fields: readonly unknown[], mode: Mode): void {
   const entries: FieldEntry[] = [];
   for (const [index, value] of fields.entries()) {
     const place = ["fields", index];
-    if (typeof value === "object" && value !== null && !Array.isArray(value)) {
-      entries.push({ place, value: value as Record<string, unknown> });
+    if (isFieldEntry(value)) {
+      entries.push({ place, value });
     } else {
       const message = `${shownValue(value)} is no field. A field is an object with "id", "name" and "type".`;
       file.refuse("schema.invalid_value", [place], message, "write such an object.");
@@ -92,7 +101,11 @@ function checkFields(file: FileCheck, fields: readonly unknown[], mode: Mode): v
 const entriesOf = (place: JsonPlace, values: readonly unknown[]) =>
   values.map((value, index) => ({ place: [...place, index], value }));
 
-function checkIndexes(file: FileCheck, indexes: readonly unknown[]): void {
+export function checkIndexes(
+  file: FileCheck,
+  indexes: readonly unknown[],
+  canBeInIndex: (name: unknown) => boolean = isField,
+): void {
   const entries = entriesOf(["indexes"], indexes);
   file.refuseTwice(entries);
   for (const { place, value } of entries.filter((entry) => !file.isClosed(entry.place))) {
@@ -104,7 +117,7 @@ function checkIndexes(file: FileCheck, indexes: readonly unknown[]): void {
     }
     const names = entriesOf(place, value);
     file.refuseTwice(names);
-    for (const name of names.filter((entry) => !file.isClosed(entry.place) && !hasForm("field", entry.value))) {
+    for (const name of names.filter((entry) => !file.isClosed(entry.place) && !canBeInIndex(entry.value))) {
       const message = `${shownValue(name.value)} cannot be the name of a field. That is ${formOf("field")}.`;
       file.refuse("schema.invalid_value", [name.place], message, "write the name of a field.");
     }

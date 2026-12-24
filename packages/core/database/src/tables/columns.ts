@@ -126,6 +126,7 @@ function defaultOf(engine: Engine, field: Field): Column["default"] {
   switch (field.type) {
     case "state":
       return field.initial.id;
+    case "string": // its folded form could not have one (RFC 28 rule 10)
     case "text":
     case "money":
     case "period":

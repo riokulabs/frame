@@ -49,10 +49,6 @@ export function warningsOf({ model, roles, restricted }: About): AccessProblem[]
 const isRequired = (field: Field) => "required" in field && field.required;
 const isAlways = (condition: CheckedCondition) => "and" in condition && condition.and.length === 0;
 const isSame = (one: Ref, other: Ref) => one.owner === other.owner && one.id === other.id;
-/** As an app writes it: that of a plugin in somebody else's collection has the key of the plugin in front. */
-const nameIn = ({ owner }: Collection, field: Field) =>
-  field.owner === owner ? field.name : `${field.owner}.${field.name}`;
-
 /** Whether nothing fits unless the record behind this field can be read. */
 function asks(condition: CheckedCondition, relation: Ref): boolean {
   if ("and" in condition) {
@@ -70,9 +66,9 @@ interface Wide {
   readonly grants: readonly ReadGrant[];
 }
 function wideChild(role: NamedRole, { collection, field, parent, grants }: Wide): AccessProblem {
-  const name = nameIn(collection, field);
-  const [child, relation] = [safeText(collection.name), safeText(name)];
-  const asked = name.includes(".") ? `field(record, ${safeValue(name)})` : `record.${relation}`;
+  const [child, relation] = [safeText(collection.name), safeText(field.name)];
+  // The key of a plugin can have a hyphen, and then the name cannot stand behind a dot.
+  const asked = field.name.includes("-") ? `field(record, ${safeValue(field.name)})` : `record.${relation}`;
   return {
     code: "access.wide_child",
     message: `${safeValue(role.name)} can read a ${child} whose ${relation} it may not read: a record of ${safeText(parent)}.`,
@@ -93,7 +89,7 @@ function cannotCreate(role: NamedRole, collection: Collection, grants: readonly 
   if (grants.length === 0 || missing.length === 0) {
     return [];
   }
-  const names = missing.map((field) => safeText(nameIn(collection, field))).join(", ");
+  const names = missing.map((field) => safeText(field.name)).join(", ");
   const message = `${safeValue(role.name)} may create a ${safeText(collection.name)}, but may not give what each one needs: ${names}.`;
   const fix = "name each of them in `fields` of one grant, or give it a default in the schema.";
   return [{ code: "access.cannot_create", message, where: placesOf(role, grants), fix }];

@@ -1,0 +1,5 @@
+// Every command that is there. One that is not built yet is an unknown one.
+import type { Command } from "../options.ts";
+import { resolve } from "./resolve.ts";
+
+export const commands: readonly Command[] = [resolve];

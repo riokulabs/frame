@@ -32,6 +32,12 @@ export const production = {
   ...{ APP__CORE__HOST: "0.0.0.0", APP__CORE__PUBLIC_URL: "https://desk.example.com" },
   ...{ APP__CORE__APP_KEY: "env:KEY_OF_THE_APP", KEY_OF_THE_APP: "a key for these tests alone, long" },
 };
+/** Where no server is. So a start of an app gets that far, and ends with `database.unavailable`. */
+export const noServer = { ...address, APP__CORE__DATABASE_HOST: "127.0.0.1", APP__CORE__DATABASE_PORT: "1" };
+/** What the window says of an app with these settings. */
+export const notListening = `The app does not listen. It runs in production, and listening there is not built yet.
+  On your own computer, write APP__CORE__ENVIRONMENT=development in the file .env of the app.
+`;
 /** Gives the app a finished migration, unless its model has a mistake. With `address` it can then be started. */
 export async function migrated(app: string, slug = "first"): Promise<string> {
   const read = await readModel(app);

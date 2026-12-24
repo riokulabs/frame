@@ -78,7 +78,7 @@ test("rules 1 and 8: a renamed field that is removed takes the column of its fir
   const { contract } = stepsFor("postgres", having(title), next, past);
   assert.deepEqual(
     contract.flatMap((step) => ("sql" in step ? step.sql : [])),
-    ['ALTER TABLE "ticket" DROP COLUMN "subject"'],
+    ['ALTER TABLE "ticket" DROP COLUMN "subject"', 'DROP TABLE "sys_fold1_ticket_9d63f9365f"'],
   );
 });
 

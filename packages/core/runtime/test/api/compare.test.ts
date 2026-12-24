@@ -73,7 +73,7 @@ test("S-043.5, RFC 37 rule 36: each change of a record that breaks somebody is n
   const record = '"ticket"';
   const cases: [found: Contract, message: string][] = [
     [withTicket({ plural: "cases" }), `${record} has another plural, so its address is another one.`],
-    [withTicket({ fields: without(ticket.fields, "csat.score") }), `${record} no longer has the field "csat.score".`],
+    [withTicket({ fields: without(ticket.fields, "csat_score") }), `${record} no longer has the field "csat_score".`],
     [withField("subject", { type: "text" }), `${record} has changed: the field "subject" has another type.`],
     [
       withField("priority", { settings: { options: ["low", "high", "urgent"] } }),

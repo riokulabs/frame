@@ -35,8 +35,9 @@ export interface Lease {
    * Runs `work` on one connection. Before each statement it asks there if this run still has the lease, and otherwise
    * throws `RunStopped`. The time that is left is longer than the server lets the connection idle. So whoever sleeps
    * between the question and the statement finds the connection closed (`database.unavailable`), and may call this again.
+   * After `closeAfter`, the connection is closed when `work` ends, also when it fails.
    */
-  hold<T>(work: (query: Query) => Promise<T>): Promise<T>;
+  hold<T>(work: (query: Query, closeAfter: () => void) => Promise<T>): Promise<T>;
   /** Does not throw: a lease that cannot be given back ends by itself. */
   giveBack(): Promise<void>;
 }
@@ -120,13 +121,24 @@ export async function takeLease(pool: Pool, engine: Engine, limits: Limits = usu
       onServer(
         pool,
         engine,
-        (query) =>
-          work(async (text, values) => {
+        async (query, connection) => {
+          let isLast = false;
+          const asking: Query = async (text, values) => {
             if ((await query(ask, [holder])).count === 0) {
               throw lost();
             }
             return query(text, values);
-          }),
+          };
+          try {
+            return await work(asking, () => {
+              isLast = true;
+            });
+          } finally {
+            if (isLast) {
+              connection.breakOff();
+            }
+          }
+        },
         limits.idleMs,
       ),
     async giveBack() {

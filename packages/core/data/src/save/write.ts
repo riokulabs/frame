@@ -1,9 +1,9 @@
 /// <reference lib="esnext.temporal" />
-// Writes the rows of a new record (RFC 24 rules 26, 27, 32 and 47).
+// Writes the rows of a new record (RFC 24 rules 26, 27, 32, 47 and 48).
 import type { Forms } from "@unpublished/contracts";
 import { DatabaseError, type Session, stored, systemNames, type Table } from "@unpublished/database";
 import type { SystemField } from "@unpublished/schema";
-import { DataError } from "../error.ts";
+import { DataError, notFound } from "../error.ts";
 import type { Filled } from "./content.ts";
 import { tableIn } from "./places.ts";
 import type { NewRecord } from "./rights.ts";
@@ -24,8 +24,17 @@ export async function writeNew(session: Session, tables: readonly Table[], recor
     ...columnsOf(table, filled),
   };
   await session.run(session.build.insertInto(table.name).values(row)).catch((error: unknown) => {
-    throw isTaken(error) ? valueTaken(error, filled) : error;
+    throw refusedRow(error, filled);
   });
+}
+
+/** Rules 47 and 48. A target that is not there was deleted after this action had read it. */
+function refusedRow(error: unknown, filled: readonly Filled[]): unknown {
+  if (isTaken(error)) {
+    return new DataError("data.conflict", "Another record has this value already.", namesOf(error, filled));
+  }
+  const links = error instanceof DatabaseError && error.code === "database.reference" ? namesOf(error, filled) : [];
+  return links.length > 0 ? notFound(links) : error;
 }
 
 const isTaken = (error: unknown): error is DatabaseError =>
@@ -34,10 +43,9 @@ const isTaken = (error: unknown): error is DatabaseError =>
 /** The same whether a hidden record has it, a deleted one, or one of another collection. */
 const idTaken = () => new DataError("data.conflict", "This ID is taken. Give another one, or none.", ["id"]);
 
-function valueTaken({ fields = [] }: DatabaseError, filled: readonly Filled[]): DataError {
+function namesOf({ fields = [] }: DatabaseError, filled: readonly Filled[]): string[] {
   const isOne = ({ field }: Filled) => fields.some(({ owner, id }) => owner === field.owner && id === field.id);
-  const names = filled.filter(isOne).map(({ name }) => name);
-  return new DataError("data.conflict", "Another record has this value already.", names);
+  return filled.filter(isOne).map(({ name }) => name);
 }
 
 function systemColumns({ columns }: Table, system: NewRecord["system"]) {
