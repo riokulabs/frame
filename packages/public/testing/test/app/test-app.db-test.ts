@@ -214,6 +214,14 @@ test("(S) RFC 33 rule 7: the database that the settings of the app name is never
     ...{ databasePassword: "env:NOT_THERE", databaseCa: "env:NOT_THERE", appKey: "env:NOT_THERE" },
     ...{ databaseMigrationUser: "owner", databaseMigrationPassword: "env:NOT_THERE" },
   };
+  // A variable counts more than the file, so the kit has to win over both.
+  const variables = { APP__CORE__DATABASE_PORT: String(address.port), APP__CORE__DATABASE_PASSWORD: "env:NOT_THERE" };
+  Object.assign(process.env, variables);
+  t.after(() => {
+    for (const name of Object.keys(variables)) {
+      delete process.env[name];
+    }
+  });
   const app = await testApp(await appWith({ "app.config.json": { ...files["app.config.json"], settings: { core } } }));
   const { system } = await app.workspace();
   await system.run("rental.create", { name: "Zoé", due: "2020-01-05" });
