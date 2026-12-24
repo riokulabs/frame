@@ -15,7 +15,7 @@ export type Options = Readonly<Record<string, Option>>;
 type Values = Readonly<Record<string, string | boolean | undefined>>;
 
 export interface CommandCall {
-  /** The folder of the app. */
+  /** The folder of the app, or of the new one. */
   readonly folder: string;
   readonly options: Values;
   /** Asks for a yes. Without a person there it is a no at once. */
@@ -30,6 +30,8 @@ export interface Command<Result extends Json = Json> {
   readonly options: Options;
   /** It runs until somebody stops it, so it has no one answer and takes no `--json` (RFC 26 rule 2). */
   readonly goesOn?: true;
+  /** It makes a new app: the word behind its name is the folder, which this describes, and no app is looked for. */
+  readonly makesApp?: string;
   run(call: CommandCall): Promise<CliAnswer<Result>>;
   /** The same as `result`, in lines for a person. `ok`: there is no problem. */
   inWords(result: Result, ok: boolean): readonly string[];
@@ -44,13 +46,19 @@ export const common = {
   json: { type: "boolean", help: "Give the answer as one JSON object" },
 } as const satisfies Options;
 
-export function optionsOf({ options, goesOn }: Command): Options {
-  const { json, ...others } = common;
-  return { ...options, ...others, ...(goesOn ? {} : { json }) };
+export function optionsOf({ options, goesOn, makesApp }: Command): Options {
+  const { app, json, ...others } = common;
+  return { ...options, ...(makesApp === undefined ? { app } : {}), ...others, ...(goesOn ? {} : { json }) };
 }
 
 export type Read =
-  | { readonly ok: true; readonly command: Command | undefined; readonly options: Values }
+  | {
+      readonly ok: true;
+      readonly command: Command | undefined;
+      readonly options: Values;
+      /** Of the new app, as it was typed. */
+      readonly folder?: string;
+    }
   | { readonly ok: false; readonly problem: CliProblem };
 
 const tokensOf = (args: readonly string[], options: Options) =>
@@ -154,8 +162,11 @@ export function readCall(args: readonly string[], commands: readonly Command[]):
   if (mistake !== undefined) {
     return mistake;
   }
-  if (tokens.some(({ kind }) => kind === "positional")) {
+  const words = tokens.filter((token) => token.kind === "positional").map(({ value }) => value);
+  const [folder] = command.makesApp === undefined ? [] : words.splice(0, 1);
+  if (words.length > 0) {
     return wrong("cli.invalid_value", `There is a word too many after "${command.name}".`, help);
   }
-  return { ok: true, command, options: parseArgs({ args: rest, options, strict: true }).values };
+  const { values } = parseArgs({ args: rest, options, strict: true, allowPositionals: true });
+  return { ok: true, command, options: values, ...(folder ? { folder } : {}) };
 }
