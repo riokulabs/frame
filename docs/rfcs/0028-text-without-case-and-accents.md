@@ -43,7 +43,7 @@ Sorted by `name`, the list is `Äpfel`, `apple`, `Zebra`: `f` comes before the s
 
 ### Where it stands
 
-4. A collection with at least one `string` has a **table of folded forms**. `tablesOf` gives it right after the table of the collection and those of its links.
+4. A collection with at least one `string`, now or in an earlier migration, has a **table of folded forms**. It stays until the collection goes. `tablesOf` gives it right after the table of the collection and those of its links.
 5. Its name is `sys_fold1_<table>_<hash>`. The 1 is the number of rule 3. `<table>` is cut to 40 characters, and the hash is made as in RFC 17 rule 19 from `["fold1", table]`.
 6. It has `workspace_id` and `id`, which are its primary key, and one column for each `string`. That has the name and the type of the one in the table of the collection, and may be empty.
 7. A foreign key on `(workspace_id, id)` points to the record, with `ON DELETE CASCADE`. A folded form is made from the record and has no history, so nothing is lost with it.
@@ -56,9 +56,9 @@ Sorted by `name`, the list is `Äpfel`, `apple`, `Zebra`: `f` comes before the s
 11. Whoever writes a `string` of a record writes its folded form in the same transaction, in the row that the lock of the record covers. If there is no such row yet (rule 15), it makes one with all the texts of the record. In `data`, one function does both, and no other writes to either table. Only a new member is made elsewhere, by `addMember`, with both rows (RFC 50 rule 5).
 12. `fill` of RFC 19 does the same.
 13. If no `string` of a record changes, its row here is not written.
-14. A record always has its row here, also if all its texts are empty.
-15. When a migration gives a collection its first `string`, expanding makes the table, and `work.fold` adds the row for each record that is there. The older release makes records without one, so contracting does it once more for those that have none.
-16. Until contracting is done, a record without a row counts as one whose texts are empty.
+14. As long as the collection has a `string`, each record has its row here, also if all its texts are empty.
+15. When a migration gives a collection its first `string`, expanding makes the table, if it is not there from an earlier `string`, and `work.fold` adds the row for each record that is there. The older release makes records without one, so contracting does it once more for those that have none.
+16. Until contracting is done, a record without a row counts as one whose texts are empty. Looking for such records costs time in each question. So at the start `database` names the collections that got their first `string` in a migration that is not contracted, and `data` looks only there. If nothing was named to it, it looks everywhere.
 17. Another number of rule 3 means a new table beside the old one, filled in the same way, and an RFC that says when questions change over.
 
 ### Asking
@@ -165,3 +165,6 @@ Without `nulls first`, which RFC 27 rule 22 asks for, PostgreSQL did not read th
 ## Changes
 
 - 2026-12-23, rule 10: no default in either table. A record of an older release had the default, but no folded form.
+- 2026-12-24, rules 4, 14 and 15: the table stays when the last `string` goes. The older release still writes to it.
+- 2026-12-24, rule 16: where missing rows are looked for. On MariaDB, looking took 490 ms with 100,000 records, and grows with them.
+- 2026-12-24, by RFC 50 rule 5: the name of a member has a folded form too, and it is empty for a member without a name.

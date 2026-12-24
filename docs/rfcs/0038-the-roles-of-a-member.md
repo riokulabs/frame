@@ -91,14 +91,14 @@ member:0197f0c2-0000-7000-8000-00000000000b
     - names the same right,
     - covers every field that it covers, and
     - has the same condition or a wider one, for `where` and for `check` each. If one of the two grants has no `check`, its `where` is compared in that place, because it is tested on the record after, too (RFC 22 rule 6).
-20. A condition is wider if it is absent (for `check`, if `where` is absent too), or if each of its parts joined with "and" stands in the other condition too. The parts are compared by their plain form (RFC 21 rule 20), with `principal.member`, attributes and `isReadable()` as they were written. A part that the other one has in addition may use only fields that the person can read on every record (`everywhere`, RFC 22 rule 35), also in related collections. Otherwise, who sees which ticket would tell them the value. `isReadable()` stands **turned around** if the number of `not` and `none` around it is odd. Such a condition opens more to somebody who can read less. So it is never held by comparison, also not by the same one, but only by a grant without a condition.
+20. A condition is wider if it is absent (for `check`, if `where` is absent too), or if each of its parts joined with "and" stands in the other condition too. The parts are compared by their plain form (RFC 21 rule 20), with `principal.member`, attributes and `isReadable()` as they were written. A part that the other one has in addition may use only fields that the person can read on every record, also in related collections. That is so if a grant for reading without a condition covers the field, and no restriction counts for reading that collection. If the right itself is for reading, and the field is one of the record itself, it is enough that the person can read the field on each record that they can read (`everywhere`, RFC 22 rule 35). Otherwise, who sees which ticket would tell them the value. `isReadable()` stands **turned around** if the number of `not` and `none` around it is odd. Such a condition opens more to somebody who can read less. So it is never held by comparison, also not by the same one, but only by a grant without a condition.
 21. Everything else is not held, also where two of their grants together would cover it, or where only a longer proof could show it. The error names each grant that is missing, with its right and fields, and no condition.
 
 ### What is written down
 
 22. A change raises the `version` of the member, and is one entry in the history of this member (RFC 24): the action, who did it, and the field `core.roles` with the names that were added or removed (RFC 24 rule 39).
 23. `history` shows these entries only to somebody with the right `core.role.list`, and to the member themselves. For everybody else they are missing, and nothing says so. The versions of the member then have a gap. That can have other reasons too, and tells neither the role nor that it was about roles.
-24. The right `core.role.list` is for a question, as `core.state.read` is (RFC 30 rule 42), and not for an action that changes something. It has the optional input `member`, and gives the roles of one or of all members, 200 at a time, with who gave them and when. Without this right, a member can ask for themselves alone. For another one, the answer is that for an ID that nobody has.
+24. The right `core.role.list` is for a question, as `core.state.read` is (RFC 30 rule 42), and not for an action that changes something. It has the optional input `member`, and gives the roles of one or of all members, 200 at a time, with who gave them and when. A member who is not active is in the list too. Without this right, a member can ask for themselves alone, also with a token. For another one, the answer is that for an ID that nobody has, and without `member` it is `access.denied`. An agent does not count as its member.
 
 ### The first member
 
@@ -128,16 +128,21 @@ CREATE TABLE "sys_access" (
 
 ```ts
 // access. `Access` gets:
-missingFor(giver: readonly string[], role: string): readonly { readonly right: string; readonly fields?: readonly Ref[] }[]; // rules 18 to 21; empty: held
+missingFor(giver: readonly string[], role: string): readonly { readonly right: string; readonly fields?: readonly Ref[] }[] | undefined; // rules 18 to 21; empty: held; `undefined`: no such role
 
 // data
 export interface RoleStore {
   principalsOf(at: At, asker: Asker): Promise<readonly Principal[]>;
   memberOf(at: At, user: string): Promise<string | undefined>;
-  change(attempt: Attempt, change: RoleChange): Promise<RoleChangeAnswer>; // rules 4 and 14 to 17
-  mayLeave(attempt: Attempt, member: string): Promise<boolean>; // rule 16
-  list(at: At, readers: readonly Principal[], of: { readonly asker: Asker; readonly member?: string; readonly after?: string }): Promise<RolePage>; // rule 24
+  change(save: Save, change: RoleChange): Promise<RoleChangeAnswer>; // rules 4 and 14 to 17
+  mayLeave(save: Save, member: string): Promise<boolean>; // rule 16. Before the member is locked
 }
+export function listRolesWith(access: Pick<Access, "ruleOf">): ListRoles; // rule 24
+export type ListRoles = (
+  at: At,
+  readers: readonly Principal[],
+  of: { readonly asker: Asker; readonly member?: string; readonly after?: string },
+) => Promise<RolePage>;
 export interface RoleChange {
   readonly kind: "give" | "take";
   readonly member: string;
@@ -156,6 +161,8 @@ export type RoleChangeAnswer =
       readonly missing?: readonly { readonly right: string; readonly fields?: readonly Ref[] }[];
     };
 ```
+
+`Save` is the one that was begun for the action (RFC 24). `change` and `mayLeave` are called before its `end`, and nothing goes into the history if nothing changed.
 
 `actions` runs the two like an action of the model (RFC 23 rule 49): it calls `change` itself, and no code of an app or a plugin can.
 
@@ -238,3 +245,5 @@ They come with a small change of their own, after this one is accepted.
 ## Changes
 
 - 2026-12-23, by RFC 50, rules 9 and 25: the name of a member.
+- 2026-12-24, rule 20: when a person can read a field on every record. `everywhere` means only those that they can read, so a condition could have told them the value of a hidden one.
+- 2026-12-24, rule 24: `access.denied`, members who are not active, tokens and agents. The interface as it is built.

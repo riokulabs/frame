@@ -80,8 +80,8 @@ An app for offices, where many people share one network address, raises the numb
 15. A new password is refused with `input.invalid` if, without regard to small and capital letters, one of these holds:
     - It stands in the list of rule 16.
     - It is one text of at most 8 characters again and again, such as `passwordpassword` or `111111111111111`. The last time may be cut off.
-    - It holds the part of the address before the `@`, or the name of the app (`mailName` or `app`), if that has at least 4 characters, and fewer than 8 characters beside it.
-16. The list is the file `common-passwords.ts` in the package `control-plane`, with one long text in it, because the build copies nothing but code. It has the passwords with at least 15 characters from the ten million leaked ones that Mark Burnett published, as SecLists (MIT) has them, without those that have an `@`: they can be the addresses of real people. If they are more than 500 KB, the most common ones that fit are taken. A script in the repo makes the file from there. The file names the commit and holds the text of the license. It is read once at the start. Nothing is asked of another service (RFC 31 rule 23).
+    - It holds the part of the address before the `@`, or the name of the app (`mailName` or `app`), if that has at least 4 characters, and fewer than 8 characters are left when it is taken out at every place.
+16. The list is the file `common-passwords.ts` in the package `control-plane`, with one long text in it, because the build copies nothing but code. It is a list of our own, with 1,525 entries of at least 15 characters in 32 KB: keys in a row, words with numbers and well-known sentences that many people think of. None is taken from passwords that were leaked. It is read once at the start. Nothing is asked of another service (RFC 31 rule 23).
 17. The length comes first (RFC 45 rule 17), then a look whether the link counts and for which address, then this. The link is used only after that, so it still works after a refusal. The message says why, and never repeats the password. A password that somebody has already is not tested.
 
 ### Work
@@ -136,7 +136,6 @@ export interface From {
 packages/core/database/src/accounts/       tries.ts
 packages/core/control-plane/src/accounts/  limits.ts  known.ts  passwords.ts  common-passwords.ts
 packages/core/http/src/accounts/           cookie.ts
-scripts/                                   common-passwords.ts
 ```
 
 ## Errors
@@ -170,16 +169,17 @@ scripts/                                   common-passwords.ts
 
 ## What we did not choose, and why
 
-| Instead                                        | Why not                                                                                                           |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Counting in the memory of each process         | With four servers, there are four times as many tries, and a new start forgets them                               |
-| One row with a number for each thing           | Everybody who guesses waits for its lock. And a number does not know which of ten tries are older than 15 minutes |
-| Writing only after a failure                   | In a trial, 40 of 40 tries at the same moment got through                                                         |
-| No share for one person or sender in rule 18   | Somebody with one account can keep everybody else from signing in, with the right password                        |
-| A table of known browsers                      | One more table, to clean up and to copy. The HMAC says the same                                                   |
-| Deleting the failures after a success          | A guesser with an account of their own would begin again each time for `network`                                  |
-| Asking a service whether a password was leaked | The app would tell somebody else about its users' passwords, even if only a part of a hash                        |
-| A picture puzzle after some failures           | It needs a service of somebody else, and shuts people out                                                         |
+| Instead                                        | Why not                                                                                                                   |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Counting in the memory of each process         | With four servers, there are four times as many tries, and a new start forgets them                                       |
+| One row with a number for each thing           | Everybody who guesses waits for its lock. And a number does not know which of ten tries are older than 15 minutes         |
+| Writing only after a failure                   | In a trial, 40 of 40 tries at the same moment got through                                                                 |
+| No share for one person or sender in rule 18   | Somebody with one account can keep everybody else from signing in, with the right password                                |
+| A table of known browsers                      | One more table, to clean up and to copy. The HMAC says the same                                                           |
+| Deleting the failures after a success          | A guesser with an account of their own would begin again each time for `network`                                          |
+| Asking a service whether a password was leaked | The app would tell somebody else about its users' passwords, even if only a part of a hash                                |
+| A public list of leaked passwords              | It would refuse more. But a leaked password can hold the name of a real person, and it would stand in a public repository |
+| A picture puzzle after some failures           | It needs a service of somebody else, and shuts people out                                                                 |
 
 ## How to test it
 
@@ -204,7 +204,7 @@ On both databases:
 
 - The places of rule 18, in a model with 100 ms for each hash. People from elsewhere signed in 290 times in a minute, while others kept 70 tries open for each sender. Without a share, 2 of the 290 got in, whether one sender did it or seven. With 3 and 10, none was refused with up to five senders, and nobody waited longer than 2.1 seconds. With six, 209 were refused. With 15 for each sender it broke at four.
 
-**Not tried:** Galera, the cleaning of rule 6, the cookie in a browser, how many passwords the list has, and the limit of 3 hashes.
+**Not tried:** Galera, the cleaning of rule 6, the cookie in a browser, and the limit of 3 hashes.
 
 ## Changes to other RFCs
 
@@ -214,3 +214,6 @@ On both databases:
 ## Changes
 
 None.
+
+- 2026-12-24, rule 15: a name that stands there twice, such as `annabellaannabella` for annabella@example.com, got through.
+- 2026-12-24, rule 16: a list of our own instead of a public one.

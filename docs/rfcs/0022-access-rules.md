@@ -139,6 +139,7 @@ With `allow("message.read")` instead, checking the app warns: `agent` can read a
 ### How large a rule may be
 
 39. The conditions for one right in one collection, those of all roles and restrictions together and with each `isReadable` written out, have at most 500 values. Each value of a list counts. They look at other records in at most 50 places, each `isReadable`, attribute and relation counted wherever it is written out. More of either gives `access.invalid_rule`. Both count for one side. One statement can hold such a rule many times: for each agent of a chain, and for each related collection. If a question would still pass the 60,000 of RFC 16 rule 69, it gives `data.query_too_large` before it reaches the server, and never a `TypeError`. The error names how many comparisons and list values the question itself has, and that it is too large together with the access rules. It gives no number for the rules, and names none of them.
+40. The warning `access.unused_field` names for each plugin, in one list, the fields that it adds and that no role names. Without a role that names it, nobody can read or change such a field (RFC 49 rule 16).
 
 ## Tables and types
 
@@ -244,6 +245,7 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 | `access.wide_child`    | Rule 24, a warning                    | Add `record.<relation>.isReadable()`                            |
 | `access.cannot_create` | Rule 25, a warning                    | Name the field, or give it a default                            |
 | `access.unused_action` | Rule 38, a warning                    | Give a role a grant for it, or remove the action                |
+| `access.unused_field`  | Rule 40, a warning                    | Name the field under `fields` of a grant                        |
 | The four of rule 36    | For a request                         | Ask for the right. `data.not_found` says nothing about a record |
 
 ## Security and tenancy
@@ -311,3 +313,4 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 - 2026-12-23, rules 2 and 3, `missingFor`: `owner`, and the rights for roles and tokens (RFC 38 and 39).
 - 2026-12-23: a role that says nothing about drafts gives none.
 - 2026-12-23, rules 8 and 11: a field that a plugin added is called `csat_skip` here too, as everywhere (RFC 49). With a dot, it could be taken for a field behind a relation.
+- 2026-12-24, rule 40: a warning for the field of a plugin that nobody can see (S-073.1).

@@ -74,14 +74,14 @@ The page of the app reads the 43 characters, and calls `/.auth/link` and `/.auth
    | `linkPage`     | `string`, a path that begins with one `/` and not two, without `?`, `#` and `\` | The page of the app that takes a link. Absent: rule 9             |
 
 2. `mailHost` without `mailFrom` or without `mailReturn`, and one of `mailUser` and `mailPassword` without the other, give `settings.missing` at the start. For `mailReturn`, the fix says that whoever reads this mailbox can get in as somebody else, so only operators may read it.
-3. Without `mailHost`, the app starts all the same (OPS-02). In production, `/.auth/sign-up` and `/.auth/new-password` then give `settings.not_set_up` with 503 for every address, and nothing is saved. An app in which somebody could sign in with a password (RFC 45 rule 2) gives the warning `mail.not_set_up` at the start.
+3. Without `mailHost`, the app starts all the same (OPS-02). In production, `/.auth/sign-up` and `/.auth/new-password` then give `settings.not_set_up` with 409 for every address, and nothing is saved. An app in which somebody could sign in with a password (RFC 45 rule 2) gives the warning `mail.not_set_up` at the start.
 4. In development, no mail is sent but that of rule 22, also if `mailHost` is set. It is written to standard error, with its receiver, its subject and its text, and to no log. So a copy of real settings sends nothing to real people. This replaces RFC 45 rule 14.
 
 ### The way to the mail server
 
 5. The connection is encrypted, with TLS 1.2 or newer: from the beginning on port 465, and on every other port with `STARTTLS` before anything else is said. If that fails or the server does not offer it, nothing of the mail and no password goes out.
 6. The server proves its name, which is `mailHost`, with a certificate. The code says so to the library itself. Otherwise `NODE_TLS_REJECT_UNAUTHORIZED=0` in the environment would switch it off. An authority of the operator's own is given with `NODE_EXTRA_CA_CERTS`.
-7. No setting changes rules 5 and 6, and `core.allowUnencrypted` neither. Only if `mailHost` is `localhost`, `127.0.0.1` or `::1`, nothing is encrypted, unless the port is 465.
+7. No setting changes rules 5 and 6, and `core.allowUnencrypted` neither. Only if `mailHost` is `localhost`, `127.0.0.1` or `::1`, nothing is encrypted, unless the port is 465. `localhost` then leads to `127.0.0.1` and is not looked up, so nobody can lead it elsewhere. A server that is only at `::1` is named that way. With 465, the certificate is still for the name in `mailHost`.
 
 ### What a mail says
 
@@ -141,7 +141,7 @@ The page of the app reads the 43 characters, and calls `/.auth/link` and `/.auth
 No new table. `sys_link.kind` gets the value `new-password`. The rights of RFC 45 rule 39 are enough.
 
 ```ts
-// mail, a new package in core. It imports contracts, and nodemailer 10.6.7
+// mail, a new package in core. It imports contracts, and nodemailer
 export type MailText =
   | { readonly mail: "sign-up" | "new-password"; readonly to: string; readonly link: string }
   | { readonly mail: "sign-up-taken" | "password-changed" | "test"; readonly to: string };
@@ -263,3 +263,5 @@ With a small mail server in the test, on both databases where a table is touched
 ## Changes
 
 None.
+
+- 2026-12-24, rules 3 and 7: the status is that of RFC 36 rule 35, and where `localhost` leads.

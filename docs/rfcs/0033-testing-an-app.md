@@ -73,8 +73,8 @@ error conformance.different: the author's tests
 1. A **setup** is a database server that tests may use. The file that `APP_TEST_SETUPS_FILE` names lists them, as JSON of the form `TestSetup` below. The kit starts no server.
 2. The server itself says what it is: `postgres` or `mariadb` with its version, or `galera` when it is a MariaDB whose cluster has at least three members. A server of another kind than its `engine`, or of a version that RFC 16 refuses, gives the code of RFC 16.
 3. The database that a setup names has to be empty: without a table, a view or a routine. Otherwise the run gives `conformance.not_empty`, and nothing was written. So nobody points it at a database that is in use by mistake.
-4. The kit makes its own databases beside that one. Their names are `check_` and 16 random hexadecimal digits. Not `test_`: some MariaDB servers give every account all rights on such names. The first table in each is `sys_test`, with the time at which it was made, by the clock of the server and not by that of rule 11. Everything else happens in these databases only.
-5. A run removes its databases at its end. Before it begins, it also removes those with such a name whose `sys_test` is older than 24 hours. One without that table is never touched. `database` does this with three functions of its own, because nothing else may use a driver (RFC 16 rule 36): `makeTestDatabase`, `removeOldTestDatabases` and `isEmptyDatabase`. The only name that they take from outside is that of the setup. They make and remove nothing without a name of rule 4.
+4. The kit makes its own databases beside that one. Their names are `check_` and 16 random hexadecimal digits. In a process that the kit starts for a file with tests, the first 8 are those of `APP_TEST_RUN`, which the kit makes anew for each such process. Not `test_`: some MariaDB servers give every account all rights on such names. The first table in each is `sys_test`, with the time at which it was made, by the clock of the server and not by that of rule 11. Everything else happens in these databases only.
+5. A run removes its databases at its end. If a process with tests is killed, the kit removes those with its 8 digits at once. Before it begins, it also removes those with such a name whose `sys_test` is older than 24 hours. One without that table is never touched. `database` does this with four functions of its own, because nothing else may use a driver (RFC 16 rule 36): `makeTestDatabase`, `removeOldTestDatabases`, `removeTestDatabasesOf` and `isEmptyDatabase`. The only name that they take from outside is that of the setup. They make and remove nothing without a name of rule 4.
 
    `makeTestDatabase(options, tables = [])` always makes the name itself, and gives `{ name, remove() }`. `remove` takes no name, and also ends connections that a failed test left open. With `tables`, it makes these too. That is for tests of our own packages: the kit makes them as in rule 8. If one cannot be made, the database is removed and the error thrown. On PostgreSQL it is made as in RFC 35 rule 22.
 6. Without a setup, `testApp` throws `test.no_setup`, and both tests of this RFC give "untested" with that code.
@@ -83,18 +83,18 @@ error conformance.different: the author's tests
 
 7. `testApp(folder)` prepares the app of that folder with `prepareApp` (RFC 20). `core` gets its database from the setup, whatever the settings say. Problems are thrown as one error, which shows them as `runApp` would.
 8. If the app has `migrations/`, its database is made by them (RFC 19). Otherwise one migration is made from the model, in an empty folder outside the app, and run. So the app of a plugin needs none.
-9. One call of `testApp` is one database. It uses the setup whose place in the list is in `APP_TEST_SETUP`, and otherwise the first.
+9. One call of `testApp` is one database. It uses the setup whose place in the list is in `APP_TEST_SETUP`, and otherwise the first. The first place is 1.
 10. `openApp` in `runtime` puts the parts of an app together, for `runApp` and for this kit. The kit gives it a database, a clock, a source of IDs, and who the members are. There is no other difference to a running app: access rules, hooks, transactions and history are the real ones.
 11. The clock stands still until the test sets it. It begins at `2026-01-05T09:00:00.000Z`. `ctx.now` and every time that the framework stores come from it.
 12. An ID that the framework makes comes from the clock, the number of the workspace, the number of the request in this workspace, and a counter in this request. It is of version 7. So two runs give the same IDs, also when two requests run at once, and what happens in Birch does not change the IDs of Acme. The number of a request is given when it is called, not when it ends. A workspace has the next number, unless the kit gives it one. It has a place of its own in the ID, and the ID of the workspace comes from it too.
 13. `workspace()` makes a new workspace. Until RFC 35 is built, that is a new ID and nothing else. After it, it is made with `create` of `control-plane`, as in the app. Each test takes its own, and none is emptied.
 14. `member({ roles, name? })` gives a client of a new member with these roles, and with this name if there is one (RFC 50). `addMember` of `openApp` writes the row in `sys_member` and those of the roles (RFC 38 rule 26). A role that the app does not have gives `test.unknown_role`. `system` is a client with the role `test.all`, which only this kit has: it may do everything that a role can allow, and each restriction holds for it.
 15. `run(action, input)` of a client is one request (RFC 23). It gives the output. A refusal is thrown as `ActionError` with the code, the message and the fields. `tryRun` gives the answer of RFC 23 instead.
-16. A client also has `get`, `find` and `totals` once their RFC is built. Each is a way of rule 40.
+16. A client also has `find`, which takes a question of RFC 27 and gives a page, and `get`, which gives one record or throws `data.not_found`. Both see what this client may see, and a refusal is thrown as an `ActionError`, as in rule 15. `totals` follows in the same form. Each is a way of rule 40.
 
 ### Nothing goes out
 
-17. Before the code of the app is loaded, the kit closes the ways to the network: connections and datagrams of `node:net`, `node:dgram` and all that rests on them, such as `fetch`, and looking up a name. Only the address of the setup stays open.
+17. Before the code of the app is loaded, the kit closes the ways to the network: connections and datagrams of `node:net`, `node:dgram` and all that rests on them, such as `fetch`, and looking up a name. A function for that which was imported by its name before stays open, but the connection after it is refused. Only the address of the setup stays open.
 18. Whoever tries gets an error with the code `test.outside_call`. It names no address. In the tests of this RFC, the report names the plugin when the place of the error shows it.
 19. Both tests also start their processes with `--permission`, so that the code starts no other program and no worker. That gives `ERR_ACCESS_DENIED` with `ChildProcess` or `WorkerThreads`, which counts as a try of rule 18. The network stays allowed with `--allow-net`, because the database needs it, and rule 17 alone closes it. Files and native add-ons stay allowed too, with `--allow-fs-read=*`, `--allow-fs-write=*` and `--allow-addons`, because a plugin may need them.
 20. This stops mistakes. Code that wants to get around it can (FND-05).
@@ -104,7 +104,7 @@ error conformance.different: the author's tests
 21. `samples.ts` or `samples.js` in the folder of the tests has the samples as its default export: for the name of an action, a function. It gets a new workspace, makes there what the action needs, and gives `input`, and `as` when a certain member has to ask. Without `as`, `system` asks.
 22. A plugin can bring samples for its own actions: `samples` in its manifest is a path as in RFC 9 rule 22. One of the app for the same action wins.
 23. A name that no action has, or another value than a function, gives `test.invalid_samples`.
-24. An action without a sample gets an input that is made from its definition: a valid value for each setting, and for an ID a new record of that collection. If that is refused, it gets one more with only the settings that are required. In a record made this way, every field has a value, also one that is not required, and no number is 0. If required relations go round in a circle, there is no input.
+24. An action without a sample gets an input that is made from its definition: a valid value for each setting, for an ID a new record of that collection, and for a version that of the new record. If that is refused, it gets one more with only the settings that are required. The `update` of a collection does not, because an ID alone changes nothing and would count as tried. It is named with the code of its first refusal. In a record made this way, every field has a value, also one that is not required, and no number is 0. If required relations go round in a circle, there is no input.
 25. An action was **tried** when it succeeded with its input once, in the workspace for which the input was made. One with the risk `forbidden` was tried when it was refused for that. One that gives `action.unknown` is not offered, and is not counted. Every other one is named in the report, with the code of its answer or "no input".
 
 ### The conformance test
@@ -154,12 +154,12 @@ error conformance.different: the author's tests
 41. Everything is done twice: Acme against Birch, and with the names exchanged.
 42. In each round, the requests are made by `system`, and then again by a member with all roles of the app. An action whose sample has `as` is also made by that member.
 43. An action that was not tried (rule 25), one that answers differently each time, and one without an answer (rule 34) give `leak.untested`. The result is **failed** with any problem, also with this one: nothing is left out in silence. Otherwise it is **passed**. Without a setup it is **untested**.
-44. The report says how many collections, relations, actions and requests were tried, and names for each leak the way, the action or collection, its owner, and what was sent. It shows no value of Birch, only that the answers differ and at which place.
+44. The report says how many collections, relations, actions and requests were tried, and names for each leak the way, the action or collection, its owner, and what was sent. It shows no value of Birch, only that the answers differ and at which place. The place names a field, or a position in a list, only if both answers have it, and otherwise what holds it. For rule 39 it is the table and the field, without ID and value. Where a value of a workspace stands in what was sent, the report has `[of Birch]` or `[of Acme]`.
 45. The leak test runs for shared workspaces. The RFC on isolated workspaces adds a run for those and for both together.
 
 ### Reports
 
-46. A report holds no time and no random name. Its entries are sorted by file, test and number, then by owner and name. So two runs of the same app on the same setups give the same report.
+46. A report holds no time and no random name. It begins with the test that it is for. Behind the setups, that of the leak test has one line with the numbers of rule 44: `1 collection, 2 relations, 7 actions and 120 requests tried`. That of the conformance test has a line for each action that was not tried: `untested overdue.remind of overdue: no input`. In the leak test, such an action is shown once, as `leak.untested`. A setup that could not be used is shown as `not tried: <why>`. Its entries are sorted by file, test and number, then by owner and name. So two runs of the same app on the same setups give the same report.
 47. Text of a plugin is shown as in RFC 12 rule 38. The password of a setup and every secret of the settings are replaced by `[secret]`, also in what was sent and answered.
 48. A result is known only when a report was given. A run that was stopped gives none. Whatever starts a run ends with 0 for "passed" only.
 
@@ -218,6 +218,8 @@ export interface TestClient {
   readonly member?: string; // absent for `system`
   run(action: string, input: unknown): Promise<Readonly<Record<string, unknown>>>;
   tryRun(action: string, input: unknown): Promise<ActionAnswer>; // RFC 23
+  find(question: Question): Promise<Page>; // RFC 27
+  get(collection: string, id: string, options?: Pick<Question, "select">): Promise<FoundRecord>;
 }
 export class ActionError extends Error {
   readonly code: string;
@@ -246,6 +248,7 @@ export interface TestProblem {
   readonly thing?: string; // rule 50: one of `comparedThings`
 }
 export interface TestReport {
+  readonly test: "conformance" | "leaks";
   readonly result: "passed" | "failed" | "untested"; // RFC 12
   readonly setups: readonly { readonly name: string; readonly version?: string; readonly tried: boolean; readonly why?: string }[];
   readonly tried: { readonly collections: number; readonly relations: number; readonly actions: number; readonly requests: number };
@@ -277,6 +280,8 @@ export interface OpenApp {
     workspaceId: string,
     member: { readonly roles: readonly string[]; readonly name?: string },
   ): Promise<string>; // the ID of the member: rule 14
+  /** The roles, the time and the zone are worked out here, so no test chooses its own rights. */
+  find(request: { readonly workspaceId: string; readonly asker: Asker; readonly question: unknown }): Promise<Page>;
   close(): Promise<void>;
 }
 export function openApp(app: PreparedApp, options: OpenOptions): Promise<OpenApp>;
@@ -305,7 +310,7 @@ export function openApp(app: PreparedApp, options: OpenOptions): Promise<OpenApp
 - **A database in use:** rules 3 to 5. Both the empty database and the name with the table have to fit before anything is written or removed.
 - **`test.all`** exists only in an app that `testApp` prepared. `runApp` gives no roles to `prepareApp`, and rule 52 keeps the kit out of a running app.
 - **What the leak test does not see:** how long an answer takes, SQL that a plugin runs under a condition that no input meets, what goes to a log, what a plugin keeps in a file with a fixed name, and what a plugin mixes up only when Acme and Birch ask at the same moment.
-- **Repeat, retry, two at once:** two runs share no database. A killed run leaves databases that the next run after 24 hours removes.
+- **Repeat, retry, two at once:** two runs share no database. If a process with tests is killed, the kit removes its databases. If the kit itself is killed, the next run after 24 hours does.
 - **Passwords** of the setups stand in a file outside the repository, like that of RFC 10 rule 12.
 
 ## What we did not choose, and why
@@ -353,3 +358,6 @@ Tried on Node.js 26.15.1: a guard on `Socket.prototype.connect` and on the datag
 - 2026-12-23, rule 13: the design of workspaces is RFC 35.
 - 2026-12-23, rules 14 and 33: roles are saved with the member, and the framework tests its own actions itself (RFC 38).
 - 2026-12-23, `OpenOptions` has `report`. Without it, nobody would learn why an action failed.
+- 2026-12-24, rules 4 and 5: databases of a killed process go at once.
+- 2026-12-24, rules 9, 16, 17 and 24: where counting begins, reading in a test, what stays open of looking up a name, and the input for a version and for `update`.
+- 2026-12-24, rules 44 and 46: what a report says, and in which form.
