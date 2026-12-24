@@ -5,8 +5,8 @@ import { hashOf, plainForm } from "../version.ts";
 import {
   type AddedField,
   type CollectionFile,
+  coreMember,
   type FieldContent,
-  member,
   type RelationContent,
   type StateFieldContent,
   type TakeContent,
@@ -163,7 +163,7 @@ export function buildModel(files: readonly CollectionFile[], targets: Targets): 
   const model = {
     format: 1,
     collections: sorted.map((file) => collectionFrom(file, { targets, byName, pointers })),
-    core: [{ ...member, pointedAtBy: pointers.get(member.name) ?? [] }],
+    core: [{ ...coreMember, pointedAtBy: pointers.get(coreMember.name) ?? [] }],
   } as const;
   return { ...model, hash: hashOf(plainForm(model as unknown as Json)) };
 }

@@ -9,10 +9,23 @@ const [acme, birch, ana, ben] = [uuid("aa"), uuid("bb"), uuid("1"), uuid("2")];
 const known = ["agent", "lead"];
 const version7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
+/** The table with the folded names. The hash is from another program: SHA-256 of `["fold1","sys_member"]`. */
+const folded = "sys_fold1_sys_member_6609a5c022";
+interface Where {
+  readonly at?: Database;
+  readonly workspace?: string;
+  readonly name?: string;
+}
+
 async function open(t: TestContext) {
   const { database, tables } = await openDesk(t);
-  const add = (roles: readonly string[], user?: string, { at = database, workspace = acme } = {}) =>
-    addMember(at, workspace, { roles, known, ...(user === undefined ? {} : { user }) });
+  const add = (roles: readonly string[], user?: string, { at = database, workspace = acme, name }: Where = {}) =>
+    addMember(at, workspace, {
+      roles,
+      known,
+      ...(user === undefined ? {} : { user }),
+      ...(name === undefined ? {} : { name }),
+    });
   /** Every row that stands in one of the tables with a workspace, without the moments. */
   const saved = (workspace = acme) =>
     database.read(workspace, async (session) => {
@@ -20,10 +33,18 @@ async function open(t: TestContext) {
       const own = (table: string) => build.selectFrom(table).where("workspace_id", "=", workspaceId);
       const members = await session.rows(
         own("sys_member")
-          .select(["id", "user_id", "kind", "state", "version", "edit_version", "created_by", "updated_by"])
+          .select(["id", "user_id", "kind", "state", "name", "version", "edit_version", "created_by", "updated_by"])
           .orderBy("id"),
         {
-          ...{ id: "id", user_id: "id", kind: "text", state: "text", version: "integer", edit_version: "integer" },
+          ...{
+            id: "id",
+            user_id: "id",
+            kind: "text",
+            state: "text",
+            name: "text",
+            version: "integer",
+            edit_version: "integer",
+          },
           ...{ created_by: "id", updated_by: "id" },
         },
       );
@@ -31,15 +52,23 @@ async function open(t: TestContext) {
         own("sys_member_role").select(["member_id", "role", "given_by"]).orderBy("member_id").orderBy("role"),
         { member_id: "id", role: "text", given_by: "id" },
       );
+      const folds = await session.rows(own(folded).select(["id", "name"]), { id: "id", name: "text" });
       const access = await session.rows(own("sys_access").select("version"), { version: "integer" });
-      return { members, roles, access: access.map(({ version }) => Number(version)) };
+      return {
+        members: members.map((one) => ({
+          ...one,
+          folds: folds.filter(({ id }) => id === one.id).map(({ name }) => name),
+        })),
+        roles,
+        access: access.map(({ version }) => Number(version)),
+      };
     });
   /** How many rows each of the other tables of a workspace has. */
   const others = () =>
     database.read(acme, async (session) => {
       const seen: string[] = [];
       for (const { name, columns } of tables) {
-        const isOther = !["sys_member", "sys_member_role", "sys_access"].includes(name);
+        const isOther = !["sys_member", folded, "sys_member_role", "sys_access"].includes(name);
         if (isOther && columns.some((column) => column.name === "workspace_id")) {
           const query = session.build.selectFrom(name).select("workspace_id").where("workspace_id", "=", acme);
           seen.push(...(await session.rows(query, { workspace_id: "id" })).map(() => name));
@@ -50,9 +79,9 @@ async function open(t: TestContext) {
   return { database, add, saved, others };
 }
 
-const memberOf = (id: string, user: string | null) => ({
+const memberOf = (id: string, user: string | null, name: string | null = null, folds = name) => ({
   ...{ id, user_id: user, kind: "person", state: "active", version: 1, edit_version: 1 },
-  ...{ created_by: null, updated_by: null },
+  ...{ created_by: null, updated_by: null, name, folds: [folds] },
 });
 const roleOf = (member: string, role: string) => ({ member_id: member, role, given_by: null });
 const plain = (value: unknown) =>
@@ -179,7 +208,7 @@ test(`${engine}: (S) RFC 35 rule 32: cut off after any statement, neither the me
   for (let after = 1; ; after += 1) {
     const at = cutting(database, after);
     try {
-      await add(["agent", "lead"], ana, { at });
+      await add(["agent", "lead"], ana, { at, name: "Ana" });
       break;
     } catch (error) {
       assert.equal((error as Error).message, "cut off");
@@ -187,8 +216,8 @@ test(`${engine}: (S) RFC 35 rule 32: cut off after any statement, neither the me
       cuts += 1;
     }
   }
-  // At least one look, the number, the member and the roles.
-  assert.ok(cuts >= 4, String(cuts));
+  // At least one look, the number, the member, their folded name and the roles.
+  assert.ok(cuts >= 5, String(cuts));
   assert.deepEqual((await saved()).access, [2]);
 });
 
