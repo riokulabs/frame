@@ -8,9 +8,9 @@ A test follows this page from top to bottom, so it stays true.
 
 ## What does not work yet
 
-- **Nothing is saved.** A list in memory stands in for the database here. It takes any field, also one that a customer does not have.
-- **A running app offers no action.** There is no sign-in and no API. The file `run-action.ts` calls it instead.
-- **An action can only create records so far.** It cannot take one that is there already, such as a ticket to close. It cannot search, delete, call another action, or tell others that something happened.
+- **This page starts no app.** The file `run-action.ts` calls the action, and a list in memory stands in for the database. It takes any field, also one that a customer does not have. In an app that runs, the same action saves in the database, and people call it over HTTP. [Start the help desk](../../tests/support/first-start/README.md) shows how to sign in and send a request.
+- **Changing and closing a record.** An action cannot do this yet.
+- **Searching, deleting, and telling others that something happened.** An action cannot do this yet either. It can create a record, read one by its ID, and call another action. This page shows only the first.
 - **An action cannot refuse with a sentence of yours.** If it throws an error, nothing is saved, but the person hears only a number. If it returns something like `{ ok: false }`, the person even hears that all went well, and what the action wrote is saved. Only the report names `ok`.
 
 ## Before you begin
