@@ -67,20 +67,28 @@ export function databaseOf(
   if (problems.length > 0) {
     return { ok: false, problems };
   }
+  const address = addressOf(core, forMigrations);
+  if (address === undefined) {
+    return { ok: true };
+  }
+  return { ok: true, database: { ...address, keyOf: keyOf(outcomes.flatMap((one) => (one.ok ? one.tables : []))) } };
+}
+
+/** Where the database is and who opens it, for whoever needs no model. Nothing if one of the needed settings is absent. */
+export function addressOf(core: Settings, forMigrations: boolean): Omit<AppDatabase, "keyOf"> | undefined {
+  const engine = core.get<Engine | undefined>("databaseEngine");
   const [host, name] = ["databaseHost", "databaseName"].map((setting) => core.get<string | undefined>(setting));
   const { user, password } = accountOf(core, forMigrations);
   if (engine === undefined || host === undefined || name === undefined || user === undefined) {
-    return { ok: true };
+    return undefined;
   }
   const port = core.get<number | undefined>("databasePort");
-  const database: AppDatabase = {
+  return {
     ...{ engine, host, name, user, max: core.get<number>("databaseConnections") },
     ...(port === undefined ? {} : { port }),
     ...(password === undefined ? {} : { password }),
     ...tlsOf(core),
-    keyOf: keyOf(outcomes.flatMap((one) => (one.ok ? one.tables : []))),
   };
-  return { ok: true, database };
 }
 
 /**

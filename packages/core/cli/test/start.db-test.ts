@@ -1,155 +1,17 @@
 // `start` on each server: the real program, as a process of its own (RFC 26 rules 1, 2 and 48, RFC 47 rule 1). Nothing here
 // sends a signal: the program calls its own listener for it when a test writes to its input.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { writeFileSync } from "node:fs";
-import { type AddressInfo, connect, createServer, type Socket } from "node:net";
+import { type AddressInfo, createServer } from "node:net";
 import { join } from "node:path";
-import { type TestContext, test } from "node:test";
-import { fileURLToPath } from "node:url";
-import {
-  type DatabaseOptions,
-  expand,
-  finishMigration,
-  makeTestDatabase,
-  planMigration,
-  readHistory,
-} from "@unpublished/database";
-import { lockApp } from "@unpublished/kernel";
-import { readModel } from "@unpublished/runtime";
+import { test } from "node:test";
 import { program } from "../src/program.ts";
+import { addressOf, appAfter, engine, files, line } from "./support/database-app.ts";
 import { folderWith, run } from "./support/program.ts";
+import { production, running, start } from "./support/starting.ts";
 
-const given = process.env["TEST_DATABASE"];
-assert.ok(given, "TEST_DATABASE is missing. Run these tests with: node --run test:db");
-interface Server extends Pick<DatabaseOptions, "engine" | "host" | "user"> {
-  readonly port: number;
-  readonly password: string;
-}
-const { engine, host, port, user, password }: Server = JSON.parse(given);
-const setup = { engine, host, port, user, tls: false, password: { reveal: () => password } } as const;
-
-const files = {
-  "app.config.json": { app: "helpdesk", plugins: ["survey"] },
-  "node_modules/survey/package.json": { type: "module" },
-  "node_modules/survey/plugin.manifest.json": { format: 1, key: "survey", module: "./index.js" },
-  "schema/customer.json": {
-    ...{ format: 1, id: "col_customer", name: "customer", plural: "customers", scope: "workspace" },
-    fields: [{ id: "fld_name", name: "name", type: "string", personal: true }],
-  },
-};
-type Step = "resolve" | "migrate" | "expand";
-
-/** An app and an empty database, with what was done to them by then. */
-async function appAfter(t: TestContext, ...steps: readonly Step[]) {
-  const app = folderWith(t, files);
-  writeFileSync(
-    join(app, "node_modules/survey/index.js"),
-    `export default { key: "survey", start() { console.log("survey started"); } };`,
-  );
-  const { name, remove } = await makeTestDatabase({
-    ...setup,
-    name: { postgres: "postgres", mariadb: "mysql" }[engine],
-  });
-  t.after(remove);
-  if (steps.includes("resolve")) {
-    assert.ok((await lockApp(app)).ok);
-  }
-  let file = "";
-  if (steps.includes("migrate")) {
-    const read = await readModel(app);
-    assert.ok(read.ok && (await planMigration(app, read.value.model, read.value.packages)).ok);
-    const finished = await finishMigration(app, { slug: "first" });
-    assert.ok(finished.ok);
-    file = finished.file;
-  }
-  if (steps.includes("expand")) {
-    const read = await readHistory(app);
-    assert.ok(read.ok && (await expand({ database: { ...setup, name }, history: read.history })).ok);
-  }
-  return { app, name, file };
-}
-
-/** Between the program and the server. `isCut` closes each connection as soon as the program sends something. */
-async function line(t: TestContext, isCut = false) {
-  const open = new Set<Socket>();
-  const between = createServer((client) => {
-    const real = connect(port, host);
-    for (const [one, other] of [
-      [client, real],
-      [real, client],
-    ] as const) {
-      open.add(one);
-      one
-        .on("error", () => {})
-        .on("close", () => {
-          open.delete(one);
-          other.destroy();
-        });
-    }
-    if (isCut) {
-      client.once("data", () => client.destroy());
-    } else {
-      client.pipe(real).pipe(client);
-    }
-  });
-  await once(between.listen(0, "127.0.0.1"), "listening");
-  const cut = () => {
-    for (const socket of open) {
-      socket.destroy();
-    }
-  };
-  t.after(() => {
-    between.close();
-    cut();
-  });
-  return { port: (between.address() as AddressInfo).port, cut };
-}
-
-/** On a server: in development, the window has a link that is another one each time. */
-const production = {
-  ...{ APP__CORE__HOST: "127.0.0.1", APP__CORE__PUBLIC_URL: "https://desk.example.com" },
-  ...{ APP__CORE__APP_KEY: "env:KEY_OF_THE_APP", KEY_OF_THE_APP: "a key for these tests alone, long" },
-};
-const notListening = `The app does not listen. It runs in production, and listening there is not built yet.
-  On your own computer, write APP__CORE__ENVIRONMENT=development in the file .env of the app.
-`;
-const addressOf = (name: string, at = port): Record<string, string> => ({
-  ...{ APP__CORE__DATABASE_ENGINE: engine, APP__CORE__DATABASE_HOST: "127.0.0.1", APP__CORE__DATABASE_NAME: name },
-  ...{ APP__CORE__DATABASE_PORT: String(at), APP__CORE__DATABASE_USER: user, APP__CORE__DATABASE_TLS: "false" },
-  ...{ APP__CORE__DATABASE_PASSWORD: "env:DB_PASSWORD", DB_PASSWORD: password },
-});
-
-const main = fileURLToPath(new URL("../dist/main.js", import.meta.url));
-const listener = `process.stdin.once("data", () => process.emit("SIGTERM")).unref();`;
-/** Once the app runs, `whileRunning` is called. Then, or once it waits, the program gets what a server sends to stop it. */
-async function start(app: string, variables: Readonly<Record<string, string>>, whileRunning = () => {}) {
-  const hook = `data:text/javascript,${encodeURIComponent(listener)}`;
-  const child = spawn(process.execPath, ["--import", hook, main, "start"], {
-    cwd: app,
-    env: variables,
-    timeout: 20_000,
-  });
-  const output = { stdout: "", stderr: "" };
-  for (const name of ["stdout", "stderr"] as const) {
-    child[name].setEncoding("utf8").on("data", (text: string) => {
-      output[name] += text;
-      if (output.stdout.endsWith("is running\n") && !child.stdin.writableEnded) {
-        whileRunning();
-        child.stdin.end("stop");
-      } else if (/^waiting .*\n {2}Fix: .*\n$/su.test(output.stderr) && !child.stdin.writableEnded) {
-        child.stdin.end("stop");
-      }
-    });
-  }
-  child.stdin.on("error", () => {}); // It may have ended.
-  const [code] = await once(child, "close");
-  return { code, ...output };
-}
 const failed = (stderr: string) => ({ code: 1, stdout: "", stderr });
 const waiting = (stderr: string) => ({ code: 0, stdout: "", stderr });
-const running = { code: 0, stdout: "survey started\nhelpdesk is running\n", stderr: notListening };
 
 test("RFC 26 rule 1: it starts the app, never asks for the password for migrations, and a stop is no failure", async (t) => {
   const { app, name } = await appAfter(t, "resolve", "migrate", "expand");
@@ -226,7 +88,7 @@ test("(S) RFC 26 rule 1: without the database it waits, and nothing says the acc
     "a wrong password",
   );
   assert.deepEqual(await start(app, { ...variables, APP__CORE__DATABASE_PORT: "1" }), unavailable(), "no server");
-  const { port: cut } = await line(t, true);
+  const { port: cut } = await line(t, (_, close) => close());
   assert.deepEqual(await start(app, { ...variables, ...addressOf(name, cut) }), unavailable(), "a lost connection");
 });
 

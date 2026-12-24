@@ -11,7 +11,7 @@ import { readOwnCode } from "./own-code.ts";
 import type { AppProblem, Prepared, Step } from "./prepared.ts";
 import { type AppModel, configOf, modelOf, similarOf } from "./read-model.ts";
 
-export type { AppDatabase } from "./database-options.ts";
+export { type AppDatabase, addressOf } from "./database-options.ts";
 export { lockChecked } from "./lock.ts";
 export type { AppProblem, Prepared, Step, TypesProblem } from "./prepared.ts";
 export { type AppModel, readModel } from "./read-model.ts";
