@@ -56,6 +56,12 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 46](./0046-types-from-the-schema.md): Types from the schema                       | How does the editor know the collections and fields of an app?                       |
 | [RFC 47](./0047-running-in-production.md): Running in production                       | What does an app need in production, behind a proxy?                                 |
 | [RFC 48](./0048-calls-to-other-servers.md): Calls to other servers                     | How does an app call the server of somebody else?                                    |
+| [RFC 49](./0049-fields-from-plugins.md): Fields from plugins                           | How does a plugin add a field to a collection of somebody else?                      |
+| [RFC 50](./0050-members-of-a-workspace.md): The members of a workspace                 | What is known of a member, and who reads it?                                         |
+| [RFC 51](./0051-mail-for-signing-in.md): Mail for signing in, and a new password       | How do the mails for getting in reach people?                                        |
+| [RFC 52](./0052-counting-tries.md): Counting tries, and common passwords               | What stops somebody who guesses passwords?                                           |
+| [RFC 54](./0054-what-the-window-shows.md): What the window shows                       | What does a developer see of an app that runs?                                       |
+| [RFC 55](./0055-develop.md): An app that follows its files                             | How does somebody see each change at once?                                           |
 
 ## The example app
 

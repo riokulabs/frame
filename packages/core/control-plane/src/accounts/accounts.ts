@@ -39,14 +39,16 @@ export function makeAccounts(options: AccountOptions) {
         const user = await tables.userOfSignIn(secret);
         return user === undefined ? undefined : { user };
       }),
-    /** The ID of a user. For code of the operator alone: no action, edge or plugin may get this (rule 41). */
-    userOf: (given: string) =>
-      asking(async () => {
-        const address = addressOf(given);
-        return address === undefined ? undefined : (await tables.userByAddress(address))?.id;
-      }),
+    userOf: (given: string) => userOf(tables, given),
   };
 }
+
+/** The ID of a user. For code of the operator alone: no action, edge or plugin may get this (rule 41). */
+export const userOf = (tables: Pick<AccountOptions["tables"], "userByAddress">, given: string) =>
+  asking(async () => {
+    const address = addressOf(given);
+    return address === undefined ? undefined : (await tables.userByAddress(address))?.id;
+  });
 
 const away: ReadonlySet<string> = new Set(["database.unavailable", "database.conflict"]);
 

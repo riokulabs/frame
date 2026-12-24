@@ -6,6 +6,8 @@ import { engine } from "../support/database.ts";
 import { acme, birch, desk, idOf, member, model, numbersOf, reads, readsOf } from "./support/desk.ts";
 
 const isLike = (value: string) => ({ field: "title", op: "ieq", value });
+/** Beside `icontains`, something has to narrow the list (RFC 27 rule 41). */
+const among = (...numbers: number[]) => ({ field: "id", op: "in", value: numbers.map(idOf) });
 
 test(`${engine}: S-022: (S) a search finds "M\u00fcller" for "muller", but none that is hidden or of another workspace`, async (t) => {
   const { database, find, saveIn } = await desk(t, { agent: [reads(["title"], "red")] });
@@ -23,7 +25,8 @@ test(`${engine}: S-022: (S) a search finds "M\u00fcller" for "muller", but none 
   const found = await find([member("agent")], { where: isLike("muller"), select: ["title"] });
   // The record has its text as it was written (rule 27).
   assert.deepEqual(found, { records: [{ id: idOf(1), version: 1, title: "M\u00fcller" }], more: false });
-  for (const where of [{ not: isLike("other") }, { field: "title", op: "icontains", value: "ULL" }]) {
+  const contains = { and: [among(1, 2, 3), { field: "title", op: "icontains", value: "ULL" }] };
+  for (const where of [{ not: isLike("other") }, contains]) {
     assert.deepEqual(numbersOf((await find([member("agent")], { where })).records), [1]);
   }
 });
@@ -33,14 +36,18 @@ test(`${engine}: RFC 27 rule 13: (S) a field that is hidden on some records is r
     tom: [reads(["title"], "red"), reads(["team"]), readsOf("customer", ["name"])],
   });
   for (const op of ["eq", "ieq", "icontains", "istartsWith"]) {
-    for (const where of [{ field: "title", op, value: "a" }, { not: { field: "title", op, value: "a" } }]) {
+    for (const one of [{ field: "title", op, value: "a" }, { not: { field: "title", op, value: "a" } }]) {
+      const where = { and: [among(1), one] };
       await assert.rejects(find([member("tom")], { where }), { code: "access.field_not_readable", fields: ["title"] });
     }
   }
 });
 
 const anywhere = { field: "name", op: "icontains", value: "mul" };
-const isKeptBySuch = { from: "customer", where: { relation: "keeper", some: anywhere } };
+const isKeptBySuch = {
+  from: "customer",
+  where: { and: [among(11, 12, 13, 14), { relation: "keeper", some: anywhere }] },
+};
 
 /** M\u00fcller is member 1 here, Mulder is 2, and Tom is 3. In the other workspace, M\u00fcller is 4. Each keeps one customer. */
 async function withMembers(t: TestContext, roles: Parameters<typeof desk>[1]) {
@@ -87,7 +94,7 @@ test(`${engine}: RFC 50: (S) a search does not tell the name of a member that is
       for (const [name, question] of [
         ["name", { from: "core.member", where }],
         ["name", { from: "core.member", where: { not: where } }],
-        ["keeper.name", { from: "customer", where: { relation: "keeper", some: where } }],
+        ["keeper.name", { from: "customer", where: { and: [among(11, 12), { relation: "keeper", some: where }] } }],
       ] as const) {
         const asking = ask(role, question);
         await assert.rejects(asking, { code: "access.field_not_readable", fields: [name] }, `${role} ${op}`);

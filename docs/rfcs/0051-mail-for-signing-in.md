@@ -75,7 +75,7 @@ The page of the app reads the 43 characters, and calls `/.auth/link` and `/.auth
 
 2. `mailHost` without `mailFrom` or without `mailReturn`, and one of `mailUser` and `mailPassword` without the other, give `settings.missing` at the start. For `mailReturn`, the fix says that whoever reads this mailbox can get in as somebody else, so only operators may read it.
 3. Without `mailHost`, the app starts all the same (OPS-02). In production, `/.auth/sign-up` and `/.auth/new-password` then give `settings.not_set_up` with 409 for every address, and nothing is saved. An app in which somebody could sign in with a password (RFC 45 rule 2) gives the warning `mail.not_set_up` at the start.
-4. In development, no mail is sent but that of rule 22, also if `mailHost` is set. It is written to standard error, with its receiver, its subject and its text, and to no log. So a copy of real settings sends nothing to real people. This replaces RFC 45 rule 14.
+4. In development, no mail is sent but that of rule 22, also if `mailHost` is set. It is the event `window.mail` of RFC 54, with its receiver, its subject and its text. In words, that stands on standard error. It is in no log. So a copy of real settings sends nothing to real people. This replaces RFC 45 rule 14.
 
 ### The way to the mail server
 
@@ -265,3 +265,4 @@ With a small mail server in the test, on both databases where a table is touched
 None.
 
 - 2026-12-24, rules 3 and 7: the status is that of RFC 36 rule 35, and where `localhost` leads.
+- 2026-12-24, by RFC 54, rule 4: the mail is an event of the window.

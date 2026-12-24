@@ -4,7 +4,7 @@ import type { TestContext } from "node:test";
 import type { Page } from "@unpublished/contracts";
 import type { Database, Session } from "@unpublished/database";
 import type { Field, Model } from "@unpublished/schema";
-import { acme, app, collection, desk, free, idOf, member, numbersOf, readsOf } from "./desk.ts";
+import { acme, app, collection, desk, free, idOf, member, numbersOf, readsOf, sendingBy } from "./desk.ts";
 
 const field = (name: string, type: string, rest: object = {}) =>
   ({ ...app(`fld_${name}`), name, type, ...free, ...rest }) as Field;
@@ -93,6 +93,6 @@ export async function counted<T>(
       sent.push(query);
       return session.rows(query, shape);
     };
-    return run({ ...session, rows }, sent);
+    return run(sendingBy(session, rows), sent);
   });
 }

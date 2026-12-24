@@ -69,8 +69,9 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
    | `api describe [--openapi 3.1]`                    | Writes the description. Needs no database                 | RFC 37            |
    | `mail test <address>`                             | RFC 51 rule 22                                            | RFC 51            |
    | `start`                                           | `runApp`. Rules 9 to 16 do not hold for it                | RFC 11, RFC 20    |
+   | `dev [--target]`                                  | Starts the database, runs the app, and follows its files  | RFC 55            |
 
-2. Every command takes `--help`, and every one but `start` takes `--json`: `start` goes on, and writes its log. Those that delete for good, and `action run`, take `--try`.
+2. Every command takes `--help` and `--json`. `start` goes on, so with `--json` it writes one object for each event (RFC 54), and rule 9 holds for it only as RFC 54 rule 14 says. Those that delete for good, and `action run`, take `--try`.
 3. The app is the nearest folder with an `app.config.json`, from the present one upwards. `--app <folder>` names another one. Without such a file anywhere, the answer is `cli.no_app`, which names the folder where the search began, and nothing is loaded. If `--app` names a folder without it, the answer is `app.config_not_loaded` (RFC 9 rule 3).
 
    Unless `--app` named the folder, the owners are looked at before the file is read. Each of these has to belong to whoever runs the command: the file, its folder, and every folder above it. If a link leads to the file, the link and the folders of its target count too. A folder above, and a link, may also belong to root. The file and its folder may too, if neither its group nor others can write there, as in an image. If one of them belongs to somebody else, or nobody can say to whom, the answer is `cli.foreign_folder`, and nothing further up is taken. Otherwise somebody could put an app into `/tmp`, and `check` in a folder below would run their code. What is loaded is the path without links that was looked at. Windows has no such owners, so nothing is looked at there.
@@ -145,7 +146,7 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
     - The role of the example reads and creates the records of the example, and no more.
     - `migrations/` has the finished first migration of the example, for the engine of `--engine`. There is no lock file, because nothing is installed yet.
 
-    It runs no other program, and prints the commands that come next, in this order: go into the folder, install, `resolve`, start the database, `migrate expand`, `start`. Each works right after the one before, so `migrate expand` never meets a database that is still starting. Then it says how somebody who has signed up becomes an owner: `member add --address --roles owner` (RFC 38 rule 25). The printed commands never take the program from the registry of npm if it is not installed: a package of somebody else could have its name.
+    It runs no other program, and prints the commands that come next, in this order: go into the folder, install, `dev` (RFC 55). Then it says how somebody who has signed up becomes an owner: `member add --address --roles owner` (RFC 38 rule 25). The printed commands never take the program from the registry of npm if it is not installed: a package of somebody else could have its name.
 45. `.env` has a random password of 32 bytes for each account of the database, a random `core.appKey` (RFC 27 rule 25), and `APP__CORE__ENVIRONMENT=development`. It is made with rights for its owner alone, and `.gitignore` names it. The host, port and name of the database stand there too (rule 27). So do `APP__CORE__SIGN_UP=true` and `APP__CORE__SIGN_UP_ROLE` with the role of the example (RFC 45 rule 42). They never stand in `app.config.json`: that file goes to production with the app, and would let in strangers there without anybody deciding it.
 46. `compose.yaml` starts the lowest supported version of the engine, takes the passwords from `.env`, and is reachable from this computer only. It has two accounts from the start, besides that of the administrator, which has a random password of its own too: one for migrations, and one for the app without any right of its own. It hands on only the passwords that the database needs, and never the whole `.env`. It has a `name` of its own, made of that of the folder and 8 random hexadecimal digits. Of the name of the folder, only `a` to `z`, digits and hyphens are kept, in small letters. If it then does not begin with a letter, `app-` comes first. Otherwise two apps in folders of the same name would share their data. `migrate expand` gives the account of the app what it needs (RFC 19 rule 52).
 47. Every command, and whatever else loads the app through `loadApp` without giving it an environment, reads `.env` in the folder of the app, as far as rules 18 and 28 let it read anything from outside. Taken from it are only names that start with `APP__`, and those that a reference of a setting names. A variable that is already set wins. They go to the reader of settings as data, and never into the environment of the program or a child. Otherwise `NODE_OPTIONS` in a prepared `.env` would run code. `start` does not read the file if a variable or the file of `APP_SETTINGS_FILE` gives `core.environment` as `production`. `NODE_ENV` has no say.
@@ -261,7 +262,7 @@ All problems of the RFCs that a command rests on: 1, except rule 8.
 ## Left out
 
 - Commands for the operator: taking away a wrong value or limit, and the link for the first person (S-046.2, S-056, S-057.5). They come with the designs of these, and with the state of the app (S-072). They take the target from rule 28, so they work while a plugin fails or another value is missing, and they run no code of a plugin.
-- `dev` with reloading, loading test data, tests, and commands of plugins.
+- Loading test data, tests, and commands of plugins.
 - The 3 and 5 minutes of S-032.5: they wait for Q-DEV-5.
 - Signing in from the command line, and naming a member by address in place of the ID.
 - Building all migrations on an empty database in `check --all`.
@@ -304,3 +305,5 @@ All problems of the RFCs that a command rests on: 1, except rule 8.
 - 2026-12-24, rules 42 and 46: a new app in or below a folder of somebody else, and two apps with the same name.
 - 2026-12-24, rules 20, 42, 46, 51 and 52: `notFollowed` in the example, owners on Windows, and how to test the new rules.
 - 2026-12-24, by S-089, rules 44 and 45: whoever signs up in a new app can use it at once, and one command makes them its owner.
+- 2026-12-24, by RFC 54, rule 2: `start --json`.
+- 2026-12-24, by RFC 55, rules 1 and 44: `dev`. A new app needs one command, and no longer four.
