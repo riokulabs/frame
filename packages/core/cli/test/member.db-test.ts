@@ -209,7 +209,7 @@ test("(S) RFC 38 rule 25: in production it is refused, whatever the workspace an
   const { app, name, saved } = await open(t);
   const { APP__CORE__DATABASE_HOST: host = "", ...others } = addressOf(name);
   const calls = [["--roles=owner"], ["--roles=boss"], ["--roles=owner", "--workspace=default"]];
-  calls.push(["--roles=owner", "--workspace=acme"]);
+  calls.push(["--roles=owner", "--workspace=acme"], ["--roles=,"], ["--roles=owner", `--name=${"a".repeat(513)}`]);
   for (const options of calls) {
     assert.deepEqual(await add(app, addressOf(name), ...options), signIn("environment"));
   }
@@ -257,11 +257,12 @@ test("(S) RFC 26 rule 15: a wrong password and a lost connection show no passwor
   assert.deepEqual(await saved(), empty);
 });
 
-test("(S) RFC 50 rule 5: a wrong name or list of roles is refused before anything is asked, and is not shown", async (t) => {
-  const { app } = await appAfter(t, "resolve");
+test("(S) RFC 50 rule 5: a wrong name or list of roles is refused before the database is asked, and is not shown", async (t) => {
+  const { app, name } = await appAfter(t, "resolve");
+  const variables = { ...addressOf(name), ...development, DB_PASSWORD: "geheim-1" }; // With this one, nobody could ask.
   const long = "geheim".repeat(100);
   assert.deepEqual(
-    await add(app, {}, "--roles=owner", `--name=${long}`),
+    await add(app, variables, "--roles=owner", `--name=${long}`),
     failed(
       2,
       `error cli.invalid_value
@@ -273,7 +274,7 @@ test("(S) RFC 50 rule 5: a wrong name or list of roles is refused before anythin
   );
   for (const list of ["owner,", ",", "owner,,agent"]) {
     assert.deepEqual(
-      await add(app, {}, `--roles=${list}`),
+      await add(app, variables, `--roles=${list}`),
       failed(
         2,
         `error cli.invalid_value
@@ -326,19 +327,21 @@ test("(S) RFC 26 rule 14: an app that does not hold together gets no member, and
   assert.deepEqual(await saved(), empty);
 });
 
-test("RFC 26 rule 49: the help says that nobody signs in as this member, and that it runs code of the app", async (t) => {
+test("RFC 26 rule 49: the help says who can sign in as this member, and that it runs code of the app", async (t) => {
   const { app } = await appAfter(t);
   assert.deepEqual(await add(app, {}, "--help"), {
     status: 0,
     stdout: `Usage: fw-dev member add [options]
 
 Add a member with roles to a workspace, and print the ID that --as takes
-Nobody can sign in as this member: it is for trying out what a role may do. Each run makes a new one. It works only with a
-database for development. It runs the code of the app and its plugins, and sends the password of the database to the host
-that the app names, so use it only with an app that you trust.
+With --address, it lets in the person who signed up with it. Without it, nobody can sign in as this member: it is for
+trying out what a role may do, and each run makes a new one. It works only with a database for development. It runs the
+code of the app and its plugins, and sends the password of the database to the host that the app names, so use it only
+with an app that you trust.
 
 Options:
   --roles <value>      The names of its roles, with a comma between two, such as owner,agent
+  --address <value>    The address with which this person has signed up
   --name <value>       How the member is called
   --workspace <value>  The name or the ID of the workspace. It may be left out if the app has only one
   --app <value>        The folder of the app, in place of the nearest one from here upwards
