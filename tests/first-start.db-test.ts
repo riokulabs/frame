@@ -217,7 +217,7 @@ test("the page has no code block that this test does not see, and prepares the a
 
 test("(S) the database of the page is for this computer alone, has limits, and its password is in no file of git", async () => {
   const file = await readFile(join(folder, "compose.yaml"), "utf8");
-  for (const line of ['ports: ["127.0.0.1:55432:5432"]', "cpus: 2", "mem_limit: 1g"]) {
+  for (const line of ['ports: ["127.0.0.1:55432:5432"]', "cpus: 2", "mem_limit: 1g", "\nvolumes:\n  data:\n"]) {
     assert.ok(file.includes(line), line);
   }
   assert.deepEqual(file.match(/PASSWORD.*/gu), ["PASSWORD: ${" + "DB_PASSWORD:?Write the file .env first}"]);

@@ -406,4 +406,5 @@ cd ..
 rm -r help-desk
 ```
 
-With Podman, the first line is `podman compose down --volumes`.
+With Podman, the first line is `podman compose down --volumes`. It can print an error about `rootless netns` and still remove everything:
+`podman ps --all` then no longer shows the database.
