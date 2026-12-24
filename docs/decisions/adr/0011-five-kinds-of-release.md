@@ -35,7 +35,7 @@ Nothing said how a release is made, nor what somebody may expect who installs on
 | Experimental (exp)     | `0.0.0-exp.20261224.g1a2b3c4`, `0.0.0-exp.pr1234.g1a2b3c4` | `exp`, `exp-pr1234` | Nothing                                                                   | See below                                                                                    |
 
 - **`latest` belongs to the highest finished release alone.** After each release, a check reads the tags and gives alarm if that is not so. Until the first finished one, it may point to an alpha.
-- **A repair of an older major never takes a tag from a newer one.** If `2.0.0` is out, `1.8.4` gets the tag `latest-1`, and its candidate `rc-1`. (`v1` is no tag for npm, because it reads it as a version.)
+- **A repair of an older major never takes a tag from a newer one.** If `2.0.0` is out, `1.8.4` gets the tag `latest-1`, and its candidate `rc-1`. In the same way, `1.2.1-rc.1` does not take `rc` while `1.3.0-rc.1` is out: a tag always stays with the higher version. (`v1` is no tag for npm, because it reads it as a version.)
 - **`0.0.0-exp` is lower than every real version,** so nobody gets one by accident.
 - **The commit that only sets the number and writes the changelog** comes from the machine and is allowed in every kind.
 - **A patch goes the same way,** with an rc before it. That can become the finished release on the same day. Only a major has a least time as rc, four weeks.
@@ -65,11 +65,22 @@ Nothing said how a release is made, nor what somebody may expect who installs on
 
 ### Experimental releases
 
-- **Each night from `main`,** if it has changed and its `check` is green. **Or from a pull request,** when somebody who may write to the repository gives it the label `exp`.
-- **The label counts for one commit,** the newest at the moment when it is set, and only if the `check` of this commit has ended by then, green or red. A new commit takes the label away. Otherwise somebody could send other code just before or after the label, and it would go out unread under our name.
+- **Each night from `main`,** if it has changed and its `check` is green. **Or from a pull request,** when somebody who may write to the repository starts it by hand and names the commit that they have read.
+- **Exactly that commit is built,** whatever was sent since. A label would not do: it stands on the pull request and not on a commit, so other code could come just before it, and somebody who may not write can set one.
 - **They go out without an approval from the first beta on.** Until then, each one is approved like the others. They are never the first version of a package.
-- **What builds may not publish, and what publishes runs nothing.** One job builds the packages, with the code of the pull request and no rights. Another takes the finished files. It accepts only the names on our list (ADR 10) and a version that begins with `0.0.0-exp`, always names a tag, and refuses `latest`.
-- **A risk stays.** npm allows a workflow to publish a package, and not only one kind of version. Whoever changes that file could publish a stable one. So a change to it needs all reviews and is merged by a person, and the check of the tags gives alarm.
+- **What builds may not publish, and what publishes runs nothing.** One job builds the packages, with the code of the pull request and no rights. Another takes the finished files as data. It accepts only the names on our list (ADR 10) and a version that begins with `0.0.0-exp`, always names a tag, and refuses `latest`. In the `package.json` of each file it refuses install scripts, `publishConfig`, and a dependency that is an address in place of a version.
+
+### Who may publish
+
+npm knows a publisher by the repository, the name of a workflow file and an environment of GitHub, but not by the branch. Without an environment, whoever may push any branch could put a file of the same name on it and publish.
+
+- **Each of the two workflows has an environment of its own, and GitHub gives both to `main` alone.** npm asks for this environment. So a run on another branch gets nothing, and a change to these files needs all reviews.
+- **A release branch is only data for them.** They always run as they stand on `main`, take a branch or a commit as input, and build it in a job without rights.
+- **The workflow for releases may only hand packages in to wait.** npm lets us allow that and nothing more, so it cannot publish past the approval.
+- **The one for experimental releases may publish, and take its own tags away.** That is the risk that stays: npm does not limit it to one kind of version. What limits it is the job above and the review of the file, and the check of the tags gives alarm.
+- **The account of the machine** may open pull requests, and nothing else.
+
+A repair of a security hole is not worked on in the open: the work stays in a private advisory of GitHub until the release is ready, with its candidate tried there.
 
 ## What this affects
 
@@ -86,9 +97,9 @@ It rests on **EVO-03** (one version for all packages), and changes nothing in it
 
 - `branches/12-evolution/support-and-releases.md` still names the weekly `next`, and `branches/11-trust/plugin-safety-and-response.md` says that every version is approved. They get the new words in a change of their own.
 - Nothing is built. What publishes nothing can come first: one number, the changelog, the test with packed packages, and the rules for each kind. The first release needs a decision of its own.
-- Rules for the branches `release/*`, and an account for the machine whose pull requests start the checks. Only the owner can set these up.
+- Rules for the branches `release/*`, the two environments, and an account for the machine whose pull requests start the checks. Only the owner can set these up.
 
-**To be tried before we rely on it:** whether npm gives the first version of a package the tag `latest` even if another is named; whether waiting packages keep our tags; whether npm takes two workflows for one package; and who takes the tag `exp-pr1234` away when the pull request is closed.
+**To be tried before we rely on it:** whether npm gives the first version of a package the tag `latest` even if another is named; whether waiting packages keep our tags; whether npm takes two workflows for one package, as one of its pages says, and refuses each on another branch than `main`; and whether taking away the tag `exp-pr1234` works when the pull request is closed.
 
 ## What would change our mind
 
