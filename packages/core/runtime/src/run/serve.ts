@@ -13,6 +13,7 @@ import { inWords } from "@unpublished/kernel";
 import { errorShower, type ShownError } from "../observe/observe.ts";
 import type { AppReport } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
+import { signingInOf } from "./accounts.ts";
 import { edgesOf } from "./edge-context.ts";
 import type { OpenApp } from "./open.ts";
 import { write } from "./report.ts";
@@ -22,7 +23,7 @@ export type ServeProblem = NotListening["problem"];
 type Served = { readonly ok: true; readonly server?: HttpServer } | NotListening;
 
 export type WhoAsks = ServerOptions<Asker>["whoAsks"];
-/** Nobody can sign in yet, so nobody is known. */
+/** Of everybody without the cookie of a sign-in. No other way to say who asks is there yet. */
 export const nobody: WhoAsks = async () => ({ kind: "nobody", code: "auth.required" });
 
 /** Listens before the first plugin starts. The server is absent if the app may not listen, and then the window says why. */
@@ -32,9 +33,11 @@ export async function serve(prepared: PreparedApp, open: OpenApp | undefined, wh
     write(2, notListening(app.mode));
     return { ok: true };
   }
+  const signingIn = signingInOf(prepared, open);
   const outcome = await openServer<Asker>({
     ...{ core: settingsOf(app), inDevelopment: true, signInCookies: [], whoAsks, report: reporter(app) },
     ...edgesOf(prepared, open, reportAction),
+    ...(signingIn && { signingIn }),
   });
   if (outcome.ok) {
     write(2, `${outcome.server.window}\n`); // Standard error is no log (RFC 31 rule 13).
@@ -48,6 +51,7 @@ function settingsOf({ core }: LoadedApp): ServerSettings {
   return {
     ...{ host: core.get<string>("host"), port: core.get<number>("port"), workspaces: "one", allowOrigins: [] },
     ...{ workspaceHeader: core.get<boolean>("workspaceHeader"), bodyLimit: core.get<number>("bodyLimit") },
+    signUp: core.get<boolean>("signUp"),
     ...(publicUrl !== undefined && { publicUrl }),
     ...(workspaceHost !== undefined && { workspaceHost }),
   };
