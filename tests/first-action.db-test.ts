@@ -156,11 +156,13 @@ test("a person changes the ticket that they saw, and whoever saw an older one he
   assert.ok(!answer.ok);
   assert.deepEqual([answer.code, answer.current], ["data.version_conflict", { version: 2, changed: ["priority"] }]);
   assert.equal(reports.length, 0);
-  // Nothing can close it yet, so the store refuses that.
-  const closing = await ask("ticket.close", { id, version: 2 });
-  assert.equal(closing.ok ? "it was closed" : closing.code, "action.failed");
-  assert.match(String(reports.pop()?.error), /cannot do this yet: a transition/);
-  assert.deepEqual(await everything(), { acme: rows, birch: others });
+  const closed = { ok: true, output: { id, version: 3, status: "closed" }, hidden: false, repeated: false };
+  assert.deepEqual(await ask("ticket.close", { id, version: 2 }), closed);
+  const again = await ask("ticket.close", { id, version: 3 });
+  assert.equal(again.ok ? "it was closed twice" : again.code, "state.not_allowed");
+  const { acme: closing, birch: untouched } = await everything();
+  assert.deepEqual(readable(closing).history.at(-1)?.fields, ["app.fld_status: st_open -> st_closed"]);
+  assert.deepEqual([untouched, reports.length], [others, 0]);
 });
 
 test("(S) of 50 calls at once, each row stands in the workspace of its call and names its member", async (t) => {

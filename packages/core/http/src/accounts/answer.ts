@@ -1,4 +1,4 @@
-// Answers the five addresses under `/.auth/` (RFC 45 rules 4, 11 to 16 and 19 to 21). None of them is an action.
+// Answers the six addresses under `/.auth/` (RFC 45 rules 4, 11 to 16 and 19 to 21, RFC 51 rules 16 and 17). None of them is an action.
 import type { Failure } from "@unpublished/contracts";
 import { type Exchange, headersOfAll, problemOf, transmit } from "../answer/answer.ts";
 import { type SigningIn, twice } from "../checks/checks.ts";
@@ -11,17 +11,18 @@ export interface SignedIn {
   readonly user: string;
   readonly secret: string;
 }
-/** Without `link`: the address has a user, and somebody tried. */
-export interface AccountMail {
-  readonly to: string;
-  readonly link?: string;
-}
+/** What a person is told by mail (RFC 51 rule 8). */
+export type AccountMail =
+  | { readonly mail: "sign-up" | "new-password"; readonly to: string; readonly link: string }
+  | { readonly mail: "sign-up-taken" | "password-changed"; readonly to: string };
 /** Each one rejects with the code `workspace.unavailable` if the database cannot be asked. */
 export interface Accounts {
   askToSignUp(address: string): Promise<Outcome<{ readonly mail: AccountMail }>>;
-  lookAt(link: string): Promise<Outcome<{ readonly for: "sign-up"; readonly address: string }>>;
+  /** Without `mail`, nobody has this address. */
+  askForNewPassword(address: string): Promise<Outcome<{ readonly mail?: AccountMail }>>;
+  lookAt(link: string): Promise<Outcome<{ readonly for: "sign-up" | "new-password"; readonly address: string }>>;
   /** `older` is the secret that the browser had until now. It ends with this. */
-  finish(link: string, password: string, older?: string): Promise<Outcome<SignedIn>>;
+  finish(link: string, password: string, older?: string): Promise<Outcome<SignedIn & { readonly mail?: AccountMail }>>;
   signIn(address: string, password: string, older?: string): Promise<Outcome<SignedIn>>;
   signOut(secret: string): Promise<void>;
   whoAsks(secret: string): Promise<{ readonly user: string } | undefined>;
@@ -45,7 +46,7 @@ type Done = Outcome<{ readonly data: object; readonly cookie?: string; readonly 
 /** Reads the body when it is needed, and not before. */
 type Way = (body: () => Promise<unknown>, older: readonly string[]) => Promise<Done>;
 
-export const addresses = ["sign-up", "link", "finish", "sign-in", "sign-out"] as const;
+export const addresses = ["sign-up", "new-password", "link", "finish", "sign-in", "sign-out"] as const;
 
 const closed: Done = {
   ...{ ok: false as const, code: "access.denied" },
@@ -64,7 +65,7 @@ const withText = (done: Done, message: string): Done =>
  * The others end none, so they refuse two like every other request.
  */
 const mostCookies: Readonly<Record<(typeof addresses)[number], number>> = {
-  ...{ "sign-up": 1, link: 1, finish: 5, "sign-in": 5, "sign-out": 5 },
+  ...{ "sign-up": 1, "new-password": 1, link: 1, finish: 5, "sign-in": 5, "sign-out": 5 },
 };
 
 function waysOf({ accounts, signUp, cookie }: AnswerOptions): Readonly<Record<(typeof addresses)[number], Way>> {
@@ -73,23 +74,31 @@ function waysOf({ accounts, signUp, cookie }: AnswerOptions): Readonly<Record<(t
       await accounts.signOut(secret);
     }
   };
+  /** It says the same for every address. */
+  const sent = async (
+    body: unknown,
+    ask: (address: string) => Promise<Outcome<{ readonly mail?: AccountMail }>>,
+  ): Promise<Done> => {
+    const read = textsIn(body, ["address"]);
+    const outcome = read.ok ? await ask(read.texts.address) : read;
+    return outcome.ok ? { ok: true, data: { sent: true }, ...(outcome.mail && { mail: outcome.mail }) } : outcome;
+  };
   /** The first of `older` has ended with it. The others end now, and not if it failed. */
-  const signedIn = async (outcome: Outcome<SignedIn>, [, ...others]: readonly string[]): Promise<Done> => {
+  const signedIn = async (
+    outcome: Outcome<SignedIn & { readonly mail?: AccountMail }>,
+    [, ...others]: readonly string[],
+  ): Promise<Done> => {
     if (!outcome.ok) {
       return outcome;
     }
     await signOutAll(others);
-    return { ok: true, data: { user: outcome.user }, cookie: cookie.with(outcome.secret) };
+    const { user, secret, mail } = outcome;
+    return { ok: true, data: { user }, cookie: cookie.with(secret), ...(mail && { mail }) };
   };
   return {
-    "sign-up": async (body) => {
-      if (!signUp) {
-        return closed;
-      }
-      const read = textsIn(await body(), ["address"]);
-      const outcome = read.ok ? await accounts.askToSignUp(read.texts.address) : read;
-      return outcome.ok ? { ok: true, data: { sent: true }, mail: outcome.mail } : outcome;
-    },
+    "sign-up": async (body) => (signUp ? sent(await body(), accounts.askToSignUp) : closed),
+    // Also where nobody may sign up: whoever has a user may get in again.
+    "new-password": async (body) => sent(await body(), accounts.askForNewPassword),
     link: async (body) => {
       const read = textsIn(await body(), ["link"]);
       const outcome = read.ok ? await accounts.lookAt(read.texts.link) : read;

@@ -2,6 +2,7 @@
 import { type Collection, columnNames, type Field, type Model, type Ref } from "@unpublished/schema";
 import type { StoredNames } from "../tables/tables.ts";
 import type { Stored, UnsupportedChange } from "./compare.ts";
+import { storedCollections } from "./hidden-fields.ts";
 
 /** What this needs of a history: its finished migrations in their order. */
 export interface Past {
@@ -44,7 +45,7 @@ function everythingIn({ finished }: Past): Map<string, KnownCollection> {
     for (const collection of known.values()) {
       collection.isThere = false;
     }
-    for (const one of [...migration.model.collections, ...migration.hidden]) {
+    for (const one of storedCollections(migration)) {
       const collection = remember(known, one, () => ({ ...start(one), fields: new Map() }));
       for (const field of collection.fields.values()) {
         field.isThere = false;

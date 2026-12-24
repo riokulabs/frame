@@ -4,14 +4,20 @@ import { endedProcess, isLoadingCode, startApp, uncaughtError } from "@unpublish
 import { prepareApp } from "../prepare/prepare.ts";
 import { open, StopTime } from "./open.ts";
 import { markKeysOf } from "./page-key.ts";
-import { report, sayResting, write } from "./report.ts";
+import { type FixOf, report, sayResting, write } from "./report.ts";
 import { nobody, serve, type WhoAsks } from "./serve.ts";
 
+export interface RunOptions {
+  /** For whoever knows more about the way out of a problem before the start, such as the command that comes next. */
+  readonly fixOf?: FixOf;
+}
+
 /** Nothing outside says who asks: no option, no setting and no plugin (RFC 36 rule 22). */
-export const runApp = (appFolder: string): Promise<never> => runFor(appFolder, nobody);
+export const runApp = (appFolder: string, { fixOf }: RunOptions = {}): Promise<never> =>
+  runFor(appFolder, nobody, fixOf);
 
 /** `whoAsks` is for the tests of this package, which nobody else can reach. Prepares and starts an app, and ends the process when the app has stopped. Call it once in a process. */
-export async function runFor(appFolder: string, whoAsks: WhoAsks): Promise<never> {
+export async function runFor(appFolder: string, whoAsks: WhoAsks, fixOf?: FixOf): Promise<never> {
   let run: AppRun | undefined;
   const stopTime = new StopTime();
 
@@ -51,7 +57,7 @@ export async function runFor(appFolder: string, whoAsks: WhoAsks): Promise<never
 
   const prepared = await prepareApp(appFolder);
   if (!prepared.ok) {
-    report(prepared.problems, prepared.warnings);
+    report(prepared.problems, prepared.warnings, fixOf);
     return end(1);
   }
   const { app, database, history, resting } = prepared.value;
@@ -60,7 +66,7 @@ export async function runFor(appFolder: string, whoAsks: WhoAsks): Promise<never
   report([], keys?.warning ? [keys.warning] : []);
   const opened = database && keys && (await open(database, history, keys.markKeys));
   if (opened?.ok === false) {
-    report([opened.problem]);
+    report([opened.problem], [], fixOf);
     return end(1);
   }
   const served = await serve(prepared.value, opened?.open, whoAsks);

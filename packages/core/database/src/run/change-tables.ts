@@ -1,6 +1,7 @@
 // Changes tables that hold records, while the release before goes on (RFC 19 rules 2, 5 to 9, 12, 23, 28 and 58).
 import type { Engine } from "../connect/connect.ts";
 import { type MigrationProblem, storedNames, tooLargeWith } from "../plan/plan.ts";
+import { quoted } from "../tables/tables.ts";
 import { DatabaseError } from "../transaction/transaction.ts";
 import {
   carryOut,
@@ -15,7 +16,7 @@ import {
   writeAs,
 } from "./carry-out.ts";
 import { addKey } from "./foreign-key.ts";
-import { hasKey, namesOnServer, type Query, readJournal } from "./journal.ts";
+import { hasKey, isInvalid, namesOnServer, type Query, readJournal } from "./journal.ts";
 import { RunStopped } from "./lease.ts";
 import { type About, type Step, stepsOf } from "./steps.ts";
 
@@ -23,7 +24,7 @@ const stop = (problem: MigrationProblem) => new RunStopped(problem);
 
 /** `later` are those of `finished` that were not expanded to the end. */
 export async function expandLater(
-  { lease, engine, give }: Pick<Run, "lease" | "engine" | "give">,
+  { lease, engine, give, signal }: Pick<Run, "lease" | "engine" | "give" | "signal">,
   finished: Finished,
   later: Finished,
 ): Promise<void> {
@@ -34,7 +35,8 @@ export async function expandLater(
   refuseTooLarge(finished, later, lines);
   const all = later.map((one) => ({ one, steps: stepsFor(engine, finished, one) }));
   for (const { one, steps } of all) {
-    const run: Run = { lease, engine, give, ...(await read()) };
+    signal?.throwIfAborted();
+    const run: Run = { lease, engine, give, signal, ...(await read()) };
     refuseMade(await madeByOthers(run, one, steps));
     await writeAs(run, [lineOf(one, "expand", "begin")]);
     await carryOut(
@@ -103,7 +105,10 @@ function stepsFor(engine: Engine, finished: Finished, one: Finished[number]): re
 
 type SqlStep = Extract<Step, { kind: "sql" }>;
 
-/** The tables and columns that a step would add, that are there, and that no run began (rule 23). */
+/**
+ * The tables and columns that a step would add, that are there, and that no run began (rule 23). An index only if it is
+ * invalid: ours would be dropped, and one that somebody else is building is not ours.
+ */
 async function madeByOthers({ lease, engine, lines, names }: Run, one: Finished[number], steps: readonly SqlStep[]) {
   const started = startedIn(lines, one.migration, "expand");
   return lease.hold(async (query) => {
@@ -113,6 +118,9 @@ async function madeByOthers({ lease, engine, lines, names }: Run, one: Finished[
         made.push(`table ${about.table.name}`);
       }
       if (about?.does === "add-column" && (await hasKey(query, engine, "column", about.table.name, about.name))) {
+        made.push(name.replace("add-", ""));
+      }
+      if (about?.does === "add-index" && (await isInvalid(query, engine, about.table.name, about.key.name))) {
         made.push(name.replace("add-", ""));
       }
     }
@@ -128,7 +136,13 @@ const taskOf = ({ engine, give }: Run, { name, sql, about }: SqlStep): Task => (
         await makeTable(query, { engine, give }, about.table);
       } else if (about?.does === "add-foreign-key") {
         await addKey({ query, closeAfter }, engine, about, sql);
-      } else if (about === undefined || (await isMissing(query, engine, about))) {
+      } else {
+        if (about?.does === "add-index") {
+          await dropInvalid(query, engine, about);
+        }
+        if (about !== undefined && !(await isMissing(query, engine, about))) {
+          return;
+        }
         for (const statement of sql) {
           await query(statement, []);
         }
@@ -138,6 +152,13 @@ const taskOf = ({ engine, give }: Run, { name, sql, about }: SqlStep): Task => (
     }
   },
 });
+
+/** One that a run began and could not end (rule 22). Any other was refused before the first step. */
+async function dropInvalid(query: Query, engine: Engine, { table, key }: Extract<About, { key: unknown }>) {
+  if (await isInvalid(query, engine, table.name, key.name)) {
+    await query(`DROP INDEX CONCURRENTLY ${quoted(engine, key.name)}`, []);
+  }
+}
 
 /** Whether the step still has something to do: a run that was killed can have done it. */
 async function isMissing(

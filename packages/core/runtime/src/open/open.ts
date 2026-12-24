@@ -1,6 +1,7 @@
 // Puts a prepared app and its database together, for `runApp` and for tests (RFC 33 rule 10).
 import type { Asker, Principal } from "@unpublished/access";
 import { type ActionReport, makeRunner, type Runner } from "@unpublished/actions";
+import { type AddMember, addMember } from "@unpublished/control-plane";
 import { type At, type Finder, makeFinder, makeRecordStore } from "@unpublished/data";
 import {
   type Database,
@@ -38,6 +39,11 @@ export interface AppParts {
 }
 export interface OpenApp {
   readonly runner: Runner;
+  /**
+   * Gives the ID of the new member, for a test. A role that the app does not have is a `MemberError` that names it, and
+   * then there is no member.
+   */
+  addMember(workspaceId: string, member: Pick<AddMember, "roles" | "name">): Promise<string>;
   /** Lets every request that runs end, and then closes the database. A later request throws at once. */
   close(): Promise<void>;
 }
@@ -51,7 +57,7 @@ export async function openApp(app: PreparedApp, options: OpenOptions): Promise<O
     ...(app.database?.max !== undefined && { max: app.database.max }),
   });
   try {
-    return closing(partsOn(database, app, tables, options).runner, database);
+    return closing(partsOn(database, app, tables, options).runner, database, app.roles);
   } catch (error) {
     await database.close();
     throw error;
@@ -117,7 +123,7 @@ function contextsOf({ plugins, contextOf }: PreparedApp["app"]): PreparedApp["ap
 }
 
 /** A request asks the database several times, so the database has to stay open until the request ends. */
-function closing(runner: Runner, database: Database): OpenApp {
+function closing(runner: Runner, database: Database, known: readonly string[]): OpenApp {
   const running = new Set<Promise<unknown>>();
   let closed: Promise<void> | undefined;
   async function run<T>(begin: () => Promise<T>): Promise<T> {
@@ -133,6 +139,8 @@ function closing(runner: Runner, database: Database): OpenApp {
       runAction: (request) => run(() => runner.runAction(request)),
       dryRun: (request) => run(() => runner.dryRun(request)),
     }),
+    addMember: (workspaceId, { roles, name }) =>
+      run(() => addMember(database, workspaceId, { roles, known, ...(name === undefined ? {} : { name }) })),
     close() {
       closed ??= Promise.allSettled(running).then(() => database.close());
       return closed;

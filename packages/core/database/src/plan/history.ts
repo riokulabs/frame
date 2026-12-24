@@ -189,6 +189,8 @@ const parts: readonly (readonly [string, string, (value: unknown) => boolean])[]
   ["hidden", "a list", Array.isArray],
 ];
 const finishedParts: typeof parts = [...parts, ["hash", "a text", isText]];
+/** Absent where no disabled plugin left a field (RFC 49 rule 21). */
+const mayBeAbsent: typeof parts = [["hiddenFields", "a list", Array.isArray]];
 
 function mistakeIn(content: Record<string, unknown>, isFinished: boolean): string | undefined {
   if (!Object.hasOwn(content, "format")) {
@@ -202,11 +204,12 @@ function mistakeIn(content: Record<string, unknown>, isFinished: boolean): strin
   if (missing !== undefined) {
     return `"${missing[0]}" is missing.`;
   }
-  const unknown = Object.keys(content).find((name) => name !== "format" && !expected.some(([known]) => known === name));
+  const there = [...expected, ...mayBeAbsent.filter(([name]) => Object.hasOwn(content, name))];
+  const unknown = Object.keys(content).find((name) => name !== "format" && !there.some(([known]) => known === name));
   if (unknown !== undefined) {
     return `No ${safeValue(unknown)} belongs here.`;
   }
-  const wrong = expected.find(([name, , fits]) => !fits(content[name]));
+  const wrong = there.find(([name, , fits]) => !fits(content[name]));
   return wrong && `"${wrong[0]}" has to be ${wrong[1]}.`;
 }
 

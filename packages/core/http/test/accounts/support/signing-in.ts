@@ -16,6 +16,7 @@ export const ready: Heard = {
 /** For each address, a body that it takes. */
 export const bodies = {
   "sign-up": { address: "Ana@example.com" },
+  "new-password": { address: "Ana@example.com" },
   link: { link },
   finish: { link, password },
   "sign-in": { address: "Ana@example.com", password },
@@ -58,7 +59,10 @@ export async function signingIn(
     };
   };
   const all: Accounts = {
-    askToSignUp: async (address) => ({ ok: true, mail: { to: address.toLowerCase(), link } }),
+    askToSignUp: async (address) => ({ ok: true, mail: { mail: "sign-up", to: address.toLowerCase(), link } }),
+    askForNewPassword: async (address) => ({
+      ...{ ok: true, mail: { mail: "new-password", to: address.toLowerCase(), link } },
+    }),
     lookAt: async () => ({ ok: true, for: "sign-up", address: "ana@example.com" }),
     finish: async () => ({ ok: true, user: "user-ana", secret }),
     signIn: async () => ({ ok: true, user: "user-ana", secret }),
@@ -73,6 +77,7 @@ export async function signingIn(
       signingIn: {
         accounts: {
           askToSignUp: noted("askToSignUp", all.askToSignUp),
+          askForNewPassword: noted("askForNewPassword", all.askForNewPassword),
           lookAt: noted("lookAt", all.lookAt),
           finish: noted("finish", all.finish),
           signIn: noted("signIn", all.signIn),

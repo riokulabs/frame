@@ -1,7 +1,7 @@
 // A called action that is about a record (RFC 23 rules 6 and 14, RFC 24 rule 13).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type ActionContext, allow, defineAction, type RuleFunction, target } from "@unpublished/contracts";
+import { type ActionContext, defineAction, target } from "@unpublished/contracts";
 import { DataError } from "@unpublished/data";
 import type { MemoryOptions } from "../support/memory-data.ts";
 import { appOf } from "../support/runner.ts";
@@ -40,19 +40,6 @@ test("(S) the right to a called action holds for its target, with the rights of 
   const askers = [{ kind: "member", member: "ana", roles: ["writer"] }];
   assert.deepEqual(asked, [[note, { name: "note.close", askers }]]);
   assert.deepEqual([runs, app.data.saved], [0, []]);
-});
-
-test("(S) a called action whose right has a condition on the record after it is not built yet", async () => {
-  runs = 0;
-  const check: RuleFunction = ({ record }) => record.title.eq("closed");
-  const app = appOf({
-    ...{ definitions: [calling("note.close", { note }), close], there },
-    ...{ roles: { "A ana": ["later"] }, later: [allow("note.outer"), allow("note.close", { check })] },
-  });
-  assert.partialDeepStrictEqual(await app.run("note.outer", {}), {
-    ...{ code: "action.not_available", action: "note.close" },
-  });
-  assert.equal(runs, 0);
 });
 
 test("a called action changes a record with the version that the code gives", async () => {

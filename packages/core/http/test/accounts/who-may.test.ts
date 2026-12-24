@@ -237,6 +237,6 @@ test("no password, link or secret stands in a report, and none in an answer but 
       assert.equal(isIn(body + inspect(others)), false, `${address} ${inspect(sent)}`);
     }
   }
-  assert.equal(reports.length, 1);
+  assert.equal(reports.length, 2); // The mails of `sign-up` and `new-password`.
   assert.equal(isIn(inspect(reports, { depth: 9 })), false);
 });

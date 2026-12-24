@@ -4,7 +4,7 @@ import type { Access, AccessProblem } from "@unpublished/access";
 import type { LoadedApp } from "@unpublished/contracts";
 import type { History } from "@unpublished/database";
 import { type Environment, type LoadOptions, loadApp } from "@unpublished/kernel";
-import { accessOf } from "./access.ts";
+import { accessOf, rolesIn } from "./access.ts";
 import { type Catalog, catalogOf } from "./catalog.ts";
 import { type AppDatabase, databaseOf, historyOf, requiredFor } from "./database-options.ts";
 import { readOwnCode } from "./own-code.ts";
@@ -19,6 +19,8 @@ export { type AppModel, readModel } from "./read-model.ts";
 export interface PreparedApp extends Omit<AppModel, "warnings">, Catalog, Access {
   readonly app: LoadedApp;
   readonly history: History;
+  /** The names of the roles in `access/`. `owner` is a role of every app and does not stand here, nor does `test.all`. */
+  readonly roles: readonly string[];
   /** What `openDatabase` takes. Absent for an app without a collection, and for one that is checked without an address. */
   readonly database?: AppDatabase;
   /** The steps that compared nothing, because the app is only checked and has nothing for them yet. */
@@ -35,6 +37,11 @@ export interface PreparedApp extends Omit<AppModel, "warnings">, Catalog, Access
 export interface PrepareOptions {
   /** Adds the role `test.all`. Only `testing` gives this, for an app that a test runs (RFC 33 rule 14). */
   readonly testRole?: true;
+  /**
+   * The folder whose `migrations/` count, in place of those of the app. Only `testing` gives this, for an app that has none
+   * (RFC 33 rule 8), and never for a start.
+   */
+  readonly migrationsIn?: string;
   /** With `false`, nothing from outside the app is read, and nothing is missing. For a check, never for a start. */
   readonly outside?: boolean;
   /** The database is opened with the account for migrations, if there is one. Never for an app that starts. */
@@ -53,9 +60,10 @@ export interface PrepareOptions {
 export async function prepareApp(
   appFolder: string,
   environment?: Environment,
-  { testRole, outside = true, forMigrations = false, onStep, onLoad }: PrepareOptions = {},
+  { testRole, migrationsIn, outside = true, forMigrations = false, onStep, onLoad }: PrepareOptions = {},
 ): Promise<Prepared<PreparedApp>> {
   const folder = resolve(appFolder); // Once: the current folder may change between the steps.
+  const withMigrations = migrationsIn === undefined ? folder : resolve(migrationsIn);
   const ran = stepsFor(onStep);
   const read = await ran("app", () => configOf(folder));
   if (!read.ok) {
@@ -63,7 +71,7 @@ export async function prepareApp(
     return { ok: false, problems: read.problems, notRun };
   }
   const model = await ran("schema", () => modelOf(folder, read.app, read.warnings));
-  const past = model.ok ? await ran("migrations", () => historyOf(folder, model.value, outside)) : undefined;
+  const past = model.ok ? await ran("migrations", () => historyOf(withMigrations, model.value, outside)) : undefined;
   const required = model.ok ? requiredFor(model.value.model) : [];
   const options = { read: read.app, required, outside, forMigrations, ...(onLoad && { onLoad }) };
   const loaded = await ran("plugins", () => loadApp(folder, environment, options));
@@ -106,6 +114,7 @@ export async function prepareApp(
   const { database } = stored;
   const value = {
     ...{ ...model.value, ...catalog.value, ...access.access, app: loaded.app, history },
+    roles: rolesIn(own.code.access),
     ...(database === undefined ? {} : { database }),
     notFollowed: loaded.notFollowed,
     notChecked: isCompared ? [] : ["migrations" as const],

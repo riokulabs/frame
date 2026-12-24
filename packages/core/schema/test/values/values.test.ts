@@ -127,7 +127,7 @@ test("RFC 14 rule 45: numbers, and texts that hold one", () => {
 const date = "a day that exists, as YYYY-MM-DD, from the year 1000 to 9999";
 const time = "a time, as HH:MM:SS, up to 23:59:59";
 const datetime = "a day that exists and a time in UTC, as YYYY-MM-DDTHH:MM:SSZ, with at most 3 digits after a point";
-const local = "local: a day that exists and a time, as YYYY-MM-DDTHH:MM:SS";
+const local = "local: a day that exists and a time, as YYYY-MM-DDTHH:MM:SS, from 1000-01-02 to 9999-12-30";
 const zone = "zone: the name of a time zone, such as Europe/Berlin";
 
 test("RFC 14 rule 45: days and times", () => {
