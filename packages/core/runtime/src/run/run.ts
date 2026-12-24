@@ -1,28 +1,37 @@
-// Runs an app as the whole program of a process (RFC 11 rules 31 to 38, RFC 20 rules 35 to 45, RFC 46 rule 14).
+// Runs an app as the whole program of a process (RFC 11 rules 31 to 38, RFC 20 rules 35 to 45, RFC 46 rule 14, RFC 54).
 import { resolve } from "node:path";
-import { type AppRun, safeText } from "@unpublished/contracts";
+import type { AppRun } from "@unpublished/contracts";
 import type { HttpServer } from "@unpublished/http";
 import { endedProcess, isLoadingCode, startApp, uncaughtError } from "@unpublished/kernel";
-import type { Log } from "../observe/observe.ts";
+import type { Log, Output } from "../observe/observe.ts";
 import { type PreparedApp, prepareApp } from "../prepare/prepare.ts";
 import { attemptsToOpen, leaveSoon, type OpenApp, type Opened, StopTime } from "./open.ts";
 import { appKeysOf } from "./page-key.ts";
-import { type FixOf, report, sayResting, sayWaiting, write } from "./report.ts";
+import { type FixOf, report, sayResting, sayWaiting } from "./report.ts";
 import { serve, type WhoAsks } from "./serve.ts";
 import { writeTypesAtStart } from "./types-at-start.ts";
 import { waitUntilOpen } from "./wait.ts";
 
+export { runningInWords } from "./report.ts";
+
 export interface RunOptions {
   /** For whoever knows more about the way out of a problem before the start, such as the command that comes next. */
   readonly fixOf?: FixOf;
+  /** The pipe of the window that reads the events (RFC 54 rule 2). In production nothing goes there. */
+  readonly events?: Output;
 }
 
 /** Nothing outside says who asks: no option, no setting and no plugin (RFC 36 rule 22). */
-export const runApp = (appFolder: string, { fixOf }: RunOptions = {}): Promise<never> =>
-  runFor(resolve(appFolder), undefined, fixOf);
+export const runApp = (appFolder: string, options: RunOptions = {}): Promise<never> =>
+  runFor(resolve(appFolder), undefined, options);
 
 /** `whoAsks` is for the tests of this package, which nobody else can reach. Prepares and starts an app, and ends the process when the app has stopped. Call it once in a process. */
-export async function runFor(appFolder: string, whoAsks: WhoAsks | undefined, fixOf?: FixOf): Promise<never> {
+export async function runFor(
+  appFolder: string,
+  whoAsks: WhoAsks | undefined,
+  options: RunOptions = {},
+): Promise<never> {
+  const { fixOf } = options;
   let run: AppRun | undefined;
   const stopTime = new StopTime();
   const noStart = new AbortController(); // Aborted by a stop that comes before the first plugin starts.
@@ -76,15 +85,15 @@ export async function runFor(appFolder: string, whoAsks: WhoAsks | undefined, fi
   const { app, resting } = prepared.value;
   sayResting(resting);
   usesDatabase = prepared.value.database !== undefined;
-  const ready = await makeReady(appFolder, prepared.value, whoAsks, { stop: noStart.signal, stopTime, fixOf });
+  const ready = await makeReady(appFolder, prepared.value, whoAsks, { ...options, stop: noStart.signal, stopTime });
   if ("code" in ready) {
     return end(ready.code);
   }
-  const { open, server, log } = ready;
+  const { open, server, log, sayRunning } = ready;
   run = startApp(app, {}, (how) => server.stop(how));
   if (await run.running) {
     server.running();
-    write(1, `${safeText(app.config.app)} is running\n`);
+    sayRunning();
   } else {
     stopTime.begin();
   }
@@ -95,23 +104,23 @@ export async function runFor(appFolder: string, whoAsks: WhoAsks | undefined, fi
   return end(problems.length === 0 ? 0 : 1);
 }
 
-interface Before {
+interface Before extends RunOptions {
   /** Aborted when the app is asked to stop. */
   readonly stop: AbortSignal;
   readonly stopTime: StopTime;
-  readonly fixOf: FixOf | undefined;
 }
 interface Ready {
   readonly open: OpenApp | undefined;
   readonly server: HttpServer;
   readonly log: Log | undefined;
+  readonly sayRunning: () => void;
 }
 /** Opens what has to be there before the first plugin starts. Or gives the exit code, if none may start. */
 async function makeReady(
   appFolder: string,
   prepared: PreparedApp,
   whoAsks: WhoAsks | undefined,
-  { stop, stopTime, fixOf }: Before,
+  { stop, stopTime, fixOf, events }: Before,
 ): Promise<Ready | { readonly code: 0 | 1 }> {
   const opened = await openedFor(appFolder, prepared, stop, fixOf);
   if (opened?.ok === false) {
@@ -121,7 +130,7 @@ async function makeReady(
   if (stop.aborted && opened === undefined) {
     return { code: 0 };
   }
-  const served = await serve(prepared, opened?.open, whoAsks);
+  const served = await serve(prepared, opened?.open, whoAsks, events);
   if (!served.ok) {
     stopTime.begin();
     await (opened === undefined ? undefined : stopTime.close(opened.open));
@@ -132,7 +141,7 @@ async function makeReady(
     await Promise.all([leaveSoon(opened.open), served.log?.end()]);
     return { code: 0 };
   }
-  return { open: opened?.open, server: served.server, log: served.log };
+  return { open: opened?.open, server: served.server, log: served.log, sayRunning: served.sayRunning };
 }
 
 /** Waits until the database is ready. Gives nothing for an app that has none, and after a stop. */

@@ -9,6 +9,9 @@ import { comparisonSettings } from "./imports/comparison.ts";
 import { checkImports } from "./imports/imports.ts";
 import { checkLayout } from "./layout/layout.ts";
 import { checkOutsidePackages } from "./outside-packages/outside-packages.ts";
+import { linterArguments, readLinterReport } from "./readable-code/linter-report.ts";
+import { checkReadableCode } from "./readable-code/readable-code.ts";
+import { unfinished } from "./readable-code/unfinished.ts";
 import type { Result } from "./result.ts";
 import { isCode } from "./source.ts";
 import { checkGuards, checkHiddenTests, checkTestFiles, checkTestRun, runByCi } from "./test-files/test-files.ts";
@@ -81,7 +84,22 @@ const bin = (name: string) => join(root, "node_modules/.bin", name);
 export const duplicateCode = () => checkDuplicates(root);
 
 export const lint = () =>
-  run(bin("biome"), ["ci", "--error-on-warnings", "--colors=off"], "Most of this is fixed by: node --run fix");
+  run(
+    bin("biome"),
+    // Without what is only information: with it, nobody finds the one line that counts.
+    ["ci", "--error-on-warnings", "--diagnostic-level=warn", "--colors=off"],
+    "Most of this is fixed by: node --run fix",
+  );
+
+/** What the linter calls too long or too complicated is only information for it. Here it becomes a hint or a problem. */
+export const readableCode = () =>
+  run(bin("biome"), linterArguments, "The linter has to run through before the code can be checked.", (output) =>
+    checkReadableCode(
+      readFiles(root, repositoryFiles(root).filter(isCode)),
+      readLinterReport(output, root),
+      unfinished,
+    ),
+  );
 
 export const build = () =>
   run(process.execPath, ["scripts/build.ts"], "Fix the errors above in packages/, then: node --run build");

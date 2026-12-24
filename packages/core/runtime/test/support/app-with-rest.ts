@@ -117,7 +117,7 @@ export async function started(
     const all = Object.entries({ ...development, ...variables, ...secrets, ...more, ...changed });
     const given = all.flatMap(([key, value]) => (value === undefined ? [] : [[key, value] as const]));
     const running = run(t, folder, port, Object.fromEntries(given), script);
-    await running.said("helpdesk is running\n");
+    await running.said("helpdesk is running");
     return running;
   };
   const app = await start();

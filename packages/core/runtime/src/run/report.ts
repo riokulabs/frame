@@ -1,4 +1,4 @@
-// What a running app writes: its problems, and that it is running (RFC 11 rules 31 and 35).
+// What a running app writes: its problems, and that it is running (RFC 11 rules 31 and 35, RFC 54).
 import { writeSync } from "node:fs";
 import { type LoadProblem, type RunProblem, safeText } from "@unpublished/contracts";
 import { inWords, waitingInWords, warningInWords } from "@unpublished/kernel";
@@ -51,6 +51,12 @@ export const report = (
 /** Why the app waits (RFC 20 rule 40). */
 export const sayWaiting = (problem: Parameters<typeof waitingInWords>[0], fixOf: FixOf = ownFix): void =>
   write(2, waitingInWords({ ...problem, fix: fixOf(problem) }));
+
+/** In development, with where it answers and how long the start took. */
+export function runningInWords(app: string, at?: { readonly address: string; readonly milliseconds: number }): string {
+  const more = at && ` at ${safeText(at.address)}, after ${(at.milliseconds / 1000).toFixed(1)} seconds`;
+  return `${safeText(app)} is running${more ?? ""}\n`;
+}
 
 export function sayResting(hooks: PreparedApp["resting"]): void {
   for (const { id, on } of hooks) {

@@ -1,1 +1,8 @@
 blank_issues_enabled: false
+contact_links:
+  - name: A security problem
+    url: https://github.com/riokulabs/frame/security/advisories/new
+    about: Please report it here, in private, and not in an issue.
+  - name: Guides
+    url: https://github.com/riokulabs/frame#readme
+    about: What the framework can do today, and the first steps.

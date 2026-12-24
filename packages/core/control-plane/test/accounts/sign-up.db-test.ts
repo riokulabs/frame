@@ -2,21 +2,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { inspect } from "node:util";
-import type { AccountMail, Accounts, Outcome } from "../../src/accounts/accounts.ts";
-import { ana, engine, newSecret, ofAna, people, watched } from "./support/people.ts";
+import type { AccountMail, Outcome } from "../../src/accounts/accounts.ts";
+import { ana, type Desk, engine, newSecret, ofAna, people, watched } from "./support/people.ts";
 
 const failed = { ok: false, code: "auth.failed" };
 const eve = "eve@example.com";
 const ofEve = "the password of Eve";
 
-function linkIn(outcome: Outcome<{ readonly mail: AccountMail }>): string {
-  assert.ok(outcome.ok && outcome.mail.mail === "sign-up", JSON.stringify(outcome));
+function linkIn(outcome: Outcome<{ readonly mail?: AccountMail }>): string {
+  assert.ok(outcome.ok && outcome.mail?.mail === "sign-up", JSON.stringify(outcome));
   return outcome.mail.link;
 }
 /** Different ones, so that no short text is there again and again. Each counts as one character. */
 const emoji = (count: number) => String.fromCodePoint(...Array.from({ length: count }, (_, index) => 0x1f300 + index));
-const linkFor = async ({ askToSignUp }: Pick<Accounts, "askToSignUp">, address = eve) =>
-  linkIn(await askToSignUp(address));
+const linkFor = async ({ askToSignUp }: Pick<Desk, "askToSignUp">, address = eve) => linkIn(await askToSignUp(address));
 
 test(`${engine}: S-033: an address, a link and a password make a user, who is signed in`, async (t) => {
   const { askToSignUp, lookAt, finish, signIn, whoAsks, userOf } = await people(t);

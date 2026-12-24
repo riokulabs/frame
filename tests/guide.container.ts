@@ -29,19 +29,22 @@ test("the app of the guide runs until Ctrl+C, and says what the page shows", { t
     await symlink(join(app, "plugins", name), join(app, "node_modules", name));
   }
 
+  /** The time is another one in each run. This gives it that of the page. */
+  const time = /(?<=, after )\d+\.\d(?= seconds$)/mu;
+  const withTime = (text: string) => text.replace(time, time.exec(shown)?.[0] ?? assert.fail());
   const run = (file: string) => {
     const child = spawn(process.execPath, [file], { cwd: app, stdio: ["ignore", "pipe", "pipe"] });
     const said = { stdout: "", stderr: "" };
     for (const name of ["stdout", "stderr"] as const) {
       child[name].setEncoding("utf8").on("data", (text: string) => {
         said[name] += text;
-        if (file === "run.ts" && said.stdout.endsWith("my-app is running\n")) {
+        if (file === "run.ts" && /^my-app is running at .* seconds\n$/mu.test(said.stdout)) {
           child.kill("SIGINT"); // What Ctrl+C sends.
         }
       });
     }
     // The link comes first. Its end is another one each time, and the page shows dots there.
-    const output = () => said.stderr.replace(/(?<=\/\.try\/)[\w-]{43}$/mu, "...") + said.stdout;
+    const output = () => said.stderr.replace(/(?<=\/\.try\/)[\w-]{43}$/mu, "...") + withTime(said.stdout);
     return new Promise((resolve) => child.on("close", (exitCode) => resolve({ output: output(), exitCode })));
   };
   assert.deepEqual(await run("lock.ts"), { output: "The app is locked.\n", exitCode: 0 });

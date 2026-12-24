@@ -1,4 +1,4 @@
-// Writes what an action did into the history (RFC 24 rules 33 to 38, 40 and 58).
+// Writes what an action did into the history (RFC 24 rules 33 to 38, 40, 43 and 58).
 import { randomBytes } from "node:crypto";
 import type { Json } from "@unpublished/contracts";
 import { type Session, stored } from "@unpublished/database";
@@ -8,6 +8,18 @@ import { hashOfChange, type Kept } from "./hash.ts";
 
 /** How `parts`, `fields` and `values` are written. Another way of writing them needs the next number (rule 59). */
 const form = 1;
+/** How `events` is written. */
+const eventsForm = 1;
+
+/** Without a value: whoever hears of it reads the record, with their own rights. */
+export interface WrittenEvent {
+  readonly event: string;
+  readonly record: string;
+  /** The one that the record has at the end. */
+  readonly version: number;
+  /** The place of the part that emitted it. */
+  readonly part: number;
+}
 
 /** What of it stands in the history. */
 type WrittenHead = Pick<CommitHead, "id" | "now" | "action" | "cause" | "member">;
@@ -18,8 +30,10 @@ export async function writeHistory(
   head: WrittenHead,
   parts: readonly ChangePart[],
   runs: readonly RecordChange[],
+  events: readonly WrittenEvent[] = [],
 ): Promise<void> {
   await writeCommit(session, head, parts);
+  await writeOutbox(session, head, events);
   // A new record is in the history also when all its fields are empty, and a deleted one has none.
   const entries = runs
     .filter(({ kind, fields }) => kind !== "update" || fields.length > 0)
@@ -58,6 +72,16 @@ async function writeCommit(session: Session, head: WrittenHead, parts: readonly 
     session.build.insertInto("sys_commit").values({
       ...{ workspace_id: session.workspaceId, id, at: stored("datetime", now), action, cause, member },
       ...{ parts: stored("json", written as unknown as Json), form },
+    }),
+  );
+}
+
+/** Also without any event: what fills the feed finds the changes by this row. */
+async function writeOutbox(session: Session, { id, now }: WrittenHead, events: readonly WrittenEvent[]): Promise<void> {
+  await session.run(
+    session.build.insertInto("sys_outbox").values({
+      ...{ workspace_id: session.workspaceId, commit: id, at: stored("datetime", now) },
+      ...{ events: stored("json", events as unknown as Json), form: eventsForm },
     }),
   );
 }

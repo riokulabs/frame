@@ -19,10 +19,10 @@ export function makeAccounts(options: AccountOptions) {
   const { tables } = options;
   const parts = { ...options, places: new Places() };
   return {
-    /** Makes a link, which replaces the older one. The answer must not say whether the mail has it. */
-    askToSignUp: (address: string) => asking(() => askToSignUp(tables, address)),
-    /** The same for a new password. Without `mail`, nobody has the address, and the answer must not say so. */
-    askForNewPassword: (address: string) => asking(() => askForNewPassword(tables, address)),
+    /** Makes a link, which replaces the older one. The answer must not say whether there is a mail, or what is in it. */
+    askToSignUp: (address: string, from: From) => asking(() => askToSignUp(options, address, from)),
+    /** The same for a new password. Without `mail`, nobody has the address, or it is at its limit, and the answer must not say so. */
+    askForNewPassword: (address: string, from: From) => asking(() => askForNewPassword(options, address, from)),
     /** What a link is for. It changes nothing. */
     lookAt: (link: string) => asking(() => lookAt(tables, link)),
     /** Uses the link, saves the password, for a new user too, and signs the person in: all of it or nothing. */

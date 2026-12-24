@@ -4,22 +4,23 @@ import type { CliProblem } from "./answer.ts";
 
 const isThere = (asksJson: boolean): boolean => !asksJson && process.stdin.isTTY && process.stderr.isTTY;
 
-const missing = (option: string, message: string): { ok: false; problem: CliProblem } => ({
+const missing = (message: string, fix: string): { ok: false; problem: CliProblem } => ({
   ok: false,
-  problem: { code: "cli.missing_value", where: ["command line"], message, fix: `write "--${option}=" and the value.` },
+  problem: { code: "cli.missing_value", where: ["command line"], message, fix },
 });
 
-/** The value for `option`. The question goes to standard error, so standard output holds the answer alone. */
+/** The value for `option`, which is typed as `written`. The question goes to standard error, so standard output holds the answer alone. */
 export async function askFor(
   option: string,
   question: string,
   asksJson: boolean,
+  { written, fix } = { written: `--${option}`, fix: `write "--${option}=" and the value.` },
 ): Promise<{ ok: true; value: string } | { ok: false; problem: CliProblem }> {
   if (!isThere(asksJson)) {
-    return missing(option, `"--${option}" is missing, and nobody is there who could be asked.`);
+    return missing(`"${written}" is missing, and nobody is there who could be asked.`, fix);
   }
   const value = await ask(`${question}: `);
-  return value === "" ? missing(option, `Nothing was given for "--${option}".`) : { ok: true, value };
+  return value === "" ? missing(`Nothing was given for "${written}".`, fix) : { ok: true, value };
 }
 
 /** Only the whole word counts, so that no key pressed by chance is a yes. */

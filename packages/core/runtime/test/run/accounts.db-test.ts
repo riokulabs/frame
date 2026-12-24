@@ -2,9 +2,9 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { addMember } from "@unpublished/control-plane";
-import { openDatabase } from "@unpublished/database";
+import { accountsOf, openDatabase } from "@unpublished/database";
 import { listening, production } from "../support/example-app.ts";
-import { addressFor, development, freePort, get, run } from "../support/started-app.ts";
+import { addressFor, development, freePort, get, isRunning, plainStart, run } from "../support/started-app.ts";
 import { setup } from "../support/watched-server.ts";
 import { appOf, chosen } from "./support/people-app.ts";
 
@@ -27,7 +27,7 @@ async function placeFor(t: TestContext, app: string): Promise<Place> {
 async function started(t: TestContext, place: Place, more: Readonly<Record<string, string>> = signUpOn) {
   const { app, port, variables } = place;
   const running = run(t, app, port, { ...development, ...variables, ...more }, script);
-  await running.said("helpdesk is running\n");
+  await running.said("helpdesk is running");
   return {
     ...running,
     async stop() {
@@ -135,7 +135,7 @@ test("somebody signs up with the code from the window, and is this user until th
   await again.stop();
 
   // (S) The code is in the window, once. The password is nowhere, and nothing of both is on standard output.
-  assert.deepEqual([app.output.stdout, again.output.stdout], ["helpdesk is running\n", "helpdesk is running\n"]);
+  assert.deepEqual([app.output.stdout, again.output.stdout].map(plainStart), [isRunning, isRunning]);
   assert.equal(app.output.stderr.split(link).length, 2);
   for (const secret of [ofAna, ofBen, browser.signIn() ?? "none", stolen.signIn() ?? assert.fail()]) {
     assert.equal((app.output.stderr + again.output.stderr).includes(secret), false, secret);
@@ -157,7 +157,10 @@ test("(S) an address that is taken gets the same answer, and the window shows no
   const place = await placeFor(t, await appOf());
   const app = await started(t, place);
   const browser = await browserAt(place.port, app);
-  await signedUp(browser, app, ana, ofAna);
+  // Not by asking: that counts for this mail too, which goes out once in an hour (RFC 52 rule 13).
+  const database = await openDatabase({ ...setup, name: place.name });
+  t.after(() => database.close());
+  await accountsOf(database).addUser(ana);
   const before = app.output.stderr.length;
   assert.deepEqual(await browser.post("/.auth/sign-up", { address: ana }), [200, { sent: true }]);
   assert.equal(
@@ -276,7 +279,7 @@ test("while the provider still starts, nobody can sign in", async (t) => {
   const early = await browserAt(port, running, cookies);
   assert.deepEqual(await early.post("/.auth/sign-in", { address: ana, password: ofAna }), [503, "system.busy"]);
   running.tell("goOn");
-  await running.said("helpdesk is running\n");
+  await running.said("helpdesk is running");
   const { post } = await browserAt(port, running, cookies);
   assert.deepEqual(await post("/.auth/sign-in", { address: ana, password: ofAna }), [401, "auth.failed"]);
 });

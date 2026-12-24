@@ -22,6 +22,9 @@ const { connect }: { connect: (this: Socket, port: number, host: string) => Sock
 
 const relay = createServer((client) => {
   const real = connect.call(new Socket(), server.port, server.host);
+  // Otherwise each small statement would wait for the next one.
+  client.setNoDelay();
+  real.setNoDelay();
   const isAsked = isTest;
   client.on("data", (data) => {
     const sent = data.toString("latin1");

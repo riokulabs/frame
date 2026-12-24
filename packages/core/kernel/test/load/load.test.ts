@@ -108,8 +108,8 @@ test("S-011.3 gives the whole app, and a call reaches the chosen provider", asyn
       { name: "survey", key: "csat", folder: survey },
     ],
     mode: { mode: "development" },
-    // Of [["core","bodyLimit",1048576],["core","databaseConnections",10],["core","databaseTls",true],["core","environment","development"],["core","failuresPerNetwork",100],["core","host","127.0.0.1"],["core","port",3000],["core","proxies",[]],["core","signUp",false],["core","workspaceHeader",false]]
-    settingsMark: "c872637d82ab",
+    // Of [["core","bodyLimit",1048576],["core","databaseConnections",10],["core","databaseTls",true],["core","environment","development"],["core","failuresPerNetwork",100],["core","host","127.0.0.1"],["core","port",3000],["core","proxies",[]],["core","signUp",false],["core","signUpsPerNetwork",5],["core","workspaceHeader",false]]
+    settingsMark: "cd92c696b42b",
     folder: app,
   });
   assert.deepEqual(await contextOf("survey").use("load.notify").send({ to: "kim" }), { text: "mail-b to kim" });

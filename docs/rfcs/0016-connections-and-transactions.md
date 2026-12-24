@@ -82,7 +82,7 @@ not repeated.
 ### A transaction
 
 14. `transaction` runs its function in one transaction, at READ COMMITTED. If the function returns, it is saved. If it throws, all is undone, and the caller gets what was thrown.
-15. `read` runs its function in a transaction at READ COMMITTED that cannot write. So each statement sees what was saved before it began, on both databases. An attempt to write there gives `database.failed`.
+15. `read` runs its function in a transaction at REPEATABLE READ that cannot write. So all its statements see the database as it was at the first one, on both databases: rights that were asked for there and records that are read later are of the same moment (S-042.4). An attempt to write there gives `database.failed`.
 16. If a statement failed, the transaction is undone, even if the function caught the error. Otherwise PostgreSQL would answer the commit without an error and save nothing, and MariaDB would save the other half.
     If the function then returns, the call throws the first error. If it throws another one, the caller gets that one.
 17. After a failed statement, each further one in that transaction gives the same error, without reaching the server.
@@ -373,3 +373,4 @@ connection, a server that hangs, rules 50 and 51, `strong` and rule 49 on a clus
 - 2026-12-23, rule 42: `client_encoding`, `unique_checks` and `pg_temp`. No setting of the account decides how text is read, whether doubles are found and which table is meant.
 - 2026-12-23, rule 63: a half in brackets of its own is allowed.
 - 2026-12-24, rule 70: what `claim` says about other indexes and relations, and what is left after it. `Session` has `now`, for times that several servers compare.
+- 2026-12-24, by RFC 58, rule 15: `read` sees one moment. A request asks for the rights once in a transaction and no longer with each question. At READ COMMITTED, somebody could then get a record that was written after their right had ended. Tried on PostgreSQL 16 and MariaDB 11.8.
