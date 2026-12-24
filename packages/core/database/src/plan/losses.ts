@@ -1,9 +1,10 @@
 // The answers of a person to a plan: a yes for each loss and each other package, and fill values (RFC 18 rules 23 to
 // 26 and 30).
 import { type Json, safeText } from "@unpublished/contracts";
-import { type Collection, checkValue, type Field, type Ref, type ValueShape } from "@unpublished/schema";
+import { type Collection, checkValue, type Field, listOf, type Ref, type ValueShape } from "@unpublished/schema";
 import type { Change, ChangeRef } from "./compare.ts";
 import { required } from "./cost.ts";
+import { storedCollections } from "./hidden-fields.ts";
 import type { Adopted, Migration, MigrationCode, MigrationProblem, Outcome } from "./migration.ts";
 
 export interface Answers {
@@ -103,9 +104,9 @@ function unknown(message: string, changes: readonly Change[]): MigrationProblem 
 }
 
 /** What was removed has its name in `from`. */
-function partsOf({ model, hidden }: Migration, { collection, field, change, from }: Change) {
+function partsOf(migration: Migration, { collection, field, change, from }: Change) {
   const removed = change === "remove" ? (from as { readonly name?: string } | undefined) : undefined;
-  const holder = [...model.collections, ...hidden].find((one) => isSame(one, collection));
+  const holder = storedCollections(migration).find((one) => isSame(one, collection));
   const setting = holder?.fields.find((one) => isSame(one, field));
   return {
     holder,
@@ -121,7 +122,10 @@ function openLoss(migration: Migration, change: Change): MigrationProblem {
   const fix = "Say yes to this change, or take it back.";
   const lost = (message: string, place: string) => problem("migration.confirm_loss", message, fix, place);
   if (change.field === undefined) {
-    const message = `This removes the collection ${collectionName} ${owner}, with all its fields and records.`;
+    const { hiddenFields = [] } = change.from as { readonly hiddenFields?: readonly { readonly name: string }[] };
+    const names = listOf(hiddenFields.map(({ name }) => name));
+    const also = hiddenFields.length === 0 ? "" : ` What disabled plugins left in it goes too: ${names}.`;
+    const message = `This removes the collection ${collectionName} ${owner}, with all its fields and records.${also}`;
     return lost(message, collectionName);
   }
   const of = `${fieldName} of ${collectionName} ${owner}`;
