@@ -91,7 +91,8 @@ Acceptance criteria:
 - **The page shows the description to whoever opened the link,** also without a sign-in: they have the files of the app. Asking for the
   description itself stays as in S-043.1.
 - **The reasons of S-092.4 are an exception** to S-024, S-025 and S-042.3, by which nobody hears of a record that they may not see. It holds only on
-  this page and only in development: whoever has the link also has the files of the app and its database. Everywhere else those specs hold.
+  this page and the screen of S-102, and only in development: whoever has the link also has the files of the app and its database. Everywhere
+  else those specs hold.
 - **A reason needs the right to the collection.** Without any grant for it, the answer is `access.denied`, and the page names the right that is
   missing, and no number.
 - **Numbers of S-092.4** stop at 1,000: from there the page says "more than 1,000".
@@ -106,7 +107,7 @@ The same.
 ## Not included
 
 - The page in production, also for somebody who writes a program for a real app: they get the description (S-043.1).
-- Working with records every day, and a screen for it.
+- Working with records every day, and a screen for it. A screen to look at them while the app is built: S-102.
 - Trying a change without saving it, sending files, and asking with a token on the page.
 - Examples in other languages than the one command.
 - Ways to ask that are not REST.
