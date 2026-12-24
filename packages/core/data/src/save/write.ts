@@ -6,7 +6,7 @@ import { DataError, notFound } from "../error.ts";
 import { columnsOf, systemColumns } from "./columns.ts";
 import type { Filled } from "./content.ts";
 import { addFolds, changeFolds } from "./folds.ts";
-import { takeId } from "./made.ts";
+import { take } from "./made.ts";
 import { tableIn } from "./places.ts";
 import type { NewRecord } from "./rights.ts";
 
@@ -25,7 +25,7 @@ export async function writeNew(
   const workspace = { workspace_id: session.workspaceId };
   const entry = { ...workspace, id, collection: `${collection.owner}.${collection.id}`, state: "live" };
   if (isGiven) {
-    await takeId(session, entry);
+    await take(session, "sys_record", entry);
   } else {
     await session.run(session.build.insertInto("sys_record").values(entry)).catch((error: unknown) => {
       throw isTaken(error) ? idTaken() : error;

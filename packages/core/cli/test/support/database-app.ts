@@ -68,8 +68,8 @@ export async function appAfter(t: TestContext, ...steps: readonly Step[]) {
   return { app, name, file };
 }
 
-/** Before what the program sent goes on to the server. `cut` closes each connection. */
-type Before = (sent: string, cut: () => void) => Promise<void> | void;
+/** Before what the program sent goes on to the server. `cut` closes each connection, and `cutThis` the one it came over. */
+type Before = (sent: string, cut: () => void, cutThis: () => void) => Promise<void> | void;
 
 /** Between the program and the server. */
 export async function line(t: TestContext, before: Before = () => {}) {
@@ -96,7 +96,7 @@ export async function line(t: TestContext, before: Before = () => {}) {
     real.pipe(client);
     client.on("data", async (sent) => {
       client.pause();
-      await before(sent.toString("latin1"), cut);
+      await before(sent.toString("latin1"), cut, () => client.destroy());
       if (!real.destroyed) {
         real.write(sent);
       }

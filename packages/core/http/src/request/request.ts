@@ -1,5 +1,6 @@
 // What stands before the body of a request, read in one way only (RFC 36 rules 7, 23 and 27).
 import { type Address, readAddress } from "./address.ts";
+import { withoutSpaces } from "./spaces.ts";
 
 export { type Body, BodyError, type BodyLimits, bodyOf } from "./body.ts";
 export { isProxy, proxiesOf, senderOf } from "./sender.ts";
@@ -79,19 +80,3 @@ const cookiesIn = (text: string): ReadRequest["cookies"] =>
       const end = one.indexOf("=");
       return [withoutSpaces(one.slice(0, Math.max(end, 0))), withoutSpaces(one.slice(end + 1))];
     });
-
-/**
- * Takes away spaces and tabs at both ends, and nothing else. `trim` would make `__Host-s` out of a name with another
- * space ahead, and a browser lets any neighbouring host set that one.
- */
-function withoutSpaces(text: string): string {
-  const isSpace = (index: number) => text[index] === " " || text[index] === "\t";
-  let [start, end] = [0, text.length];
-  while (start < end && isSpace(start)) {
-    start += 1;
-  }
-  while (end > start && isSpace(end - 1)) {
-    end -= 1;
-  }
-  return text.slice(start, end);
-}

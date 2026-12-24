@@ -33,6 +33,8 @@ export interface Command<Result extends Json = Json> {
   run(call: CommandCall): Promise<CliAnswer<Result>>;
   /** The same as `result`, in lines for a person. `ok`: there is no problem. */
   inWords(result: Result, ok: boolean): readonly string[];
+  /** What a person has to know besides. It goes to standard error, so standard output holds the answer alone. */
+  note?(result: Result): string | undefined;
 }
 
 /** What every command takes, but for `json` where it goes on. */

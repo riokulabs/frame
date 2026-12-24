@@ -320,6 +320,9 @@ importers:
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
+      '@unpublished/data':
+        specifier: workspace:*
+        version: link:../data
 
   packages/core/conditions:
     dependencies:

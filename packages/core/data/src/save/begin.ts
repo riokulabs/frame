@@ -12,7 +12,7 @@ import { finalsOf } from "./finals.ts";
 import { get } from "./get.ts";
 import { loadNamed, locksOf } from "./lock.ts";
 import { openToCore } from "./of-core.ts";
-import { collectionIn } from "./places.ts";
+import { changeableIn, collectionIn } from "./places.ts";
 import { type NewRecord, readableOf } from "./rights.ts";
 import type { Change, ChangePart, CommitHead, PartAccess, Save } from "./save.ts";
 import { moveOf } from "./transition.ts";
@@ -55,7 +55,8 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
         const onRepeated = () => {
           repeated = true;
         };
-        const data = (name: string) => recordsOf({ ...own, onRepeated }, collectionIn(model, name), about, bearers);
+        const data = (name: string) =>
+          recordsOf({ ...own, onRepeated }, changeableIn(model, name, about), about, bearers);
         return {
           data,
           get repeated() {

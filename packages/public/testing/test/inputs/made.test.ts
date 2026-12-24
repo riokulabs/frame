@@ -96,6 +96,16 @@ test("RFC 33 rule 24: a record that is made for an ID has a value in each field,
   );
 });
 
+test("RFC 33 rule 24: no input has the ID of a new record, because a record made for it would have it already", async () => {
+  const { workspace, sent } = madeUp();
+  const id = to("rental", { ...optional, settings: { collection: "rental", new: true } });
+  await tryActions([create("rental", { id, open: field("boolean") })], { workspace, samples: none });
+  assert.deepEqual(
+    sent.map((request) => Object.keys(request.input)),
+    [["open"]],
+  );
+});
+
 test("RFC 33 rule 24: when required relations go round in a circle, there is no input, and an optional way in is left out", async () => {
   const { workspace, sent } = madeUp();
   const catalog = [

@@ -2,9 +2,13 @@
 import { type AccountStore, type PasswordCheck, safeText } from "@unpublished/contracts";
 import type { AccountRows } from "@unpublished/database";
 
-export interface SignedIn {
+interface NewSignIn {
   readonly user: string;
   readonly secret: string;
+}
+export interface SignedIn extends NewSignIn {
+  /** For the cookie of a known browser (RFC 52 rule 10). */
+  readonly known: string;
 }
 type Rows = Pick<AccountRows, "userByAddress" | "addUser" | "setPassword" | "addSignIn">;
 
@@ -22,7 +26,7 @@ export const endingOlder =
 export async function askProvider(
   rows: Rows,
   ask: (store: AccountStore) => Promise<string | undefined>,
-): Promise<SignedIn | undefined> {
+): Promise<NewSignIn | undefined> {
   const call = new Call(rows);
   let secret: string | undefined;
   let thrown: { readonly error: unknown } | undefined;

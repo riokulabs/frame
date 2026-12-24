@@ -10,6 +10,8 @@ import {
   bodies,
   codeOf,
   forAll,
+  home,
+  known,
   link,
   older,
   password,
@@ -21,25 +23,27 @@ const json = { ...forAll, "content-type": "application/json" };
 const problem = { ...forAll, "content-type": "application/problem+json" };
 const problem401 = { ...problem, "www-authenticate": "Bearer" };
 const kept = (name: string) => `${name}=${secret}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax`;
+const knownBrowser = (port: number) => `known-${port}=${known}; Path=/; Max-Age=7776000; HttpOnly; SameSite=Lax`;
 const gone = (name: string) => `${name}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`;
 
 test("RFC 45 rule 21: each address gives its answer, and the cookie where somebody is signed in or out", async (t) => {
-  const { post, calls, mails, cookie } = await signingIn(t);
+  const { post, calls, mails, cookie, port } = await signingIn(t);
+  const both = { "set-cookie": `${kept(cookie)}\n${knownBrowser(port)}` };
   const ok = (data: object, more: object = {}) => ({
     ...{ status: 200, headers: { ...json, ...more }, body: JSON.stringify({ data }) },
   });
   assert.deepEqual(await post("sign-up"), ok({ sent: true }));
   assert.deepEqual(await post("new-password"), ok({ sent: true }));
   assert.deepEqual(await post("link"), ok({ for: "sign-up", address: "ana@example.com" }));
-  assert.deepEqual(await post("finish"), ok({ user: "user-ana" }, { "set-cookie": kept(cookie) }));
-  assert.deepEqual(await post("sign-in"), ok({ user: "user-ana" }, { "set-cookie": kept(cookie) }));
+  assert.deepEqual(await post("finish"), ok({ user: "user-ana" }, both));
+  assert.deepEqual(await post("sign-in"), ok({ user: "user-ana" }, both));
   assert.deepEqual(await post("sign-out"), ok({ signedOut: true }, { "set-cookie": gone(cookie) }));
   assert.deepEqual(calls, [
     ["askToSignUp", "Ana@example.com"],
     ["askForNewPassword", "Ana@example.com"],
     ["lookAt", link],
-    ["finish", link, password, undefined],
-    ["signIn", "Ana@example.com", password, undefined],
+    ["finish", link, password, home, undefined],
+    ["signIn", "Ana@example.com", password, home, undefined],
   ]);
   assert.deepEqual(mails, [
     { mail: "sign-up", to: "ana@example.com", link },
@@ -54,8 +58,8 @@ test("RFC 45 rule 20: the sign-in that a browser had until now is named, so that
     assert.equal((await post(address, sent)).status, 200);
   }
   assert.deepEqual(calls, [
-    ["finish", link, password, older],
-    ["signIn", "Ana@example.com", password, older],
+    ["finish", link, password, home, older],
+    ["signIn", "Ana@example.com", password, home, older],
     ["signOut", older],
   ]);
 });
@@ -82,25 +86,28 @@ test("RFC 45 rule 13: the answer is the same for a taken address, and for a mail
 });
 
 test("RFC 51 rule 16: a new password can be asked for where nobody may sign up, and every address hears the same", async (t) => {
-  const known = await signingIn(t, {}, { signUp: false });
+  const taken = await signingIn(t, {}, { signUp: false });
   const unknown = await signingIn(
     t,
     { accounts: { askForNewPassword: async () => ({ ok: true }) } },
     { signUp: false },
   );
-  const heard = await known.post("new-password");
+  const heard = await taken.post("new-password");
   assert.deepEqual([heard.status, heard.body], [200, '{"data":{"sent":true}}']);
   assert.deepEqual(await unknown.post("new-password"), heard);
   await setImmediate();
-  assert.deepEqual([known.mails.length, unknown.mails], [1, []]);
+  assert.deepEqual([taken.mails.length, unknown.mails], [1, []]);
 });
 
 test("RFC 51 rules 8 and 17: whoever changed their password is in, and is told by mail", async (t) => {
   const mail = { mail: "password-changed", to: "ana@example.com" } as const;
-  const finish = async () => ({ ok: true, user: "user-ana", secret, mail }) as const;
-  const { post, mails, cookie } = await signingIn(t, { accounts: { finish } });
+  const finish = async () => ({ ok: true, user: "user-ana", secret, known, mail }) as const;
+  const { post, mails, cookie, port } = await signingIn(t, { accounts: { finish } });
   const { status, headers, body } = await post("finish");
-  assert.deepEqual([status, headers["set-cookie"], body], [200, kept(cookie), '{"data":{"user":"user-ana"}}']);
+  assert.deepEqual(
+    [status, headers["set-cookie"], body],
+    [200, `${kept(cookie)}\n${knownBrowser(port)}`, '{"data":{"user":"user-ana"}}'],
+  );
   await setImmediate();
   assert.deepEqual(mails, [mail]);
   // The password counts all the same if that mail fails.
@@ -242,7 +249,7 @@ test("RFC 36 rule 38: a sign-in that was broken off sets no cookie, also when it
   const gate = Promise.withResolvers<void>();
   const signIn = async () => {
     await gate.promise;
-    return { ok: true, user: "user-ana", secret } as const;
+    return { ok: true, user: "user-ana", secret, known } as const;
   };
   const { post, reports } = await signingIn(t, { accounts: { signIn }, limits: { answer: 50 } });
   const { headers, ...answer } = await post("sign-in");

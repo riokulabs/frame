@@ -94,7 +94,6 @@ test("what is not built yet throws, and is not left out without a word", async (
   const { save, data, create } = withoutServer();
   const later = /cannot do this yet/;
   const id = "019b0000-0000-7000-8000-000000000001";
-  await assert.rejects(create({}, "invoice"), later);
   const tickets = data("ticket");
   await assert.rejects(tickets.add(id, { title: 1 }), later);
   await assert.rejects(save.end([{ name: "ticket.closed", record: id, part: 0 }]), later);
@@ -107,6 +106,20 @@ test("RFC 24 rule 42: a table of the framework and a collection of the core cann
     assert.throws(() => data(name), /There is no such collection/);
   }
   assert.throws(() => data("core.member"), /Only the actions of the core/);
+});
+
+test("(S) RFC 50 rule 13: only core.member.update that the request itself named reaches a member", () => {
+  const open = (part: object, name = "core.member") => withoutServer({ part }).data(name);
+  assert.ok(open({ name: "core.member.update", asked: true }));
+  for (const part of [
+    { name: "core.member.update", asked: false }, // As if an action had called it.
+    { name: "ticket.update", asked: true },
+    { name: "core.member.read", asked: true },
+    { name: "csat.member", asked: false },
+  ]) {
+    assert.throws(() => open(part), /Only the actions of the core/, part.name);
+  }
+  assert.throws(() => open({ name: "sys_member.update", asked: true }, "sys_member"), /There is no such collection/);
 });
 
 test("an action cannot end while a record is still being made, because its history would not have it", async () => {

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { openDatabase, type Session } from "@unpublished/database";
 import { engine } from "../support/database.ts";
-import { acme, agent, birch, desk, idOf, member, reads, readsOf } from "./support/desk.ts";
+import { acme, agent, birch, desk, idOf, member, reads, readsOf, sendingBy } from "./support/desk.ts";
 
 const unavailable = { unavailable: true };
 const customers = ["name", "note", "parent", "keeper"];
@@ -185,7 +185,7 @@ async function counted<T>(
       }
       return found;
     };
-    return ask({ ...session, rows } as Session);
+    return ask(sendingBy(session, rows as Session["rows"]));
   });
   return { sent: lists.length, lists, result };
 }

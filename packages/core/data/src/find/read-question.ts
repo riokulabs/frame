@@ -1,4 +1,4 @@
-// Reads a question from outside, and gives it with owners and IDs in place of names (RFC 27 rules 1 to 10).
+// Reads a question from outside, and gives it with owners and IDs in place of names (RFC 27 rules 1 to 10 and 41).
 import type { Checked, Part, Way } from "@unpublished/conditions";
 import type { Ref } from "@unpublished/contracts";
 import {
@@ -12,7 +12,7 @@ import {
   relationsOf,
 } from "@unpublished/schema";
 import { expectedField, expectedKey, expectedOrder, expectedRelation, orLeaveOut, placeOf } from "./expected.ts";
-import { most, tooLarge, tooManyRecords, usualLimit } from "./limits.ts";
+import { most, tooLarge, tooMuch, usualLimit } from "./limits.ts";
 import { namesIn, refOf, type SortPart, sortPart } from "./names.ts";
 import { type Asked, askedNow, readFilter } from "./times.ts";
 
@@ -67,7 +67,7 @@ export function readQuestion(model: Model, input: unknown, asked: Asked = askedN
     reading.refuse("from", "Expected: the name of a collection.");
   }
   const question = reading.question(given, { collection, place: "", level: 0, allowed: ofQuestion });
-  reading.faults.push(...(question === undefined ? [] : tooManyRecords(question)));
+  reading.faults.push(...(collection && question ? tooMuch(collection, question) : []));
   return question === undefined || reading.faults.length > 0
     ? reading.refusal(collection && refOf(collection))
     : { ok: true, collection: question.collection, question };

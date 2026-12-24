@@ -120,13 +120,13 @@ function counting(...secrets: readonly string[]) {
     }
     valid.delete(one ?? "");
   };
-  const enter = async (_given: string, given: string, one?: string) => {
+  const enter = async (_given: string, given: string, _from: object, one?: string) => {
     if (given !== password) {
       return { ok: false, code: "auth.failed" } as const;
     }
     await end(one);
     valid.add(secret);
-    return { ok: true, user: "user-ana", secret } as const;
+    return { ok: true, user: "user-ana", secret, known: "k" } as const;
   };
   const whoAsks = async (one: string) => (valid.has(one) ? { user: "ana" } : undefined);
   return { valid, accounts: { finish: enter, signIn: enter, signOut: end, whoAsks } };

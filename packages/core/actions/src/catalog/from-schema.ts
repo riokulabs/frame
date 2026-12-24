@@ -11,11 +11,15 @@ type NameOf = (collection: Ref) => string;
 
 const nothing = { writes: [], creates: [], changes: [], deletes: [], restores: [], calls: [], emits: [] };
 
-/** In the order of the model. None for the collections of the core. */
+/** In the order of the model. Those for the collections of the core are in `actionsOfCore`. */
 export function actionsFromSchema(model: Model): CatalogAction[] {
   const nameOf = namesOf(model);
   return model.collections.flatMap((collection) => actionsOf(collection, nameOf));
 }
+
+/** A member can only be changed: nobody creates, deletes or restores one like a record (RFC 50 rules 10 and 13). */
+export const actionsOfCore = (model: Model): CatalogAction[] =>
+  model.core.map((collection) => updateOf(collection, namesOf(model)));
 
 /** The fields of a record, by their names in a question. Those that every record has are not among them. */
 export function recordFields(model: Model, collection: Collection): Fields {
@@ -97,7 +101,10 @@ function createOf(collection: Collection, nameOf: NameOf): CatalogAction {
     ...usual(collection, "create"),
     source: "collection",
     summary: `Create a record of ${collection.name}`,
-    input: Object.fromEntries(settable(collection).map((field) => [field.name, inputOf(field)])),
+    input: {
+      ...chosenId(collection),
+      ...Object.fromEntries(settable(collection).map((field) => [field.name, inputOf(field)])),
+    },
     output: changed(collection),
     takesVersion: false,
     writes: [collection.name],
@@ -203,6 +210,10 @@ const always = (type: CatalogField["type"], settings: CatalogField["settings"]):
   notEmpty: false,
 });
 const target = ({ name }: Collection): Fields => ({ id: always("id", { collection: name, target: true }) });
+/** The ID of a new record, if whoever makes it chooses it. No record has it yet, so `new` says that it names none. */
+const chosenId = ({ name }: Collection): Fields => ({
+  id: { ...always("id", { collection: name, new: true }), required: false },
+});
 const changed = ({ name }: Collection): Fields => ({
   id: always("id", { collection: name }),
   version: always("integer", {}),

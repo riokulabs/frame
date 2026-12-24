@@ -13,10 +13,13 @@ export interface Name {
   readonly asRole: boolean;
 }
 
-/** `values` have to come from `checkInput`. An ID without a collection is that of a token, which is no record. */
+/**
+ * `values` have to come from `checkInput`. An ID without a collection is that of a token, which is no record, and one that
+ * is `new` is no record yet.
+ */
 export const namesIn = (action: CatalogAction, values: Checked["values"]): readonly Name[] =>
   Object.entries(action.input).flatMap(([field, { type, settings }]) =>
-    type === "id" && settings.collection !== undefined
+    type === "id" && settings.collection !== undefined && settings.new !== true
       ? idsIn(values[field], field).map(([place, id]) => ({
           ...{ field, place, id },
           collection: String(settings.collection),
