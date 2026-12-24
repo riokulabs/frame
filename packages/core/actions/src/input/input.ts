@@ -22,8 +22,11 @@ const versions = ["version", "expectedEditVersion"] as const;
 
 type Outcome = { readonly value?: unknown } | { readonly faults: readonly string[] };
 
+/** What a check has to know of an action. A job has the same without a target. */
+type Checkable = Pick<CatalogAction, "name" | "input" | "source" | "target" | "takesVersion">;
+
 /** The checks of these actions. They do not know who asks: whoever calls them checks the right first (rule 63). */
-export function inputChecker(catalog: readonly CatalogAction[]): Actions["checkInput"] {
+export function inputChecker(catalog: readonly Checkable[]): Actions["checkInput"] {
   const actions = new Map(catalog.map((action) => [action.name, action]));
   return (name, input) => {
     const action = actions.get(name);
@@ -31,7 +34,7 @@ export function inputChecker(catalog: readonly CatalogAction[]): Actions["checkI
   };
 }
 
-function checkFields(action: CatalogAction, input: unknown): Checked | Refusal {
+function checkFields(action: Checkable, input: unknown): Checked | Refusal {
   const given = entriesOf(input);
   if (given === undefined) {
     return refusal([{ message: "Expected: an object with the fields of this action." }]);
@@ -88,7 +91,7 @@ function entriesOf(input: unknown): Map<string, unknown> | undefined {
 }
 
 /** Whether this field of an action of the model holds one relation. The target and the ID of a new record are none. */
-const isLink = ({ source, target, input }: CatalogAction, name: string): boolean =>
+const isLink = ({ source, target, input }: Checkable, name: string): boolean =>
   source !== "code" &&
   name !== target &&
   input[name]?.type === "id" &&

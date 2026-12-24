@@ -51,6 +51,10 @@ export interface More {
   /** Whoever has it may create all, and read nothing. */
   readonly isMaker?: (member: string) => boolean;
   readonly hooks?: RunnerOptions["hooks"];
+  /** Each action may enqueue all of these. */
+  readonly jobs?: NonNullable<RunnerOptions["jobs"]>;
+  /** The clock of the process. */
+  readonly now?: () => Date;
 }
 /** For an action of the model. An action of the test needs none of it. */
 export interface Sent {
@@ -77,10 +81,11 @@ assert.ok(built.ok, JSON.stringify(built));
 const { tables } = built;
 
 /** Each action notes what its try saw, and then runs the code of the test. The role may do all of it. */
-function rightsAndActions(code: Readonly<Record<string, Code>>, tries: readonly Try[][]) {
+function rightsAndActions(code: Readonly<Record<string, Code>>, tries: readonly Try[][], jobs: readonly string[]) {
   const definitions = Object.entries(code).map(([name, run], index) =>
     defineAction(name, {
-      ...{ summary: "Test", input: {}, output: {}, risk: "low", writes: ["note"] },
+      ...{ summary: "Test", input: {}, output: {}, risk: "low", writes: ["note"], later: jobs },
+      calls: Object.keys(code).filter((other) => other !== name),
       run: async (ctx: ActionContext) => {
         const one = { now: ctx.now, id: ctx.newId() };
         tries[index]?.push(one);
@@ -89,7 +94,12 @@ function rightsAndActions(code: Readonly<Record<string, Code>>, tries: readonly 
       },
     }),
   );
-  const made = makeCatalog(model, [{ owner: "app", definitions }]);
+  const made = makeCatalog(
+    model,
+    [{ owner: "app", definitions }],
+    undefined,
+    new Map(jobs.map((name) => [name, "app"])),
+  );
   assert.ok(made.ok, JSON.stringify(made));
   const { catalog } = made.actions;
   const makes = ["note.create", "task.create"].map((name) => allow(name));
@@ -130,18 +140,18 @@ function counted(inner: Attempts, collisions: number) {
 export async function appWith(
   t: TestContext,
   code: Readonly<Record<string, Code>>,
-  { collisions = 0, isLeaving, isMaker = () => false, hooks = [] }: More = {},
+  { collisions = 0, isLeaving, isMaker = () => false, hooks = [], jobs = new Map(), now }: More = {},
 ) {
   const database = await openFor(t);
   const names = Object.keys(code);
   const tries = names.map((): Try[] => []);
-  const { definitions, actions, access } = rightsAndActions(code, tries);
+  const { definitions, actions, access } = rightsAndActions(code, tries, [...jobs.keys()]);
   const store = makeRecordStore(database, { model, tables, access, catalog: actions.catalog });
   const { attempt, ended, attempts } = counted(store.attempt, collisions);
   const reports: ActionReport[] = [];
   const memberOf = (index: number) => uuid(`c${index}`);
   const started = makeRunner({
-    ...{ actions, model, plugins: [], hooks, access },
+    ...{ actions, model, plugins: [], hooks, jobs, access },
     run: new Map(definitions.map(({ name, run }) => [name, run])),
     data: { ...store, attempt },
     principalsOf: async (_, asker) => {
@@ -151,6 +161,7 @@ export async function appWith(
     },
     contextOf: () => ({ settings: { get: () => assert.fail() }, use: () => assert.fail() }),
     report: (entry) => reports.push(entry),
+    ...(now && { now }),
   });
   assert.ok(started.ok);
   const { runner } = started;

@@ -110,7 +110,16 @@ function runnerOf(app: PreparedApp, options: PartOptions, data: AppParts["data"]
   const { now, newIds, principalsOf, report, tokens } = options;
   const show = errorShower(app.app);
   const made = makeRunner({
-    ...{ actions: app.actions, model: app.model, run: app.run, hooks: app.hooks, access: app, data, principalsOf },
+    ...{
+      actions: app.actions,
+      model: app.model,
+      run: app.run,
+      hooks: app.hooks,
+      jobs: app.jobs,
+      access: app,
+      data,
+      principalsOf,
+    },
     plugins: app.app.plugins.map(({ key }) => key),
     contextOf: contextsOf(app.app),
     roles: { change: changeRoleWith(app.missingFor), isKnown: (role) => app.missingFor([], role) !== undefined },

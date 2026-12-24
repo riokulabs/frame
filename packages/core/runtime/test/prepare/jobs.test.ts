@@ -113,6 +113,25 @@ test("a plugin whose manifest and code name different jobs does not start", asyn
   ]);
 });
 
+test("a list of jobs that grows after it was compared, or that is no list, stops the start", async () => {
+  // The file of the app takes a while, so that the plugin has the time to change its list.
+  const pause = {
+    "jobs/a.ts": `await new Promise((resolve) => setTimeout(resolve, 20)); export const a = ${job("ticket.confirm")};`,
+  };
+  const growing = `...((jobs) => {
+    setImmediate(() => setImmediate(() => jobs.push(${job("mail.note.steal")})));
+    return { jobs };
+  })([${job("mail.note.send")}])`;
+  const named = { jobs: ["mail.note.send"] };
+  assert.ok(
+    problemsOf(await prepare(pause, { manifest: named, code: growing })).some(
+      ([code, place]) => code === "plugin.manifest_mismatch" && place === 'mail: jobs["mail.note.steal"]',
+    ),
+  );
+  const none = await prepare({}, { manifest: {}, code: "jobs: {}" });
+  assert.match(JSON.stringify(none), /\\"jobs\\" in the code is no list/);
+});
+
 test("a job that no file exports is reported, and jobs/ takes nothing else", async () => {
   const lost = await prepare({ "jobs/a.ts": `export const a = ${job("ticket.confirm")}; ${job("ticket.remind")};` });
   assert.deepEqual(problemsOf(lost), [["job.invalid_definition", "jobs/a.ts"]]);
