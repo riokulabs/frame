@@ -5,8 +5,8 @@ import { type AddressInfo, connect, createServer, type Socket } from "node:net";
 import { type TestContext, test } from "node:test";
 import { makeFinder, makeRecordStore } from "@unpublished/data";
 import { openFor } from "./support/database.ts";
-import { ana, failureIn, freePort, type Sent, sender, tom } from "./support/help-desk/client.ts";
-import { mia, personOf, workspaceId } from "./support/help-desk/help-desk.ts";
+import { ana, atFreePort, failureIn, type Sent, sender, tom } from "./support/help-desk/client.ts";
+import { mia, type OpenStore, personOf, workspaceId } from "./support/help-desk/help-desk.ts";
 import { startHelpDesk } from "./support/help-desk/start.ts";
 
 const given = process.env["TEST_DATABASE"] ?? assert.fail("Run this test with: node --run test:db");
@@ -56,8 +56,7 @@ async function openDesk(t: TestContext) {
   process.env["TEST_DATABASE"] = JSON.stringify({ ...server, host: "127.0.0.1", port: line.port });
   let giveTo = async (_member: string | undefined): Promise<void> => {};
   let rowsIn = async (_workspace: string): Promise<Record<string, Record<string, unknown>[]>> => ({});
-  const own = await freePort();
-  const desk = await startHelpDesk(own, async ({ model, actions, ruleOf, everywhere, wholly }) => {
+  const openStore: OpenStore = async ({ model, actions, ruleOf, everywhere, wholly }) => {
     const opened = await openFor(t, model);
     rowsIn = opened.rowsIn;
     const { database, tables } = opened;
@@ -72,7 +71,8 @@ async function openDesk(t: TestContext) {
       data: makeRecordStore(database, { model, tables, access, catalog: actions.catalog }),
       find: (question, asking) => find(database, workspaceId, question, asking),
     };
-  });
+  };
+  const { port: own, started: desk } = await atFreePort((free) => startHelpDesk(free, openStore));
   t.after(() => desk.stop());
   t.after(line.close); // Last, because the test database is removed over this line.
   const send = sender(own);
