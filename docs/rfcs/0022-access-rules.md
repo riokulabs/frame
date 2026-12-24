@@ -139,7 +139,7 @@ With `allow("message.read")` instead, checking the app warns: `agent` can read a
 ### How large a rule may be
 
 39. The conditions for one right in one collection, those of all roles and restrictions together and with each `isReadable` written out, have at most 500 values. Each value of a list counts. They look at other records in at most 50 places, each `isReadable`, attribute and relation counted wherever it is written out. More of either gives `access.invalid_rule`. Both count for one side. One statement can hold such a rule many times: for each agent of a chain, and for each related collection. If a question would still pass the 60,000 of RFC 16 rule 69, it gives `data.query_too_large` before it reaches the server, and never a `TypeError`. The error names how many comparisons and list values the question itself has, and that it is too large together with the access rules. It gives no number for the rules, and names none of them.
-40. The warning `access.unused_field` names for each plugin, in one list, the fields that it adds and that no role names. Without a role that names it, nobody can read or change such a field (RFC 49 rule 16).
+40. The warning `access.unused_field` names for each plugin, in one list, the fields that it adds and that no role in `access/` names. The role of a plugin does not count: no person has it. Without a role of the app that names the field, no person can read or change it (RFC 49 rule 16).
 
 ## Tables and types
 
@@ -185,7 +185,7 @@ export interface Access {
   missingFor(
     giver: readonly string[],
     role: string,
-  ): readonly { readonly right: string; readonly fields?: readonly Ref[] }[]; // RFC 38 rules 18 to 21; empty: held
+  ): readonly { readonly right: string; readonly fields?: readonly Ref[] }[] | undefined; // RFC 38 rules 18 to 21; empty: held; `undefined`: no such role
 }
 export type Decision =
   | { readonly ok: true }
@@ -210,7 +210,8 @@ export interface AccessProblem {
     | "access.needs_yes"
     | "access.wide_child"
     | "access.unused_action"
-    | "access.cannot_create";
+    | "access.cannot_create"
+    | "access.unused_field";
   readonly message: string;
   readonly where: readonly string[];
   readonly fix: string;

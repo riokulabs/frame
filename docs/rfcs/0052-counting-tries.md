@@ -2,7 +2,7 @@
 
 Status: accepted
 
-Stories: S-033.2 (failures, sign-ups, mails and common passwords)
+Stories: S-033.2 (failures, sign-ups, mails and common passwords; not yet leaked ones)
 
 Decisions used: IDN-01, IDN-05, TEN-03, OPS-02
 
@@ -163,6 +163,7 @@ packages/core/http/src/accounts/           cookie.ts
 
 ## Not yet
 
+- Leaked passwords. The list of rule 16 has none, so a leaked password that nobody would call common is taken. Another list can take its place later, and no app has to change for it.
 - A second proof, with 8 characters in place of 15 (S-034), a changed address, invitations (S-059), and passkeys.
 - Limits for other requests (RFC 36 rule 12, step 9). They can use `tryOnce` where a write for each request is not too much.
 - Telling an operator that somebody is guessing.

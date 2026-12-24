@@ -51,7 +51,7 @@ A request comes from Ana at `198.51.100.7`, through the proxy at `127.0.0.1`. Th
 5. `core.proxies` is a new setting: a list of at most 50 network addresses, each an IPv4 or IPv6 address or a network such as `10.0.0.0/8`. By default it is empty. It can only come from outside the app, as RFC 31 rule 3 has it for the word. Another form gives `settings.invalid_value`. So does a network larger than `/8` for IPv4 or `/7` for IPv6: with `0.0.0.0/0`, everybody could choose their address. The same holds for a network of IPv6 with addresses of IPv4 in it, so one that begins with `::ffff:` counts as that network of IPv4, and one that holds all of `::ffff:0:0/96`, such as `::/7`, is refused.
 6. The **sender** of a request is the address at the other end of the connection. If that is in `core.proxies`, the last address in `X-Forwarded-For` takes its place, and so on from right to left, until one is not in the list or none is left.
 7. Several lines of `X-Forwarded-For` count as one, in their order. A port after an address is left out, and so are the brackets of an IPv6 address. An IPv4 address in the form of IPv6 is that IPv4 address, in both ways to write it: `::ffff:198.51.100.7` and `::ffff:c633:6407` are `198.51.100.7`. An entry that is no address ends the search, and the last address found is the sender.
-8. The sender is for counting tries (S-033.2) and for the record of who was in the data (S-080). No edge, action or plugin gets it, and no entry of the log has it.
+8. The sender is for counting tries (S-033.2) and for the record of who was in the data (S-080). No edge, action or plugin gets it, and no entry of the log has it. A header that only one provider sends, such as `cf-connecting-ip`, can still reach an edge (RFC 36 rule 27).
 9. If a request has `X-Forwarded-For` and comes from an address that is not in `core.proxies`, the log gets the warning `server.unknown_proxy`, once for each start and without the address. Otherwise everybody would share the address of the proxy, and 100 wrong passwords of one stranger would lock out all.
 
 ### Signing in
@@ -133,3 +133,4 @@ packages/core/http/src/accounts/cookie.ts
 
 - 2026-12-23, rule 5: a network of IPv6 can hold all addresses of IPv4. `net.BlockList` finds `198.51.100.7` in `::ffff:0:0/96` and in `::/7`.
 - 2026-12-23, by RFC 51 and 52: rule 12.
+- 2026-12-24, rule 8: headers of one provider, as in RFC 36 rule 27.

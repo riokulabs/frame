@@ -223,7 +223,7 @@ packages/core/data/src/tokens/   tokens.ts  secret.ts  create.ts  who-asks.ts  u
 | `data.version_required`      | Rule 17             | Read the token, and send its version              |
 | `data.version_conflict`      | Rule 17             | Read the token again                              |
 
-If several apply, the first counts: `access.person_only`, `auth.missing_scope`, `access.denied`, `auth.step_up_required`, `input.invalid`, `data.version_required`, `data.not_found`, `auth.token_ended`, `data.version_conflict`, `access.not_held`, `access.too_many_tokens`.
+If several apply, the first counts: `access.person_only`, `auth.missing_scope`, `access.denied` of rule 29, `auth.step_up_required`, `input.invalid`, `data.version_required`, `data.not_found` or the `access.denied` of rule 18, `auth.token_ended`, `data.version_conflict`, `access.not_held`, `access.too_many_tokens`.
 
 ## Security and tenancy
 

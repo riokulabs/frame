@@ -281,7 +281,7 @@ packages/core/runtime/src/
 | `app.unexpected_file`         | Rule 13                                  | The file                           | Move it out of `actions/`                                                              |
 | `app.unsupported_folder`      | Rule 18                                  | The folder                         | This version of the framework does not read it. Take it out                            |
 | `app.similar_folder`          | Rule 53, a warning. A problem by rule 54 | `<folder>/`                        | Rename it, or choose a name that is not so close                                       |
-| `app.release_missing`         | Rule 47, a warning                       | `package.json`                     | Give it a `version` of at most 64 characters                                           |
+| `app.release_missing`         | Rule 47, a warning                       | `package.json`                     | Give it a `version` that fits RFC 30 rule 7                                            |
 | `database.not_encrypted`      | Rule 47, a warning                       | `settings["core"]["databaseTls"]`  | Take `databaseTls` away, or connect on the same computer                               |
 | `database.tls_kept`           | Rule 47, a warning                       | `settings["core"]["databaseTls"]`  | Set `databaseTls` in the same place as the host, or take it away                       |
 | `database.certificate_unused` | Rule 47, a warning                       | `settings["core"]["databaseCa"]`   | Take `databaseTls` away, so that the certificate is checked, or take `databaseCa` away |

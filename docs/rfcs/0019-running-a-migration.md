@@ -247,22 +247,22 @@ packages/core/database/src/
 
 ## Errors
 
-| Code                        | When                    | What the person can do                                                                |
-| --------------------------- | ----------------------- | ------------------------------------------------------------------------------------- |
-| `migration.too_large`       | Rule 28, RFC 18 rule 22 | Contract first. Or remove now, and add in a later migration                           |
-| `migration.wrong_start`     | Rule 27, RFC 18 rule 8  | Take one of the two files away and plan again                                         |
-| `migration.changed`         | Rule 27, RFC 18 rule 9  | Bring the file back from Git, or plan and finish again                                |
-| `migration.not_allowed`     | Rules 15, 55 and 63     | Use an account that may change tables                                                 |
-| `migration.running`         | Rule 17                 | Wait for the other run                                                                |
-| `migration.lost_lease`      | Rule 18                 | Start again. It goes on where it stopped                                              |
-| `migration.unknown_table`   | Rule 23                 | Rename that table, or the collection                                                  |
-| `migration.too_slow`        | Rules 9 and 11          | On a cluster: wait for a version that can do it. Otherwise report it: a fault in ours |
-| `migration.blocked`         | Rules 24 and 25         | Find the long transaction, and start again                                            |
-| `migration.not_applied`     | Rule 38                 | Expand                                                                                |
-| `migration.release_too_old` | Rule 38                 | Start a newer release, or go back to a backup                                         |
-| `migration.still_in_use`    | Rule 43                 | Stop the processes of the release that it names                                       |
-| `migration.too_early`       | Rule 43                 | Wait until the time that it names                                                     |
-| `migration.records_left`    | Rules 12, 43 and 48     | Correct these records. It gives their number, and workspace and ID of 20 at most      |
+| Code                        | When                    | What the person can do                                                                         |
+| --------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------- |
+| `migration.too_large`       | Rule 28, RFC 18 rule 22 | Contract first. Or remove now, and add in a later migration                                    |
+| `migration.wrong_start`     | Rule 27, RFC 18 rule 8  | Take one of the two files away and plan again                                                  |
+| `migration.changed`         | Rule 27, RFC 18 rule 9  | Bring the file back from Git, or plan and finish again                                         |
+| `migration.not_allowed`     | Rules 15, 55 and 63     | Use an account that may change tables                                                          |
+| `migration.running`         | Rule 17                 | Wait for the other run                                                                         |
+| `migration.lost_lease`      | Rule 18                 | Start again. It goes on where it stopped                                                       |
+| `migration.unknown_table`   | Rule 23                 | Rename that table, or the collection                                                           |
+| `migration.too_slow`        | Rules 9 and 11          | On a cluster: wait for a version that can do it. Otherwise report it: a fault in ours          |
+| `migration.blocked`         | Rules 19, 24 and 25     | Find the long transaction, or wait until the change of an older run has ended, and start again |
+| `migration.not_applied`     | Rule 38                 | Expand                                                                                         |
+| `migration.release_too_old` | Rule 38                 | Start a newer release, or go back to a backup                                                  |
+| `migration.still_in_use`    | Rule 43                 | Stop the processes of the release that it names                                                |
+| `migration.too_early`       | Rule 43                 | Wait until the time that it names                                                              |
+| `migration.records_left`    | Rules 12, 43 and 48     | Correct these records. It gives their number, and workspace and ID of 20 at most               |
 
 A lost connection gives the error of RFC 16. After it, the run can be started again.
 
