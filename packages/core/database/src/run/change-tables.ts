@@ -1,4 +1,5 @@
 // Changes tables that hold records, while the release before goes on (RFC 19 rules 2, 5 to 9, 12, 23, 28 and 58).
+import type { Model } from "@unpublished/schema";
 import type { Engine } from "../connect/connect.ts";
 import { type MigrationProblem, storedNames, tooLargeWith } from "../plan/plan.ts";
 import { quoted } from "../tables/tables.ts";
@@ -46,7 +47,7 @@ export async function expandLater(
       run,
       one,
       "expand",
-      steps.map((step) => taskOf(run, step, work)),
+      steps.map((step) => taskOf(run, step, work, one.migration.model)),
     );
     await writeAs(run, [lineOf(one, "expand", "end")]);
   }
@@ -144,14 +145,14 @@ async function madeByOthers({ lease, engine, lines, names }: Run, one: Finished[
   });
 }
 
-function taskOf(run: Run, step: ExpandStep, work: RecordWork | undefined): Task | LongTask {
+function taskOf(run: Run, step: ExpandStep, work: RecordWork | undefined, model: Model): Task | LongTask {
   if (step.kind === "sql") {
     return changeOf(run, step);
   }
   if (work === undefined) {
     throw new Error("A run without `work` refuses a fill value before its first step.");
   }
-  return { name: step.name, walk: fillRecords(run.engine, step, work) };
+  return { name: step.name, walk: fillRecords(run.engine, step, work, model) };
 }
 
 const changeOf = ({ engine, give }: Run, { name, sql, about }: SqlStep): Task => ({

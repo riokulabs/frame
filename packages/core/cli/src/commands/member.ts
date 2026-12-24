@@ -1,7 +1,7 @@
 // `member add`: a member with roles, for trying out an app in development (RFC 38 rule 25, RFC 50 rule 5).
 import { randomUUIDv7 } from "node:crypto";
 import type { Settings } from "@unpublished/contracts";
-import { addMember, MemberError, makeAccounts, WorkspaceError } from "@unpublished/control-plane";
+import { addMember, MemberError, userOf, WorkspaceError } from "@unpublished/control-plane";
 import {
   accountsOf,
   type Database,
@@ -98,15 +98,10 @@ async function workspacesOf(options: DatabaseOptions): Promise<readonly Director
   return directory.list().finally(directory.close);
 }
 
-const never = async (): Promise<never> => {
-  throw new TypeError("Nobody signs in or gets a password here.");
-};
-
 type Person = { readonly user?: string; readonly problem?: CliProblem };
 /** The ID of the user, looked up as at signing in. One text for all who are not there, so it tells nothing about them. */
 async function userWith(database: Database, address: string): Promise<Person> {
-  const check = { signUp: never, signIn: never, hash: never };
-  const user = await makeAccounts({ tables: accountsOf(database), check, app: "" }).userOf(address);
+  const user = await userOf(accountsOf(database), address);
   const fix = "sign up with it in the app first, up to the choice of a password. Then run this again.";
   if (user === undefined) {
     return { problem: invalid("address", "is no address with which somebody has signed up.", fix) };

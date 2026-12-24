@@ -103,7 +103,7 @@ export function contentOf(collection: Collection, given: RecordValues, isFromCod
     return { name, field, value: null, isGiven: false, ...("value" in read ? read : {}) };
   });
   refuseFaults(faults);
-  refuseLater(collection, filled, entries);
+  refuseLater(filled, entries);
   return { filled, ...(id === undefined ? {} : { id: String(id) }) };
 }
 
@@ -171,7 +171,7 @@ function faultOf(shape: Parameters<typeof checkValue>[0], value: unknown): strin
  * A text is brought into the form NFC, a moment has its milliseconds and a decimal number all its places. So what is tested
  * is what will stand there, and the history has it as the column gives it back.
  */
-function asSaved(field: ValueField, value: unknown): unknown {
+export function asSaved(field: Field, value: unknown): unknown {
   switch (field.type) {
     case "string":
     case "text":
@@ -202,10 +202,7 @@ function withPlaces(number: string, scale: number): string {
 
 const momentOf = (value: unknown) => new Date(String(value)).toISOString();
 
-function refuseLater({ name, fields }: Collection, filled: readonly Filled[], given: ReadonlyMap<string, unknown>) {
-  if (fields.some(({ type }) => type === "number")) {
-    notYet(`a new record of ${name}, which has a number that is counted`);
-  }
+function refuseLater(filled: readonly Filled[], given: ReadonlyMap<string, unknown>) {
   const later = filled.find(
     ({ name: own, field, value }) =>
       (field.type === "file" && (given.get(own) ?? null) !== null) ||

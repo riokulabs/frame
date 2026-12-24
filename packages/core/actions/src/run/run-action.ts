@@ -18,7 +18,7 @@ import { bearersOf, Hidden, loadNamed, missingFrom, type Name, namesIn, readBy, 
 import { callerIn } from "./nested.ts";
 import { type ActionRequest, type Call, Ended, failed, outputOf, perform, type World, within } from "./perform.ts";
 import { changeRole, findOfRole, isOfRole, noSuchRole, notInPerson, notProven } from "./role-actions.ts";
-import { endIf, find, mayAsk, notBuilt, refusedAtEnd, refusedIn, tooRisky } from "./steps.ts";
+import { endIf, find, findOfMember, mayAsk, notBuilt, refusedAtEnd, refusedIn, tooRisky } from "./steps.ts";
 import {
   changeToken,
   checkScope,
@@ -34,7 +34,7 @@ const mostMs = 5_000;
 
 /** Those of the framework too, which no code can call. */
 const findAsked = (world: World, name: string) =>
-  find(world, name) ?? findOfRole(world, name) ?? findOfToken(world, name);
+  find(world, name) ?? findOfMember(world, name) ?? findOfRole(world, name) ?? findOfToken(world, name);
 /** The right, or for a token of one's own none. */
 const mayReach = (world: World, asking: readonly Principal[], action: CatalogAction) =>
   mayReachToken(action, asking) || mayAsk(world, asking, action);
@@ -190,7 +190,8 @@ function tries(call: Ready, signal: AbortSignal): (attempt: Attempt) => Promise<
     await loadNamed(save, [...sent, ...recordsOf(brought, action, asking)]).catch(refusedIn);
     const bearers = bearersOf(action, asking);
     const asked = action.source === "code" ? {} : ({ asked: true } as const);
-    const part = save.part({ name: action.name, by: asker, ...asked }, bearers);
+    const about = { name: action.name, by: asker, ...asked };
+    const part = save.part(about, bearers);
     const change = isOfRole(action) ? changeRole : isOfToken(action) ? changeToken : undefined;
     const checked = change
       ? await change(world, request, { action, values, seen, save, signal })
@@ -203,7 +204,7 @@ function tries(call: Ready, signal: AbortSignal): (attempt: Attempt) => Promise<
       await save.end([]).catch((error: unknown) => refusedAtEnd(error, action));
     }
     // Always with the rights of who asks: the role of `runsAs` may know more.
-    const sight = sightOf(save, { name: action.name, by: asker }, asking);
+    const sight = sightOf(save, about, asking);
     const cut = await cutFor(action, { given: values, output }, sight);
     return { ok: true, ...cut, repeated: part.repeated };
   };

@@ -14,11 +14,16 @@ export interface Exchange {
   readonly closing: number;
 }
 
+/** A header with more than one value stands as often as that, such as `set-cookie`. */
+interface Answer extends Omit<CheckedAnswer, "route" | "headers"> {
+  readonly headers: Readonly<Record<string, string | string[]>>;
+}
+
 /**
  * Finishes when nothing more is needed of the answer. Rejects if the pieces of a body fail: before the first
  * one, another answer can still be sent. After it, the connection was cut, so the other side sees that something is missing.
  */
-export async function transmit(exchange: Exchange, answer: Omit<CheckedAnswer, "route">): Promise<void> {
+export async function transmit(exchange: Exchange, answer: Answer): Promise<void> {
   const { incoming, response, signal } = exchange;
   const { status, headers, body = "" } = answer;
   const isWhole = typeof body === "string" || body instanceof Uint8Array;

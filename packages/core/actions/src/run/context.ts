@@ -12,6 +12,7 @@ import {
   safeValue,
 } from "@unpublished/contracts";
 import { DataError } from "@unpublished/data";
+import { isOfCore } from "../core-actions.ts";
 import { type ActionFailure, failureOfData, failureOfDatabase } from "./answer.ts";
 import { findingOf, onlyKnown } from "./methods.ts";
 
@@ -247,9 +248,10 @@ function collectionOf(
   own: () => Collection,
   { call: watched }: Pick<Watch, "call">,
 ): Collection {
-  /** Those of the core change only by its own actions (RFC 24 rule 42). */
+  /** Those of the core change only by its own actions (RFC 24 rule 42), and no code runs in one of these. */
+  const isOwn = isOfCore(action) && action.source === "collection";
   const isChangeable = () => {
-    if (name.startsWith("core.")) {
+    if (name.startsWith("core.") && !isOwn) {
       throw new TypeError(`Only the actions of the core change ${name}.`);
     }
   };

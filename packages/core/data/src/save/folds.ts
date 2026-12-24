@@ -23,20 +23,34 @@ export async function addFolds(session: Session, tables: readonly Table[], { col
 }
 
 /** The lock of the record covers this row too. If no short text changes, nothing is sent (rule 13). */
-export async function changeFolds(session: Session, tables: readonly Table[], { collection, id, filled }: OfRecord) {
+export const changeFolds = (session: Session, tables: readonly Table[], { id, ...change }: OfRecord) =>
+  changeAllFolds(session, tables, { ...change, ids: [id] });
+
+/** The same texts for many records, which are locked and written already. */
+export async function changeAllFolds(
+  session: Session,
+  tables: readonly Table[],
+  { collection, ids, filled }: Omit<OfRecord, "id"> & { readonly ids: readonly string[] },
+) {
   const folds = foldsOf(tables, collection);
   const values = folds && columnsOf(folds, filled.flatMap(folded));
   if (folds === undefined || values === undefined || Object.keys(values).length === 0) {
     return;
   }
   const { build, workspaceId } = session;
-  const change = build.updateTable(folds.name).set(values).where("workspace_id", "=", workspaceId).where("id", "=", id);
-  if ((await session.run(change)) > 0) {
+  const change = build.updateTable(folds.name).set(values).where("workspace_id", "=", workspaceId);
+  const count = await session.run(change.where("id", "in", ids));
+  if (count === ids.length) {
     return;
   }
-  // An older release made the record, and the migration has not come to it yet (rule 15).
-  const all = await textsOf(session, tables, { collection, id });
-  await addFolds(session, tables, { collection, id, filled: all });
+  const query = build.selectFrom(folds.name).select("id").where("workspace_id", "=", workspaceId);
+  const found = count === 0 ? [] : await session.rows(query.where("id", "in", ids), { id: "id" });
+  const there = new Set(found.map(({ id }) => id));
+  for (const id of ids.filter((one) => !there.has(one))) {
+    // An older release made the record, and the migration has not come to it yet (rule 15).
+    const all = await textsOf(session, tables, { collection, id });
+    await addFolds(session, tables, { collection, id, filled: all });
+  }
 }
 
 /** Every short text of a record as it is saved by now. */

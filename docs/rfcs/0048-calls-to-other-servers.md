@@ -98,7 +98,7 @@ If the job is tried again, the shop sees the same key and gives the money back o
 13. `method` is `GET`, `POST`, `PUT`, `PATCH`, `DELETE` or `HEAD`, by default `GET`. `query` is an object of texts, numbers and booleans, or lists of them. `json` is any plain value, and sets `content-type`. `body` is a text or bytes. Both together are a mistake.
 14. `headers` cannot have the header of the secret, `host`, `connection`, `content-length`, `transfer-encoding`, `upgrade`, `expect`, `te`, `trailer`, `accept-encoding`, or one that begins with `proxy-`.
 15. `path` begins with `/` and goes behind the path of the address. One `/` at the end of the address is left out first, so `https://shop.example.com/api` and `https://shop.example.com/api/` both give `/api/orders/17`. An address without a path gives `/orders/17`. `{order}` in it is replaced by `values.order`, a text or a number, with each character encoded that is not a letter, a digit, `-`, `_`, `.` or `~`.
-16. A value that is empty, `.` or `..` gives `address.not_allowed`. So does a path in which such a part stands, also written with `%2e`, and one with `\`, `?` or `#`. Encoding does not help against `..`: `%2e%2e` is read as `..`.
+16. A value that is empty, `.` or `..` gives `address.not_allowed`. So does a path in which such a part stands, also written with `%2e`, and one with `\`, `?` or `#`. Encoding does not help against `..`: `%2e%2e` is read as `..`. A path may be `/` alone, and may end with one `/`. Every other empty part is refused.
 17. What else is wrong with a request is a mistake of the code, and throws a `TypeError`: an unknown part, a place in the path without a value, or a header that Node.js does not take. Its text names the part and never the value.
 
 ### The guard
@@ -291,3 +291,4 @@ Only `call.not_here` of rule 10 reaches the caller of an action. The others reac
 ## Changes
 
 - 2026-12-23, rule 1: which list the lock file shows. Rule 7: a service can call where its caller can.
+- 2026-12-24, rule 16: which empty parts a path may have.

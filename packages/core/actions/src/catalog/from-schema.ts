@@ -11,11 +11,15 @@ type NameOf = (collection: Ref) => string;
 
 const nothing = { writes: [], creates: [], changes: [], deletes: [], restores: [], calls: [], emits: [] };
 
-/** In the order of the model. None for the collections of the core. */
+/** In the order of the model. Those for the collections of the core are in `actionsOfCore`. */
 export function actionsFromSchema(model: Model): CatalogAction[] {
   const nameOf = namesOf(model);
   return model.collections.flatMap((collection) => actionsOf(collection, nameOf));
 }
+
+/** A member can only be changed: nobody creates, deletes or restores one like a record (RFC 50 rules 10 and 13). */
+export const actionsOfCore = (model: Model): CatalogAction[] =>
+  model.core.map((collection) => updateOf(collection, namesOf(model)));
 
 /** The fields of a record, by their names in a question. Those that every record has are not among them. */
 export function recordFields(model: Model, collection: Collection): Fields {

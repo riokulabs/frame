@@ -78,6 +78,7 @@ test("RFC 20 rule 28: each setting has its value or its default, and the secrets
       port: 3000,
       workspaceHeader: false,
       signUp: false,
+      failuresPerNetwork: 100,
       proxies: [],
     },
   });

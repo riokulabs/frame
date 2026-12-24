@@ -1,6 +1,6 @@
 // The tests of an author in processes of their own (RFC 33 rules 27, 34 and 35). It needs no database.
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, suite, test } from "node:test";
@@ -19,6 +19,7 @@ writeFileSync(
 );
 const placeOf = (name: string, version: string, number: string): Place => ({
   ...{ name, version, environment: { ...process.env, APP_TEST_SETUPS_FILE: setups, APP_TEST_SETUP: number } },
+  async clean() {},
 });
 const postgres = placeOf("postgres", "16.15", "1");
 const mariadb = placeOf("mariadb", "11.8.10", "2");
@@ -136,6 +137,34 @@ suite("what fails", { concurrency: 2 }, () => {
   });
 });
 
+test("(S) RFC 33 rule 5: after each process that did not end by itself, what has its mark is removed", async () => {
+  const folder = mkdtempSync(join(temporary, "tests-"));
+  const file = (name: string, code: string) => writeFileSync(join(folder, name), start + code);
+  const marks = join(folder, "marks.txt");
+  const write = `import { appendFileSync } from "node:fs";
+    appendFileSync(${JSON.stringify(marks)}, process.env.APP_TEST_RUN + "\\n");`;
+  file(
+    "a.test.js",
+    `${write} test("waits", async () => { call("begun"); await new Promise(() => setInterval(() => {}, 1000)); });`,
+  );
+  file("b.test.js", `${write} test("fails", () => { asked(); throw new Error("no"); });`);
+  const cleaned: string[] = [];
+  const place: Place = {
+    ...postgres,
+    async clean(mark) {
+      cleaned.push(mark);
+      throw new Error("The server does not answer.");
+    },
+  };
+  const { found, left } = await runAuthorTests(folder, [place], { ...usual, callMs: 300 });
+  const given = readFileSync(marks, "utf8").trim().split("\n");
+  assert.equal(new Set(given).size, 3); // The first file twice, and the second one once.
+  assert.deepEqual(cleaned, [given[0]]);
+  assert.match(cleaned[0] ?? "", /^[0-9a-f]{8}$/);
+  assert.deepEqual([...left], [[place, [`check_${given[0]}`]]]);
+  assert.deepEqual(found.map(({ code }) => code).sort(), ["conformance.no_answer", "conformance.test_failed"]);
+});
+
 test("S-053.1: a test that ends the process under another name each time does not repeat its file without end", async () => {
   const code = `test("at " + process.hrtime.bigint(), () => { process.exit(0); });`;
   const { found } = await run({ "a.test.js": code }, [postgres], { ...usual, runs: 3 });
@@ -188,7 +217,7 @@ suite("no test is left out in silence", { concurrency: 2 }, () => {
 
   test("S-053.1: a file that waits before its last test runs that one too, and one that never goes on has failed", async () => {
     const files = {
-      "a.test.js": `test("one", asked); await new Promise((done) => setTimeout(done, 200));
+      "a.test.js": `test("one", asked); await new Promise((done) => setTimeout(done, 600));
         test("two", () => { throw new Error("two ran"); });`,
       "b.test.js": `test("one", asked); await new Promise(() => {});`,
     };

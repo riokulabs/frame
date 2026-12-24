@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
-import { makeAccounts, makeDefaultWorkspace } from "@unpublished/control-plane";
+import { type AccountOptions, makeAccounts, makeDefaultWorkspace } from "@unpublished/control-plane";
 import { accountsOf, openDatabase, openDirectory } from "@unpublished/database";
 import { addressOf, appAfter, engine, line, setup } from "./support/database-app.ts";
 import { runBeside } from "./support/program.ts";
@@ -33,8 +33,7 @@ async function open(t: TestContext) {
   const tables = accountsOf(database);
   const user = await tables.addUser(ana);
   await tables.setPassword(user, "a hash");
-  const never = async () => assert.fail("Nobody gets a password here.");
-  await makeAccounts({ tables, check: { signUp: never, signIn: never, hash: never }, app: "" }).askToSignUp(ben);
+  await makeAccounts({ tables } as AccountOptions).askToSignUp(ben); // It uses nothing else.
 
   /** The members, their roles and how often these changed, whole. */
   const saved = (id = workspace) =>
