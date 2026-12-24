@@ -22,7 +22,7 @@ The names of files are those that Tom would choose. The designs decide how the c
 | --------------------------- | ----------------------------------------------------------------------------- | ------- | ---- |
 | `schema/customer.json`      | Name, mail address, and the plan: `standard` or `partner`                     | all     | 1    |
 | `schema/project.json`       | Name, and its customer                                                        | all     | 1    |
-| `schema/invoice.json`       | Number, project, note, day when it is due, total, status                      | all     | 1    |
+| `schema/invoice.json`       | Number, project, note, day when it is due, total, status, and to whom it went | all     | 1    |
 | `schema/invoice-line.json`  | Invoice, text, quantity, price of one                                         | S-108.2 | 1    |
 | `schema/payment.json`       | Invoice, amount, the ID at the payment service. Append-only                   | S-108.3 | 1    |
 | `access/roles.ts`           | `accountant`, `worker`, and `payments`, which is for the payment service only | all     | 1    |
@@ -40,6 +40,8 @@ The names of files are those that Tom would choose. The designs decide how the c
 **Steps:** 1 is an app's own code, 2 is work that happens later. The product goes on after that: with real sign-in and mail (3), then with an invoice as a PDF that is kept and found again (4), and at last installed from a package registry like any other app (5). Each of these gets its stories here before it is designed.
 
 The status of an invoice goes from `draft` to `open` to `paid`. A draft or an open one can become `void`. There is no other way.
+
+**Who may what:** `accountant` reads and changes customers, projects, invoices and lines. `worker` reads projects and the names of customers, and may change the name of a project, and nothing else. Nobody but `payments` writes a payment.
 
 ## Stories
 
@@ -68,6 +70,8 @@ Acceptance criteria:
 - Given the code of the route fails after it changed the invoice, when Ana looks, then it is a draft as before, and nobody outside heard of it
 - Given Ben, when he sends an invoice, then it fails with `access.denied`. For an invoice of another company, Ana gets the answer for one that does not exist
 - Given an open or paid invoice, when anybody changes its lines, its total or its customer, in any way, then it fails
+- Given an invoice is sent, when that is saved, then the name and the mail address of the customer stand in the invoice itself. A project that gets another customer later, or a customer with another address, changes no invoice that was sent, and every mail about it goes to the address in the invoice
+- Given Ben, when he changes the customer of a project, or anything of a customer, then it fails with `access.denied`
 
 ### S-108.3: Get paid
 
@@ -76,7 +80,9 @@ As a member, I can see that an invoice was paid without doing anything, so that 
 Acceptance criteria:
 
 - Given an open invoice, when Mia opens the link to it, without an account, then she sees the company, the number, the lines and the total, and nothing else of Harbor. She sees no note
-- Given a link with one character changed, one to a draft or a void invoice, or one with the name of another company, when somebody opens it, then all get the same answer. The link cannot be worked out from the ID or the number
+- Given a link with one character changed, one to a draft or a void invoice, or one with the name of another company or of none that exists, when somebody opens it, then all get the same answer. The link cannot be worked out from the ID or the number
+- Given Ana sent the link to the wrong person, when she asks for a new one, also for a paid invoice, then the old one gets that same answer at once. Ben cannot ask for one
+- Given an invoice was paid 90 days ago, when somebody opens its link, then they get that same answer too. The link of an open invoice has no end by itself
 - Given the payment service says that an invoice was paid in full, with a right signature, when the message comes, then there is a payment, and the invoice is `paid`. The history says that the role `payments` did it, and for no person
 - Given the same message comes twice, also at the same moment, when both were answered, then there is one payment, and both answers say that it worked
 - Given the signature is missing, wrong, or older than 5 minutes, when the message comes, then it is refused, nothing is saved, and the code of the route has not run
@@ -146,6 +152,7 @@ Acceptance criteria:
 - **The payment service** in the tests is made up, and signs as Stripe describes it in public. No account and no network is needed.
 - **Mails** go to a stand-in until step 3. **People** come from the test or from signing in during development until then.
 - **The price is fixed when it is sent.** A plan that changes later changes no open invoice.
+- **The 90 days** of a link are a first value.
 - **It is an example.** It says so on its first page, and that nobody should send real invoices with it.
 
 ## Both databases
