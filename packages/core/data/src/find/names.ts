@@ -52,7 +52,7 @@ function readNames(collection: AnyCollection): ReadonlyMap<string, Named> {
       names.set(name, { part, kind, ...(hasOrder ? { order: { field: part, type } } : {}) });
     }
   }
-  for (const field of "fields" in collection ? collection.fields : []) {
+  for (const field of collection.fields) {
     const name = nameIn(collection, field);
     if (!names.has(name)) {
       names.set(name, { part: refOf(field), kind: field.type === "file" ? "a file" : "a relation" });

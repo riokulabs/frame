@@ -16,13 +16,14 @@ const plain = (value: unknown): string =>
       : one,
   );
 
+const names = ["workspace_id", "record", "version"];
 /** Fails if a hash does not fit its value. Those that have no value any more are passed over. */
 export function provenChanges(all: Readonly<Record<string, readonly unknown[]>>): Proven[] {
   const kept = (all.sys_change_values ?? []) as Row[];
   const changes = (all.sys_change ?? []) as Row[];
   return changes
     .map(({ fields, ...row }) => {
-      const own = kept.find(({ record, version }) => record === row.record && version === row.version);
+      const own = kept.find((one) => names.every((name) => one[name] === row[name]));
       if (own === undefined) {
         return { ...row, fields };
       }

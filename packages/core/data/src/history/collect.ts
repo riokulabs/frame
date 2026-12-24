@@ -24,6 +24,8 @@ export interface RecordChange {
 
 export interface Collected {
   add(change: RecordChange): void;
+  /** The place of the part that changed this record last. */
+  lastPart(id: string): number | undefined;
   /** One for each run of changes to a record by one part, in order. Each has only the fields that differ in the end. */
   runs(): readonly RecordChange[];
 }
@@ -32,10 +34,12 @@ export function collect(): Collected {
   const runs: RecordChange[] = [];
   /** By the ID of a record, which no other record has, the place of its last run. */
   const last = new Map<string, number>();
+  const runOf = (id: string) => runs[last.get(id) ?? -1];
   return {
+    lastPart: (id) => runOf(id)?.part,
     add(change) {
       const place = last.get(change.id);
-      const before = place === undefined ? undefined : runs[place];
+      const before = runOf(change.id);
       if (place !== undefined && before?.part === change.part) {
         runs[place] = joined(before, change);
       } else {

@@ -5,7 +5,7 @@ import type { Session, Table } from "@unpublished/database";
 import type { Collection, Model } from "@unpublished/schema";
 import { contentOf } from "./content.ts";
 import { checkLinks, loadedWithLinks } from "./links.ts";
-import { checkCreate, creatingBy, type NewRecord } from "./rights.ts";
+import { checkCreate, type NewRecord, rightBy } from "./rights.ts";
 import type { CommitHead } from "./save.ts";
 import { writeNew } from "./write.ts";
 
@@ -24,7 +24,7 @@ export interface Creation {
 /** The right comes first, then the content, then the ID: whoever may not create learns nothing of either. */
 export async function create(creation: Creation, given: RecordValues): Promise<NewRecord> {
   const { access, tables, session, head, part, bearers, collection } = creation;
-  const creating = creatingBy(access, bearers, collection.name, part);
+  const creating = rightBy(access, bearers, `${collection.name}.create`, part);
   const { id = head.newId(), filled } = contentOf(collection, given);
   const [at, by] = [head.now, head.member ?? null];
   const system = { id, version: 1, createdAt: at, createdBy: by, updatedAt: at, updatedBy: by };

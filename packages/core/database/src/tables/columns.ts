@@ -1,5 +1,5 @@
 // The columns of a table and their types (RFC 17 rules 3 to 9).
-import { type Collection, columnNames, type Field, type Ref } from "@unpublished/schema";
+import { type Collection, columnNames, coreMember, type Field, type Ref } from "@unpublished/schema";
 import type { Engine, Forms } from "../connect/connect.ts";
 
 export interface Column {
@@ -50,12 +50,13 @@ export function columnsOf(engine: Engine, collection: Collection, names: StoredN
   ];
 }
 
-/** Who leaves keeps the row, without `user_id` (rule 11). An agent never has one. */
+/** Who leaves keeps the row, without `user_id` (rule 11). An agent never has one. Only the name is a field (RFC 50). */
 export const memberColumns = (engine: Engine): Column[] => [
   ...systemColumns(engine),
   { name: "user_id", ...id, required: false },
   { name: "kind", ...text(engine, "varchar(16)"), required: true },
   { name: "state", ...text(engine, "varchar(16)"), required: true },
+  ...coreMember.fields.flatMap((field) => columnsOfField(engine, field, { owner: field.owner, id: field.id })),
 ];
 
 function columnsOfField(engine: Engine, field: Field, ref: Ref): Column[] {
