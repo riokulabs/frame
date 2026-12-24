@@ -5,7 +5,7 @@ import { type DatabaseOptions, type Engine, openPool } from "../connect/connect.
 import { checkGiven, type History, type MigrationProblem, type Outcome } from "../plan/plan.ts";
 import { quoted, tokenKeyTable } from "../tables/tables.ts";
 import { DatabaseError } from "../transaction/transaction.ts";
-import { type Finished, hashOf, makeTable } from "./carry-out.ts";
+import { type Finished, hashOf, makeTable, usualWaits, type Waits } from "./carry-out.ts";
 import { expandLater } from "./change-tables.ts";
 import { createAll, tablesFor } from "./first-run.ts";
 import {
@@ -44,7 +44,13 @@ const againMs = 200;
  * Brings the database to the last finished migration, so that the release before it goes on. A run that was killed goes
  * on where it stopped (rules 20 and 61). Throws a `DatabaseError` when the server cannot be used, and then it can be started again.
  */
-export async function expand({ database, app, history, signal }: RunOptions): Promise<Outcome<RunResult>> {
+export const expand = (options: RunOptions): Promise<Outcome<RunResult>> => expandWithin(options, usualWaits);
+
+/** For tests: `index.ts` does not offer it, so nobody else can change how long a step waits. */
+export async function expandWithin(
+  { database, app, history, signal }: RunOptions,
+  waits: Waits,
+): Promise<Outcome<RunResult>> {
   const { engine } = database;
   const given = checkGiven(history);
   if (!given.ok) {
@@ -74,7 +80,7 @@ export async function expand({ database, app, history, signal }: RunOptions): Pr
     const lease = await takeLease(pool, engine);
     try {
       await untilStill(lease, engine, signal);
-      return await expandWith({ lease, engine, give: rightsFor(engine, app), signal }, finished);
+      return await expandWith({ lease, engine, give: rightsFor(engine, app), signal, waits }, finished);
     } finally {
       await lease.giveBack();
     }
@@ -147,6 +153,7 @@ interface Means {
   readonly engine: Engine;
   readonly give: Give;
   readonly signal: AbortSignal | undefined;
+  readonly waits: Waits;
 }
 
 async function expandWith(means: Means, finished: Finished): Promise<Outcome<RunResult>> {

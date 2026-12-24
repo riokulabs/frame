@@ -24,7 +24,7 @@ const stop = (problem: MigrationProblem) => new RunStopped(problem);
 
 /** `later` are those of `finished` that were not expanded to the end. */
 export async function expandLater(
-  { lease, engine, give, signal }: Pick<Run, "lease" | "engine" | "give" | "signal">,
+  { lease, engine, give, signal, waits }: Pick<Run, "lease" | "engine" | "give" | "signal" | "waits">,
   finished: Finished,
   later: Finished,
 ): Promise<void> {
@@ -36,7 +36,7 @@ export async function expandLater(
   const all = later.map((one) => ({ one, steps: stepsFor(engine, finished, one) }));
   for (const { one, steps } of all) {
     signal?.throwIfAborted();
-    const run: Run = { lease, engine, give, signal, ...(await read()) };
+    const run: Run = { lease, engine, give, signal, waits, ...(await read()) };
     refuseMade(await madeByOthers(run, one, steps));
     await writeAs(run, [lineOf(one, "expand", "begin")]);
     await carryOut(
@@ -130,6 +130,9 @@ async function madeByOthers({ lease, engine, lines, names }: Run, one: Finished[
 
 const taskOf = ({ engine, give }: Run, { name, sql, about }: SqlStep): Task => ({
   name,
+  // PostgreSQL builds and drops an index while others write. Only its constraint takes the table for itself.
+  isQuiet:
+    engine === "postgres" && (about?.does === "add-index" || about?.does === "drop-index") && about.key.kind === "ix",
   async run(query, closeAfter) {
     try {
       if (about?.does === "make-table") {
