@@ -139,6 +139,24 @@ server.use(app.listener); // or Express
 7. Run the handler. With `writes`, in a transaction, as an action.
 8. Send the answer.
 
+**What a request may cost the database.** Today a list sends 15 statements in three transactions, and a change 31 in four. Most of them open, set up and reset transactions, or read the same record again. From now on these are limits, and a test in CI counts them on both databases. The numbers are those for PostgreSQL:
+
+| Request                                   | Transactions | Statements, at most |
+| ----------------------------------------- | ------------ | ------------------- |
+| An open route that reads no records       | 0            | 0                   |
+| A route for members that reads no records | 1            | 5                   |
+| A list                                    | 1            | 6                   |
+| A change of one record                    | 2            | 18                  |
+
+Looking up a cookie or a token is one statement more. So is each further question of the handler. Hooks, a repeat key and conditions of a role that need other records add theirs.
+
+- **One transaction for a reading request,** opened at the first question. Steps 2 to 7 use it. The member and their roles are one statement, asked for once.
+- **Two for a change.** The first checks the caller, before the body is read, so that nobody holds a connection by sending slowly. The second asks for the roles again, because they may have ended in between, then locks the record and reads it once.
+- **No connection waits for something else.** If a handler asks nothing for 20 ms, such as during a call to another server, or after 1 second at the latest, the transaction ends. The next question opens a new one, and the member and roles are asked for again. So a right that ended also ends in a long answer.
+- **A statement is built and checked once for each form,** and kept: the last 1,000 forms. The check that ties it to one workspace happens when it is built. The workspace is then a parameter that only the session fills in, for each run. The form holds everything that changes the text, also the conditions of the roles. In development and in tests, each kept statement is built again and compared, so a form that forgot something is found.
+- **The answer does not wait** for the reset of the connection. The connection does: nobody gets it before.
+- **The limit of an open route costs nothing for each request.** Each server counts in memory, and they compare their counts through the database once a second. So a sender can get through a little more than 60 with several servers.
+
 **One app serves many companies.** The workspace belongs to the request, not to the app: `/w/harbor/projects/…`, a host name, or the token. The rules for this exist. The running app is still fixed to one workspace, and that has to go first.
 
 **One registry.** Everything that an app or a plugin brings is an entry: its kind, name, owner, file and definition. Each kind has one module that validates its entries, finds conflicts and prepares them for running. Loading files, comparing plugins with their manifest, `check` and `app.routes` work on entries and know no kind. Routes are the first kind. Actions and hooks move over next, then services and jobs are added without touching the loader.
@@ -168,15 +186,16 @@ server.use(app.listener); // or Express
 
 ## Order of building
 
-|     | Slice                                                                                      |
-| --- | ------------------------------------------------------------------------------------------ |
-| 1   | `createApp` with `fetch`, `listen` and `close`. Our server and `start` use it              |
-| 2   | The registry, with reading routes as its first kind. Validation, answers, `from: "anyone"` |
-| 3   | Many workspaces in a running app                                                           |
-| 4   | Actions and hooks move to the registry. `data.invoice` replaces `data("invoice")`          |
-| 5   | `writes`                                                                                   |
-| 6   | `signed`, `workspace`, `once`, `runsAs`, and the limit for open routes                     |
-| 7   | `extend`, `replace`, `remove`, and routes of plugins                                       |
-| 8   | `listener`, and tests inside Hono, Express and Next.js                                     |
+|     | Slice                                                                                                      |
+| --- | ---------------------------------------------------------------------------------------------------------- |
+| 1   | `createApp` with `fetch`, `listen` and `close`. Our server and `start` use it                              |
+| 2   | The registry, with reading routes as its first kind. Validation, answers, `from: "anyone"`                 |
+| 2b  | The costs above: one transaction for a reading request, and statements that are kept. The test that counts |
+| 3   | Many workspaces in a running app                                                                           |
+| 4   | Actions and hooks move to the registry. `data.invoice` replaces `data("invoice")`                          |
+| 5   | `writes`, with two transactions and a record that is read once                                             |
+| 6   | `signed`, `workspace`, `once`, `runsAs`, and the limit for open routes                                     |
+| 7   | `extend`, `replace`, `remove`, and routes of plugins                                                       |
+| 8   | `listener`, and tests inside Hono, Express and Next.js                                                     |
 
-Each slice brings its part of the invoicing example and its test tools. **Not tried yet:** Hono, Express and Next.js. The types of `route` were compiled with TypeScript 7.
+Each slice brings its part of the invoicing example and its test tools. **Not tried yet:** Hono, Express, Next.js, and how much time the limits for the database save. The types of `route` were compiled with TypeScript 7.
