@@ -92,6 +92,8 @@ export function recordsOf(catalog: readonly CatalogAction[], workspace: TestWork
   const createOf: Create = (collection) => actions.get(`${collection}.create`);
   const canMake = makeableIn(createOf);
   const made = new Map<string, string[]>();
+  /** By the ID of a record. An action that changes it asks which version was seen. */
+  const versions = new Map<string, unknown>();
   /** Which relation points to which record already. One that has to be unique can do that only once. */
   const linked = new Set<string>();
   let count = 0;
@@ -116,7 +118,9 @@ export function recordsOf(catalog: readonly CatalogAction[], workspace: TestWork
     if (!answer.ok) {
       throw new NoInput(`no input: ${create.name} gives ${answer.code}`);
     }
-    return keep(collection, answer.output["id"]);
+    const id = keep(collection, answer.output["id"]);
+    versions.set(id, answer.output["version"]);
+    return id;
   }
 
   function keep(collection: string, id: unknown): string {
@@ -141,11 +145,13 @@ export function recordsOf(catalog: readonly CatalogAction[], workspace: TestWork
 
   return {
     make: (collection) => make(collection, []),
-    inputFor({ input }, needed) {
+    async inputFor({ input, target: record, takesVersion }, needed) {
       const fields = Object.entries(input).filter(([, { required }]) => needed === undefined || required);
-      return valuesFor(Object.fromEntries(fields), nextTurn(), async (_, target, { required }) =>
+      const values = await valuesFor(Object.fromEntries(fields), nextTurn(), async (_, target, { required }) =>
         required || canMake(target) ? make(target, []) : undefined,
       );
+      const version = takesVersion && record !== undefined ? versions.get(String(values[record])) : undefined;
+      return version === undefined ? values : { ...values, version };
     },
   };
 }

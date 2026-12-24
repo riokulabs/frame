@@ -63,7 +63,7 @@ export async function tryActions(
   for (const action of catalog) {
     const sample = samples.get(action.name);
     let outcome = sample === undefined ? await withMade(action) : await withSample(action, sample);
-    if (sample === undefined && isRefused(action, outcome)) {
+    if (sample === undefined && isRefused(action, outcome) && !isEmptyUpdate(action)) {
       outcome = await withMade(action, "needed");
     }
     if ("why" in outcome) {
@@ -86,6 +86,14 @@ const isRefused = (action: CatalogAction, outcome: Outcome) =>
   "why" in outcome
     ? outcome.why !== "no answer"
     : !(counts(action, outcome.answer) || (!outcome.answer.ok && outcome.answer.code === "action.unknown"));
+
+/** With only what is required, it would succeed and change nothing. So its first refusal is what is told. */
+function isEmptyUpdate({ source, target, input }: CatalogAction): boolean {
+  const values = Object.entries(input).filter(([name]) => name !== target);
+  return (
+    source === "collection" && target !== undefined && values.length > 0 && values.every(([, one]) => !one.required)
+  );
+}
 
 /** Its error has data of the app in it, so only the code is told. */
 async function inputOf(

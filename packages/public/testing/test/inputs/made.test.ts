@@ -1,50 +1,15 @@
 // Each action is tried with an input that fits, or it is named (RFC 33 rules 21 and 23 to 25, S-053.2, S-024.2).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { ActionAnswer, CatalogAction, CatalogField } from "@unpublished/contracts";
-import type { Sample, TestClient, TestWorkspace } from "@unpublished/testing";
+import type { CatalogAction, CatalogField } from "@unpublished/contracts";
+import type { Sample } from "@unpublished/testing";
 import { tryActions } from "../../src/inputs/made.ts";
 import { recordsOf } from "../../src/inputs/records.ts";
 import { action, create, field } from "../support/catalog.ts";
-
-type Input = Readonly<Record<string, unknown>>;
-type Sent = { readonly workspace: string; readonly by: string; readonly action: string; readonly input: Input };
+import { type Input, madeUp, refused, type Sent, uuid } from "../support/made-up.ts";
 
 const optional = { required: false } as const;
 const to = (collection: string, more: Partial<CatalogField> = {}) => field("id", { settings: { collection }, ...more });
-
-const uuid = (number: number) => `019b0000-0000-7000-8000-${String(number).padStart(12, "0")}`;
-const refused = (code: string): ActionAnswer => ({ ok: false, code, message: "No." });
-
-/** Workspaces that are made up. `answer` says what an action gives, and without it the action succeeds with a new ID. */
-function madeUp(answer: (sent: Sent) => ActionAnswer | undefined | Promise<never> = () => undefined) {
-  const sent: Sent[] = [];
-  let [workspaces, ids] = [0, 0];
-  const newId = () => {
-    ids += 1;
-    return uuid(ids);
-  };
-  const workspace = async (): Promise<TestWorkspace> => {
-    workspaces += 1;
-    const id = `w${workspaces}`;
-    const client = (by: string): TestClient => ({
-      async tryRun(name, input) {
-        const request = { workspace: id, by, action: name, input: input as Input };
-        sent.push(request);
-        return (await answer(request)) ?? { ok: true, output: { id: newId() }, hidden: false, repeated: false };
-      },
-      run: () => assert.fail("Only tryRun is expected."),
-    });
-    return {
-      ...{ id, system: client("system") },
-      async member() {
-        const member = newId();
-        return { member, ...client(member) };
-      },
-    };
-  };
-  return { workspace, sent };
-}
 
 const why = (name: string, reason: string) => ({ owner: "app", name, why: reason });
 const none = new Map<string, Sample>();
@@ -248,14 +213,20 @@ test("RFC 33 rules 21 and 25: a sample gives the input and who asks, and what is
 });
 
 test("RFC 33 rule 25: an action that never answers is named, and the next one is still tried", async () => {
-  const { workspace } = madeUp(({ action: name }) => (name === "waits" ? new Promise<never>(() => {}) : undefined));
-  const outcome = await tryActions([action("waits", {}), action("last", {})], {
+  const { workspace, sent } = madeUp(({ action: name }) =>
+    name === "waits" ? new Promise<never>(() => {}) : undefined,
+  );
+  const outcome = await tryActions([action("waits", { note: field("text", optional) }), action("last", {})], {
     workspace,
     samples: none,
     limitMs: 20,
   });
   assert.deepEqual(outcome.untested, [why("waits", "no answer")]);
-  assert.equal(outcome.tried.length, 1);
+  // It is not asked a second time.
+  assert.deepEqual(
+    sent.map((request) => request.action),
+    ["waits", "last"],
+  );
 });
 
 /** Each type that has more than a few values, with its widest settings. */
