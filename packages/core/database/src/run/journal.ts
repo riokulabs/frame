@@ -210,6 +210,19 @@ export async function writeLines(query: Query, engine: Engine, lines: readonly L
   );
 }
 
+/**
+ * What contracting does before its first step that the older release would notice. As long as nothing else stands in the
+ * journal, the beginning can be taken back (rules 45 and 46).
+ */
+export const isOnlyChecking = ({ step }: Pick<Line, "step">): boolean =>
+  step === "begin" || /^(fill|find)[ -]/.test(step);
+
+/** As if contracting this migration had never begun. */
+export async function dropContracting(query: Query, engine: Engine, migration: string): Promise<void> {
+  const mark = engine === "postgres" ? "$1" : "?";
+  await query(`DELETE FROM sys_migration WHERE migration = ${mark} AND part = 'contract'`, [migration]);
+}
+
 export async function finishLine(query: Query, engine: Engine, { migration, part, step }: Line): Promise<void> {
   const [first, second, third] = engine === "postgres" ? ["$1", "$2", "$3"] : ["?", "?", "?"];
   await query(

@@ -397,6 +397,9 @@ importers:
       '@unpublished/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@unpublished/kernel':
+        specifier: workspace:*
+        version: link:../kernel
     devDependencies:
       '@types/node':
         specifier: 26.6.12

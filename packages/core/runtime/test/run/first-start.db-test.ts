@@ -76,7 +76,7 @@ async function newerDatabase(t: TestContext, app: string): Promise<string> {
     await session.run(
       session.build.insertInto("sys_migration").values([
         { ...line, migration: own?.migration.hash, part: "expand", step: "end", name: own?.name },
-        { ...line, migration: "sha256:newer", part: "contract", step: "begin", name: "20270101000000-newer" },
+        { ...line, migration: "sha256:newer", part: "contract", step: "end", name: "20270101000000-newer" },
       ]),
     );
   });

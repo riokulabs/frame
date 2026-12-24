@@ -49,6 +49,7 @@ export {
 } from "./plan/plan.ts";
 export {
   announce,
+  contract,
   expand,
   type FillTask,
   fits,

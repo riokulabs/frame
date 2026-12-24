@@ -73,6 +73,10 @@ export const asProblem = ({ code, where, message, fix }: Given): CliProblem => (
   fix: fixOf({ code, fix }),
 });
 
+/** A problem as a part of a result, such as a warning. */
+export type Shown = { code: string; where: string[]; message: string; fix: string };
+export const shown = ({ where, ...others }: CliProblem): Shown => ({ ...others, where: [...where] });
+
 /** `result` is for a command that could not do all of it. */
 export const failed = <Result extends Json = never>(
   problems: readonly Given[],

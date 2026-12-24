@@ -2,6 +2,7 @@
 import { type Address, readAddress } from "./address.ts";
 
 export { type Body, BodyError, type BodyLimits, bodyOf } from "./body.ts";
+export { isProxy, proxiesOf, senderOf } from "./sender.ts";
 
 /** As Node.js gives it. `rawHeaders` has each name and then its value, and also what `headers` leaves out. */
 export interface RawRequest {
@@ -11,7 +12,7 @@ export interface RawRequest {
 }
 export interface ReadRequest extends Address {
   readonly method: string;
-  /** For an edge, by their names in lowercase: without those that say who asks, and for which workspace. */
+  /** For an edge, by their names in lowercase: without those that say who asks, from which address, and for which workspace. */
   readonly headers: Readonly<Record<string, string>>;
   /** All of them, for the checks. */
   readonly received: ReadonlyMap<string, string>;
@@ -26,7 +27,8 @@ export type RequestRead =
 
 /** Of two, one program takes the first and another one the last. */
 const onlyOnce = ["host", "authorization", "content-type", "idempotency-key", "if-match", "origin", "x-workspace"];
-const notForEdges = ["cookie", "authorization", "x-workspace"];
+/** Behind a proxy, each of the last three can hold the address of the sender (RFC 47 rule 8). */
+const notForEdges = ["cookie", "authorization", "x-workspace", "x-forwarded-for", "forwarded", "x-real-ip"];
 
 export function readRequest({ method, url, rawHeaders }: RawRequest): RequestRead {
   const refused = (where: string) => ({ ok: false, code: "request.invalid", where }) as const;

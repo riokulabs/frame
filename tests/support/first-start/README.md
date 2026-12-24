@@ -11,7 +11,8 @@ A test follows this page from top to bottom on PostgreSQL and on MariaDB, so it 
 
 - **It is for your own computer alone.** Outside of development nobody can sign in yet.
 - **There are no pages.** You talk to it with `curl`. Whoever opens its link in a browser only sees that it runs.
-- **There is no command line.** Five small files take its place: `plan.ts`, `finish.ts`, `expand.ts`, `run.ts` and `add-member.ts`.
+- **There is no command that makes somebody a member.** The file `add-member.ts` does it. For the other small files there is [a command](#the-same-from-the-command-line).
+- **A new field cannot get a value in the records that are there.** A migration with such a fill value is refused before anything changes ([issue 1158](https://github.com/riokulabs/frame/issues/1158)).
 
 ## Before you begin
 
@@ -120,7 +121,10 @@ waiting migration.not_applied
 ```
 
 The app wrote nothing to the database. It waits, looks again after a second and then less and less often, and starts by itself once the tables are there. If it says
-`waiting database.unavailable` first, the database is not ready, and it waits for that too.
+`waiting database.unavailable` first, the database is not ready, and it waits for that too. It says the same for a wrong password or a wrong name of the database, and says it only once. So if
+nothing more happens, look at what stands behind `Fix`.
+
+Waiting never ends by itself. Only a problem that waiting cannot solve ends the app, such as a port that is taken. It then says `error` instead of `waiting`.
 
 You have one terminal so far, so stop the app with Ctrl+C.
 
@@ -196,6 +200,9 @@ curl --silent --cookie .env.cookies --cookie-jar .env.cookies "$APP/.auth/finish
 ```json
 { "data": { "user": "01a2a508-c8bc-7034-8e2d-76f95d840e0c" } }
 ```
+
+A password needs at least 15 characters. One that is easy to guess is refused with `input.invalid`, and the answer says why: it is on a list of common passwords, it is one short text again and again, or it is little more than
+the address or the name of the app. The code still counts after that, so send it again with another password.
 
 Ana is signed in, and `.env.cookies` has the proof of it. But she may not do anything yet:
 
@@ -399,6 +406,21 @@ curl --silent --cookie .env.cookies "$APP/api/v1/customers"
 ```
 
 Stop it with Ctrl+C.
+
+## The same from the command line
+
+The small files show what happens. Inside the clone, the command line does the same. Run it in the folder of the app:
+
+| File               | Command                                   |
+| ------------------ | ----------------------------------------- |
+| `lock.ts`          | `npx fw-dev resolve`                      |
+| `plan.ts`          | `npx fw-dev migrate plan`                 |
+| `finish.ts <name>` | `npx fw-dev migrate finish --name=<name>` |
+| `expand.ts`        | `npx fw-dev migrate expand`               |
+| `run.ts`           | `npx fw-dev start`                        |
+
+`migrate plan` also shows each change and what it costs, such as `add customer (app): instant`. `migrate expand` sends the password of the database to the host that the app names, so use it only for an app that you trust.
+`npx fw-dev --help` names all commands.
 
 ## Clean up
 
