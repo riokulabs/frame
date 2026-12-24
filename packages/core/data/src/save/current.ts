@@ -13,6 +13,9 @@ export interface Current {
   readonly editVersion: number;
   /** By field, in the order of `fields`. */
   readonly values: ReadonlyMap<Field, Json>;
+  readonly createdAt: string;
+  readonly createdBy: string | null;
+  readonly updated: { readonly updatedAt: string; readonly updatedBy: string | null };
 }
 
 /** Nothing here says what somebody may read, so none of it goes into an answer or an error. */
@@ -22,7 +25,10 @@ export async function currentOf(
   id: string,
   fields: readonly Field[],
 ): Promise<Current | undefined> {
-  const shape: Record<string, keyof Forms> = { version: "integer", edit_version: "integer" };
+  const shape: Record<string, keyof Forms> = {
+    ...{ version: "integer", edit_version: "integer", created_at: "datetime", created_by: "id" },
+    ...{ updated_at: "datetime", updated_by: "id" },
+  };
   const columns: string[] = [];
   const places = fields.map((field, place) =>
     columnsOf(table, field).map(({ name, form }, index) => {
@@ -35,7 +41,7 @@ export async function currentOf(
   const [row] = await session.rows(
     session.build
       .selectFrom(table.name)
-      .select(["version", "edit_version", ...columns])
+      .select(["version", "edit_version", "created_at", "created_by", "updated_at", "updated_by", ...columns])
       .where("workspace_id", "=", session.workspaceId)
       .where("id", "=", id),
     shape,
@@ -49,9 +55,14 @@ export async function currentOf(
   };
   return {
     ...{ id, version: Number(row.version), editVersion: Number(row.edit_version) },
+    createdAt: String(row.created_at),
+    createdBy: textOf(row.created_by),
+    updated: { updatedAt: String(row.updated_at), updatedBy: textOf(row.updated_by) },
     values: new Map(fields.map((field, place) => [field, valueAt(field, place)])),
   };
 }
+
+const textOf = (value: unknown) => (typeof value === "string" ? value : null);
 
 /** The names of the fields that one of them may not read on this record. Nothing if one may not read the record. */
 export async function restrictedIn(

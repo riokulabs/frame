@@ -59,7 +59,7 @@ export async function changingDesk(t: TestContext, first: object = {}, newer: Mo
       .filter(({ record, kind }) => record === ticket && kind !== "create")
       .map(({ version, part, values }) => ({ version, part, values }));
   await act({ head: { action: "ticket.create", now } }, ({ create }) => create({ id: ticket, title: "a", ...first }));
-  return { act, change, set, everything, row, entries, options, tables };
+  return { act, change, set, everything, row, entries, database, options, tables };
 }
 
 export const refusedWith =
