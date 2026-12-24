@@ -18,6 +18,7 @@ import {
 } from "@unpublished/database";
 import { inWords, warningInWords } from "@unpublished/kernel";
 import { type AppReport, openApp, type PreparedApp, prepareApp, readModel } from "@unpublished/runtime";
+import { closeNetwork } from "../guard/guard.ts";
 import { type TestWorkspace, workspaceIn } from "./client.ts";
 import { chosenSetup } from "./setups.ts";
 
@@ -143,10 +144,14 @@ const opened: TestApp[] = [];
 /** Of the whole file. Called in a hook or a test, `after` would close the app at the end of that one. */
 const afterAll = AsyncResource.bind(after);
 
-/** Opens the app of this folder in a new database, on the server that `APP_TEST_SETUPS_FILE` names. */
+/**
+ * Opens the app of this folder in a new database, on the server that `APP_TEST_SETUPS_FILE` names. From then on, the whole
+ * process reaches nothing but this server: a try gives `test.outside_call`. Other programs and workers stay possible.
+ */
 export async function testApp(folder: string): Promise<TestApp> {
   const place = resolve(folder); // Once: the current folder may change between the steps.
   const setup = chosenSetup(process.env);
+  closeNetwork(setup); // Before any code of the app is loaded.
   await lookAt(setup);
   const app = await openIn(await prepare(place, setup.engine), setup);
   if (opened.push(app) === 1) {
