@@ -71,10 +71,10 @@ export const byMail = provide(notify, ({ log }) => ({
 await use(notify).send({ to: "ana@example.com" });
 ```
 
-**A stand-in in a test,** one line for each:
+**A stand-in in a test,** one line for each. It is called `fake`, because `replace` is for routes ([RFC 58](./0058-routes.md)):
 
 ```ts
-const app = await testApp({ replace: [replace(pricing, { totalOf: async () => money("8.02", "EUR") })] });
+const app = await testApp({ fakes: [fake(pricing, { totalOf: async () => money("8.02", "EUR") })] });
 ```
 
 **Where the files are is up to the developer.** By kind, or by topic:
@@ -161,11 +161,11 @@ export default definePlugin({ contributes: [closeTicket, onHold, surveyRoute, by
 | --- | -------------------------------------------------------------------------------------------------------- | ----- |
 | 1   | The registry, with reading routes as its first kind (slice 2 of [RFC 58](./0058-routes.md))              |       |
 | 2   | Actions and hooks move over, then roles. The old lists in `PluginCode` go away, `contributes` takes over | 1     |
-| 3   | `service`, `use`, and `replace` in tests                                                                 | 1     |
+| 3   | `service`, `use`, and `fake` in tests                                                                    | 1     |
 | 4   | `singleton`                                                                                              | 3     |
 | 5   | `capability` and `provide` in place of the texts                                                         | 2, 3  |
 | 6   | The folder `features`, and a command that writes the manifest                                            | 2     |
 
-**Tried:** the types of `service`, `singleton`, `replace` and `capability` with TypeScript 7, also two services that use each other. **Not tried:** the registry, and how long a start takes with it.
+**Tried:** the types of `service`, `singleton`, `fake` and `capability` with TypeScript 7, also two services that use each other. **Not tried:** the registry, and how long a start takes with it.
 
 Rules around many routes (S-109.7) are the next design. They become one more kind.
