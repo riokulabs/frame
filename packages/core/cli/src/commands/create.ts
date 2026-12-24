@@ -16,7 +16,7 @@ const unseen = /[\p{C}\p{Zl}\p{Zp}]/u;
 /** As one word for the shell, whatever stands in it. */
 const word = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
 
-/** The body goes over a pipe: every user of the computer can read the arguments of a program, and it can hold a password. */
+/** The body goes over a pipe: every user of the computer can read the arguments of a program, and it can hold a password. The link too. */
 const request = (path: string, json: string, more = "") =>
   `printf '%s' "${json.replaceAll('"', '\\"')}" | curl --silent --show-error --cookie .env.cookies --cookie-jar .env.cookies "$APP${path}" ${more}--json @-`;
 
@@ -41,7 +41,7 @@ const nextSteps = (folder: string): Step[] => [
       "LINK='the link that the app shows'",
       `APP="\${LINK%%/.try/*}"`,
       "ADDRESS='you@example.com'",
-      'curl --silent --show-error --output /dev/null --cookie-jar .env.cookies "$LINK"',
+      `printf 'url = "%s"' "$LINK" | curl --silent --show-error --output /dev/null --cookie-jar .env.cookies --config -`,
       request("/.auth/sign-up", '{ "address": "$ADDRESS" }'),
     ],
   },
