@@ -10,7 +10,7 @@ import { type TestContext, test } from "node:test";
 import { expand, makeTestDatabase, openDatabase, readHistory, type Table, tablesOf } from "@unpublished/database";
 import { readModel } from "@unpublished/runtime";
 import { appWith, example, migrated, notListening, production } from "../support/example-app.ts";
-import { development } from "../support/started-app.ts";
+import { development, freePort } from "../support/started-app.ts";
 import { engine, first, server, setup, watched } from "../support/watched-server.ts";
 
 const plugin = (body: string) => ({
@@ -207,16 +207,13 @@ test(`${engine}: S-014.2 the app comes first, then its database, then the migrat
     real.on("error", () => {}).on("close", () => client.destroy());
     client.pipe(real).pipe(client);
   });
-  line.listen(0, "127.0.0.1");
-  await once(line, "listening");
-  const { port } = line.address() as AddressInfo;
-  line.close();
-  await once(line, "close");
+  const port = await freePort();
   t.after(() => line.close());
   const steps: string[] = [];
   const history = await historyOf(app);
   const { status, stdout, stderr } = await run(app, {
-    ...{ port, name, environment: development },
+    // A port of its own, because the same test runs on the other server at the same time.
+    ...{ port, name, environment: { ...development, APP__CORE__PORT: String(await freePort()) } },
     onWaiting(text) {
       const last = text.match(/^waiting \S+$/gmu)?.at(-1) ?? "";
       if (last !== steps.at(-1)) {
@@ -229,12 +226,12 @@ test(`${engine}: S-014.2 the app comes first, then its database, then the migrat
       }
     },
   });
-  assert.deepEqual([status, stdout], [0, "started\nhelpdesk is running\n"]);
   assert.deepEqual(stderr.match(/^(?:warning|waiting|error) \S+$/gmu), [
     "warning security.key_not_kept",
     "waiting database.unavailable",
     "waiting migration.not_applied",
   ]);
+  assert.deepEqual([status, stdout], [0, "started\nhelpdesk is running\n"]);
 });
 
 test(`${engine}: RFC 20 rule 38: on a database of a newer release, no plugin starts`, async (t) => {
