@@ -10,7 +10,7 @@ import { nearestApp } from "./nearest.ts";
 import { type Command, readCall, wantsJson } from "./options.ts";
 import { agrees, askFor } from "./person.ts";
 
-type Answered = Promise<{ answer: CliAnswer; lines: readonly string[] }>;
+type Answered = Promise<{ answer: CliAnswer; lines: readonly string[]; note?: string | undefined }>;
 
 const refused = async (problem: CliProblem): Answered => ({ answer: failed([problem]), lines: [] });
 
@@ -50,14 +50,19 @@ async function answerTo(args: readonly string[], known: readonly Command[]): Ans
     agrees: (question) => agrees(question, wantsJson(args, known)),
   });
   const { result }: { result: Json } = answer;
-  return { answer, lines: result === null ? [] : command.inWords(result, answer.ok) };
+  return result === null
+    ? { answer, lines: [] }
+    : { answer, lines: command.inWords(result, answer.ok), note: command.note?.(result) };
 }
 
 /** Gives the exit code. Only tests know other commands. */
 export async function main(args: readonly string[], known: readonly Command[] = commands): Promise<number> {
   // Node.js would print the whole error, and it could hold a password.
-  const { answer, lines } = await answerTo(args, known).catch((error: unknown) => refused(internalError(error)));
+  const { answer, lines, note } = await answerTo(args, known).catch((error: unknown) => refused(internalError(error)));
   process.stdout.write(wantsJson(args, known) ? asJson(answer) : asText(answer, lines));
+  if (note !== undefined && !wantsJson(args, known)) {
+    process.stderr.write(`${note}\n`);
+  }
   return exitCodeOf(answer);
 }
 

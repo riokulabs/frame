@@ -1,7 +1,10 @@
 // `member add`: a member with roles, for trying out an app in development (RFC 38 rule 25, RFC 50 rule 5).
+import { randomUUIDv7 } from "node:crypto";
 import type { Settings } from "@unpublished/contracts";
-import { addMember, MemberError } from "@unpublished/control-plane";
+import { addMember, MemberError, makeAccounts, WorkspaceError } from "@unpublished/control-plane";
 import {
+  accountsOf,
+  type Database,
   type DatabaseOptions,
   type DirectoryRow,
   fits,
@@ -21,10 +24,16 @@ import { program } from "../program.ts";
 import { targetOf } from "../target.ts";
 
 /** In the form that `--as` takes. */
-type Added = { member: string };
+type Added = {
+  member: string;
+  /** Only for a person who signed up. False if they were a member before: then nothing has changed. */
+  added?: boolean;
+};
 interface Wanted {
   readonly roles: readonly string[];
   readonly name?: string;
+  /** With which somebody has signed up. Absent: a member with whom nobody signs in. */
+  readonly address?: string;
   /** The name or the ID. Absent: the only one. */
   readonly workspace?: string;
 }
@@ -36,8 +45,8 @@ const invalid = (option: string, message: string, fix: string): CliProblem => ({
   ...{ code: "cli.invalid_value", where: [`command line: --${option}`], message: `"--${option}" ${message}`, fix },
 });
 
-/** What was typed. No answer shows the name: it is personal. */
-function wantedIn({ roles, name, workspace }: Readonly<Record<string, unknown>>): Wanted | CliProblem {
+/** What was typed. No answer shows the name or the address: they are personal. */
+function wantedIn({ roles, name, address, workspace }: Readonly<Record<string, unknown>>): Wanted | CliProblem {
   const names = String(roles).split(",");
   if (names.includes("")) {
     const fix = 'write the names of roles with a comma between two, such as "--roles=owner,agent".';
@@ -52,6 +61,7 @@ function wantedIn({ roles, name, workspace }: Readonly<Record<string, unknown>>)
   return {
     roles: names,
     ...(typeof name === "string" ? { name } : {}),
+    ...(typeof address === "string" ? { address } : {}),
     ...(typeof workspace === "string" ? { workspace } : {}),
   };
 }
@@ -88,6 +98,22 @@ async function workspacesOf(options: DatabaseOptions): Promise<readonly Director
   return directory.list().finally(directory.close);
 }
 
+const never = async (): Promise<never> => {
+  throw new TypeError("Nobody signs in or gets a password here.");
+};
+
+type Person = { readonly user?: string; readonly problem?: CliProblem };
+/** The ID of the user, looked up as at signing in. One text for all who are not there, so it tells nothing about them. */
+async function userWith(database: Database, address: string): Promise<Person> {
+  const check = { signUp: never, signIn: never, hash: never };
+  const user = await makeAccounts({ tables: accountsOf(database), check, app: "" }).userOf(address);
+  const fix = "sign up with it in the app first, up to the choice of a password. Then run this again.";
+  if (user === undefined) {
+    return { problem: invalid("address", "is no address with which somebody has signed up.", fix) };
+  }
+  return { user };
+}
+
 async function addTo(options: DatabaseOptions, folder: string, known: readonly string[], wanted: Wanted) {
   const past = await readHistory(folder);
   if (!past.ok) {
@@ -103,9 +129,19 @@ async function addTo(options: DatabaseOptions, folder: string, known: readonly s
     if ("problem" in workspace) {
       return failed<Added>([workspace.problem]);
     }
-    const { roles, name } = wanted;
-    const id = await addMember(database, workspace.id, { roles, known, ...(name === undefined ? {} : { name }) });
-    return { ok: true, result: { member: `member:${id}` }, problems: [] };
+    const { roles, name, address } = wanted;
+    const { problem, ...person }: Person = address === undefined ? {} : await userWith(database, address);
+    if (problem !== undefined) {
+      return failed<Added>([problem]);
+    }
+    const id = randomUUIDv7();
+    const member = await addMember(database, workspace.id, {
+      ...{ id, roles, known, ...person },
+      ...(name === undefined ? {} : { name }),
+    });
+    // With another ID, it is the member that this person was before.
+    const added = address === undefined ? {} : { added: member === id };
+    return { ok: true, result: { member: `member:${member}`, ...added }, problems: [] };
   } finally {
     await database.close();
   }
@@ -121,7 +157,7 @@ function problemOf(error: unknown, known: readonly string[]): CliProblem {
       fix: `write names of these, with a comma between two: ${names.map(quoted).join(", ")}.`,
     };
   }
-  return databaseProblem(error, "database", "Then run this again.");
+  return databaseProblem(error instanceof WorkspaceError ? error.cause : error, "database", "Then run this again.");
 }
 
 /** Loads the app only once the password is there, and connects only once its roles are known. */
@@ -147,15 +183,17 @@ export const memberAdd: Command<Added> = {
   name: "member add",
   about: [
     "Add a member with roles to a workspace, and print the ID that --as takes",
-    "Nobody can sign in as this member: it is for trying out what a role may do. Each run makes a new one. It works only with a",
-    "database for development. It runs the code of the app and its plugins, and sends the password of the database to the host",
-    "that the app names, so use it only with an app that you trust.",
+    "With --address, it lets in the person who signed up with it. Without it, nobody can sign in as this member: it is for",
+    "trying out what a role may do, and each run makes a new one. It works only with a database for development. It runs the",
+    "code of the app and its plugins, and sends the password of the database to the host that the app names, so use it only",
+    "with an app that you trust.",
   ],
   options: {
     roles: {
       ...{ type: "string", needed: true },
       help: "The names of its roles, with a comma between two, such as owner,agent",
     },
+    address: { type: "string", help: "The address with which this person has signed up" },
     name: { type: "string", help: "How the member is called" },
     workspace: {
       type: "string",
@@ -163,10 +201,6 @@ export const memberAdd: Command<Added> = {
     },
   },
   async run({ folder, options }) {
-    const wanted = wantedIn(options);
-    if ("code" in wanted) {
-      return failed([wanted]);
-    }
     const app = await readApp(folder);
     if (!app.ok) {
       return failed(app.problems);
@@ -180,8 +214,17 @@ export const memberAdd: Command<Added> = {
     if (mode.mode !== "development") {
       return failed([signInRequired(mode, "add a member")]);
     }
+    // Only now: in production, nothing of what was typed is looked at.
+    const wanted = wantedIn(options);
+    if ("code" in wanted) {
+      return failed([wanted]);
+    }
     const connection = await connect();
     return connection.ok ? addWith(connection.core, folder, wanted) : failed(connection.problems);
   },
   inWords: ({ member }) => [member],
+  note: ({ added }) =>
+    added === false
+      ? "This person was a member already. Nothing has changed: the roles are those from before."
+      : undefined,
 };

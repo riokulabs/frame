@@ -12,9 +12,9 @@ export interface AddMember {
   readonly user?: string;
   /** How they are called in this workspace. Absent: a member without a name. */
   readonly name?: string;
-  /** Only for the kit for tests, like `now`: the ID of the new member. Absent: a new one. */
+  /** The ID that a new member gets. Another one in the answer is that of an earlier member. Absent: a new one. */
   readonly id?: string;
-  /** Absent: the time of the computer. */
+  /** Only for the kit for tests. Absent: the time of the computer. */
   readonly now?: Date;
 }
 
