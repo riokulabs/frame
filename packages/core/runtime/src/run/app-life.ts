@@ -20,13 +20,13 @@ export interface LifeOptions {
   readonly whoAsks?: WhoAsks | undefined;
 }
 
-export type Started =
+export type StartOutcome =
   | { readonly state: "running" }
   /** Somebody asked for a stop before it was running, and nothing is left of it. */
   | { readonly state: "stopped" }
   | { readonly state: "failed"; readonly problems: readonly LifeProblem[]; readonly warnings: readonly Warning[] };
 
-const failed = (problems: readonly LifeProblem[], warnings: readonly Warning[] = []): Started => ({
+const failed = (problems: readonly LifeProblem[], warnings: readonly Warning[] = []): StartOutcome => ({
   state: "failed",
   problems,
   warnings,
@@ -61,7 +61,7 @@ export class AppLife {
   }
 
   /** Call it once. Whatever it gives but "running", and also when it throws, nothing is open any more. */
-  async start(): Promise<Started> {
+  async start(): Promise<StartOutcome> {
     try {
       return await this.#startAll();
     } catch (error) {
@@ -70,7 +70,7 @@ export class AppLife {
     }
   }
 
-  async #startAll(): Promise<Started> {
+  async #startAll(): Promise<StartOutcome> {
     const prepared = await loadInTurn(this.#folder);
     const warnings = await writeTypesAtStart(this.#folder, prepared.ok ? prepared.value.app.mode : prepared.mode);
     if (!prepared.ok) {
@@ -124,7 +124,7 @@ export class AppLife {
     return this.#options.listensFirst ? this.listen() : undefined;
   }
 
-  async #startPlugins({ app }: PreparedApp, reporter: Reporter): Promise<Started> {
+  async #startPlugins({ app }: PreparedApp, reporter: Reporter): Promise<StartOutcome> {
     const { server } = this.#started();
     this.#run = startApp(app, {}, (how) => server.stop(how));
     if (await this.#run.running) {

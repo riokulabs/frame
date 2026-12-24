@@ -58,7 +58,8 @@ export class AppError extends Error {
 
 const signals = ["SIGTERM", "SIGINT"] as const;
 
-class OpenedApp implements App {
+/** Only for `createApp`, and for the tests of this package. */
+export class OpenedApp implements App {
   readonly #life: AppLife;
   #listening: Promise<void> | undefined;
   #closing: Promise<void> | undefined;
