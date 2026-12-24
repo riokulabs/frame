@@ -23,6 +23,8 @@ export {
   type CommitHead,
   DataError,
   type Emitted,
+  type FillPlace,
+  fillRecords,
   type NamedRecord,
   type PartAccess,
   type RecordStore,

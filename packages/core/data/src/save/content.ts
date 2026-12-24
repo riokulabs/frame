@@ -171,7 +171,7 @@ function faultOf(shape: Parameters<typeof checkValue>[0], value: unknown): strin
  * A text is brought into the form NFC, a moment has its milliseconds and a decimal number all its places. So what is tested
  * is what will stand there, and the history has it as the column gives it back.
  */
-function asSaved(field: ValueField, value: unknown): unknown {
+export function asSaved(field: Field, value: unknown): unknown {
   switch (field.type) {
     case "string":
     case "text":
