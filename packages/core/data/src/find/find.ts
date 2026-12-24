@@ -1,6 +1,7 @@
 // What the rest of this package may use from here (RFC 27).
 
 export { columnsOf } from "./columns.ts";
+export { findingIn, hidden, withHidden } from "./in-code.ts";
 export { type Asking, type Finder, makeFinder, readableBy } from "./make-finder.ts";
 export { type LastRecord, type MarkFor, type MarkKey, readMark, writeMark } from "./mark.ts";
 export { namesIn, sortPart } from "./names.ts";

@@ -6,6 +6,7 @@ import { type ActionDefinition, defineAction, id, state, string } from "@unpubli
 import { type Change, DataError } from "@unpublished/data";
 import { cutFor } from "../../src/run/answer.ts";
 import { entryOf } from "../support/good-catalog.ts";
+import { onlyFails } from "../support/memory-data.ts";
 import { type AppOptions, appOf } from "../support/runner.ts";
 
 const idOf = (index: number) => `0197f0c2-0000-7000-8000-${String(index).padStart(12, "0")}`;
@@ -135,7 +136,10 @@ const ticket = entryOf({
   output: { title: string(), status: state("ticket.status") },
 });
 const values = { title: "marked", status: "open" };
-const refusing = (code: string) => () => ({ get: async () => Promise.reject(new DataError(code, "")) });
+const refusing = (code: string) => () => ({
+  ...onlyFails,
+  get: async () => Promise.reject(new DataError(code, "")),
+});
 const changed = (more: Partial<Change>): Change => ({
   ...{ collection: { owner: "app", id: "col_ticket" }, id: open, kind: "update", version: 2 },
   ...more,

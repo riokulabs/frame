@@ -1,5 +1,7 @@
 // What code reads and changes through `ctx.data` (RFC 24), and what it knows of the fields there (RFC 46).
 
+import type { FoundRecord, Page, Question } from "./data/data.ts";
+
 /** The framework lists the collections of an app here, in a file that it writes (RFC 46). No plugin does. */
 // biome-ignore lint/suspicious/noEmptyInterface: only an interface can be added to from another package.
 export interface Registry {}
@@ -26,7 +28,25 @@ export interface Seen {
 
 export type Got = RecordValues & { readonly id: string; readonly version: number };
 
-export interface ReadCollection {
+/** With `certain`, whoever may not read everything that the question is about gets `access.denied`, and never "none". */
+export interface FindOptions {
+  readonly certain?: boolean;
+}
+
+/** What code asks without the ID of a record (RFC 27 rules 46 to 50). A record that is hidden is as good as none. */
+interface Finding {
+  /**
+   * As from outside, but without `from`. A key that is there with `undefined` throws a `TypeError`. What it found is not
+   * locked. A field in `restricted` throws `access.field_denied` when the code reads it.
+   */
+  find(question: Omit<Question, "from">, options?: FindOptions): Promise<Page>;
+  /** The first record by its ID that has all these values. Without a value, or with `null`, it throws a `TypeError`. */
+  findOne(values: RecordValues, options?: FindOptions): Promise<FoundRecord | undefined>;
+  /** Whether a record has all these values. It is always `certain`. Only a `unique` field stops two at the same moment. */
+  exists(values: RecordValues): Promise<boolean>;
+}
+
+export interface ReadCollection extends Finding {
   /**
    * Gives the fields that everybody may read for whom the code runs, or those of `select`. Fails with `data.not_found` if
    * the record is not there for them. A field that they may not read throws `access.field_denied`, in `select` and when
@@ -47,7 +67,7 @@ export interface Collection extends ReadCollection {
   ): Promise<{ readonly version: number }>;
 }
 
-interface ReadFields<E extends Entry> {
+interface ReadFields<E extends Entry> extends Finding {
   /** As in `ReadCollection`. With `select`, the type has the fields that were named, `id` and `version`. */
   get<Name extends keyof E["record"] & string = keyof E["record"] & string>(
     id: string,

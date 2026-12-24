@@ -30,7 +30,9 @@ export interface Store {
   readonly find: (question: unknown, asking: Asking) => Promise<Page>;
 }
 /** It gets the app, because the tables of a database come from its model. */
-export type OpenStore = (app: Pick<PreparedApp, "model" | "actions" | "ruleOf" | "everywhere">) => Promise<Store>;
+export type OpenStore = (
+  app: Pick<PreparedApp, "model" | "actions" | "ruleOf" | "everywhere" | "wholly">,
+) => Promise<Store>;
 
 /** With `openStore`, `kept` counts for nothing. */
 export async function openHelpDesk(folder: string, openStore?: OpenStore) {
@@ -39,7 +41,7 @@ export async function openHelpDesk(folder: string, openStore?: OpenStore) {
   if (!prepared.ok) {
     throw new Error(prepared.problems.map(inWords).join(""));
   }
-  const { app, model, actions, run, hooks, ruleOf, everywhere } = prepared.value;
+  const { app, model, actions, run, hooks, ruleOf, everywhere, wholly } = prepared.value;
   const kept: Kept[] = [
     { collection: "customer", id: mia, name: "Mia", email: "mia@example.com" },
     // Tom may open none himself, so one of his is there from the start.
@@ -48,7 +50,7 @@ export async function openHelpDesk(folder: string, openStore?: OpenStore) {
       ...{ subject: "The light is broken", priority: "high", requester: mia, status: "open" },
     },
   ];
-  const store = await openStore?.({ model, actions, ruleOf, everywhere });
+  const store = await openStore?.({ model, actions, ruleOf, everywhere, wholly });
   const made = makeRunner({
     ...{
       actions,

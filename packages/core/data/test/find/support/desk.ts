@@ -111,7 +111,7 @@ export async function desk(t: TestContext, roles: Grants, given: Given = {}) {
     }
   };
   return {
-    ...{ database, save, options, renewStatistics, planOf },
+    ...{ database, tables, save, options, renewStatistics, planOf },
     saveIn: (workspace: string, rows: Rows, table?: string) =>
       database.transaction(workspace, (session) => save(session, rows, table)),
     find: (
