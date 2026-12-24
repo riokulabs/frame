@@ -181,7 +181,7 @@ curl "$API/tickets?select=subject" -H "Authorization: Bearer tom"
 curl "$API/tickets/.query" \
   -H "Authorization: Bearer ana" \
   -H "Content-Type: application/json" \
-  -d '{ "where": { "field": "subject", "op": "contains", "value": "light" }, "select": ["subject"] }'
+  -d '{ "where": { "field": "subject", "op": "istartsWith", "value": "the light" }, "select": ["subject"] }'
 ```
 
 ```json
@@ -190,6 +190,8 @@ curl "$API/tickets/.query" \
   "more": false
 }
 ```
+
+`istartsWith` finds the start of a text, and capital letters and accents do not count. To find a word anywhere in it, there is `contains`. Alone it would look into every ticket, so it gives 422 `data.query_too_large`. It needs a comparison beside it, under `and`, that narrows the list: `eq` with a relation such as `requester`, or one with a field that comes first in an index.
 
 ## 6. Read an error
 

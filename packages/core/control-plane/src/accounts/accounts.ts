@@ -1,20 +1,23 @@
-// The door of this folder: signing up, in and out with a password, and who asks (RFC 45).
+// The door of this folder: signing up, in and out with a password, and who asks (RFC 45, RFC 52).
 import { DatabaseError } from "@unpublished/database";
 import { WorkspaceError } from "../find.ts";
 import { finish, lookAt } from "./links.ts";
 import { askForNewPassword } from "./new-password.ts";
 import { addressOf } from "./outcome.ts";
-import { type AccountOptions, signIn } from "./sign-in.ts";
+import { Places } from "./places.ts";
+import { type AccountOptions, type From, signIn } from "./sign-in.ts";
 import { askToSignUp } from "./sign-up.ts";
 
+export { removeEndedTries } from "./limits.ts";
 export type { AccountMail, Outcome } from "./outcome.ts";
-export type { AccountOptions } from "./sign-in.ts";
+export type { AccountOptions, From } from "./sign-in.ts";
 export type { SignedIn } from "./store.ts";
 export type Accounts = ReturnType<typeof makeAccounts>;
 
 /** Each function rejects with a `WorkspaceError` if the database cannot be asked, and never answers "nobody" then. */
 export function makeAccounts(options: AccountOptions) {
   const { tables } = options;
+  const parts = { ...options, places: new Places() };
   return {
     /** Makes a link, which replaces the older one. The answer must not say whether the mail has it. */
     askToSignUp: (address: string) => asking(() => askToSignUp(tables, address)),
@@ -23,10 +26,11 @@ export function makeAccounts(options: AccountOptions) {
     /** What a link is for. It changes nothing. */
     lookAt: (link: string) => asking(() => lookAt(tables, link)),
     /** Uses the link, saves the password, for a new user too, and signs the person in: all of it or nothing. */
-    finish: (link: string, password: string, older?: string) => asking(() => finish(options, link, password, older)),
+    finish: (link: string, password: string, from: From, older?: string) =>
+      asking(() => finish(parts, link, password, from, older)),
     /** `older` is the secret that the browser had until now. It ends with this. */
-    signIn: (address: string, password: string, older?: string) =>
-      asking(() => signIn(options, address, password, older)),
+    signIn: (address: string, password: string, from: From, older?: string) =>
+      asking(() => signIn(parts, address, password, from, older)),
     /** Succeeds also when nobody was signed in with it. */
     signOut: (secret: string) => asking(() => tables.removeSignIn(secret)),
     /** `undefined`: unknown, closed or ended. */
@@ -35,14 +39,16 @@ export function makeAccounts(options: AccountOptions) {
         const user = await tables.userOfSignIn(secret);
         return user === undefined ? undefined : { user };
       }),
-    /** The ID of a user. For code of the operator alone: no action, edge or plugin may get this (rule 41). */
-    userOf: (given: string) =>
-      asking(async () => {
-        const address = addressOf(given);
-        return address === undefined ? undefined : (await tables.userByAddress(address))?.id;
-      }),
+    userOf: (given: string) => userOf(tables, given),
   };
 }
+
+/** The ID of a user. For code of the operator alone: no action, edge or plugin may get this (rule 41). */
+export const userOf = (tables: Pick<AccountOptions["tables"], "userByAddress">, given: string) =>
+  asking(async () => {
+    const address = addressOf(given);
+    return address === undefined ? undefined : (await tables.userByAddress(address))?.id;
+  });
 
 const away: ReadonlySet<string> = new Set(["database.unavailable", "database.conflict"]);
 

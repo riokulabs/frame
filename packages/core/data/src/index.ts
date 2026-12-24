@@ -23,6 +23,8 @@ export {
   type CommitHead,
   DataError,
   type Emitted,
+  type FillPlace,
+  fillRecords,
   type NamedRecord,
   type PartAccess,
   type RecordStore,
@@ -34,6 +36,8 @@ export {
   makeTokenStore,
   type NewToken,
   readTokenKey,
+  type StopToken,
+  stopTokenWith,
   type TokenAnswer,
   type TokenStore,
 } from "./tokens/tokens.ts";

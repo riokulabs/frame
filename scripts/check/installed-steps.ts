@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { checkDuplicates } from "./duplicates/duplicates.ts";
 import { readFiles, repositoryFiles } from "./files.ts";
+import { comparisonSettings } from "./imports/comparison.ts";
 import { checkImports } from "./imports/imports.ts";
 import { checkLayout } from "./layout/layout.ts";
 import { checkOutsidePackages } from "./outside-packages/outside-packages.ts";
@@ -54,11 +55,12 @@ export function testFiles(): Result {
   };
 }
 
-/** The code, the settings of the root and of each package, and what else a package needs. */
+/** The code, the settings of the root and of each package, and what else a package needs. And those of the comparison with Payload. */
 const codeAndSettings = () =>
   repositoryFiles(root).filter(
     (file) =>
       isCode(file) ||
+      comparisonSettings.includes(file) ||
       /^(?:package\.json|tsconfig\.base\.json|(?:packages|apps)\/.*(?:package\.json|tsconfig\.json|README\.md))$/u.test(
         file,
       ),

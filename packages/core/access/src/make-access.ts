@@ -83,7 +83,7 @@ const names = {
 
 /** What an owner may do, and nothing else: it opens no record of the app (RFC 38 rule 9, RFC 39 rule 30). */
 const rightsOfOwner = [
-  ...["core.member.read", "core.role.give", "core.role.take", "core.role.list"],
+  ...["core.member.read", "core.member.update", "core.role.give", "core.role.take", "core.role.list"],
   ...["core.token.create", "core.token.list", "core.token.stop"],
 ];
 

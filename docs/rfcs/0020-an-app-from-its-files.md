@@ -149,7 +149,7 @@ Once it was applied, the app starts by itself.
 37. `migration.not_applied`, `database.unavailable`, `database.busy`, `database.too_slow`, `database.conflict` and `database.outcome_unknown` mean waiting. The last one can come from `announce`, which may be repeated: it writes the same row. It tries again after 1 second, then after twice as long each time, up to 30 seconds. An open database stays open.
 38. Any other problem ends the process with a report and exit code 1, such as `migration.release_too_old` or `database.unsupported_server`: waiting cannot help. The row of rule 36 is withdrawn before that, for 1 second at most.
 39. While it waits, no plugin is started, and it does not say that it is running.
-40. It writes the reason to standard error, once for each change of the code, with the word `waiting`. For an error of the server it adds the code of the server, such as `28P01` for a wrong password, and never its text. For a certificate that was not accepted it adds the code of Node.js, such as `SELF_SIGNED_CERT_IN_CHAIN`. Otherwise that would look like a server that is down.
+40. It writes the reason to standard error, once for each change of the code and again after 60 seconds (RFC 54 rule 24), with the word `waiting`. For an error of the server it adds the code of the server, such as `28P01` for a wrong password, and never its text. For a certificate that was not accepted it adds the code of Node.js, such as `SELF_SIGNED_CERT_IN_CHAIN`. Otherwise that would look like a server that is down.
 41. A signal while it waits ends the process with exit code 0 (RFC 11 rule 33). The row of rule 36 is withdrawn before that, for 1 second at most.
 42. When the database fits, the plugins start as in RFC 11.
 
@@ -362,4 +362,5 @@ The times of rules 37, 41 and 43 are arguments of an inner function, so tests do
 - 2026-12-23, rules 20 and 21: the manifest says what an action writes and calls outside its plugin. A new version could write one more field of the app, and the lock file showed only the new version number.
 - 2026-12-23, rules 29 and 30: an app can be checked before it has a database and a first migration. Only its start needs them. Without that, the first steps of the guides failed.
 - 2026-12-23, rule 47: the warning about a connection without encryption names the place of the `false`, and a new one says that a `false` did not count. Otherwise somebody looks for the fault in the certificate.
+- 2026-12-24, by RFC 54, rule 40: the reason comes again after 60 seconds.
 - 2026-12-24, rule 30: `migrationsIn`. Rule 47: rights through a role, and the warning for a release that is not known.

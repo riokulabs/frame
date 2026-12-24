@@ -25,11 +25,23 @@ export type ServeProblem = NotListening["problem"];
 type Served = { readonly ok: true; readonly server: HttpServer; readonly log?: Log } | NotListening;
 
 export type WhoAsks = ServerOptions<Asker>["whoAsks"];
-/** Of everybody without the cookie of a sign-in. No other way to say who asks is there yet. */
-export const nobody: WhoAsks = async () => ({ kind: "nobody", code: "auth.required" });
+/** Of everybody without the cookie of a sign-in: whoever comes with a token (RFC 39 rule 6). */
+const byToken =
+  (open: OpenApp | undefined): WhoAsks =>
+  async ({ bearer }) => {
+    if (open === undefined || bearer === undefined) {
+      return { kind: "nobody", code: "auth.required" };
+    }
+    const answer = await open.tokens.whoAsks(bearer);
+    return "code" in answer ? { kind: "nobody", code: answer.code } : answer;
+  };
 
 /** Listens before the first plugin starts. Whoever ends the process ends the log before. */
-export async function serve(prepared: PreparedApp, open: OpenApp | undefined, whoAsks: WhoAsks): Promise<Served> {
+export async function serve(
+  prepared: PreparedApp,
+  open: OpenApp | undefined,
+  whoAsks: WhoAsks = byToken(open),
+): Promise<Served> {
   const { app } = prepared;
   const inDevelopment = app.mode.mode === "development";
   const log = inDevelopment ? undefined : await logOf(prepared);

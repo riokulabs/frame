@@ -3,7 +3,15 @@ import type { Asker, Principal } from "@unpublished/access";
 import { type ActionReport, makeRunner, type Runner } from "@unpublished/actions";
 import type { Page } from "@unpublished/contracts";
 import { type AddMember, addMember } from "@unpublished/control-plane";
-import { type At, changeRoleWith, type Finder, makeFinder, makeRecordStore } from "@unpublished/data";
+import {
+  type At,
+  changeRoleWith,
+  type Finder,
+  makeFinder,
+  makeRecordStore,
+  stopTokenWith,
+  type TokenStore,
+} from "@unpublished/data";
 import {
   type Database,
   type DatabaseOptions,
@@ -32,6 +40,8 @@ export interface OpenOptions {
   /** For the marks of pages. Without them, no page says where the next one begins. */
   readonly markKeys?: Parameters<typeof makeFinder>[0]["markKeys"];
 }
+/** Without `tokens`, nobody can make or stop a token: `action.unknown`. */
+type PartOptions = Omit<OpenOptions, "database"> & { readonly tokens?: TokenStore };
 /** What runs on a database that is open already. Whoever opened it closes it. */
 export interface AppParts {
   readonly runner: Runner;
@@ -83,7 +93,7 @@ export function partsOn(
   database: Database,
   app: PreparedApp,
   tables: readonly Table[],
-  options: Omit<OpenOptions, "database">,
+  options: PartOptions,
 ): AppParts {
   const { model, actions } = app;
   const data = makeRecordStore(database, { model, tables, access: app, catalog: actions.catalog });
@@ -96,8 +106,8 @@ export function partsOn(
 const unfit = (problems: readonly { readonly message: string; readonly fix: string }[]) =>
   new Error(["This app cannot open.", ...problems.map(({ message, fix }) => `${message} To fix it: ${fix}`)].join(" "));
 
-function runnerOf(app: PreparedApp, options: Omit<OpenOptions, "database">, data: AppParts["data"]): Runner {
-  const { now, newIds, principalsOf, report } = options;
+function runnerOf(app: PreparedApp, options: PartOptions, data: AppParts["data"]): Runner {
+  const { now, newIds, principalsOf, report, tokens } = options;
   const show = errorShower(app.app);
   const made = makeRunner({
     ...{ actions: app.actions, model: app.model, run: app.run, hooks: app.hooks, access: app, data, principalsOf },
@@ -105,6 +115,7 @@ function runnerOf(app: PreparedApp, options: Omit<OpenOptions, "database">, data
     contextOf: contextsOf(app.app),
     roles: { change: changeRoleWith(app.missingFor), isKnown: (role) => app.missingFor([], role) !== undefined },
     report: (entry) => report({ ...entry, error: show(entry.error) }),
+    ...(tokens && { tokens: { create: tokens.create, stop: stopTokenWith(app) } }),
     ...(now && { now }),
     ...(newIds && { newIds }),
   });
@@ -116,10 +127,14 @@ function runnerOf(app: PreparedApp, options: Omit<OpenOptions, "database">, data
 
 /**
  * By the owner of an action or a hook: "app", or the key of a plugin. The app knows a plugin by its package instead. Its
- * own code has no settings, so it goes by a name that no package can have.
+ * own code has no settings, so it goes by a name that no package can have, and so do the actions of the framework: "core".
  */
 function contextsOf({ plugins, contextOf }: PreparedApp["app"]): PreparedApp["app"]["contextOf"] {
-  const names = new Map([["app", "the app"], ...plugins.map(({ key, name }) => [key, name] as const)]);
+  const names = new Map([
+    ["app", "the app"],
+    ["core", "the app"],
+    ...plugins.map(({ key, name }) => [key, name] as const),
+  ]);
   return (owner) => {
     const name = names.get(owner);
     if (name === undefined) {

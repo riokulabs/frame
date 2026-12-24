@@ -10,7 +10,8 @@ import { type MemoryOptions, memoryData, principalsIn } from "../support/memory-
 import { ana, checkingFix, codeOf, settings, tom } from "../support/runner.ts";
 
 const idOf = (index: number) => `0197f0c2-0000-7000-8000-${String(index).padStart(12, "0")}`;
-const [open, hidden, nobodys, acme, secret, survey] = [1, 2, 3, 4, 5, 6].map(idOf) as [string, ...string[]] as [
+const [open, hidden, nobodys, acme, secret, survey, ben] = [1, 2, 3, 4, 5, 6, 7].map(idOf) as [string, ...string[]] as [
+  string,
   string,
   string,
   string,
@@ -25,8 +26,9 @@ const there = [
   { collection: "customer", id: acme, name: "Acme" },
   { collection: "customer", id: secret, name: "marked" },
   { collection: "csat.survey", id: survey, ticket: open, score: 2, version: 3 },
+  { collection: "core.member", id: ben, name: "Ben", version: 3 },
 ];
-const rights = ["ticket.create", "ticket.update", "ticket.close", "csat.survey.update"];
+const rights = ["ticket.create", "ticket.update", "ticket.close", "csat.survey.update", "core.member.update"];
 
 /** Ana may do all of `rights`, but not read what is marked. Tom may do nothing. */
 function appOf({ more, ...options }: Omit<MemoryOptions, "names"> & { more?: Partial<RunnerOptions> } = {}) {
@@ -82,6 +84,18 @@ test("an update asks data for what was given, with the version and as asked, and
   ]);
   assert.equal(data.saved.length, 1);
   assert.deepEqual(data.saved[0]?.bearers, [{ kind: "member", member: "ana", roles: ["writer"] }]);
+});
+
+test("RFC 50 rules 10 and 13: the name of a member changes in the same way, and only when the request itself asks", async () => {
+  const { run, data } = appOf();
+  const input = { id: ben, version: 3, name: "Benno" };
+  assert.deepEqual(await run("core.member.update", input), done({ id: ben, version: 4 }));
+  assert.deepEqual(data.asked, [
+    {
+      ...{ collection: "core.member", id: ben, values: { name: "Benno" }, seen: { version: 3 } },
+      part: partOf("core.member.update"),
+    },
+  ]);
 });
 
 test("the other version reaches data as what it is, and a version alone is passed on", async () => {
@@ -257,4 +271,11 @@ test("rule 43: whoever may not read the ticket after the change hears nothing of
   assert.deepEqual(await run("ticket.update", { ...good, subject: "marked" }), nothing);
   assert.deepEqual(await run("ticket.close", { id: open, version: 3, resolution: "x" }), nothing);
   assert.equal(data.saved.length, 2);
+});
+
+test("the ID that was chosen for a new record is no record yet, so a link to it is one that nobody has", async () => {
+  const app = appOf();
+  const itself = { subject: "Help", id: nobodys, requester: nobodys };
+  assert.deepEqual(await app.run("ticket.create", itself), notFound("requester"));
+  nothingAsked(app);
 });

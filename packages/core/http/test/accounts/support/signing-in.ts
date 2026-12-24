@@ -8,6 +8,9 @@ import { type Heard, running } from "../../support/app.ts";
 export const link = "q7Jm-a-link";
 export const password = "correct horse battery";
 export const secret = "a-new-secret-of-a-sign-in";
+export const known = "the-value-of-a-known-browser";
+/** From where the requests of a test come, without a cookie of a known browser. */
+export const home = { sender: "127.0.0.1" };
 export const older = "the-older-secret";
 export const forAll = { "x-content-type-options": "nosniff", "cache-control": "no-store" };
 export const ready: Heard = {
@@ -64,8 +67,8 @@ export async function signingIn(
       ...{ ok: true, mail: { mail: "new-password", to: address.toLowerCase(), link } },
     }),
     lookAt: async () => ({ ok: true, for: "sign-up", address: "ana@example.com" }),
-    finish: async () => ({ ok: true, user: "user-ana", secret }),
-    signIn: async () => ({ ok: true, user: "user-ana", secret }),
+    finish: async () => ({ ok: true, user: "user-ana", secret, known }),
+    signIn: async () => ({ ok: true, user: "user-ana", secret, known }),
     signOut: async () => {},
     whoAsks: async (given) => (given === secret ? { user: "ana" } : undefined),
     ...accounts,
@@ -91,12 +94,12 @@ export async function signingIn(
     { signUp: true, ...core },
   );
   const opened = /\/\.try\/[\w-]+$/m.exec(app.server.window ?? "")?.[0];
-  const known = opened && (await app.ask(`GET ${opened}`)).headers["set-cookie"]?.split(";")[0];
+  const visitor = opened && (await app.ask(`GET ${opened}`)).headers["set-cookie"]?.split(";")[0];
   const cookie = `sign-in-${app.port}`;
 
   /** Without a header of a browser, as `curl` sends it. */
   const send = (path: string, { method = "POST", body, type = "application/json", ...sent }: Sent = {}) => {
-    const cookies = [...(sent.isStranger || known === undefined ? [] : [known]), ...(sent.cookies ?? [])];
+    const cookies = [...(sent.isStranger || visitor === undefined ? [] : [visitor]), ...(sent.cookies ?? [])];
     const text = body === undefined ? "" : typeof body === "string" ? body : JSON.stringify(body);
     const headers = [
       ...(cookies.length === 0 ? [] : [`Cookie: ${cookies.join("; ")}`]),
