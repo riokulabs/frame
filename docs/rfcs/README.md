@@ -63,6 +63,7 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 54](./0054-what-the-window-shows.md): What the window shows                       | What does a developer see of an app that runs?                                       |
 | [RFC 55](./0055-develop.md): An app that follows its files                             | How does somebody see each change at once?                                           |
 | [RFC 58](./0058-routes.md): Routes, and an app that runs in any server                 | How does a developer write an address of their own, and run the app where they want? |
+| [RFC 61](./0061-count-and-sum.md): Counting and adding up in code                      | How does code get one number about many records?                                     |
 
 ## The example app
 
