@@ -43,6 +43,12 @@
       "path": "../http"
     },
     {
+      "path": "../calls"
+    },
+    {
+      "path": "../mail"
+    },
+    {
       "path": "../runtime"
     }
   ]

@@ -17,9 +17,9 @@ const design = `
   http: contracts kernel
   calls: contracts
   mail: contracts
-  runtime: contracts conditions schema kernel database access data actions jobs control-plane http
-  cli: contracts conditions schema kernel database access data actions jobs control-plane http runtime
-  testing: contracts conditions schema kernel database access data actions jobs control-plane http runtime
+  runtime: contracts conditions schema kernel database access data actions jobs control-plane http calls mail
+  cli: contracts conditions schema kernel database access data actions jobs control-plane http calls mail runtime
+  testing: contracts conditions schema kernel database access data actions jobs control-plane http calls mail runtime
 `;
 /** Which of these packages may import which. */
 export const mayImport: Record<string, string[]> = Object.fromEntries(
