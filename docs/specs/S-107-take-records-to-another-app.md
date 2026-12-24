@@ -2,76 +2,119 @@
 
 Status: accepted
 
-Decisions used: BEH-01, AUT-02, DAT-03, DAT-05, DAT-08, CON-03 (Agreed); DAT-37, DEV-03, TRU-06 (Recommended)
+Decisions used: BEH-01, AUT-02, AUT-03, DAT-03, DAT-05, DAT-06, DAT-08, CON-03 (Agreed); DAT-37, DEV-03, TRU-06 (Recommended)
 
 ## Purpose
 
-Eva wrote 40 help articles in the app on the test server. Now they shall be in the one that customers use. Tom wants 5,000 tickets on his computer, to see whether his list is still quick. Today both need a script that makes each record again: with new IDs, so that every link has to be mended by hand.
+Eva wrote 40 help articles in the app on the test server. Now they shall be in the one that customers use. Tom wants 5,000 tickets on his computer, to see whether his list is still quick. Mara has a table of customers from the old system. Today each needs a script that makes every record again: with new IDs, so that every link has to be mended by hand.
 
-Two commands of the **command line** (S-032) do it. One **takes** records out into a **file**, the other **brings** them into another app with the same schema files. **The person** is the member for whom a command runs. The examples are `article`, and `customer`, to which articles link.
+Commands of the **command line** (S-032) do it. Records are **taken** from one place and **brought** to another. A **place** is a **file**, the app in this folder, or an app at an address. **The person** is the member for whom it is done. The examples are `article`, and `customer`, to which articles link.
 
 ## Stories
 
 ### S-107.1: Take records out
 
-As an app developer, I can take the records of chosen collections into a file, so that I can carry them to another app.
+As an app developer, I can take records into a file, so that I can keep them or carry them to another app.
 
 Acceptance criteria:
 
-- Given I name `article` and a person, when it ends, then the file has every article that the person may read, with ID and links, and the answer says how many of each collection
+- Given I name collections, or all, and a person, when it ends, then the file has every record of them that the person may read, with ID, links, languages and the files that belong to it (S-058), and the answer says how many of each collection
+- Given a question as in S-050 for a collection, when I take it out, then only the records that fit are in the file. With the option for linked records, those that they link to are there too, over as many steps as I say
 - Given fields or records that the person may not read, when the file is made, then they are not in it, and the answer says that only what this person may read was taken
-- Given a chosen collection has a field with data about people, or one that does not say so (S-021.7), when I do not say whether such fields go along, then S-032.2 holds, and the answer names them. If they stay out, the file does not have them
-- Given any choice, when the file is made, then it has no password, sign-in, token, secret, member or role, and no sample record (S-094). The answer says how many samples were left out
-- Given articles link to customers that are not in the file, when it ends, then the answer says how many links lead out of it, and to which collections
+- Given a chosen collection has a field with data about people, or one that does not say so (S-021.7), when I do not say whether such fields go along, then S-032.2 holds, and the answer names them
+- Given any choice, when the file is made, then it has no password, sign-in, token, secret, member or role, and no sample record (S-094). The answer says how many samples were left out, and how many links lead out of the file, and to which collections
+- Given I want the file locked, when I give a password, by a question or a variable and never as an option, then nobody reads the file or changes it unnoticed without it. If a file with data about people is not locked, the answer says so
 - Given a file of that name is there, when I take records out, then it fails, and that file is as before. Given the command was stopped, then no file of that name is there
-- Given it ended, when an owner looks at who took data out (S-080.1), then the person, the time, "command line", the collections and the numbers are there
+- Given it ended, when an owner looks at who took data out (S-080.1), then the person, the time, the way, the collections and the numbers are there
 
 ### S-107.2: See what would happen
 
-As an app developer, I can try a file before anything is saved, so that I am not surprised.
+As an app developer, I can try it before anything is saved, so that I am not surprised.
 
 Acceptance criteria:
 
-- Given a file, when I try it, then I read for each collection how many records would be new, are there already, differ, or would fail and why, and nothing has changed. The answer says that this can change until I bring it in
-- Given a collection or field in the file that the app does not have, when I try it or bring it in, then it fails, names all of these, and nothing is saved. A field that only has another name in the app is found by its lasting ID
-- Given a file that is damaged, was cut off, or is no such file, when I try it or bring it in, then it fails with `input.invalid`, and nothing is saved
+- Given a file, when I try it, then I read for each collection how many records are new, are there already, would be updated, are in conflict, or would fail and why. Nothing has changed, and the answer says that this can change until I bring it
+- Given a collection or field that the app does not have, when I try or bring it, then it fails, names all of these, and nothing is saved. A field that only has another name in the app is found by its lasting ID. I can name what shall be left out
+- Given a file that is damaged, was cut off, has a wrong password, or is no such file, when I try or bring it, then it fails with `input.invalid`, and nothing is saved
 
 ### S-107.3: Bring them in
 
-As an app developer, I can bring a file into my app, so that the records are there as they were, and nothing that I have is lost.
+As an app developer, I can bring records into an app, so that they are there as they were, and nobody's work is lost.
 
 Acceptance criteria:
 
-- Given an empty app with the same schema files, when I bring in 40 articles and their customers, then each has its ID, its values and its links, whichever stands first in the file, also if two records link to each other. Only where both links are required do both fail
-- Given I bring the same file in again, when it ends, then nothing has changed, and the answer says that all are there already
-- Given a record with the same ID is there and differs in something that the file would set, when I bring the file in, then it stays as it is, and the answer names it. Nothing is ever overwritten or deleted
-- Given an ID belongs to a deleted record or one that the person may not read, when it is brought in, then it fails with `data.conflict`, the same for both (S-049.1), and a deleted one does not come back
-- Given a record that an action would refuse, such as one without a title, with a unique value that is taken, or one that the person may not create, when it is brought in, then it fails with the error that a person would get. All others are saved, and the command ends with 1
-- Given an article links to a record that is neither in the file nor in the app, or that the person may not see, when it is brought in, then it fails, the same for both. With the option to leave such links empty it is saved without the link, and the answer counts these. A required link fails all the same
-- Given the command was stopped, or runs twice at once, when I run it again, then the result equals one run without a stop
-- Given a hook sends a mail or calls another program when an article is made, when it is brought in, then nothing goes out, also not later, and the answer says how many did not
-- Given an article was brought in, when I read its history, then it says "from a file", "command line" and the person
+- Given an empty app with the same schema files, when I bring 40 articles and their customers, then each has its ID, values and links, whichever stands first, also if two link to each other. Only where both links are required do both fail
+- Given a record was brought before and nobody changed it here since, when a newer one comes, then it is updated. If it is the same, nothing has changed
+- Given a record is a **conflict**, because it was changed here since, was never brought and differs, or its ID is taken by one that is deleted or that the person may not read, when I do not say what to do, then nothing at all is saved, and the answer names the conflicts, with one word for the last two (S-049.1)
+- Given I say "leave", when there are conflicts, then these records stay as they are, and all others are brought. Given I say "overwrite", then those that the person may read and change get the values that came, and the old ones are in the history. A deleted or hidden one fails all the same
+- Given a record is here and did not come, when all are brought, then it is still here. Nothing is ever deleted
+- Given a record that an action would refuse, such as one without a title, with a unique value that is taken, or one that the person may not create, when it is brought, then it fails with the error that a person would get. All others are saved, and the command ends with 1
+- Given a link leads to a record that is neither here nor among those that come, or that the person may not see, when it is brought, then the record fails, the same for both. With the option to leave such links empty it is saved without the link, and the answer counts these. A required link fails all the same
+- Given the person has the right to bring records as they were, when new ones come, then they keep their state, their times and who made them as text. Without it they begin in their first state with new times, and the answer counts those that had another state
+- Given a running number, when a new record comes, then it gets the next one here. With the option to keep numbers it keeps its own, and fails if that is taken
+- Given a hook sends a mail or calls another program, when records are brought, then nothing goes out, also not later, and the answer says how many did not. With an option they go out
+- Given more than 100 records and more than 5 % of those tried so far have failed, when the next portion would begin, then it stops and says so. I can go on from there
+- Given it was stopped or runs twice at once, when I run it again, then the result equals one run without a stop
+- Given it ended, when I read the history of an article, then it says that it was brought, from where, and for whom
 
-### S-107.4: Load test data
+### S-107.4: From app to app
 
-As an app developer, I can write such a file with a program, so that I can test with many records.
+As an app developer, I can take records from one running app straight into another, so that no file lies around.
 
 Acceptance criteria:
 
-- Given the description of the file in the guides, when my program writes one with fields by name and an ID for each record, then it is brought in like one that was taken out
-- Given a record without an ID, or with one that S-049.1 refuses, when I bring the file in, then it fails with `input.invalid`, names the line, and nothing is saved
+- Given the address of an app and a token of the person there (S-061), when I take from it or bring to it, then S-107.1 to S-107.3 hold, with the rights of the token. This works with an app in production too, and nobody needs its database
+- Given the token is typed as an option, when the command starts, then it ends with 2. It comes from a question, a file or a variable, and stands in no answer, log or file
+- Given an address without encryption, when it is not this computer, then the command ends with 2, and nothing was sent
+- Given I bring to an app in production, when I start, then I have to type its address or give it by an option, as S-032.4 says of a target
+- Given the app says that it is asked too much (S-056), or the network breaks, when it goes on, then the command waits as told and goes on. After 5 minutes without an answer it stops, and I can run it again
+
+### S-107.5: From a table or another system
+
+As an app developer, I can bring a table that no app of ours made, so that people need not type it in again.
+
+Acceptance criteria:
+
+- Given a CSV or JSON file and a collection, when I bring it, then each column goes to the field of its name, or to the one that I say. A column without a field fails before anything is saved, unless I say that it is left out
+- Given I say which unique field or outside ID (S-068) tells whether a record is here already, when a row fits one record, then the rules of S-107.3 hold for it. If it fits two, the row fails. Without such a field every row is new
+- Given I say whether rows may be only new, only updated, or both, when a row is of the other kind, then it is left out and counted
+- Given a cell that is no value of its field, such as `31.02.2027`, when it comes, then the row fails and the answer names the line and the column, and not the value
+- Given a link, when a cell holds the ID or the unique value of the other record, then it links to it, if the person may see it
+- Given I take a collection out as CSV, when a cell begins like a formula of a spreadsheet, then it is changed so that none runs, and the answer says so. An option leaves it as it is
+
+### S-107.6: Load test data
+
+As an app developer, I can fill an app with many records, so that I see how it behaves when it is full.
+
+Acceptance criteria:
+
+- Given I name a collection and a number, when I ask for made-up records, then there are that many more, each valid by the schema files, with links to records that are there or made too, and each mail address ends as S-094.3 says
+- Given the same starting number and an app in the same state, when a colleague asks for them, then they get the same values
+- Given a production target or an app in production, when somebody asks for made-up records, then it fails with `cli.production_target`, whatever the options
+- Given made-up records, when I take records out, then they stay behind like sample records, unless I say that they go along. I can remove them all with one command, which asks as S-032.4 says
+
+### S-107.7: Take it back
+
+As an app developer, I can undo what I brought, so that a wrong file costs an hour and not a week.
+
+Acceptance criteria:
+
+- Given I name a run, when I undo it, then the records that it made and nobody changed since go to the trash, by the rights of the person. The answer counts those that stay, and why
+- Given a record was only updated by that run, when I undo it, then it stays as it is, and the answer names it
 
 ## Limits
 
-- **Which app:** both commands show the target. On a production target, or one that does not say what it is, S-032.4 holds as for an action: the person has to be signed in, or it fails with `cli.sign_in_required`. Until there is a way to do that at the terminal, both work only with targets for development and test.
-- **The app sets by itself** what no person can set: running numbers, times and managed fields. A record begins in its first state. If the file has another one, the answer says so and counts them. None of these makes a record "differ".
-- **Links to members** count as links that the app does not have: the people of the other app are others.
-- **Rights are looked at for each portion.** What the person loses while it runs, no later portion takes or brings (S-042).
+- **The app in this folder** in production needs a sign-in at the terminal, as S-032.4 says of an action. The way of S-107.4 needs none.
+- **A conflict that comes up only while it runs,** because somebody changes the record at that moment, is one record that fails. With "leave" it stays.
+- **Rights are looked at for each portion.** What the person or token loses while it runs, no later portion takes or brings (S-042).
+- **The right to bring records as they were** is given by a role like any other. No role has it by itself, but for that of the owners.
+- **Links to members** lead out of the file: the people of the other app are others. I can say which member here stands for one there.
 - **Not one moment:** while people work, one collection can be some seconds newer than another. Each record is whole.
-- **The file is not locked.** Only the account that made it can read it. Whoever gets it reads all of it.
-- **A file from outside is not trusted.** A place that it names is never opened. Its text is shown as S-011 says, and an answer has IDs and names of fields, and no values.
+- **Without a password the file is open** to whoever gets it. Only the account that made it can read it on this computer.
+- **What comes from outside is not trusted.** A place that a file names is never opened. Its text is shown as S-011 says, and an answer has IDs, lines and names of fields, and no values.
 - **In one workspace,** which has to be named if the app allows more.
-- **At most 100,000 records in a file,** a first value. A larger file fails before anything is saved. An answer names the first 100 records that failed or differ, and counts all.
+- **At most 1,000,000 records at once,** a first value, as are the 5 minutes. An answer names the first 100 records of each kind of trouble, and counts all.
+- **The form of the file** stands in the guides, so that other programs can write it. A new version of the framework reads the files of the major version before it.
 
 ## Both databases
 
@@ -79,10 +122,10 @@ The same file fits both, and the results are the same.
 
 ## Not included
 
-- Overwriting, and taking only some records of a collection.
-- Files (S-058), history, drafts, and what is in the trash. Of an article with a draft, the public version is taken (S-026).
-- From one running app straight into another, and doing it over the network.
-- Spreadsheets, files of other systems, and apps with another schema.
+- The history of a record, and what is in the trash.
+- Schema files, roles, members and settings: the first two are part of the app, and the others belong to its people.
+- Doing the same with buttons in an app, and at fixed times (S-084).
+- Reading the schema of another system.
 - A few invented records and people for everybody who has the app: S-094. A copy of the whole database: S-086 and S-074.
 
 ## Open questions
