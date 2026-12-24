@@ -35,6 +35,7 @@ export {
   checkHistory,
   finishMigration,
   type History,
+  type LeftBehind,
   type Migration,
   type MigrationCode,
   type MigrationProblem,

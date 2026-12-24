@@ -1,6 +1,6 @@
-// What a migration file holds (RFC 18 rules 3 to 6).
+// What a migration file holds (RFC 18 rules 3 to 6, RFC 49 rule 21).
 import type { Json } from "@unpublished/contracts";
-import { type Collection, hashOf, type Model, type Place, plainForm } from "@unpublished/schema";
+import { type Collection, type HiddenField, hashOf, type Model, type Place, plainForm } from "@unpublished/schema";
 import type { Change } from "./compare.ts";
 
 /** A key that has another package than before (rule 29). */
@@ -19,6 +19,7 @@ export interface Migration {
   readonly packages: Readonly<Record<string, string>>; // the key of a plugin and its package
   readonly model: Model;
   readonly hidden: readonly Collection[];
+  readonly hiddenFields?: readonly HiddenField[]; // absent if there is none
   readonly hash?: string; // only once it is finished
 }
 
