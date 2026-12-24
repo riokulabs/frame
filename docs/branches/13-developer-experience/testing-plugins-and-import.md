@@ -57,12 +57,12 @@ A plugin outside an application uses a small host application from the scaffold.
 | Server code                   | Compiled ES modules with types                              |
 | Interface files               | Built with our preset, hashed, with shared modules left out |
 | Manifest, docs, error catalog | Generated and validated                                     |
-| `sdk`, UI SDK                 | Peer dependencies, never bundled                            |
+| `@riokulabs/frame`, UI SDK    | Peer dependencies, never bundled                            |
 | Install scripts               | Not allowed                                                 |
 
-The report of `fw plugin check` is attached to the release with the versions tested. CI for first-party plugins tests the oldest and newest supported framework version.
+The report of `fw plugin check` is attached to the release with the versions tested. Our own plugins are tested with the framework version that they are released with.
 
-The framework itself is one monorepo. Core packages share one version. First-party plugins have their own versions, and depend on capabilities like anyone else's.
+The framework itself is one monorepo. All packages of ours share one version, our plugins too (EVO-03). These depend on capabilities like anyone else's.
 
 ## Import from other content systems
 

@@ -58,8 +58,8 @@ Plugins get a ready CI template. It runs the plugin against the lowest and highe
 
 ## Experiments
 
-- An experimental feature is imported from `/experimental`, and its contract is 0.x (EVO-10).
-- The application must list it by name in `experimental`. A plugin that uses one cannot enable it for the application.
+- An experimental feature is imported from `/experimental`, and its contract is 0.x (EVO-10). A whole package that is an experiment has the version of all others (EVO-03), so it says so in its manifest and in the first sentence on npm.
+- The application must list it by name in `experimental`. Without that, it does not start. A plugin that uses one cannot enable it for the application.
 - It may change in any minor release, with an upgrade entry. Data it stores must still be migrated or exportable.
 - It has an expiry version. By then it becomes stable or is removed. It cannot stay experimental forever.
 
@@ -69,10 +69,11 @@ VS Code is stricter: [proposed APIs work only in its Insiders build](https://cod
 
 1. Changes merge to one main branch with a change entry, a surface report and, if needed, an upgrade entry.
 2. A `next` build is published every week.
-3. A minor ships when ready, about every six to eight weeks. Patches ship as needed.
-4. A major ships at most once every 12 months, and preferably in November, after the October Node.js promotion. It has a release candidate for at least four weeks.
-5. The **upgrade rehearsal** must pass. It loads a seeded database from the previous release, upgrades it under traffic, compares every record and then rolls the code back before the contract step. It also imports a workspace archive from the previous major.
-6. Packages are published by CI, not from a laptop. Notes list upgrade entries first.
+3. Every release has all packages of ours, with the same version, also those without a change (EVO-03). So one number says what somebody runs.
+4. A minor ships when ready, about every six to eight weeks. Patches ship as needed.
+5. A major ships at most once every 12 months, and preferably in November, after the October Node.js promotion. It has a release candidate for at least four weeks.
+6. The **upgrade rehearsal** must pass. It loads a seeded database from the previous release, upgrades it under traffic, compares every record and then rolls the code back before the contract step. It also imports a workspace archive from the previous major.
+7. Packages are published by CI, not from a laptop. Notes list upgrade entries first.
 
 Within a major, skipping minors is supported. Between majors, the path is latest minor, then next major. Majors cannot be skipped.
 
