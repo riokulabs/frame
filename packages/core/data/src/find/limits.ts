@@ -42,15 +42,23 @@ const anywhere = ["contains", "icontains"];
  * relation, and a workspace has few members. The access rules are not in the question yet, so everybody hears the same.
  */
 function searchesAll(collection: AnyCollection, { where }: Pick<ReadQuestion, "where">): ConditionFault[] {
-  const found = comparisonsIn(where?.condition).filter(({ op }) => anywhere.includes(op)).length;
-  const isFree = found === 0 || isSame(collection, coreMember);
-  if (isFree || holdingIn(where?.condition).some((one) => isNarrow(collection, one))) {
+  const found = searchesIn(where?.condition, isSame(collection, coreMember));
+  if (found === 0 || holdingIn(where?.condition).some((one) => isNarrow(collection, one))) {
     return [];
   }
   const message =
     'Expected: beside "contains" or "icontains", and not inside "or" or "not", a comparison that narrows the list: ' +
     '"eq" or "in" with an ID or a relation, or one such as "eq", "startsWith" or "gte" with a field that comes first in an index.';
   return [{ field: "where", message, limit: { most: 0, found } }];
+}
+
+/** How many look anywhere in a text. Those of the members are free, but not what a relation of theirs leads to. */
+function searchesIn(condition: CheckedCondition = { and: [] }, areMembers = false): number {
+  if ("form" in condition) {
+    return anywhere.includes(condition.op) && !areMembers ? 1 : 0;
+  }
+  const areStill = areMembers && !("relation" in condition && !isSame(condition.collection, coreMember));
+  return partsOf(condition).reduce((sum, part) => sum + searchesIn(part, areStill), 0);
 }
 
 /** Those that every record of the list has to fit. */
@@ -90,9 +98,10 @@ export function tooLargeWith(condition: CheckedCondition = { and: [] }): string 
 }
 
 function comparisonsIn(condition: CheckedCondition = { and: [] }): Compared[] {
-  if ("form" in condition) {
-    return [condition];
-  }
+  return "form" in condition ? [condition] : partsOf(condition).flatMap((part) => comparisonsIn(part));
+}
+
+function partsOf(condition: Exclude<CheckedCondition, Compared>): CheckedCondition[] {
   const { relation: _relation, collection: _collection, ...parts } = { relation: 0, collection: 0, ...condition };
-  return Object.values(parts).flat().flatMap(comparisonsIn);
+  return Object.values(parts).flat();
 }

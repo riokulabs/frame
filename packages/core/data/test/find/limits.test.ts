@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Model } from "@unpublished/schema";
+import { coreMember, type Model } from "@unpublished/schema";
 import { readQuestion } from "../../src/find/read-question.ts";
-import { model, ref } from "./support/helpdesk.ts";
+import { model, pointing, ref } from "./support/helpdesk.ts";
 
 const refusalOf = (question: object, of: Model = model) => {
   const outcome = readQuestion(of, question);
@@ -128,6 +128,26 @@ test("RFC 27 rule 41: inside a relation it counts too, but not in what comes alo
   for (const op of ["contains", "icontains"]) {
     assert.equal(refusalOf({ from: "core.member", where: compared("name", op, "mul") }), "none");
   }
+  // Only the members are few, and not what points to them.
+  const keeper = { ...ref("fld_keeper"), name: "keeper", type: "relation" as const, required: false, unique: false };
+  const kept = {
+    ...customer,
+    fields: [
+      ...customer.fields,
+      { ...keeper, target: coreMember, global: false as const, onDelete: "unlink" as const },
+    ],
+  };
+  const pointedAtBy = [pointing("customer", "keeper")];
+  const withKeeper: Model = {
+    ...searched,
+    collections: [ticket, kept, ...others],
+    core: [{ ...coreMember, pointedAtBy }],
+  };
+  const ofMembers = (some: object) =>
+    refusalOf({ from: "core.member", where: { relation: "customer.keeper", some } }, withKeeper);
+  assert.deepEqual(ofMembers(named), alone);
+  assert.deepEqual(ofMembers({ relation: "keeper", some: named }), alone);
+  assert.equal(ofMembers(compared("name", "eq", "a")), "none");
   // A collection of the app does not become one of the framework by its name or its ID.
   const own = { ...customer, id: "col_member", name: "member" };
   const other: Model = { ...searched, collections: [...searched.collections, own] };
