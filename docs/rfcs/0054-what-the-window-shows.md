@@ -58,9 +58,9 @@ His assistant starts it with `start --json`. In place of the line about the data
 3. The child has an empty standard input. Its standard output and standard error are pipes to the window.
 4. The child has a process group of its own, so Ctrl+C reaches the window alone. The window passes on each SIGINT and SIGTERM once.
 5. If the pipe of the events is closed on the side of the window, the app stops as after SIGTERM. So none stays behind when the window was killed.
-6. The exit code of `start` is that of the app. If a signal ended the app, there is the problem `app.process_ended`, which names the signal, and the code is 1.
+6. The exit code of `start` is that of the app. If a signal ended the app, there is the problem `app.process_ended`, which names the signal, and the code is 1. If the window had passed on a stop before that, it is no problem, and the code is 0.
 7. The child gets the options with which Node.js was started. If a debugger listens in the window, the window closes it before. So the debugger finds the app.
-8. The app writes its events by RFC 30 rules 20 to 22. If the window takes nothing, the app goes on, and `log.missing` later says how many are gone.
+8. The app writes its events by RFC 30 rules 20 to 22. If the window takes nothing, the app goes on, and `log.missing` later says how many are gone. What code prints itself has no such limit, as in every program of Node.js.
 9. With `--json`, the window writes to its own standard output by the same rules.
 
 ### Two forms
@@ -84,7 +84,7 @@ His assistant starts it with `start --json`. In place of the line about the data
     | `start.hook_rests`  | P   | Rule 18, for each hook that rests       | `hook`, `on`                                                                         |
     | `security.allowed`  | P   | Rule 18, for each risk (RFC 31 rule 25) | `setting`, `entries`: how many                                                       |
     | `window.link`       |     | Rule 18                                 | `link`                                                                               |
-    | `start.next`        |     | Rules 21 to 23                          | `do`, `command`, `missing`                                                           |
+    | `start.next`        |     | Rules 21 to 23                          | `do`, `command`, `needs`                                                             |
     | `app.running`       | P   | Rule 18                                 | `milliseconds`, and in development `address`                                         |
     | `start.again`       |     | Rule 20                                 | `milliseconds`                                                                       |
     | `run.problem`       | P   | Each problem of the report              | `where`, `message`, `fix`. The code is in `error`                                    |
@@ -101,25 +101,26 @@ His assistant starts it with `start --json`. In place of the line about the data
     | `window.printed`    |     | Rule 12                                 | `output`, `text`                                                                     |
 
 16. In production, `run.problem` and `run.warning` have no `values`. What RFC 11 and 20 write to standard error stays there beside the entries.
-17. RFC 30 rule 14 gets one more type that only the framework has: `version`, 1 to 64 of the characters `A-Za-z0-9.+-`. A version that is absent or has another form is `none`. `app`, `hook` and `on` are names from a list that is fixed at the start.
+17. RFC 30 rule 14 gets two more types that only the framework has. `version` is 1 to 64 of the characters `A-Za-z0-9.+-`, and a version that is absent or has another form is `none`. `server_code` is 1 to 64 of the characters `A-Z0-9_`, and comes only from `database`, which knows the form of its servers. `app`, `hook` and `on` are names from a list that is fixed at the start.
 
 ### The start
 
 18. When the app is running, the window has the events of the start, once, in the order of the table: from `start.app` to `app.running`. If the app never runs, there is none of them. Problems, warnings and waiting come when they happen.
 19. The name of the target stands in the words of `start.database`, and only if a person is there (RFC 26 rule 12). Otherwise the words say that it was left out. The window takes it from rule 1, and the app does not send it. `targetLeftOut` is always `true`. No other line has the name.
 20. When a saved file starts the app anew (S-090), `start.again` takes the place of `app.running`. Of the other events of the start, only those come again whose values differ from those of the last start.
-21. `start.next` comes only if no workspace has an active member, `core.workspaces` is `one`, and the app has a database. If the question for it fails, there is none.
-22. The first line that fits counts:
+21. `start.next` comes only if no workspace has an active member, and the app has a database. If the question for it fails, there is none.
+22. The first line that fits counts. `command` begins with the name of the program:
 
-    | When                    | `do`         | `command`                               | `missing`   | Words                                                             |
-    | ----------------------- | ------------ | --------------------------------------- | ----------- | ----------------------------------------------------------------- |
-    | Somebody has an account | `add_member` | `["member", "add", "--roles", "owner"]` | `--address` | Make yourself a member, with the address with which you signed up |
-    | `core.signUp` is `true` | `sign_up`    | Absent                                  | Absent      | Open the link, and sign up                                        |
-    | Otherwise               | `add_member` | `["member", "add", "--roles", "owner"]` | Absent      | Make the first member                                             |
+    | When                                           | `do`             | `command`                                     | `needs`     | Words                                                             |
+    | ---------------------------------------------- | ---------------- | --------------------------------------------- | ----------- | ----------------------------------------------------------------- |
+    | `core.workspaces` is `many`, and there is none | `make_workspace` | Absent, until there is a command for it       | Empty       | Make the first workspace                                          |
+    | Somebody has an account                        | `add_member`     | `["fw", "member", "add", "--roles", "owner"]` | `--address` | Make yourself a member, with the address with which you signed up |
+    | `core.signUp` is `true`                        | `sign_up`        | Absent                                        | Empty       | Open the link, and sign up                                        |
+    | Otherwise                                      | `add_member`     | `["fw", "member", "add", "--roles", "owner"]` | Empty       | Make the first member                                             |
 
-23. `missing` names each option whose value only the person knows. The address of an account is in no event.
+23. `needs` names each option whose value only the person knows. With `many`, `add_member` also needs `--workspace`. The address of an account is in no event.
 24. `database.waiting` comes at each change of the reason (RFC 20 rule 40), and again whenever 60 seconds have passed since the last one.
-25. `seconds` counts from the first try. `serverCode` is the code that RFC 20 rule 40 adds. It has 1 to 64 of the characters `A-Z0-9_`, or is left out.
+25. `seconds` counts from the first try. `serverCode` is the code that RFC 20 rule 40 adds, of the type `server_code`. It is there in production too.
 26. `stop.begun` comes at the first stop, if the app was running. `stop.done` is the last event of an app that was running or waiting, unless something else ended the process (RFC 11 rule 38).
 
 ### Each request
@@ -144,9 +145,9 @@ His assistant starts it with `start --json`. In place of the line about the data
 33. `status` is that of the answer. `code` is that of its failure, by RFC 30 rule 8: one that is not in the list of codes is `code.unknown`.
 34. `brokenOff` is `true` if the connection was closed before the whole answer was sent, or RFC 36 rule 38 broke the request off. `status` is absent if nothing was sent.
 35. `stranger` is `true` if the answer was that of RFC 31 rule 15. The words then say that the link was not used. Otherwise its 200 would look like a success.
-36. For what Node.js refuses (RFC 36 rule 8), `http` listens to `clientError`, sends the same status as before, and gives `request.ended` with a number of its own, `kind` and `status` alone. A connection on which no byte came gives none, and one connection gives one at most.
+36. For what Node.js refuses (RFC 36 rule 8), `http` listens to `clientError`, sends the same status as before, closes the connection after it, and gives `request.ended` with a number of its own, `kind` and `status` alone. A connection on which no byte came gives none, and one connection gives one at most.
 37. Each try of a job gives one `job.ended` in development, with `job`, `run`, and as `request` the number of the request that promised it.
-38. An entry of RFC 30 rule 8 is shown in development only if something was thrown. It comes before `request.ended`, and has the same number, the action, and `error` with the places. `window.error` comes after it, with that number too. Two failures at the same time are told apart by it.
+38. An entry of RFC 30 rule 8 is shown in development only if something was thrown that is no refusal (RFC 23 rule 23). It comes before `request.ended`, and has the same number, the action, and `error` with the places. `window.error` comes after it, with that number too. Two failures at the same time are told apart by it.
 39. All other entries of RFC 30, also those of `ctx.log`, are shown in development in both forms.
 
 ### What is in no event
@@ -215,7 +216,7 @@ packages/core/control-plane/src/       who-is-there.ts
 - **RFC 11:** rule 31, in development the line also has the address and the time.
 - **RFC 20:** rule 40, the reason comes again after 60 seconds.
 - **RFC 26:** rule 2, `start` takes `--json`.
-- **RFC 30:** rule 5, in development entries go to the window. Rule 9 holds for the log, and `request.ended` is none of its entries. Rule 14 gets `version`.
+- **RFC 30:** rule 5, in development entries go to the window. Rule 9 holds for the log, and `request.ended` is none of its entries. Rule 14 gets `version` and `server_code`.
 - **RFC 31:** rule 13, the event `window.link`. The output for programs is the window in another form, and no log.
 - **RFC 36:** rule 8, `http` sends these answers itself. `HttpReport` gets `RequestEnded`.
 - **RFC 45 and 51:** the mail that the window shows is `window.mail`.
@@ -244,7 +245,7 @@ packages/core/control-plane/src/       who-is-there.ts
 | S-103.1 | 15 to 19     | An app with two plugins, on both databases, with and without a terminal. Without a version. With signing up off, a hook that rests and a risk, and with none of them. With a database that refuses: only the problem                                                 |
 | S-103.1 | 21 to 23     | Each row of the table, and with a member: none. After the named step was done, the next start names the next one                                                                                                                                                     |
 | S-103.1 | 24 to 26     | With a clock of the test: the same reason for 130 seconds gives three events. The database away and back with 20 failing requests: one each. A stop with a request that runs, one while waiting, and two                                                             |
-| S-103.2 | 27 to 36     | One request for each row of rules 29 and 30, one refused at each step of RFC 36 rule 12, one broken off by each side, one with bytes that are no HTTP, and a connection without a byte                                                                               |
+| S-103.2 | 27 to 36     | One request for each row of rules 29 and 30, one refused at each step of RFC 36 rule 12, one broken off by each side, one with bytes that are no HTTP, after which the connection has ended, and a connection without a byte                                         |
 | S-103.2 | 38           | Two actions that throw at the same moment: each place stands with the number of its own answer                                                                                                                                                                       |
 | S-103.2 | 2 to 9       | In a container: a terminal that takes nothing, while 100 requests are answered. Ctrl+C once and twice. The window killed: the app ends. The app killed: code 1                                                                                                       |
 | S-103.3 | 11 to 14, 16 | Code that prints with `console.log`, `writeSync` and a program of its own, without a line break at the end, and a line of JSON that looks like an event: every line is JSON, and the facts are those of the words. The same app in production, with `--json` and not |
