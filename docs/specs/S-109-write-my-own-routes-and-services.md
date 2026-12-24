@@ -128,7 +128,7 @@ Acceptance criteria:
 - Given a rule, when it runs, then the framework has checked before who asks and for which company. A rule can refuse more, and can never let in somebody who was refused
 - Given a rule says no, when a request comes, then it is `access.denied` or the rule's own sentence, and the code of the route has not run
 - Given several rules fit, when a request comes, then they run from the outside in, and the answer goes back the other way. The order is the one in their file, and files count by their path, so it is the same on every computer. I can ask for the rules of one route and read them in this order
-- Given a rule has a limit, when it is reached, then it fails with `limit.exceeded` and says when to come back. It counts for each person or token, and for each sender where nobody is signed in, over all servers together. In an app without a database, each server counts for itself
+- Given a rule has a limit, when it is reached, then it fails with `limit.exceeded` and says when to come back. It counts for each person or token, and for each sender where nobody is signed in, over all servers together. They compare their counts once a second, so what comes to several of them within that second can pass the limit. In an app without a database, each server counts for itself. Tries of a password are counted as S-033 says, without this second
 - Given a rule fails before the route runs, when the request ends, then it is `system.unexpected`, and nothing has changed. If it fails after a change was saved, it is `system.outcome_unknown`, so that nobody takes it for "nothing happened"
 - Given a rule fits no route, when I check the app, then there is a warning
 - Given a rule for all routes, when somebody signs in or a tool asks whether the app is ready, then it does not run: these addresses belong to the framework
@@ -138,7 +138,7 @@ Acceptance criteria:
 - **An address is as I write it,** without anything in front. One setting puts a prefix before all of the app's own. With several companies, the ways to name one are those of the ready-made routes.
 - **Which failure comes first:** a signature or who asks, then the company, the rules, the right to the route, what was sent, and then the code. So a stranger never learns what a route expects.
 - **Time:** a route that changes something has the 5 seconds of S-051. Any other has 30 seconds until its answer begins, or as many as it states. An answer that goes on has no limit. It ends when the other side is gone or the app stops.
-- **Rights are looked up for each question** of the code. What somebody loses while an answer goes on, it no longer gets.
+- **Rights are looked up anew at least once a second** while the code of a route runs or an answer goes on. In between, rights and records are those of one and the same moment. So the code never gets anything that was written after a right had ended (S-042.4), and what somebody loses, it no longer gets 1 second later at the latest.
 - **Calls to other servers** are not offered to a route that changes something: it may run again after a collision. A route that states no change can call first, and then run an action, but never one with `GET` or `HEAD`.
 - **What the code does by itself,** past the framework, is not undone when a change fails, and no right protects it (FND-05). What belongs after the change becomes an event.
 - **The values that a route gives back** are not looked through. If its role may read more than the caller, its author answers for what goes out.
