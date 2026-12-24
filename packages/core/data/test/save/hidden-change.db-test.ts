@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Model } from "@unpublished/schema";
 import { engine } from "../support/database.ts";
-import { asked, changingDesk, code, conflict, refusedWith, ticket } from "./support/changing.ts";
+import { asked, changingDesk, code, conflict, refusedWith } from "./support/changing.ts";
 import { idOf, model } from "./support/desk.ts";
 
 test(`${engine}: (S) RFC 24 rule 16: whoever may not read a field learns nothing from changing it`, async (t) => {
@@ -67,15 +67,6 @@ test(`${engine}: (S) what is not tested yet is refused as a fault, and nothing i
     create({ id: event, label: "a" }, "event"),
   );
   let before = await everything();
-  // A condition of the right to change, and one of the right to the action on its target.
-  await assert.rejects(change({ title: "b" }, { version: 1 }, asked("editor-of-support")), notYet);
-  const target = act(code("editor-of-support"), async ({ save, data }) => {
-    const askers = code("editor-of-support").bearers ?? [];
-    const action = { name: "ticket.raise", askers };
-    await save.load([{ collection: "ticket", id: ticket, readers: askers, action }]);
-    await data("ticket").update(ticket, { team: "sales" }, { version: 1 });
-  });
-  await assert.rejects(target, notYet);
   const added = act(code(), ({ data }) => data("event").update(event, { label: "b" }, { version: 1 }));
   await assert.rejects(added, notYet);
   assert.deepEqual(await everything(), before);

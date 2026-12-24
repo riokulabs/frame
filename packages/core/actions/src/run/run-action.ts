@@ -17,7 +17,7 @@ import { type Brought, failedToReach, type Input, recordsOf, rememberHooks, runB
 import { bearersOf, Hidden, loadNamed, missingFrom, type Name, namesIn, readBy, withTarget } from "./names.ts";
 import { callerIn } from "./nested.ts";
 import { type ActionRequest, type Call, Ended, failed, outputOf, perform, type World, within } from "./perform.ts";
-import { find, mayAsk, notBuilt, refusedIn, testsEnd, tooRisky } from "./steps.ts";
+import { find, mayAsk, notBuilt, refusedAtEnd, refusedIn, tooRisky } from "./steps.ts";
 
 /** For steps 5 to 11, all tries together (rule 10). */
 const mostMs = 5_000;
@@ -69,10 +69,7 @@ async function prepare(
   signal: AbortSignal,
 ): Promise<Pick<Ready, "values" | "names" | "brought">> {
   const { workspaceId } = request;
-  const later =
-    request.key === undefined
-      ? (testsEnd(world, asking, action) ?? notBuilt(action, checked.values))
-      : notAvailable("a request with a key");
+  const later = request.key === undefined ? notBuilt(action, checked.values) : notAvailable("a request with a key");
   const sent = namesIn(action, checked.values);
   const missing = () => missingFrom(world.data, workspaceId, sent, readBy(sent, action, asking));
   const refusal = later ?? (await within(signal, missing));
@@ -169,10 +166,6 @@ function tries(call: Ready, signal: AbortSignal): (attempt: Attempt) => Promise<
     if (!mayAsk(world, asking, action)) {
       throw new Ended(failure("access.denied"));
     }
-    const later = testsEnd(world, asking, action); // They can have other roles by now.
-    if (later !== undefined) {
-      throw new Ended(later);
-    }
     const save = attempt.begin({ id, now, newId, action: action.name, cause, caller, ...member });
     const sent = withTarget(readBy(names, action, asking), names, action, asking);
     await loadNamed(save, [...sent, ...recordsOf(brought, action, asking)]).catch(refusedIn);
@@ -185,7 +178,7 @@ function tries(call: Ready, signal: AbortSignal): (attempt: Attempt) => Promise<
     });
     const output = outputOf(world, action, checked);
     if (!part.repeated) {
-      await save.end([]);
+      await save.end([]).catch((error: unknown) => refusedAtEnd(error, action));
     }
     // Always with the rights of who asks: the role of `runsAs` may know more.
     const sight = sightOf(save, { name: action.name, by: asker }, asking);

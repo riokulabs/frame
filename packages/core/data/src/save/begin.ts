@@ -7,10 +7,11 @@ import { notYet } from "../error.ts";
 import { collect, type RecordChange, writeHistory } from "../history/history.ts";
 import { type Changing, update } from "./apply.ts";
 import { create } from "./create.ts";
+import { finalsOf } from "./finals.ts";
 import { get } from "./get.ts";
 import { loadNamed, locksOf } from "./lock.ts";
 import { collectionIn } from "./places.ts";
-import { hasCondition, type NewRecord, readableOf } from "./rights.ts";
+import { type NewRecord, readableOf } from "./rights.ts";
 import type { Change, ChangePart, CommitHead, PartAccess, Save } from "./save.ts";
 import { type PartOf, sightings } from "./versions.ts";
 
@@ -37,11 +38,11 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
     const place = { ...options, session };
     const seen = sightings();
     const history = collect();
-    const conditional = new Set<string>();
+    const finals = finalsOf(place);
     const made: Try["made"] = new Map();
     const parts: ChangePart[] = [];
     const { during, end } = untilEnd();
-    const own: Try = { ...place, head, history, locks: seen.noting(locksOf(place)), seen, conditional, made, during };
+    const own: Try = { ...place, head, history, locks: seen.noting(locksOf(place)), seen, finals, made, during };
     return {
       part(part, bearers): PartAccess {
         const about = { name: part.name, place: parts.push(part) - 1, asked: part.asked === true };
@@ -51,12 +52,9 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
       },
       async load(named) {
         const since = seen.now();
-        seen.loaded(await loadNamed(place, own.locks, head.action, named), since);
-        for (const { id, action } of named) {
-          if (action !== undefined && hasCondition(access.ruleOf(action.askers, action.name))) {
-            conditional.add(id);
-          }
-        }
+        const { locked, asked } = await loadNamed(place, own.locks, head.action, named);
+        seen.loaded(locked, since);
+        asked.forEach(finals.asked);
       },
       changed: (readers) => [...made.values()].flatMap((record) => changeFor(access, readers, record)),
       async end(events) {
@@ -64,6 +62,7 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
         if (events.length > 0) {
           notYet("an event");
         }
+        await finals.check();
         const runs = history.runs();
         if (runs.length > 0) {
           await writeHistory(session, head, parts, runs);

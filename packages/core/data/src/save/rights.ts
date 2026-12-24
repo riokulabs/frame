@@ -3,7 +3,7 @@ import { type Access, type Decision, decide, type Principal, type Rule } from "@
 import { holds, type Loaded, type Plain, type Way } from "@unpublished/conditions";
 import type { Ref } from "@unpublished/contracts";
 import type { Collection } from "@unpublished/schema";
-import { DataError, notYet } from "../error.ts";
+import { DataError } from "../error.ts";
 import type { Filled } from "./content.ts";
 import { askedOf, relatedIn, wholeOf } from "./loaded.ts";
 
@@ -13,6 +13,10 @@ export interface NewRecord {
   /** What `data` itself writes, by the name of the system field. */
   readonly system: Readonly<Record<string, string | number | null>>;
   readonly filled: readonly Filled[];
+}
+/** A new record, or one that is there, as it will be after a change that is not written yet. */
+export interface NextRecord extends NewRecord {
+  readonly wasThere?: true;
 }
 type Rules = Pick<Access, "ruleOf">;
 
@@ -47,37 +51,21 @@ export function checkCreate({ rule, declared }: Creating, record: NewRecord, loa
   }
 }
 
-/**
- * Whether these fields may be changed. A right with a condition is refused as a fault of the framework, and never passed
- * over: the record after the change is not tested yet.
- */
-export function checkChange({ rule, declared }: Creating, given: readonly Filled[]): void {
-  if (hasCondition(rule, declared)) {
-    notYet("a change of a record for which a right or a restriction has a condition");
-  }
-  if (declared) {
-    return; // Only the restrictions would count, and there are none.
-  }
-  const fields = given.map(({ field }) => field);
-  const decision = decide({ rule, reading: "new record", record: unasked, after: "no change", fields });
-  if (!decision.ok) {
-    throw refusalOf(decision, given);
-  }
-}
-
-/** A declared right takes the place of the grants, so only the restrictions count. */
-export const hasCondition = ({ sides, must }: Rule, declared = false): boolean =>
+/** Whether what the record holds makes a difference. */
+export const hasCondition = ({ sides, must }: Rule): boolean =>
   must.length > 0 ||
-  (!declared &&
-    sides.some(({ parts }) => parts.some(({ before, after = before }) => !isAlways(before) || !isAlways(after))));
+  sides.some(({ parts }) => parts.some(({ before, after = before }) => !isAlways(before) || !isAlways(after)));
 const isAlways = (plain: Plain) => "and" in plain && plain.and.length === 0;
 
-const neverAsked = () => {
-  throw new TypeError("A right without a condition asks nothing of the record.");
-};
-const unasked: Loaded = { value: neverAsked, has: neverAsked };
+/** What a rule asks after a change, in the place of what it asks before one. */
+export const afterRule = (rule: Rule): Rule => ({
+  ...rule,
+  sides: rule.sides.map(({ parts }) => ({
+    parts: parts.map(({ before, after = before, fields }) => ({ before: after, fields })),
+  })),
+});
 
-function refusalOf({ code, message, fields = [] }: Extract<Decision, { ok: false }>, filled: readonly Filled[]) {
+export function refusalOf({ code, message, fields = [] }: Extract<Decision, { ok: false }>, filled: readonly Filled[]) {
   if (code !== "access.field_denied") {
     return code === "access.restricted" ? new DataError(code, message ?? "You may not do this.") : denied();
   }
@@ -94,32 +82,35 @@ export function readableOf(access: Rules, readers: readonly Principal[], record:
   if (!isInMemory(record, wholeOf(rule))) {
     return undefined;
   }
-  const loaded = loadedNew(record, rule, new Map());
+  const loaded = loadedNext(record, rule, new Map());
   const may = (fields: Filled["field"][]) =>
     decide({ rule, reading: "new record", record: loaded, after: "no change", fields }).ok;
   return may([]) ? record.filled.filter(({ field }) => may([field])) : undefined;
 }
 
-/** A relation of a new record that has a value. */
+/** A relation of the record that has a value. */
 export interface Link {
   readonly name: string;
   readonly field: Ref;
   readonly target: Ref;
   readonly id: string;
+  readonly isGiven: boolean;
 }
 /** By `askedOf`, what a rule asks about the records that the new one points to. */
 export type Answers = Map<string, boolean>;
 
 export const linksOf = ({ filled }: NewRecord): Link[] =>
-  filled.flatMap(({ name, field, value }) =>
-    field.type === "relation" && value !== null ? [{ name, field, target: field.target, id: String(value) }] : [],
+  filled.flatMap(({ name, field, value, isGiven }) =>
+    field.type === "relation" && value !== null
+      ? [{ name, field, target: field.target, id: String(value), isGiven }]
+      : [],
   );
 
 /** Only a record that has an ID of its own can point to itself. */
 export const isItself = ({ collection, id }: NewRecord, { target, id: to }: Link): boolean =>
   to === id && target.owner === collection.owner && target.id === collection.id;
 
-/** The relation of the new record that a question goes along, in either direction, if it has a value. */
+/** The relation of the record that a question goes along, in either direction, if it has a value. */
 export function linkFor(record: NewRecord, relation: Way): Link | undefined {
   if ("from" in relation && keyOf(relation.from.collection) !== keyOf(record.collection)) {
     return undefined;
@@ -129,16 +120,20 @@ export function linkFor(record: NewRecord, relation: Way): Link | undefined {
 }
 
 /** Nothing else points to a new record yet, so of the questions from the other side only itself can answer yes. */
-export function loadedNew(record: NewRecord, { params }: Pick<Rule, "params">, answers: Answers): Loaded {
+export function loadedNext(record: NextRecord, { params }: Pick<Rule, "params">, answers: Answers): Loaded {
   const { system, filled } = record;
   const values = new Map(filled.map(({ field, value }) => [keyOf(field), comparedOf(field.type, value)]));
   const loaded: Loaded = {
     has(relation, some) {
       const link = linkFor(record, relation);
-      if (link === undefined || ("from" in relation && !isItself(record, link))) {
+      const itself = link !== undefined && isItself(record, link);
+      if (itself && holds(some, loaded, params)) {
+        return true;
+      }
+      if ("to" in relation ? link === undefined || itself : record.wasThere !== true) {
         return false;
       }
-      const answer = isItself(record, link) ? holds(some, loaded, params) : answers.get(askedOf(relation, some));
+      const answer = answers.get(askedOf(relation, some));
       if (answer === undefined) {
         throw new TypeError("A rule asks about a related record that was not loaded.");
       }
@@ -147,7 +142,7 @@ export function loadedNew(record: NewRecord, { params }: Pick<Rule, "params">, a
     value(part) {
       const value = "system" in part ? system[part.system] : "owner" in part ? values.get(keyOf(part)) : undefined;
       if (value === undefined) {
-        throw new TypeError("A rule asks for a field that a new record does not have.");
+        throw new TypeError("A rule asks for a field that was not read.");
       }
       return value;
     },
