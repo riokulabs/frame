@@ -39,6 +39,7 @@
     "@unpublished/schema": "workspace:*",
     "@unpublished/sdk": "workspace:*",
     "@unpublished/testing": "workspace:*",
+    "esbuild": "0.28.2",
     "jscpd": "5.4.3",
     "typescript": "7.0.2"
   }
