@@ -1,6 +1,7 @@
 // Opens the database of an app before its plugins start, and closes it after they stopped (RFC 20 rules 36, 38 and 45).
 import { randomUUID } from "node:crypto";
 import { ListElsewhereError, makeDefaultWorkspace } from "@unpublished/control-plane";
+import { makeTokenStore, readTokenKey, type TokenStore } from "@unpublished/data";
 import {
   announce,
   type Database,
@@ -30,6 +31,7 @@ export interface OpenApp {
   readonly workspaceId: string;
   /** With which it makes and reads the marks of pages. */
   readonly markKeys: readonly PurposeKey[];
+  readonly tokens: TokenStore;
 }
 export type Opened =
   | { readonly ok: true; readonly open: OpenApp }
@@ -61,7 +63,10 @@ export function attemptsToOpen(options: AppDatabase, history: History, markKeys:
         if (problem !== undefined) {
           return { ok: false, problem };
         }
-        return { ok: true, open: { database, processId, workspaceId: await makeWorkspace(options), markKeys } };
+        // With one workspace, the directory with the key stands in the database of the app.
+        const tokens = makeTokenStore(database, await readTokenKey(database));
+        const workspaceId = await makeWorkspace(options);
+        return { ok: true, open: { database, processId, workspaceId, markKeys, tokens } };
       } catch (error) {
         return { ok: false, problem: problemOf(error) };
       }
