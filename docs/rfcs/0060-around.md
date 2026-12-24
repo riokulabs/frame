@@ -76,29 +76,33 @@ There, whoever adds a controller has to think of these lines. NestJS also has mi
 ## How it works
 
 - **When.** After the caller and the company are known, and before the right to the route is checked (step 4 of [RFC 58](./0058-routes.md)). So a rule can refuse more, and nobody whom it lets pass is spared the checks that follow.
-- **Order.** From the outside in: the files by their path, and in a file from top to bottom. The answer goes back the other way. `roles` come before `limit`, and `limit` before own code. The command `routes` shows all routes, and `routes "GET /projects/:project/summary"` the rules of one, in this order.
+- **Order.** From the outside in: the files by their path, in a file from top to bottom, and the answer goes back the other way. So a `timing` in the first file also sees what a later rule refuses. One rule can have both, `around(address, { roles, limit }, code)`: its own `roles` come first, then its `limit`, then its code. The command `routes` shows all routes, and `routes "GET /projects/:project/summary"` the rules of one, in this order.
 - **What it covers.** `/internal/*` is `/internal` and everything below, however deep. `*` is everything. A method in front narrows it, and `GET` stands for `HEAD` too. What counts is the address that somebody asked for, without the prefix of the app and the part that names a company. So a route `/:area/list` is covered too when somebody asks for `/internal/list`. The rule compares the same decoded parts of the address that the router uses, so another spelling, such as `/%69nternal/list`, does not get past it.
 - **What it does not cover.** The addresses of the framework: `/.ready`, `/.auth/` and the link in development.
 - **What it gets.** What a reading route gets, but not the body: `who`, `workspace`, `data` with the rights of the caller, `log`, `now`, `use`, `params` as texts, and `route` with the method, the address and the action. `route.address` is what stands in the code, such as `/invite/:token`, and never what somebody typed. So it can go into a log. On an open route there is no `data`.
-- **What it can do.** Refuse, answer in place of the route by returning something, or call `next`. The answer has `status`, `headers`, which it can change, and `value` if it is JSON. It cannot change what was sent: for that, `replace` the route.
+- **What it can do.** Refuse, answer in place of the route by returning a value, or call `next`. The answer has `status`, `headers`, which it can change, and `value` if it is JSON. Returning nothing after `next`, or returning what `next` gave (`return next()`, as in Hono or Koa), passes that answer on. Any other value takes its place. A rule cannot change what was sent: for that, `replace` the route.
 - **Refuse before `next`, not after it.** By then the route has run, and "no" would be untrue. A `refuse` after `next` counts like any other error there.
 - **A rule that answers by itself** does it before the right to the route is checked. So what it gives has to be meant for everybody who gets this far. It is no place to keep answers of a route: Tom would get what only Ana may read.
 - **`Cache-Control` from a rule** counts only for open routes that do not ask who is signed in. Everywhere else `no-store` stays, whatever a rule for `*` says, and the log in development tells it. Only the route itself can say something else about its own answer.
-- **`next` never throws.** If the route refuses or fails, or the request is broken off, it gives that answer like any other, with its `status` and `code`, such as `access.denied`. So `timing` above writes a line for each request without a `try`. The rule does not get the error itself: that stands in the log with the number of the request.
+- **`next` never throws.** If the route refuses or fails, or the request is broken off, it gives that answer like any other, with its `status` and `code`, such as `access.denied`. So `timing` above writes a line without a `try`, also for a refusal. What never gets as far as the rules has a line in the log of the framework alone: nobody signed in, an unknown company, a wrong signature, or too many requests to an open route. The rule does not get the error itself: that stands in the log with the number of the request.
 - **`load`** runs right before the handler, when what was sent is valid, in the order of the list. In a route that changes something, it is inside the transaction. Its result is in the object of the handler under its name. A name that is there already, such as `who`, `data` or `params`, or two of one name, is a problem in the check.
 
 ## Limits
 
-A limit counts for each member, for each token by itself, and for each sender where nobody is signed in. A sender is what it is for passwords: the address behind the proxies that the operator named, and of IPv6 the first 64 bits ([RFC 52](./0052-counting-tries.md)). `by` counts something else, such as the company:
+A limit counts for each member, for each token by itself, and for each sender where nobody is signed in. A sender is what it is for passwords: the address behind the proxies that the operator named, and of IPv6 the first 64 bits ([RFC 52](./0052-counting-tries.md)). `by` counts something else together:
 
 ```ts
-export const perCompany = around("/exports/*", { limit: "10 per hour", by: ({ workspace }) => workspace.id });
+export const exports = around("/exports/*", { limit: "10 per hour", by: "company" });
+export const perInvoice = around("/invoices/:invoice/*", { limit: "60 per hour", by: ({ params }) => params.invoice });
 ```
 
+- **Companies never share a count.** The company is part of every key, whatever `by` gives. If `by` gives nothing, the request counts for its caller, as without `by`.
 - **All routes of a rule share its count.** A route can have a `limit` of its own beside it, and both hold.
-- **An open route has 60 per minute for each sender,** unless the route itself has a `limit`. A limit in a rule comes on top and never takes its place. The limit for the sender is looked at first, and what it refuses counts nowhere else. So one stranger cannot use up what a rule gives to a whole company. A signed route has none, but messages with a wrong signature count in those 60.
-- **Over the limit:** `limit.exceeded` with 429, and `Retry-After` says when the next request can succeed. A refused request does not count.
-- **How it counts.** In the memory of each server, in a window that slides. Once a second, each server adds what is new to the database in one statement, and reads what the others have. So a request costs no statement. What reaches several servers within the same second can pass the limit.
+- **An open route has 60 per minute for each sender,** each route by itself, unless the route has a `limit` of its own. A limit in a rule comes on top and never takes its place. This one is looked at before all rules, so one stranger cannot use up what a rule gives to a whole company. A signed route has none, but messages with a wrong signature count, 60 per minute for each sender.
+- **Over the limit:** `limit.exceeded` with 429, and `Retry-After` says when the next request can succeed.
+- **What counts.** A request that some limit refuses counts at none. One that is refused for another reason, such as a missing right, counts for its caller, but not in a count that `by` shares. So Ben, who may not export, uses up nothing of his company.
+- **How it counts.** In the memory of each server, in a window that slides, by the time of the database. Once a second, each server that counted something sends two small statements: one adds what is new, one reads the counts of the callers that it saw in this window. So a request costs no statement, and what reaches several servers within the same second can pass the limit.
+- **Limits per hour or longer** ask the database once when a server sees a caller for the first time in a window, before it decides. Otherwise ten exports on one server and ten on the next would pass "10 per hour". So a restart gives nobody a new limit either.
 - **If the database does not answer,** or the app has none, each server counts for itself. A limit never stops a request because counting failed.
 - **Passwords do not count this way.** Their tries stay exact ([RFC 52](./0052-counting-tries.md)).
 - **Memory:** at most 100,000 callers for each server. Beyond that, those that were quiet longest are forgotten. The table holds no address and no ID, but a hash with a key.
@@ -120,7 +124,7 @@ export const perCompany = around("/exports/*", { limit: "10 per hour", by: ({ wo
 ## What it costs
 
 - A rule around `*` runs for every request. Which rules can fit a route is worked out at the start, so a route without one pays nothing.
-- One small statement a second for each server that counted something, and a table that is emptied by itself.
+- Two small statements a second for each server that counted something, one more for each caller of a long limit, and a table that is emptied by itself.
 - Somebody can write a slow rule. Its time counts in the 30 seconds of the request, and the log in development shows it.
 
 ## Order of building
