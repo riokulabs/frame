@@ -25,8 +25,9 @@ Acceptance criteria:
 - Given a file of the app with a route, when the app starts, then the route answers, and I named it nowhere else. That holds for an app without a schema file and without a database too
 - Given a route says what it takes from the address, behind the `?` and in the body, when a request comes, then its code gets each value checked and with its type. If one is wrong, missing or not stated, it fails with `input.invalid`, which names each and never shows what was sent, and none of the code has run
 - Given I describe what comes with a check from another library that follows Standard Schema, when a request is wrong, then the failure has the same form. The library's own sentence can repeat what was sent, so it is in the answer only if the route says so
+- Given a message with a form that another company decides, when the route says that its body is not checked, then the code gets it as it came. The check names each such route
 - Given a body as JSON, a form, a text or bytes, when the route says which, then it gets that, and always the bytes as they came as well. Another kind gives `request.invalid`. One above the limit of the app, or the route's own, gives `request.too_large`
-- Given the code gives back a value, when the request ends, then it is sent as JSON with 200, and nothing as 204. It can also give a status, headers, a page, bytes, something that goes on, or another address to go to
+- Given the code gives back a value, when the request ends, then it is sent as JSON with 200, and nothing as 204. It can also give a status, headers, a page, bytes, something that goes on, or another address to go to. A route that changes something gives no bytes and nothing that goes on, because its answer waits until all is saved
 - Given a page, when a text is put into it, then the browser shows it as text, also if somebody typed `<script>` there. Only what the code marks as part of the page itself is taken as such. No script runs on any page, unless the route names it
 - Given the code refuses with a sentence, when the request ends, then it is `action.refused` with this sentence. If it throws, it is `system.unexpected` with the number of the request and nothing of the error, and in development the window names the place (S-103)
 - Given `/invoices/overdue` and `/invoices/:invoice`, when the first is asked for, then the route with the fixed word answers, whichever file stands first
@@ -73,6 +74,7 @@ Acceptance criteria:
 - Given a route says that anybody may ask, when somebody without an account does, then its code runs. A sign-in that comes along counts for nothing there
 - Given an open route, when the app starts or is checked, then it is named with its file and its role, so that none is open unnoticed
 - Given an open route names a role, when its code reads or changes something, then it may do what this role may, and nothing else. Without one, it fails with `access.denied`. `owner` and a role that does not exist are a problem in the check
+- Given a plugin brings an open route, when the app does not name its address in the configuration, then the route is closed, and the check says so
 - Given a route that needs a signature, when a message comes without one, with a wrong one, or with one whose time is more than 5 minutes away from now, then all get the same `auth.required`. It is checked on the bytes as they came, before anything else reads them
 - Given the secret of a signature changes, when I name the old one beside the new one, then both count until I take the old one away. If none is set, the app does not start
 - Given an open route with the company in its address, when that company does not exist, then the answer is the same as when the code looks for a record that is not there: `data.not_found`, or what the route gives in its place. So nobody finds out which companies there are
@@ -133,7 +135,8 @@ Acceptance criteria:
 - **Which failure comes first:** a signature or who asks, then the company, the rules, the right to the route, what was sent, and then the code. So a stranger never learns what a route expects.
 - **Time:** a route that changes something has the 5 seconds of S-051. Any other has 30 seconds until its answer begins, or as many as it states. An answer that goes on has no limit. It ends when the other side is gone or the app stops.
 - **Rights are looked up for each question** of the code. What somebody loses while an answer goes on, it no longer gets.
-- **What the code does by itself,** such as calling another server or writing a file, is not undone when a change fails, and no right protects it (FND-05). What belongs after the change becomes an event.
+- **Calls to other servers** are not offered to a route that changes something: it may run again after a collision. A route that states no change can call first, and then run an action.
+- **What the code does by itself,** past the framework, is not undone when a change fails, and no right protects it (FND-05). What belongs after the change becomes an event.
 - **The values that a route gives back** are not looked through. If its role may read more than the caller, its author answers for what goes out.
 - **Pages of other websites** may use a route as they may a ready-made one, no more.
 - **The numbers** 5 minutes, 60 in a minute and 30 seconds are first values. A message with a signed time is remembered for 30 days.
