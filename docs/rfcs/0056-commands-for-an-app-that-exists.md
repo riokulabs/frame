@@ -231,7 +231,7 @@ Beside these, the commands give the codes of `check`.
 ## Changes to other RFCs
 
 - **RFC 26:** rule 1, the new commands. Rule 2, `--help` with `--json`. Rule 4, an option that says so can stand several times. Rule 9, `next`.
-- **RFC 54:** `start.next` gets the form of `Next`: `command` begins with the name of the program, and `missing` becomes `needs`.
+- **RFC 54:** nothing changes. `start.next` has `command` and `needs` in the form of `Next`.
 
 ## What we did not choose, and why
 
