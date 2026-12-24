@@ -1,5 +1,6 @@
 // RFC 19 rules 2 to 4, 9, 13 and 56: the steps for what is added or gets stricter, as text. No server is asked.
 import { test } from "node:test";
+import type { Field } from "@unpublished/schema";
 import { app } from "../fixtures/helpdesk-model.ts";
 import {
   addColumn,
@@ -16,6 +17,7 @@ import {
   foreignKey,
   having,
   link,
+  loose,
   noIndex,
   noUnique,
   setDefault,
@@ -26,6 +28,16 @@ import {
   text9,
   ticket,
 } from "../support/steps.ts";
+
+/** A text of a list has a default in its column, and one that anybody writes has none (RFC 17 rule 9). */
+const level: Field = {
+  ...app("fld_level"),
+  name: "level",
+  type: "enum",
+  options: ["a", "b", "\\'", "it's \\"],
+  ...loose,
+};
+const levels = { postgres: 'varchar(64) COLLATE "C"', mariadb: "varchar(64) COLLATE utf8mb4_nopad_bin" };
 
 test("rule 2: a new collection gets its table with its indexes, then its foreign keys", () => {
   check({ model: [team] }, having(link), {
@@ -57,22 +69,25 @@ test("rule 2: a new collection gets its table with its indexes, then its foreign
 
 test("rules 2, 3 and 56: a new field that is required and unique is so only while contracting", () => {
   // The text of the default is that of RFC 17 rule 24.
-  check(having(), having(change(code, { required: true, unique: true, default: "it's \\" })), {
+  check(having(), having(change(level, { required: true, unique: true, default: "it's \\" })), {
     postgres: {
       expand: [
-        addColumn.postgres("code", 'varchar(512) COLLATE "C"'),
-        setDefault.postgres("code", "SET DEFAULT E'it''s \\\\'"),
+        addColumn.postgres("level", 'varchar(64) COLLATE "C"'),
+        setDefault.postgres("level", "SET DEFAULT E'it''s \\\\'"),
       ],
       contract: [
-        ...[findEmpty.postgres("code"), findRepeated.postgres("code")],
-        ...[setRequired.postgres("code"), addUnique.postgres("code")],
+        ...[findEmpty.postgres("level"), findRepeated.postgres("level")],
+        ...[setRequired.postgres("level"), addUnique.postgres("level")],
       ],
     },
     mariadb: {
-      expand: [addColumn.mariadb("code", text9), setDefault.mariadb("code", "SET DEFAULT 'it''s \\\\'")],
+      expand: [addColumn.mariadb("level", levels.mariadb), setDefault.mariadb("level", "SET DEFAULT 'it''s \\\\'")],
       contract: [
-        ...[findEmpty.mariadb("code"), findRepeated.mariadb("code")],
-        ...[setRequired.mariadb("code", `${text9} NOT NULL DEFAULT 'it''s \\\\'`), addUnique.mariadb("code")],
+        ...[findEmpty.mariadb("level"), findRepeated.mariadb("level")],
+        ...[
+          setRequired.mariadb("level", `${levels.mariadb} NOT NULL DEFAULT 'it''s \\\\'`),
+          addUnique.mariadb("level"),
+        ],
       ],
     },
   });
@@ -151,20 +166,20 @@ test("rule 2: an index of its own that is listed from now on is the same one", (
 });
 
 test("rules 2 and 56: another default, and none", () => {
-  const having9 = (value?: string, required = false) =>
-    having(change(code, { required, ...(value === undefined ? {} : { default: value }) }));
-  check(having9("a"), having9("\\'"), {
-    postgres: { expand: [setDefault.postgres("code", "SET DEFAULT E'\\\\'''")] },
-    mariadb: { expand: [setDefault.mariadb("code", "SET DEFAULT '\\\\'''")] },
+  const havingLevel = (value?: string, required = false) =>
+    having(change(level, { required, ...(value === undefined ? {} : { default: value }) }));
+  check(havingLevel("a"), havingLevel("\\'"), {
+    postgres: { expand: [setDefault.postgres("level", "SET DEFAULT E'\\\\'''")] },
+    mariadb: { expand: [setDefault.mariadb("level", "SET DEFAULT '\\\\'''")] },
   });
   // Without NULL, MariaDB would refuse a record that leaves the column out.
-  check(having9("a"), having9(), {
-    postgres: { expand: [setDefault.postgres("code", "DROP DEFAULT")] },
-    mariadb: { expand: [setDefault.mariadb("code", "DROP DEFAULT")] },
+  check(havingLevel("a"), havingLevel(), {
+    postgres: { expand: [setDefault.postgres("level", "DROP DEFAULT")] },
+    mariadb: { expand: [setDefault.mariadb("level", "DROP DEFAULT")] },
   });
-  check(having9("a", true), having9(undefined, true), {
-    postgres: { expand: [setDefault.postgres("code", "DROP DEFAULT")] },
-    mariadb: { expand: [setDefault.mariadb("code", "DROP DEFAULT")] },
+  check(havingLevel("a", true), havingLevel(undefined, true), {
+    postgres: { expand: [setDefault.postgres("level", "DROP DEFAULT")] },
+    mariadb: { expand: [setDefault.mariadb("level", "DROP DEFAULT")] },
   });
   const other = change(status, {
     initial: app("st_new"),
@@ -195,9 +210,9 @@ test("rules 2 and 4: a field becomes required, with a fill value and without", (
 });
 
 test("rule 2: a field becomes optional and keeps its default", () => {
-  check(having(change(code, { required: true, default: "a" })), having(change(code, { default: "a" })), {
-    postgres: { expand: [allowEmpty.postgres("code")] },
-    mariadb: { expand: [allowEmpty.mariadb("code", `${text9} DEFAULT 'a'`)] },
+  check(having(change(level, { required: true, default: "a" })), having(change(level, { default: "a" })), {
+    postgres: { expand: [allowEmpty.postgres("level")] },
+    mariadb: { expand: [allowEmpty.mariadb("level", `${levels.mariadb} DEFAULT 'a'`)] },
   });
 });
 

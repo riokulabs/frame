@@ -71,7 +71,7 @@ export interface MemoryOptions {
 
 export function memoryData(options: MemoryOptions): Memory {
   const { collisions = 0 } = options;
-  const { holds } = readingFrom(options, []);
+  const { holds, get } = readingFrom(options, []);
   const saved: Saved[] = [];
   const asked: Asked[] = [];
   const memory: Memory = {
@@ -79,6 +79,7 @@ export function memoryData(options: MemoryOptions): Memory {
     asked,
     begun: 0,
     at: (workspaceId, work) => work({ workspaceId }),
+    read: (_, readers) => (collection) => ({ get: (id, { select } = {}) => get(readers, { collection, id }, select) }),
     missing: async (_, named) => named.flatMap((record, index) => (holds(record) ? [] : [index])),
     // Once, and then again 3 times at most (RFC 16 rule 19).
     attempt: async (workspaceId, work, signal) => {

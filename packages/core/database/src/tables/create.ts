@@ -56,7 +56,7 @@ export const addForeignKey = (engine: Engine, { name }: Table, key: Key): string
   `FOREIGN KEY (${listed(engine, key.columns)}) ` +
   // The tables of accounts have no workspace, so the ID is all that points there (RFC 45).
   `REFERENCES ${quoted(engine, key.target ?? "")} (${listed(engine, key.columns.length === 1 ? ["id"] : ["workspace_id", "id"])}) ` +
-  "ON DELETE RESTRICT";
+  `ON DELETE ${key.onDelete === "cascade" ? "CASCADE" : "RESTRICT"}`;
 
 export const listed = (engine: Engine, names: readonly string[]) =>
   names.map((name) => quoted(engine, name)).join(", ");

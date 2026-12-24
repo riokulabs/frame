@@ -43,7 +43,7 @@ As an operator, I can name the one role that everybody gets, so that a stranger 
 Acceptance criteria:
 
 - Given no role is named, when somebody signs up, then they are no member, and each request gets the answer for a workspace that they may
-  not see (S-024)
+  not see (S-024), except for what is open to everybody (S-091.1)
 - Given I name `owner`, or a role that the app does not have, when the app starts, then it fails with `settings.invalid_value`, which
   names the setting. A plugin or a member can neither set nor change it
 - Given I name a role and signing up is turned off (S-033.4), when a stranger tries, then it still fails with `access.denied`: the role
@@ -88,7 +88,7 @@ No difference.
 
 ## Not included
 
-- An app in which each customer has a workspace of their own, and a stranger starts one. That needs a spec of its own.
+- An app in which each customer has a workspace of their own, and a stranger starts one (S-093).
 - Asking to be let in, and approving it. Letting in only the addresses of one company.
 - More than one role, reading without an account, and removing many people at once.
 

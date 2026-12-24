@@ -68,6 +68,7 @@ function readField(field: Field, given: unknown): Read {
     case "number":
       return given === undefined ? { value: null, isGiven: false } : { fault: "no value, it is counted" };
     case "relation":
+      return readLink(field, isUnavailable(given) ? undefined : given);
     case "file":
       return (given ?? null) === null && "required" in field && field.required
         ? { fault: "a value" }
@@ -75,6 +76,20 @@ function readField(field: Field, given: unknown): Read {
     default:
       return readValue(field, given);
   }
+}
+
+function readLink(field: OfType<"relation">, given: unknown): Read {
+  if ((given ?? null) === null) {
+    return "required" in field && field.required ? { fault: "a value" } : { value: null, isGiven: given !== undefined };
+  }
+  const fault = faultOf({ type: "id" }, given);
+  return fault === undefined ? { value: given, isGiven: true } : { fault };
+}
+
+/** What somebody got in place of a link that they may not see. It counts as not given (rule 57). */
+function isUnavailable(given: unknown): boolean {
+  const entries = entriesOf(given);
+  return entries?.size === 1 && entries.get("unavailable") === true;
 }
 
 function readValue(field: ValueField, given: unknown): Read {
@@ -101,9 +116,12 @@ function faultOf(shape: Parameters<typeof checkValue>[0], value: unknown): strin
   return checked.ok ? undefined : checked.faults.join("; ");
 }
 
-/** A text is brought into the form NFC, and a moment has its milliseconds. So what is tested is what will stand there. */
-function asSaved({ type }: ValueField, value: unknown): unknown {
-  switch (type) {
+/**
+ * A text is brought into the form NFC, a moment has its milliseconds and a decimal number all its places. So what is tested
+ * is what will stand there, and the history has it as the column gives it back.
+ */
+function asSaved(field: ValueField, value: unknown): unknown {
+  switch (field.type) {
     case "string":
     case "text":
       return String(value).normalize("NFC");
@@ -113,12 +131,22 @@ function asSaved({ type }: ValueField, value: unknown): unknown {
       const { start, end } = value as { start: string; end: string | null };
       return { start: momentOf(start), end: end === null ? null : momentOf(end) };
     }
-    case "money":
+    case "decimal":
+      return withPlaces(String(value), field.scale);
+    case "money": {
+      const { amount, currency } = value as { amount: string; currency: string };
+      return { amount: withPlaces(amount, 4), currency };
+    }
     case "zonedDatetime":
       return { ...(value as object) };
     default:
       return value;
   }
+}
+
+function withPlaces(number: string, scale: number): string {
+  const [whole = "", after = ""] = number.split(".");
+  return scale === 0 ? whole : `${whole}.${after.padEnd(scale, "0")}`;
 }
 
 const momentOf = (value: unknown) => new Date(String(value)).toISOString();
@@ -128,7 +156,9 @@ function refuseLater({ name, fields }: Collection, filled: readonly Filled[], gi
     notYet(`a new record of ${name}, which has a number that is counted`);
   }
   const later = filled.find(
-    ({ name: own, field }) => ["relation", "file"].includes(field.type) && (given.get(own) ?? null) !== null,
+    ({ name: own, field, value }) =>
+      (field.type === "file" && (given.get(own) ?? null) !== null) ||
+      (field.type === "relation" && value !== null && (field.target.owner === "core" || "many" in field)),
   );
   if (later !== undefined) {
     notYet(`a value in ${later.name}, because nothing tests yet what it points to`);

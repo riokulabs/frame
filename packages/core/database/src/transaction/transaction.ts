@@ -3,8 +3,8 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { checkValue } from "@unpublished/schema";
 import type { Connection, Engine, Line, Pool } from "../connect/connect.ts";
-import { DatabaseError } from "./errors.ts";
-import { repeat, runOnce, type Transaction, type Work } from "./repeat.ts";
+import { DatabaseError, readOnly, unavailable } from "./errors.ts";
+import { isConflict, repeat, runOnce, type Transaction, type Work } from "./repeat.ts";
 import { makeSession, type Session } from "./session.ts";
 
 export { forbiddenPart } from "./allowed.ts";
@@ -68,17 +68,32 @@ function checkedMs(statementMs: number): number {
 export function callsOf(engine: Engine, pool: Pool): Calls {
   const call =
     (kind: keyof Calls): Calls["read"] =>
-    async (workspaceId, run, options) => {
-      if (!checkValue({ type: "id" }, workspaceId).ok) {
-        throw new DatabaseError(
-          "workspace.missing",
-          "No workspace was named, or not by its ID. Run this code for a request, a job or an event.",
-        );
-      }
+    (workspaceId, run, options) => {
       const inSession = (query: Line["query"], work: Work) => run(makeSession(engine, workspaceId, query, work));
-      return inTransaction(engine, pool, kind, inSession, options);
+      return inWorkspace(engine, pool, kind, workspaceId, inSession, options);
     };
   return { read: call("read"), transaction: call("transaction") };
+}
+
+/**
+ * Each transaction of a workspace begins here. Inside this package only: nothing here looks for the workspace in a
+ * statement, so whoever calls it writes that into each one.
+ */
+export async function inWorkspace<T>(
+  engine: Engine,
+  pool: Pool,
+  kind: keyof Calls,
+  workspaceId: string,
+  run: (query: Line["query"], work: Work) => Promise<T>,
+  options?: CallOptions,
+): Promise<T> {
+  if (!checkValue({ type: "id" }, workspaceId).ok) {
+    throw new DatabaseError(
+      "workspace.missing",
+      "No workspace was named, or not by its ID. Run this code for a request, a job or an event.",
+    );
+  }
+  return inTransaction(engine, pool, kind, run, options);
 }
 
 /** For each pool, what runs inside the function of a call. It outlives the call in whatever the function left behind. */
@@ -106,7 +121,7 @@ export async function inTransaction<T>(
     const own = { holds: true };
     try {
       return await pool.use(async (connection) => {
-        const transaction = await begin(connection, beginning);
+        const transaction = await begin(connection, kind, beginning, statementMs);
         return runOnce(transaction, (work) => inside.run(own, run, transaction.query, work), signal);
       });
     } finally {
@@ -115,19 +130,52 @@ export async function inTransaction<T>(
   }, signal);
 }
 
-async function begin(connection: Connection, statements: readonly string[]): Promise<Transaction> {
+/** A standby of PostgreSQL refuses to begin with this. For every other statement it means "not supported". */
+const standby = "0A000";
+const saveMs = 5000;
+/** The longest that a timer can wait. */
+const longestMs = 2 ** 31 - 1;
+
+async function begin(
+  connection: Connection,
+  kind: keyof Calls,
+  statements: readonly string[],
+  statementMs: number,
+): Promise<Transaction> {
   let hasEnded = false;
-  const end = async (text: string) => {
+  // A server that hangs keeps no limit, so the connection is broken off here (rules 47 and 48). Whoever waits for it
+  // then hears `database.unavailable`.
+  const ask = async (text: string, values: readonly unknown[], ms = Math.min(statementMs + 1000, longestMs)) => {
+    const limit = setTimeout(connection.breakOff, ms);
+    try {
+      return await connection.query(text, values);
+    } catch (error) {
+      const cause = error instanceof DatabaseError ? error.cause : undefined;
+      throw kind === "transaction" && cause !== undefined && readOnly.has(cause.code) ? unavailable(cause) : error;
+    } finally {
+      clearTimeout(limit);
+    }
+  };
+  const commit = async () => {
     hasEnded = true;
-    await connection.query(text, []);
+    if (!connection.works()) {
+      throw unavailable(); // It broke before, so nothing was saved (rule 20).
+    }
+    try {
+      await ask("COMMIT", [], saveMs);
+    } catch (error) {
+      // A `read` had nothing to save.
+      throw kind === "read" || isConflict(error) ? error : outcomeUnknown(error);
+    }
   };
   try {
     for (const statement of statements) {
-      await connection.query(statement, []);
+      await ask(statement, []);
     }
   } catch (error) {
     connection.breakOff();
-    throw error;
+    const cause = error instanceof DatabaseError ? error.cause : undefined;
+    throw kind === "transaction" && cause?.code === standby ? unavailable(cause) : error;
   }
   return {
     async query(text, values) {
@@ -135,15 +183,25 @@ async function begin(connection: Connection, statements: readonly string[]): Pro
       if (hasEnded) {
         throw new TypeError("This session was used after its function ended. Wait for each statement in the function.");
       }
-      return connection.query(text, values);
+      return ask(text, values);
     },
-    commit: () => end("COMMIT"),
+    commit,
     undo: async () => {
+      hasEnded = true;
       try {
-        await end("ROLLBACK");
+        await ask("ROLLBACK", []);
       } catch {
         connection.breakOff();
       }
     },
   };
+}
+
+/** Whether it was saved shows only in the database (rule 21). */
+function outcomeUnknown(error: unknown): DatabaseError {
+  return new DatabaseError(
+    "database.outcome_unknown",
+    "Saving did not end as it should, so nobody knows whether this was saved. Look for it before you do it again.",
+    error instanceof DatabaseError ? error.cause : undefined,
+  );
 }

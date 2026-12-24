@@ -1,8 +1,10 @@
 // What a running app writes: its problems, and that it is running (RFC 11 rules 31 and 35).
 import { writeSync } from "node:fs";
-import type { LoadProblem, RunProblem } from "@unpublished/contracts";
+import { type LoadProblem, type RunProblem, safeText } from "@unpublished/contracts";
 import { inWords, warningInWords } from "@unpublished/kernel";
-import type { AppProblem } from "../prepare/prepare.ts";
+import type { AppProblem, PreparedApp } from "../prepare/prepare.ts";
+import type { OpenProblem } from "./open.ts";
+import type { ServeProblem } from "./serve.ts";
 
 type Output = 1 | 2;
 const longestPause = 1_000; // Milliseconds. A reader that takes nothing for so long does not hold up the end.
@@ -27,5 +29,17 @@ export function write(output: Output, text: string): void {
 }
 
 /** The warnings stand last, beside the problems that one of them may explain. */
-export const report = (problems: readonly (AppProblem | RunProblem)[], warnings: readonly LoadProblem[] = []): void =>
-  write(2, [...problems.map(inWords), ...warnings.map(warningInWords)].join(""));
+export const report = (
+  problems: readonly (AppProblem | OpenProblem | RunProblem | ServeProblem)[],
+  warnings: readonly LoadProblem[] = [],
+): void => write(2, [...problems.map(inWords), ...warnings.map(warningInWords)].join(""));
+
+export function sayResting(hooks: PreparedApp["resting"]): void {
+  for (const { id, on } of hooks) {
+    const why =
+      on === undefined
+        ? "rests, because the app does not have the plugin that it is about"
+        : `on ${safeText(on)} rests, because the app has no plugin ${safeText(on.split(".", 1).join())}`;
+    write(2, `The hook ${id} ${why}.\n`);
+  }
+}

@@ -3,6 +3,7 @@ import type { Json } from "@unpublished/contracts";
 import type { Collection, Field, FieldRef, IndexPart, Model, Ref, Take } from "../model.ts";
 import { hashOf, plainForm } from "../version.ts";
 import {
+  type AddedField,
   type CollectionFile,
   type FieldContent,
   member,
@@ -39,6 +40,9 @@ function named<T>(all: ReadonlyMap<string, T>, name: string): T {
 /** The names of one file, each with what it points to. */
 const refsOf = (owner: string, parts: readonly { readonly id: string; readonly name: string }[]) =>
   new Map(parts.map(({ id, name }): [string, Ref] => [name, { owner, id }]));
+
+const refsOfAdded = (added: readonly AddedField[]) =>
+  added.map(({ name, owner, content }): [string, Ref] => [name, { owner, id: content.id }]);
 
 function relationSettings({ target: name, onDelete = "restrict" }: RelationContent, targets: Targets) {
   const { ref, scope } = named(targets, name);
@@ -110,7 +114,9 @@ function collectionFrom(file: CollectionFile, { targets, byName, pointers }: Aro
   const { owner, content } = file;
   const { id, name, plural, scope, title, mode = "normal", extendable = mode === "normal", indexes = [] } = content;
   const fields = refsOf(owner, content.fields);
-  const partOf = (part: string): IndexPart => (isSystemField(part) ? { system: part } : { field: named(fields, part) });
+  const added = file.added ?? { fields: [], indexes: [] };
+  const all = new Map([...fields, ...refsOfAdded(added.fields)]);
+  const partOf = (part: string): IndexPart => (isSystemField(part) ? { system: part } : { field: named(all, part) });
   const fieldsAt = (relation: string) => {
     const field = content.fields.find((one) => one.name === relation);
     const thing = named(byName, field?.type === "relation" ? field.target : relation);
@@ -119,8 +125,11 @@ function collectionFrom(file: CollectionFile, { targets, byName, pointers }: Aro
   return {
     ...{ owner, id, name, plural, scope, mode, extendable },
     ...(title === undefined ? {} : { title: named(fields, title) }),
-    fields: content.fields.map((field) => fieldFrom(field, owner, fields, targets)),
-    indexes: indexes.map((index) => index.map(partOf)),
+    fields: [
+      ...content.fields.map((field) => fieldFrom(field, owner, fields, targets)),
+      ...added.fields.map((one) => fieldFrom({ ...one.content, name: one.name }, one.owner, fields, targets)),
+    ],
+    indexes: [...indexes, ...added.indexes.map(({ names }) => names)].map((index) => index.map(partOf)),
     ...(content.takes === undefined ? {} : { takes: content.takes.map((take) => takeFrom(take, fields, fieldsAt)) }),
     pointedAtBy: pointers.get(name) ?? [],
   };
@@ -128,13 +137,20 @@ function collectionFrom(file: CollectionFile, { targets, byName, pointers }: Aro
 
 /** For each name of a collection, what points to it: in the order of `files`, then of their fields. */
 function pointersIn(files: readonly CollectionFile[]): Map<string, FieldRef[]> {
-  const pointers = files.flatMap(({ owner, content: { id, fields } }) =>
-    fields
-      .filter((field) => field.type === "relation")
-      .map((field) => ({
-        target: field.target,
-        from: { collection: { owner, id }, field: { owner, id: field.id } },
-      })),
+  const pointers = files.flatMap(({ owner, content: { id, fields }, added }) =>
+    [
+      ...fields.map((field) => ({ owner, field })),
+      ...(added?.fields ?? []).map((one) => ({ owner: one.owner, field: one.content })),
+    ].flatMap((one) =>
+      one.field.type === "relation"
+        ? [
+            {
+              target: one.field.target,
+              from: { collection: { owner, id }, field: { owner: one.owner, id: one.field.id } },
+            },
+          ]
+        : [],
+    ),
   );
   const byTarget = Map.groupBy(pointers, ({ target }) => target);
   return new Map([...byTarget].map(([target, all]) => [target, all.map(({ from }) => from)]));

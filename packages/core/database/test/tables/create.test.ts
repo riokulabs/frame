@@ -154,12 +154,17 @@ test("RFC 17 rule 21: every table stands before the first foreign key, also when
     "sys_token",
     "sys_token_secret",
     "sys_sign_in",
+    "sys_try",
+    "sys_try",
+    "sys_job",
+    "sys_job",
   ];
   const ofFramework = [
     ...["sys_record", "sys_counter", "sys_commit", "sys_change", "sys_change_values", "sys_change_large"],
     ...["sys_made", "sys_outbox", "sys_request_key", "sys_trash", "sys_trash_link"],
     ...["sys_member_role", "sys_access", "sys_token", "sys_token_secret"],
-    ...["sys_user", "sys_user_password", "sys_sign_in", "sys_link", "sys_directory", "sys_workspace"],
+    ...["sys_user", "sys_user_password", "sys_sign_in", "sys_link", "sys_try"],
+    ...["sys_job", "sys_job_name", "sys_directory", "sys_token_key", "sys_workspace"],
   ];
   for (const engine of engines) {
     const kinds = statements(engine, modelOf(post, thread)).map((text) =>
@@ -181,12 +186,8 @@ test("RFC 17 rule 21: every table stands before the first foreign key, also when
 });
 
 const settings = { required: false, unique: false } as const;
-const string = (value: string): Field => ({
-  ...app("fld_a"),
-  name: "a",
-  type: "string",
-  max: 512,
-  default: value,
+const choice = (value: string): Field => ({
+  ...{ ...app("fld_a"), name: "a", type: "enum", options: [value], default: value },
   ...settings,
 });
 const defaultsIn = (engine: Engine, ...fields: Field[]) => {
@@ -211,15 +212,14 @@ test("RFC 17 rule 24: a default cannot end its text", () => {
     ["'); DROP TABLE one; --", "''); DROP TABLE one; --"],
   ];
   for (const [value, inside] of texts) {
-    assert.deepEqual(defaultsIn("postgres", string(value)), [`E'${inside}'`]);
-    assert.deepEqual(defaultsIn("mariadb", string(value)), [`'${inside}'`]);
+    assert.deepEqual(defaultsIn("postgres", choice(value)), [`E'${inside}'`]);
+    assert.deepEqual(defaultsIn("mariadb", choice(value)), [`'${inside}'`]);
   }
 });
 
 test("RFC 17 rules 9 and 24: a default of every type that may have one", () => {
   const field = (name: string) => ({ ...app(`fld_${name}`), name });
   const fields: Field[] = [
-    { ...field("a"), type: "string", max: 9, default: "x", ...settings },
     { ...field("b"), type: "integer", default: -3, ...settings },
     { ...field("c"), type: "decimal", precision: 9, scale: 2, default: "-1.50", ...settings },
     { ...field("d"), type: "bigint", default: "9223372036854775807", ...settings },
@@ -231,11 +231,11 @@ test("RFC 17 rules 9 and 24: a default of every type that may have one", () => {
     { ...field("j"), type: "enum", options: ["x", "y"], default: "y", ...settings },
   ];
   assert.deepEqual(defaultsIn("postgres", ...fields), [
-    ...["E'x'", "-3", "E'-1.50'", "E'9223372036854775807'", "E'2026-12-23'", "E'10:00:00'"],
+    ...["-3", "E'-1.50'", "E'9223372036854775807'", "E'2026-12-23'", "E'10:00:00'"],
     ...["E'2026-12-23T10:00:00.5Z'", "1e-7", "true", "E'y'"],
   ]);
   assert.deepEqual(defaultsIn("mariadb", ...fields), [
-    ...["'x'", "-3", "'-1.50'", "'9223372036854775807'", "'2026-12-23'", "'10:00:00'"],
+    ...["-3", "'-1.50'", "'9223372036854775807'", "'2026-12-23'", "'10:00:00'"],
     ...["'2026-12-23T10:00:00.5'", "1e-7", "true", "'y'"],
   ]);
 });
@@ -244,7 +244,7 @@ test("RFC 17 rule 24: false, 0 and an empty text are defaults too", () => {
   const fields: Field[] = [
     { ...app("fld_a"), name: "a", type: "boolean", default: false, required: true },
     { ...app("fld_b"), name: "b", type: "integer", default: 0, ...settings },
-    { ...app("fld_c"), name: "c", type: "string", max: 9, default: "", ...settings },
+    { ...app("fld_c"), name: "c", type: "enum", options: [""], default: "", ...settings },
   ];
   assert.deepEqual(defaultsIn("postgres", ...fields), ["false", "0", "E''"]);
   assert.deepEqual(defaultsIn("mariadb", ...fields), ["false", "0", "''"]);

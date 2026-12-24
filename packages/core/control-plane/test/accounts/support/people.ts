@@ -5,6 +5,7 @@ import { connect, createServer, type Socket } from "node:net";
 import type { TestContext } from "node:test";
 import type { PasswordCall, PasswordCheck } from "@unpublished/contracts";
 import {
+  type AccountRows,
   accountsOf,
   type DatabaseOptions,
   type Engine,
@@ -12,6 +13,7 @@ import {
   openDatabase,
   tablesOf,
 } from "@unpublished/database";
+import { hashOf } from "@unpublished/schema";
 import { makeAccounts } from "../../../src/accounts/accounts.ts";
 
 const { TEST_DATABASE: text } = process.env;
@@ -25,16 +27,31 @@ export const [ana, ben] = ["ana@example.com", "ben@example.com"];
 export const [ofAna, ofBen] = ["the password of Ana", "the password of Ben"];
 export const newSecret = () => randomBytes(32).toString("base64url");
 
-type SignIn = (call: PasswordCall) => Promise<string | undefined>;
-const honest: SignIn = async ({ store, address, password }) => {
+type Ask = PasswordCheck["signIn"];
+const signsIn: Ask = async ({ store, address, password }) => {
   const user = await store.userByAddress(address);
-  if (user === undefined || user.passwordHash !== `hash of ${password}`) {
+  if (user === undefined || user.passwordHash !== hashOf(password)) {
     return undefined;
   }
   const secret = newSecret();
   await store.makeSignIn(user.id, secret);
   return secret;
 };
+const signsUp: Ask = async ({ store, address, password }) => {
+  if ((await store.userByAddress(address)) !== undefined) {
+    return undefined;
+  }
+  const user = await store.makeUser(address);
+  await store.setPassword(user, hashOf(password));
+  const secret = newSecret();
+  await store.makeSignIn(user, secret);
+  return secret;
+};
+interface Server extends Partial<DatabaseOptions> {
+  readonly signUp?: Ask;
+  /** Stands between the code under test and the tables. */
+  readonly between?: (rows: AccountRows) => AccountRows;
+}
 
 /** Ana and Ben have passwords. `open` starts one more server of the same app. */
 export async function people(t: TestContext) {
@@ -48,14 +65,17 @@ export async function people(t: TestContext) {
   const { name, remove } = await makeTestDatabase(options, built.tables);
   t.after(remove);
 
-  const open = async (signIn: SignIn = honest, more: Partial<DatabaseOptions> = {}) => {
+  const open = async (signIn: Ask = signsIn, { signUp = signsUp, between = (rows) => rows, ...more }: Server = {}) => {
     const database = await openDatabase({ ...options, name, max: 2, ...more });
     t.after(() => database.close(AbortSignal.timeout(2000)));
     const tables = accountsOf(database);
     const calls: PasswordCall[] = [];
     let writes = 0;
     const check: PasswordCheck = {
-      signUp: () => assert.fail("Nobody signs up here."),
+      signUp: (call) => {
+        calls.push(call);
+        return signUp(call);
+      },
       signIn: (call) => {
         calls.push(call);
         return signIn(call);
@@ -63,17 +83,17 @@ export async function people(t: TestContext) {
     };
     const transaction: typeof tables.transaction = (run) => {
       writes += 1;
-      return tables.transaction(run);
+      return tables.transaction((rows) => run(between(rows)));
     };
     const accounts = makeAccounts({ tables: { ...tables, transaction }, check });
-    /** `calls` of the provider, and how often a sign-in was written. */
+    /** `calls` of the provider, and how many transactions there were. */
     return { ...accounts, tables, calls, writes: () => writes };
   };
   const first = await open();
   const add = (address: string, secret: string) =>
     first.tables.transaction(async (rows) => {
       const id = await rows.addUser(address);
-      await rows.setPassword(id, `hash of ${secret}`);
+      await rows.setPassword(id, hashOf(secret));
       return id;
     });
   return { ...first, open, anaId: await add(ana, ofAna), benId: await add(ben, ofBen) };

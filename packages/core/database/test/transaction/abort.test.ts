@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { getEventListeners } from "node:events";
 import { test } from "node:test";
 import { repeat, runOnce, type Work } from "../../src/transaction/repeat.ts";
 
@@ -80,4 +81,34 @@ test("RFC 16 rule 26: aborted after saving began, the caller hears how the savin
     runOnce(transaction, async () => {}, stop.signal),
     (error) => error === failed,
   );
+});
+
+test("RFC 16 rule 26: aborted after a plain function threw at once, nothing ends the process", async () => {
+  const unheard: unknown[] = [];
+  const hear = (error: unknown) => unheard.push(error);
+  process.on("unhandledRejection", hear);
+  const [arrived, stop] = [[] as string[], new AbortController()];
+  const reason = new Error("The caller went away.");
+  const run = (work: Work): Promise<void> => {
+    void work(async () => {
+      await new Promise(setImmediate);
+      stop.abort(reason);
+    });
+    throw new Error("at once");
+  };
+  await assert.rejects(runOnce(transactionOn(arrived), run, stop.signal), (error) => error === reason);
+  await new Promise(setImmediate);
+  process.off("unhandledRejection", hear);
+  assert.deepEqual([arrived, unheard], [["undo"], []]);
+});
+
+test("RFC 16 rule 26: a signal that lives on keeps nothing of a call that is over", async () => {
+  const { signal } = new AbortController();
+  await runOnce(transactionOn([]), async () => {}, signal);
+  const failed = new Error("thrown by the function");
+  const run = async () => {
+    throw failed;
+  };
+  await assert.rejects(runOnce(transactionOn([]), run, signal), (error) => error === failed);
+  assert.equal(getEventListeners(signal, "abort").length, 0);
 });

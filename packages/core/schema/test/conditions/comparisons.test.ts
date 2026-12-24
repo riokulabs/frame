@@ -142,7 +142,7 @@ test("RFC 21 rule 37: every comparison of an amount is known as one, so that no 
 });
 
 test("RFC 21 rule 36: a name with two meanings is refused, and the fault names both only for the collection asked", () => {
-  const currency: Field = { owner: "cost", id: "fld_currency", name: "currency", type: "text" } as Field;
+  const currency: Field = { owner: "cost", id: "fld_currency", name: "cost.currency", type: "text" } as Field;
   const added = {
     ...model,
     collections: model.collections.map((one) =>
@@ -155,7 +155,7 @@ test("RFC 21 rule 36: a name with two meanings is refused, and the fault names b
     [
       "field",
       'Expected: a name with one meaning. "cost.currency" is the currency of the field "cost", and also the field ' +
-        '"currency" of the plugin "cost". One of the two needs another name.',
+        '"cost.currency" of the plugin "cost". One of the two needs another name.',
     ],
   ]);
   const behind = readCondition(added, app("col_task"), { relation: "ticket", some: asked }, filter);

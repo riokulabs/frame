@@ -28,7 +28,7 @@ export async function outOfReach(
     if (first !== undefined && rule !== undefined && !rule.never && ids.length > 0) {
       const { collection } = first;
       const listed = {
-        ...{ collection, tables, table: tableIn(tables, collection), rule, ids, select: [] },
+        ...{ model, collection, tables, table: tableIn(tables, collection), rule, ids, select: [], sort: [] },
         offset: 0,
         readable: readableBy({ model, access }, first.readers),
       };

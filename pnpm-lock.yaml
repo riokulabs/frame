@@ -200,6 +200,12 @@ importers:
       '@unpublished/auth-better':
         specifier: workspace:*
         version: link:packages/plugins/auth-better
+      '@unpublished/calls':
+        specifier: workspace:*
+        version: link:packages/core/calls
+      '@unpublished/cli':
+        specifier: workspace:*
+        version: link:packages/core/cli
       '@unpublished/conditions':
         specifier: workspace:*
         version: link:packages/core/conditions
@@ -227,6 +233,9 @@ importers:
       '@unpublished/kernel':
         specifier: workspace:*
         version: link:packages/core/kernel
+      '@unpublished/mail':
+        specifier: workspace:*
+        version: link:packages/core/mail
       '@unpublished/runtime':
         specifier: workspace:*
         version: link:packages/core/runtime
@@ -272,6 +281,25 @@ importers:
       '@unpublished/schema':
         specifier: workspace:*
         version: link:../schema
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+
+  packages/core/calls:
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+
+  packages/core/cli:
+    dependencies:
+      '@unpublished/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@unpublished/kernel':
+        specifier: workspace:*
+        version: link:../kernel
     devDependencies:
       '@types/node':
         specifier: 26.6.12
@@ -379,6 +407,12 @@ importers:
         specifier: 7.8.0
         version: 7.8.0
 
+  packages/core/mail:
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+
   packages/core/runtime:
     dependencies:
       '@unpublished/access':
@@ -390,12 +424,18 @@ importers:
       '@unpublished/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@unpublished/control-plane':
+        specifier: workspace:*
+        version: link:../control-plane
       '@unpublished/data':
         specifier: workspace:*
         version: link:../data
       '@unpublished/database':
         specifier: workspace:*
         version: link:../database
+      '@unpublished/http':
+        specifier: workspace:*
+        version: link:../http
       '@unpublished/kernel':
         specifier: workspace:*
         version: link:../kernel
