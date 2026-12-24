@@ -17,6 +17,7 @@ import {
   price,
   type State,
   setDefault,
+  survey,
   surveyLink,
   team,
   teamIndex,
@@ -97,6 +98,18 @@ test("rule 27: a hidden relation loses its foreign key at once and keeps its ind
 test("rule 27: every column and a unique index of a hidden field stay", () => {
   check(on([cost, token]), off(cost, token), { postgres: {}, mariadb: {} });
   check(off(cost, token), on([cost, token]), { postgres: {}, mariadb: {} });
+});
+
+test("rules 23 and 27: a hidden collection keeps the default of its own field, which has the same ID as an added one", () => {
+  const before: State = { model: [team, ticket([level]), survey(level)] };
+  check(
+    before,
+    { ...off(level), hidden: [survey(level)] },
+    {
+      postgres: { expand: [setDefault.postgres("level", "DROP DEFAULT")] },
+      mariadb: { expand: [setDefault.mariadb("level", "DROP DEFAULT")] },
+    },
+  );
 });
 
 test("rule 27: a hidden field stays as it is while the app changes the same table", () => {
