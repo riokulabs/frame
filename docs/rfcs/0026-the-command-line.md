@@ -51,26 +51,29 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
 
 1. These are the commands:
 
-   | Command                                       | Does                                             | Rests on          |
-   | --------------------------------------------- | ------------------------------------------------ | ----------------- |
-   | `check [--all]`                               | Rules 17 to 25                                   | RFC 20            |
-   | `resolve`                                     | Chooses the plugins and writes the lock file     | `lockApp`, RFC 15 |
-   | `migrate plan [--answers <file>]`             | Writes `next.json`. The file holds the `Answers` | RFC 18            |
-   | `migrate finish --name <slug>`                | Closes it                                        | RFC 18            |
-   | `migrate expand`                              | First part of each new migration                 | RFC 19            |
-   | `migrate contract`                            | Second part. **Deletes for good**                | RFC 19            |
-   | `database reset`                              | Rules 32 to 35. **Deletes for good**             |                   |
-   | `action run <name> --workspace --as --input`  | Rules 36 to 41                                   | RFC 23            |
-   | `create <folder> --engine`                    | Rules 42 to 46                                   |                   |
-   | `member add --name --roles --workspace`       | Makes a member with roles                        | RFC 38 rule 25    |
-   | `token create`, `token replace`, `token stop` | With the asker of `--as`                         | RFC 39 rule 33    |
-   | `api accept [--allow-breaking]`               | Writes `api.json`. Needs no database             | RFC 37            |
-   | `api describe [--openapi 3.1]`                | Writes the description. Needs no database        | RFC 37            |
-   | `mail test <address>`                         | RFC 51 rule 22                                   | RFC 51            |
-   | `start`                                       | `runApp`. Rules 9 to 16 do not hold for it       | RFC 11, RFC 20    |
+   | Command                                           | Does                                                      | Rests on          |
+   | ------------------------------------------------- | --------------------------------------------------------- | ----------------- |
+   | `check [--all]`                                   | Rules 17 to 25                                            | RFC 20            |
+   | `resolve`                                         | Chooses the plugins and writes the lock file. Rule 51     | `lockApp`, RFC 15 |
+   | `types`                                           | Rule 52                                                   | RFC 46            |
+   | `migrate plan [--answers <file>]`                 | Writes `next.json`. The file holds the `Answers`. Rule 51 | RFC 18            |
+   | `migrate finish --name <slug>`                    | Closes it                                                 | RFC 18            |
+   | `migrate expand`                                  | First part of each new migration                          | RFC 19            |
+   | `migrate contract`                                | Second part. **Deletes for good**                         | RFC 19            |
+   | `database reset`                                  | Rules 32 to 35. **Deletes for good**                      |                   |
+   | `action run <name> --workspace --as --input`      | Rules 36 to 41                                            | RFC 23            |
+   | `create <folder> --engine`                        | Rules 42 to 46                                            |                   |
+   | `member add --name --roles --address --workspace` | Makes a member with roles                                 | RFC 38 rule 25    |
+   | `token create`, `token replace`, `token stop`     | With the asker of `--as`                                  | RFC 39 rule 33    |
+   | `api accept [--allow-breaking]`                   | Writes `api.json`. Needs no database                      | RFC 37            |
+   | `api describe [--openapi 3.1]`                    | Writes the description. Needs no database                 | RFC 37            |
+   | `mail test <address>`                             | RFC 51 rule 22                                            | RFC 51            |
+   | `start`                                           | `runApp`. Rules 9 to 16 do not hold for it                | RFC 11, RFC 20    |
 
 2. Every command takes `--help`, and every one but `start` takes `--json`: `start` goes on, and writes its log. Those that delete for good, and `action run`, take `--try`.
-3. The app is the nearest folder with an `app.config.json`, from the present one upwards. `--app <folder>` names another one. If that folder or its `app.config.json` belongs to another user of the computer, the answer is `cli.foreign_folder`, before the file is read, unless `--app` named it. Otherwise somebody could put an app into `/tmp`, and `check` in a folder below would run their code.
+3. The app is the nearest folder with an `app.config.json`, from the present one upwards. `--app <folder>` names another one. Without such a file anywhere, the answer is `cli.no_app`, which names the folder where the search began, and nothing is loaded. If `--app` names a folder without it, the answer is `app.config_not_loaded` (RFC 9 rule 3).
+
+   Unless `--app` named the folder, the owners are looked at before the file is read. Each of these has to belong to whoever runs the command: the file, its folder, and every folder above it. If a link leads to the file, the link and the folders of its target count too. A folder above, and a link, may also belong to root. The file and its folder may too, if neither its group nor others can write there, as in an image. If one of them belongs to somebody else, or nobody can say to whom, the answer is `cli.foreign_folder`, and nothing further up is taken. Otherwise somebody could put an app into `/tmp`, and `check` in a folder below would run their code. What is loaded is the path without links that was looked at. Windows has no such owners, so nothing is looked at there.
 4. Options are read with `parseArgs` of Node.js, in strict mode. An option that is given twice is wrong.
 5. An unknown command or option gives `cli.unknown_command` or `cli.unknown_option`, before anything of the app is read. It suggests the nearest known name, if at most 2 letters have to be changed, added, removed or swapped.
 
@@ -92,8 +95,10 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
 
 17. `check` runs `prepareApp` (RFC 20) with `outside: false`. Its steps are those of RFC 20 rule 1.
 18. `outside: false` means that no variable, no `.env`, no file of `APP_SETTINGS_FILE` and no reference is read. The child then gets only `PATH`, `HOME`, `TMPDIR` and `LANG` from the environment. A value that is absent is then no problem. One that stands in `app.config.json` and is wrong is a problem as always.
+
+    If the code of a plugin or of the app throws, the text of that error is never shown, and nothing else that the thrown value brings along: it could hold a password, and an answer is stored and passed on. The answer names the plugin or the file, and says to start the app to see the text.
 19. The tables are made for the engine that `app.config.json` names. If it names none, they are made for both, and a problem that both have is given once.
-20. The answer has `notRun`, the steps that could not run because of a problem, and `notChecked`: `outside`, `database`, and `migrations` if an app with collections has no finished one yet (RFC 20 rule 30).
+20. The answer has `notRun`, the steps that could not run because of a problem, and `notChecked`: `outside`, `database`, and `migrations` if an app with collections has no finished one yet (RFC 20 rule 30). `notFollowed` names each secret whose reference nobody followed, by its place in the settings.
 21. With `--all`, values from outside are read and checked. If that worked, the database is opened and compared with `fits` (RFC 19). Whatever is in `notRun` or `notChecked` then means exit code 1.
 22. Warnings are shown and do not change the exit code. With `--json` they are in `result.warnings`.
 23. The child writes the name of each plugin, or of the file of the app, to the pipe before it loads it, with a write that waits. After 60 seconds, the parent ends the child with `SIGKILL`. The answer is `plugin.load_failed` or `app.load_failed` for the last name. The text says that this was loading then, and that any code in the process may have done it, such as a timer of another plugin or a condition of an access rule.
@@ -102,7 +107,7 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
 
 ### The target
 
-26. The target is the database that the settings under `core` name. Its name is `<databaseName>@<databaseHost>:<databasePort>`, always with the port. Two databases behind `localhost` would otherwise have one name.
+26. The target is the database that the settings under `core` name. Its name is `<databaseName>@<databaseHost>:<databasePort>`, always with the port. Two databases behind `localhost` would otherwise have one name. A port that is set nowhere is that of the engine. The host is a name or an IP address, without a scheme or a port. One of IPv6 is written without brackets in the setting, and stands in brackets here: `desk@[::1]:5432`. The name of the database has at most 63 bytes, which both engines take. Anything else is `settings.invalid_value`, so the name is never cut and two of them never look the same.
 27. `core.environment` is a new setting: `development`, `test` or `production`. It can only come from outside the app. In `app.config.json` it gives `settings.invalid_value`. If it is absent, or is another word, the target counts as `production`; `check` and `start` give `settings.invalid_value` for another word.
 
     It also counts as `production` if the host, the port or the name of the database comes from another place than this word. The places are the four of rule 28; a port that is set nowhere does not count. So with `development` in `.env` and a host in a variable, the word does not speak of that host.
@@ -133,21 +138,31 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
 
 ### A new app
 
-42. `create` makes the folder if it is not there. If it holds anything, the answer is `cli.folder_not_empty`, and nothing in it changes.
+42. `create` makes the folder if it is not there. If it holds anything, the answer is `cli.folder_not_empty`, and nothing in it changes. If the folder belongs to somebody else, also an empty one, the answer is `cli.foreign_folder` before anything is written: its owner could replace `package.json` before the packages are installed.
 43. First it writes `.creating`, which is removed at the end. A folder with `.creating` counts as empty if everything else in it is a plain file or folder that `create` itself would write. That list is in the program. A link counts as something else. What is there from before is removed and made new, also `.env`, and no file is ever written through: each is opened so that it fails if the name exists.
-44. It writes `package.json`, `app.config.json`, `tsconfig.json`, `.gitignore`, `.env`, `compose.yaml`, and the folders `schema/`, `access/`, `actions/` and `migrations/` with one small example. It runs no other program, and prints the commands that come next.
+44. It writes `package.json`, `app.config.json`, `tsconfig.json`, `.gitignore`, `.env`, `compose.yaml`, the script that makes the accounts of rule 46, and the folders `schema/`, `access/`, `actions/` and `migrations/` with one small example.
+    - `app.config.json` names the plugins for REST and for accounts, and the second one under `providers` for `core.auth`.
+    - The role of the example reads and creates the records of the example, and no more.
+    - `migrations/` has the finished first migration of the example, for the engine of `--engine`. There is no lock file, because nothing is installed yet.
+
+    It runs no other program, and prints the commands that come next, in this order: go into the folder, install, `resolve`, start the database, `migrate expand`, `start`. Each works right after the one before, so `migrate expand` never meets a database that is still starting. Then it says how somebody who has signed up becomes a member: `member add --address`. The printed commands never take the program from the registry of npm if it is not installed: a package of somebody else could have its name.
 45. `.env` has a random password of 32 bytes for each account of the database, a random `core.appKey` (RFC 27 rule 25), and `APP__CORE__ENVIRONMENT=development`. It is made with rights for its owner alone, and `.gitignore` names it. The host, port and name of the database stand there too (rule 27).
-46. `compose.yaml` starts the lowest supported version of the engine, takes the passwords from `.env`, and is reachable from this computer only. It has two accounts from the start: one for migrations, and one for the app without any right of its own. `migrate expand` gives that one what it needs (RFC 19 rule 52).
+46. `compose.yaml` starts the lowest supported version of the engine, takes the passwords from `.env`, and is reachable from this computer only. It has two accounts from the start, besides that of the administrator, which has a random password of its own too: one for migrations, and one for the app without any right of its own. It hands on only the passwords that the database needs, and never the whole `.env`. It has a `name` of its own, made of that of the folder and 8 random hexadecimal digits. Otherwise two apps in folders of the same name would share their data. `migrate expand` gives the account of the app what it needs (RFC 19 rule 52).
 47. Every command, and whatever else loads the app through `loadApp` without giving it an environment, reads `.env` in the folder of the app, as far as rules 18 and 28 let it read anything from outside. Taken from it are only names that start with `APP__`, and those that a reference of a setting names. A variable that is already set wins. They go to the reader of settings as data, and never into the environment of the program or a child. Otherwise `NODE_OPTIONS` in a prepared `.env` would run code. `start` does not read the file if a variable or the file of `APP_SETTINGS_FILE` gives `core.environment` as `production`. `NODE_ENV` has no say.
 
 ### Which account, and whose app
 
 48. `migrate expand`, `migrate contract` and `database reset` use `databaseMigrationUser` and `databaseMigrationPassword`, two new settings. If they are absent, they use those of the app. `check --all`, `action run` and `start` use those of the app, and never follow the reference of the other password.
-49. `resolve`, `migrate plan` and `migrate finish` run no code of the app or a plugin, read nothing from outside, and connect to nothing. So they are safe for the app of a stranger. All others are not: `check` runs its code, and the rest also send a password to the host that the app names. `--help` of each command says so.
+49. `resolve`, `types`, `migrate plan` and `migrate finish` run no code of the app or a plugin, read nothing from outside, and connect to nothing. So they are safe for the app of a stranger. All others are not: `check` runs its code, and the rest also send a password to the host that the app names. `--help` of each command says so.
 
 ### What the plan says
 
 50. `migrate plan` names each new field that has a default and no fill value, and says that the records that are there stay without one. With `--json`, this is in `result.warnings`. Somebody who reads `"default": "normal"` would otherwise expect it on every old ticket (S-023.1). It also names each role of the app or of a plugin whose grant covers a new field without naming it, and whether this role may read or change it (S-025.3).
+
+### Types for TypeScript
+
+51. `resolve` and `migrate plan` call `writeTypes` (RFC 46) as soon as the schema files are right: `resolve` after the lock file, and also if that was right already; `migrate plan` also if nothing changed or a yes is still missing. A mistake in the schema files leaves the old types as they are. If the types cannot be written, that is a warning, and the exit code stays the same.
+52. `types` does this alone, for a build server that runs `tsc`. Its result has `written`, which is `false` if the file had this text already. Here a problem of `writeTypes` gives exit code 1. It writes no lock file and no plan. `check` and `migrate finish` write no types.
 
 ## Tables and types
 
@@ -165,6 +180,7 @@ export type CliCode =
   | "cli.busy"
   | "cli.table_in_use"
   | "cli.folder_not_empty"
+  | "cli.no_app"
   | "cli.foreign_folder"
   | "cli.internal_error";
 export interface CliAnswer {
@@ -197,18 +213,19 @@ packages/core/cli/src/
 
 ## Errors
 
-| Code                                                             | Exit | When           | What to do                                                           |
-| ---------------------------------------------------------------- | ---- | -------------- | -------------------------------------------------------------------- |
-| `cli.unknown_command`, `cli.unknown_option`, `cli.invalid_value` | 2    | Rules 4, 5, 36 | Use the suggested name                                               |
-| `cli.wrong_target`                                               | 2    | Rules 29, 30   | Look at what the settings name                                       |
-| `cli.missing_value`                                              | 3    | Rule 13        | Give the named option                                                |
-| `cli.sign_in_required`                                           | 3    | Rule 38        | Use a target for development, until signing in exists                |
-| `cli.production_target`                                          | 1    | Rule 32        | Nothing here. If it is a test database, say so in `core.environment` |
-| `cli.busy`                                                       | 1    | Rule 33        | Wait for the other run                                               |
-| `cli.table_in_use`                                               | 1    | Rule 34        | Remove the named foreign key, then run it again                      |
-| `cli.folder_not_empty`                                           | 1    | Rule 42        | Choose another folder                                                |
-| `cli.foreign_folder`                                             | 2    | Rule 3         | Look whose folder it is, then name it with `--app`                   |
-| `cli.internal_error`                                             | 1    | Rule 15        | Report it                                                            |
+| Code                                                             | Exit | When           | What to do                                                                              |
+| ---------------------------------------------------------------- | ---- | -------------- | --------------------------------------------------------------------------------------- |
+| `cli.unknown_command`, `cli.unknown_option`, `cli.invalid_value` | 2    | Rules 4, 5, 36 | Use the suggested name                                                                  |
+| `cli.wrong_target`                                               | 2    | Rules 29, 30   | Look at what the settings name                                                          |
+| `cli.missing_value`                                              | 3    | Rule 13        | Give the named option                                                                   |
+| `cli.sign_in_required`                                           | 3    | Rule 38        | Use a target for development, until signing in exists                                   |
+| `cli.production_target`                                          | 1    | Rule 32        | Nothing here. If it is a test database, say so in `core.environment`                    |
+| `cli.busy`                                                       | 1    | Rule 33        | Wait for the other run                                                                  |
+| `cli.table_in_use`                                               | 1    | Rule 34        | Remove the named foreign key, then run it again                                         |
+| `cli.folder_not_empty`                                           | 1    | Rule 42        | Choose another folder                                                                   |
+| `cli.no_app`                                                     | 2    | Rule 3         | Go into the folder of the app, or name it with `--app`                                  |
+| `cli.foreign_folder`                                             | 2    | Rules 3, 42    | Look whose folder it is, then name it with `--app`. For `create`, choose another folder |
+| `cli.internal_error`                                             | 1    | Rule 15        | Report it                                                                               |
 
 All problems of the RFCs that a command rests on: 1, except rule 8.
 
@@ -219,8 +236,9 @@ All problems of the RFCs that a command rests on: 1, except rule 8.
 - **An app from a stranger** can take a password without any code: its configuration names a host, and a reference to any variable or file of the computer. Rule 49 says which commands are safe for it.
 - **`check` runs code.** On a build server that has passwords, do not check a change that somebody outside proposed.
 - **`action run` gives no more rights** than those of the one that it is for. Anybody with the database's password can name anybody, so the history says "command line".
-- **No secret in an answer:** rules 14 and 15. Problems never hold a value from a secret (RFC 10).
+- **No secret in an answer:** rules 14, 15 and 18. Problems never hold a value from a secret (RFC 10).
 - **Workspaces:** `action run` names one. The other commands work on the whole database.
+- **In a container** over a folder of somebody else, root is refused as everybody is. The guide says to name the folder there: `--app .`.
 
 ## Changes to other RFCs
 
@@ -278,3 +296,7 @@ All problems of the RFCs that a command rests on: 1, except rule 8.
 - 2026-12-23, rule 27: a `databaseTls: false` that does not count means `true`.
 - 2026-12-23, by RFC 50, rule 1: `--name` for a new member.
 - 2026-12-23, by RFC 51: the command `mail test`.
+- 2026-12-24, rule 3: `cli.no_app`, and whose folders and links count. Without an app, the program went on with the present folder, and could load one that was put there after the look. An image gives its files to root.
+- 2026-12-24, rules 18, 20 and 26: the text of an error, the secrets that nobody looked for, and which names a host and a database can have.
+- 2026-12-24, rules 1, 44, 49, 51 and 52: what a new app has, the commands that come next, and the types. Until now nobody could use the types before the first start.
+- 2026-12-24, rules 42 and 46: a new app in a folder of somebody else, and two apps with the same name.
