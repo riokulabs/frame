@@ -115,6 +115,12 @@ Problem: 1 of 4 parts
 23. If standard output is closed, the app goes on without a log. The state says so. Any other error of a write, such as `ENOSPC` of a full disk, never ends the app: the entry counts as dropped, and the next one is tried again.
 24. The problems at start and stop stay on standard error as text (RFC 11 rule 35). In production, they are also entries, with an error as in rule 11. "Is running" (RFC 11 rule 31) is the entry `app.running` then.
 
+### Standard error, while the app runs
+
+50. What an app writes to standard error while it runs waits for nobody either: errors, warnings, "waiting for the database", and in development the link and the mails. Rules 20 to 23 hold for it, with 8 megabytes of its own, so a full standard error costs the log nothing, and the other way round. Only before the app runs, and after it has stopped, does it write in a way that waits.
+51. What is dropped is counted where it is missing. On standard error that is one line of text, once it is read again: "14 messages are missing here, the first 40 seconds ago." The log on standard output says nothing about it: in production, each error is an entry there as well.
+52. At the end, all outputs together have the 1 second of rule 22, for what still waits and for the last report. Lines are written whole and in their order, so the report comes after what waited.
+
 ### The numbers
 
 25. They are sent as OTLP over HTTP, once a minute, with the packages of OpenTelemetry (OPS-05). They are on if `OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` is set. Without one, nothing is counted and nothing sent. Of the process, only the name and the release of the app go along, and what the operator sets in `OTEL_RESOURCE_ATTRIBUTES`. The packages find out nothing else by themselves, such as the command with its arguments, the user or the computer.
@@ -300,3 +306,4 @@ No other package writes to standard output or knows OpenTelemetry. `actions`, `d
 - 2026-12-23, by RFC 51: the part `mail`, in rule 32.
 - 2026-12-24, by RFC 54, rules 5, 9 and 14: the window in development, and versions in an entry.
 - 2026-12-24, rule 7: where the release comes from. Rule 25 sends the same one.
+- 2026-12-24, rules 50 to 52: standard error while the app runs. An app stopped for up to 1 second at each error if nobody read it.
