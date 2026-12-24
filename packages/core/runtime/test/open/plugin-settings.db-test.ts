@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { type DatabaseOptions, expand, makeTestDatabase } from "@unpublished/database";
 import { openApp, type PreparedApp, prepareApp } from "@unpublished/runtime";
+import { ana, joined, known, started } from "../support/app-with-rest.ts";
 import { address, appWith, example, migrated } from "../support/example-app.ts";
 
 const [workspaceId, member] = ["019b0000-0000-7000-8000-0000000000aa", "019b0000-0000-7000-8000-0000000000a1"];
@@ -104,4 +105,28 @@ test("a hook of a plugin that the app does not have fails before it runs, and no
   const ask = await opened(t, (app) => ({ ...app, hooks: [{ owner: "stranger", place: "stranger", hook }] }));
   const answer = await ask("team.create", { name: "Day" });
   assert.deepEqual([answer.ok ? "saved" : answer.code, heard], ["action.failed", []]);
+});
+
+test("REST and an action of another plugin each have their own setting in one running app", async (t) => {
+  const settings = { rest: { off: ["team.create"] }, csat: { sender: "of csat" } };
+  const { send, workspace, database } = await started(
+    t,
+    known,
+    {},
+    {
+      "app.config.json": { app: "helpdesk", plugins: ["@unpublished/edge-rest", "@kite/csat"], settings },
+      ...plugin("@kite/csat", "csat", codeOf("csat")),
+      "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
+      const all = ["team.create", "team.read", "csat.note.tell"];
+      export const agent = defineRole("agent", { grants: all.map((right) => allow(right)) });
+      export const guest = defineRole("guest", { grants: [] });`,
+    },
+  );
+  await joined(database, workspace, ana, "agent");
+  const told = await send("POST", "/api/v1/csat/notes/tell", { as: ana });
+  assert.deepEqual([told.status, told.json], [200, { sender: "of csat" }]);
+  assert.equal((await send("GET", "/api/v1/teams", { as: ana })).status, 200);
+  // The address is there for reading, and has no way to create any more.
+  const made = await send("POST", "/api/v1/teams", { as: ana, body: { name: "Night" } });
+  assert.deepEqual([made.status, made.json.code], [405, "request.wrong_method"]);
 });

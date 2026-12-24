@@ -32,8 +32,11 @@ const operatorsFor = (form: Form): readonly Operator[] => [
   ...(form === "boolean" || form === "id" ? [] : orders),
   ...(form === "text" ? (["contains", "startsWith"] as const) : []),
 ];
+/** Only for a `string` and in a filter (RFC 28 rules 18 and 19). Of the fields here, that is `name`. */
+const withoutSigns = ["ieq", "icontains", "istartsWith"] as const;
 /** Nobody can write an empty text there: it would be in every one (rule 5). A param can be one (rule 13). */
-const isAsked = (op: Operator, item: Item) => item !== "" || (op !== "contains" && op !== "startsWith");
+const isAsked = (op: Operator, item: Item) =>
+  item !== "" || !["contains", "startsWith", "icontains", "istartsWith"].includes(op);
 
 /** Each field with each operator and each value, and its opposite. */
 export function singleComparisons(): readonly CheckedCondition[] {
@@ -70,6 +73,17 @@ export function singleComparisons(): readonly CheckedCondition[] {
   }
   return all;
 }
+
+/** The same for the comparisons without capital letters and accents. */
+export const comparisonsWithoutSigns = (): readonly CheckedCondition[] =>
+  withoutSigns.flatMap((op) =>
+    (written.name?.order.flat() ?? [])
+      .filter((item) => isAsked(op, item))
+      .flatMap((value): CheckedCondition[] => {
+        const condition = { field: fld("name"), form: "text", op, value } as const;
+        return [condition, { not: condition }];
+      }),
+  );
 
 export function caseFrom(pick: Pick): Case {
   const kind = pick(["filter", "access"] as const);
@@ -137,7 +151,7 @@ function comparisonFrom(making: Making, name: Name): CheckedCondition {
   const link = links[name].find((one: Link) => one === about);
   const { form = "id", order = [0, 1, 2, 3, 99].map((number) => [idOf(link ?? "ticket", number)]) } =
     written[about] ?? {};
-  const op = pick(operatorsFor(form));
+  const op = pick([...operatorsFor(form), ...(about === "name" && making.kind === "filter" ? withoutSigns : [])]);
   const items = order.flat().filter((item) => isAsked(op, item));
   const comparison = { field: fld(about), form, op, ...(link === undefined ? {} : { collection: col(link) }) };
   if (op === "isEmpty") {

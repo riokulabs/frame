@@ -2,6 +2,7 @@
 import {
   type Collection,
   columnNames,
+  coreMember,
   type Field,
   type Model,
   type Place,
@@ -16,7 +17,7 @@ import { accessTables, accountTables, directoryTables, jobTables, savingTables, 
 
 export type { Column, StoredNames } from "./columns.ts";
 export { addForeignKey, columnText, createIndex, createStatements, listed, literal, quoted } from "./create.ts";
-export { isFoldTableName } from "./folds.ts";
+export { foldTableName, isFoldTableName } from "./folds.ts";
 export { type Key, keyOf, systemNames, type Table } from "./keys.ts";
 export { keyName } from "./names.ts";
 export { jobIndexes, tokenKeyTable } from "./system.ts";
@@ -32,7 +33,7 @@ export type TablesOutcome =
   | { readonly ok: true; readonly tables: readonly Table[] }
   | { readonly ok: false; readonly problems: readonly DatabaseProblem[] };
 
-const member = "sys_member";
+export const member = "sys_member";
 /** MariaDB takes no more beside the primary key. */
 export const maximumIndexes = 63;
 /** With more, MariaDB creates the table and later refuses some of its records (rule 27). */
@@ -88,16 +89,17 @@ export function tablesOf(engine: Engine, model: Model, names: StoredNames = () =
   const problems = built.flatMap((one) => one.problems);
   const members: Table = {
     name: member,
-    collection: { owner: "core", id: "col_member" },
+    collection: { owner: coreMember.owner, id: coreMember.id },
     columns: memberColumns(engine),
     keys: memberKeys(member),
   };
+  const folds = foldTableOf(coreMember, members);
   return problems.length > 0
     ? { ok: false, problems }
     : {
         ok: true,
         tables: [
-          ...[...built.flatMap((one) => one.tables), members],
+          ...[...built.flatMap((one) => one.tables), members, ...(folds === undefined ? [] : [folds])],
           ...[...savingTables(engine), ...accessTables(engine, member), ...accountTables(engine)],
           ...[...jobTables(engine), ...directoryTables(engine, "one"), workspaceTable(engine)],
         ],

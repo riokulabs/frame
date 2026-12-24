@@ -4,7 +4,7 @@ import type { TestContext } from "node:test";
 import { makeAccess, type Principal } from "@unpublished/access";
 import { allow, type CatalogAction, defineRole, type RuleFunction, related } from "@unpublished/contracts";
 import { type Session, stored } from "@unpublished/database";
-import type { Collection, Field, Model } from "@unpublished/schema";
+import { type Collection, coreMember, type Field, type Model } from "@unpublished/schema";
 import { makeFinder } from "../../../src/find/find.ts";
 import { makeRecordStore } from "../../../src/run/run.ts";
 import { type NamedRecord, savesOf } from "../../../src/save/save.ts";
@@ -13,13 +13,13 @@ import { acme, anaId, birch, idOf, now } from "./desk.ts";
 import { everythingIn } from "./everything.ts";
 
 const app = (id: string) => ({ owner: "app", id });
-const coreMember = { owner: "core", id: "col_member" } as const;
+const memberRef = { owner: "core", id: "col_member" } as const;
 const free = { required: false, unique: false } as const;
 const fields: Field[] = [
   { ...app("fld_title"), name: "title", type: "string", max: 20, ...free },
   {
     ...{ ...app("fld_assignee"), name: "assignee", type: "relation", ...free },
-    ...{ target: coreMember, global: false, onDelete: "restrict" },
+    ...{ target: memberRef, global: false, onDelete: "restrict" },
   },
 ];
 const ticket: Collection = {
@@ -28,15 +28,12 @@ const ticket: Collection = {
 };
 const model: Model = {
   ...{ format: 1, hash: `sha256:${"0".repeat(64)}`, collections: [ticket] },
-  core: [
-    {
-      ...{ ...coreMember, name: "core.member", scope: "workspace" },
-      pointedAtBy: [{ collection: app("col_ticket"), field: app("fld_assignee") }],
-    },
-  ],
+  core: [{ ...coreMember, pointedAtBy: [{ collection: app("col_ticket"), field: app("fld_assignee") }] }],
 };
 
 export const [tom, ben, theirs, nobody] = [1, 2, 3, 4].map(idOf) as [string, string, string, string];
+/** Ben has none. */
+export const nameOf: Readonly<Record<string, string>> = { [anaId]: "Ana", [tom]: "Tom", [theirs]: "Zoe" };
 /** What the table of the members has besides, and nobody may see. */
 export const userOf = { [anaId]: idOf(71), [tom]: idOf(72), [ben]: idOf(73), [theirs]: idOf(74) };
 
@@ -50,6 +47,7 @@ const roles = {
   agent: [creates, reads, members],
   "without-members": [creates, reads],
   "only-self": [creates, reads, allow("core.member.read", { where: isMe })],
+  "without-names": [creates, reads, allow("core.member.read", { fields: [] })],
   "own-tickets": [allow("ticket.read", { fields: all, where: isMine }), members],
   "creates-own": [allow("ticket.create", { fields: all, where: isMine }), reads, members],
   // Whoever has a ticket already gets no other one.
@@ -91,7 +89,7 @@ async function addMember({ build, run, workspaceId }: Session, id: string, state
   await run(
     build.insertInto("sys_member").values({
       ...{ workspace_id: workspaceId, id, version: 1, edit_version: 1, created_at: at, updated_at: at },
-      ...{ user_id: userOf[id] ?? null, kind: "person", state },
+      ...{ user_id: userOf[id] ?? null, kind: "person", state, name: nameOf[id] ?? null },
     }),
   );
 }

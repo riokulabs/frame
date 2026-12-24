@@ -84,12 +84,13 @@ test("RFC 17 rules 4 to 9: the columns of a plugin's survey", () => {
   );
 });
 
-test("RFC 17 rules 7 and 11: a member who left has no user, and keeps the row", () => {
+test("RFC 17 rules 7 and 11, RFC 50 rule 4: a member who left has no user, and keeps the row", () => {
   const expected = (moment: string, collate: string) => [
     ...systemColumns(moment),
     empty("user_id", "id", "uuid"),
     needed("kind", "text", `varchar(16) ${collate}`),
     needed("state", "text", `varchar(16) ${collate}`),
+    empty("name", "text", `varchar(512) ${collate}`, { field: { owner: "core", id: "fld_name" } }),
   ];
   assert.deepEqual(columnsOf("postgres", model, "sys_member"), expected("timestamptz(3)", 'COLLATE "C"'));
   assert.deepEqual(columnsOf("mariadb", model, "sys_member"), expected("datetime(3)", "COLLATE utf8mb4_nopad_bin"));

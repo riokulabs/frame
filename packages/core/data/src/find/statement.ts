@@ -1,12 +1,15 @@
 // The statement of a list: which records come, their columns, and which grants fit each of them (RFC 27 rules 5, 12, 14,
-// 16 to 19, 22 and 44).
+// 16 to 19, 21, 22, 39 and 44).
 import type { Part as Granted, Rule } from "@unpublished/access";
-import { type Checked, type CheckedCondition, type Part, type Plain, plainOf } from "@unpublished/conditions";
-import type { Forms, Ref } from "@unpublished/contracts";
-import { maximumValues, type Session, type Table, whereOf } from "@unpublished/database";
+import { type Checked, type Part, type Plain, plainOf } from "@unpublished/conditions";
+import type { Forms, Json, Ref } from "@unpublished/contracts";
+import { maximumValues, type Session, stored, type Table, whereOf } from "@unpublished/database";
 import type { AnyCollection, Field, Model } from "@unpublished/schema";
 import { DataError } from "../error.ts";
+import type { Condition } from "./behind.ts";
 import { columnsOf } from "./columns.ts";
+import { tooLargeWith } from "./limits.ts";
+import type { LastRecord } from "./mark.ts";
 import { namesIn, type SortPart } from "./names.ts";
 import { type Half, type Joined, orderOf } from "./order.ts";
 
@@ -29,6 +32,8 @@ export interface Listed {
   readonly ids?: readonly string[];
   readonly limit: number;
   readonly offset: number;
+  /** The last record of the page before. */
+  readonly after?: LastRecord;
 }
 
 /** A field of the answer. */
@@ -52,26 +57,86 @@ const isAlways = (plain: Plain) => "and" in plain && plain.and.length === 0;
 /** One more record than the limit, so that the answer can say whether there are more. */
 export async function readRows(session: Session, listed: Listed) {
   const { limit, offset } = listed;
-  const { joined, halves } = orderOf({ ...listed, isFirst: offset === 0 });
+  const { joined, halves, marked } = orderOf({ ...listed, isFirst: offset === 0 });
   const given = givenIn(listed);
+  const places = marked.map(({ column, form }, index) => ({ column, form, as: `place${index}` }));
+  const shape = { ...given.shape, ...Object.fromEntries(places.map(({ as, form }) => [as, form])) };
+  const columns = [...given.columns, ...places.map(({ column, as }) => `${column} as ${as}`)];
   const rows: Values[] = [];
   for (const half of halves) {
     const missing = limit + 1 - rows.length;
     if (missing > 0) {
-      const query = statementOf(session, listed, { ...given, joined, half })
+      const selection = selectionOf(session, listed, { ...given, columns, joined, half });
+      const query = half.steps
+        .map((step) => orderedBy(session, step))
+        .reduce((all, { value, direction }) => all.orderBy(value, direction), selection)
         .limit(missing)
         .offset(offset);
-      if (query.compile().parameters.length > maximumValues) {
-        throw new DataError("data.query_too_large", tooLarge(listed.where?.condition));
-      }
-      rows.push(...(await session.rows(query, given.shape)));
+      rows.push(...(await rowsOf(session, listed, query, shape)));
     }
   }
-  return { wanted: given.wanted, rows };
+  const end = rows.length > limit ? rows[limit - 1] : undefined;
+  const last = end && { values: places.map(({ as }) => end[as] ?? null), id: String(end["id"]) };
+  return { wanted: given.wanted, rows, ...(last && { last }) };
+}
+
+/** The relation that leads to the page, and the records of the page. */
+export interface Link {
+  readonly field: Ref;
+  readonly ids: readonly string[];
+}
+
+/**
+ * For each of these records, one more than the limit, in the order of the question. `parent` says to which one a row
+ * belongs. The rights and the condition stand in the inner query, so nothing that is hidden takes a place.
+ */
+export async function readSeveral(session: Session, listed: Omit<Listed, "offset">, { field, ids }: Link) {
+  const { table, limit } = listed;
+  // Two halves would be two statements, so all stand in one order.
+  const { joined, halves } = orderOf({ ...listed, isFirst: false });
+  const [link] = columnsOf(table, field);
+  const [half] = halves;
+  if (link === undefined || half === undefined) {
+    throw new TypeError("Nobody knows which records belong to each one of the page.");
+  }
+  const { wanted, shape, ...given } = givenIn(listed);
+  const from = `t.${link.name}`;
+  const numbered = selectionOf(session, listed, { ...given, joined, half })
+    .select(`${from} as parent`)
+    .where(from, "in", ids)
+    .select(({ fn }) =>
+      fn
+        .agg<number>("row_number")
+        .over((over) =>
+          half.steps
+            .map((step) => orderedBy(session, step))
+            .reduce((all, { value, direction }) => all.orderBy(value, direction), over.partitionBy(from)),
+        )
+        .as("place"),
+    );
+  const names = [...Object.keys(shape), "parent"];
+  const query = session.build
+    .selectFrom(numbered.as("numbered"))
+    .select(names)
+    .where("place", "<=", limit + 1)
+    .orderBy("place");
+  return { wanted, rows: await rowsOf(session, listed, query, { ...shape, parent: "id" }) };
+}
+
+async function rowsOf(
+  session: Session,
+  { where }: Pick<Listed, "where">,
+  query: Parameters<Session["rows"]>[0],
+  shape: Readonly<Record<string, keyof Forms>>,
+): Promise<readonly Values[]> {
+  if (query.compile().parameters.length > maximumValues) {
+    throw new DataError("data.query_too_large", tooLargeWith(where?.condition));
+  }
+  return session.rows(query, shape);
 }
 
 /** What the statement gives, and what it means. */
-function givenIn(listed: Listed) {
+function givenIn(listed: Omit<Listed, "offset">) {
   const { table, rule } = listed;
   const shape: Record<string, keyof Forms> = { id: "id", version: "integer" };
   const flags = new Map<Granted, string>();
@@ -114,7 +179,12 @@ type Given = Pick<ReturnType<typeof givenIn>, "columns" | "flags" | "targets"> &
   half: Half;
 };
 
-function statementOf(session: Session, listed: Listed, { columns, flags, targets, joined, half }: Given) {
+/** Which records come, with their columns, and in no order yet. */
+function selectionOf(
+  session: Session,
+  listed: Omit<Listed, "offset">,
+  { columns, flags, targets, joined, half }: Given,
+) {
   const { tables, table, rule, where, readable, ids } = listed;
   const at = { tables, collection: table.collection, name: "t" };
   let query = session.build
@@ -141,33 +211,58 @@ function statementOf(session: Session, listed: Listed, { columns, flags, targets
   if (half.only !== undefined) {
     query = query.where(half.only.column, half.only.isEmpty ? "is" : "is not", null);
   }
-  for (const { column, ranks = [], descending, saysEmpty } of half.steps) {
-    query = query.orderBy(
-      ({ ref, val, ...build }) => {
-        const own = ref(column);
-        const [first, ...others] = ranks.map((saved, index) => [saved, rankText(index)] as const);
-        if (first === undefined) {
-          return own;
+  const { behind } = half;
+  if (behind !== undefined) {
+    query = query.where((build) => {
+      const written = (condition: Condition): ReturnType<typeof whereOf> => {
+        if ("and" in condition) {
+          return build.and(condition.and.map(written));
         }
-        const begun = build.case().when(own, "=", first[0]).then(val(first[1]));
-        const known = others.reduce((cases, [saved, rank]) => cases.when(own, "=", saved).then(val(rank)), begun);
-        // One that the model does not have comes last. An empty one stays empty.
-        return known
-          .when(own, "is not", null)
-          .then(val(rankText(ranks.length)))
-          .end();
-      },
-      saysEmpty ? session.emptyLowest(descending) : descending ? "desc" : "asc",
-    );
+        if ("or" in condition) {
+          return condition.or.length === 0 ? build.lit(false) : build.or(condition.or.map(written));
+        }
+        const column = build.ref(condition.column);
+        if ("isEmpty" in condition) {
+          return build(column, condition.isEmpty ? "is" : "is not", null);
+        }
+        if ("values" in condition) {
+          return condition.values.length === 0 ? build.lit(false) : build(column, condition.op, condition.values);
+        }
+        return build(column, condition.op, sent(condition.form, condition.value));
+      };
+      return written(behind);
+    });
   }
   return query;
 }
+
+/** For `orderBy`, of a list as of a `row_number`. */
+function orderedBy(session: Session, { column, ranks = [], descending, saysEmpty }: Half["steps"][number]) {
+  return {
+    value: ranks.length === 0 ? session.build.dynamic.ref(column) : rankOf(session, column, ranks),
+    direction: saysEmpty ? session.emptyLowest(descending) : descending ? ("desc" as const) : ("asc" as const),
+  };
+}
+
+function rankOf({ build }: Session, column: string, [first = "", ...others]: readonly string[]) {
+  const begun = build.case().when(column, "=", first).then(rankText(0));
+  const known = others.reduce((cases, one, index) => cases.when(column, "=", one).then(rankText(index + 1)), begun);
+  // One that the model does not have comes last. An empty one stays empty.
+  return known
+    .when(column, "is not", null)
+    .then(rankText(others.length + 1))
+    .end();
+}
+
+/** A mark holds what a row gave, so its values have the forms that rows have. */
+const sent = (form: keyof Forms, value: Json) =>
+  form === "datetime" || form === "bigint" || form === "decimal" ? stored(form, String(value)) : value;
 
 /** PostgreSQL takes a number that is sent apart for a text here, so all have the same length. */
 const rankText = (rank: number) => String(rank).padStart(6, "0");
 
 /** Whether the target is there and each bearer may read it. */
-function targetIn({ tables, readable }: Listed, field: Field): Plain | undefined {
+function targetIn({ tables, readable }: Pick<Listed, "tables" | "readable">, field: Field): Plain | undefined {
   if (field.type !== "relation" || "many" in field) {
     return undefined;
   }
@@ -177,8 +272,8 @@ function targetIn({ tables, readable }: Listed, field: Field): Plain | undefined
     : undefined;
 }
 
-function fieldsOf({ collection, select }: Listed) {
-  const own = new Map(("fields" in collection ? collection.fields : []).map((field) => [keyOf(field), field] as const));
+function fieldsOf({ collection, select }: Pick<Listed, "collection" | "select">) {
+  const own = new Map(collection.fields.map((field) => [keyOf(field), field] as const));
   const isWanted = (part: Part) =>
     select === undefined || select.some((one) => JSON.stringify(one) === JSON.stringify(part));
   return [...namesIn(collection)].flatMap(([name, { part }]) => {
@@ -200,20 +295,4 @@ function needsOf({ sides }: Rule, field: Ref, flagOf: (grant: Granted) => string
     const isCertain = parts.length > 0 && covering.length === parts.length;
     return isCertain || covering.some(({ before }) => isAlways(before)) ? [] : [covering.map(flagOf)];
   });
-}
-
-/** Its own size only. How large the rules are is not for whoever asks (RFC 22 rule 39). */
-function tooLarge(condition: CheckedCondition = { and: [] }): string {
-  const sizes = sizesIn(condition);
-  const values = sizes.reduce((sum, size) => sum + size, 0);
-  return `This question has ${sizes.length} comparisons and ${values} values in lists. Together with the access rules, that is too large.`;
-}
-
-/** For each comparison, how many values its list has. */
-function sizesIn(condition: CheckedCondition): number[] {
-  if ("form" in condition) {
-    return ["value" in condition && Array.isArray(condition.value) ? condition.value.length : 0];
-  }
-  const { relation: _relation, collection: _collection, ...parts } = { relation: 0, collection: 0, ...condition };
-  return Object.values(parts).flat().flatMap(sizesIn);
 }

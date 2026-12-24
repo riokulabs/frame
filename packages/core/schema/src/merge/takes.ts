@@ -2,8 +2,8 @@
 import { listOf, shownValue } from "../shown.ts";
 import {
   type CollectionFile,
+  coreMember,
   type FieldContent,
-  member,
   type RelationContent,
   type TakeContent,
   type Target,
@@ -105,7 +105,7 @@ function whyNot(
   { target: name }: RelationContent,
   target: Target,
 ): { why: string; fix: string } | undefined {
-  if (target.ref.owner === member.owner) {
+  if (target.ref.owner === coreMember.owner) {
     return { why: "a member cannot be given out yet.", fix: "name another relation." };
   }
   // "Taken" would tell one workspace of another.

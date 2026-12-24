@@ -4,8 +4,10 @@ import type { Actions, CatalogField, Described, DescribedCollection, DescribedFi
 import { sortPart } from "@unpublished/data";
 import {
   type Collection,
+  type CoreCollection,
   collectionIn,
   comparedIn,
+  coreMember,
   frozen,
   type Model,
   nameIn,
@@ -15,22 +17,23 @@ import {
 
 /**
  * Everybody may get it who may read the description. So it names no role, and the edge cannot change it.
- * The collections of the core are not in it: they have no address yet (rule 5).
+ * Of the core, only the members are in it, because nothing else of it has an address (rule 5).
  */
 export function describedOf(
   model: Model,
   { catalog }: Pick<Actions, "catalog">,
 ): Pick<Described, "actions" | "collections"> {
+  const members = model.core.filter(({ id }) => id === coreMember.id);
   return frozen({
     actions: catalog.map(({ runsAs: _, ...action }) => structuredClone(action)).sort(byName),
-    collections: model.collections.map((collection) => collectionOf(model, collection)).sort(byName),
+    collections: [...model.collections, ...members].map((collection) => collectionOf(model, collection)).sort(byName),
   });
 }
 
 /** So the order in which the files were read changes nothing. */
 const byName = (a: { readonly name: string }, b: { readonly name: string }) => (a.name < b.name ? -1 : 1);
 
-function collectionOf(model: Model, collection: Collection): DescribedCollection {
+function collectionOf(model: Model, collection: Collection | CoreCollection): DescribedCollection {
   const { name, owner, plural, fields } = collection;
   const compares = new Map(comparedIn(collection).map((one) => [one.name, operatorsOf(one)]));
   // Without the mark, a field counts as personal, but a state does not (rule 21).

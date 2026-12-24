@@ -1,8 +1,8 @@
 // Whether a record fits a condition, read directly from the rules (RFC 21 rules 12 to 19, 34 and 35).
 // Nothing here uses the code under test to work out an answer: otherwise both would have the same mistake.
-import type { Amount, CheckedCondition, Item, Kind, Operator, Way } from "@unpublished/conditions";
+import type { Amount, CheckedCondition, ExactOperator, Item, Kind, Way } from "@unpublished/conditions";
 import type { Form, Ref } from "@unpublished/contracts";
-import { amounts, type Link, type Name, type Row, type World, written } from "./worlds.ts";
+import { amounts, type Link, type Name, type Row, smallOf, type World, written } from "./worlds.ts";
 
 export type Truth = boolean | "unknown";
 export interface Asked {
@@ -36,6 +36,8 @@ export function truthOf(asked: Asked, row: Row, condition: CheckedCondition): Tr
   }
   return "relation" in condition ? ofRelated(asked, row, condition) : compared(asked, row, condition);
 }
+
+const withoutSigns = { ieq: "eq", icontains: "contains", istartsWith: "startsWith" } as const;
 
 const nameIn = ({ id }: Ref) => id.replace(/^(?:col|fld)_/, "");
 /** Rule 16. */
@@ -97,6 +99,10 @@ function compared(asked: Asked, row: Row, { field, op, value, isAmount, collecti
     seen.add(`another currency for ${kind}`);
     return "unknown"; // Rule 34, for both kinds.
   }
+  if (op === "ieq" || op === "icontains" || op === "istartsWith") {
+    seen.add(op);
+    return passes(withoutSigns[op], smallOf(`${own}`), smallOf(`${other}`), String);
+  }
   const place = (item: Item): number | string => {
     const order = isAmount ? amounts : isAboutCurrency ? undefined : written[name]?.order;
     const one = isAmount ? (item as Amount).amount : item;
@@ -106,7 +112,7 @@ function compared(asked: Asked, row: Row, { field, op, value, isAmount, collecti
 }
 
 function passes(
-  op: Exclude<Operator, "isEmpty">,
+  op: Exclude<ExactOperator, "isEmpty">,
   own: Item,
   other: Item | readonly Item[],
   place: (item: Item) => number | string,
@@ -117,7 +123,7 @@ function passes(
   const [a, b] = [place(own), place(other as Item)];
   const [characters, wanted] = [[...`${own}`], [...`${other}`]];
   const standsAt = (at: number) => wanted.every((character, index) => characters[at + index] === character);
-  const all: Record<Exclude<Operator, "isEmpty" | "in">, () => boolean> = {
+  const all: Record<Exclude<ExactOperator, "isEmpty" | "in">, () => boolean> = {
     eq: () => a === b,
     lt: () => a < b,
     lte: () => a <= b,

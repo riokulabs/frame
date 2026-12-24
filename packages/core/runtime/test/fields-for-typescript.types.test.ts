@@ -84,7 +84,7 @@ const right = [
   'await tickets.update("1", {});',
   'const names = ["subject", "kind"] as const; await tickets.get("1", { select: names }).then(({ subject }) => subject.length);',
   'const load = (name: CollectionName) => read(name).get("1"); await load("ticket").then(({ id, version }) => [id, version]);',
-  'await members.get("1").then((member) => [member.id.length, member["anything"]]);',
+  'await members.get("1").then((member) => [member.id.length, member.name?.length]);',
   'await data(either).get("1").then(({ id, version, updatedAt }) => [id, version, updatedAt]);',
   'await read("ticket").get("1", { select: ["kind"] }).then(({ kind }) => kind === "bug");',
 ];
@@ -125,8 +125,11 @@ const wrong = [
   'await customers.add("1", {});',
   'await notes.update("1", { text: "b" });',
   'await notes.add("1", { size: 1 });',
+  'await members.get("1").then((member) => member["user"]);',
+  'await members.get("1").then((member) => member.name.length);',
   'await members.create({ name: "a" });',
   'await members.update("1", { name: "a" });',
+  'await members.add("1", { name: 1 });',
   'await lights.update("1", { anything: 1 });',
   'await data(either).get("1").then(({ subject }) => subject);',
 ];

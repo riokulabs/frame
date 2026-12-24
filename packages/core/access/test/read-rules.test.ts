@@ -199,7 +199,7 @@ test("RFC 22 rule 8: which fields a grant covers, before and after the owner and
   // The app has added a field to the collection of a plugin.
   assert.deepEqual(covered("csat.survey.read", undefined), ["csat.fld_answer"]);
   assert.deepEqual(covered("csat.survey.read", ["app_note"]), ["app.fld_note"]);
-  assert.deepEqual(covered("core.member.read", undefined), []);
+  assert.deepEqual(covered("core.member.read", undefined), ["core.fld_name"]);
 });
 
 test("RFC 22 rule 8: a collection that has the name of a right is found by its whole name", () => {
