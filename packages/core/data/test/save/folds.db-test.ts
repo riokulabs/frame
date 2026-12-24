@@ -65,10 +65,12 @@ test(`${engine}: RFC 28 rule 14: a record whose texts are all empty has its row 
 
 test(`${engine}: RFC 28 rule 9: a collection without a short text has no such row, and sends no statement more`, async (t) => {
   const { make, everything } = await desk(t);
-  // One for sys_record, one for the record and one for sys_commit. A long text has no folded form.
-  assert.equal(await make("sample", [{ body: "LONG" }]), 3);
-  assert.deepEqual(Object.keys(await everything()).toSorted(), ["sample", "sys_commit", "sys_record"]);
-  assert.equal(await make("customer", [{}], { head: { id: idOf(1) }, from: 200 }), 4);
+  // One for sys_record, one for the record, one for sys_commit and two for its history. A long text has no folded form.
+  assert.equal(await make("sample", [{ body: "LONG" }]), 5);
+  assert.deepEqual(Object.keys(await everything()).toSorted(), [
+    ...["sample", "sys_change", "sys_change_values", "sys_commit", "sys_record"],
+  ]);
+  assert.equal(await make("customer", [{}], { head: { id: idOf(1) }, from: 200 }), 6);
 });
 
 /** Letters that fold, signs that go, and pairs that join. */
