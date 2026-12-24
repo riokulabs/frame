@@ -1,7 +1,9 @@
 // Runs `start` as a process of its own, until the app runs or waits. Nothing here sends a signal: the program calls its own
 // listener for it.
+import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { type AddressInfo, createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 
 /** On a server: in development, the window has a link that is another one each time. */
@@ -9,9 +11,14 @@ export const production = {
   ...{ APP__CORE__HOST: "127.0.0.1", APP__CORE__PUBLIC_URL: "https://desk.example.com" },
   ...{ APP__CORE__APP_KEY: "env:KEY_OF_THE_APP", KEY_OF_THE_APP: "a key for these tests alone, long" },
 };
-const notListening = `The app does not listen. It runs in production, and listening there is not built yet.
-  On your own computer, write APP__CORE__ENVIRONMENT=development in the file .env of the app.
-`;
+export async function freePort(): Promise<string> {
+  const free = createServer().listen(0, "127.0.0.1");
+  await once(free, "listening");
+  const { port } = free.address() as AddressInfo;
+  free.close();
+  await once(free, "close");
+  return String(port);
+}
 const main = fileURLToPath(new URL("../../dist/main.js", import.meta.url));
 const listener = `process.stdin.once("data", () => process.emit("SIGTERM")).unref();`;
 /** Once the app runs, `whileRunning` is called. Then, or once it waits, the program gets what a server sends to stop it. */
@@ -38,5 +45,18 @@ export async function start(app: string, variables: Readonly<Record<string, stri
   const [code] = await once(child, "close");
   return { code, ...output };
 }
-/** What `start` gives for an app that ran and was stopped. */
-export const running = { code: 0, stdout: "survey started\nhelpdesk is running\n", stderr: notListening };
+/** What it gives for an app that ran and was stopped. */
+export const running = { code: 0, stdout: "survey started\nhelpdesk is running\n", stderr: "" };
+/** In production. The entry of the log that it listens comes first, and is looked at here. */
+export async function startOnServer(
+  app: string,
+  variables: Readonly<Record<string, string>>,
+  whileRunning?: () => void,
+) {
+  const APP__CORE__PORT = await freePort();
+  const { stdout, ...rest } = await start(app, { ...production, ...variables, APP__CORE__PORT }, whileRunning);
+  const [entry = "", ...lines] = stdout.split("\n");
+  const { event, values } = JSON.parse(entry);
+  assert.deepEqual([event, values], ["server.listening", { port: Number(APP__CORE__PORT) }]);
+  return { ...rest, stdout: lines.join("\n") };
+}
