@@ -170,7 +170,14 @@ const reading = /^(?<name>.+)\.read$/u;
 /** Those that belong to no collection and no action, with what they allow. They count in every workspace (RFC 37 rule 28). */
 export const coreRights: ReadonlyMap<string, string> = new Map([
   ["core.description.read", "read the description of the app"],
+  ["core.role.list", "see the roles of every member"],
+  ["core.token.list", "see the tokens of every member, but no secret"],
 ]);
+
+/** One can be without: nobody can be given the replacing of a token (RFC 39 rule 29). */
+const hasRight = ({ name, permissions }: CatalogAction): boolean => permissions.includes(name);
+export const namesOfRights = (catalog: readonly CatalogAction[]): readonly string[] =>
+  catalog.filter(hasRight).map(({ name }) => name);
 
 export function rightOf(name: unknown, place: string, around: Around): Right | undefined {
   const right = findRight(name, around);
@@ -191,7 +198,7 @@ const closeRight = (name: string, { model, catalog }: Around) =>
   closestName(name, [
     ...[...model.collections, ...model.core].map((one) => `${one.name}.read`),
     ...coreRights.keys(),
-    ...catalog.map((action) => action.name),
+    ...namesOfRights(catalog),
   ]);
 
 /** The rights about the same collection as this one, which nobody has. None if there is no such collection. */
@@ -200,7 +207,7 @@ function rightsBeside(name: unknown, { model, catalog, report }: Around): readon
   if (collectionNamed(model, beginning.slice(0, -1)) === undefined) {
     return [];
   }
-  const actions = catalog.map((action) => action.name).filter((one) => one.startsWith(beginning));
+  const actions = namesOfRights(catalog).filter((one) => one.startsWith(beginning));
   return [`${beginning}read`, ...actions].filter(report.mayShow).map(safeValue);
 }
 
@@ -216,7 +223,7 @@ export function findRight(name: unknown, { model, catalog }: Pick<Around, "model
   if (read !== undefined) {
     return { name, owners: [read.owner], collection: read, isReading: true, keys: ["where", "fields"] };
   }
-  const action = catalog.find((one) => one.name === name);
+  const action = catalog.filter(hasRight).find((one) => one.name === name);
   if (action === undefined) {
     return undefined;
   }

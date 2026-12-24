@@ -44,6 +44,8 @@ export type MigrationCode =
   | "migration.records_left"
   | "migration.release_too_old"
   | "migration.running"
+  | "migration.still_in_use"
+  | "migration.too_early"
   | "migration.too_large"
   | "migration.too_slow"
   | "migration.unfinished"

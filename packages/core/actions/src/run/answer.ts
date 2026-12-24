@@ -19,8 +19,15 @@ type Output = Readonly<Record<string, unknown>>;
 const messages = {
   "action.unknown": "There is no such action.",
   "access.denied": "You may not do this.",
+  "access.person_only": "Only a person can do this, and has to ask for it in person.",
+  "access.own_roles": "You cannot give a role to yourself, or take one from yourself.",
+  "access.not_held": "You can only hand out and take away what you have yourself.",
+  "access.last_owner": "The last owner cannot lose this role.",
+  "auth.missing_scope": "This token may only read.",
+  "auth.step_up_required": "This needs a fresh proof of who you are.",
   "input.invalid": "The input does not fit the action.",
   "data.not_found": "There is no such record.",
+  "data.version_required": "This replaces a value, so it needs the version that you have seen.",
   "action.forbidden": "Nobody may do this.",
   "action.failed": "The action failed, and nothing was saved. Tell the operator the number.",
   "action.undeclared":
@@ -150,8 +157,9 @@ export async function cutFor(action: CatalogAction, { given, output }: Told, sig
   const shown: [string, unknown][] = [];
   for (const [name, value] of Object.entries(output)) {
     const { type, settings } = action.output[name] ?? {};
+    // Only the ID of a token names no collection. It is no record, and the action has just made it.
     const stays =
-      type === "id" || type === "file"
+      (type === "id" && settings?.collection !== undefined) || type === "file"
         ? value === null || (await isShown(sight, { collection: settings?.collection, id: value }))
         : type !== "state" ||
           (await isStateOf(action, { given, output }, sight, { name: String(settings?.field), value }));

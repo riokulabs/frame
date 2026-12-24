@@ -50,9 +50,11 @@ export const reader = defineRole("reader", { grants: [allow("customer.read")] })
     const answer = await runner.runAction({ ...request, cause: "command" });
     return answer.ok ? "done" : answer;
   };
+  /** Without the entries of `addMember`. */
   const history = () =>
     database.read(acme, async ({ build, rows, workspaceId }) => {
-      const all = build.selectFrom("sys_commit").where("workspace_id", "=", workspaceId);
+      const inWorkspace = build.selectFrom("sys_commit").where("workspace_id", "=", workspaceId);
+      const all = inWorkspace.where("action", "!=", "core.role.give");
       const shape = { action: "text", cause: "text", member: "id" } as const;
       return (await rows(all.select(["action", "cause", "member"]).orderBy("id"), shape)).map((row) => ({ ...row }));
     });

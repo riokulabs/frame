@@ -74,7 +74,8 @@ function refuseTooLarge(finished: Finished, later: Finished, lines: Run["lines"]
   }
 }
 
-function stepsFor(engine: Engine, finished: Finished, one: Finished[number], canFill: boolean): readonly ExpandStep[] {
+/** Of both parts. */
+export function allStepsOf(engine: Engine, finished: Finished, one: Finished[number]) {
   const file = `migrations/${one.name}.json`;
   const before = finished[finished.indexOf(one) - 1];
   if (before === undefined) {
@@ -93,18 +94,25 @@ function stepsFor(engine: Engine, finished: Finished, one: Finished[number], can
       message: first?.message ?? "This model has no tables.",
     });
   }
-  return steps.expand.map((step) => {
+  return steps;
+}
+
+function stepsFor(engine: Engine, finished: Finished, one: Finished[number], canFill: boolean): readonly ExpandStep[] {
+  return allStepsOf(engine, finished, one).expand.map((step) => {
     if (step.kind === "sql" || (step.kind === "fill" && canFill)) {
       return step;
     }
-    throw stop({
-      code: "migration.unsupported_change",
-      message: "This version of the framework cannot write a fill value into the records that are there yet.",
-      where: [{ file }, { place: step.name }],
-      fix: "Plan again without a fill value, or wait for a version that can do it.",
-    });
+    throw cannotFill(one, step);
   });
 }
+
+export const cannotFill = ({ name }: Finished[number], step: Step) =>
+  stop({
+    code: "migration.unsupported_change",
+    message: "This version of the framework cannot write a fill value into the records that are there yet.",
+    where: [{ file: `migrations/${name}.json` }, { place: step.name }],
+    fix: "Plan again without a fill value, or wait for a version that can do it.",
+  });
 
 type SqlStep = Extract<Step, { kind: "sql" }>;
 type ExpandStep = Extract<Step, { kind: "sql" | "fill" }>;

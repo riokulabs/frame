@@ -138,3 +138,98 @@ for (const engine of engines) {
     await db.read(acme, ids, { statementMs: 2 ** 31 - 1 });
   });
 }
+
+/** Asks the server to wait. No statement of the builder can do that. */
+const slow = { postgres: "SELECT pg_sleep($1)", mariadb: "SELECT SLEEP(?) FROM ticket" };
+
+for (const engine of engines) {
+  test(`${engine}: RFC 27 rule 42: all statements of a question share one time, and the others keep theirs`, async (t) => {
+    await using db = await desk(t, engine);
+    await db.transaction(acme, (session) => add(session, 1));
+    const seen: string[] = [];
+    const isLimit = /statement_timeout'|max_statement_time/;
+    /** Each select of the builder waits for 300 milliseconds first, within the same limit. */
+    const use: Pool["use"] = (run) =>
+      db.pool.use((connection) =>
+        run({
+          ...connection,
+          async query(text, values) {
+            seen.push(isLimit.test(text) ? "limit" : (text.split(" ")[0] ?? ""));
+            return text.startsWith("select")
+              ? connection.query(slow[engine], [0.3]).then(() => connection.query(text, values))
+              : connection.query(text, values);
+          },
+        }),
+      );
+    const { read, transaction } = callsOf(engine, { ...db.pool, use });
+    const began = performance.now();
+    let answers = 0;
+    const question = async (session: Session) => {
+      const own = session.within(1000);
+      for (;;) {
+        await ids(own);
+        answers += 1;
+      }
+    };
+    await assert.rejects(read(acme, question), { name: "DatabaseError", code: "database.too_slow" });
+    const ms = performance.now() - began;
+    assert.equal(answers, 3);
+    assert.ok(ms > 900 && ms < 1800, `${ms} ms`);
+    // The server is done with it, and the same pool answers.
+    assert.deepEqual(await db.read(acme, ids), [1]);
+
+    // Beside a question that is over, and with less than it took.
+    await transaction(acme, async (session) => {
+      await ids(session.within(400));
+      await ids(session);
+      await ids(session);
+      await add(session, 2);
+    });
+    assert.deepEqual(await db.read(acme, ids), [1, 2]);
+    // A quick question costs no further statement.
+    seen.length = 0;
+    await callsOf(engine, {
+      ...db.pool,
+      use: (run) =>
+        db.pool.use((connection) =>
+          run({
+            ...connection,
+            query(text, values) {
+              seen.push(isLimit.test(text) ? "limit" : (text.split(" ")[0] ?? ""));
+              return connection.query(text, values);
+            },
+          }),
+        ),
+    }).read(acme, (session) => ids(session.within(5000)));
+    assert.equal(seen.filter((what) => what === "limit").length, 1);
+  });
+
+  test(`${engine}: RFC 16 rule 48: a question that used up its time does not shorten the saving`, async (t) => {
+    await using db = await desk(t, engine);
+    const limit = {
+      postgres: "SELECT setting::float AS ms FROM pg_settings WHERE name = 'statement_timeout'",
+      mariadb: "SELECT @@max_statement_time * 1000 AS ms",
+    }[engine];
+    const seen: number[] = [];
+    const use: Pool["use"] = (run) =>
+      db.pool.use((connection) =>
+        run({
+          ...connection,
+          async query(text, values) {
+            if (text === "COMMIT" || text.startsWith("select")) {
+              seen.push(Number((await connection.query(limit, [])).rows[0]?.ms));
+            }
+            return connection.query(text, values);
+          },
+        }),
+      );
+    const { transaction } = callsOf(engine, { ...db.pool, use });
+    await transaction(acme, async (session) => {
+      await ids(session.within(300));
+      await ids(session);
+      await ids(session.within(60_000));
+      await ids(session.within(700));
+    });
+    assert.deepEqual(seen, [300, 5000, 5000, 700, 5000]);
+  });
+}

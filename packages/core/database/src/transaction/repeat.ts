@@ -1,17 +1,15 @@
 // What a failed statement does to a transaction, and when its function runs again (RFC 16, rules 14, 16 to 19
 // and 23 to 26).
 import { setTimeout as wait } from "node:timers/promises";
-import type { Line } from "../connect/connect.ts";
 import { DatabaseError, type ServerCause } from "./errors.ts";
-
-type Query = Line["query"];
+import type { Ask } from "./sharing.ts";
 
 /** Does one piece of work of a session after those before it, unless one of them failed. */
 export type Work = <A>(work: () => Promise<A>) => Promise<A>;
 
 /** One that has begun, on a connection that nobody else uses. */
 export interface Transaction {
-  readonly query: Query;
+  readonly query: Ask;
   readonly commit: () => Promise<void>;
   /** Does not throw: when the end is not certain, it closes the connection (rule 50). */
   readonly undo: () => Promise<void>;
@@ -19,6 +17,16 @@ export interface Transaction {
 
 /** `again`: all is undone, and another try may go through. */
 export type Ending<T> = { readonly value: T } | { readonly again: ServerCause | undefined };
+
+/** Thrown by the work of a statement: `answer` is what the caller hears, and then the transaction can only end (rule 70). */
+export class OnlyEnds extends Error {
+  readonly answer: unknown;
+
+  constructor(answer: unknown) {
+    super("This transaction can only end.");
+    this.answer = answer;
+  }
+}
 
 class TryAgain extends Error {}
 
@@ -31,6 +39,32 @@ const conflicts: ReadonlySet<string | number> = new Set(["40001", "40P01", "55P0
 export const isConflict = (error: unknown): error is DatabaseError =>
   error instanceof DatabaseError && error.cause !== undefined && conflicts.has(error.cause.code);
 
+/** Sends no statement after one that failed: each later one fails as the first did (rules 16 and 17). */
+function firstFailure() {
+  const first = {
+    // Only an error of this transaction counts as a conflict, and not each one that its function throws.
+    failed: undefined as { readonly error: unknown } | undefined,
+    /** Nothing failed, but nothing more can be sent or saved. */
+    onlyEnds: false,
+    async sent<A>(this: void, work: () => Promise<A>): Promise<A> {
+      if (first.failed === undefined) {
+        try {
+          return await work();
+        } catch (error) {
+          if (error instanceof OnlyEnds) {
+            first.onlyEnds = true;
+            first.failed = { error: new TypeError("Somebody else has this key, so this transaction can only end.") };
+            return error.answer as A;
+          }
+          first.failed ??= { error };
+        }
+      }
+      throw first.failed.error;
+    },
+  };
+  return first;
+}
+
 /**
  * Runs `run` in one transaction. Its first failed statement decides, also when `run` caught the error. So does `signal`,
  * until the saving begins: nobody waits any longer for `run` then, only for the statement that the server has.
@@ -40,18 +74,8 @@ export async function runOnce<T>(
   run: (work: Work) => Promise<T>,
   signal?: AbortSignal,
 ): Promise<Ending<T>> {
-  // Only an error of this transaction counts as a conflict, and not each one that `run` throws.
-  let failed: { readonly error: unknown } | undefined;
-  const sent = async <A>(work: () => Promise<A>): Promise<A> => {
-    if (failed === undefined) {
-      try {
-        return await work();
-      } catch (error) {
-        failed ??= { error };
-      }
-    }
-    throw failed.error;
-  };
+  const first = firstFailure();
+  const { sent } = first;
   let last: Promise<unknown> = Promise.resolve();
   let isOver = false;
   let isStopped = false;
@@ -61,7 +85,7 @@ export async function runOnce<T>(
   const stop = () => {
     if (!isOver) {
       isStopped = true;
-      failed = { error: signal?.reason };
+      first.failed = { error: signal?.reason };
       stopped.reject(signal?.reason);
     }
   };
@@ -101,7 +125,8 @@ export async function runOnce<T>(
     signal?.throwIfAborted();
     signal?.addEventListener("abort", stop);
     const value = await Promise.race([run(inTurn), stopped.promise]);
-    await finish(() => sent(ending(transaction.commit)));
+    // PostgreSQL would save nothing now, and MariaDB what came before.
+    await finish(first.onlyEnds ? ending(transaction.undo) : () => sent(ending(transaction.commit)));
     return { value };
   } catch (error) {
     // MariaDB undoes only the statement after 1205, so this is needed after a conflict too.
@@ -112,8 +137,8 @@ export async function runOnce<T>(
     if (error instanceof TryAgain) {
       return { again: undefined };
     }
-    if (isConflict(failed?.error)) {
-      return { again: failed.error.cause };
+    if (isConflict(first.failed?.error)) {
+      return { again: first.failed.error.cause };
     }
     throw error;
   } finally {

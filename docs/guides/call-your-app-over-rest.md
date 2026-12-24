@@ -12,8 +12,7 @@ This page is for whoever writes that other program. It uses `curl`, which sends 
 - **Tokens for programs.** The words `ana` and `tom` work only in this help desk. In an app of your own, a person signs in and the cookie says who asks, as that page shows. A program cannot get a token yet.
 - **This page leaves out how to change and close a record.** Both work, here and in an app of your own. [The page of this help desk](../../tests/support/help-desk/README.md#change-and-close-a-ticket) shows how.
 - **Deleting a record.** The answer is 404 `action.unknown`.
-- **Counting.** The answer is 500.
-- **Sorting, the next page, and related records.** This help desk answers 500. An app of your own can do all three. Only by a text, such as `subject`, it cannot sort yet.
+- **Counting, sorting, the next page, and related records.** This help desk answers 500. An app of your own can do all four, and it also sorts by a text, such as `subject`.
 - **Sending a request twice without harm.** With the header `Idempotency-Key`, the answer is 409 `action.not_available`.
 
 ## Before you begin

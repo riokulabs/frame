@@ -104,6 +104,7 @@ test("RFC 22 rule 37: files of both folders fail in one run, and each earlier st
     ok: false,
     problems: [threw("actions/b.ts", "one", at("actions/b.ts")), threw("access/a.ts", "two", at("access/a.ts"))],
     notRun: ["actions", "access"],
+    mode: { mode: "development" },
   });
   const plugin = { "app.config.json": { app: "helpdesk", plugins: ["mail"] } };
   const mail = {
@@ -151,6 +152,7 @@ test("RFC 22 rules 1 and 2: every mistake in access/ is named in one run, with i
       ),
     ],
     notRun: [],
+    mode: { mode: "production", because: "environment" },
   });
 });
 

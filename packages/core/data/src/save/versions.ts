@@ -1,6 +1,7 @@
 // Whether whoever changes a record has seen what they replace (RFC 24 rules 10 to 14).
 import type { Seen } from "@unpublished/contracts";
 import type { Session } from "@unpublished/database";
+import { type Collection, nameIn } from "@unpublished/schema";
 import { DataError } from "../error.ts";
 import { changedSince } from "../history/history.ts";
 import type { Locks } from "./lock.ts";
@@ -84,6 +85,15 @@ interface Current {
   readonly id: string;
   readonly version: number;
   readonly editVersion: number;
+}
+
+/** The name of a field by its owner and ID, for whoever may not read those in `restricted`. */
+export function openNames(collection: Collection, restricted: ReadonlySet<string>) {
+  const names = new Map(collection.fields.map((field) => [`${field.owner}.${field.id}`, nameIn(collection, field)]));
+  return (field: string): string | undefined => {
+    const name = names.get(field);
+    return name === undefined || restricted.has(name) ? undefined : name;
+  };
 }
 
 /** `nameOf` gives nothing for a field that somebody may not read, or that the model does not have. */

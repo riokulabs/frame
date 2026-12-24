@@ -9,3 +9,4 @@ export {
   type RunnerOptions,
 } from "./make-runner.ts";
 export type { ActionRequest } from "./perform.ts";
+export type { ReplacedToken, TokenActions, TokenChange } from "./token-actions.ts";
