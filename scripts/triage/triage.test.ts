@@ -76,6 +76,21 @@ test("(S) after the check, only the pull request of that run gets labels, and it
   }
 });
 
+test("(S) a push between the check and this run leaves the pull request to the check of the new commit", async (t) => {
+  const world = standIn();
+  world.pull(7, { body: "" });
+  const from = { full_name: "mia/frame", owner: { login: "mia" } };
+  const finished = { event: "pull_request", head_branch: "patch", head_sha: commit, head_repository: from };
+  const { answer } = world;
+  t.mock.method(world, "answer", (method: string, address: string, body?: unknown) => {
+    const found = answer(method, address, body);
+    world.pull(7, { body: "", head: { ref: "patch", sha: "b".repeat(40), repo: { full_name: "mia/frame" } } });
+    return found;
+  });
+  const { output } = await run(t, world, "after-check", { workflow_run: finished });
+  assert.deepEqual([output, world.changes], ["", []]);
+});
+
 test("an event of an issue, a comment and the daily run each do their work", async (t) => {
   const world = standIn();
   const [issue, sender] = [{ number: lastBeforeForms + 1 }, { login: "mia" }];

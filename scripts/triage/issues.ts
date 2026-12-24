@@ -56,7 +56,10 @@ async function askingFor(github: GitHub, issue: Issue) {
   return { comments, missing, labels, textWith: (mistakes: readonly string[]) => textFor(missing, mistakes) };
 }
 
-/** Whether it can begin, from the issues that it waits for. */
+/**
+ * Whether it can begin, from the issues that it waits for. Whoever blocks an issue for another reason takes the numbers out of
+ * "Waits for", or it becomes `ready` when the last of them closes.
+ */
 async function readinessOf(issue: Issue, other: ReturnType<typeof issuesOf>) {
   const wasBlocked = has(issue, "blocked");
   if (!isOfTeam(issue) && !wasBlocked) {
@@ -133,8 +136,12 @@ function labelsAfter(issue: Issue, action: string, before: IssueEvent["before"])
   if (action === "opened") {
     return { add: [...read(issue.body), ...(isDecided(issue) ? [] : ["needs triage"])] };
   }
-  // Only what the text said before goes away. What a person has set in the meantime stays.
-  return action === "edited" && before !== undefined ? { add: read(issue.body), remove: read(before) } : {};
+  if (action !== "edited" || before === undefined) {
+    return {};
+  }
+  // Only what this edit changed. What a person has set or taken away in the meantime stays as it is.
+  const [old, now] = [new Set(read(before)), new Set(read(issue.body))];
+  return { add: [...now.difference(old)], remove: [...old.difference(now)] };
 }
 
 /** The writer has answered: nobody waits for them any more, and somebody of the team has to look again. */

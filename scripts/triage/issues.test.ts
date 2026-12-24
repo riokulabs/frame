@@ -65,6 +65,22 @@ test("what a person has set stays, and needs triage goes once somebody has decid
   assert.deepEqual(now(), [["needs info", "ready"], 0]);
 });
 
+test("an edit changes only the labels of what it changed, whatever a person has decided since", async (t) => {
+  const { world, on, now } = setup(t);
+  const body = inForm(bug);
+  // A maintainer has found that it is a feature, and about something else.
+  const decided = ["area:access", "feature", "ready"];
+  world.issue(number, { body: `${body} `, labels: decided });
+  await on("edited", { before: body });
+  assert.deepEqual(now()[0], decided);
+  world.issue(number, {
+    body: inForm({ ...bug, "Did it work before": "Yes, in an earlier version" }),
+    labels: decided,
+  });
+  await on("edited", { before: body });
+  assert.deepEqual(now()[0], [...decided, "regression"]);
+});
+
 test("(S) our comment is known by its writer and its mark", async (t) => {
   const { world, on } = setup(t);
   world.issue(number, { body: incomplete });
@@ -174,7 +190,7 @@ test("(S) a stranger who edits a blocked issue cannot make it ready, so a person
   world.issue(number, { body: waiting("#12"), labels: ["blocked"] });
   await on("edited", { before: waiting("#34") });
   await onEveryIssue(github);
-  assert.deepEqual(now(), [["area:ci", "blocked", "needs triage", "performance"], 0]);
+  assert.deepEqual(now(), [["blocked", "needs triage"], 0]);
 });
 
 test("(S) a long list costs no requests, and an open issue cannot hide at its end", async (t) => {
