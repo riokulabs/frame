@@ -13,6 +13,8 @@ function linkIn(outcome: Outcome<{ readonly mail: AccountMail }>): string {
   assert.ok(outcome.ok && outcome.mail.mail === "sign-up", JSON.stringify(outcome));
   return outcome.mail.link;
 }
+/** Different ones, so that no short text is there again and again. Each counts as one character. */
+const emoji = (count: number) => String.fromCodePoint(...Array.from({ length: count }, (_, index) => 0x1f300 + index));
 const linkFor = async ({ askToSignUp }: Pick<Accounts, "askToSignUp">, address = eve) =>
   linkIn(await askToSignUp(address));
 
@@ -76,8 +78,8 @@ test(`${engine}: rule 17: a password has 15 characters at least and 512 units at
     });
   }
   assert.equal(accounts.calls.length, 0);
-  assert.ok((await accounts.finish(link, "x".repeat(15))).ok);
-  for (const [index, password] of ["\u{1f600}".repeat(15), "x".repeat(512), "\u{1f600}".repeat(256)].entries()) {
+  assert.ok((await accounts.finish(link, "7kq2mwzx9pfvt4h")).ok);
+  for (const [index, password] of [emoji(15), `7kq2mwzx9${"x".repeat(503)}`, emoji(256)].entries()) {
     assert.ok((await accounts.finish(await linkFor(accounts, `fits${index}@example.com`), password)).ok);
   }
 });

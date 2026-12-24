@@ -8,6 +8,8 @@ export interface AccountOptions {
   /** Those of the directory. */
   readonly tables: AccountTables;
   readonly check: PasswordCheck;
+  /** The name of the app, as people see it. Nobody may take it for a password. */
+  readonly app: string;
 }
 
 /** Thrown to save nothing: the password that was tested is not that of the user any more. */
