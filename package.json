@@ -15,7 +15,6 @@
     "test:check": "PATH=${PATH##*node_modules/.bin:}; node scripts/check/node-version.js && node scripts/check/exit-code.ts",
     "test:container": "PATH=${PATH##*node_modules/.bin:}; node scripts/check/node-version.js && node scripts/check/containers/run.ts \"tests/*.container.ts\"",
     "test:db": "PATH=${PATH##*node_modules/.bin:}; node scripts/check/node-version.js && node scripts/check/databases/run.ts \"tests/**/*.db-test.ts\" \"packages/*/*/test/**/*.db-test.ts\"",
-    "pack": "PATH=${PATH##*node_modules/.bin:}; node scripts/check/node-version.js && node scripts/pack/pack.ts",
     "fix": "biome check --write"
   },
   "devDependencies": {

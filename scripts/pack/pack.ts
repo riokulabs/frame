@@ -1,4 +1,4 @@
-// `node --run pack`: writes the packages that people will install to the folder "packed", which Git ignores.
+// `node scripts/pack/pack.ts`: writes the packages that people will install to the folder "packed", which Git ignores.
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { packAll } from "./pack-all.ts";
