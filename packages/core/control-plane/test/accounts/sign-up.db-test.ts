@@ -2,16 +2,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { inspect } from "node:util";
-import type { AccountRows } from "@unpublished/database";
 import type { AccountMail, Accounts, Outcome } from "../../src/accounts/accounts.ts";
-import { ana, engine, newSecret, ofAna, people } from "./support/people.ts";
+import { ana, engine, newSecret, ofAna, people, watched } from "./support/people.ts";
 
 const failed = { ok: false, code: "auth.failed" };
 const eve = "eve@example.com";
 const ofEve = "the password of Eve";
 
 function linkIn(outcome: Outcome<{ readonly mail: AccountMail }>): string {
-  assert.ok(outcome.ok && outcome.mail.link !== undefined, JSON.stringify(outcome));
+  assert.ok(outcome.ok && outcome.mail.mail === "sign-up", JSON.stringify(outcome));
   return outcome.mail.link;
 }
 const linkFor = async ({ askToSignUp }: Pick<Accounts, "askToSignUp">, address = eve) =>
@@ -22,7 +21,7 @@ test(`${engine}: S-033: an address, a link and a password make a user, who is si
   const asked = await askToSignUp("Eve@Example.com");
   const link = linkIn(asked);
   assert.match(link, /^[A-Za-z0-9_-]{43}$/);
-  assert.deepEqual(asked, { ok: true, mail: { to: eve, link } });
+  assert.deepEqual(asked, { ok: true, mail: { mail: "sign-up", to: eve, link } });
   // Looking changes nothing, however often.
   for (const _ of [1, 2]) {
     assert.deepEqual(await lookAt(link), { ok: true, for: "sign-up", address: eve });
@@ -40,7 +39,7 @@ test(`${engine}: S-033: an address, a link and a password make a user, who is si
 test(`${engine}: (S) rule 12: a taken address gets the same answer, and only its mail has no link`, async (t) => {
   const { askToSignUp, writes, userOf, anaId } = await people(t);
   const before = writes();
-  assert.deepEqual(await askToSignUp("Ana@example.com"), { ok: true, mail: { to: ana } });
+  assert.deepEqual(await askToSignUp("Ana@example.com"), { ok: true, mail: { mail: "sign-up-taken", to: ana } });
   const forTaken = writes() - before;
   linkIn(await askToSignUp(eve));
   assert.deepEqual([forTaken, writes() - before], [1, 2]);
@@ -55,19 +54,6 @@ test(`${engine}: rule 12: for a taken address, the same statements are run`, asy
   await askToSignUp(eve);
   assert.deepEqual(seen, ["userByAddress", "putLink", "userByAddress", "putLink"]);
 });
-
-/** Calls `after` when a statement is through. */
-function watched(rows: AccountRows, after: (name: string) => unknown): AccountRows {
-  const entries = Object.entries(rows).map(([name, run]: [string, (...given: never[]) => Promise<unknown>]) => [
-    name,
-    async (...given: never[]) => {
-      const answer = await run(...given);
-      after(name);
-      return answer;
-    },
-  ]);
-  return Object.fromEntries(entries);
-}
 
 test(`${engine}: (S) rules 5 and 6: an address that cannot be used is refused as it came`, async (t) => {
   const { askToSignUp, writes } = await people(t);

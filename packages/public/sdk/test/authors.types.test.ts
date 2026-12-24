@@ -41,10 +41,12 @@ const known = (store: AccountStore, { address }: PasswordCall) => store.userByAd
 export const auth: AuthProvider = {
   signUp: async (_ctx, call) => ((await known(call.store, call)) === undefined ? "a secret" : undefined),
   signIn: async (_ctx, call) => (await known(call.store, call))?.passwordHash,
+  hash: async (_ctx, { password }) => "hash of " + password,
 };
 export default definePlugin({ key: "auth", provides: { "core.auth": "1.0.0" }, services: { "core.auth": auth } });
 `,
   "survey.ts": `
+
 import { defineAction, definePlugin, string, target } from "@unpublished/sdk";
 import type {} from "./notify.ts";
 
@@ -61,8 +63,9 @@ export const invite = defineAction("survey.answer.invite", {
 export default definePlugin({ key: "survey", requires: { "comm.notify": "^1.0" }, actions: [invite] });
 `,
   "edge.ts": `
-import { type Described, type DescribedField, definePlugin, type Description } from "@unpublished/sdk";
+
 import type { FoundRecord, Page, Question } from "@unpublished/sdk";
+import { type Described, type DescribedField, type Description, definePlugin } from "@unpublished/sdk";
 
 const open = ([, field]: [string, DescribedField]) => !field.personal;
 export const first = (from: string): Question => ({ from, limit: 1 });
@@ -82,8 +85,9 @@ export default definePlugin({
 `,
   // The example of RFC 36, cut into functions that others can use. So each type of a request and its answer has a name.
   "ping.ts": `
-import { definePlugin } from "@unpublished/sdk";
+
 import type { ActionAnswer, ActionFailure, Actions, EdgeAnswer, EdgeContext, EdgeRequest, Failure } from "@unpublished/sdk";
+import { definePlugin } from "@unpublished/sdk";
 
 export const unknown: Failure = { code: "request.unknown_address" };
 export const keyOf = ({ headers }: EdgeRequest) => headers["idempotency-key"];
@@ -103,6 +107,7 @@ export default definePlugin({
 });
 `,
   "actions.ts": `
+
 import { AmountError, Decimal, defineAction, defineHook, flag, id, money, state, target, text } from "@unpublished/sdk";
 
 export const reply = defineAction("ticket.reply", {
@@ -126,6 +131,7 @@ export const noReply = defineHook("legal.no-reply", {
 export const isAmount = (error: unknown) => error instanceof AmountError && error.code;
 `,
   "access.ts": `
+
 import { allow, defineAttribute, defineRestriction, defineRole, except, field, related } from "@unpublished/sdk";
 
 export const teams = defineAttribute("teams", {
@@ -167,6 +173,7 @@ const mistakes = [
 ];
 const head = `import { definePlugin, type EdgeAnswer, type EdgeContext, type PluginContext } from "@unpublished/sdk";
 import type {} from "./notify.ts";
+
 declare const mail: { to: string; template: string; key: string };
 `;
 

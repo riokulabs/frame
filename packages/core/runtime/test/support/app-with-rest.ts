@@ -59,7 +59,8 @@ const files = {
       "team.create", "team.read"];
     export const agent = defineRole("agent", { grants: all.map((right) => allow(right)) });
     export const guest = defineRole("guest", { grants: [allow("ticket.create"), allow("ticket.read", {
-      where: ({ record, principal }) => record.createdBy.eq(principal.member) })] });`,
+      where: ({ record, principal }) => record.createdBy.eq(principal.member) })] });
+    export const lead = defineRole("lead", { grants: [allow("core.member.read")] });`,
 };
 
 /** The plugin as it was built, because an app finds its plugins below its own folder. */
@@ -168,8 +169,11 @@ async function rowsIn(database: Database, workspace: string) {
     };
   });
 }
-export const joined = (database: Database, workspace: string, user: string, role: string) =>
-  addMember(database, workspace, { user, roles: [role], known: ["agent", "guest"] });
+export const joined = (database: Database, workspace: string, user: string, role: string, name?: string) =>
+  addMember(database, workspace, {
+    ...{ user, roles: [role], known: ["agent", "guest", "lead"] },
+    ...(name === undefined ? {} : { name }),
+  });
 export const codeOf = ({ status, json }: { readonly status?: number | undefined; readonly json: { code: string } }) => [
   status,
   json.code,

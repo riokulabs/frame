@@ -12,8 +12,8 @@ const pathOf = (folder: string, name: string) => join(folder, "migrations", `${n
 /** Gives what a reader of the file gets. Throws if the file cannot be written, and then the old one stands as it was. */
 export async function writeMigration(folder: string, name: string, migration: Migration): Promise<Migration> {
   refuseWhatJsonCannotHold(migration);
-  const { format, after, changes, adopted, packages, model, hidden, hash } = migration;
-  const parts = Object.entries({ format, after, changes, adopted, packages, model, hidden, hash });
+  const { format, after, changes, adopted, packages, model, hidden, hiddenFields, hash } = migration;
+  const parts = Object.entries({ format, after, changes, adopted, packages, model, hidden, hiddenFields, hash });
   const text = writeJson(new Map(parts.filter(([, part]) => part !== undefined)));
   await replace(pathOf(folder, name), text);
   return JSON.parse(text);

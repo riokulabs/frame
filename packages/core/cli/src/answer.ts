@@ -53,17 +53,25 @@ const nextCommands: Partial<Record<string, string>> = {
   "migration.confirm_loss": "migrate plan --answers <file>",
   "migration.confirm_package": "migrate plan --answers <file>",
   "migration.missing": "migrate plan",
+  "migration.not_applied": "migrate expand",
+  "migration.unfinished": "migrate finish",
   "migration.wrong_start": "migrate plan",
 };
 
 /** A problem as the packages below give it. */
 type Given = Omit<CliProblem, "where"> & { readonly where: readonly (string | FilePlace)[] };
 
-export const asProblem = ({ code, where, message, fix }: Given): CliProblem => {
+export function fixOf({ code, fix }: Pick<CliProblem, "code" | "fix">): string {
   const next = nextCommands[code];
-  const does = next === undefined ? fix : `${fix} The command: "${program} ${next}".`;
-  return { code, where: where.map(placeText), message, fix: does };
-};
+  return next === undefined ? fix : `${fix} The command: "${program} ${next}".`;
+}
+
+export const asProblem = ({ code, where, message, fix }: Given): CliProblem => ({
+  code,
+  where: where.map(placeText),
+  message,
+  fix: fixOf({ code, fix }),
+});
 
 /** `result` is for a command that could not do all of it. */
 export const failed = <Result extends Json = never>(
@@ -71,7 +79,11 @@ export const failed = <Result extends Json = never>(
   result: Result | null = null,
 ): CliAnswer<Result> => ({ ok: false, result, problems: problems.map(asProblem) });
 
-export const exitCodeOf = ({ ok, problems }: CliAnswer): number => (ok ? 0 : (exitCodes[problems[0]?.code ?? ""] ?? 1));
+/** The code of a problem can come from the code of an app, so it may be `constructor`. */
+export function exitCodeOf({ ok, problems }: CliAnswer): number {
+  const code = problems[0]?.code ?? "";
+  return ok ? 0 : ((Object.hasOwn(exitCodes, code) ? exitCodes[code] : undefined) ?? 1);
+}
 
 /** One object and a line feed. All but plain letters are written as codes, so no terminal takes one for a command. */
 export const asJson = ({ ok, result, problems }: CliAnswer): string =>

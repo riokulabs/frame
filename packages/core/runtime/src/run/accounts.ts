@@ -26,13 +26,31 @@ export function signingInOf({ app }: PreparedApp, open: OpenApp | undefined): Si
 }
 
 /** In development no mail is sent. The code lets somebody in, so it stands here and in no log. */
-function inWindow(app: string, { to, link }: AccountMail): string {
-  const [subject, ...lines] =
-    link === undefined
-      ? [
-          `You have an account for ${safeText(app)} already`,
-          "Somebody asked to sign up with this address. If it was you, sign in. If not, do nothing.",
-        ]
-      : [`Sign up for ${safeText(app)}`, `Your code: ${link}`, "It counts once, for 7 days."];
-  return `Mail to ${safeText(to)}: ${subject}\n${lines.map((line) => `  ${line}\n`).join("")}`;
+function inWindow(app: string, mail: AccountMail): string {
+  const [subject, ...lines] = textOf(safeText(app), mail);
+  return `Mail to ${safeText(mail.to)}: ${subject}\n${lines.map((line) => `  ${line}\n`).join("")}`;
+}
+
+/** The subject, and then the lines (RFC 51 rules 8 and 9). */
+function textOf(app: string, mail: AccountMail): readonly string[] {
+  switch (mail.mail) {
+    case "sign-up":
+      return [`Sign up for ${app}`, `Your code: ${mail.link}`, "It counts once, for 7 days."];
+    case "sign-up-taken":
+      return [
+        `You have an account for ${app} already`,
+        "Somebody asked to sign up with this address. If it was you, sign in. If not, do nothing.",
+      ];
+    case "new-password":
+      return [
+        `Choose a new password for ${app}`,
+        `Your code: ${mail.link}`,
+        "It counts once, for 1 hour. If you did not ask for it, do nothing. Your password stays as it is.",
+      ];
+    case "password-changed":
+      return [
+        `Your password for ${app} was changed`,
+        "Whoever was signed in with the old one is signed out. If it was not you, ask for a new password now.",
+      ];
+  }
 }

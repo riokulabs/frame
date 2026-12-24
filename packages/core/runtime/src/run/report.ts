@@ -29,11 +29,21 @@ export function write(output: Output, text: string): void {
   }
 }
 
+/** What to do about a problem, in place of its own `fix`. */
+export type FixOf = (problem: { readonly code: string; readonly fix: string }) => string;
+
 /** The warnings stand last, beside the problems that one of them may explain. */
 export const report = (
   problems: readonly (AppProblem | OpenProblem | RunProblem | ServeProblem)[],
   warnings: readonly (LoadProblem | KeyWarning)[] = [],
-): void => write(2, [...problems.map(inWords), ...warnings.map(warningInWords)].join(""));
+  fixOf: FixOf = ({ fix }) => fix,
+): void =>
+  write(
+    2,
+    [...problems.map((problem) => inWords({ ...problem, fix: fixOf(problem) })), ...warnings.map(warningInWords)].join(
+      "",
+    ),
+  );
 
 export function sayResting(hooks: PreparedApp["resting"]): void {
   for (const { id, on } of hooks) {

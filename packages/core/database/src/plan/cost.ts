@@ -63,6 +63,14 @@ export function switched(collection: Collection, isShown: boolean): Work {
   return isShown ? { runs: ["contract"], cost: both("every-record") } : expandAtOnce;
 }
 
+/** The same for a field that the plugin added. Its column and the index of a relation stay (RFC 49 rule 27). */
+export function switchedField(field: Field, isShown: boolean): Work {
+  if (field.type === "relation") {
+    return isShown ? { runs: ["contract"], cost: both("every-record") } : expandAtOnce;
+  }
+  return Object.hasOwn(field, "default") ? changedDefault(field) : nothing;
+}
+
 const isSame = (a: Ref, b: Ref) => a.owner === b.owner && a.id === b.id;
 
 /** RFC 17 rule 14. */

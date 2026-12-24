@@ -29,17 +29,22 @@ test("RFC 45 rule 21: each address gives its answer, and the cookie where somebo
     ...{ status: 200, headers: { ...json, ...more }, body: JSON.stringify({ data }) },
   });
   assert.deepEqual(await post("sign-up"), ok({ sent: true }));
+  assert.deepEqual(await post("new-password"), ok({ sent: true }));
   assert.deepEqual(await post("link"), ok({ for: "sign-up", address: "ana@example.com" }));
   assert.deepEqual(await post("finish"), ok({ user: "user-ana" }, { "set-cookie": kept(cookie) }));
   assert.deepEqual(await post("sign-in"), ok({ user: "user-ana" }, { "set-cookie": kept(cookie) }));
   assert.deepEqual(await post("sign-out"), ok({ signedOut: true }, { "set-cookie": gone(cookie) }));
   assert.deepEqual(calls, [
     ["askToSignUp", "Ana@example.com"],
+    ["askForNewPassword", "Ana@example.com"],
     ["lookAt", link],
     ["finish", link, password, undefined],
     ["signIn", "Ana@example.com", password, undefined],
   ]);
-  assert.deepEqual(mails, [{ to: "ana@example.com", link }]);
+  assert.deepEqual(mails, [
+    { mail: "sign-up", to: "ana@example.com", link },
+    { mail: "new-password", to: "ana@example.com", link },
+  ]);
 });
 
 test("RFC 45 rule 20: the sign-in that a browser had until now is named, so that it ends", async (t) => {
@@ -59,10 +64,10 @@ test("RFC 45 rule 13: the answer is the same for a taken address, and for a mail
   const error = new Error("the server for mail is away");
   const free = await (await signingIn(t)).post("sign-up");
   const taken = await signingIn(t, {
-    accounts: { askToSignUp: async () => ({ ok: true, mail: { to: "ana@example.com" } }) },
+    accounts: { askToSignUp: async () => ({ ok: true, mail: { mail: "sign-up-taken", to: "ana@example.com" } }) },
   });
   assert.deepEqual(await taken.post("sign-up"), free);
-  assert.deepEqual(taken.mails, [{ to: "ana@example.com" }]);
+  assert.deepEqual(taken.mails, [{ mail: "sign-up-taken", to: "ana@example.com" }]);
   const never = await signingIn(t, { sendMail: () => new Promise(() => {}) });
   assert.deepEqual(await never.post("sign-up"), free);
   const throwing = (): never => {
@@ -74,6 +79,33 @@ test("RFC 45 rule 13: the answer is the same for a taken address, and for a mail
     await setImmediate();
     assert.partialDeepStrictEqual(reports, [{ event: "system.unexpected", error }]);
   }
+});
+
+test("RFC 51 rule 16: a new password can be asked for where nobody may sign up, and every address hears the same", async (t) => {
+  const known = await signingIn(t, {}, { signUp: false });
+  const unknown = await signingIn(
+    t,
+    { accounts: { askForNewPassword: async () => ({ ok: true }) } },
+    { signUp: false },
+  );
+  const heard = await known.post("new-password");
+  assert.deepEqual([heard.status, heard.body], [200, '{"data":{"sent":true}}']);
+  assert.deepEqual(await unknown.post("new-password"), heard);
+  await setImmediate();
+  assert.deepEqual([known.mails.length, unknown.mails], [1, []]);
+});
+
+test("RFC 51 rules 8 and 17: whoever changed their password is in, and is told by mail", async (t) => {
+  const mail = { mail: "password-changed", to: "ana@example.com" } as const;
+  const finish = async () => ({ ok: true, user: "user-ana", secret, mail }) as const;
+  const { post, mails, cookie } = await signingIn(t, { accounts: { finish } });
+  const { status, headers, body } = await post("finish");
+  assert.deepEqual([status, headers["set-cookie"], body], [200, kept(cookie), '{"data":{"user":"user-ana"}}']);
+  await setImmediate();
+  assert.deepEqual(mails, [mail]);
+  // The password counts all the same if that mail fails.
+  const failing = await signingIn(t, { accounts: { finish }, sendMail: () => Promise.reject(new Error("away")) });
+  assert.equal((await failing.post("finish")).status, 200);
 });
 
 test("RFC 45 rule 21: a field too few, too many, or no text is refused, and nothing of it is shown", async (t) => {
@@ -160,7 +192,14 @@ test("RFC 45 rules 11 and 19: a refusal of the accounts goes on as it came, and 
 
 test("RFC 45 rule 30: a database that is away gives system.busy at each address, and sets no cookie", async (t) => {
   const reject = () => Promise.reject(away);
-  const accounts = { askToSignUp: reject, lookAt: reject, finish: reject, signIn: reject, signOut: reject };
+  const accounts = {
+    askToSignUp: reject,
+    askForNewPassword: reject,
+    lookAt: reject,
+    finish: reject,
+    signIn: reject,
+    signOut: reject,
+  };
   const { post, cookie, reports } = await signingIn(t, { accounts });
   const sent = { cookies: [`${cookie}=${older}`], headers: ["Sec-Fetch-Site: same-origin"] };
   for (const address of addresses) {
