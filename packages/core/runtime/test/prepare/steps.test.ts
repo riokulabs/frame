@@ -44,6 +44,7 @@ test("RFC 20 rule 3: a mistake in each of three steps gives all three, in the or
       },
     ],
     notRun: ["migrations", "tables", "actions", "access"],
+    mode: { mode: "production", because: "environment" },
   });
 });
 
