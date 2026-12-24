@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Model } from "@unpublished/schema";
+import { coreMember, type Model } from "@unpublished/schema";
 import { readQuestion } from "../../src/find/read-question.ts";
-import { model, ref } from "./support/helpdesk.ts";
+import { model, pointing, ref } from "./support/helpdesk.ts";
 
 const refusalOf = (question: object, of: Model = model) => {
   const outcome = readQuestion(of, question);
@@ -49,4 +49,114 @@ test("(S) RFC 27 rule 40: relations to one record count too, so a wide question 
   assert.ok(JSON.stringify(asked).length > 600_000);
   // For each of the two: itself, 20, 400 and 8,000.
   assert.deepEqual(refusalOf(asked, wide), tooMany(16_842));
+});
+
+/** With the length that a text needs before it can be compared. */
+const [ticket, customer, ...others] = model.collections.map((one) => ({
+  ...one,
+  fields: one.fields.map((field) => (field.type === "string" ? { ...field, max: 200 } : field)),
+}));
+assert.ok(ticket && customer);
+/** `atime` and `astring` come first in an index of a ticket, and `adate` second. `aeach` is unique. */
+const searched: Model = {
+  ...model,
+  collections: [
+    {
+      ...ticket,
+      title: ref("fld_aname"),
+      fields: [
+        ...ticket.fields,
+        ...["aname", "aeach"].map((name) => ({
+          ...{ ...ref(`fld_${name}`), name, type: "string" as const, max: 200, required: false },
+          unique: name === "aeach",
+        })),
+      ],
+      indexes: [
+        [{ field: ref("fld_atime") }, { field: ref("fld_adate") }],
+        [{ field: ref("fld_astring") }],
+        [{ system: "createdAt" }],
+      ],
+    },
+    customer,
+    ...others,
+  ],
+};
+const anId = "019b0000-0000-7000-8000-000000000001";
+const compared = (field: string, op: string, value: unknown) => ({ field, op, value });
+const contains = compared("body", "contains", "s3cret");
+const searching = (where: object, more: object = {}) => refusalOf({ from: "ticket", where, ...more }, searched);
+const alone = ["data.query_too_large", ["where", 1]];
+
+test('RFC 27 rule 41 and RFC 28 rule 25: "contains" needs a comparison beside it that narrows by an index', () => {
+  const narrow = [
+    compared("atime", "eq", "10:00:00"),
+    compared("atime", "in", ["10:00:00"]),
+    ...["lt", "lte", "gt", "gte"].map((op) => compared("atime", op, "10:00:00")),
+    ...["startsWith", "ieq", "istartsWith"].map((op) => compared("astring", op, "a")),
+    compared("createdAt", "gt", "2026-12-23T10:00:00.000Z"),
+    compared("aname", "ieq", "a"),
+    compared("aeach", "eq", "a"),
+    ...[compared("id", "eq", anId), compared("id", "in", [anId]), compared("customer", "eq", anId)],
+  ];
+  for (const op of ["contains", "icontains"]) {
+    const part = compared("astring", op, "s3cret");
+    assert.deepEqual(searching(part), alone);
+    for (const one of narrow) {
+      assert.equal(searching({ and: [part, { and: [one] }] }), "none", JSON.stringify(one));
+    }
+  }
+  const wide = [
+    ...[compared("adate", "eq", "2026-12-23"), compared("aboolean", "eq", true)],
+    ...[compared("atime", "isEmpty", undefined), compared("aname", "eq", "a"), compared("aeach", "ieq", "a")],
+    ...[{ relation: "customer", some: compared("id", "eq", anId) }],
+  ].map((one) => JSON.parse(JSON.stringify(one)));
+  const [first] = narrow;
+  for (const one of [...wide, { or: [first, first] }, { not: first }]) {
+    assert.deepEqual(searching({ and: [contains, one] }), alone, JSON.stringify(one));
+  }
+  assert.deepEqual(searching({ or: [first, contains] }), alone);
+  assert.deepEqual(searching({ not: { and: [first, contains] } }), alone);
+  assert.equal(searching({ and: [first, { or: [contains, { not: contains }] }] }), "none");
+});
+
+test("RFC 27 rule 41: inside a relation it counts too, but not in what comes along, nor for the members", () => {
+  const named = compared("name", "contains", "s3cret");
+  assert.deepEqual(searching({ relation: "customer", some: named }), alone);
+  assert.deepEqual(searching({ relation: "ticket.customer", none: contains }, { from: "customer" }), alone);
+  const include = { "ticket.customer": { where: contains, limit: 2 } };
+  assert.equal(refusalOf({ from: "customer", include }, searched), "none");
+  for (const op of ["contains", "icontains"]) {
+    assert.equal(refusalOf({ from: "core.member", where: compared("name", op, "mul") }), "none");
+  }
+  // Only the members are few, and not what points to them.
+  const keeper = { ...ref("fld_keeper"), name: "keeper", type: "relation" as const, required: false, unique: false };
+  const kept = {
+    ...customer,
+    fields: [
+      ...customer.fields,
+      { ...keeper, target: coreMember, global: false as const, onDelete: "unlink" as const },
+    ],
+  };
+  const pointedAtBy = [pointing("customer", "keeper")];
+  const withKeeper: Model = {
+    ...searched,
+    collections: [ticket, kept, ...others],
+    core: [{ ...coreMember, pointedAtBy }],
+  };
+  const ofMembers = (some: object) =>
+    refusalOf({ from: "core.member", where: { relation: "customer.keeper", some } }, withKeeper);
+  assert.deepEqual(ofMembers(named), alone);
+  assert.deepEqual(ofMembers({ relation: "keeper", some: named }), alone);
+  assert.equal(ofMembers(compared("name", "eq", "a")), "none");
+  // A collection of the app does not become one of the framework by its name or its ID.
+  const own = { ...customer, id: "col_member", name: "member" };
+  const other: Model = { ...searched, collections: [...searched.collections, own] };
+  assert.deepEqual(refusalOf({ from: "member", where: named }, other), alone);
+});
+
+test("RFC 27 rules 41 and 45: a wrong form comes first, and no value is shown", () => {
+  assert.deepEqual(searching(contains, { select: ["nothing"] })[0], "input.invalid");
+  const outcome = readQuestion(searched, { from: "ticket", where: contains });
+  assert.match(JSON.stringify(outcome), /narrows the list/);
+  assert.doesNotMatch(JSON.stringify(outcome), /s3cret/);
 });
