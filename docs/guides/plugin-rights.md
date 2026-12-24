@@ -16,8 +16,9 @@ The manifest and your yes are still worth having. They hold a plugin that keeps 
 
 ## What does not work yet
 
-- **A running app offers no action, and nothing is saved.** What the plugin may do is read and checked, and a mistake stops the app from starting. So this page leaves out the code that does the work; [Write and run an action](./write-an-action.md) shows how to write it.
-- **A plugin cannot add a field** to a collection of your app.
+- **This page leaves out the code that does the work.** [Write and run an action](./write-an-action.md) shows how to write it. What the plugin may do is read and checked, and a mistake stops the app from starting.
+- **This page starts no app.** [Start the help desk](../../tests/support/first-start/README.md) does, with two plugins of the framework.
+- **Taking away a plugin that added fields to your collections.** The next migration is planned so that the fields and their values stay. But a database that has its tables already cannot run it yet: it stops with an error, before anything changes.
 - **This page leaves out hooks,** the code of a plugin that takes part in an action of somebody else.
 
 ## Before you begin
