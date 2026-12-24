@@ -67,7 +67,8 @@ test("(S) S-053.1: a test that fails is told without the secret and the password
     ["conformance.test_failed"],
   );
   const text = JSON.stringify(report);
-  assert.match(text, /Test: ticket\.test\.ts, fails/); // The test itself, and not a file that cannot run.
+  // The test itself has failed, and not a file that cannot run.
+  assert.match(text, /Test: ticket\.test\.ts, \\"fails\\".*\\"with \[secret\] and \[secret\]\\"/);
   assert.equal(report.tried.requests, 1);
   assert.ok(!text.includes(process.env["DESK_KEY"] ?? "") && !text.includes(setup.password), text);
   assert.deepEqual(await databasesOfTheKit(), []);
