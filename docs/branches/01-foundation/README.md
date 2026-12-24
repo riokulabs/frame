@@ -20,7 +20,7 @@ Foundation starts the system and defines how its parts plug together.
 
 ## Direction so far
 
-- Fastify on Node.js, with one image that runs as web, worker or migrate.
+- An app is a handler on Node.js, a request in and an answer out. One image runs as web, worker or migrate.
 - Applications depend on capabilities, so a forked plugin can replace the original.
 - Plugins run in process and are trusted code.
 

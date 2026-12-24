@@ -15,16 +15,17 @@ const word = /^[a-z][a-zA-Z0-9]*$/;
 /** The form of the names of fields and actions. Whether a name is reserved is another question. */
 export const isWord = (text: string): boolean => text.length <= 40 && word.test(text);
 
-/** `name` is the one of the definition, or nothing if it has none that can be used. */
+/** `name` is the one of the definition, or nothing if it has none that can be used. Then its place in `list` stands there. */
 export function definitionPlace(
   author: { readonly owner: string; readonly package?: string; readonly places?: readonly string[] },
   index: number,
   name?: string,
+  list = "actions",
 ): Place {
   const ofPackage = author.package === undefined ? "" : ` (${safeText(author.package)})`;
   const file = author.places?.[index];
   const from = file === undefined ? `${safeText(author.owner)}${ofPackage}` : safeText(file);
-  const action = name === undefined ? `actions[${index}]` : safeText(name);
+  const action = name === undefined ? `${list}[${index}]` : safeText(name);
   return { head: `${from}: ${action}`, path: "", order: [author.owner, index] };
 }
 
@@ -66,6 +67,7 @@ const codes: readonly ActionCodeName[] = [
   ...(["action.invalid_definition", "action.wrong_owner", "action.unknown_collection"] as const),
   ...(["action.duplicate_name", "action.reserved_name", "action.unknown_write", "action.forbidden_write"] as const),
   ...(["action.write_not_allowed", "action.unknown_call", "action.forbidden_call", "action.invalid_event"] as const),
+  "job.unknown",
 ];
 
 function compare(a: Place["order"], b: Place["order"]): number {

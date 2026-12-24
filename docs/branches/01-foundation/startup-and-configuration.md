@@ -21,7 +21,7 @@ The same steps run in every role (FND-02, FND-11). [S-014](../../specs/S-014-sta
 [S-055](../../specs/S-055-replace-a-server-while-people-work.md) says what people notice when a server stops, and [S-014](../../specs/S-014-start-and-stop-plugins.md) how the plugins stop. The limits are 5 seconds of still answering, 25 seconds to finish work and 40 seconds in total (OPS-04). The order:
 
 1. On the stop signal, ready becomes false while requests are still served.
-2. Web closes long-lived streams, then drains. [Fastify runs its pre-close hooks while requests are still active and answers late arrivals with 503](https://fastify.dev/docs/latest/Reference/Server/), so streams close there.
+2. Web goes on answering for 5 seconds, then takes no new connection, and what runs has until second 30. What is left is broken off, a long stream too: its `signal` is aborted ([RFC 36](../../rfcs/0036-answering-requests.md) rules 37 and 38).
 3. Worker stops claiming. Running jobs get an abort signal. Unfinished ones release their lease and run again elsewhere (BEH-03).
 4. Plugins stop in reverse start order, at most 5 seconds each and within the total.
 5. Database pools close, telemetry flushes, and the process exits.

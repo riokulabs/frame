@@ -1,0 +1,134 @@
+name: Performance
+description: Something is slower or needs more memory than it should
+labels: [performance]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A number can only be compared if somebody else can get it too. So the way you measured is as important as the result.
+  - type: textarea
+    id: measured
+    attributes:
+      label: What you measured
+      description: |
+        Which request, command or question to the database? With how many records?
+      placeholder: "A list of 50 invoices out of 100,000, sorted by date"
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How you measured it
+      description: |
+        The files and commands, or a link to a small public repository. How often did you run it, and was anything else running on that computer?
+    validations:
+      required: true
+  - type: textarea
+    id: numbers
+    attributes:
+      label: The numbers
+      description: |
+        As they came, with their units. Several runs are better than one.
+    validations:
+      required: true
+  - type: textarea
+    id: beside
+    attributes:
+      label: Beside what
+      description: |
+        What do you compare with: an earlier version, another framework, or a query written by hand? If you have its numbers from the same computer, add them.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part
+      description: |
+        Your best guess is enough.
+      options:
+        - "I do not know"
+        - "Command line"
+        - "Database and migrations"
+        - "Routes and HTTP"
+        - "Who may see and do what"
+        - "Jobs and events"
+        - "Writing an app or a plugin"
+        - "Testing an app"
+        - "A plugin that comes with the framework"
+        - "Something else"
+      default: 0
+    validations:
+      required: true
+  - type: dropdown
+    id: release
+    attributes:
+      label: Kind of version
+      description: |
+        So far there are only commits.
+      options:
+        - "A commit of main"
+        - "Release (GA)"
+        - "Release candidate (rc)"
+        - "Beta"
+        - "Alpha"
+        - "Experimental (exp)"
+      default: 0
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: |
+        The commit or the number. `git rev-parse --short HEAD` shows the commit of your clone.
+      placeholder: "37b0930"
+    validations:
+      required: true
+  - type: input
+    id: node
+    attributes:
+      label: Node.js
+      description: |
+        What `node --version` says.
+      placeholder: "v26.15.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: database
+    attributes:
+      label: Database
+      options:
+        - "PostgreSQL 16"
+        - "PostgreSQL 17"
+        - "PostgreSQL 18"
+        - "MariaDB 11.8"
+        - "MariaDB 12.3"
+        - "Another version (name it under System)"
+        - "No database"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: |
+        The operating system, the processor and the memory. Where the database runs: on the same computer or another one.
+      placeholder: "Ubuntu 24.04, 8 cores, 32 GB, the database on the same computer"
+    validations:
+      required: true
+  - type: textarea
+    id: profile
+    attributes:
+      label: Profile or query plan
+      description: |
+        If you have one. It is shown as code.
+      render: text
+  - type: checkboxes
+    id: before-sending
+    attributes:
+      label: Before you send it
+      options:
+        - label: "I looked through the [open and closed issues](https://github.com/riokulabs/frame/issues?q=is%3Aissue), and nobody has written this yet."
+          required: true
+        - label: "There are no passwords, keys or data of real people in this issue. Everybody can read it."
+          required: true

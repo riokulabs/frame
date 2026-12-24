@@ -1,6 +1,6 @@
 # How an action becomes an API
 
-An action is written once, and each edge maps it to its protocol by fixed rules, so authors never design a route, tool or mutation by hand. This page adds the mapping, query syntax, versioning, idempotency and limit headers to "Edges and standards". Numbers are starting defaults, not measured results.
+An action is written once, and each edge maps it to its protocol by fixed rules, so nobody has to design a route, tool or mutation for it. An app may also have routes written by hand ([RFC 58](../../rfcs/0058-routes.md)); this page is not about them. This page adds the mapping, query syntax, versioning, idempotency and limit headers to "Edges and standards". Numbers are starting defaults, not measured results.
 
 ## One action, four protocols
 

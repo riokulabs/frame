@@ -3,6 +3,7 @@ import type { AccessProblem } from "@unpublished/access";
 import type { HookProblem } from "@unpublished/actions";
 import type { ActionProblem, LoadedApp, LoadProblem, LockProblem, ResolveProblem } from "@unpublished/contracts";
 import type { DatabaseProblem, MigrationProblem } from "@unpublished/database";
+import type { JobProblem } from "@unpublished/jobs";
 import type { SchemaProblem } from "@unpublished/schema";
 
 export type Step = "app" | "schema" | "migrations" | "plugins" | "code" | "tables" | "actions" | "access";
@@ -22,6 +23,7 @@ export type AppProblem =
   | DatabaseProblem
   | ActionProblem
   | HookProblem
+  | JobProblem
   | AccessProblem
   | TypesProblem;
 

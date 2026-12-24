@@ -1,0 +1,67 @@
+name: Task
+description: A piece of work that the maintainers planned
+labels: [chore]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This form is for the maintainers. For everybody else, the forms for a bug or a feature are the better way: they ask for what helps us most.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options:
+        - "Feature"
+        - "Bug"
+        - "Performance"
+        - "Docs"
+        - "Chore"
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Result
+      description: |
+        What is there when this is done, seen by whoever uses it.
+    validations:
+      required: true
+  - type: textarea
+    id: not-included
+    attributes:
+      label: Not included
+      description: |
+        What somebody could expect here, and where it is instead.
+  - type: textarea
+    id: proof
+    attributes:
+      label: How it is proven
+      description: |
+        What somebody can try, and what they then see.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part
+      options:
+        - "Command line"
+        - "Database and migrations"
+        - "Routes and HTTP"
+        - "Who may see and do what"
+        - "Jobs and events"
+        - "Writing an app or a plugin"
+        - "Testing an app"
+        - "A plugin that comes with the framework"
+        - "Documentation"
+        - "Checks and CI"
+        - "Something else"
+    validations:
+      required: true
+  - type: input
+    id: waits-for
+    attributes:
+      label: Waits for
+      description: |
+        Issues that have to be finished first.
+      placeholder: "#12, #34"
