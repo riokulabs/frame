@@ -1,4 +1,4 @@
-// Answers the six addresses under `/.auth/` (RFC 45 rules 4, 11 to 16 and 19 to 21, RFC 51 rules 16 and 17, RFC 52 rules 8 to 11). None of them is an action.
+// Answers the six addresses under `/.auth/` (RFC 45 rules 4, 11 to 16 and 19 to 21, RFC 51 rules 16 and 17, RFC 52 rules 8 to 14). None of them is an action.
 import type { IncomingMessage } from "node:http";
 import type { Failure } from "@unpublished/contracts";
 import { type Exchange, headersOfAll, problemOf, transmit } from "../answer/answer.ts";
@@ -26,9 +26,10 @@ export type AccountMail =
   | { readonly mail: "sign-up-taken" | "password-changed"; readonly to: string };
 /** Each one rejects with the code `workspace.unavailable` if the database cannot be asked. */
 export interface Accounts {
-  askToSignUp(address: string): Promise<Outcome<{ readonly mail: AccountMail }>>;
-  /** Without `mail`, nobody has this address. */
-  askForNewPassword(address: string): Promise<Outcome<{ readonly mail?: AccountMail }>>;
+  /** Without `mail`, the address got enough of them. */
+  askToSignUp(address: string, from: From): Promise<Outcome<{ readonly mail?: AccountMail }>>;
+  /** Without `mail`, nobody has this address, or it got enough of them. */
+  askForNewPassword(address: string, from: From): Promise<Outcome<{ readonly mail?: AccountMail }>>;
   lookAt(link: string): Promise<Outcome<{ readonly for: "sign-up" | "new-password"; readonly address: string }>>;
   /** `older` is the secret that the browser had until now. It ends with this. */
   finish(
@@ -94,10 +95,11 @@ function waysOf({ accounts, signUp, cookie, known }: AnswerOptions): Readonly<Re
   /** It says the same for every address. */
   const sent = async (
     body: unknown,
-    ask: (address: string) => Promise<Outcome<{ readonly mail?: AccountMail }>>,
+    from: From,
+    ask: (address: string, from: From) => Promise<Outcome<{ readonly mail?: AccountMail }>>,
   ): Promise<Done> => {
     const read = textsIn(body, ["address"]);
-    const outcome = read.ok ? await ask(read.texts.address) : read;
+    const outcome = read.ok ? await ask(read.texts.address, from) : read;
     return outcome.ok ? { ok: true, data: { sent: true }, ...(outcome.mail && { mail: outcome.mail }) } : outcome;
   };
   /** The first of `older` has ended with it. The others end now, and not if it failed. */
@@ -114,9 +116,9 @@ function waysOf({ accounts, signUp, cookie, known }: AnswerOptions): Readonly<Re
     return { ok: true, data: { user }, cookies, ...(mail && { mail }) };
   };
   return {
-    "sign-up": async (body) => (signUp ? sent(await body(), accounts.askToSignUp) : closed),
+    "sign-up": async (body, _, from) => (signUp ? sent(await body(), from, accounts.askToSignUp) : closed),
     // Also where nobody may sign up: whoever has a user may get in again.
-    "new-password": async (body) => sent(await body(), accounts.askForNewPassword),
+    "new-password": async (body, _, from) => sent(await body(), from, accounts.askForNewPassword),
     link: async (body) => {
       const read = textsIn(await body(), ["link"]);
       const outcome = read.ok ? await accounts.lookAt(read.texts.link) : read;

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { addMember } from "@unpublished/control-plane";
-import { openDatabase } from "@unpublished/database";
+import { accountsOf, openDatabase } from "@unpublished/database";
 import { listening, production } from "../support/example-app.ts";
 import { addressFor, development, freePort, get, run } from "../support/started-app.ts";
 import { setup } from "../support/watched-server.ts";
@@ -157,7 +157,10 @@ test("(S) an address that is taken gets the same answer, and the window shows no
   const place = await placeFor(t, await appOf());
   const app = await started(t, place);
   const browser = await browserAt(place.port, app);
-  await signedUp(browser, app, ana, ofAna);
+  // Not by asking: that counts for this mail too, which goes out once in an hour (RFC 52 rule 13).
+  const database = await openDatabase({ ...setup, name: place.name });
+  t.after(() => database.close());
+  await accountsOf(database).addUser(ana);
   const before = app.output.stderr.length;
   assert.deepEqual(await browser.post("/.auth/sign-up", { address: ana }), [200, { sent: true }]);
   assert.equal(

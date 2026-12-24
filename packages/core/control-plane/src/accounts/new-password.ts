@@ -1,22 +1,33 @@
-// Gives somebody a new password who has forgotten theirs (RFC 51 rules 16 to 19, RFC 52 rule 10).
+// Gives somebody a new password who has forgotten theirs (RFC 51 rules 16 to 19, RFC 52 rules 10 and 14).
 import { randomBytes } from "node:crypto";
-import type { Accounts as AccountTables } from "@unpublished/database";
 import { newKnown } from "./known.ts";
+import { limitOf, networkOf, tryOnce } from "./limits.ts";
 import { newLink } from "./new-link.ts";
-import { type AccountMail, failed, type Outcome } from "./outcome.ts";
-import type { AccountOptions } from "./sign-in.ts";
+import { type AccountMail, addressOf, failed, limited, mostMails, type Outcome, wrongAddress } from "./outcome.ts";
+import type { AccountOptions, From } from "./sign-in.ts";
 import { newHash, type SignedIn } from "./store.ts";
 
-/** For an unknown address, there is a link too, and nobody gets it. */
+/**
+ * For an unknown address, there is a link too, and nobody gets it. At the limit of the address nothing is written, so the
+ * last link stays good.
+ */
 export async function askForNewPassword(
-  tables: AccountTables,
+  { tables, tries, keys, failuresPerNetwork }: AccountOptions,
   given: string,
+  { sender }: From,
 ): Promise<Outcome<{ readonly mail?: AccountMail }>> {
-  const made = await newLink(tables, "new-password", given);
-  if (!made.ok) {
-    return made;
+  const to = addressOf(given);
+  if (to === undefined) {
+    return wrongAddress;
   }
-  const { address: to, link, hasUser } = made;
+  const ofSender = await limitOf(keys.tries, "network", networkOf(sender), failuresPerNetwork);
+  if ((await tryOnce(tries, [ofSender])) === "reached") {
+    return limited;
+  }
+  if ((await tryOnce(tries, [await limitOf(keys.tries, "new-password", to, mostMails)])) === "reached") {
+    return { ok: true };
+  }
+  const { link, hasUser } = await newLink(tables, "new-password", to);
   return { ok: true, ...(hasUser && { mail: { mail: "new-password", to, link } }) };
 }
 
