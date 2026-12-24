@@ -1,12 +1,25 @@
-// `migrate plan` and `migrate finish` (RFC 26 rules 1, 8, 49 and 50, RFC 18). They run no code of the app, read nothing
-// from outside and ask no database.
-import { type Answers, findOpen, finishMigration, type Migration, planMigration } from "@unpublished/database";
-import { warningInWords } from "@unpublished/kernel";
-import { readModel } from "@unpublished/runtime";
+// `migrate plan` and `migrate finish` (RFC 26 rules 1, 8, 49 and 50, RFC 18), which read nothing from outside and ask no
+// database, and `migrate expand` (rules 28 and 48, RFC 19). None of them runs code of the app.
+import type { Settings } from "@unpublished/contracts";
+import {
+  type Answers,
+  checkHistory,
+  expand,
+  findOpen,
+  finishMigration,
+  type History,
+  type Migration,
+  planMigration,
+  readHistory,
+} from "@unpublished/database";
+import { readApp, warningInWords } from "@unpublished/kernel";
+import { addressOf, readModel } from "@unpublished/runtime";
 import { asProblem, type CliProblem, failed } from "../answer.ts";
 import { changeInWords, withoutFill } from "../changes.ts";
+import { databaseProblem } from "../database-problem.ts";
 import { readAnswers } from "../given-answers.ts";
 import type { Command } from "../options.ts";
+import { targetOf } from "../target.ts";
 
 const safe = "It runs no code of the app or a plugin, reads nothing from outside, and connects to nothing.";
 
@@ -113,4 +126,83 @@ export const migrateFinish: Command<{ file: string }> = {
     }
   },
   inWords: ({ file }) => [`Finished: ${file}. Commit it.`],
+};
+
+type Expanded = {
+  /** From the folder of the app. */
+  done: string[];
+  /** Whether the database counts as one for production. `null` if none was asked. */
+  production: boolean | null;
+};
+
+/** The finished migrations, or why there is something to do before this. */
+async function finishedOf(folder: string) {
+  const read = await readModel(folder);
+  if (!read.ok) {
+    return read;
+  }
+  const { model, packages } = read.value;
+  const problems = await checkHistory(folder, model, packages);
+  return problems.length > 0 ? { ok: false as const, problems } : readHistory(folder);
+}
+
+/** With the account for migrations, if there is one. Then that of the app gets its rights. */
+async function expandAt(core: Settings, history: History) {
+  const database = addressOf(core, true);
+  if (database === undefined) {
+    throw new TypeError("A setting of the database is missing, and nobody said so.");
+  }
+  const user = core.get<string>("databaseUser");
+  const isOwn = ["databaseMigrationUser", "databaseMigrationPassword"].some((name) => core.get(name) !== undefined);
+  try {
+    return await expand({ database, history, ...(user === database.user ? {} : { app: { user } }) });
+  } catch (error) {
+    return { ok: false as const, problems: [databaseProblem(error, isOwn ? "databaseMigration" : "database")] };
+  }
+}
+
+export const migrateExpand: Command<Expanded> = {
+  name: "migrate expand",
+  about: [
+    "Bring the finished migrations to the database, and give the account of the app its rights",
+    "It runs no code of the app or a plugin, but it sends the password of the database to the host that the app names. So",
+    "expand only an app that you trust. It removes no data.",
+  ],
+  options: {},
+  async run({ folder }) {
+    const past = await finishedOf(folder);
+    if (!past.ok) {
+      return failed(past.problems);
+    }
+    if (past.history.finished.length === 0) {
+      return { ok: true, result: { done: [], production: null }, problems: [] };
+    }
+    const app = await readApp(folder);
+    if (!app.ok) {
+      return failed(app.problems);
+    }
+    const { settings = {} } = app.app.config;
+    const read = await targetOf({ folder, settings, forMigrations: true, needed: ["databaseUser"] }, process.env);
+    if (!read.ok) {
+      return failed(read.problems);
+    }
+    const connection = await read.target.connect();
+    if (!connection.ok) {
+      return failed(connection.problems);
+    }
+    const outcome = await expandAt(connection.core, past.history);
+    if (!outcome.ok) {
+      return failed(outcome.problems);
+    }
+    const done = outcome.done.map((name) => `migrations/${name}.json`);
+    return { ok: true, result: { done, production: read.target.mode.mode === "production" }, problems: [] };
+  },
+  inWords: ({ done, production }) => [
+    ...(production === null
+      ? ["The app has no migration, so no database was asked."]
+      : done.length === 0
+        ? ["Nothing to do: the database has every finished migration."]
+        : ["Brought to the database:", ...done.map((file) => `  ${file}`)]),
+    ...(production ? ["This database counts as production."] : []),
+  ],
 };

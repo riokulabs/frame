@@ -81,14 +81,17 @@ export async function targetOf(
     folder,
     settings = {},
     forMigrations = false,
+    needed = [],
   }: {
     readonly folder: string;
     readonly settings?: Readonly<Record<string, unknown>>;
     readonly forMigrations?: boolean;
+    /** More settings that have to be there, by their names under `core`. */
+    readonly needed?: readonly string[];
   },
   variables: Environment,
 ): Promise<TargetRead> {
-  const required = ["databaseEngine", "databaseHost", "databaseName"];
+  const required = ["databaseEngine", "databaseHost", "databaseName", ...needed];
   const read = await readCore({ settings, forMigrations, required, envFile: join(folder, ".env") }, variables);
   if (!read.ok) {
     return read;
