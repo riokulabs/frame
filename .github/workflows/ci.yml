@@ -21,8 +21,14 @@ jobs:
     steps:
       - run: "true"
 
+  before:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - run: "false"
+
   databases:
-    if: false
+    needs: [before]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
