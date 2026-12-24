@@ -4,9 +4,10 @@ import type { Json, Page, Ref } from "@unpublished/contracts";
 import { type Database, DatabaseError, type Session, type Table } from "@unpublished/database";
 import { collectionIn, entriesOf, type Model } from "@unpublished/schema";
 import { DataError } from "../error.ts";
+import { certainOf } from "./certain.ts";
 import { countOf } from "./count.ts";
 import { listedOf, listOf } from "./include.ts";
-import { type MarkFor, type MarkKey, readMark, writeMark } from "./mark.ts";
+import { type LastRecord, type MarkFor, type MarkKey, readMark, writeMark } from "./mark.ts";
 import { orderMark } from "./order.ts";
 import { type QuestionRead, type ReadQuestion, readQuestion } from "./read-question.ts";
 import { unreadableOf } from "./readable.ts";
@@ -25,46 +26,69 @@ export interface Finder {
   /** In the transaction of an action, an error of the database stays as it is: only then the action is tried again. */
   find(database: Database | Session, workspaceId: string, question: unknown, asking: Asking): Promise<Page>;
 }
-interface Options {
+/** Where records are found, and who may read them. */
+export interface Place {
   readonly model: Model;
   readonly tables: readonly Table[];
-  readonly access: Pick<Access, "ruleOf" | "everywhere">;
+  readonly access: Pick<Access, "ruleOf" | "everywhere" | "wholly">;
+}
+interface Options extends Place {
   /** The first one writes. Without any, no page has a mark, and none that somebody sends is good. */
   readonly markKeys?: readonly MarkKey[];
 }
 
-export function makeFinder({ model, tables, access, markKeys = [] }: Options): Finder {
+export function makeFinder({ markKeys = [], ...place }: Options): Finder {
+  const { model } = place;
   return {
-    async find(database, workspaceId, question, { asker, bearers, now, zone }) {
-      const read = readQuestion(model, question, { now: Date.parse(now), zone });
-      const collection = read.collection && collectionIn(model, read.collection);
-      const rule = collection && access.ruleOf(bearers, `${collection.name}.read`);
-      if (rule?.never ?? isText(question)) {
-        throw new DataError("access.denied", "There is no such collection, or you may not read it.");
-      }
-      if (!read.ok) {
-        throw faultsOf(read);
-      }
-      const asked = supported(read.question);
-      const unreadable = unreadableOf({ model, access, principals: bearers }, asked).map(({ name }) => name);
-      if (unreadable.length > 0) {
-        const message = `You may not read this on every record, so a question cannot use it: ${unreadable.join(", ")}.`;
-        throw new DataError("access.field_not_readable", message, unreadable);
-      }
-      const place = { model, tables, access, bearers, readable: readableBy({ model, access }, bearers) };
+    async find(database, workspaceId, question, { asker, ...asking }) {
+      const { asked, list } = prepare(place, question, asking);
       const about: MarkFor = {
         ...{ workspaceId, asker, order: orderMark(model, asked) },
         question: Object.fromEntries(entriesOf(question) ?? []) as { [name: string]: Json },
       };
       const mark = asked.after === undefined ? undefined : await readMark(markKeys, about, asked.after);
-      const { last, ...page } = await inSession(database, workspaceId, async (session) => {
-        const found = await listOf(session, place, { ...asked, ...(mark && { mark }) });
-        const count = asked.count && (await countOf(session, listedOf(place, asked), asked.count));
-        return { ...found, ...(count && { count }) };
-      });
+      const { last, ...page } = await inSession(database, workspaceId, (session) => list(session, mark));
       return last === undefined || markKeys.length === 0
         ? page
         : { ...page, next: await writeMark(markKeys, about, last) };
+    },
+  };
+}
+
+interface Prepared extends Pick<Asking, "bearers" | "now" | "zone"> {
+  /** Only for code: whoever may not read everything is refused (rule 49). */
+  readonly certain?: boolean;
+}
+
+/** Reads the question and refuses what nobody may ask. Only `list` reaches the database. */
+export function prepare(
+  { model, tables, access }: Place,
+  question: unknown,
+  { bearers, now, zone, certain = false }: Prepared,
+) {
+  const read = readQuestion(model, question, { now: Date.parse(now), zone });
+  const collection = read.collection && collectionIn(model, read.collection);
+  const rule = collection && access.ruleOf(bearers, `${collection.name}.read`);
+  if (rule?.never ?? isText(question)) {
+    throw new DataError("access.denied", "There is no such collection, or you may not read it.");
+  }
+  if (!read.ok) {
+    throw faultsOf(read);
+  }
+  const given = supported(read.question);
+  const asked = certain ? certainOf({ model, access, bearers }, given) : given;
+  const unreadable = unreadableOf({ model, access, principals: bearers }, asked).map(({ name }) => name);
+  if (unreadable.length > 0) {
+    const message = `You may not read this on every record, so a question cannot use it: ${unreadable.join(", ")}.`;
+    throw new DataError("access.field_not_readable", message, unreadable);
+  }
+  const place = { model, tables, access, bearers, readable: readableBy({ model, access }, bearers) };
+  return {
+    asked,
+    async list(session: Session, mark?: LastRecord) {
+      const found = await listOf(session, place, { ...asked, ...(mark && { mark }) });
+      const count = asked.count && (await countOf(session, listedOf(place, asked), asked.count));
+      return { ...found, ...(count && { count }) };
     },
   };
 }

@@ -19,6 +19,11 @@ type Output = Readonly<Record<string, unknown>>;
 const messages = {
   "action.unknown": "There is no such action.",
   "access.denied": "You may not do this.",
+  "access.person_only": "Only a person can do this, and has to ask for it in person.",
+  "access.own_roles": "You cannot give a role to yourself, or take one from yourself.",
+  "access.not_held": "You can only hand out and take away what you have yourself.",
+  "access.last_owner": "The last owner cannot lose this role.",
+  "auth.step_up_required": "This needs a fresh proof of who you are.",
   "input.invalid": "The input does not fit the action.",
   "data.not_found": "There is no such record.",
   "action.forbidden": "Nobody may do this.",

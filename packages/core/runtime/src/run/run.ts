@@ -1,11 +1,14 @@
-// Runs an app as the whole program of a process (RFC 11 rules 31 to 38, RFC 20 rules 35 to 45).
+// Runs an app as the whole program of a process (RFC 11 rules 31 to 38, RFC 20 rules 35 to 45, RFC 46 rule 14).
+import { resolve } from "node:path";
 import { type AppRun, safeText } from "@unpublished/contracts";
+import type { HttpServer } from "@unpublished/http";
 import { endedProcess, isLoadingCode, startApp, uncaughtError } from "@unpublished/kernel";
 import { type PreparedApp, prepareApp } from "../prepare/prepare.ts";
-import { attemptsToOpen, type Opened, StopTime } from "./open.ts";
+import { attemptsToOpen, leaveSoon, type OpenApp, type Opened, StopTime } from "./open.ts";
 import { markKeysOf } from "./page-key.ts";
 import { type FixOf, report, sayResting, sayWaiting, write } from "./report.ts";
 import { nobody, serve, type WhoAsks } from "./serve.ts";
+import { writeTypesAtStart } from "./types-at-start.ts";
 import { waitUntilOpen } from "./wait.ts";
 
 export interface RunOptions {
@@ -15,12 +18,14 @@ export interface RunOptions {
 
 /** Nothing outside says who asks: no option, no setting and no plugin (RFC 36 rule 22). */
 export const runApp = (appFolder: string, { fixOf }: RunOptions = {}): Promise<never> =>
-  runFor(appFolder, nobody, fixOf);
+  runFor(resolve(appFolder), nobody, fixOf);
 
 /** `whoAsks` is for the tests of this package, which nobody else can reach. Prepares and starts an app, and ends the process when the app has stopped. Call it once in a process. */
 export async function runFor(appFolder: string, whoAsks: WhoAsks, fixOf?: FixOf): Promise<never> {
   let run: AppRun | undefined;
   const stopTime = new StopTime();
+  const noStart = new AbortController(); // Aborted by a stop that comes before the first plugin starts.
+  let usesDatabase = false;
 
   function end(code: number): never {
     process.removeAllListeners("exit"); // Those of plugins could change the exit code, and ours tell of an end from outside.
@@ -29,7 +34,11 @@ export async function runFor(appFolder: string, whoAsks: WhoAsks, fixOf?: FixOf)
 
   function onSignal(): void {
     if (run === undefined) {
-      end(0); // Nothing was started, so there is nothing to stop.
+      if (!usesDatabase || noStart.signal.aborted) {
+        end(0); // Nothing was started, so there is nothing to stop. A second stop does not wait for the first.
+      }
+      noStart.abort();
+      return;
     }
     run.stop();
     stopTime.ask();
@@ -57,25 +66,20 @@ export async function runFor(appFolder: string, whoAsks: WhoAsks, fixOf?: FixOf)
   setInterval(() => {}, 2 ** 30); // Keeps the process alive when the app has nothing open.
 
   const prepared = await prepareApp(appFolder);
+  const warnings = await writeTypesAtStart(appFolder, prepared.ok ? prepared.value.app.mode : prepared.mode);
   if (!prepared.ok) {
-    report(prepared.problems, prepared.warnings, fixOf);
+    report(prepared.problems, [...(prepared.warnings ?? []), ...warnings], fixOf);
     return end(1);
   }
+  report([], warnings);
   const { app, resting } = prepared.value;
   sayResting(resting);
-  const opened = await openedFor(appFolder, prepared.value, fixOf);
-  if (opened?.ok === false) {
-    report([opened.problem], [], fixOf);
-    return end(1);
+  usesDatabase = prepared.value.database !== undefined;
+  const ready = await makeReady(appFolder, prepared.value, whoAsks, { stop: noStart.signal, stopTime, fixOf });
+  if ("code" in ready) {
+    return end(ready.code);
   }
-  const served = await serve(prepared.value, opened?.open, whoAsks);
-  if (!served.ok) {
-    stopTime.begin();
-    await (opened === undefined ? undefined : stopTime.close(opened.open));
-    report([served.problem]);
-    return end(1);
-  }
-  const { server } = served;
+  const { open, server } = ready;
   run = startApp(app, {}, server && ((how) => server.stop(how)));
   if (await run.running) {
     server?.running();
@@ -84,15 +88,51 @@ export async function runFor(appFolder: string, whoAsks: WhoAsks, fixOf?: FixOf)
     stopTime.begin();
   }
   const problems = await run.ended;
-  await (opened === undefined ? undefined : stopTime.close(opened.open));
+  await (open === undefined ? undefined : stopTime.close(open));
   report(problems);
   return end(problems.length === 0 ? 0 : 1);
 }
 
-/** Waits until the database is ready. Gives nothing for an app that has none. */
+interface Before {
+  /** Aborted when the app is asked to stop. */
+  readonly stop: AbortSignal;
+  readonly stopTime: StopTime;
+  readonly fixOf: FixOf | undefined;
+}
+/** Opens what has to be there before the first plugin starts. Or gives the exit code, if none may start. */
+async function makeReady(
+  appFolder: string,
+  prepared: PreparedApp,
+  whoAsks: WhoAsks,
+  { stop, stopTime, fixOf }: Before,
+): Promise<{ readonly open: OpenApp | undefined; readonly server: HttpServer | undefined } | { readonly code: 0 | 1 }> {
+  const opened = await openedFor(appFolder, prepared, stop, fixOf);
+  if (opened?.ok === false) {
+    report([opened.problem], [], fixOf);
+    return { code: 1 };
+  }
+  if (stop.aborted && opened === undefined) {
+    return { code: 0 };
+  }
+  const served = await serve(prepared, opened?.open, whoAsks);
+  if (!served.ok) {
+    stopTime.begin();
+    await (opened === undefined ? undefined : stopTime.close(opened.open));
+    report([served.problem]);
+    return { code: 1 };
+  }
+  if (stop.aborted && opened !== undefined) {
+    await leaveSoon(opened.open);
+    return { code: 0 };
+  }
+  return { open: opened?.open, server: served.server };
+}
+
+/** Waits until the database is ready. Gives nothing for an app that has none, and after a stop. */
 async function openedFor(
   appFolder: string,
   { app, database, history }: PreparedApp,
+  stop: AbortSignal,
   fixOf: FixOf | undefined,
 ): Promise<Opened | undefined> {
   if (database === undefined) {
@@ -101,5 +141,5 @@ async function openedFor(
   // Once, before the app waits: a key that cannot be kept would be another one, with another warning, at each attempt.
   const { markKeys, warning } = await markKeysOf(appFolder, app);
   report([], warning === undefined ? [] : [warning]);
-  return waitUntilOpen(attemptsToOpen(database, history, markKeys), (problem) => sayWaiting(problem, fixOf));
+  return waitUntilOpen(attemptsToOpen(database, history, markKeys), (problem) => sayWaiting(problem, fixOf), stop);
 }

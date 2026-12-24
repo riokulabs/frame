@@ -227,7 +227,7 @@ for (const engine of engines) {
     await refused(database, evil, "migration.invalid_file");
   });
 
-  test(`${engine}: RFC 19 rule 2: a fill value cannot be written yet, and is refused before the first step`, async (t) => {
+  test(`${engine}: RFC 19 rule 2: a fill value that nobody can write is refused before the first step`, async (t) => {
     const { database, history } = await start(
       t,
       engine,

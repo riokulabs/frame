@@ -1,7 +1,7 @@
 // A `data` that keeps its records in memory. It has the forms of RFC 24, and only as much of its rules as an action needs.
 import type { Asker, Principal } from "@unpublished/access";
 import type { RunnerOptions } from "@unpublished/actions";
-import type { Collection, RecordValues, Seen } from "@unpublished/contracts";
+import type { Collection, FoundRecord, RecordValues, Seen } from "@unpublished/contracts";
 import {
   type Attempt,
   type Change,
@@ -71,9 +71,19 @@ export interface MemoryOptions {
   readonly collisions?: number;
 }
 
+/** For a collection of a test that uses only one of its methods. */
+export const onlyFails = {
+  get: notHere,
+  find: notHere,
+  findOne: notHere,
+  exists: notHere,
+  create: notHere,
+  add: notHere,
+};
+
 export function memoryData(options: MemoryOptions): Memory {
   const { collisions = 0 } = options;
-  const { holds, get } = readingFrom(options, []);
+  const { holds, get, finding } = readingFrom(options, []);
   const saved: Saved[] = [];
   const asked: Asked[] = [];
   const memory: Memory = {
@@ -81,7 +91,10 @@ export function memoryData(options: MemoryOptions): Memory {
     asked,
     begun: 0,
     at: (workspaceId, work) => work({ workspaceId }),
-    read: (_, readers) => (collection) => ({ get: (id, { select } = {}) => get(readers, { collection, id }, select) }),
+    read: (_, readers) => (collection) => ({
+      ...finding(readers, collection),
+      get: (id, { select } = {}) => get(readers, { collection, id }, select),
+    }),
     missing: async (_, named) => named.flatMap((record, index) => (holds(record) ? [] : [index])),
     // Once, and then again 3 times at most (RFC 16 rule 19).
     attempt: async (workspaceId, work, signal) => {
@@ -122,7 +135,7 @@ function saveIn(
 ): Save {
   const { names, refuse = () => undefined, refuseOn = () => undefined, moves = {} } = options;
   const records: Kept[] = [];
-  const { get, changed, holds, changedSince } = readingFrom(options, records);
+  const { get, finding, changed, holds, changedSince } = readingFrom(options, records);
   let hasPart = false;
   return {
     part: (part, bearers) => {
@@ -152,6 +165,7 @@ function saveIn(
         return { version: version + 1 };
       };
       const collectionOf = (name: string): Collection => ({
+        ...finding(bearers, name),
         add: notHere,
         update: (id, values, seen) => change({ collection: name, id, values, seen }),
         get: (id, { select } = {}) => get(bearers, { collection: name, id }, select),
@@ -209,6 +223,26 @@ function readingFrom(options: MemoryOptions, records: readonly Kept[]) {
     const shown = values.filter(([field]) => select?.includes(field) ?? true);
     return { ...Object.fromEntries(shown), id, version: record.version ?? 1 };
   };
+  /** Only those whose values are the same. It reads nothing else of a question. */
+  const finding = (readers: readonly Principal[], collection: string) => {
+    const findOne = async (values: RecordValues) => {
+      const found = [...(there ?? []), ...records].find(
+        (one) =>
+          one.collection === collection &&
+          shows(readers, one) &&
+          Object.entries(values).every(([field, value]) => one[field] === value),
+      );
+      return found && ({ ...fieldsFor(readers, found), id: found.id, version: found.version ?? 1 } as FoundRecord);
+    };
+    return {
+      findOne,
+      find: async (question: object) => {
+        const found = "where" in question ? notHere() : await findOne({});
+        return { records: found === undefined ? [] : [found], more: false };
+      },
+      exists: async (values: RecordValues) => (await findOne(values)) !== undefined,
+    };
+  };
   const changed = (readers: readonly Principal[]): Change[] =>
     records
       .filter((record) => shows(readers, record))
@@ -233,7 +267,7 @@ function readingFrom(options: MemoryOptions, records: readonly Kept[]) {
     });
     return [...new Set(names)];
   };
-  return { get, changed, changedSince, holds: options.holds ?? isThere };
+  return { get, finding, changed, changedSince, holds: options.holds ?? isThere };
 }
 
 /** What the database says when another transaction is in the way. */
@@ -256,9 +290,9 @@ function wrongVersion(
       });
 }
 const noSuchField = () => new DataError("input.invalid", "There is no such field.", ["workspaceId"]);
-const notHere = (): never => {
+function notHere(): never {
   throw new Error("The data in memory cannot do this.");
-};
+}
 
 /** The roles of a member in a workspace: "A ana" gives those of Ana in A. */
 export const principalsIn =

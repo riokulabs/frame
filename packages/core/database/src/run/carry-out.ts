@@ -48,6 +48,11 @@ export interface Task {
   /** Looks what is there, and does what is missing. After `closeAfter`, nobody else gets this connection. */
   readonly run: (query: Query, closeAfter: () => void) => Promise<void>;
 }
+/** Asks for the lease before `work`, also when `work` sends nothing. */
+type Turn = <T>(work: (query: Query) => Promise<T>) => Promise<T>;
+/** A step in many small parts. Between two of them it keeps no connection. */
+export type Walk = (turn: Turn, signal: AbortSignal | undefined) => Promise<void>;
+export type LongTask = Pick<Task, "name"> & { readonly walk: Walk };
 
 export const hashOf = ({ hash }: Migration) => hash ?? "";
 export const lineOf = ({ name, migration }: Finished[number], part: Part, step: string): Line => ({
@@ -63,30 +68,55 @@ export const writeAs = ({ lease, engine }: Run, lines: readonly Line[]) =>
   lease.hold((query) => writeLines(query, engine, lines, true));
 
 /** One that is finished does not run again. Throws the reason of the signal, as a call of the database does. */
-export async function carryOut(run: Run, one: Finished[number], part: Part, tasks: readonly Task[]): Promise<void> {
-  const { lease, engine, signal, waits } = run;
+export async function carryOut(
+  run: Run,
+  one: Finished[number],
+  part: Part,
+  tasks: readonly (Task | LongTask)[],
+): Promise<void> {
+  const { engine, signal } = run;
   const lines = stepsIn(run.lines, one.migration, part);
   const ended = new Set(lines.filter(({ isFinished }) => isFinished).map(({ step }) => step));
   for (const task of tasks.filter(({ name }) => !ended.has(name))) {
     signal?.throwIfAborted();
     const line = lineOf(one, part, task.name);
-    const attempt = () =>
-      lease.hold(async (query, closeAfter) => {
-        await writeLines(query, engine, [line], false);
-        await query(waitAtMost[engine](task.isQuiet ? waits.quietMs : waits.lockMs), []);
+    const begin = (query: Query) => writeLines(query, engine, [line], false);
+    const finish = (query: Query) => finishLine(query, engine, line);
+    if ("walk" in task) {
+      // It only reads, so it keeps nobody waiting.
+      const turn: Turn = (work) => takeTurn(run, { name: task.name, isQuiet: true }, work);
+      await turn(begin);
+      await task.walk(turn, signal);
+      await turn(finish);
+    } else {
+      await takeTurn(run, task, async (query, closeAfter) => {
+        await begin(query);
         await task.run(query, closeAfter);
-        await finishLine(query, engine, line);
+        await finish(query);
       });
-    // A run that slept finds its connection closed. It takes a new one, and looks again what is there (rule 18).
-    const again = () =>
-      attempt().catch((error) => {
-        if (error instanceof DatabaseError && error.code === "database.unavailable") {
-          return attempt();
-        }
-        throw error;
-      });
-    await untilFree(again, task, waits, signal);
+    }
   }
+}
+
+function takeTurn<T>(
+  { lease, engine, signal, waits }: Run,
+  task: Omit<Task, "run">,
+  work: (query: Query, closeAfter: () => void) => Promise<T>,
+): Promise<T> {
+  const attempt = () =>
+    lease.hold(async (query, closeAfter) => {
+      await query(waitAtMost[engine](task.isQuiet ? waits.quietMs : waits.lockMs), []);
+      return work(query, closeAfter);
+    });
+  // A run that slept finds its connection closed. It takes a new one, and looks again what is there (rule 18).
+  const again = () =>
+    attempt().catch((error) => {
+      if (error instanceof DatabaseError && error.code === "database.unavailable") {
+        return attempt();
+      }
+      throw error;
+    });
+  return untilFree(again, task, waits, signal);
 }
 
 const waitAtMost = {
@@ -98,8 +128,15 @@ const waitAtMost = {
 };
 
 /** Tries a step again when somebody held its table. In between, it waits for nothing on the server. */
-async function untilFree(attempt: () => Promise<void>, task: Task, waits: Waits, signal: AbortSignal | undefined) {
-  for (const pauseMs of [...(task.isQuiet ? [] : waits.pausesMs), undefined]) {
+async function untilFree<T>(
+  attempt: () => Promise<T>,
+  task: Omit<Task, "run">,
+  waits: Waits,
+  signal: AbortSignal | undefined,
+): Promise<T> {
+  const pauses = task.isQuiet ? [] : waits.pausesMs;
+  for (let tries = 0; ; tries += 1) {
+    const pauseMs = pauses[tries];
     try {
       return await attempt();
     } catch (error) {
