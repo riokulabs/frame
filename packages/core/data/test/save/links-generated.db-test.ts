@@ -1,7 +1,7 @@
-// What a rule asks about a new record is answered before it is written (RFC 24 rules 6 and 7). Random conditions have to
-// get the answer that the database gives afterwards.
+// What a rule asks about a new or a changed record is answered before it is written (RFC 24 rules 5 to 7). Random
+// conditions have to get the answer that the database gives afterwards.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
 import type { Rule } from "@unpublished/access";
 import { holds, type Plain } from "@unpublished/conditions";
 import type { Forms, RecordValues } from "@unpublished/contracts";
@@ -9,8 +9,8 @@ import { type Session, type Table, whereOf } from "@unpublished/database";
 import type { Collection } from "@unpublished/schema";
 import { contentOf } from "../../src/save/content.ts";
 import { loadedWithLinks } from "../../src/save/links.ts";
-import type { NewRecord } from "../../src/save/rights.ts";
-import { writeNew } from "../../src/save/write.ts";
+import type { NewRecord, NextRecord } from "../../src/save/rights.ts";
+import { writeChange, writeNew } from "../../src/save/write.ts";
 import { databaseFor, engine } from "../support/database.ts";
 import { access, acme, begun, idOf, member, model, now } from "./support/desk.ts";
 
@@ -66,7 +66,13 @@ function plainFrom(random: Random, about: "task" | "customer", depth: number): P
   return random([true, false]) ? { ...way, some: inside } : { ...way, none: inside };
 }
 
-test(`${engine}: (S) generated: a condition answers before the record is written as it does afterwards`, async (t) => {
+const collection = model.collections.find(({ name }) => name === "task") as Collection;
+const id = idOf(70);
+const system = { id, version: 1, createdAt: now, createdBy: null, updatedAt: now, updatedBy: null };
+const undo = new Error("undo");
+
+/** Two customers and two tasks, and a function that compares the answers before and after `write`, and undoes it. */
+async function desk(t: TestContext) {
   const { database, tables } = await databaseFor(t, model);
   await database.transaction(acme, async (session) => {
     const { create } = begun(session, tables, { bearers: [member("tasker")] });
@@ -75,9 +81,56 @@ test(`${engine}: (S) generated: a condition answers before the record is written
     await create({ id: idOf(60), title: "a", customer: kim, helper: lee }, "task");
     await create({ id: idOf(61), title: "b", customer: lee, parent: idOf(60) }, "task");
   });
-  const collection = model.collections.find(({ name }) => name === "task") as Collection;
   const table = tables.find(({ name }) => name === "task") as Table;
-  const id = idOf(70);
+  const answers = new Set<string>();
+  interface Case {
+    readonly seed: number;
+    readonly first?: (session: Session) => Promise<unknown>;
+    readonly next: NextRecord;
+    readonly write: (session: Session) => Promise<unknown>;
+  }
+  const compare = async ({ seed, first, next, write }: Case) => {
+    const random = randomFrom(seed);
+    const plains = Array.from({ length: 60 }, () => plainFrom(random, "task", 3));
+    const work = async (session: Session) => {
+      await first?.(session);
+      const place = { model, tables, access, session };
+      const before: boolean[] = [];
+      for (const plain of plains) {
+        const rule: Rule = { never: false, sides: [], must: [{ must: plain, message: "" }], where: plain, params };
+        before.push(holds(plain, await loadedWithLinks(place, [member("tasker")], next, rule)));
+      }
+      await write(session);
+      const at = { tables, collection: table.collection, name: "t" };
+      const names = plains.map((_, number) => `c${number}`);
+      const [row] = await session.rows(
+        session.build
+          .selectFrom("task as t")
+          .select(({ and }) => plains.map((plain, number) => and([whereOf(at, plain, params)]).as(`c${number}`)))
+          .where("t.workspace_id", "=", acme)
+          .where("t.id", "=", id),
+        Object.fromEntries(names.map((name): [string, keyof Forms] => [name, "boolean"])),
+      );
+      for (const [number, plain] of plains.entries()) {
+        const after = row?.[`c${number}`] === true;
+        answers.add(`${"relation" in plain} ${after}`);
+        const values = next.filled.map(({ name, value }) => `${name}=${value}`);
+        assert.equal(before[number], after, `${seed} ${values} ${JSON.stringify(plain)}`);
+      }
+      throw undo;
+    };
+    await assert.rejects(database.transaction(acme, work), (error) => {
+      if (error !== undo) {
+        throw error;
+      }
+      return true;
+    });
+  };
+  return { tables, compare, answers };
+}
+
+test(`${engine}: (S) generated: a condition answers before the record is written as it does afterwards`, async (t) => {
+  const { tables, compare, answers } = await desk(t);
   const contents: RecordValues[] = [
     ...[
       { title: "a", customer: kim },
@@ -93,44 +146,41 @@ test(`${engine}: (S) generated: a condition answers before the record is written
       { title: "b", customer: kim, helper: lee, parent: id },
     ],
   ];
-  const answers = new Set<string>();
   for (const [index, content] of contents.entries()) {
-    const random = randomFrom(index + 1);
-    const system = { id, version: 1, createdAt: now, createdBy: null, updatedAt: now, updatedBy: null };
-    const record: NewRecord = { collection, id, system, filled: contentOf(collection, content).filled };
-    const plains = Array.from({ length: 60 }, () => plainFrom(random, "task", 3));
-    const undo = new Error("undo");
-    const work = async (session: Session) => {
-      const place = { model, tables, access, session };
-      const before: boolean[] = [];
-      for (const plain of plains) {
-        const rule: Rule = { never: false, sides: [], must: [{ must: plain, message: "" }], where: plain, params };
-        before.push(holds(plain, await loadedWithLinks(place, [member("tasker")], record, rule)));
-      }
-      await writeNew(session, tables, record);
-      const at = { tables, collection: table.collection, name: "t" };
-      const names = plains.map((_, number) => `c${number}`);
-      const [row] = await session.rows(
-        session.build
-          .selectFrom("task as t")
-          .select(({ and }) => plains.map((plain, number) => and([whereOf(at, plain, params)]).as(`c${number}`)))
-          .where("t.workspace_id", "=", acme)
-          .where("t.id", "=", id),
-        Object.fromEntries(names.map((name): [string, keyof Forms] => [name, "boolean"])),
-      );
-      for (const [number, plain] of plains.entries()) {
-        const after = row?.[`c${number}`] === true;
-        answers.add(`${"relation" in plain} ${after}`);
-        assert.equal(before[number], after, `${JSON.stringify(content)} ${JSON.stringify(plain)}`);
-      }
-      throw undo;
-    };
-    await assert.rejects(database.transaction(acme, work), (error) => {
-      if (error !== undo) {
-        throw error;
-      }
-      return true;
-    });
+    const next: NewRecord = { collection, id, system, filled: contentOf(collection, content).filled };
+    await compare({ seed: index + 1, next, write: (session) => writeNew(session, tables, next) });
   }
   assert.equal(answers.size, 4); // Both answers came, with a relation and without.
+});
+
+test(`${engine}: (S) generated: a condition answers before a change is written as it does afterwards`, async (t) => {
+  const { tables, compare, answers } = await desk(t);
+  const random = randomFrom(7);
+  const some = (parents: readonly (string | null)[]) => ({
+    ...{ title: random(["a", "b", null]), customer: random([kim, lee]) },
+    ...{ helper: random([kim, lee, null]), parent: random(parents) },
+  });
+  const parents = [idOf(60), idOf(61), id, null];
+  for (let seed = 1; seed <= 25; seed += 1) {
+    const [old, change] = [some(parents), some([...parents, idOf(71)])];
+    const child = { title: random(["a", "b"]), customer: random([kim, lee]), helper: kim, parent: id };
+    const recordOf = (values: RecordValues, own = id): NewRecord => ({
+      ...{ collection, id: own, system: { ...system, id: own }, filled: contentOf(collection, values).filled },
+    });
+    const next: NextRecord = { ...recordOf(change), wasThere: true };
+    const isGiven = (name: string) => name in change;
+    await compare({
+      ...{ seed, next },
+      async first(session) {
+        await writeNew(session, tables, recordOf(old));
+        await writeNew(session, tables, recordOf(child, idOf(71)));
+      },
+      write: (session) =>
+        writeChange(session, tables, {
+          ...{ collection, id, editVersion: 2, system: { version: 2, updatedAt: now, updatedBy: null } },
+          filled: next.filled.filter(({ name }) => isGiven(name)),
+        }),
+    });
+  }
+  assert.equal(answers.size, 4);
 });

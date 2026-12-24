@@ -6,7 +6,7 @@ import { CallFailed } from "./context.ts";
 import { type Before, runBefore } from "./hooks.ts";
 import { bearersOf, Hidden, loadNamed, type Name, namesIn, readBy, withTarget } from "./names.ts";
 import { type ActionRequest, type Caller, Ended, failed, outputOf, perform, type Run, type World } from "./perform.ts";
-import { find, mayAsk, notBuilt, refusedIn, testsEnd, tooRisky } from "./steps.ts";
+import { find, mayAsk, notBuilt, refusedIn, tooRisky } from "./steps.ts";
 
 const deepest = 8;
 
@@ -101,11 +101,7 @@ async function ready(
     throw new Ended(failed(world, action, wrongInput(from.action.name, name, checked))); // The code sent it (rule 34).
   }
   const asking = from.bearers;
-  endIf(
-    testsEnd(world, asking, action) ??
-      notBuilt(action, checked.values) ??
-      (await notThere(save, asking, action, namesIn(action, checked.values))),
-  );
+  endIf(notBuilt(action, checked.values) ?? (await notThere(save, asking, action, namesIn(action, checked.values))));
   const { values } = await runBefore(
     {
       ...{ world, request, action, asking, now, once, signal: from.signal },
