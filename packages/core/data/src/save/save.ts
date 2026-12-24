@@ -3,11 +3,17 @@ import type { Asker, Principal } from "@unpublished/access";
 import type { DataAccess, Json, ReadAccess, RecordValues, Ref, Seen } from "@unpublished/contracts";
 
 export { DataError, notYet } from "../error.ts";
+export type { About, Changing } from "./apply.ts";
 export { savesOf } from "./begin.ts";
+export { restrictedIn } from "./current.ts";
 export { get } from "./get.ts";
+export { loadedFor } from "./loaded.ts";
 export { changeMember, lockMember, ofCore } from "./of-core.ts";
-export { collectionIn } from "./places.ts";
+export { collectionIn, isId, tableIn } from "./places.ts";
 export { outOfReach } from "./reach.ts";
+export { refusalOf, rightBy } from "./rights.ts";
+export { refuseFixed } from "./transition.ts";
+export { checkSeen, hasVersion, openNames } from "./versions.ts";
 
 /** The place in the database where something runs. `actions` only passes it on. */
 export interface At {

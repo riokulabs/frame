@@ -14,6 +14,7 @@ const main = join(import.meta.dirname, "../packages/core/cli/dist/main.js");
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   test(`RFC 26 rule 1: start runs until ${signal}, and ends with 0`, { timeout: 30_000 }, async () => {
     const app = mkdtempSync(join(tmpdir(), "app-"));
+    writeFileSync(join(app, "package.json"), '{ "version": "2027.1.3" }');
     writeFileSync(join(app, "app.config.json"), JSON.stringify({ app: "helpdesk", plugins: [] }));
     assert.ok((await lockApp(app)).ok);
     const env = {
@@ -24,11 +25,11 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
     let stdout = "";
     child.stdout.setEncoding("utf8").on("data", (text: string) => {
       stdout += text;
-      if (stdout === "helpdesk is running\n") {
+      if (stdout.endsWith("helpdesk is running\n")) {
         child.kill(signal);
       }
     });
     assert.deepEqual(await once(child, "close"), [0, null]);
-    assert.equal(stdout, "helpdesk is running\n");
+    assert.match(stdout, /^\{.*"event":"server\.listening".*\}\nhelpdesk is running\n$/);
   });
 }

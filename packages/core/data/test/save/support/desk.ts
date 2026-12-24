@@ -12,8 +12,8 @@ import {
 import { type Session, type Table, tablesOf } from "@unpublished/database";
 import { type Collection, coreMember, type Field, type Model } from "@unpublished/schema";
 import { type ChangePart, type CommitHead, savesOf } from "../../../src/save/save.ts";
-
 import { claim, claimActions, claimRoles, claimsStay } from "./claims.ts";
+import { deletingActions, deletingRoles, keptStays } from "./deleting.ts";
 
 const app = (id: string) => ({ owner: "app", id });
 const free = { required: false, unique: false } as const;
@@ -194,6 +194,7 @@ const roles = {
     ...[allow("task.read", { fields: ofTask }), customers],
   ],
   ...claimRoles,
+  ...deletingRoles,
   reader: [allow("ticket.read", { fields: every })],
   "note-reader": [allow("note.read", { fields: ["label"] })],
   "reader-of-support": [allow("ticket.read", { fields: ["title", "team"], where: ofSupport })],
@@ -217,6 +218,10 @@ const staysOpen = defineRestriction("task.update", {
 const notGone = defineRestriction("note.read", {
   ...{ must: ({ record }) => record.label.ne("gone"), message: "Nobody reads a note that is called gone." },
 });
+const restrictions = {
+  ...{ closed: restriction, open: onlyOpen, blocked: notBlocked, claims: claimsStay, gone: notGone },
+  ...{ kept: keptStays, stays: staysOpen },
+};
 const creates = (collection: string): CatalogAction => ({
   ...{ name: `${collection}.create`, owner: "app", source: "collection", version: 1, summary: "Makes one", input: {} },
   ...{ output: {}, takesVersion: false, systemWorkspaceOnly: false, writes: [], creates: [], changes: [], deletes: [] },
@@ -238,6 +243,7 @@ export const catalog: readonly CatalogAction[] = [
     onOne(name, `${name}.update`, { source: "collection", takesVersion: true, changes: [name] }),
   ),
   ...claimActions(onOne),
+  ...deletingActions(onOne),
   onTicket("ticket.close", { changes: ["ticket.title"] }),
   onTicket("ticket.watch", {}),
   onTicket("ticket.escalate", { calls: ["ticket.close"] }),
@@ -257,12 +263,7 @@ function accessOf(): Access {
       ...Object.entries(roles).map(([name, grants]) => ({
         ...{ file: `access/${name}.ts`, name, value: defineRole(name, { grants }) },
       })),
-      { file: "access/closed.ts", name: "closed", value: restriction },
-      { file: "access/open.ts", name: "open", value: onlyOpen },
-      { file: "access/blocked.ts", name: "blocked", value: notBlocked },
-      { file: "access/claims.ts", name: "claims", value: claimsStay },
-      { file: "access/gone.ts", name: "gone", value: notGone },
-      { file: "access/stays.ts", name: "stays", value: staysOpen },
+      ...Object.entries(restrictions).map(([name, value]) => ({ file: `access/${name}.ts`, name, value })),
     ],
   });
   assert.ok(outcome.ok, JSON.stringify(outcome));

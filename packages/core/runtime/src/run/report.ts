@@ -2,9 +2,10 @@
 import { writeSync } from "node:fs";
 import { type LoadProblem, type RunProblem, safeText } from "@unpublished/contracts";
 import { inWords, waitingInWords, warningInWords } from "@unpublished/kernel";
-import type { AppProblem, PreparedApp } from "../prepare/prepare.ts";
+import type { AppProblem, PreparedApp, TypesProblem } from "../prepare/prepare.ts";
 import type { KeyWarning } from "./app-key.ts";
 import type { OpenProblem } from "./open.ts";
+import type { ReleaseWarning } from "./release.ts";
 import type { ServeProblem } from "./serve.ts";
 
 type Output = 1 | 2;
@@ -37,7 +38,7 @@ const ownFix: FixOf = ({ fix }) => fix;
 /** The warnings stand last, beside the problems that one of them may explain. */
 export const report = (
   problems: readonly (AppProblem | OpenProblem | RunProblem | ServeProblem)[],
-  warnings: readonly (LoadProblem | KeyWarning)[] = [],
+  warnings: readonly (LoadProblem | KeyWarning | TypesProblem | ReleaseWarning)[] = [],
   fixOf: FixOf = ownFix,
 ): void =>
   write(

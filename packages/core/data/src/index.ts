@@ -1,6 +1,14 @@
 // All reads and writes of records. So far only what `actions` and `runtime` will get from it.
 export { type Asking, type Finder, makeFinder, readQuestion, sortPart } from "./find/find.ts";
-export { type RoleStore, roleStore } from "./roles/roles.ts";
+export {
+  type ChangeRole,
+  changeRoleWith,
+  mayLeave,
+  type RoleChange,
+  type RoleChangeAnswer,
+  type RoleStore,
+  roleStore,
+} from "./roles/roles.ts";
 export { makeRecordStore } from "./run/run.ts";
 export {
   type At,

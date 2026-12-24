@@ -1,8 +1,10 @@
-// The roles of the members of a workspace (RFC 38). So far they can only be read.
+// The roles of the members of a workspace (RFC 38).
 import type { Asker, Principal } from "@unpublished/access";
 import { sessionOf } from "../run/run.ts";
 import type { At } from "../save/save.ts";
 import { memberOf, principalsOf } from "./principals.ts";
+
+export { type ChangeRole, changeRoleWith, mayLeave, type RoleChange, type RoleChangeAnswer } from "./change.ts";
 
 /** An error of the database stays as it is, and is never an empty answer. */
 export interface RoleStore {

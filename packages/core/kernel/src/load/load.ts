@@ -64,6 +64,11 @@ export interface LoadOptions {
   forMigrations?: boolean;
   /** Called before the code of each plugin runs, so that somebody knows which one never ended (RFC 26 rule 23). */
   onLoad?: (next: Loading) => void;
+  /**
+   * Called with the mode before any code of a plugin runs, also if a setting has a problem (RFC 46 rule 14). Not called if
+   * a file with settings cannot be read, or if the app fails before that.
+   */
+  onMode?: (mode: LoadedApp["mode"]) => void;
 }
 interface UnlockedApp {
   ok: true;
@@ -168,7 +173,13 @@ export async function loadApp(
   const { config, resolution, plugins } = outcome.app;
   const envFile = environment === undefined ? { envFile: join(folder, ".env") } : {};
   const settled = await readSettings(
-    { ...config, core: { required, isForCheck: only !== undefined, forMigrations }, outside, ...envFile },
+    {
+      ...config,
+      core: { required, isForCheck: only !== undefined, forMigrations },
+      outside,
+      ...envFile,
+      onMode: options.onMode,
+    },
     new Map(plugins.map(({ name, manifest }) => [name, manifest])),
     environment ?? process.env,
   );
