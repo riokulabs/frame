@@ -1,7 +1,8 @@
 // RFC 39 rules 1, 4, 12 to 15, 28 and 35: making a token.
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
-import type { Session } from "@unpublished/database";
+import { setTimeout as sleep } from "node:timers/promises";
+import { openDatabase, type Session } from "@unpublished/database";
 import { makeSecret, readSecret } from "../../src/tokens/secret.ts";
 import { makeTokenStore, type NewToken } from "../../src/tokens/tokens.ts";
 import { acme, idOf, model } from "../find/support/desk.ts";
@@ -31,7 +32,9 @@ const tooMany = { code: "access.too_many_tokens" };
 
 /** Ana has one token that is over, and `more` that are not. */
 async function desk(t: TestContext, { state = "active", more = 0 } = {}) {
-  const { database, tables } = await databaseFor(t, helpdesk);
+  const { database, tables, options } = await databaseFor(t, helpdesk);
+  const other = await openDatabase(options);
+  t.after(() => other.close(AbortSignal.timeout(2000)));
   await database.transaction(acme, (session) => addToken(session, { state, endsAt: past, secrets: [] }));
   const store = makeTokenStore(database, key);
   let commits = 0;
@@ -45,10 +48,12 @@ async function desk(t: TestContext, { state = "active", more = 0 } = {}) {
     };
     return begun(session, tables, { head, part: { name: "core.token.create", by: byAna }, from: 1000 * commits });
   };
-  const make = (given: Partial<NewToken> = {}) =>
-    database.transaction(acme, async (session) => {
+  /** `inside` runs once the token is there, in the same transaction. */
+  const make = (given: Partial<NewToken> = {}, { on = database, inside = async () => {} } = {}) =>
+    on.transaction(acme, async (session) => {
       const { save } = beginIn(session);
       const made = await store.create(save, byAna, { ...shop, ...given });
+      await inside();
       await save.end([]);
       return made;
     });
@@ -71,7 +76,7 @@ async function desk(t: TestContext, { state = "active", more = 0 } = {}) {
   if (more > 0) {
     await add(5000, more);
   }
-  return { database, store, beginIn, make, add, everything: () => everythingIn(database, tables) };
+  return { database, other, store, beginIn, make, add, everything: () => everythingIn(database, tables) };
 }
 
 test(`${engine}: RFC 39 rules 12 to 15 and 35: a token is saved with an entry at its member, and works at once`, async (t) => {
@@ -155,11 +160,19 @@ test(`${engine}: RFC 39 rule 15: the 51st is refused, and those that are over or
 });
 
 test(`${engine}: RFC 39 rule 15: of two at the same moment, one is the 50th and the other is refused`, async (t) => {
-  const { make, everything } = await desk(t, { more: 49 });
-  const outcomes = await Promise.allSettled([make(), make()]);
-  assert.deepEqual(outcomes.map(({ status }) => status).toSorted(), ["fulfilled", "rejected"]);
-  const refused = outcomes.flatMap((one) => (one.status === "rejected" ? [one.reason.code] : []));
-  assert.deepEqual(refused, ["access.too_many_tokens"]);
+  const { make, other, everything } = await desk(t, { more: 49 });
+  // The first one stays open until the second one waits for it, so the order is known.
+  const late: Promise<unknown>[] = [];
+  const inside = async () => {
+    const second = make({}, { on: other }).then(
+      () => "made",
+      (error: { code?: string }) => error.code,
+    );
+    late.push(second);
+    assert.equal(await Promise.race([second, sleep(250, "waits")]), "waits");
+  };
+  await make({}, { inside });
+  assert.equal(await late[0], "access.too_many_tokens");
   assert.equal((await everything()).sys_token?.length, 51); // With the one that is over.
 });
 
@@ -179,6 +192,9 @@ test(`${engine}: RFC 39 rules 28 and 35: only for a member in person, and only w
     for (const by of [agent, { kind: "token", token, member: ana, scope: "everything" } as const]) {
       await assert.rejects(store.create(save, by, shop), { name: "TypeError", message: /asks in person/ });
     }
+    // The history of this action names Ana.
+    const byBen = { kind: "member", member: idOf(2) } as const;
+    await assert.rejects(store.create(save, byBen, shop), { name: "TypeError", message: /only for themselves/ });
     await save.end([]);
     await assert.rejects(async () => store.create(save, byAna, shop), { name: "TypeError" });
     await assert.rejects(async () => store.create({ ...save }, byAna, shop), { name: "TypeError", message: /"begin"/ });

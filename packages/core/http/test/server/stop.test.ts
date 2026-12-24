@@ -8,7 +8,8 @@ import type { ActionAnswer } from "@unpublished/contracts";
 import type { Edge } from "../../src/server/server.ts";
 import { context, open, ping, running } from "../support/app.ts";
 
-const inTime = { timeout: 5_000 };
+/** Only ends a test that hangs. A busy computer needs seconds for some of them. */
+const inTime = { timeout: 30_000 };
 const never = new Promise<never>(() => {});
 const long = 60_000;
 const limits = { closeDoor: 0, breakOff: long, afterError: long };
@@ -58,7 +59,7 @@ test("RFC 36 rule 37: 20 connections go on asking while it stops, and none fails
     await after(5);
     return { status: 200, body: "here" };
   });
-  const { port, server, ask, reports } = await withEdge(t, slow, { closeDoor: 300 });
+  const { port, server, ask, reports } = await withEdge(t, slow, { closeDoor: long });
   let isStopping = false;
   const last: object[] = [];
   const client = async () => {
@@ -81,6 +82,8 @@ test("RFC 36 rule 37: 20 connections go on asking while it stops, and none fails
     last,
     Array.from({ length: 20 }, () => ["close"]),
   );
+  // Only now, however long the computer took: a door that closes earlier cuts a connection that is about to ask.
+  server.stop("failed");
   await stopped;
   await assert.rejects(fetch(`http://127.0.0.1:${port}/.ready`));
   assert.ok(reports.every(({ event }) => event === "request.answered"));
