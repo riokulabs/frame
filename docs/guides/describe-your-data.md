@@ -14,7 +14,7 @@ Everything on this page works today. A test follows it from top to bottom, so it
 - **Closing a record,** or moving it from one state to another in any other way. An app that runs cannot do this yet.
 - **Changing a record in some cases.** An app that runs can change a record, but not yet if a right to change it or a restriction has a condition, if a state locks it, or if a relation gets a new value. Then the answer is an error, and nothing is saved.
 - **Deleting and restoring a record.** This page lists these actions, but an app that runs does not have them yet.
-- **Fields of the types `number` and `file`.** An app that runs cannot create a record in a collection with a `number`, and cannot save a value in a `file`.
+- **Fields of the types `number` and `file`.** An app that runs cannot create a record in a collection with a `number`. The type `file` is refused by the check.
 - **A field cannot point to several records.** Until it can, a book with two authors needs a third collection, `authorship`, with a relation to `book` and one to `author`: one record for each author of a book.
 - **Keeping the data of a plugin that you take away.** The fields that it added to your collections are in the database. Without the plugin, the next migration removes them with all their values, and asks for your yes first.
 - **The framework cannot be installed, and has no license.** [A first app with plugins](./first-app.md) says what that means.
