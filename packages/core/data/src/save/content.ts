@@ -45,7 +45,7 @@ export function changeOf(collection: Collection, given: RecordValues): readonly 
     }
   }
   refuseFaults(faults);
-  const later = filled.find(({ field: { type }, value }) => type === "file" || (type === "relation" && value !== null));
+  const later = filled.find(({ field: { type } }) => type === "file");
   if (later !== undefined) {
     notYet(`a new value in ${later.name}, because nothing tests yet what it points to`);
   }
