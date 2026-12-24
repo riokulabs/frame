@@ -15,6 +15,8 @@ const [kim, lee, blocked, deleted, unknown, theirs] = [1, 2, 3, 4, 5, 6].map(idO
 ];
 type Meanwhile = () => Promise<unknown>;
 const nowhere = idOf(7);
+/** RFC 28 rule 5 makes the name. */
+const foldTable = "sys_fold1_task_6da6a892ca";
 const by = (...roles: string[]): Acting => ({ bearers: roles.map((role) => member(role)) });
 const fromCode: Acting = { part: { name: "task.import" } };
 
@@ -114,14 +116,22 @@ test(`${engine}: a task for a customer is saved with the ID of the customer, who
   const { make, everything } = await desk(t);
   const before = await everything();
   const { id } = await make({ title: "Call", customer: kim, helper: lee });
-  const { task, sys_record: records, sys_commit: commits, changes = [], ...others } = provenIn(await everything());
-  const { task: _task, sys_record: oldRecords = [], sys_commit: oldCommits = [], ...old } = before;
+  const {
+    task,
+    [foldTable]: folds,
+    sys_record: records,
+    sys_commit: commits,
+    changes = [],
+    ...others
+  } = provenIn(await everything());
+  const { task: _task, [foldTable]: _folds, sys_record: oldRecords = [], sys_commit: oldCommits = [], ...old } = before;
   const { changes: oldChanges = [], ...oldOthers } = provenIn(old);
   assert.deepEqual(others, oldOthers);
   const links = { "app.fld_title": [null, "Call"], "app.fld_customer": [null, kim], "app.fld_helper": [null, lee] };
   const added = changes.filter(({ record }) => record === id).map(({ kind, values }) => [kind, values]);
   assert.deepEqual([added, changes.length], [[["create", links]], oldChanges.length + 1]);
   assert.deepEqual([records?.length, commits?.length], [oldRecords.length + 1, oldCommits.length + 1]);
+  assert.deepEqual(folds, [{ workspace_id: acme, id, title: "call" }]);
   const [row] = task as Record<string, unknown>[];
   assert.deepEqual([row?.id, row?.customer_id, row?.helper_id, row?.parent_id], [id, kim, lee, null]);
 });

@@ -115,6 +115,8 @@ const ticketRow = {
   ...{ workspace_id: acme, version: 1, edit_version: 1, created_at: now, updated_at: now },
   ...{ created_by: anaId, updated_by: anaId, status: "st_open" },
 };
+/** The folded forms of a title. RFC 28 rule 5 makes the name. */
+const foldTable = "sys_fold1_ticket_9d63f9365f";
 const recordRow = { workspace_id: acme, collection: "app.col_ticket", state: "live", leads_to: null, marks: null };
 const commitRow = { workspace_id: acme, at: now, cause: "request", member: anaId, form: 1 };
 
@@ -142,6 +144,7 @@ test("a person opens a ticket, and the server has it with its author and its his
   assert.deepEqual(answer, { ok: true, output: { id, version: 1 }, hidden: false, repeated: false });
   const acmeHas = {
     ticket: [{ ...ticketRow, id, title: "Help", priority: "low" }],
+    [foldTable]: [{ workspace_id: acme, id, title: "help" }],
     sys_record: [{ ...recordRow, id }],
     sys_commit: [{ ...commitRow, id: commit, action: "ticket.create", parts: [{ name: "ticket.create", by: ana }] }],
     history: [newTicket(id, commit, "low")],
@@ -159,6 +162,7 @@ test("RFC 23 rule 6: an action from code saves a ticket too, under its own name"
   const [commit, id] = [uuid(100), uuid(101)];
   const acmeHas = {
     ticket: [{ ...ticketRow, id, title: "Help", priority: "high" }],
+    [foldTable]: [{ workspace_id: acme, id, title: "help" }],
     sys_record: [{ ...recordRow, id }],
     sys_commit: [{ ...commitRow, id: commit, action: "ticket.phone", parts: [{ name: "ticket.phone", by: ana }] }],
     history: [newTicket(id, commit, "high")],
@@ -269,7 +273,13 @@ test("(S) of 50 calls at once, each row stands in the workspace of its call and 
     [acme, inAcme],
     [birch, inBirch],
   ] as const) {
-    const { ticket = [], sys_record: records = [], sys_commit: commits = [], ...rest } = tables;
+    const {
+      ticket = [],
+      [foldTable]: folds = [],
+      sys_record: records = [],
+      sys_commit: commits = [],
+      ...rest
+    } = tables;
     const { history, ...others } = readable(rest);
     const wanted = calls.filter((call) => call.workspaceId === workspaceId);
     const people = wanted.map(({ asker }) => "member" in asker && asker.member);
@@ -278,6 +288,11 @@ test("(S) of 50 calls at once, each row stands in the workspace of its call and 
       wanted.map(({ title }, index) => `${title} ${people[index]}`).sort(),
     );
     assert.deepEqual(records.map(({ id }) => id).sort(), ticket.map(({ id }) => id).sort());
+    // Each title is in small letters already.
+    assert.deepEqual(
+      folds.map(({ id, title }) => `${id} ${title}`).sort(),
+      ticket.map(({ id, title }) => `${id} ${title}`).sort(),
+    );
     assert.deepEqual(commits.map(({ member }) => member).sort(), people.toSorted());
     assert.deepEqual(history.map(({ record }) => record).sort(), ticket.map(({ id }) => id).sort());
     assert.deepEqual(others, {});
