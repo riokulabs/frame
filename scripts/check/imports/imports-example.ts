@@ -20,6 +20,7 @@ const design = `
   runtime: contracts conditions schema kernel database access data actions jobs control-plane http calls mail
   cli: contracts conditions schema kernel database access data actions jobs control-plane http calls mail runtime
   testing: contracts conditions schema kernel database access data actions jobs control-plane http calls mail runtime
+  app: contracts runtime
 `;
 /** Which of these packages may import which. */
 export const mayImport: Record<string, string[]> = Object.fromEntries(
@@ -43,9 +44,10 @@ export const tsconfig = (names: string[], changes: object = {}) =>
     ...changes,
   });
 
-export const folderOf = (name: string) => `packages/${name === "testing" ? "public" : "core"}/${name}`;
+export const folderOf = (name: string) =>
+  `packages/${name === "testing" || name === "app" ? "public" : "core"}/${name}`;
 
-/** The packages in `table`: those of the core, and `testing`. They follow every rule and list all they may import. */
+/** The packages in `table`: those of the core, `testing` and `app`. They follow every rule and list all they may import. */
 export const corePackages = (table: Record<string, string[]> = mayImport): Record<string, string> =>
   Object.fromEntries(
     Object.entries(table).flatMap(([name, others]) => [
