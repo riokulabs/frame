@@ -4,7 +4,7 @@ Status: accepted
 
 Decisions used: BEH-01, TEN-01, AUT-01, AUT-02, CON-02, CON-03, CON-16, DEV-01, FND-05 (Agreed); CON-07 (Recommended)
 
-**All of it waits:** CON-01 lets an address only run actions and ask questions. Nobody builds this page before a change of CON-01 is recorded that allows routes written by hand.
+**What it rests on:** nobody builds this page before CON-01 in the register allows routes that an app developer writes by hand.
 
 ## Purpose
 
@@ -24,6 +24,7 @@ Acceptance criteria:
 
 - Given a file of the app with a route, when the app starts, then the route answers, and I named it nowhere else. That holds for an app without a schema file and without a database too
 - Given a route says what it takes from the address, behind the `?` and in the body, when a request comes, then its code gets each value checked and with its type. If one is wrong, missing or not stated, it fails with `input.invalid`, which names each and never shows what was sent, and none of the code has run
+- Given a route says that it lets other values behind the `?` pass, when some come that it did not state, such as those that a mail program adds to a link, then they are ignored, and its code does not get them
 - Given I describe what comes with a check from another library that follows Standard Schema, when a request is wrong, then the failure has the same form. The library's own sentence can repeat what was sent, so it is in the answer only if the route says so
 - Given a message with a form that another company decides, when the route says that its body is not checked, then the code gets it as it came. The check names each such route
 - Given a body as JSON, a form, a text or bytes, when the route says which, then it gets that, and always the bytes as they came as well. Another kind gives `request.invalid`. One above the limit of the app, or the route's own, gives `request.too_large`
@@ -57,7 +58,7 @@ As a member, I can press a button once and trust the answer, so that nothing is 
 Acceptance criteria:
 
 - Given a route states which collections it changes, when it succeeds, then all its changes are saved together, and the answer goes out after that. If it refuses or fails at any place, none is saved, and no event has left
-- Given the same, when I read the history, then one entry has the person and the route
+- Given the same, when I read the history, then one entry has the person and the name of the change. An address can move, and that name stays
 - Given a route that changes what it did not state, or that stated nothing, when it runs, then it fails with `action.undeclared`, and nothing is saved
 - Given no role allows a route that changes something, when Ana asks, then it fails with `access.denied`, and the check has a warning for a route that nobody may use
 - Given a route with `GET` that states a change, when I check the app, then it is a problem: a browser asks such an address without anybody's wish
@@ -79,6 +80,7 @@ Acceptance criteria:
 - Given the secret of a signature changes, when I name the old one beside the new one, then both count until I take the old one away. If none is set, the app does not start
 - Given an open route with the company in its address, when that company does not exist, then the answer is the same as when the code looks for a record that is not there: `data.not_found`, or what the route gives in its place. So nobody finds out which companies there are
 - Given the company of a message stands in its body, when it is missing or does not exist, then it is `workspace.not_found`, and it is looked at only after the signature was right
+- Given a route says how to know a message that is not meant for this app, when such a one comes with a right signature, then the answer says that it worked, nothing is saved, and none of the other code has run. A program that sends everything to one address would otherwise repeat it for days and then stop sending
 - Given the route says which value tells messages apart, when one comes twice, also at the same moment, then the work is done once, and both answers say that it worked. If it failed, the next one is tried anew. Two messages with one value count as different if they are for two routes or two companies
 - Given a signature, when the time of the message is looked at, then this is one that the signature covers. If the other program signs no time, the route has to say so and to name the value that tells messages apart, and these are never forgotten
 - Given an open route without a limit of its own, when one sender asks more than 60 times in a minute, then it fails with `limit.exceeded`. With a right signature there is no such limit
@@ -92,7 +94,7 @@ Acceptance criteria:
 - Given I add to a route, when it succeeds, then my code gets what the caller would have got, and gives the new answer. It runs with the caller's rights. If the route refuses, my code does not run
 - Given what I add fails, when the route changes something, then nothing of the change is saved
 - Given I replace a route, when its address is asked for, then mine alone answers, with the checks and rights that mine states
-- Given I switch a route off, when it is asked for, then it is as an address that does not exist, and the description of the app does not have it
+- Given I switch a route off, when it is asked for, then it fails with `request.wrong_method`, which names the methods that the address still has. If it has none, it is an address that does not exist. The description of the app does not have the route
 - Given I replace a route or switch it off, when I check the app, then it says that the action behind it can still be run in other ways, by whoever has the right to it. To close it, I take that right away
 - Given a route that does not exist, also because a plugin no longer brings it, when I change it, then the check has a problem with my file and the nearest name
 - Given two files replace one route, or one adds to a route that another switches off, when I check the app, then it is a problem that names both. Several that only add run in the order of S-109.7
@@ -124,7 +126,7 @@ Acceptance criteria:
 - Given a rule, when it runs, then the framework has checked before who asks and for which company. A rule can refuse more, and can never let in somebody who was refused
 - Given a rule says no, when a request comes, then it is `access.denied` or the rule's own sentence, and the code of the route has not run
 - Given several rules fit, when a request comes, then they run from the outside in, and the answer goes back the other way. The order is the one in their file, and files count by their path, so it is the same on every computer. I can ask for the rules of one route and read them in this order
-- Given a rule has a limit, when it is reached, then it fails with `limit.exceeded` and says when to come back. It counts for each person or token, and for each sender where nobody is signed in, over all servers together
+- Given a rule has a limit, when it is reached, then it fails with `limit.exceeded` and says when to come back. It counts for each person or token, and for each sender where nobody is signed in, over all servers together. In an app without a database, each server counts for itself
 - Given a rule fails before the route runs, when the request ends, then it is `system.unexpected`, and nothing has changed. If it fails after a change was saved, it is `system.outcome_unknown`, so that nobody takes it for "nothing happened"
 - Given a rule fits no route, when I check the app, then there is a warning
 - Given a rule for all routes, when somebody signs in or a tool asks whether the app is ready, then it does not run: these addresses belong to the framework
