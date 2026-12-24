@@ -1,4 +1,4 @@
-// Lets an app in development answer over HTTP (RFC 36 rules 1 to 3, RFC 31 rules 11 to 14).
+// Lets an app answer over HTTP (RFC 36 rules 1 to 3, RFC 31 rules 11 to 14, RFC 47 rules 1, 2, 4 and 9).
 import type { Asker } from "@unpublished/access";
 import { type LoadedApp, safeText } from "@unpublished/contracts";
 import {
@@ -10,39 +10,55 @@ import {
   type ServerSettings,
 } from "@unpublished/http";
 import { inWords } from "@unpublished/kernel";
-import { errorShower, type ShownError } from "../observe/observe.ts";
+import { errorShower, type Log, makeLog, type ShownError } from "../observe/observe.ts";
 import type { AppReport } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { signingInOf } from "./accounts.ts";
 import { edgesOf } from "./edge-context.ts";
 import type { OpenApp } from "./open.ts";
-import { write } from "./report.ts";
+import { releaseOf } from "./release.ts";
+import { report, write } from "./report.ts";
 
 type NotListening = Extract<OpenedServer, { readonly ok: false }>;
 export type ServeProblem = NotListening["problem"];
-type Served = { readonly ok: true; readonly server?: HttpServer } | NotListening;
+/** In development there is no log yet, and the window says that the app listens. */
+type Served = { readonly ok: true; readonly server: HttpServer; readonly log?: Log } | NotListening;
 
 export type WhoAsks = ServerOptions<Asker>["whoAsks"];
 /** Of everybody without the cookie of a sign-in. No other way to say who asks is there yet. */
 export const nobody: WhoAsks = async () => ({ kind: "nobody", code: "auth.required" });
 
-/** Listens before the first plugin starts. The server is absent if the app may not listen, and then the window says why. */
+/** Listens before the first plugin starts. Whoever ends the process ends the log before. */
 export async function serve(prepared: PreparedApp, open: OpenApp | undefined, whoAsks: WhoAsks): Promise<Served> {
   const { app } = prepared;
-  if (app.mode.mode !== "development") {
-    write(2, notListening(app.mode));
-    return { ok: true };
-  }
+  const inDevelopment = app.mode.mode === "development";
+  const log = inDevelopment ? undefined : await logOf(prepared);
   const signingIn = signingInOf(prepared, open);
   const outcome = await openServer<Asker>({
-    ...{ core: settingsOf(app), inDevelopment: true, signInCookies: [], whoAsks, report: reporter(app) },
+    ...{ core: settingsOf(app), inDevelopment, signInCookies: [], whoAsks, report: reporter(app, log) },
     ...edgesOf(prepared, open, reportAction),
     ...(signingIn && { signingIn }),
   });
-  if (outcome.ok) {
-    write(2, `${outcome.server.window}\n`); // Standard error is no log (RFC 31 rule 13).
+  if (!outcome.ok) {
+    return outcome;
   }
-  return outcome;
+  const { server } = outcome;
+  if (server.window !== undefined) {
+    write(2, `${server.window}\n`); // Standard error is no log (RFC 31 rule 13).
+  }
+  log?.add("server.listening", { values: { port: app.core.get<number>("port") } });
+  return { ok: true, server, ...(log && { log }) };
+}
+
+async function logOf({ app, actions }: PreparedApp): Promise<Log> {
+  const { release, warning } = await releaseOf(app.folder, app.mode.mode);
+  report([], warning === undefined ? [] : [warning]);
+  const names = {
+    action: new Set(actions.catalog.map(({ name }) => name)),
+    job: new Set<string>(),
+    plugin: new Set(app.plugins.map(({ key }) => key)),
+  };
+  return makeLog({ release, names });
 }
 
 function settingsOf({ core }: LoadedApp): ServerSettings {
@@ -51,20 +67,10 @@ function settingsOf({ core }: LoadedApp): ServerSettings {
   return {
     ...{ host: core.get<string>("host"), port: core.get<number>("port"), workspaces: "one", allowOrigins: [] },
     ...{ workspaceHeader: core.get<boolean>("workspaceHeader"), bodyLimit: core.get<number>("bodyLimit") },
-    signUp: core.get<boolean>("signUp"),
+    ...{ signUp: core.get<boolean>("signUp"), proxies: core.get<readonly string[]>("proxies") },
     ...(publicUrl !== undefined && { publicUrl }),
     ...(workspaceHost !== undefined && { workspaceHost }),
   };
-}
-
-function notListening({ because = "environment" }: LoadedApp["mode"]): string {
-  const why =
-    because === "environment" ? "" : `, because core.${because} comes from another place than the word "development"`;
-  const change =
-    because === "environment"
-      ? "write APP__CORE__ENVIRONMENT=development in the file .env of the app."
-      : `write core.${because} in the same place as that word.`;
-  return `The app does not listen. It runs in production${why}, and listening there is not built yet.\n  On your own computer, ${change}\n`;
 }
 
 /** The text of an error may hold anything, so only its code and its places are shown. The rest is for the log. */
@@ -75,11 +81,13 @@ function reportError(what: string, { code, at }: ShownError): void {
 }
 const reportAction = ({ action, error }: AppReport) => reportError(`The action ${safeText(action)}`, error);
 
-function reporter(app: LoadedApp): (entry: HttpReport) => void {
+function reporter(app: LoadedApp, log: Log | undefined): (entry: HttpReport) => void {
   const show = errorShower(app);
   return (entry) => {
     if (entry.event === "system.unexpected") {
       reportError("edge" in entry ? `The plugin ${safeText(entry.edge)}` : "The server", show(entry.error));
+    } else if (entry.event === "server.unknown_proxy") {
+      log?.add(entry.event);
     }
   };
 }

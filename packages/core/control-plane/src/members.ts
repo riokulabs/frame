@@ -1,6 +1,7 @@
 // Adds a member to a workspace (RFC 35 rules 32 and 33, RFC 50 rule 5). Only the operator's own code and the kit for
 // tests call it.
 import { randomUUIDv7 } from "node:crypto";
+import { writeAddedMember } from "@unpublished/data";
 import { type Database, writeMember } from "@unpublished/database";
 import { checkValue, coreMember } from "@unpublished/schema";
 
@@ -14,7 +15,9 @@ export interface AddMember {
   readonly name?: string;
   /** The ID that a new member gets. Another one in the answer is that of an earlier member. Absent: a new one. */
   readonly id?: string;
-  /** Only for the kit for tests. Absent: the time of the computer. */
+  /** Only for the kit for tests: the ID of the entry in the history. Absent: a new one. */
+  readonly commit?: string;
+  /** The same for the time. Absent: that of the computer. */
   readonly now?: Date;
 }
 
@@ -36,12 +39,12 @@ const [nameField] = coreMember.fields;
 
 /**
  * All at once or not at all. It gives the ID of the member. When the user is a member already, it is the ID of that one,
- * and nothing changes: no role is added by this.
+ * and nothing changes: no role is added by this. A new member stands in the history (RFC 38 rule 25).
  */
 export async function addMember(
   database: Database,
   workspaceId: string,
-  { roles, known, user, name, id = randomUUIDv7(), now = new Date() }: AddMember,
+  { roles, known, user, name, id = randomUUIDv7(), commit = randomUUIDv7(), now = new Date() }: AddMember,
 ): Promise<string> {
   // First, and also for somebody who is a member already: a mistyped role never looks like success.
   const wrong = roles.find((role) => !isRole(role, known));
@@ -62,7 +65,13 @@ export async function addMember(
     ...(user === undefined ? {} : { user }),
     ...(name === undefined ? {} : { name }),
   };
-  return database.transaction(workspaceId, (session) => writeMember(session, member));
+  return database.transaction(workspaceId, async (session) => {
+    const written = await writeMember(session, member);
+    if (written.isNew) {
+      await writeAddedMember(session, { ...member, commit });
+    }
+    return written.id;
+  });
 }
 
 /** `public` is for those who are not signed in (RFC 38 rule 2). */

@@ -5,13 +5,9 @@ import { memberAdd } from "./member.ts";
 import { migrateExpand, migrateFinish, migratePlan } from "./migrate.ts";
 import { resolve } from "./resolve.ts";
 import { start } from "./start.ts";
+import { types } from "./type-names.ts";
 
 export const commands: readonly Command[] = [
-  resolve,
-  check,
-  migratePlan,
-  migrateFinish,
-  migrateExpand,
-  memberAdd,
-  start,
+  ...[resolve, check, types, migratePlan, migrateFinish, migrateExpand],
+  ...[memberAdd, start],
 ];

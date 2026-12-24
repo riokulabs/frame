@@ -12,7 +12,7 @@ import {
   unusedPassword,
   withHost,
   withoutCore,
-  withoutEnvironment,
+  withoutOutside,
   withTls,
 } from "./core-settings.ts";
 import { type Environment, variableOf } from "./environment.ts";
@@ -24,6 +24,7 @@ import { readOutside } from "./read-outside.ts";
 
 export { checkStatement, type Statement } from "./check-statement.ts";
 export { coreWith } from "./core-settings.ts";
+export { type Network, plainAddress, readNetwork } from "./network.ts";
 export { noSettings } from "./plugin-settings.ts";
 export type { Environment };
 
@@ -169,7 +170,7 @@ function finish({ plugin, chosen, missing, unused }: Settled, followed: Readonly
 /**
  * Reads the settings of every plugin in `manifests`, whose keys are checked already, and those of the framework if they
  * are asked for. `envFile` is the path of `.env`, if it may be read. With `outside: false` only `settings` counts, and what
- * has no value there is no problem (RFC 26 rule 18).
+ * has no value there is no problem (RFC 26 rule 18). `onMode` gets the mode, if it is known, also when there is a problem.
  */
 export async function readSettings(
   {
@@ -177,7 +178,14 @@ export async function readSettings(
     core,
     outside = true,
     envFile,
-  }: { settings?: Readonly<Record<string, unknown>>; core?: CoreRequest; outside?: boolean; envFile?: string },
+    onMode,
+  }: {
+    settings?: Readonly<Record<string, unknown>>;
+    core?: CoreRequest;
+    outside?: boolean;
+    envFile?: string;
+    onMode?: ((mode: Mode) => void) | undefined;
+  },
   manifests: ReadonlyMap<string, PluginManifest>,
   given: Environment,
   milliseconds = longestWait,
@@ -191,7 +199,7 @@ export async function readSettings(
     ? readOutside(given, envFile, known, milliseconds)
     : readOutside({}, undefined, known, milliseconds));
   const isFileBroken = broken.length > 0;
-  const fromConfig = withoutEnvironment(checkPlaces(settings, inConfig, plugins, unchecked, false), inConfig);
+  const fromConfig = withoutOutside(checkPlaces(settings, inConfig, plugins, unchecked, false), inConfig);
   const isStart = outside && core?.isForCheck === false;
   const chosen = plugins
     .map((plugin) => choose(plugin, [...places, ["app.config.json", fromConfig]]))
@@ -212,6 +220,11 @@ export async function readSettings(
     // For the same reason nothing is called missing then (rule 26).
     ...(isFileBroken ? [] : [...last, ...risks]),
   ];
+  // Without the settings of the framework, nobody said "development".
+  const mode = chosen.find(({ plugin }) => plugin === framework)?.mode ?? modeOf({}, {});
+  if (!isFileBroken) {
+    onMode?.(mode); // A broken file might have named another database.
+  }
   if (found.length > 0) {
     return { ok: false, problems: found.map(withoutCore) };
   }
@@ -224,8 +237,7 @@ export async function readSettings(
     ),
     core: createSettings({ ...framework, name: framework.key }, ofFramework),
     notFollowed: finished.flatMap((one) => one.notFollowed),
-    // Without the settings of the framework, nobody said "development".
-    mode: chosen.find(({ plugin }) => plugin === framework)?.mode ?? modeOf({}, {}),
+    mode,
     mark: markOf(finished.map(({ plugin: { key }, counted }) => ({ key, values: counted }))),
   };
 }
@@ -265,7 +277,7 @@ export async function readCore(
   const framework = coreWith(core.required);
   const known = { plugins: [framework], unchecked: [] };
   const { places, broken, ...variables } = await readOutside(given, envFile, known, milliseconds);
-  const fromConfig = withoutEnvironment(checkPlaces(settings, inConfig, [framework], [], false), inConfig);
+  const fromConfig = withoutOutside(checkPlaces(settings, inConfig, [framework], [], false), inConfig);
   const chosen = choose(framework, [...places, ["app.config.json", fromConfig]]);
   const one = settle(chosen, { core: { ...core, isForCheck: true }, outside: true, isStart: false });
   const fromOutside = places.toReversed().flatMap(([, all]) => all);

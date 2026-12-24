@@ -5,8 +5,13 @@ import { signInCookie } from "./cookie.ts";
 
 export type { AccountMail, Accounts, Outcome, SignedIn } from "./answer.ts";
 
-export function makeSigningIn(options: Omit<AnswerOptions, "cookie"> & { readonly port: number }) {
-  const cookie = signInCookie(options.port);
+interface Where {
+  readonly mode: "development" | "production";
+  readonly port: number;
+}
+
+export function makeSigningIn(options: Omit<AnswerOptions, "cookie"> & Where) {
+  const cookie = signInCookie(options.mode, options.port);
   return {
     cookie: cookie.name,
     addresses,

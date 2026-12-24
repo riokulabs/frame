@@ -3,11 +3,18 @@ import type { Asker, Principal } from "@unpublished/access";
 import type { DataAccess, Json, ReadAccess, RecordValues, Ref, Seen } from "@unpublished/contracts";
 
 export { DataError, notYet } from "../error.ts";
+export type { About, Changing } from "./apply.ts";
 export { savesOf } from "./begin.ts";
+export { restrictedIn } from "./current.ts";
 export { get } from "./get.ts";
+export { loadedFor } from "./loaded.ts";
+export { endOf } from "./made.ts";
 export { changeMember, lockMember, ofCore } from "./of-core.ts";
-export { collectionIn } from "./places.ts";
+export { collectionIn, isId, tableIn } from "./places.ts";
 export { outOfReach } from "./reach.ts";
+export { refusalOf, rightBy } from "./rights.ts";
+export { refuseFixed } from "./transition.ts";
+export { checkSeen, hasVersion, openNames } from "./versions.ts";
 
 /** The place in the database where something runs. `actions` only passes it on. */
 export interface At {
@@ -17,7 +24,8 @@ export interface At {
 /** The action or a hook, as the history names it (rule 34). */
 export interface ChangePart {
   readonly name: string;
-  readonly by: Asker;
+  /** Absent only for the operator, who adds a member with their first roles (RFC 38 rule 25). */
+  readonly by?: Asker;
   /** The place of the part that caused this one. */
   readonly causedBy?: number;
   /** An action of the model that the request itself named (rules 14 and 28). */
