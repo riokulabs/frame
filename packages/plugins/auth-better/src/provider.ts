@@ -1,7 +1,8 @@
-// Makes and tests passwords with two functions of Better Auth, which reaches nothing but the store of the call (RFC 45).
+// Makes and tests passwords with functions of Better Auth, which reaches nothing but the store of the call (RFC 45).
 import { randomBytes } from "node:crypto";
 import type { AuthProvider, PasswordCall } from "@unpublished/sdk";
 import { APIError } from "better-auth/api";
+import { hashPassword } from "better-auth/crypto";
 import { betterAuth } from "better-auth/minimal"; // Without the part that opens a database.
 import { adapter, type Call, calls } from "./adapter.ts";
 
@@ -51,4 +52,5 @@ export const provider: AuthProvider = {
     ),
   signIn: (_ctx, { store, address, password }) =>
     secretOf(store, "INVALID_EMAIL_OR_PASSWORD", () => api.signInEmail({ body: { email: address, password } })),
+  hash: (_ctx, { password }) => hashPassword(password),
 };

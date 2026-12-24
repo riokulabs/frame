@@ -1,13 +1,14 @@
-// Finds records for whoever asks (RFC 27 rules 1, 11 to 14, 19, 20, 24 and 43).
+// Finds records for whoever asks (RFC 27 rules 1, 11 to 14, 19, 20, 24, 26 and 43).
 import type { Access, Asker, Principal } from "@unpublished/access";
 import type { Json, Page, Ref } from "@unpublished/contracts";
 import { type Database, DatabaseError, type Session, type Table } from "@unpublished/database";
 import { collectionIn, entriesOf, type Model } from "@unpublished/schema";
 import { DataError } from "../error.ts";
-import { listOf } from "./include.ts";
+import { countOf } from "./count.ts";
+import { listedOf, listOf } from "./include.ts";
 import { type MarkFor, type MarkKey, readMark, writeMark } from "./mark.ts";
 import { orderMark } from "./order.ts";
-import { type Included, type QuestionRead, type ReadQuestion, readQuestion } from "./read-question.ts";
+import { type QuestionRead, type ReadQuestion, readQuestion } from "./read-question.ts";
 import { unreadableOf } from "./readable.ts";
 
 export interface Asking {
@@ -56,9 +57,11 @@ export function makeFinder({ model, tables, access, markKeys = [] }: Options): F
         question: Object.fromEntries(entriesOf(question) ?? []) as { [name: string]: Json },
       };
       const mark = asked.after === undefined ? undefined : await readMark(markKeys, about, asked.after);
-      const { last, ...page } = await inSession(database, workspaceId, (session) =>
-        listOf(session, place, { ...asked, ...(mark && { mark }) }),
-      );
+      const { last, ...page } = await inSession(database, workspaceId, async (session) => {
+        const found = await listOf(session, place, { ...asked, ...(mark && { mark }) });
+        const count = asked.count && (await countOf(session, listedOf(place, asked), asked.count));
+        return { ...found, ...(count && { count }) };
+      });
       return last === undefined || markKeys.length === 0
         ? page
         : { ...page, next: await writeMark(markKeys, about, last) };
@@ -86,18 +89,11 @@ function faultsOf({ code, faults }: Extract<QuestionRead, { ok: false }>): DataE
 
 /** Leaving one out without a word would answer another question. */
 function supported(question: ReadQuestion): ReadQuestion {
-  const { include, count, strong } = question;
-  const asked = { include: include.some(isFromOtherSide) || undefined, count, strong: strong || undefined };
-  const missing = Object.entries(asked).flatMap(([name, value]) => (value === undefined ? [] : [name]));
-  if (missing.length > 0) {
-    throw new Error(`A question cannot have this yet: ${missing.join(", ")}.`);
+  if (question.strong) {
+    throw new Error("A question cannot have this yet: strong.");
   }
   return question;
 }
-
-/** Several records for each one of the page, at any level. */
-const isFromOtherSide = ({ isSingle, question }: Included): boolean =>
-  !isSingle || question.include.some(isFromOtherSide);
 
 const failures = {
   "database.unavailable": ["workspace.unavailable", "The workspace cannot be reached. Try again later."],

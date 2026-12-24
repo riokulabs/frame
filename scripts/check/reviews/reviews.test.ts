@@ -276,7 +276,7 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  code-and-containers:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -287,7 +287,58 @@ jobs:
           persist-credentials: false
 `,
   );
-  // A job that is skipped counts as passed.
-  assert.doesNotMatch(ci, /^ *(?:- )?(?:if|continue-on-error):/mu);
   assert.doesNotMatch(ci, /review\//);
+});
+
+test("the check is green only when every part of it passed", () => {
+  const ci = withoutComments(readFileSync(join(workflows, "ci.yml"), "utf8"));
+  const [parts = "", last] = ci.split(/^(?= {2}check:$)/mu);
+  assert.equal(
+    last,
+    `  check:
+    needs: [code-and-containers, databases]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check that every part passed
+        env:
+          RESULTS: \${{ join(needs.*.result, ' ') }}
+        run: echo "$RESULTS" && test "$RESULTS" = "success success"
+`,
+  );
+  const jobs = parts.slice(parts.indexOf("\njobs:\n")).match(/^ {2}[\w-]+(?=:)/gmu);
+  assert.deepEqual(jobs, ["  code-and-containers", "  databases"]);
+  const strategy = `  databases:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+`;
+  assert.equal(parts.split(strategy).length, 2);
+  assert.equal(parts.match(/strategy|matrix:/gu)?.length, 2);
+  const databases = `
+      - name: Build
+        run: node --run build
+      - name: Run the tests that need a database
+        env:
+          DATABASE_PART: \${{ matrix.part }}/3
+        run: node --run test:db
+
+`;
+  assert.equal(parts.split("install --frozen-lockfile").at(-1), databases);
+  // Each looks at the same commit, and at the age of the packages before it installs them.
+  const install = / {8}run: npx --yes pnpm@[\d.]+ install --frozen-lockfile\n/u;
+  const begins = parts
+    .replace(strategy, "  databases:\n")
+    .split(/^ {2}[\w-]+:\n(?= {4}runs-on:)/mu)
+    .slice(1)
+    .map((part) => part.split(install, 1)[0]);
+  assert.equal(new Set(begins).size, 1);
+  assert.match(
+    begins[0] ?? "",
+    /ref: \$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}\n[\s\S]+package-age\.ts\n {6}- name: Install\n$/u,
+  );
+  // A step that is skipped, or may fail, would leave its part green.
+  assert.doesNotMatch(parts, /^ *(?:- )?["']?(?:if|continue-on-error)["']? *:/mu);
 });

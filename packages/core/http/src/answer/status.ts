@@ -28,6 +28,7 @@ const lines: readonly (readonly [status: number, ...names: string[]])[] = [
   [412, "data.version_conflict"],
   [428, "data.version_required"],
   [429, "limit."],
+  [409, "migration.unknown_state", "migration.release_too_old"], // The others are for operators.
   [409, "action.", "state.", "data.", "settings.not_set_up"],
 ];
 
