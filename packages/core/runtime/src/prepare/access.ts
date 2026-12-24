@@ -4,6 +4,7 @@ import { allowedFor } from "@unpublished/actions";
 import { type AppConfig, type CatalogAction, type LoadedApp, safeText, safeValue } from "@unpublished/contracts";
 import type { ReadApp } from "@unpublished/kernel";
 import type { Model } from "@unpublished/schema";
+import { storedValue } from "./catalog.ts";
 import type { OwnCode } from "./own-code.ts";
 
 /** Deleted records do not stand in the tables that a question reads, so every record there is shown. */
@@ -38,6 +39,12 @@ function lost({ own, made, holdsSecret }: Pick<Known, "own" | "made" | "holdsSec
       };
     });
 }
+
+/** The names of the roles in `access/`, once `accessOf` has found no mistake in them. */
+export const rolesIn = (own: OwnCode["access"]): readonly string[] =>
+  own
+    .map(({ value }) => Object(value))
+    .flatMap((rule) => (storedValue(rule, "kind") === "role" ? [String(storedValue(rule, "name"))] : []));
 
 /** The step `access`. Without a file in `access/` nobody may do anything. */
 export function accessOf({ plugins, mayUse, made, actions, ...known }: Known): AccessRead {

@@ -133,7 +133,7 @@ function lostIn(
 }
 
 /** Runs no code of the plugin: a getter counts as nothing. */
-const storedValue = (holder: object, name: string | number): unknown =>
+export const storedValue = (holder: object, name: string | number): unknown =>
   Object.getOwnPropertyDescriptor(holder, name)?.value;
 
 /** A list of its own, so that the plugin cannot change it any more. */

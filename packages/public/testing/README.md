@@ -24,6 +24,8 @@ test("a new ticket is open", async () => {
   its schema, and nothing is written into its folder.
 - `workspace()` gives a new workspace. Take one for each test: nothing in it is seen by another one.
 - `system` may do everything that a role can allow. A restriction stops it too.
+- `member({ roles: ["agent"] })` makes a member with these roles of the app and gives a client that asks as this one. `name` is
+  optional, and `owner` works in every app. Any other role gives `test.unknown_role`, and then there is no member.
 - `run` gives the output, or throws an `ActionError` with the code. `tryRun` gives the answer, and does not throw for a refusal.
 - The database is removed when the tests of the file are over. A script without tests has to call `close()`.
 

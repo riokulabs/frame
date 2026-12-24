@@ -5,8 +5,11 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 import type { BeforeCall, BeforeContext } from "@unpublished/contracts";
-import { type DatabaseOptions, expand, makeTestDatabase, openDatabase } from "@unpublished/database";
+import { roleStore } from "@unpublished/data";
+import { type Database, type DatabaseOptions, expand, makeTestDatabase, openDatabase } from "@unpublished/database";
+import * as runtime from "@unpublished/runtime";
 import { type AppReport, type OpenOptions, openApp, type PreparedApp, prepareApp } from "@unpublished/runtime";
+import { partsOn, tablesFor } from "../../src/open/open.ts";
 import { address, appWith, example, migrated } from "../support/example-app.ts";
 
 const uuid = (last: string) => `019b0000-0000-7000-8000-${last.padStart(12, "0")}`;
@@ -169,6 +172,40 @@ test("close also waits for a request that does not ask the database at the momen
     (await teams()).map(({ name }) => name),
     ["Day"],
   );
+});
+
+test("(S) RFC 33 rule 14: a member that was added asks with the roles from the database, and only in their workspace", async (t) => {
+  const { addMember, runner, teams, close } = await opened(t, await prepared(), {
+    principalsOf: roleStore.principalsOf,
+  });
+  const member = await addMember(acme, { roles: ["agent"] });
+  const create = async (workspaceId: string, by: string) => {
+    const request = {
+      ...ask("team.create", { name: "Day" }),
+      workspaceId,
+      asker: { kind: "member", member: by },
+    } as const;
+    const answer = await runner.runAction(request);
+    return answer.ok ? "done" : answer.code;
+  };
+  assert.equal(await create(acme, member), "done");
+  assert.deepEqual(
+    (await teams()).map((team) => team.created_by),
+    [member],
+  );
+  // As somebody whom no workspace knows.
+  assert.deepEqual([await create(uuid("bb"), member), await create(acme, uuid("404"))], Array(2).fill("access.denied"));
+  await assert.rejects(addMember(acme, { roles: ["agent", "agnt"] }), { code: "input.invalid", role: "agnt" });
+  await close();
+  await assert.rejects(addMember(acme, { roles: ["agent"] }), /This app is closed/);
+});
+
+test("(S) RFC 33 rule 14: an app that runs gets no way to add a member", async () => {
+  const app = await prepared();
+  // `runApp` works with these parts. It asks the database for nothing here.
+  const parts = partsOn({} as Database, app, tablesFor(app, server.engine), optionsFor("unused"));
+  assert.deepEqual(Object.keys(parts).sort(), ["data", "finder", "runner"]);
+  assert.deepEqual([runtime.runApp.length, "addMember" in runtime], [1, false]);
 });
 
 test("an app that cannot open leaves no connection open", async () => {
