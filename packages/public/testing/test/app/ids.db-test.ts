@@ -93,7 +93,10 @@ test("S-053.1: a rental is late on the day after, and the time stands still unti
         { member_id: `${last}000001400000`, given_at: now },
       ],
       commits: [
+        // Adding a member is an entry too, with the second ID of its request.
+        { id: `${first}000000400001`, at: then },
         { id: `${first}000000800000`, at: then },
+        { id: `${last}000001400001`, at: now },
         { id: `${last}000001800000`, at: now },
       ],
     });

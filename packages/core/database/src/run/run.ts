@@ -7,6 +7,7 @@ import { quoted, tokenKeyTable } from "../tables/tables.ts";
 import { DatabaseError } from "../transaction/transaction.ts";
 import { type Finished, hashOf, makeTable, usualWaits, type Waits } from "./carry-out.ts";
 import { expandLater } from "./change-tables.ts";
+import { contractAll } from "./contract.ts";
 import type { RecordWork } from "./fill.ts";
 import { createAll, tablesFor } from "./first-run.ts";
 import {
@@ -42,6 +43,8 @@ export interface RunOptions {
 }
 export interface RunResult {
   readonly done: readonly string[]; // the names of the files
+  /** Why `contract` left the next one as it was. */
+  readonly stopped?: MigrationProblem;
 }
 
 const closeMs = 5000;
@@ -54,9 +57,21 @@ const againMs = 200;
 export const expand = (options: RunOptions): Promise<Outcome<RunResult>> => expandWithin(options, usualWaits);
 
 /** For tests: `index.ts` does not offer it, so nobody else can change how long a step waits. */
-export async function expandWithin(
+export const expandWithin = (options: RunOptions, waits: Waits): Promise<Outcome<RunResult>> =>
+  runWith(options, waits, expandWith);
+
+/**
+ * Contracts the migrations that were expanded, the oldest first, and each only when no process needs what was there before
+ * it, 24 hours after it was expanded, and when its records keep its rules (rules 42 to 46). It fails only when none could
+ * be contracted (rule 50). Throws as `expand` does.
+ */
+export const contract = (options: RunOptions): Promise<Outcome<RunResult>> =>
+  runWith(options, usualWaits, contractWith);
+
+async function runWith(
   { database, app, history, work, signal }: RunOptions,
   waits: Waits,
+  run: (means: Means, finished: Finished) => Promise<Outcome<RunResult>>,
 ): Promise<Outcome<RunResult>> {
   const { engine } = database;
   const given = checkGiven(history);
@@ -88,7 +103,7 @@ export async function expandWithin(
     const lease = await takeLease(pool, engine);
     try {
       await untilStill(lease, engine, waits.quietMs, signal);
-      return await expandWith({ lease, engine, give: rightsFor(engine, app), signal, waits, work }, finished);
+      return await run({ lease, engine, give: rightsFor(engine, app), signal, waits, work }, finished);
     } finally {
       await lease.giveBack();
     }
@@ -175,20 +190,13 @@ interface Means {
 }
 
 async function expandWith(means: Means, finished: Finished): Promise<Outcome<RunResult>> {
-  const { lease, engine, give } = means;
+  const { lease, engine } = means;
   const [lines, names] = await lease.hold(async (query) => [
     await readJournal(query),
     await namesOnServer(query, engine),
   ]);
   refuseUnknown(lines, finished);
-  // Both before the first table, so a table without named rights, or an account that is not there, stops a run that has
-  // changed nothing.
-  const last = finished.at(-1);
-  for (const { name } of last === undefined ? [] : tablesFor(engine, last.migration, finished)) {
-    rightsIn(name);
-  }
-  const ofRun = journalTables(engine).map(({ name }) => name);
-  await lease.hold((query) => give(query, ofRun));
+  await giveOwn(means, finished);
   const expanded = new Set(lines.filter(({ part, step }) => part === "expand" && step === "end").map(hashIn));
   // A first run that stopped goes on with the model that it began with, also when there are more files now (rule 61).
   const begun = lines.find(({ part, step }) => part === "expand" && step === "begin");
@@ -202,6 +210,34 @@ async function expandWith(means: Means, finished: Finished): Promise<Outcome<Run
   await expandLater(means, finished, later);
   await finish(means, finished);
   return { ok: true, done: [...past, ...later].map(({ name }) => name) };
+}
+
+async function contractWith(means: Means, finished: Finished): Promise<Outcome<RunResult>> {
+  const lines = await means.lease.hold(readJournal);
+  refuseUnknown(lines, finished);
+  if (!lines.some(({ part, step }) => part === "expand" && step === "end")) {
+    return { ok: true, done: [] };
+  }
+  await giveOwn(means, finished);
+  const { done, stopped } = await contractAll(means, finished, lines);
+  if (stopped === undefined) {
+    await finish(means, finished);
+    return { ok: true, done };
+  }
+  return done.length === 0 ? { ok: false, problems: [stopped] } : { ok: true, done, stopped };
+}
+
+/**
+ * Before the first table, so a table without named rights, or an account that is not there, stops a run that has changed
+ * nothing.
+ */
+async function giveOwn({ lease, engine, give }: Means, finished: Finished): Promise<void> {
+  const last = finished.at(-1);
+  for (const { name } of last === undefined ? [] : tablesFor(engine, last.migration, finished)) {
+    rightsIn(name);
+  }
+  const ofRun = journalTables(engine).map(({ name }) => name);
+  await lease.hold((query) => give(query, ofRun));
 }
 
 /**

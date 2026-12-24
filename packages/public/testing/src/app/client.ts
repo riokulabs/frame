@@ -1,4 +1,5 @@
 // Calls the actions of an app, and reads its records, as somebody in one workspace (RFC 33 rules 14 to 16).
+import { channel } from "node:diagnostics_channel";
 import type { ActionAnswer, ActionFailure, Asker, FoundRecord, Page, Question } from "@unpublished/contracts";
 import { MemberError } from "@unpublished/control-plane";
 import { DataError } from "@unpublished/data";
@@ -37,6 +38,25 @@ export class ActionError extends Error {
   }
 }
 
+/** Whoever runs the tests of an author hears here when a call begins and ends (RFC 33 rule 34). */
+export const calls = channel("app-test:call");
+export interface CallHeard {
+  readonly call: number;
+  readonly is: "begun" | "over";
+}
+let last = 0;
+
+async function heard<T>(work: () => Promise<T>): Promise<T> {
+  last += 1;
+  const call = last;
+  calls.publish({ call, is: "begun" } satisfies CallHeard);
+  try {
+    return await work();
+  } finally {
+    calls.publish({ call, is: "over" } satisfies CallHeard);
+  }
+}
+
 /** Only an app that the kit prepared has this role. */
 const system: Asker = { kind: "system", role: "test.all" };
 
@@ -46,8 +66,9 @@ export function workspaceIn(
 ): TestWorkspace {
   const clientOf = (asker: Asker): TestClient => {
     const tryRun: TestClient["tryRun"] = (action, input) =>
-      runner.runAction({ workspaceId: id, asker, action, input, cause: "request" });
-    const ask: TestClient["find"] = (question) => find({ workspaceId: id, asker, question }).catch(refuseQuestion);
+      heard(() => runner.runAction({ workspaceId: id, asker, action, input, cause: "request" }));
+    const ask: TestClient["find"] = (question) =>
+      heard(() => find({ workspaceId: id, asker, question })).catch(refuseQuestion);
     return {
       tryRun,
       find: ask,

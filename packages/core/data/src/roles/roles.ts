@@ -5,6 +5,7 @@ import type { At } from "../save/save.ts";
 import { memberOf, principalsOf } from "./principals.ts";
 
 export { type ChangeRole, changeRoleWith, mayLeave, type RoleChange, type RoleChangeAnswer } from "./change.ts";
+export { type ListRoles, listRolesWith, type RolePage } from "./list.ts";
 
 /** An error of the database stays as it is, and is never an empty answer. */
 export interface RoleStore {

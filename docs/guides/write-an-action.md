@@ -9,7 +9,7 @@ A test follows this page from top to bottom, so it stays true.
 ## What does not work yet
 
 - **This page starts no app.** The file `run-action.ts` calls the action, and a list in memory stands in for the database. It takes any field, also one that a customer does not have. In an app that runs, the same action saves in the database, and people call it over HTTP. [Start the help desk](../../tests/support/first-start/README.md) shows how to sign in and send a request.
-- **Searching, deleting, telling others that something happened, and using a service of a plugin.** An action cannot do this yet. It can create a record, change one, read one by its ID, and call another action, such as `ticket.close`. This page shows only how to create one.
+- **Deleting, telling others that something happened, and using a service of a plugin.** An action cannot do this yet. It can create a record, change one, [find records](#7-find-records), and call another action, such as `ticket.close`. This page runs only an action that creates one.
 - **An action cannot refuse with a sentence of yours.** If it throws an error, nothing is saved, but the person hears only a number. If it returns something like `{ ok: false }`, the person even hears that all went well, and what the action wrote is saved. Only the report names `ok`.
 
 ## Before you begin
@@ -367,7 +367,24 @@ export const register = defineAction("customer.register", {
 });
 ```
 
-## 7. What nobody tells you before it runs
+## 7. Find records
+
+The list in memory on this page cannot find anything, so try this in [an app that runs](../../tests/support/first-start/README.md). `ctx.data("customer")` has three ways to look:
+
+| Call                                 | Gives                                                                         |
+| ------------------------------------ | ----------------------------------------------------------------------------- |
+| `exists({ email: input.email })`     | `true` or `false`                                                             |
+| `findOne({ email: input.email })`    | The first record with these values, or `undefined`                            |
+| `find({ sort: ["name"], limit: 5 })` | `records`, and in `more` whether there are others. It cannot go on from there |
+
+Write `await` before each of them.
+
+- **An action finds only what the person may read.** If a record is hidden from them, `findOne` gives `undefined` and `find` leaves it out, as if it were not there.
+- **`exists` never says `false` about something hidden.** Whoever may not read all customers gets `access.denied`, and nothing is saved. `findOne` and `find` do the same with `{ certain: true }` as the second argument.
+- **Two requests at the same moment can both find nothing,** and then both add the customer. Only a field with `"unique": true` stops that, and so far only if it was unique when its collection was made: one that you add or make unique later stops nothing yet, and no message says so ([issue 269](https://github.com/riokulabs/frame/issues/269)).
+- **`null` is no value to look for.** The action fails with it.
+
+## 8. What nobody tells you before it runs
 
 - **A wrong name in `input`.** `input.emial` is simply `undefined`. A check such as `if (input.emial === …)` then never refuses anything. `npx tsc` finds it.
 - **A wrong name in a function for `risk`.** `risk` can be a function, `({ input }) => …`. With a mistake in it, the answer can be `low` each time. `npx tsc` finds this too.
@@ -377,7 +394,7 @@ export const register = defineAction("customer.register", {
 
 **An action has 5 seconds.** If it takes longer, nothing is saved, and the person gets `action.too_slow`.
 
-**An error of `ctx` ends the action also when you catch it.** So you cannot try whether a record is there and go on if it is not.
+**An error of `ctx` ends the action also when you catch it.** To see whether a record is there, ask with `exists` or `findOne`: they give an answer and no error if there is none.
 
 ## Where to read on
 
