@@ -69,7 +69,7 @@ export const model: Model = {
     collection("note", [{ ...base("label"), type: "string", max: 20, default: "new", ...free }]),
     collection("event", [text("label"), { ...base("count"), type: "integer", ...free }], { mode: "append-only" }),
     claim,
-    collection("invoice", [{ ...base("number"), type: "number", unique: true }]),
+    ...["invoice", "receipt"].map((name) => collection(name, [{ ...base("number"), type: "number", unique: true }])),
     collection("sample", [
       { ...base("body"), type: "text", required: false },
       { ...base("count"), type: "integer", ...free },
@@ -116,8 +116,8 @@ const roles = {
   writer: [
     ...[allow("ticket.create", { fields: every }), allow("ticket.read", { fields: every })],
     ...[allow("customer.create", { fields: ["name"] }), allow("sample.create", { fields: kinds })],
-    ...[allow("invoice.create"), allow("note.create", { fields: ["label"] })],
-    allow("event.create", { fields: ["label", "count"] }),
+    ...[allow("note.create", { fields: ["label"] }), allow("event.create", { fields: ["label", "count"] })],
+    ...[allow("invoice.create"), allow("receipt.create"), allow("invoice.read", { fields: ["number"] })],
   ],
   "without-secret": [
     allow("ticket.create", { fields: ["title", "reference", "team"] }),

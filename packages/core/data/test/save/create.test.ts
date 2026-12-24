@@ -94,7 +94,6 @@ test("what is not built yet throws, and is not left out without a word", async (
   const { save, data, create } = withoutServer();
   const later = /cannot do this yet/;
   const id = "019b0000-0000-7000-8000-000000000001";
-  await assert.rejects(create({}, "invoice"), later);
   const tickets = data("ticket");
   await assert.rejects(tickets.add(id, { title: 1 }), later);
   await assert.rejects(save.end([{ name: "ticket.closed", record: id, part: 0 }]), later);

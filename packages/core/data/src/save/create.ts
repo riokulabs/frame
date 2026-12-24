@@ -1,9 +1,10 @@
-// Makes a new record (RFC 24 rules 5 to 7, 9, 22, 23, 26 to 29 and 32).
+// Makes a new record (RFC 24 rules 5 to 7, 9, 22, 23, 26 to 30 and 32).
 import type { Principal } from "@unpublished/access";
 import type { RecordValues } from "@unpublished/contracts";
 import type { Collection } from "@unpublished/schema";
 import { DataError } from "../error.ts";
 import { contentOf } from "./content.ts";
+import { counted } from "./counter.ts";
 import type { Finals } from "./finals.ts";
 import { get } from "./get.ts";
 import { checkLinks, loadedWithLinks } from "./links.ts";
@@ -46,12 +47,13 @@ export async function create(creation: Creation, given: RecordValues): Promise<C
   const id = chosen ?? head.newId();
   const [at, by] = [head.now, head.member ?? null];
   const system = { id, version: 1, createdAt: at, createdBy: by, updatedAt: at, updatedBy: by };
-  const record: NewRecord = { collection, id, system, filled };
-  await checkLinks(creation, bearers, record);
-  checkCreate(creating, record, await loadedWithLinks(creation, bearers, record, creating.rule));
+  const checked: NewRecord = { collection, id, system, filled };
+  await checkLinks(creation, bearers, checked);
+  checkCreate(creating, checked, await loadedWithLinks(creation, bearers, checked, creating.rule));
   if (isTaken) {
     throw idTaken();
   }
+  const record = { ...checked, filled: await counted(session, collection, filled) };
   await writeNew(session, tables, record, chosen !== undefined);
   if (hash !== undefined) {
     await noteMade(session, head, record, hash);
