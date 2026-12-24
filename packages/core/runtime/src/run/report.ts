@@ -1,12 +1,12 @@
 // What a running app writes: its problems, and that it is running (RFC 11 rules 31 and 35, RFC 54).
 import { writeSync } from "node:fs";
 import { type LoadProblem, type RunProblem, safeText } from "@unpublished/contracts";
+import type { ListenProblem } from "@unpublished/http";
 import { inWords, waitingInWords, warningInWords } from "@unpublished/kernel";
 import type { AppProblem, PreparedApp, TypesProblem } from "../prepare/prepare.ts";
 import type { KeyWarning } from "./app-key.ts";
 import type { OpenProblem } from "./open.ts";
 import type { ReleaseWarning } from "./release.ts";
-import type { ServeProblem } from "./serve.ts";
 
 type Output = 1 | 2;
 const longestPause = 1_000; // Milliseconds. A reader that takes nothing for so long does not hold up the end.
@@ -35,10 +35,14 @@ export type FixOf = (problem: { readonly code: string; readonly fix: string }) =
 
 const ownFix: FixOf = ({ fix }) => fix;
 
+export type Warning = LoadProblem | KeyWarning | TypesProblem | ReleaseWarning;
+/** Why an app does not start or stop. */
+export type LifeProblem = AppProblem | OpenProblem | RunProblem | ListenProblem;
+
 /** The warnings stand last, beside the problems that one of them may explain. */
 export const report = (
-  problems: readonly (AppProblem | OpenProblem | RunProblem | ServeProblem)[],
-  warnings: readonly (LoadProblem | KeyWarning | TypesProblem | ReleaseWarning)[] = [],
+  problems: readonly LifeProblem[],
+  warnings: readonly Warning[] = [],
   fixOf: FixOf = ownFix,
 ): void =>
   write(

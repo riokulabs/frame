@@ -1,0 +1,23 @@
+# app
+
+Runs an app inside a program of yours. The command `start` does the same for an app that is the whole program.
+
+```ts
+import { createApp } from "@unpublished/app";
+
+const app = await createApp({ folder: "help-desk" });
+await app.listen();
+```
+
+`createApp` loads the folder, opens the database and starts the plugins. If the app cannot start, it rejects with one `AppError` that has every problem in `problems`, and nothing is left open. Like `start`, it waits for a database that is not there yet. To limit that, pass a `signal`: `createApp({ folder, signal: AbortSignal.timeout(10_000) })`.
+
+`listen` answers requests at the host and the port of the settings. `close` finishes the requests that run, stops the plugins and closes the database. After it, nothing of the app keeps your program alive.
+
+**It leaves your process alone.** It never ends it, and never writes to standard output. Only `listen` handles SIGTERM and SIGINT: they close the app, and `close` takes these handlers away again. Your own handlers stay as they are.
+
+- **The log** goes to `log`, one line of JSON for each entry: `createApp({ folder, log: process.stdout })`. Without it, only warnings and errors are written, to standard error.
+- **In development,** `listen` writes the link that lets you in to standard error, and warnings are written there too.
+- **An error in the code of the app or a plugin** that the framework called is caught and in the log. What such code throws later, in a timer of its own, reaches your process, as with every library.
+- **While the code of plugins is loaded,** which takes a moment inside `createApp`, an error that nobody caught counts as theirs. Do not start other work at the same time that can throw.
+
+Several apps can run in one program, also of the same folder. Each has its own settings and its own database connections. Node.js loads a file only once, so two apps of the same folder share what its code keeps outside of functions.

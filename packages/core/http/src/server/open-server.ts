@@ -1,5 +1,5 @@
 // The server of an app: listens, checks each request, and hands on what passed (RFC 36 rules 1 to 6, 12 and 36).
-import type { IncomingMessage } from "node:http";
+import type { IncomingMessage, Server } from "node:http";
 import type { Socket } from "node:net";
 import { type AccountMail, type Accounts, makeSigningIn } from "../accounts/accounts.ts";
 import { problemOf, transmit } from "../answer/answer.ts";
@@ -71,6 +71,8 @@ export interface ServerOptions<Asker>
   readonly limits?: Partial<typeof defaults>;
 }
 export interface HttpServer {
+  /** Gives the problem if it cannot. Call it once, and not after `stop`. */
+  listen(): Promise<ListenProblem | undefined>;
   /** In development: the text with the link. For the window of the developer, and for no log. */
   readonly window?: string;
   /** From now on, requests are answered. */
@@ -140,7 +142,15 @@ function watchProxies({ core, report }: Pick<ServerOptions<unknown>, "core" | "r
   };
 }
 
+/** A server that listens already. */
 export async function openServer<Asker>(options: ServerOptions<Asker>): Promise<OpenedServer> {
+  const server = makeServer(options);
+  const problem = await server.listen();
+  return problem === undefined ? { ok: true, server } : { ok: false, problem };
+}
+
+/** Nobody can reach it before `listen`. */
+export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
   const { core, inDevelopment, report } = options;
   const limits = { ...defaults, ...options.limits };
   const body = { bytes: core.bodyLimit, milliseconds: limits.body };
@@ -172,31 +182,35 @@ export async function openServer<Asker>(options: ServerOptions<Asker>): Promise<
       await transmit(exchange, checked.answer);
     }
   }
-  const listening = await listen({
-    ...{ host: core.host, port: core.port, inDevelopment },
-    answer(incoming, response) {
-      seeProxy(incoming);
-      requests.begin(incoming, response, respond);
-    },
-    onConnection: (socket) => sockets.add(socket.once("close", () => sockets.delete(socket))),
-    onError: (error) => report({ event: "system.unexpected", error }),
-  });
-  if (!listening.ok) {
-    return listening;
-  }
-  const { servers } = listening;
-  const stop = makeStop({ servers, sockets, requests, limits, closesAtOnce: () => inDevelopment || !isRunning });
+  const servers: Server[] = [];
+  const closesAtOnce = () => inDevelopment || !isRunning || servers.length === 0;
+  const stop = makeStop({ servers, sockets, requests, limits, closesAtOnce });
   return {
-    ok: true,
-    server: {
-      ...(link && { window: link.window() }),
-      running() {
-        isRunning = true;
-      },
-      stop(how) {
-        isStopping = true;
-        return stop(how);
-      },
+    ...(link && { window: link.window() }),
+    async listen() {
+      const listening = await listen({
+        host: core.host,
+        port: core.port,
+        inDevelopment,
+        answer(incoming, response) {
+          seeProxy(incoming);
+          requests.begin(incoming, response, respond);
+        },
+        onConnection: (socket) => sockets.add(socket.once("close", () => sockets.delete(socket))),
+        onError: (error) => report({ event: "system.unexpected", error }),
+      });
+      if (!listening.ok) {
+        return listening.problem;
+      }
+      servers.push(...listening.servers);
+      return undefined;
+    },
+    running() {
+      isRunning = true;
+    },
+    stop(how) {
+      isStopping = true;
+      return stop(how);
     },
   };
 }
