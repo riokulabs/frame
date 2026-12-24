@@ -72,7 +72,8 @@ export async function expandWithin(
     return { ok: true, done: [] };
   }
   signal?.throwIfAborted();
-  const pool = await openPool({ ...database, max: 2 });
+  // A step and the lease try again by rules of their own (rules 16 and 18).
+  const pool = await openPool({ ...database, max: 2, triesAgain: false });
   try {
     // Before anything is written: this can be the database of another app.
     await onServer(pool, engine, async (query) => {

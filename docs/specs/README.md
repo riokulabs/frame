@@ -90,6 +90,7 @@ The parts of a spec that come in another stage stand [at the end](#parts-that-co
 | [S-099](./S-099-begin-with-an-app-that-works.md)              | A new app begins empty or as a help desk                                   | Waits for sample data in a new app                                                    |
 | [S-102](./S-102-look-at-the-data.md)                          | A screen to look at records while an app is built                          | S-102.4 and S-102.5 come after the rest                                               |
 | [S-104](./S-104-get-on-from-any-answer.md)                    | Commands for an app that exists, and what comes next                       |                                                                                       |
+| [S-105](./S-105-look-it-up-and-trust-it.md)                   | Pages to look things up in, and how they stay true                         | The description of an app, in S-105.4: RFC 37 is not built whole                      |
 
 ## Drafts: drafts and languages in the core
 
