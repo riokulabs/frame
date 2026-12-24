@@ -84,3 +84,33 @@ test("(S) RFC 47 rule 7: two lines over a real connection count as one, in their
   assert.equal(await heard("X-Forwarded-For:"), "127.0.0.1");
   assert.equal(await heard(), "127.0.0.1");
 });
+
+test("(S) RFC 47 rule 7: the time for a header grows evenly with it, also with a million spaces or 100,000 entries", () => {
+  const [spaces, mixed] = [" ".repeat(1_000_000), " \t".repeat(500_000)];
+  const cases: [forwarded: string, expected: string][] = [
+    [`1${" ".repeat(16_000)}x`, "10.0.0.5"],
+    ...[spaces, mixed].flatMap((run): [string, string][] => [
+      [`1${run}x`, "10.0.0.5"],
+      [`${run}${person}`, person],
+      [`${person}${run}`, person],
+      [`[2001:db8::7${run}]`, "10.0.0.5"],
+      [`${person}${run}:51000`, "10.0.0.5"],
+    ]),
+    [",".repeat(100_000), "10.0.0.5"],
+    [`${person}${",192.0.2.9".repeat(100_000)}`, person],
+  ];
+  for (const [index, [forwarded, expected]] of cases.entries()) {
+    const begun = performance.now();
+    assert.equal(sender(forwarded), expected, `case ${index}`);
+    assert.ok(performance.now() - begun < 1000, `Case ${index} took too long.`);
+  }
+});
+
+test("(S) RFC 47 rule 7: spaces and tabs at both ends are left out, and no other kind of space", () => {
+  assert.equal(sender(` \t ${person}\t  `), person);
+  assert.equal(sender(`203.0.113.1,\t${person} , 192.0.2.9`), person);
+  for (const other of ["\u00a0", "\n", "\v", "\u2003"]) {
+    assert.equal(sender(`${other}${person}`), "10.0.0.5", JSON.stringify(other));
+    assert.equal(sender(`${person}${other}`), "10.0.0.5", JSON.stringify(other));
+  }
+});
