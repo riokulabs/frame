@@ -3,6 +3,7 @@ import { type AppRun, safeText } from "@unpublished/contracts";
 import { endedProcess, isLoadingCode, startApp, uncaughtError } from "@unpublished/kernel";
 import { prepareApp } from "../prepare/prepare.ts";
 import { open, StopTime } from "./open.ts";
+import { markKeysOf } from "./page-key.ts";
 import { type FixOf, report, sayResting, write } from "./report.ts";
 import { nobody, serve, type WhoAsks } from "./serve.ts";
 
@@ -61,7 +62,9 @@ export async function runFor(appFolder: string, whoAsks: WhoAsks, fixOf?: FixOf)
   }
   const { app, database, history, resting } = prepared.value;
   sayResting(resting);
-  const opened = database === undefined ? undefined : await open(database, history);
+  const keys = database === undefined ? undefined : await markKeysOf(appFolder, app);
+  report([], keys?.warning ? [keys.warning] : []);
+  const opened = database && keys && (await open(database, history, keys.markKeys));
   if (opened?.ok === false) {
     report([opened.problem], [], fixOf);
     return end(1);

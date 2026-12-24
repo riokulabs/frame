@@ -4,6 +4,7 @@ import type { Part } from "@unpublished/conditions";
 import type { FoundRecord, Page, Ref } from "@unpublished/contracts";
 import type { Session, Table } from "@unpublished/database";
 import { collectionIn, type Model } from "@unpublished/schema";
+import type { LastRecord } from "./mark.ts";
 import { pageOf } from "./page.ts";
 import type { Included, ReadQuestion } from "./read-question.ts";
 import { type Listed, readRows } from "./statement.ts";
@@ -16,29 +17,35 @@ export interface Place {
   readonly bearers: readonly Principal[];
   readonly readable: Listed["readable"];
 }
-type Asked = Pick<ReadQuestion, "collection" | "where" | "select" | "sort" | "include" | "limit" | "offset">;
+type Asked = Pick<ReadQuestion, "collection" | "where" | "select" | "sort" | "include" | "limit" | "offset"> & {
+  /** The last record of the page before. */
+  readonly mark?: LastRecord;
+};
+/** `last` is there only if more follow. */
+export type Found = Pick<Page, "records" | "more"> & { readonly last?: LastRecord };
 
-export async function listOf(session: Session, place: Place, asked: Asked, ids?: readonly string[]): Promise<Page> {
+export async function listOf(session: Session, place: Place, asked: Asked, ids?: readonly string[]): Promise<Found> {
   const { model, tables, access, bearers, readable } = place;
   const collection = collectionIn(model, asked.collection);
   const table = tables.find((one) => isSame(one.collection, collection));
   if (table === undefined) {
     throw new TypeError("The model and the tables are not of the same app.");
   }
-  const { where, select, sort, include, limit, offset = 0 } = asked;
-  const { wanted, rows } = await readRows(session, {
+  const { where, select, sort, include, limit, offset = 0, mark } = asked;
+  const { wanted, rows, last } = await readRows(session, {
     ...{ model, collection, tables, table, readable, sort, limit, offset },
     rule: access.ruleOf(bearers, `${collection.name}.read`),
     ...(where === undefined ? {} : { where }),
     ...(select === undefined ? {} : { select: [...select, ...include.flatMap(fieldOf)] }),
     ...(ids === undefined ? {} : { ids }),
+    ...(mark === undefined ? {} : { after: mark }),
   });
   const page = pageOf(wanted, rows, limit);
   let { records } = page;
   for (const one of include) {
     records = await withTargets(session, place, one, records);
   }
-  return { ...page, records };
+  return { ...page, records, ...(last === undefined ? {} : { last }) };
 }
 
 /** What a relation brings along needs the right to the relation itself, so it is read too. */

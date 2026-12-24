@@ -7,7 +7,7 @@ export const start: Command<never> = {
   name: "start",
   about: [
     "Start the app, and run it until it is stopped",
-    "It runs the code of the app and its plugins, so start only an app that you trust. It never changes a table.",
+    "It runs the code of the app and its plugins, and sends the password of the database to the host that the app names. So start only an app that you trust. It never changes a table.",
   ],
   options: {},
   goesOn: true,

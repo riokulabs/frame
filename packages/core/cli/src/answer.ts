@@ -1,6 +1,7 @@
 // What a command answers: the same for a person and for a program (RFC 26 rules 6 to 11 and 16).
 import type { Json } from "@unpublished/contracts";
-import { inWords } from "@unpublished/kernel";
+import type { MigrationCode } from "@unpublished/database";
+import { type FilePlace, inWords, placeText } from "@unpublished/kernel";
 import { program } from "./program.ts";
 
 export type CliCode =
@@ -41,27 +42,42 @@ const exitCodes: Partial<Record<string, number>> = {
   "cli.foreign_folder": 2,
   "cli.missing_value": 3,
   "cli.sign_in_required": 3,
-} satisfies Partial<Record<CliCode, number>>;
+  "migration.confirm_loss": 3,
+  "migration.confirm_package": 3,
+} satisfies Partial<Record<CliCode | MigrationCode, number>>;
 
 /** Which command does what the fix asks for. The packages below know no command, so they cannot say it. */
 const nextCommands: Partial<Record<string, string>> = {
   "app.lock_missing": "resolve",
   "app.lock_mismatch": "resolve",
+  "migration.confirm_loss": "migrate plan --answers <file>",
+  "migration.confirm_package": "migrate plan --answers <file>",
   "migration.missing": "migrate plan",
-  "migration.unfinished": "migrate finish",
   "migration.not_applied": "migrate expand",
+  "migration.unfinished": "migrate finish",
+  "migration.wrong_start": "migrate plan",
 };
+
+/** A problem as the packages below give it. */
+type Given = Omit<CliProblem, "where"> & { readonly where: readonly (string | FilePlace)[] };
 
 export function fixOf({ code, fix }: Pick<CliProblem, "code" | "fix">): string {
   const next = nextCommands[code];
   return next === undefined ? fix : `${fix} The command: "${program} ${next}".`;
 }
 
-export const failed = (problems: readonly CliProblem[]): CliAnswer<never> => ({
-  ok: false,
-  result: null,
-  problems: problems.map(({ code, where, message, fix }) => ({ code, where, message, fix: fixOf({ code, fix }) })),
+export const asProblem = ({ code, where, message, fix }: Given): CliProblem => ({
+  code,
+  where: where.map(placeText),
+  message,
+  fix: fixOf({ code, fix }),
 });
+
+/** `result` is for a command that could not do all of it. */
+export const failed = <Result extends Json = never>(
+  problems: readonly Given[],
+  result: Result | null = null,
+): CliAnswer<Result> => ({ ok: false, result, problems: problems.map(asProblem) });
 
 export const exitCodeOf = ({ ok, problems }: CliAnswer): number => (ok ? 0 : (exitCodes[problems[0]?.code ?? ""] ?? 1));
 

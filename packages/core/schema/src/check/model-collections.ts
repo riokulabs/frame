@@ -1,6 +1,6 @@
 // Checks each collection of a model by itself, as if it stood in a schema file (RFC 13 rules 38, 43 and 75).
 import type { JsonPlace } from "@unpublished/contracts";
-import { type CollectionFile, type Found, member, type Target } from "../merge/merge.ts";
+import { type CollectionFile, coreMember, type Found, type Target } from "../merge/merge.ts";
 import type { SchemaProblem } from "../problem.ts";
 import { shownValue } from "../shown.ts";
 import { checkCollection } from "./collection.ts";
@@ -73,7 +73,7 @@ function targetNames(check: FileCheck, isFurther: boolean, known: Known, missing
 /** Checks all of them, and gives them as the files that they could have come from. */
 export function readEntries(entries: readonly Entry[]): EntriesRead {
   const known: Known = new Map([
-    [keyOf(member), { isFurther: false, name: member.name as unknown, fields: noFields }],
+    [keyOf(coreMember), { isFurther: false, name: coreMember.name as unknown, fields: noFields }],
     // Backwards, so that one of the model wins over a further one with the same ID, which is refused later.
     ...entries
       .toReversed()

@@ -19,7 +19,7 @@ export {
   type AddedField,
   type CollectionContent,
   type CollectionFile,
-  member,
+  coreMember,
   type Source,
   type Target,
   targetsIn,

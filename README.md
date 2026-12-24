@@ -2,13 +2,14 @@
 
 An early-stage TypeScript framework. Parts of the core are written and tested, and some packages are still empty.
 
-- **An app made of plugins** can start and stop. It saves nothing yet, nobody can sign in, and it answers no requests.
-- **Saving:** the core can save a new record, on PostgreSQL and on MariaDB, with its author and its history. No app uses
-  that yet, and records cannot be changed.
-- **REST:** an example, the help desk, takes new records and lets others find and read them. It keeps them in memory, for
-  as long as it runs.
+- **An app** starts on your own computer, keeps its records in PostgreSQL or MariaDB, and answers over HTTP.
+- **People** sign up and in with a password. Whoever runs the app makes them members, and roles say what they may do.
+- **Later changes:** a new field gets its place in the database, and the records from before stay.
+- **Not yet:** an app does not listen outside of development, and it has no pages.
 
-What works today, step by step:
+**Begin here:** [start the help desk](./tests/support/first-start/README.md), sign up, and open a ticket.
+
+More, step by step:
 
 - [A first app with plugins](./docs/guides/first-app.md)
 - [Describe your data](./docs/guides/describe-your-data.md)

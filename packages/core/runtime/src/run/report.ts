@@ -3,6 +3,7 @@ import { writeSync } from "node:fs";
 import { type LoadProblem, type RunProblem, safeText } from "@unpublished/contracts";
 import { inWords, warningInWords } from "@unpublished/kernel";
 import type { AppProblem, PreparedApp } from "../prepare/prepare.ts";
+import type { KeyWarning } from "./app-key.ts";
 import type { OpenProblem } from "./open.ts";
 import type { ServeProblem } from "./serve.ts";
 
@@ -34,7 +35,7 @@ export type FixOf = (problem: { readonly code: string; readonly fix: string }) =
 /** The warnings stand last, beside the problems that one of them may explain. */
 export const report = (
   problems: readonly (AppProblem | OpenProblem | RunProblem | ServeProblem)[],
-  warnings: readonly LoadProblem[] = [],
+  warnings: readonly (LoadProblem | KeyWarning)[] = [],
   fixOf: FixOf = ({ fix }) => fix,
 ): void =>
   write(

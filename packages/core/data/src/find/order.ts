@@ -1,20 +1,14 @@
-// The order of a list, and in which parts it is read (RFC 27 rules 16 to 18 and 22, RFC 17 rule 16).
+// The order of a list, and in which parts it is read (RFC 27 rules 16 to 18, 21 and 22, RFC 17 rule 16).
+import { foldNumber } from "@unpublished/conditions";
 import type { Ref } from "@unpublished/contracts";
 import type { Table } from "@unpublished/database";
-import { type AnyCollection, collectionIn, type Model } from "@unpublished/schema";
+import { type AnyCollection, collectionIn, hashOf, type Model } from "@unpublished/schema";
+import { behind, type Condition, type Step } from "./behind.ts";
 import { columnsOf } from "./columns.ts";
+import type { LastRecord } from "./mark.ts";
 import type { SortPart } from "./names.ts";
+import type { ReadQuestion } from "./read-question.ts";
 
-/** One value that the order goes by. */
-export interface Step {
-  /** With the name of its table in front. */
-  readonly column: string;
-  readonly descending: boolean;
-  /** The statement says that empty values are the lowest. Without it, the server's own order of an index counts. */
-  readonly saysEmpty: boolean;
-  /** The saved values in their order, if they do not go by themselves. */
-  readonly ranks?: readonly string[];
-}
 /** The table of a relation that the order goes over. */
 export interface Joined {
   /** Its name in the statement. */
@@ -29,8 +23,12 @@ export interface Half {
   readonly steps: readonly Step[];
   /** Only the records in which this column is empty, or is not. */
   readonly only?: { readonly column: string; readonly isEmpty: boolean };
+  /** Only the records after the mark. */
+  readonly behind?: Condition;
 }
 export interface Order {
+  /** The values that a mark holds, one for each field of `sort`. */
+  readonly marked: readonly Pick<Step, "column" | "form">[];
   readonly joined: readonly Joined[];
   /** One after the other, until the page is full. */
   readonly halves: readonly Half[];
@@ -42,12 +40,25 @@ export interface Sorted {
   readonly sort: readonly SortPart[];
   /** Whether the page begins with the first record. Otherwise nobody knows how many of the first half to skip. */
   readonly isFirst: boolean;
+  /** The last record of the page before. */
+  readonly after?: LastRecord;
 }
 interface Found extends Step {
-  readonly mayBeEmpty: boolean;
   /** No two records have the same value. */
   readonly isUnique: boolean;
 }
+
+/** The number of the order of texts by their characters (RFC 21 rule 18). Another order gets another number. */
+const textOrder = 1;
+
+/** Another one as soon as a place in the list could mean something else (rule 24). */
+export const orderMark = (model: Model, { collection, sort }: Pick<ReadQuestion, "collection" | "sort">): string => {
+  const own = collectionIn(model, collection);
+  const ranks = sort.map(
+    ({ field, over }) => ranksOf(over ? collectionIn(model, over.collection) : own, field) ?? null,
+  );
+  return hashOf(JSON.stringify([textOrder, foldNumber, ranks]));
+};
 
 /** They have the order of the server in every index, and are never empty. */
 const plainNames = ["id", "createdAt", "updatedAt"];
@@ -56,22 +67,37 @@ export function orderOf(sorted: Sorted): Order {
   const joined = joinedIn(sorted);
   const found = sorted.sort.map((part) => foundOf(sorted, joined, part));
   const at = found.findIndex(({ column }) => column === "t.id");
-  const last: Step = { column: "t.id", descending: found.at(-1)?.descending ?? false, saysEmpty: false };
+  const descending = found.at(-1)?.descending ?? false;
+  const last: Step = { column: "t.id", form: "id", mayBeEmpty: false, descending, saysEmpty: false };
   // Behind the ID, nothing can decide any more.
   const steps: readonly Step[] = at < 0 ? [...found, last] : found.slice(0, at + 1);
-  const [first] = found;
-  const { column = "", mayBeEmpty = false, isUnique = false } = first ?? {};
+  return { joined, marked: found, halves: halvesOf(sorted, steps, found[0]) };
+}
+
+function halvesOf({ isFirst, after }: Sorted, steps: readonly Step[], first: Found | undefined): readonly Half[] {
   // The index of a unique key ends with it, and has the order of the server.
-  const alone = first === undefined ? [] : [{ ...first, saysEmpty: false }];
-  if (!mayBeEmpty) {
-    return { joined, halves: [{ steps: isUnique ? alone : steps }] };
+  const own = first?.isUnique ? [{ ...first, saysEmpty: false }] : steps;
+  const values = after && [...after.values, after.id];
+  if (!first?.mayBeEmpty) {
+    return [{ steps: own, ...(values && { behind: behind(own, values) }) }];
   }
-  if (!sorted.isFirst) {
-    return { joined, halves: [{ steps }] };
+  if (!isFirst) {
+    return [{ steps }];
   }
+  const { column, descending, isUnique } = first;
   const empty: Half = { steps: isUnique ? steps.slice(1) : steps, only: { column, isEmpty: true } };
-  const others: Half = { steps: isUnique ? alone : steps, only: { column, isEmpty: false } };
-  return { joined, halves: first?.descending ? [others, empty] : [empty, others] };
+  const others: Half = { steps: own, only: { column, isEmpty: false } };
+  if (values === undefined) {
+    return descending ? [others, empty] : [empty, others];
+  }
+  if (values[0] === null) {
+    const rest: Half = { ...empty, behind: behind(steps.slice(1), values.slice(1)) };
+    return descending ? [rest] : [rest, others];
+  }
+  // In this half the first field is never empty.
+  const [, ...more] = own;
+  const rest: Half = { ...others, behind: behind([{ ...first, mayBeEmpty: false }, ...more], values) };
+  return descending ? [rest, empty] : [rest];
 }
 
 const keyOf = ({ owner, id }: Ref) => `${owner}.${id}`;
@@ -100,6 +126,7 @@ function foundOf({ model, tables, collection, sort }: Sorted, joined: readonly J
   return {
     ...{
       column: `${link?.name ?? "t"}.${column.name}`,
+      form: column.form,
       descending,
       saysEmpty: !isPlain,
       ...(ranks === undefined ? {} : { ranks }),

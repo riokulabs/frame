@@ -181,9 +181,7 @@ test(`${engine}: RFC 27 rules 1 and 5: all faults at once, and what is not there
   await assert.rejects(find([member("agent")], wrong, at), { code: "input.invalid", fields: ["select[0]", "limit"] });
   await assert.rejects(find([member("agent")], { limit: 201 }, at), { code: "data.query_too_large" });
   await assert.rejects(find([member("agent")], { from: undefined }, at), { code: "input.invalid" });
-  for (const [name, value] of Object.entries({
-    ...{ count: "exact", after: "a", strong: true },
-  })) {
+  for (const [name, value] of Object.entries({ count: "exact", strong: true })) {
     await assert.rejects(find([member("agent")], { [name]: value }, at), new RegExp(`yet: ${name}\\.`, "u"));
   }
 });

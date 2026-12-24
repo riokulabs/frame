@@ -22,6 +22,7 @@ import { type Loading, loadPlugins } from "./load-plugins.ts";
 import { checkConfig, readConfig } from "./read-config.ts";
 import { readManifests } from "./read-manifests.ts";
 
+export { updateLock } from "../lock/lock.ts";
 export { checkFile, type FileFault } from "./check-file.ts";
 export { isModulePath } from "./check-keys.ts";
 export { knownSecrets, secretsUnknown } from "./holds-secret.ts";
@@ -74,8 +75,8 @@ interface UnlockedApp {
   plugins: { name: string; key: string; folder: string; manifest: PluginManifest & Record<string, unknown> }[];
 }
 
-/** The app without its lock file, which `lockApp` is there to write. */
-async function readUnlocked(appFolder: string, given?: AppConfig): Promise<UnlockedApp | Failed> {
+/** The app without its lock file, for whoever is about to write that with `updateLock`. No code of a plugin runs. */
+export async function readUnlocked(appFolder: string, given?: AppConfig): Promise<UnlockedApp | Failed> {
   const folder = absolutePath(appFolder); // Once: the current folder may change between the steps.
   const read =
     given === undefined ? await readConfig(folder) : checkConfig(Buffer.from(JSON.stringify(given)), "app.config.json");

@@ -23,7 +23,7 @@ export {
 export type { Cost } from "./cost.ts";
 export { checkHistory, finishMigration } from "./finish.ts";
 export { checkGiven, readHistory } from "./history.ts";
-export type { Answers } from "./losses.ts";
+export { type Answers, findOpen } from "./losses.ts";
 export type { Adopted, History, Migration, MigrationCode, MigrationProblem, Outcome } from "./migration.ts";
 export { type NameInUse, namesInUse, type Past, storedNames } from "./names.ts";
 export { type TooLarge, tooLargeTogether, tooLargeWith } from "./sizes.ts";

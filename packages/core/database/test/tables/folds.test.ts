@@ -15,7 +15,8 @@ const tablesIn = (engine: Engine, of: Collection) => {
   assert.ok(built.ok, JSON.stringify(built));
   return built.tables;
 };
-const foldsIn = (engine: Engine, of: Collection) => tablesIn(engine, of).filter(({ folds }) => folds !== undefined);
+const foldsIn = (engine: Engine, of: Collection) =>
+  tablesIn(engine, of).filter(({ collection: { owner }, folds }) => owner !== "core" && folds !== undefined);
 /** The hash of a key is tested where the names are made. */
 const written = (engine: Engine, of: Collection) =>
   createStatements(engine, foldsIn(engine, of)).map((one) =>
