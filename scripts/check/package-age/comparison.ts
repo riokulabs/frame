@@ -14,16 +14,21 @@ const name = String.raw`(?:@[\w~-][\w.~-]*/)?[\w~-][\w.~-]*`;
 const place = new RegExp(`^(?:node_modules/${name}/)*node_modules/(${name})$`, "u");
 const exactVersion = /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/u;
 const wantedVersion = /^[~^]?\d+\.\d+\.\d+(?:-[\w.-]+)?$/u;
+/** One word of a range of versions, such as `>=1.2`, `1.x` or `<`. */
+const partOfRange = /^(?:[<>]=?|[=~^])?(?:(?:\d+|[xX*])(?:\.(?:\d+|[xX*])){0,2}(?:-[\w.-]+)?(?:\+[\w.-]+)?)?$/u;
+/** npm takes a text with such an end for a file, also behind a version. */
+const nameOfFile = /\.(?:tgz|tar|tar\.gz)$/iu;
 const oneHash = /^sha512-[A-Za-z0-9+/]{86}==$/u;
 
 const listFields = ["dependencies", "devDependencies"] as const;
+const fieldsOfEntry = ["dependencies", "optionalDependencies", "peerDependencies"] as const;
 const known = {
   manifest: ["name", "private", "type", "description", ...listFields],
   lock: ["name", "lockfileVersion", "requires", "packages"],
   root: ["name", ...listFields],
   // Without `name`, which says that it is really another package, and without `link`.
   entry: [
-    ...["version", "resolved", "integrity", "dependencies", "optionalDependencies", "peerDependencies"],
+    ...["version", "resolved", "integrity", ...fieldsOfEntry],
     ...["peerDependenciesMeta", "bundleDependencies", "optional", "dev", "devOptional", "peer", "inBundle"],
     ...["bin", "engines", "os", "cpu", "libc", "license", "funding", "deprecated", "hasInstallScript", "workspaces"],
   ],
@@ -113,7 +118,7 @@ export function npmPackages(manifest: string, lock: string): Locked {
   const packages: Package[] = [];
   for (const [key, value] of Object.entries(entries)) {
     const entry = fieldsOf(value);
-    const wrong = wrongIn(key, entry);
+    const wrong = wrongIn(key, entry) ?? wrongAskedBy(key, entry, entries);
     if (wrong === undefined) {
       packages.push({ name: nameAt(key) ?? "", version: String(entry["version"]) });
     } else {
@@ -156,6 +161,38 @@ function wrongIn(key: string, entry: Fields): string | undefined {
     : '"integrity" must be one value that begins with "sha512-".';
 }
 
+const isRange = (wanted: unknown): boolean =>
+  typeof wanted === "string" &&
+  !nameOfFile.test(wanted) &&
+  wanted.split(/ +|\|\|/u).every((part) => part === "-" || partOfRange.test(part));
+
+/** npm loads what an entry asks for, from any address, if no other entry answers it. */
+function wrongAskedBy(key: string, entry: Fields, entries: Fields): string | undefined {
+  for (const field of fieldsOfEntry) {
+    const asked = fieldsOf(entry[field]);
+    if (entry[field] !== undefined && entry[field] !== asked) {
+      return `"${field}" must have names with versions.`;
+    }
+    const wrong = Object.entries(asked).find(([, wanted]) => !isRange(wanted));
+    if (wrong !== undefined) {
+      return `"${wrong[0]}" in "${field}" must be a range of versions, such as "^1.2.0".`;
+    }
+  }
+  const missing = Object.keys(fieldsOf(entry["dependencies"])).find((name) => !isFound(name, key, entries));
+  return missing === undefined
+    ? undefined
+    : `there is no entry for "${missing}", which it depends on. Write the lock file again with npm.`;
+}
+
+/** Whether npm finds an entry for it: in the package at `key`, or in one of those around it. */
+function isFound(name: string, key: string, entries: Fields): boolean {
+  if (entries[`${key}/node_modules/${name}`] !== undefined) {
+    return true;
+  }
+  const end = key.lastIndexOf("/node_modules/");
+  return end === -1 ? entries[`node_modules/${name}`] !== undefined : isFound(name, key.slice(0, end), entries);
+}
+
 /** What package.json asks for has to be what the lock file answers. Otherwise npm looks for the rest by itself. */
 function checkWanted(manifest: Fields, root: Fields, entries: Fields): string[] {
   return listFields.flatMap((field) => {
@@ -165,7 +202,7 @@ function checkWanted(manifest: Fields, root: Fields, entries: Fields): string[] 
       if (version !== locked[name]) {
         return [`${lockFile}: "${name}" in "${field}" is not the same as in ${manifestFile}. Write it again with npm.`];
       }
-      if (typeof version !== "string" || !wantedVersion.test(version)) {
+      if (typeof version !== "string" || !wantedVersion.test(version) || !isRange(version)) {
         return [`${manifestFile}: "${name}": "${version}" can stand for another package. Write a version.`];
       }
       return entries[`node_modules/${name}`] === undefined ? [`${lockFile} has no "node_modules/${name}".`] : [];

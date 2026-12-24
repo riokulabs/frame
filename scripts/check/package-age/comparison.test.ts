@@ -66,6 +66,23 @@ const refusedEntries: Record<string, [Record<string, object>, RegExp]> = {
   "a field that nobody knows": [payload({ tarball }), /"tarball"/],
   "a version that is none": [{ "node_modules/payload": entry("payload", "latest") }, /"version"/],
   "a folder beside node_modules": [{ "packages/x": entry("x", "1.0.0") }, /"packages\/x"/],
+  ...Object.fromEntries(
+    ["dependencies", "optionalDependencies", "peerDependencies"].flatMap((field) => [
+      [
+        `an address in "${field}"`,
+        [payload({ [field]: { "@a/b": "http://192.0.2.1/b.tgz" } }), new RegExp(`"${field}"`)],
+      ],
+      [`a list as "${field}"`, [payload({ [field]: ["http://192.0.2.1/b.tgz"] }), new RegExp(`"${field}"`)]],
+    ]),
+  ),
+  "a dependency without an entry": [payload({ dependencies: { missing: "^1.0.0" } }), /"missing"/],
+  "a dependency whose entry stands inside another package": [
+    {
+      "node_modules/payload/node_modules/c": entry("c", "1.0.0"),
+      "node_modules/d": entry("d", "1.0.0", { dependencies: { c: "1" } }),
+    },
+    /"c"/,
+  ],
   "a way out of node_modules": [{ "node_modules/../x": entry("x", "1.0.0") }, /"node_modules\/\.\.\/x"/],
   "workspaces in the root entry": [{ "": { ...ofRoot, workspaces: ["x"] } }, /"workspaces"/],
   "overrides in the root entry": [{ "": { ...ofRoot, overrides: {} } }, /"overrides"/],
@@ -81,6 +98,40 @@ for (const [what, [changes, message]] of Object.entries(refusedEntries)) {
   });
 }
 
+test("(S) in an entry, only a range of versions is accepted for another package", () => {
+  const asks = (range: unknown) => read(payload({ dependencies: { "@a/b": range } })).length;
+  const ranges = [
+    "1",
+    "1.x",
+    "*",
+    "^1.0.0 || ~2.1",
+    ">= 1.2.3 < 3",
+    "1.0.0 - 2.0.0",
+    "2.0.0-beta.1",
+    "^19.0.0-0",
+    "=1.0.0",
+  ];
+  assert.deepEqual(
+    ranges.filter((range) => asks(range) !== 0),
+    [],
+  );
+  const others = [
+    ...["http://192.0.2.1/b.tgz", "git+ssh://git@example.com/b.git", "git@example.com:b.git", "someone/b", "file:b"],
+    ...["npm:other@1.0.0", "../b", "latest", "1.0.0-b.tgz", "1.0.0-b.TAR", "1.0.0-b.tar.gz", "1 || someone/b", 1, null],
+  ];
+  assert.deepEqual(
+    others.filter((other) => asks(other) !== 1),
+    [],
+  );
+});
+
+test("npm finds a dependency inside the package, beside it, or further out", () => {
+  const inner = "node_modules/payload/node_modules/c";
+  const asking = { dependencies: { "@a/b": "2.0.0-beta.1", d: "1", e: "1" } };
+  const more = { [inner]: entry("c", "1.0.0", asking), [`${inner}/node_modules/d`]: entry("d", "1.0.0") };
+  assert.deepEqual(read({ ...more, "node_modules/e": entry("e", "1.0.0") }), []);
+});
+
 test("(S) refuses a lock file of another version, with an unknown part, or that is no JSON", () => {
   assert.match(read({}, { lockfileVersion: 2 }).join("\n"), /"lockfileVersion"/);
   assert.match(read({}, { dependencies: {} }).join("\n"), /"dependencies"/);
@@ -93,8 +144,15 @@ test("(S) refuses a package.json that asks for more than the lock file has, or i
   assert.match(read({}, {}, { dependencies: both }).join("\n"), /"next"/);
   const missing = read({ "": { ...ofRoot, dependencies: both } }, {}, { dependencies: both });
   assert.match(missing.join("\n"), /has no "node_modules\/next"/);
-  const other = { dependencies: { payload: "npm:other@1.0.0" } };
-  assert.match(read({ "": { ...ofRoot, ...other } }, {}, other).join("\n"), /"npm:other@1\.0\.0"/);
+  for (const version of ["npm:other@1.0.0", "3.95.0-b.tgz"]) {
+    const other = { dependencies: { payload: version } };
+    assert.ok(
+      read({ "": { ...ofRoot, ...other } }, {}, other)
+        .join("\n")
+        .includes(`"${version}"`),
+      version,
+    );
+  }
   assert.match(read({}, {}, { private: false }).join("\n"), /"private": true/);
   for (const field of ["workspaces", "overrides", "scripts"]) {
     assert.match(read({}, {}, { [field]: {} }).join("\n"), new RegExp(`package\\.json: remove "${field}"`), field);
