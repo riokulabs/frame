@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 1
     steps:
-      - run: test "${{ matrix.part }}" != 2
+      - run: test "${{ matrix.part }}" != 2 || sleep 300
 
   # Every part stands in "needs". Without "always()", this job would be skipped after a part that failed, and GitHub counts
   # a job that is skipped as passed. A part that failed, was stopped or was skipped does not say "success".
