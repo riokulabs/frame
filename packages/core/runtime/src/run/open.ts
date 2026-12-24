@@ -13,6 +13,7 @@ import {
   withdraw,
 } from "@unpublished/database";
 import type { AppDatabase } from "../prepare/prepare.ts";
+import type { PurposeKey } from "./page-key.ts";
 
 export interface OpenProblem {
   readonly code: DatabaseError["code"] | ListElsewhereError["code"];
@@ -27,6 +28,8 @@ export interface OpenApp {
   readonly processId: string;
   /** The ID of the one workspace that the app has. */
   readonly workspaceId: string;
+  /** With which it makes and reads the marks of pages. */
+  readonly markKeys: readonly PurposeKey[];
 }
 export type Opened =
   | { readonly ok: true; readonly open: OpenApp }
@@ -37,14 +40,14 @@ const afterError = 5_000;
 const longestFarewell = 1_000;
 
 /** Opens the database, and says that this release uses it. Gives it only if it is right for this release (rule 36). */
-export async function open(options: AppDatabase, history: History): Promise<Opened> {
-  let opened: Omit<OpenApp, "workspaceId"> | undefined;
+export async function open(options: AppDatabase, history: History, markKeys: OpenApp["markKeys"]): Promise<Opened> {
+  let opened: Pick<OpenApp, "database" | "processId"> | undefined;
   try {
     opened = { database: await openDatabase(options), processId: randomUUID() };
     await announce(opened.database, history, opened.processId);
     const problem = await fits(opened.database, history);
     if (problem === undefined) {
-      return { ok: true, open: { ...opened, workspaceId: await makeWorkspace(options) } };
+      return { ok: true, open: { ...opened, workspaceId: await makeWorkspace(options), markKeys } };
     }
     await leave(opened, AbortSignal.timeout(longestFarewell));
     return { ok: false, problem };
@@ -76,7 +79,10 @@ async function makeWorkspace(options: AppDatabase): Promise<string> {
 }
 
 /** What is not done in time is broken off when the process ends. A row that is left counts as gone after a minute. */
-async function leave({ database, processId }: Omit<OpenApp, "workspaceId">, signal: AbortSignal): Promise<void> {
+async function leave(
+  { database, processId }: Pick<OpenApp, "database" | "processId">,
+  signal: AbortSignal,
+): Promise<void> {
   if (signal.aborted) {
     return;
   }
