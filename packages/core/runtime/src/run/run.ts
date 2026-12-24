@@ -4,10 +4,13 @@ import { endedProcess, isLoadingCode, startApp, uncaughtError } from "@unpublish
 import { prepareApp } from "../prepare/prepare.ts";
 import { open, StopTime } from "./open.ts";
 import { report, sayResting, write } from "./report.ts";
-import { serve } from "./serve.ts";
+import { nobody, serve, type WhoAsks } from "./serve.ts";
 
-/** Prepares and starts an app, and ends the process when the app has stopped. Call it once in a process. */
-export async function runApp(appFolder: string): Promise<never> {
+/** Nothing outside says who asks: no option, no setting and no plugin (RFC 36 rule 22). */
+export const runApp = (appFolder: string): Promise<never> => runFor(appFolder, nobody);
+
+/** `whoAsks` is for the tests of this package, which nobody else can reach. Prepares and starts an app, and ends the process when the app has stopped. Call it once in a process. */
+export async function runFor(appFolder: string, whoAsks: WhoAsks): Promise<never> {
   let run: AppRun | undefined;
   const stopTime = new StopTime();
 
@@ -57,7 +60,7 @@ export async function runApp(appFolder: string): Promise<never> {
     report([opened.problem]);
     return end(1);
   }
-  const served = await serve(app);
+  const served = await serve(prepared.value, opened?.open, whoAsks);
   if (!served.ok) {
     stopTime.begin();
     await (opened === undefined ? undefined : stopTime.close(opened.open));

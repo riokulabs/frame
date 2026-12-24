@@ -60,7 +60,14 @@ export interface LoadedApp {
   config: AppConfig;
   resolution: Resolution;
   /** Those whose code is loaded, in the order in which they start. */
-  plugins: { name: string; key: string; folder: string; code: PluginCode }[];
+  plugins: {
+    name: string;
+    key: string;
+    folder: string;
+    code: PluginCode;
+    /** The addresses in its manifest, if it answers requests (RFC 36 rule 24). */
+    answers?: readonly string[];
+  }[];
   contextOf(plugin: string): PluginContext;
   /** The settings of the framework itself, such as the password of the database. No plugin gets them. */
   core: Settings;

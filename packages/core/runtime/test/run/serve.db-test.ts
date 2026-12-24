@@ -1,15 +1,13 @@
-// An app that listens, as a process of its own (RFC 36 rules 1 to 3 and 5, RFC 31 rules 11 to 14). Nothing here sends a
-// signal: the code of the app calls the listeners for it, when this test writes to its input.
+// An app that listens, as a process of its own (RFC 36 rules 1 to 3 and 5, RFC 31 rules 11 to 14).
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { request } from "node:http";
-import { type AddressInfo, connect, createServer } from "node:net";
+import { type AddressInfo, createServer } from "node:net";
 import { networkInterfaces } from "node:os";
-import { type TestContext, test } from "node:test";
-import { expand, makeTestDatabase, openDatabase, openDirectory, readHistory } from "@unpublished/database";
+import { test } from "node:test";
+import { openDatabase } from "@unpublished/database";
 import { appWith, example, migrated, notListening, production } from "../support/example-app.ts";
-import { engine, first, server, setup, watched } from "../support/watched-server.ts";
+import { addressFor, connected, development, freePort, get, run } from "../support/started-app.ts";
+import { setup } from "../support/watched-server.ts";
 
 /** Its plugin goes on with its start, and with its stop, when a line comes. The line between them stops the app. */
 const patient = `async start() {
@@ -36,30 +34,6 @@ const appOf = async (start: string, files: Readonly<Record<string, unknown>> = e
   );
 const withoutCollections = { "app.config.json": {} };
 
-/** Of a database that has the migrations of the app. All stand in one place, so the app can be in development. */
-async function addressFor(t: TestContext, app: string) {
-  const { name, remove } = await makeTestDatabase({ ...setup, name: first });
-  t.after(remove);
-  const read = await readHistory(app);
-  assert.ok(read.ok);
-  const outcome = await expand({ database: { ...setup, name }, history: read.history });
-  assert.ok(outcome.ok, JSON.stringify(outcome));
-  const { seen, changes, port } = await watched(t, server);
-  const variables = {
-    ...{ APP__CORE__DATABASE_ENGINE: engine, APP__CORE__DATABASE_HOST: "127.0.0.1", APP__CORE__DATABASE_NAME: name },
-    ...{ APP__CORE__DATABASE_PORT: String(port), APP__CORE__DATABASE_USER: server.user },
-    ...{
-      APP__CORE__DATABASE_PASSWORD: "env:DB_PASSWORD",
-      DB_PASSWORD: server.password,
-      APP__CORE__DATABASE_TLS: "false",
-    },
-  };
-  const workspaces = async () => {
-    const directory = await openDirectory({ ...setup, name });
-    return directory.list().finally(directory.close);
-  };
-  return { variables, seen, changes, workspaces, name };
-}
 /** It says that it uses this release, takes old rows away, and makes its workspace. At the end it withdraws its own. */
 const announced = [
   ...["INSERT INTO sys_process", "DELETE FROM sys_process"],
@@ -67,70 +41,11 @@ const announced = [
 ];
 const withdrawn = [...announced, "DELETE FROM sys_process"];
 
-async function freePort(): Promise<number> {
-  const taken = createServer().listen(0, "127.0.0.1");
-  await once(taken, "listening");
-  const { port } = taken.address() as AddressInfo;
-  taken.close();
-  await once(taken, "close");
-  return port;
-}
-
-/** A process that runs the app. `said` waits until it wrote this text. */
-function run(t: TestContext, app: string, port: number, variables: Readonly<Record<string, string>>) {
-  const script = 'import { runApp } from "@unpublished/runtime"; await runApp(process.argv[1]);';
-  const child = spawn(process.execPath, ["--input-type=module", "--eval", script, app], {
-    cwd: import.meta.dirname, // From here, the name of the package is found.
-    env: { PATH: process.env["PATH"], APP__CORE__PORT: String(port), ...variables },
-    timeout: 20_000,
-  });
-  t.after(() => child.kill());
-  const output = { stdout: "", stderr: "" };
-  const ended = once(child, "close").then(([status]) => ({ status, ...output }));
-  for (const name of ["stdout", "stderr"] as const) {
-    child[name].setEncoding("utf8").on("data", (text: string) => {
-      output[name] += text;
-    });
-  }
-  child.stdin.on("error", () => {}); // It may have ended.
-  const said = async (text: string) => {
-    while (!output.stdout.includes(text)) {
-      await Promise.race([
-        once(child.stdout, "data"),
-        ended.then(() => assert.fail(`It ended: ${JSON.stringify(output)}`)),
-      ]);
-    }
-  };
-  return { output, ended, said, tell: () => child.stdin.write("on\n") };
-}
-
-async function get(port: number, path: string, headers: Readonly<Record<string, string>> = {}, method = "GET") {
-  const asking = request({ host: "127.0.0.1", port, path, method, agent: false, headers });
-  asking.end();
-  const [response] = await once(asking, "response");
-  let body = "";
-  for await (const part of response.setEncoding("utf8")) {
-    body += part;
-  }
-  return { status: response.statusCode, body, headers: response.headers };
-}
 /** Of somebody who asks for an address of the app, with the cookie of the link. */
 async function codeFor(port: number, path: string, headers: Readonly<Record<string, string>>) {
   const { status, body } = await get(port, path, headers);
   return [status, JSON.parse(body).code];
 }
-/** What the system says to a connection. */
-async function connected(host: string, port: number): Promise<string> {
-  const socket = connect(port, host);
-  return new Promise<string>((resolve) => {
-    socket
-      .on("connect", () => resolve("connected"))
-      .on("error", (error) => {
-        resolve("code" in error ? String(error.code) : error.message);
-      });
-  }).finally(() => socket.destroy());
-}
-const development = { APP__CORE__ENVIRONMENT: "development" };
 const window = (port: number) =>
   new RegExp(
     "^This app runs in development\\. It answers only this computer, and only through this link:\\n" +

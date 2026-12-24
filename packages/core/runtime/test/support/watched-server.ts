@@ -49,7 +49,7 @@ export async function watched(t: TestContext, target?: Server) {
   const seen = { opened: 0, open: 0, goodbyes: 0 };
   const sent: Buffer[] = [];
   const sockets = new Set<Socket>();
-  const between = createServer((client) => {
+  const between = createServer({ noDelay: true }, (client) => {
     seen.opened += 1;
     seen.open += 1;
     sockets.add(client);
@@ -65,7 +65,7 @@ export async function watched(t: TestContext, target?: Server) {
         seen.goodbyes += saidGoodbye(Buffer.concat(own)) ? 1 : 0;
       });
     if (target !== undefined) {
-      const real = connect(target.port, target.host);
+      const real = connect({ port: target.port, host: target.host, noDelay: true });
       sockets.add(real);
       real.on("error", () => {}).on("close", () => client.destroy());
       client.on("close", () => real.destroy());
