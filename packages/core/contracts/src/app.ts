@@ -4,6 +4,7 @@ import type { LockProblem } from "./lock.ts";
 import type { PluginCode } from "./plugin.ts";
 import type { Resolution } from "./resolution.ts";
 import type { Settings } from "./settings.ts";
+import type { AppMode } from "./state.ts";
 
 export interface AppPlugins {
   plugins: readonly string[];
@@ -63,6 +64,8 @@ export interface LoadedApp {
   contextOf(plugin: string): PluginContext;
   /** The settings of the framework itself, such as the password of the database. No plugin gets them. */
   core: Settings;
+  /** `because` is the setting that keeps the app from being in development (RFC 31 rule 4). */
+  mode: { readonly mode: AppMode; readonly because?: string };
   /** The same on two servers when their settings are the same. A secret counts only as set or not set. */
   settingsMark: string;
   /** The full real path of the folder of the app. */

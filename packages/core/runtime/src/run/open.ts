@@ -1,5 +1,6 @@
 // Opens the database of an app before its plugins start, and closes it after they stopped (RFC 20 rules 36, 38 and 45).
 import { randomUUID } from "node:crypto";
+import { ListElsewhereError, makeDefaultWorkspace } from "@unpublished/control-plane";
 import {
   announce,
   type Database,
@@ -8,12 +9,13 @@ import {
   type History,
   type MigrationProblem,
   openDatabase,
+  openDirectory,
   withdraw,
 } from "@unpublished/database";
 import type { AppDatabase } from "../prepare/prepare.ts";
 
 export interface OpenProblem {
-  readonly code: DatabaseError["code"];
+  readonly code: DatabaseError["code"] | ListElsewhereError["code"];
   readonly message: string;
   readonly where: readonly string[];
   readonly fix: string;
@@ -40,16 +42,31 @@ export async function open(options: AppDatabase, history: History): Promise<Open
     await announce(opened.database, history, opened.processId);
     const problem = await fits(opened.database, history);
     if (problem === undefined) {
+      await makeWorkspace(options);
       return { ok: true, open: opened };
     }
     await leave(opened, AbortSignal.timeout(longestFarewell));
     return { ok: false, problem };
   } catch (error) {
     await (opened === undefined ? undefined : leave(opened, AbortSignal.timeout(longestFarewell)));
+    if (error instanceof ListElsewhereError) {
+      const fix = 'do that, or name the database of another app in "databaseName".';
+      return { ok: false, problem: { code: error.code, message: error.message, where: ['settings["core"]'], fix } };
+    }
     if (!(error instanceof DatabaseError)) {
       throw error;
     }
     return { ok: false, problem: problemOf(error) };
+  }
+}
+
+/** The one of an app with a single customer is there from the first start (RFC 35 rule 6). No setting says "many" yet. */
+async function makeWorkspace(options: AppDatabase): Promise<void> {
+  const directory = await openDirectory({ ...options, max: 1 });
+  try {
+    await makeDefaultWorkspace(directory, "one");
+  } finally {
+    await directory.close();
   }
 }
 

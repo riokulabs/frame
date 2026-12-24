@@ -138,9 +138,9 @@ test(`${engine}: RFC 22 rule 39: 60,000 values reach the server, and one more do
   const byCustomer = Array.from({ length: 50 }, () => is("customer", idOf(1)));
   const lists = (last: number) =>
     [...Array.from({ length: 8 }, () => 1000), last].map((count) => ({ field: "title", op: "in", value: many(count) }));
-  const { records } = await find(both, { where: { or: [...byCustomer, ...lists(947)] } });
+  const { records } = await find(both, { where: { or: [...byCustomer, ...lists(947)] }, select: ["title"] });
   assert.deepEqual(numbersOf(records), [1]);
-  await assert.rejects(find(both, { where: { or: [...byCustomer, ...lists(948)] } }), {
+  await assert.rejects(find(both, { where: { or: [...byCustomer, ...lists(948)] }, select: ["title"] }), {
     code: "data.query_too_large",
     message:
       "This question has 59 comparisons and 8948 values in lists. Together with the access rules, that is too large.",
