@@ -117,6 +117,9 @@ test("RFC 16 rule 5: no place is lost by calls that came too late or broke", asy
   );
   await Promise.all(broken);
   set("answers");
+  await pass(5000);
+  await pool.use(nothing);
+  await pass(8500); // All connections broke, so the pool begins with one, and may have ten again only after a while.
   let together = 0;
   const all = Promise.withResolvers<void>();
   const calls = Array.from({ length: 10 }, () =>

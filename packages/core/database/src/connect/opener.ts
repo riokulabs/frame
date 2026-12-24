@@ -32,6 +32,8 @@ export interface Opener {
   look(): void;
   /** A new connection broke before anybody could use it. That counts as a failed try. */
   failed(error: DatabaseError): void;
+  /** The last connection broke. The server may be away, although no try has failed yet. */
+  lost(): void;
   /** What the last try said, as long as tries fail. `isPausing`: the next one has to wait. */
   failure(): { readonly error: DatabaseError; readonly isPausing: boolean } | undefined;
   close(): void;
@@ -39,16 +41,18 @@ export interface Opener {
 
 export function openerFor({ connect, max, wanted, held, onOpen, onFail, triesAgain }: OpenerOptions): Opener {
   const tries = new Set<AbortController>();
-  let failing: { error: DatabaseError; limitMs: number; pause: NodeJS.Timeout | undefined } | undefined;
+  /** From the first sign that the server is away until a connection opens. No `error`: no try has failed yet. */
+  let away: { error?: DatabaseError; limitMs: number; pause: NodeJS.Timeout | undefined } | undefined;
   /** How many connections there may be now. Less than `max` only after an outage. */
   let most = max;
   let growing: NodeJS.Timeout | undefined;
   let isClosed = false;
 
   const isNeeded = () => {
-    if (failing !== undefined) {
-      // By the clock, also while an older try still waits: a server can take it and never say a word.
-      return failing.pause === undefined && wanted() > 0 && held() + tries.size < max;
+    if (away !== undefined) {
+      // By the clock, also while an older try still waits: a server can take it and never say a word. Without a connection,
+      // two tries take one place, so that this holds for a pool of one too.
+      return away.pause === undefined && wanted() > 0 && (held() === 0 || held() + tries.size < max);
     }
     return wanted() > tries.size && held() + tries.size < most;
   };
@@ -57,7 +61,7 @@ export function openerFor({ connect, max, wanted, held, onOpen, onFail, triesAga
       begin();
     }
   };
-  const pauseAfterTry = (state: NonNullable<typeof failing>) => {
+  const pauseAfterTry = (state: NonNullable<typeof away>) => {
     clearTimeout(state.pause);
     state.pause = setTimeout(
       () => {
@@ -68,12 +72,22 @@ export function openerFor({ connect, max, wanted, held, onOpen, onFail, triesAga
     ).unref();
     state.limitMs = Math.min(state.limitMs * 2, longestMs);
   };
+  /** But the oldest `kept`: they are the nearest to an answer of a slow server. */
+  const giveUpAll = (kept: number) => {
+    for (const one of [...tries].slice(kept)) {
+      one.abort();
+      tries.delete(one);
+    }
+  };
   const begin = () => {
+    if (away !== undefined) {
+      if (held() === 0) {
+        giveUpAll(1);
+      }
+      pauseAfterTry(away);
+    }
     const own = new AbortController();
     tries.add(own);
-    if (failing !== undefined) {
-      pauseAfterTry(failing);
-    }
     connect(own.signal).then(
       (connection) => {
         tries.delete(own);
@@ -95,20 +109,23 @@ export function openerFor({ connect, max, wanted, held, onOpen, onFail, triesAga
     if (!triesAgain) {
       return onFail(error);
     }
-    if (failing === undefined) {
-      failing = { error, limitMs: shortestMs, pause: undefined };
-      pauseAfterTry(failing);
+    if (away === undefined) {
+      away = { limitMs: shortestMs, pause: undefined };
+      pauseAfterTry(away);
     }
-    failing.error = error;
+    away.error = error;
+    if (held() === 0) {
+      giveUpAll(2); // Many can have begun at once, before anybody knew.
+    }
     onFail(error);
     look();
   };
   const opened = (connection: Connection) => {
-    if (failing !== undefined && held() === 0) {
+    if (away !== undefined && held() === 0) {
       beginWithOne();
     }
-    clearTimeout(failing?.pause);
-    failing = undefined;
+    clearTimeout(away?.pause);
+    away = undefined;
     onOpen(connection);
     look();
   };
@@ -116,10 +133,7 @@ export function openerFor({ connect, max, wanted, held, onOpen, onFail, triesAga
     most = 1;
     clearTimeout(growing);
     growing = setTimeout(grow, aloneMs).unref();
-    for (const other of tries) {
-      other.abort();
-    }
-    tries.clear();
+    giveUpAll(0);
   };
   const grow = () => {
     most = Math.min(most * 2, max);
@@ -129,14 +143,17 @@ export function openerFor({ connect, max, wanted, held, onOpen, onFail, triesAga
   return {
     look,
     failed,
-    failure: () => failing && { error: failing.error, isPausing: failing.pause !== undefined },
+    lost() {
+      if (triesAgain) {
+        away ??= { limitMs: shortestMs, pause: undefined };
+      }
+    },
+    failure: () => away?.error && { error: away.error, isPausing: away.pause !== undefined },
     close() {
       isClosed = true;
-      clearTimeout(failing?.pause);
+      clearTimeout(away?.pause);
       clearTimeout(growing);
-      for (const one of tries) {
-        one.abort();
-      }
+      giveUpAll(0);
     },
   };
 }

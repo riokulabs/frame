@@ -120,6 +120,8 @@ export function poolOver(
     held.delete(connection);
     if (connection.works()) {
       void track(connection.end());
+    } else if (held.size === 0) {
+      opener.lost();
     }
     opener.look();
   };

@@ -14,14 +14,14 @@ test("a connection that is ready too late for its caller is there for the next o
   const { pool, set, pass, seen, nothing } = world(t);
   await pool.use(breaks);
   set({ slow: 3000 });
-  const made = seen.made;
   const first = assert.rejects(pool.use(nothing), isGone);
   await pass(2100);
   await first;
   await pass(1000);
   set("answers");
-  await pool.use(nothing); // Without any time: a new connection would need some.
-  assert.equal(seen.made, made + 2, "one for the caller, and one for the question");
+  const made = seen.made;
+  await pool.use(nothing);
+  assert.equal(seen.made, made, "it took the connection of the first try");
 });
 
 test("a connection that comes after the pool was closed is closed too", async (t) => {
@@ -156,6 +156,78 @@ test("a start in normal times opens as many as it needs, and after an outage a p
   later.resolve();
   await pass(2100);
   await Promise.all(calls);
+});
+
+for (const max of [1, 10]) {
+  test(`a server that takes connections and never answers is found within 5 seconds of its return, with ${max} places`, async (t) => {
+    const { pool, set, pass, open, seen, nothing } = world(t, max);
+    set("hangs");
+    await pool.use(breaks);
+    const calls: Promise<void>[] = [];
+    for (let ms = 0; ms < 30_000; ms += 500) {
+      calls.push(...Array.from({ length: 20 }, () => assert.rejects(pool.use(nothing), isGone)));
+      await pass(500);
+      assert.ok(open.size <= 3, `${open.size}: two tries, and the one for the question`);
+    }
+    await pass(2100);
+    await Promise.all(calls);
+    set("answers");
+    const made = seen.made;
+    const waiting = pool.use(nothing).catch(() => pool.use(nothing).catch(() => pool.use(nothing)));
+    await pass(5050);
+    await waiting;
+    assert.ok(seen.made > made);
+  });
+}
+
+test("a server that needs 10 seconds for a connection gives one after 10 seconds, although newer tries come and go", async (t) => {
+  const { pool, set, pass, open, nothing } = world(t, 10);
+  set({ slow: 10_000 });
+  await pool.use(breaks);
+  const calls: Promise<void>[] = [];
+  const load = async (ms: number) => {
+    for (let passed = 0; passed < ms; passed += 500) {
+      calls.push(pool.use(nothing).catch(() => {}));
+      await pass(500);
+    }
+  };
+  await load(9500);
+  assert.equal(open.size, 0);
+  await load(1000);
+  assert.ok(open.size > 0);
+  await pool.close(AbortSignal.abort());
+  await Promise.all(calls);
+});
+
+test("after the last connection was closed because nobody used it, ten callers get ten at once", async (t) => {
+  const { pool, pass, open } = world(t, 10);
+  await pass(30_100);
+  assert.equal(open.size, 0);
+  const end = Promise.withResolvers<void>();
+  const calls = Array.from({ length: 10 }, () => pool.use(() => end.promise));
+  await pass(50);
+  assert.equal(open.size, 10);
+  end.resolve();
+  await Promise.all(calls);
+});
+
+test("a process whose connections all broke begins with one, also when the server is there again at once", async (t) => {
+  const { pool, pass, open } = world(t, 10);
+  const end = Promise.withResolvers<void>();
+  const fill = () => Array.from({ length: 10 }, () => pool.use(() => end.promise).catch(() => {}));
+  const calls = fill();
+  await pass(50);
+  for (const connection of [...open]) {
+    connection.breakOff();
+  }
+  end.resolve();
+  await Promise.all(calls);
+  const later = Promise.withResolvers<void>();
+  const after = Array.from({ length: 10 }, () => pool.use(() => later.promise).catch(() => {}));
+  await pass(900);
+  assert.equal(open.size, 1);
+  later.resolve();
+  await Promise.all(after);
 });
 
 for (const slow of [7500, 10_000]) {
