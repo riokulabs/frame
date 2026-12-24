@@ -144,6 +144,8 @@ export async function started(
     ...app,
     start,
     folder,
+    variables: { ...development, ...variables, ...secrets },
+    name,
     link,
     port,
     seen,
