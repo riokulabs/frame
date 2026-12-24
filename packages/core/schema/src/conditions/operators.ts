@@ -35,11 +35,13 @@ export interface Compared {
 const equal: readonly Operator[] = ["isEmpty", "eq", "in"];
 const order: readonly Operator[] = ["lt", "lte", "gt", "gte"];
 const inside: readonly Operator[] = ["contains", "startsWith"];
+/** Only in a filter: a right does not depend on what counts as the same letter (RFC 28 rules 18 and 19). */
+const folded: readonly Operator[] = ["ieq", "icontains", "istartsWith"];
 
 /** Of a type with several columns, the form is that of the first. */
 const types: Readonly<Record<ComparedType, readonly [form: Form, operators: readonly Operator[]]>> = {
   id: ["id", equal],
-  string: ["text", [...equal, ...order, ...inside]],
+  string: ["text", [...equal, ...order, ...inside, ...folded]],
   text: ["text", ["isEmpty", ...inside]],
   integer: ["integer", [...equal, ...order]],
   number: ["integer", [...equal, ...order]],
@@ -58,7 +60,8 @@ const types: Readonly<Record<ComparedType, readonly [form: Form, operators: read
   zonedDatetime: ["localDatetime", ["isEmpty"]],
 };
 export const formOf = ({ type }: Compared): Form => types[type][0];
-export const operatorsOf = ({ type }: Compared): readonly Operator[] => types[type][1];
+export const operatorsOf = ({ type }: Compared, kind: Kind = "filter"): readonly Operator[] =>
+  types[type][1].filter((op) => kind === "filter" || !folded.includes(op));
 
 const systemFields: Readonly<Record<SystemField, "id" | "integer" | "datetime">> = {
   id: "id",
