@@ -19,17 +19,16 @@ const development = { mode: "development" } as const;
 /** An app with a role that makes customers, and one that only reads them. */
 async function desk(t: TestContext) {
   const { app, name } = await appAfter(t, "resolve", "migrate", "expand");
-  writeFileSync(join(app, "package.json"), JSON.stringify({ name: "desk", private: true, type: "module" }));
   symlinkSync(packages, join(app, "node_modules/@unpublished"));
   mkdirSync(join(app, "access"));
   writeFileSync(
-    join(app, "access/roles.ts"),
+    join(app, "access/roles.mjs"), // Node.js has looked for a package.json here already, and remembers that there is none.
     `import { allow, defineRole } from "@unpublished/sdk";
 export const agent = defineRole("agent", { grants: [allow("customer.read"), allow("customer.create")] });
 export const reader = defineRole("reader", { grants: [allow("customer.read")] });
 `,
   );
-  const prepared = await prepareApp(app, addressOf(name));
+  const prepared = await prepareApp(app, { ...addressOf(name), APP__CORE__ENVIRONMENT: "development" });
   assert.ok(prepared.ok, JSON.stringify(prepared));
   const reports: unknown[] = [];
   const { runner, close } = await openApp(prepared.value, {
