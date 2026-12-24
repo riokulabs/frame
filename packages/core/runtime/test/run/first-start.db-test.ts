@@ -62,6 +62,11 @@ async function newerDatabase(t: TestContext, app: string): Promise<string> {
   ];
   const name = await emptyDatabase(t, [
     { name: "sys_migration", collection: { owner: "core", id: "sys_migration" }, columns, keys: [] },
+    {
+      ...{ name: "sys_process", collection: { owner: "core", id: "sys_process" } },
+      columns: [like("id", "id"), like("migration", "name"), like("seen_at", "created_at")],
+      keys: [{ kind: "pk", name: "pk_sys_process", columns: ["id"] }],
+    },
   ]);
   const database = await openDatabase({ ...setup, name });
   const workspace = "019b0000-0000-7000-8000-00000000000a";
@@ -78,6 +83,12 @@ async function newerDatabase(t: TestContext, app: string): Promise<string> {
   await database.close();
   return name;
 }
+
+/** It says that it uses the release, takes old rows away, and at the end its own. */
+const rowIsGone = [
+  ...["INSERT INTO sys_process", "DELETE FROM sys_process WHERE seen_at"],
+  "DELETE FROM sys_process WHERE id",
+];
 
 interface Start {
   readonly port: number;
@@ -234,10 +245,11 @@ test(`${engine}: S-014.2 the app comes first, then its database, then the migrat
   assert.deepEqual([status, stdout], [0, "started\nhelpdesk is running\n"]);
 });
 
-test(`${engine}: RFC 20 rule 38: on a database of a newer release, no plugin starts`, async (t) => {
+test(`${engine}: RFC 20 rule 38: on a database of a newer release, no plugin starts, and its own row is gone`, async (t) => {
   const app = await appOf(`start() { ${says("started")} }`);
-  const { seen, port } = await watched(t, server);
+  const { seen, processes, port } = await watched(t, server);
   const { status, stdout, stderr } = await run(app, { port, name: await newerDatabase(t, app) });
+  assert.deepEqual(processes(), rowIsGone);
   assert.deepEqual([status, stdout, stderr.split("\n", 1)], [1, "", ["error migration.release_too_old"]]);
   assert.deepEqual(seen, { opened: 1, open: 0, goodbyes: 1 });
 });
