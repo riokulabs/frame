@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { defineAction, id, string } from "@unpublished/contracts";
+import { type ActionContext, defineAction, id, string } from "@unpublished/contracts";
 import { DataError } from "@unpublished/data";
 import { ana, appOf, codeOf, tom } from "../support/runner.ts";
 
@@ -229,4 +229,23 @@ test("(S) what does not hold at the end of an action is told like at its beginni
       assert.partialDeepStrictEqual(await ends(code, action), told);
     }
   }
+});
+
+test("RFC 24 rule 20: a state that code gives is told like all else that no definition can name", async () => {
+  const text = "Code gives a value for note.state. It changes only by its transitions.";
+  const making = defineAction("note.making", {
+    ...{ ...least, input: {}, risk: "low", writes: ["note"] },
+    run: async (ctx: ActionContext) => {
+      await ctx.data("note").create({ title: "a" });
+      return {};
+    },
+  });
+  const app = appOf({ definitions: [making], refuse: () => new DataError("action.undeclared", text) });
+  const answer = await app.run("note.making", {});
+  assert.partialDeepStrictEqual(answer, { ok: false, code: "action.undeclared", action: "note.making" });
+  assert.doesNotMatch(JSON.stringify(answer), /note\.state/);
+  const [report] = app.reports;
+  assert.equal(Object(report?.error).message, `note.making: ${text}`);
+  assert.equal(report?.request, Object(answer).request);
+  assert.deepEqual(app.data.saved, []);
 });
