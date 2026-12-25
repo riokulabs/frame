@@ -67,6 +67,7 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 60](./0060-around.md): One rule around many routes                                  | How does an app check, limit or measure many routes at once?                         |
 | [RFC 61](./0061-count-and-sum.md): Counting and adding up in code                        | How does code get one number about many records?                                     |
 | [RFC 62](./0062-work-that-happens-later.md): Work that happens later                     | How does code react to an event, run in the background, or at fixed times?           |
+| [RFC 65](./0065-several-servers.md): Several servers of one app                          | What do they know of each other, and can that make them faster?                      |
 
 ## The example app
 

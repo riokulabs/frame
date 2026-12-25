@@ -66,7 +66,7 @@ export class ReminderProcessor extends WorkerHost {
 }
 ```
 
-The queue is Redis, beside the database. So the event of a paid invoice also needs the outbox package, or a crash between saving and queueing loses the receipt. Here all of it is one database and one transaction, each company has its own run at 8 o'clock in its own zone, and `data` holds only its records.
+The queue is Redis, beside the database. So the event of a paid invoice also needs an outbox, which NestJS has as one more package, or a crash between saving and queueing loses the receipt. Here all of it is one database and one transaction, each company has its own run at 8 o'clock in its own zone, and `data` holds only its records.
 
 ## The four functions
 
@@ -106,24 +106,28 @@ RFC 43 stays the engine: one table in the database of the app, taking jobs with 
 ## When it grows
 
 - **The table of jobs holds only open work.** A done job is deleted in place of being marked. With 100 jobs a second, 7 days would be 60 million rows or 25 GB, and RFC 43 removes only 1,000 a minute for each process, which is 17 a second. Deleting takes no longer than marking. The numbers and the log still count each job. A failed one stays for 30 days, and removing them goes on until none is left over.
-- **The outbox gets no rows as long as nobody reads them.** Today each change writes one, and nothing ever takes it away. It is there for webhooks and live updates, which come later. Their design says from when it is written, and removes a row once it was read. The history stays complete without it.
-- **More servers bring more places.** Each process runs 5 jobs at once (`core.jobPlaces`). A server can also do nothing but jobs, or none. A process that finds nothing for a minute asks once a second and no longer five times, so 50 idle servers send 50 small questions a second. One that enqueues something looks at once.
+- **There is no outbox to empty.** What code emits stands with the change in the history (RFC 63). Webhooks and live updates get an ordered list of their own, which is written only if somebody reads it.
+- **More servers bring more places,** and need no setting up between them ([RFC 65](./0065-several-servers.md)). Each process runs 5 jobs at once (`core.jobPlaces`). A server can also do nothing but jobs, or none. A process that finds nothing for a minute asks once a second and no longer five times, so 50 idle servers send 50 small questions a second. One that enqueues something looks at once.
 - **8 o'clock for 50,000 companies** is 50,000 rows that become due at the same moment. One process makes them due in about 4 seconds. They are done by turns, and a large company gets three quarters of the places at most. With 4 servers and 0.1 seconds for each, it takes about 4 minutes. `every("day at 03:00", …, { within: "1 hour" })` spreads them, the same company always at the same minute.
 - **Behind PgBouncer or ProxySQL** it works in the same way: no `LISTEN`, no lock that a connection keeps.
 - **`each` reads page by page,** each page in a short transaction, so a large table holds up nobody.
 
+- **A limit for one kind of job,** `atOnce`, counts over all servers. Whoever takes such a job locks the row of its name in `sys_job_name` for that moment, and counts those that run. So it is exact, and only jobs with `atOnce` pay for it. After a crash, a lost job still counts for up to 60 seconds.
+
 ## What we decided
 
-| Question                                                     | Answer                                                                                                                                                          |
-| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Why does `on` not simply run any code?                       | It would run in the middle of the change, or after it and get lost. A job is tried again, can be seen, and has a name that a new release still knows            |
-| Two releases side by side?                                   | A change that an old server saves starts only the jobs that the old release knows. A job that a server does not know waits for one that does                    |
-| A time that cannot be, such as every 5 hours or 31 February? | A problem in the check, as S-084.1 says. It also shows the next three times                                                                                     |
-| A new time for a schedule?                                   | The newest release that is running decides. There is never a second run for one date                                                                            |
-| A job that has failed for good?                              | It stands in a list with its code and without values. `frame jobs` shows it, and `frame jobs retry <id>` starts it again. For members, that comes with a screen |
-| A company that is closed for now?                            | Nothing runs. When it is open again, one run stands for all missed times                                                                                        |
-| At most so many at once, for a slow server outside?          | Not yet. `core.jobPlaces` limits a process, and [RFC 48](./0048-calls-to-other-servers.md) the calls                                                            |
-| Live updates and webhooks?                                   | The next designs. They read the ordered feed, and `on` does not                                                                                                 |
+| Question                                                     | Answer                                                                                                                                                               |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Why does `on` not simply run any code?                       | It would run in the middle of the change, or after it and get lost. A job is tried again, can be seen, and has a name that a new release still knows                 |
+| Two releases side by side?                                   | A change that an old server saves starts only the jobs that the old release knows. A job that a server does not know waits for one that does                         |
+| A time that cannot be, such as every 5 hours or 31 February? | A problem in the check, as S-084.1 says. It also shows the next three times                                                                                          |
+| A new time for a schedule?                                   | The newest release that is running decides. There is never a second run for one date                                                                                 |
+| A job that has failed for good?                              | It stands in a list with its code and without values. `frame jobs` shows it, and `frame jobs retry <id>` starts it again. For members, that comes with a screen      |
+| A company that is closed for now?                            | Nothing runs. When it is open again, one run stands for all missed times                                                                                             |
+| At most so many at once, for a slow server outside?          | `atOnce: 4` in the job. It holds for all servers together, see below                                                                                                 |
+| A job that is paused, or runs into a refused action?         | It waits until the switch ends, and no try counts (RFC 63). If its code catches `system.switched_off` and comes to its end, it is done: that was its author's choice |
+| A job of a company that asks too much?                       | It gets every tenth turn of its company for a connection (RFC 64). So it is slow and never stands still                                                              |
+| Live updates and webhooks?                                   | The next designs. They read the ordered feed, and `on` does not                                                                                                      |
 
 ## Order of building
 
@@ -131,10 +135,11 @@ RFC 43 stays the engine: one table in the database of the app, taking jobs with 
 | --- | --------------------------------------------------------------------------------------- | --------------------------- |
 | 1   | The worker of RFC 43 runs `job()`, as a kind of the registry. Done jobs go at once      | RFC 59, 1; the row of a job |
 | 2   | `later` with the job itself, in routes, actions and jobs, and for requests with a token | 1                           |
-| 3   | `on`, also for `created`, `updated`, `deleted` and `restored`. The outbox rests         | 2                           |
+| 3   | `on`, also for `created`, `updated`, `deleted` and `restored`                           | 2, RFC 63, 1                |
 | 4   | `every`, `each`, and what S-084.3 shows                                                 | 2                           |
 | 5   | `writes` in a job                                                                       | 1, RFC 58, 3                |
-| 6   | `around` for jobs, `replace` and `remove`, the command `jobs`                           | 1, RFC 60, 1                |
+| 6   | `atOnce`                                                                                | 1                           |
+| 7   | `around` for jobs, `replace` and `remove`, the command `jobs`                           | 1, RFC 60, 1                |
 
 After slice 4, the receipts and reminders of the example product run.
 
@@ -148,4 +153,4 @@ After slice 4, the receipts and reminders of the example product run.
 | 50,000 schedules made due by one process        | 3.9 s          | 3.5 s          |
 | A job that ends with 1,000 new ones             | 65 ms          | 52 ms          |
 
-So done rows do not slow down taking. They only fill the disk. **Not tried:** all of it together with several servers, and behind a program that shares connections. The first slices do that.
+So done rows do not slow down taking. They only fill the disk. **Not tried:** all of it together with several servers, and behind a program that shares connections. The first slices do that, with 1, 2 and 4 servers.
